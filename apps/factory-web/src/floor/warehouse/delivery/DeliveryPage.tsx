@@ -1,0 +1,241 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { useConfirmFeedback } from '@nexus/ui/floor'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import { baseLocaleOf, isFloorLocale } from '../../../lib/i18n/locales'
+import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
+import { useT } from '../../../lib/i18n/provider'
+import { useFloor, useFloorRouter } from '../../FloorApp'
+import { MediaWindow } from '../../basket/help/view/MediaWindow'
+import { mediaName } from '../../basket/help/model'
+import { PHONE_PATHS } from '../../frame/phone-nav'
+import { uploadDdtPhoto } from '../../tasks/receive/api'
+import { TASK_ROUTES } from '../../tasks/routes'
+import type { TaskProblem } from '../../tasks/shared/task-api'
+import { tellOffice } from '../api'
+import { amount, WAREHOUSE_NS } from '../view/parts'
+import { readDelivery, takeIn, takeInBack, type DeliveryPage as Page, type TakenIn } from './api'
+import { DeliveryView, type DeliveryAction, type DeliveryViewModel } from './DeliveryView'
+import { asOrdered, cameState, setBad, setCount, stepCount, takeInBody, type Came } from './model'
+
+/**
+ * `/floor/delivery?order=<id>` — a delivery at the door: the numbers of the order stand there, "All is here" is one press. It takes its number
+ * from the office at once, so it needs the network; what the person typed stays on the page until it is back. What is missing or bad is told to
+ * the office by itself, with the press; the supplier hears it from the office. Undo takes the whole delivery back for the office's few minutes.
+ */
+
+type Load = DeliveryViewModel['state']
+
+export function DeliveryPage() {
+  const store = useFloor()
+  const router = useFloorRouter()
+  const orderId = useSearchParams().get('order') ?? ''
+  const t = useT(WAREHOUSE_NS)
+  const feedback = useConfirmFeedback()
+  const { me, api, online, queue, sessionEnded } = store
+  const { frame, onFrame } = store.frame('tile.receive', { showHome: me?.device.mode !== 'PHONE' })
+  const can = me?.permissions.includes('inventory.receive') ?? false
+
+  const [state, setState] = useState<Load>('loading')
+  const [page, setPage] = useState<Page | null>(null)
+  const [came, setCame] = useState<Came>({})
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState<'take' | 'undo' | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [done, setDone] = useState<TakenIn | null>(null)
+  const [told, setTold] = useState<DeliveryViewModel['told']>(null)
+  const [photos, setPhotos] = useState<readonly Blob[]>([])
+  const [photosLeft, setPhotosLeft] = useState(0)
+  const [camera, setCamera] = useState(false)
+  const [pad, setPad] = useState<string | null>(null)
+  const [bad, setBadOpen] = useState<DeliveryViewModel['bad']>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const press = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  const undoKey = useRef<string | null>(null)
+  const typed = useRef(false)
+  typed.current = touched
+
+  const read = useCallback(
+    async (fresh = false) => {
+      if (!orderId) return setState('notFound')
+      const answer = await readDelivery(api, orderId)
+      if (answer.ok) {
+        setPage(answer.value)
+        // Numbers a person typed are never written over by a read; only a delivery that changed at the office starts again.
+        if (fresh || !typed.current) setCame(asOrdered(answer.value))
+        if (fresh) setTouched(false)
+        return setState(answer.value.closed ? 'closed' : 'ready')
+      }
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      setState((before) => (before === 'ready' ? before : answer.problem.kind === 'notFound' ? 'notFound' : answer.problem.kind === 'offline' ? 'offline' : 'unavailable'))
+    },
+    [api, orderId, sessionEnded],
+  )
+  useEffect(() => void (can && done === null ? read() : undefined), [read, can, online, done])
+  useEffect(() => {
+    if (!done) return
+    const clock = window.setInterval(() => setNow(Date.now()), 1_000)
+    return () => window.clearInterval(clock)
+  }, [done])
+
+  const sendPhotos = useCallback(
+    async (receiptId: string, number: string, shots: readonly Blob[]) => {
+      let left = shots.length
+      setPhotosLeft(left)
+      for (const shot of shots) {
+        const answer = await uploadDdtPhoto(api, receiptId, shot, mediaName(number, 'photo', new Date(), shot.type))
+        if (answer.ok) {
+          left -= 1
+          setPhotos((before) => before.filter((entry) => entry !== shot))
+        }
+        setPhotosLeft(left)
+      }
+    },
+    [api],
+  )
+
+  /** The office's own language: who reads it is not who holds the phone. */
+  const tell = async (key: string, facts: Readonly<Record<string, string>>) => {
+    const site = store.device?.defaultLocale
+    const office = baseLocaleOf(isFloorLocale(site) ? site : 'en')
+    const to = createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))
+    setTold('sending')
+    const outcome = await tellOffice(api, queue, online, to(key, facts)).catch(() => null)
+    setTold(outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed')
+  }
+  const troubleOf = (answer: TakenIn): string | null => {
+    if (answer.missing.length === 0 && answer.onHold.length === 0) return null
+    const site = store.device?.defaultLocale
+    const office = baseLocaleOf(isFloorLocale(site) ? site : 'en')
+    const unit = createTranslator(office, catalogueFor(office, 'floor-issue', 'office'))
+    const to = createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))
+    return [
+      ...answer.missing.map((part) => to('tell.missing', { thing: part.name, quantity: amount(unit, part.quantity, part.uom, office) })),
+      ...answer.onHold.map((part) => to('tell.bad', { thing: part.name, quantity: amount(unit, part.quantity, part.uom, office), place: part.place })),
+    ].join(' ')
+  }
+
+  const failed = (found: TaskProblem, things: string | null = null) => {
+    if (found.kind === 'signedOut') return void sessionEnded()
+    feedback('error')
+    const code = found.kind === 'refused' ? found.code : found.kind
+    const own = t(`delivery.refused.${code}`, { things: things ?? '' })
+    const words = own === `delivery.refused.${code}` ? (('message' in found && found.message) || t('delivery.refused.other')) : own
+    setProblem(words)
+  }
+
+  const send = async () => {
+    if (!page || busy) return
+    if (cameState(page, came).kind === 'held') return void feedback('warning')
+    setBusy('take')
+    setProblem(null)
+    const body = takeInBody(page, came)
+    const text = JSON.stringify(body)
+    if (press.current?.body !== text) press.current = { body: text, key: newIdempotencyKey() }
+    const answer = await takeIn(api, orderId, body, press.current.key)
+    setBusy(null)
+    if (!answer.ok) {
+      failed(answer.problem)
+      // Somebody else took it in, or the buyer changed it: what is still open is read again.
+      if (answer.problem.kind === 'conflict') void read(true)
+      return
+    }
+    press.current = null
+    undoKey.current = null
+    feedback('success')
+    setDone(answer.value)
+    setNow(Date.now())
+    if (photos.length > 0) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
+    const trouble = troubleOf(answer.value)
+    if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.order.supplier, number: answer.value.number, trouble })
+    else setTold(null)
+  }
+
+  const undo = async () => {
+    if (!done || busy) return
+    setBusy('undo')
+    setProblem(null)
+    undoKey.current ??= newIdempotencyKey()
+    const answer = await takeInBack(api, done.receiptId, undoKey.current)
+    setBusy(null)
+    if (!answer.ok) return failed(answer.problem, answer.things)
+    feedback('success')
+    // The office was told of what was missing or bad: now it reads that this delivery went back.
+    if (told === 'told' || told === 'saved') void tell('tell.back', { order: page?.order.number ?? '', number: done.number })
+    else setTold(null)
+    setDone(null)
+    await read(!touched)
+  }
+
+  const onAction = (action: DeliveryAction) => {
+    const line = 'lineId' in action ? page?.lines.find((entry) => entry.id === action.lineId) : undefined
+    switch (action.type) {
+      case 'step':
+        if (!line) return
+        setTouched(true)
+        setProblem(null)
+        return setCame((now) => setCount(now, line, stepCount(now[line.id]?.count ?? null, action.by)))
+      case 'pad':
+        return setPad(action.lineId || null)
+      case 'count':
+        if (!line) return
+        setTouched(true)
+        setCame((now) => setCount(now, line, action.count))
+        return setPad(null)
+      case 'bad':
+        return setBadOpen({ lineId: action.lineId ?? null })
+      case 'badClose':
+        return setBadOpen(null)
+      case 'fault':
+        if (!line) return
+        setTouched(true)
+        setCame((now) => setBad(now, line, { fault: action.fault, quantity: now[line.id]?.bad?.quantity ?? 1 }))
+        return setBadOpen(null)
+      case 'badStep':
+        if (!line) return
+        return setCame((now) => {
+          const at = now[line.id]?.bad
+          return at ? setBad(now, line, { fault: at.fault, quantity: stepCount(at.quantity, action.by) }) : now
+        })
+      case 'photo':
+        return setCamera(true)
+      case 'take':
+        return void send()
+      case 'undo':
+        return void undo()
+      case 'photosAgain':
+        return done ? void sendPhotos(done.receiptId, done.number, photos) : undefined
+      case 'putAway':
+        return router.push(TASK_ROUTES.move)
+      case 'home':
+        return router.push(PHONE_PATHS.home)
+      case 'retry':
+        setState('loading')
+        return void read()
+    }
+  }
+
+  if (!me) return null
+  return (
+    <>
+      <DeliveryView
+        model={{ frame, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, bad }}
+        onAction={onAction}
+        onFrame={onFrame}
+      />
+      <MediaWindow
+        open={camera ? { kind: 'PHOTO', title: t('delivery.photo') } : null}
+        busy={false}
+        failed={null}
+        onPhoto={(blob) => {
+          setPhotos((before) => [...before, blob])
+          setCamera(false)
+        }}
+        onVoice={() => undefined}
+        onClose={() => setCamera(false)}
+      />
+    </>
+  )
+}

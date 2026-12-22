@@ -26,7 +26,8 @@
     "comesIn": "deliveries",
     "putAway": "put away",
     "send": "boxes to pack",
-    "count": "count"
+    "count": "count",
+    "comesBack": "boxes that come back"
   },
   "calls": {
     "title": "They wait",
@@ -117,7 +118,11 @@
     "again": "Not sent. Try again",
     "told": "The office has it",
     "saved": "Saved on this phone, not sent yet",
-    "words": "Material is missing at the warehouse: {thing}, {quantity}, for {work}."
+    "words": "Material is missing at the warehouse: {thing}, {quantity}, for {work}.",
+    "missing": "Missing: {thing}, {quantity}.",
+    "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
+    "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
+    "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more."
   },
   "undo": {
     "label": "Undo",
@@ -130,7 +135,67 @@
     "late": "A delivery is late",
     "some": "A delivery comes",
     "later_one": "{count} delivery comes on another day.",
-    "later_other": "{count} deliveries come on another day."
+    "later_other": "{count} deliveries come on another day.",
+    "title": "A delivery",
+    "due": "due {day}",
+    "lines": "What came",
+    "all": "All is here",
+    "this": "This came",
+    "note": "The numbers are what the office ordered. Change only what is different.",
+    "asOrdered": "As ordered",
+    "less": "{quantity} less",
+    "more": "{quantity} more",
+    "howMany": "How many hides came?",
+    "waits": "waits for its test",
+    "notMeasured": "not measured",
+    "type": "Type the number, now {quantity}",
+    "photo": "Take a photo",
+    "photos_one": "{count} photo. One more",
+    "photos_other": "{count} photos. One more",
+    "photosLeft_one": "{count} photo is not sent. Try again",
+    "photosLeft_other": "{count} photos are not sent. Try again",
+    "bad": "Something is bad",
+    "whichThing": "Which thing?",
+    "whatWrong": "What is wrong?",
+    "badCount": "How many are bad",
+    "badMost": "Not more can be bad than came",
+    "fault": {
+      "BROKEN": "Broken",
+      "WRONG_THING": "The wrong thing",
+      "WRONG_COLOUR": "The wrong colour",
+      "OTHER": "Something else"
+    },
+    "held": {
+      "hides": "Say how many hides came",
+      "nothing": "Nothing came? Then there is nothing to take in"
+    },
+    "needsNetwork": "This needs the network. Your numbers stay here",
+    "offline": "No network. The delivery opens when it is back.",
+    "notFound": "This delivery is not at your site.",
+    "closed": "All of it is here already.",
+    "noRight": "Taking goods in is not in your role. Ask your team leader.",
+    "isIn": "{supplier} is in",
+    "in_one": "{count} thing is in",
+    "in_other": "{count} things are in",
+    "labels_one": "{count} label prints. Stick it on.",
+    "labels_other": "{count} labels print. Stick them on.",
+    "missing": "Missing: {thing}, {quantity}",
+    "onHold": "Bad: {thing}, {quantity}. Put it at {place}",
+    "notTold": "The office was not told. Tell it yourself",
+    "atDoor_one": "{count} thing lies at the door. Put it on its shelf.",
+    "atDoor_other": "{count} things lie at the door. Put them on their shelves.",
+    "putAway": "Put them away",
+    "next": "Next",
+    "refused": {
+      "CHANGED": "It was taken back already, or the office changed it",
+      "conflict": "Somebody took it in already, or more came than was ordered. Look at the numbers again",
+      "NOT_YOURS": "Only who took it in takes it back. The office can do it too",
+      "TOO_LATE": "Too late to take it back here. The office can do it",
+      "USED": "A part was moved or used already: {things}. Bring it back first",
+      "offline": "No network. Try again when it is back",
+      "unavailable": "The office does not answer. Try again",
+      "other": "This could not be taken in"
+    }
   },
   "putAway": {
     "row_one": "Put away {count} thing",
@@ -143,5 +208,17 @@
   },
   "count": {
     "row": "Count shelf {place}"
+  },
+  "back": {
+    "row_one": "A box comes back",
+    "row_other": "{count} boxes come back",
+    "sub": "Something came? Scan its paper"
+  },
+  "pad": {
+    "separator": "Decimal",
+    "clear": "Clear",
+    "back": "Back one digit",
+    "empty": "Type a number",
+    "ok": "OK"
   }
 }

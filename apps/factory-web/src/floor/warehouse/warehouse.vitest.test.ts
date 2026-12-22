@@ -26,10 +26,10 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 
 describe('one list, the most urgent first', () => {
   it('material that waits, a delivery, goods on the floor, boxes, a shelf; work of which nothing is here stands last', () => {
-    expect(todoOf(BUSY).map((entry) => (entry.kind === 'give' ? entry.row.workOrderId : entry.kind))).toEqual(['w-1', 'w-2', 'delivery', 'putAway', 'send', 'count', 'w-0'])
+    expect(todoOf(BUSY).map((entry) => (entry.kind === 'give' ? entry.row.workOrderId : entry.kind))).toEqual(['w-1', 'w-2', 'delivery', 'comesBack', 'putAway', 'send', 'count', 'w-0'])
     expect(todoOf(NOTHING)).toEqual([])
     // A part the person may not do is null, and not there.
-    expect(todoOf({ ...BUSY, give: null, comesIn: null, putAway: null, send: null, count: null })).toEqual([])
+    expect(todoOf({ ...BUSY, give: null, comesIn: null, comesBack: null, putAway: null, send: null, count: null })).toEqual([])
   })
 
   it('who got nothing yet waits first', () => {

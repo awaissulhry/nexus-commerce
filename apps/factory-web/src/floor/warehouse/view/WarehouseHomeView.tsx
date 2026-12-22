@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CircleAlert, ClipboardList, CloudOff, Hand, PackageCheck, RotateCcw, ScanLine, Truck, Warehouse } from 'lucide-react'
+import { Check, CircleAlert, ClipboardList, CloudOff, Hand, PackageCheck, PackageOpen, RotateCcw, ScanLine, Truck, Warehouse } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -35,6 +35,7 @@ export type WarehouseHomeAction =
   | { readonly type: 'delivery'; readonly id: string; readonly number: string }
   | { readonly type: 'putAway'; readonly task: WarehouseTask | null }
   | { readonly type: 'send' }
+  | { readonly type: 'comesBack' }
   | { readonly type: 'count'; readonly code: string }
   | { readonly type: 'all' }
   | { readonly type: 'retry' }
@@ -145,6 +146,8 @@ function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly 
         />
       )
     }
+    case 'comesBack':
+      return <TodoRow icon={<PackageOpen />} tone="blue" rtl={rtl} title={t('back.row', { count: entry.count })} sub={t('back.sub')} onOpen={() => onAction({ type: 'comesBack' })} />
     case 'putAway': {
       const { first } = entry
       const what = [first.item?.name, first.colour?.name].filter(Boolean).join(' ')

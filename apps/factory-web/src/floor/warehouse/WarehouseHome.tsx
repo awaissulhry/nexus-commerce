@@ -67,7 +67,9 @@ export function WarehouseHome() {
       case 'give':
         return router.push(givePath(action.workOrderId))
       case 'delivery':
-        return store.openWith(TASK_ROUTES.receive, action.number)
+        return router.push(`/floor/delivery?order=${encodeURIComponent(action.id)}`)
+      case 'comesBack':
+        return router.push(TASK_ROUTES.returnsin)
       case 'putAway':
         if (action.task) handTaskToMove(action.task)
         return router.push(TASK_ROUTES.move)

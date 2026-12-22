@@ -13,7 +13,7 @@ export const phoneFrame = (extra: Partial<FrameModel> = {}): FrameModel => ({ ..
 export const give = (id: string, extra: Partial<GiveRow> = {}): GiveRow => ({ workOrderId: id, number: 'WO-DEMO-0042', product: 'Demo jacket', pieces: 12, basket: 'B-0042', to: CUTTING, due: '2026-12-22', things: 3, missing: [], nothingHere: false, ...extra })
 export const call = (id: string, extra: Partial<MaterialCall> = {}): MaterialCall => ({ id, place: 'Stitching', department: STITCHING, reason: 'MATERIAL_SHORT', words: 'zip 60', quantity: null, sentAt: '2026-12-22T09:00:00.000Z', minutes: 4, coming: false, basket: 'B-0042', workOrderId: 'w-1', givenAt: null, ...extra })
 
-export const NOTHING: WarehouseHome = { asOf: '2026-12-22T09:04:00.000Z', today: '2026-12-22', calls: [], give: { rows: [], more: 0 }, comesIn: { rows: [], later: 0 }, putAway: { tasks: [], more: false }, send: { boxes: 0, more: false }, count: { places: [], more: 0 }, unread: [] }
+export const NOTHING: WarehouseHome = { asOf: '2026-12-22T09:04:00.000Z', today: '2026-12-22', calls: [], give: { rows: [], more: 0 }, comesIn: { rows: [], later: 0 }, comesBack: 0, putAway: { tasks: [], more: false }, send: { boxes: 0, more: false }, count: { places: [], more: 0 }, unread: [] }
 export const BUSY: WarehouseHome = {
   ...NOTHING,
   calls: [call('c-1')],
@@ -26,6 +26,7 @@ export const BUSY: WarehouseHome = {
     more: 0,
   },
   comesIn: { rows: [{ id: 'po-1', number: 'PO-DEMO-7', supplier: 'Demo Leather', due: '2026-12-21', late: true, things: 3, startedBefore: false }], later: 2 },
+  comesBack: 1,
   putAway: { tasks: [{ id: 't-1', kind: 'PUT_AWAY', status: 'OPEN', source: null, item: { id: 'i-lin', code: 'LIN', name: 'Lining', baseUom: 'M' }, colour: { code: 'BLU', name: 'blue' }, lot: { id: 'l-1', code: 'LOT-1' }, hide: null, from: { id: 'p-1', code: 'IN', name: 'Goods in', kind: 'RECEIVING' }, to: { id: 'p-2', code: 'B-02', name: 'Rack', kind: 'BIN' }, quantity: '40', uom: 'M', dueAt: null, note: null, version: 1, createdAt: '2026-12-22T08:00:00.000Z', audience: 'ANYONE', mine: false }], more: false },
   send: { boxes: 2, more: false },
   count: { places: [{ countId: 'k-1', number: 'CNT-1', locationId: 'p-3', code: 'C-01', name: 'Shelf', things: 8 }], more: 0 },

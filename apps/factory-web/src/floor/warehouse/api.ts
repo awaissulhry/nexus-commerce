@@ -33,6 +33,7 @@ export const homeSchema = z.object({
   calls: z.array(callRow).nullable(),
   give: z.object({ rows: z.array(giveRow), more: z.number() }).nullable(),
   comesIn: z.object({ rows: z.array(delivery), later: z.number() }).nullable(),
+  comesBack: z.number().nullable(),
   putAway: z.object({ tasks: z.array(taskSchema), more: z.boolean() }).nullable(),
   send: z.object({ boxes: z.number(), more: z.boolean() }).nullable(),
   count: z.object({ places: z.array(countPlace), more: z.number() }).nullable(),

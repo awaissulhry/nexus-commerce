@@ -1,0 +1,75 @@
+import { NOT_GOOD_FAULTS, type NotGoodFault } from '@nexus/factory-domain/inventory/deliveries/came'
+import { digitsOf } from '../model'
+import type { DeliveryLine, DeliveryPage, TakeInBody } from './api'
+
+/**
+ * A delivery at the door, the rules without a screen: the numbers of the order stand there, the person changes only what is different, and one
+ * press takes it in. Pure.
+ */
+
+export { NOT_GOOD_FAULTS, type NotGoodFault }
+
+export interface CameLine {
+  /** How many came: hides for leather, else in the order's own unit; null: the order does not say how many hides. */
+  readonly count: number | null
+  readonly bad: { readonly fault: NotGoodFault; readonly quantity: number } | null
+}
+export type Came = Readonly<Record<string, CameLine>>
+
+const round = (value: number): number => Math.round(value * 10_000) / 10_000
+/** What stands on a thing before anybody touched it: what is still open of the order. */
+export const openCount = (line: DeliveryLine): number | null => (line.tracking === 'HIDE' ? line.hides : round(Number(line.open)))
+export const asOrdered = (page: DeliveryPage): Came => Object.fromEntries(page.lines.map((line) => [line.id, { count: openCount(line), bad: null }]))
+
+/** The unit a person counts a thing in: leather comes in hides. */
+export const unitOf = (line: DeliveryLine): string => (line.tracking === 'HIDE' ? 'HIDE' : line.uom)
+export const decimalsOf = (line: DeliveryLine): number => digitsOf(unitOf(line))
+
+export const setCount = (came: Came, line: DeliveryLine, count: number | null): Came => {
+  const now = came[line.id] ?? { count: null, bad: null }
+  const next = count === null ? null : Math.max(0, round(count))
+  // Not more can be bad than came.
+  const bad = now.bad && next !== null && next > 0 ? { ...now.bad, quantity: Math.min(now.bad.quantity, next) } : null
+  return { ...came, [line.id]: { count: next, bad } }
+}
+/** − and + go to the next whole number. */
+export const stepCount = (count: number | null, by: 1 | -1): number => (count === null ? (by === 1 ? 1 : 0) : Math.max(0, by === 1 ? Math.floor(count + 1) : Math.ceil(count - 1)))
+export const setBad = (came: Came, line: DeliveryLine, bad: CameLine['bad']): Came => {
+  const count = came[line.id]?.count ?? null
+  return { ...came, [line.id]: { count, bad: bad && count !== null && count > 0 && bad.quantity > 0 ? { fault: bad.fault, quantity: Math.min(round(bad.quantity), count) } : null } }
+}
+
+export type CameState =
+  | { readonly kind: 'all' }
+  /** Something is different: the button says it takes in what stands there. */
+  | { readonly kind: 'different' }
+  /** Why it cannot go yet. */
+  | { readonly kind: 'held'; readonly why: 'hides' | 'nothing' }
+
+export function cameState(page: DeliveryPage, came: Came): CameState {
+  const lines = page.lines.map((line) => ({ line, now: came[line.id] ?? { count: null, bad: null } }))
+  if (lines.some(({ now }) => now.count === null)) return { kind: 'held', why: 'hides' }
+  if (lines.every(({ now }) => now.count === 0)) return { kind: 'held', why: 'nothing' }
+  const same = lines.every(({ line, now }) => now.bad === null && (openCount(line) === null || now.count === openCount(line)))
+  return { kind: same ? 'all' : 'different' }
+}
+
+/** What goes to the office. Leather: the area the order speaks of, in the share of the hides that came; nobody measured it at the door. */
+export function takeInBody(page: DeliveryPage, came: Came): TakeInBody {
+  return {
+    version: page.order.version,
+    lines: page.lines.map((line) => {
+      const { count, bad } = came[line.id] ?? { count: null, bad: null }
+      const many = count ?? 0
+      if (line.tracking === 'HIDE') {
+        if (many === 0) return { purchaseOrderLineId: line.id, came: '0' }
+        const area = line.hides && line.hides > 0 ? (Number(line.open) * many) / line.hides : Number(line.open)
+        return { purchaseOrderLineId: line.id, sum: { area: area.toFixed(4), hides: Math.round(many) } }
+      }
+      return { purchaseOrderLineId: line.id, came: many.toFixed(4), ...(bad ? { notGood: { fault: bad.fault, quantity: bad.quantity.toFixed(4) } } : {}) }
+    }),
+  }
+}
+
+/** Leather is told hide by hide in the office, by its tag: at the door no hide is named bad. */
+export const mayBeBad = (line: DeliveryLine): boolean => line.tracking !== 'HIDE'

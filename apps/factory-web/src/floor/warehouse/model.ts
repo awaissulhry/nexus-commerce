@@ -14,6 +14,7 @@ import type { GiveRow, WarehouseHome } from './api'
 export type Todo =
   | { readonly kind: 'give'; readonly row: GiveRow }
   | { readonly kind: 'delivery'; readonly row: NonNullable<WarehouseHome['comesIn']>['rows'][number] }
+  | { readonly kind: 'comesBack'; readonly count: number }
   | { readonly kind: 'putAway'; readonly count: number; readonly first: NonNullable<WarehouseHome['putAway']>['tasks'][number]; readonly more: boolean }
   | { readonly kind: 'send'; readonly boxes: number; readonly more: boolean }
   | { readonly kind: 'count'; readonly row: NonNullable<WarehouseHome['count']>['places'][number] }
@@ -28,6 +29,7 @@ export function todoOf(home: WarehouseHome): Todo[] {
   return [
     ...give.filter((row) => !row.nothingHere).map((row): Todo => ({ kind: 'give', row })),
     ...(home.comesIn?.rows ?? []).map((row): Todo => ({ kind: 'delivery', row })),
+    ...(home.comesBack ? [{ kind: 'comesBack', count: home.comesBack } as const] : []),
     ...(tasks.length > 0 ? [{ kind: 'putAway', count: tasks.length, first: tasks[0]!, more: home.putAway!.more } as const] : []),
     ...(home.send && home.send.boxes > 0 ? [{ kind: 'send', boxes: home.send.boxes, more: home.send.more } as const] : []),
     ...(home.count?.places ?? []).map((row): Todo => ({ kind: 'count', row })),

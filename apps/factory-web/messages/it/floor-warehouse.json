@@ -26,7 +26,8 @@
     "comesIn": "consegne",
     "putAway": "mettere a posto",
     "send": "scatole da imballare",
-    "count": "conteggio"
+    "count": "conteggio",
+    "comesBack": "scatole che tornano"
   },
   "calls": {
     "title": "Aspettano",
@@ -117,7 +118,11 @@
     "again": "Non inviato. Riprova",
     "told": "L’ufficio lo ha",
     "saved": "Salvato su questo telefono, non ancora inviato",
-    "words": "Manca materiale in magazzino: {thing}, {quantity}, per {work}."
+    "words": "Manca materiale in magazzino: {thing}, {quantity}, per {work}.",
+    "missing": "Manca: {thing}, {quantity}.",
+    "bad": "Non va: {thing}, {quantity}, bloccato in {place}.",
+    "delivery": "Consegna {order} di {supplier} ({number}): {trouble}",
+    "back": "La consegna {order} ({number}) è stata ripresa alla porta: quello che ho scritto non vale più."
   },
   "undo": {
     "label": "Annulla",
@@ -130,7 +135,67 @@
     "late": "Una consegna è in ritardo",
     "some": "Arriva una consegna",
     "later_one": "{count} consegna arriva un altro giorno.",
-    "later_other": "{count} consegne arrivano un altro giorno."
+    "later_other": "{count} consegne arrivano un altro giorno.",
+    "title": "Una consegna",
+    "due": "attesa {day}",
+    "lines": "Cosa è arrivato",
+    "all": "C’è tutto",
+    "this": "È arrivato questo",
+    "note": "I numeri sono quelli dell’ordine. Cambia solo ciò che è diverso.",
+    "asOrdered": "Come ordinato",
+    "less": "{quantity} in meno",
+    "more": "{quantity} in più",
+    "howMany": "Quante pelli sono arrivate?",
+    "waits": "aspetta il test",
+    "notMeasured": "non misurate",
+    "type": "Scrivi il numero, ora {quantity}",
+    "photo": "Fai una foto",
+    "photos_one": "{count} foto. Un’altra",
+    "photos_other": "{count} foto. Un’altra",
+    "photosLeft_one": "{count} foto non inviata. Riprova",
+    "photosLeft_other": "{count} foto non inviate. Riprova",
+    "bad": "Qualcosa non va",
+    "whichThing": "Quale cosa?",
+    "whatWrong": "Cosa non va?",
+    "badCount": "Quanti non vanno",
+    "badMost": "Non possono essere più di quelli arrivati",
+    "fault": {
+      "BROKEN": "Rotto",
+      "WRONG_THING": "La cosa sbagliata",
+      "WRONG_COLOUR": "Il colore sbagliato",
+      "OTHER": "Altro"
+    },
+    "held": {
+      "hides": "Di’ quante pelli sono arrivate",
+      "nothing": "Non è arrivato niente? Allora non c’è niente da prendere"
+    },
+    "needsNetwork": "Serve la rete. I tuoi numeri restano qui",
+    "offline": "Nessuna rete. La consegna si apre quando torna.",
+    "notFound": "Questa consegna non è nella tua sede.",
+    "closed": "È già arrivato tutto.",
+    "noRight": "Ricevere merce non è nel tuo ruolo. Chiedi al capo squadra.",
+    "isIn": "{supplier} è dentro",
+    "in_one": "{count} cosa è dentro",
+    "in_other": "{count} cose sono dentro",
+    "labels_one": "{count} etichetta in stampa. Attaccala.",
+    "labels_other": "{count} etichette in stampa. Attaccale.",
+    "missing": "Manca: {thing}, {quantity}",
+    "onHold": "Non va: {thing}, {quantity}. Mettilo in {place}",
+    "notTold": "L’ufficio non lo sa. Diglielo tu",
+    "atDoor_one": "{count} cosa è alla porta. Mettila sul suo scaffale.",
+    "atDoor_other": "{count} cose sono alla porta. Mettile sui loro scaffali.",
+    "putAway": "Mettile a posto",
+    "next": "Avanti",
+    "refused": {
+      "CHANGED": "È già stata ripresa, o l’ufficio l’ha cambiata",
+      "conflict": "Qualcuno l’ha già presa, o è arrivato più dell’ordinato. Guarda di nuovo i numeri",
+      "NOT_YOURS": "Solo chi l’ha presa la può riprendere. Anche l’ufficio può farlo",
+      "TOO_LATE": "Troppo tardi per riprenderla qui. L’ufficio può farlo",
+      "USED": "Una parte è già stata spostata o usata: {things}. Prima riportala",
+      "offline": "Nessuna rete. Riprova quando torna",
+      "unavailable": "L’ufficio non risponde. Riprova",
+      "other": "Non si è potuta prendere"
+    }
   },
   "putAway": {
     "row_one": "Metti a posto {count} cosa",
@@ -143,5 +208,17 @@
   },
   "count": {
     "row": "Conta lo scaffale {place}"
+  },
+  "back": {
+    "row_one": "Torna una scatola",
+    "row_other": "Tornano {count} scatole",
+    "sub": "È arrivato qualcosa? Scansiona il foglio"
+  },
+  "pad": {
+    "separator": "Virgola",
+    "clear": "Cancella",
+    "back": "Indietro di una cifra",
+    "empty": "Scrivi un numero",
+    "ok": "OK"
   }
 }

@@ -320,3 +320,112 @@ div.fw-wh-line-press {
   align-items: center;
   gap: var(--nds-space-10);
 }
+
+/* ── a delivery ────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-wh-head-line > svg {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--nds-text-2);
+}
+.fw-wh-came {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-12);
+}
+.fw-wh-came > .fw-wh-count,
+.fw-wh-badline {
+  grid-column: 1 / -1;
+}
+.fw-wh-count {
+  display: grid;
+  grid-template-columns: 64px minmax(72px, 1fr) 64px;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-wh-count > output {
+  font-size: 22px;
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.nds-floor-btn.fw-wh-number .nds-floor-btn-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  font-size: 26px;
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-wh-number small {
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-regular);
+}
+.fw-wh-badline {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 220px);
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding-top: var(--nds-space-8);
+  border-top: 1px solid var(--nds-border);
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-wh-badline > svg,
+.fw-wh-trouble > svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--nds-danger);
+}
+.fw-wh-badline > .fw-wh-count {
+  grid-template-columns: 56px minmax(40px, 1fr) 56px;
+}
+.nds-floor-btn.fw-wh-bad {
+  border-color: var(--nds-danger);
+  color: var(--nds-danger-text);
+}
+.fw-wh-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.fw-wh-note > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.fw-wh-picks {
+  display: grid;
+  gap: var(--nds-space-10);
+}
+.fw-wh-done {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-14);
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-success);
+  border-radius: 16px;
+  background: var(--nds-surface);
+}
+.fw-wh-done .fw-wh-tick {
+  width: 44px;
+  height: 44px;
+}
+.fw-wh-trouble {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: 17px;
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.35;
+}
