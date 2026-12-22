@@ -14,7 +14,7 @@ import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
 import { solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { PrintPreview, PrintProblem } from '../api'
-import { askAnswered, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
+import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
 import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
 import './start-asks.css'
 
@@ -59,6 +59,13 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   const solver = (problem: PrintProblem): ReactNode => {
     const who = solverOfProblem(problem)
     const href = prefix ? solverHrefOf(problem) : null
+    // The customer's wish: the way to its answer is a button, for it is the thing to do now.
+    if (problem.code === 'CUSTOMER_ASKS')
+      return href ? (
+        <Link className="nds-btn sm" href={`${prefix}${href}`}>
+          {t('start.answerIt')}
+        </Link>
+      ) : null
     return (
       <small className="fw-start-who">
         {f('bp.solves')} {href ? <Link href={`${prefix}${href}`} target="_blank" rel="noopener noreferrer">{f(`bp.solver.${who}`)}</Link> : f(`bp.solver.${who}`)}
@@ -108,11 +115,11 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             done={done}
             title={t(`start.ask.${ask.key}`)}
             words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(ask.key === 'WORDS' ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )
       })}
-      {asks.some((ask) => ask.key === 'WORDS') ? (
+      {asks.some((ask) => asksWords(ask.key)) ? (
         <Field label={t('start.reasonAnyway')} hint={t('start.reasonHint')} required>
           <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
         </Field>

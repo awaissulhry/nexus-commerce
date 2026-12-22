@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { RowCard } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { readPrintNeeds, type PrintNeedRow } from './api'
@@ -20,29 +20,33 @@ export function usePrintNeeds(): readonly PrintNeedRow[] | null {
   return rows
 }
 
-/** The cards of Today: "Race suit: the certificate is missing · SO-1, SO-2 wait for it", each with the door to the place where it is solved. */
-export function PrintNeedCards({ rows, prefix }: { readonly rows: readonly PrintNeedRow[]; readonly prefix: string }) {
+/**
+ * One card of Today: "Race suit: the certificate is missing · SO-1, SO-2 wait for it", with the door to the place where it is solved. Who may not
+ * solve it reads the same and who does ("The office adds it."); the card then opens the order, when one waits.
+ */
+export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly row: PrintNeedRow; readonly prefix: string; readonly picture?: ReactNode; readonly more?: ReactNode }) {
   const t = useT('today')
+  const locale = useLocale()
+  const { named, more } = ordersOf(row)
+  const place = needHref(prefix, row)
+  const href = row.maySolve ? place : row.count === 1 && row.orders[0] ? `${prefix}/sales/orders/${encodeURIComponent(row.orders[0].id)}` : undefined
   return (
-    <>
-      {rows.map((row) => {
-        const { named, more } = ordersOf(row)
-        const href = needHref(prefix, row)
-        return (
-          <RowCard
-            key={`${row.kind}:${row.on.id}`}
-            tone={row.kind === 'CERTIFICATE' ? 'red' : 'yellow'}
-            href={href}
-            plain
-            title={t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}
-            sub={more > 0 ? t('orders.lacks.waitsMore', { orders: named, count: more }) : t('orders.lacks.waits', { orders: named, count: row.count })}
-          >
-            <Link className="nds-btn sm" href={href}>
-              {t(`orders.lacks.press.${row.kind}`)}
-            </Link>
-          </RowCard>
-        )
-      })}
-    </>
+    <RowCard
+      tone={row.stopsPrint ? 'red' : 'yellow'}
+      picture={picture}
+      href={href}
+      plain
+      title={row.said ? row.said[locale === 'it' ? 'it' : 'en'] : t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}
+      sub={more > 0 ? t('orders.lacks.waitsMore', { orders: named, count: more }) : t('orders.lacks.waits', { orders: named, count: row.count })}
+    >
+      {row.maySolve ? (
+        <Link className="nds-btn sm" href={place}>
+          {t(`orders.lacks.press.${row.kind}`)}
+        </Link>
+      ) : (
+        <span className="fw-onow-then">{t(`orders.lacks.byOffice.${row.kind}`)}</span>
+      )}
+      {also}
+    </RowCard>
   )
 }

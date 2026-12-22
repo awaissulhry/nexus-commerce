@@ -39,7 +39,7 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
   complianceChecks: { REVISION: 'no released revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
-    DMARC_FAIL: "its sender's address failed the DMARC check",
+    DMARC_FAIL: 'we could not prove who sent it',
     SPAM: 'it looks like spam',
     UNKNOWN_SENDER: 'its sender is not a contact of the record',
     THREAD_CLOSED: 'the thread it answers is closed',
@@ -257,7 +257,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
-  'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
+  'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
   'SMV_CHANGE.blocks': 'Routings, piece rates and costs keep the current minutes until a second person approves it.',
   'PLAN_VERSION.SUBMITTED': 'Inspection plan {code} version {number} waits for your approval.',
   'PLAN_VERSION.blocks': 'Inspections keep using the approved version until a second person approves this one.',

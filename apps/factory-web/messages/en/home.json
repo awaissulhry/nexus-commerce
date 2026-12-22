@@ -496,7 +496,7 @@
       "DELIVERY_ADDRESS.blocks": "No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.",
       "CHANGE_ORDER.SUBMITTED": "Change order {number} for {style} waits for your approval: {title}.",
       "CHANGE_ORDER.blocks": "Its new revision is not released until every required approver says yes.",
-      "SMV_CHANGE.PROPOSED": "Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.",
+      "SMV_CHANGE.PROPOSED": "Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.",
       "SMV_CHANGE.blocks": "Routings, piece rates and costs keep the current minutes until a second person approves it.",
       "PLAN_VERSION.SUBMITTED": "Inspection plan {code} version {number} waits for your approval.",
       "PLAN_VERSION.blocks": "Inspections keep using the approved version until a second person approves this one.",
@@ -582,7 +582,7 @@
           "SHIPPING": "shipping"
         },
         "heldReason": {
-          "DMARC_FAIL": "its sender's address failed the DMARC check",
+          "DMARC_FAIL": "we could not prove who sent it",
           "SPAM": "it looks like spam",
           "UNKNOWN_SENDER": "its sender is not a contact of the record",
           "THREAD_CLOSED": "the thread it answers is closed"
@@ -942,7 +942,7 @@
     "heldReason": {
       "DMARC_FAIL": {
         "short": "Sender not confirmed",
-        "body": "The sender's domain did not pass its DMARC check: the mail may not come from who it says. Release it only if you know it is genuine."
+        "body": "We could not prove who sent this mail: it may not come from who it says. Release it only if you know it is genuine."
       },
       "SPAM": {
         "short": "Looks like spam",
