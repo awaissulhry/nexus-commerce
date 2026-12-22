@@ -706,7 +706,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         ) : null
       }
       // B-W2b-170: the customer's tracking page (links.tracking) on Carrier & tracking.
-      trackingLink={value ? <><BoxesCard shipmentId={value.id} /><TrackingLinkCard shipmentId={value.id} /></> : null}
+      trackingLink={value ? <><BoxesCard shipmentId={value.id} version={value.version} onChanged={() => void load()} /><TrackingLinkCard shipmentId={value.id} /></> : null}
       // owb-ss3 step 3.3: to our warehouse first — where it is, and It arrived at the warehouse / Send on to the customer (the
       // server's `may` and pack and send), in the SAME window as the order's Shipments tab.
       leg={

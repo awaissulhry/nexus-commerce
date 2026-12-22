@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { withoutBoxReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { expectedDeliveryOf, latestByParcel, POLL_BATCH, pollDue, shipmentEtaOf, statusOfSendcloudCode, trackingMoveOf, type TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
 import { callerFor, command, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
@@ -38,7 +39,7 @@ const SHIPMENTS_SELECT = {
   id: true,
   status: true,
   parcels: { select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true }, orderBy: { seq: 'asc' } },
-  trackingEvents: { select: { parcelId: true, status: true, source: true, occurredAt: true, recordedAt: true, externalEventId: true } },
+  trackingEvents: { select: { parcelId: true, status: true, carrierStatusCode: true, source: true, occurredAt: true, recordedAt: true, externalEventId: true } },
 } as const
 
 /** The shipments of one tenant due for a poll now, with their due parcels. */
@@ -53,7 +54,7 @@ async function dueShipments(database: FactoryDatabase, tenantId: string, request
   )
   return rows
     .map((row) => {
-      const latest = latestByParcel(row.trackingEvents)
+      const latest = latestByParcel(withoutBoxReceipts(row.trackingEvents))
       const labelled = row.parcels.filter((parcel) => parcel.trackingNumber !== null)
       const due = labelled.filter((parcel) => pollDue({ labelledAt: parcel.labelledAt, latest: latest.get(parcel.id) ?? null }, now))
       const statuses = new Map<string, TrackingStatus>([...latest].map(([parcelId, event]) => [parcelId, event.status]))
@@ -133,7 +134,8 @@ class PollIncomplete extends Error {
 export async function pollShipment(carrier: CarrierRuntime, caller: CommandCaller, shipmentId: string, causationId?: string): Promise<{ recorded: number; moved: string | null; failures: string[] }> {
   const shipment = await caller.withClient((client) => client.shipment.findUnique({ where: { id: shipmentId }, select: { ...SHIPMENTS_SELECT, integrationAccountId: true } }))
   if (!shipment || (shipment.status !== 'PACKED' && shipment.status !== 'SHIPPED') || shipment.integrationAccountId === null) return { recorded: 0, moved: null, failures: [] }
-  const latest = latestByParcel(shipment.trackingEvents)
+  // Only the carrier's own news: a box a person received (or took back) neither stops the poll nor hides what the carrier said before it.
+  const latest = latestByParcel(withoutBoxReceipts(shipment.trackingEvents))
   const incoming: IncomingTracking[] = []
   const failures: string[] = []
   // B-W2b-F14: each polled parcel's expected delivery as the carrier says it now (its newest event that names one).

@@ -78,16 +78,26 @@ export function BoxNotFoundView() {
   )
 }
 
-/** Signed out, on a device that knows neither door: which one. */
-export function BoxSignInView({ portalHref, officeHref }: { portalHref: string; officeHref: string }) {
+/**
+ * Signed out, on a device that knows neither door (or both): which one. `portalHref` null: nothing here names the portal, so no button
+ * leads to it — the invitation e-mail has its address.
+ */
+export function BoxSignInView({ portalHref, officeHref }: { portalHref: string | null; officeHref: string }) {
   const t = useT(BOX_NS)
   return (
     <main id="main-content" className="fw-boxpage is-plain">
       <h1>{t('signIn.title')}</h1>
       <p>{t('signIn.text')}</p>
-      <Button asChild className="fw-boxpage-act" size="lg" touch variant="primary">
-        <a href={portalHref}>{t('signIn.portal')}</a>
-      </Button>
+      {portalHref ? (
+        <Button asChild className="fw-boxpage-act" size="lg" touch variant="primary">
+          <a href={portalHref}>{t('signIn.portal')}</a>
+        </Button>
+      ) : (
+        <div className="fw-boxpage-way">
+          <h2>{t('signIn.portal')}</h2>
+          <p>{t('signIn.portalMail')}</p>
+        </div>
+      )}
       <Button asChild className="fw-boxpage-act" size="lg" touch>
         <a href={officeHref}>{t('signIn.office')}</a>
       </Button>

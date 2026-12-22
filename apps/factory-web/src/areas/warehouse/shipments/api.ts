@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOX_STATES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
@@ -738,14 +739,19 @@ export const trackingSchema = z.object({
       lastEventAt: instant.nullable(),
       // owr-gh-s2-test-carrier (glitch hunt C6): a TEST label: no carrier tracks it.
       test: z.boolean().optional(),
+      /** A person received this box: `status` stays the carrier's. */
+      received: z.boolean().optional(),
     }),
   ),
+  // The boxes people received (box labels with a QR); absent: a server before it.
+  boxes: z.object({ state: z.enum(BOX_STATES), received: z.number(), total: z.number() }).optional(),
   events: z.array(
     z.object({
       id: z.string(),
       parcelId: z.string().nullable(),
       seq: z.number().nullable(),
       status: z.enum(TRACKING_STATUSES),
+      carrierStatusCode: z.string().nullable().optional(),
       description: z.string().nullable(),
       location: z.string().nullable(),
       occurredAt: instant,

@@ -14,6 +14,8 @@ export const boxView = output({
   parcelId: id(),
   /** "Box 2" of `boxes.length`. */
   seq: z.number().int(),
+  /** The code printed on the box's label, by which its reader tells two shipments' boxes apart. */
+  code: z.string(),
   pieces: z.number().int(),
   /** Grouped by order (as its reader names it), then product; `size` null: the order names none. */
   contents: z.array(
@@ -67,7 +69,7 @@ export const portalBoxByCodeContract = defineContract({
   querystring: input({ code }),
   response: {
     200: output({
-      /** The number of the code the reader holds (it is printed on the box). The order's reads never give it. */
+      /** The number of the code the reader holds (it is printed on the box). The order's Shipments read gives it only inside each box's `code`. */
       number: z.string(),
       seq: z.number().int(),
       /** The order whose Shipments tab shows the whole shipment. */

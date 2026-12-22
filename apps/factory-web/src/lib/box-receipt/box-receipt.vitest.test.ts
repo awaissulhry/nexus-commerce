@@ -31,6 +31,9 @@ describe('the words of the boxes', () => {
     expect(toComeWords(withReceived(sampleBoxes(), [1, 2]), 'en', t('en'))).toBe('Box 3 is still to come.')
     expect(toComeWords(withReceived(sampleBoxes(), [2]), 'en', t('en'))).toBe('Boxes 1 and 3 are still to come.')
     expect(toComeWords(withReceived(sampleBoxes(), [1, 2, 3]), 'it', t('it'))).toBe('Tutti i 3 colli sono ricevuti.')
+    const of = (count: number) => withReceived(sampleBoxes({ boxes: sampleBoxes().boxes.slice(0, count) }), [1, 2, 3].slice(0, count))
+    expect([1, 2, 3].map((count) => toComeWords(of(count), 'en', t('en')))).toEqual(['The box is received.', 'Both boxes are received.', 'All 3 boxes are received.'])
+    expect(toComeWords({ ...of(2), state: 'AT_OUR_WAREHOUSE' }, 'en', t('en'))).toBe('Both boxes are received. The shipment arrived at our warehouse.')
   })
 
   it('every state and refusal has its words for both doors, in both languages', () => {
@@ -46,6 +49,7 @@ describe('what may be pressed', () => {
     expect(allButton(sampleBoxes(), t('en'))).toBe('Mark the other 2 received')
     expect(allButton(withReceived(sampleBoxes(), []), t('en'))).toBe('Mark all 3 received')
     expect(allButton(withReceived(sampleBoxes(), [1, 2]), t('en'))).toBeNull()
+    expect(allButton(withReceived(sampleBoxes({ boxes: sampleBoxes().boxes.slice(0, 2) }), []), t('en'))).toBe('Mark both received')
     expect(allButton(sampleBoxes({ may: { receive: false, held: null, undoHeld: null } }), t('en'))).toBeNull()
     expect(allButton(sampleBoxes({ may: { receive: true, held: 'NOT_LEFT', undoHeld: 'NOT_LEFT' } }), t('en'))).toBeNull()
   })
@@ -56,7 +60,11 @@ describe('what may be pressed', () => {
     expect(rowAct(boxes, boxes.boxes[1]!)).toEqual({ kind: 'receive', parcelId: boxes.boxes[1]!.parcelId })
     const reader = sampleBoxes({ may: { receive: false, held: 'NOT_LEFT', undoHeld: null } })
     expect(reader.boxes.map((box) => rowAct(reader, box))).toEqual([null, null, null])
-    expect(heldWords(reader, 'portal', t('en'))).toBeNull()
+    // A person without the right is told so, and whom to ask; nothing once every box arrived.
+    expect(heldWords(reader, 'portal', t('en'))).toMatch(/not mark them received.*in your company/)
+    expect(heldWords(reader, 'office', t('it'))).toMatch(/Il tuo ruolo/)
+    expect(heldWords(withReceived(reader, [1, 2, 3]), 'office', t('en'))).toBeNull()
+    expect(heldWords({ ...reader, may: { ...reader.may, held: 'CANCELLED' } }, 'portal', t('en'))).toBe('The shipment is cancelled.')
     const delivered = { ...withReceived(boxes, [1, 2, 3]), may: { receive: true, held: null, undoHeld: 'DELIVERED' as const } }
     expect(delivered.boxes.map((box) => rowAct(delivered, box))).toEqual([null, null, null])
     expect(heldWords(delivered, 'portal', t('en'))).toMatch(/ask the factory/)
@@ -107,6 +115,21 @@ describe('the list', () => {
     const html = draw({ boxes: sampleBoxes(), door: 'portal' })
     for (const words of ['1 of 3 boxes received', 'Mark the other 2 received', 'Box 1', 'PO-78. JKT-02 Racing jacket, Black: S 5, M 5', '10 pieces', 'Lia Cliente, 22 Dec 14:02', 'Undo: box 1 is not received', 'Received: box 2']) expect(html, words).toContain(words)
     expect(html).not.toContain('Show all')
+  })
+
+  it('each box names the code printed on it; the count stands under the bar; the tick beside a name of any length', () => {
+    const html = draw({ boxes: sampleBoxes(), door: 'portal' })
+    for (const code of ['SH-48213-1', 'SH-48213-2', 'SH-48213-3']) expect(html).toContain(code)
+    expect(html.indexOf('fw-box-list-bar')).toBeLessThan(html.indexOf('fw-box-list-count'))
+    expect(html).toMatch(/class="fw-box-done"><svg[\s\S]*?<\/svg><span>/)
+    // A server before the codes: still an answer the list draws.
+    expect(boxesSchema.safeParse({ ...sampleBoxes(), boxes: sampleBoxes().boxes.map((box) => ({ ...box, code: undefined })) }).success).toBe(true)
+  })
+
+  it('Italian counts "pezzi", as the label does', () => {
+    const html = draw({ boxes: sampleBoxes(), door: 'portal' }, 'it')
+    expect(html).toContain('10 pezzi')
+    expect(html).not.toMatch(/\bcap[oi]\b/)
   })
 
   it('folds a box of more than four lines', () => {
