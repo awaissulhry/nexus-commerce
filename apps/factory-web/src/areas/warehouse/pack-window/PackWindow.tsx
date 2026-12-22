@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -42,7 +42,10 @@ export function PackWindow(props: PackWindowProps): ReactElement {
 
 const numbersOf = (done: readonly Finished[]): string => done.map((entry) => entry.shipment.number).join(', ')
 
-function Container({ target, onClose, onDone }: PackWindowProps): ReactElement {
+function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactElement {
+  // A page may name the target anew at every drawing: it is the same one until its words change, and is read once.
+  const named = JSON.stringify(asked)
+  const target = useMemo(() => JSON.parse(named) as PackFor, [named])
   const api = useOfficeApi()
   const t = useT(PACK_NS)
   const locale = useLocale()
@@ -83,9 +86,12 @@ function Container({ target, onClose, onDone }: PackWindowProps): ReactElement {
     [api, locale, target],
   )
   useEffect(() => void read('TOGETHER', null, null), [read])
+  const whoPacks = () => {
+    if (shipmentId) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
+  }
   useLive((change) => {
-    if (shipmentId && change.type === 'shipment.packer_changed' && Object.values(change.fields).includes(shipmentId)) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
-  })
+    if (shipmentId && change.type === 'shipment.packer_changed' && Object.values(change.fields).includes(shipmentId)) whoPacks()
+  }, whoPacks)
 
   // ── one packer: the box is mine while this window is open ──
   const takeBox = useCallback(

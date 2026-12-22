@@ -425,6 +425,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     void load()
   }, [load])
 
+  const leaving = useLeaving({ onDone: () => void load() })
+
   // A tab opened later reads its own part (the first read did the tab it opened on).
   const seenTab = useRef<RecordTab | null>(null)
   useEffect(() => {
@@ -537,8 +539,6 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     handOverWarnings, // owb-ss3
     undo, // owr-b-69
   }
-
-  const leaving = useLeaving({ onDone: () => void load() })
 
   // B-W2b-410: the parts in depth, each its own container; the cartons card lends W1's carton dialogs and writes.
   const packingList = () =>
