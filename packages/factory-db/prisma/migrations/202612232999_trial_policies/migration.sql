@@ -6228,6 +6228,27 @@ CREATE POLICY "factory_partner_runtime_select" ON "public"."ShipmentWarehouseLeg
 CREATE POLICY "factory_runtime_select" ON "public"."ShipmentWarehouseLeg" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."ShipmentWarehouseLeg" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."ShipmentWarehouseLeg" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."ShipmentWarehousePart"
+ALTER TABLE "public"."ShipmentWarehousePart" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ShipmentWarehousePart" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ShipmentWarehousePart' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'ShipmentWarehousePart'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."ShipmentWarehousePart" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ("carrierName", "companyId", "createdAt", "ddtId", "grossWeightKg", "id", "labelFileId", "packages", "partyId", "pieces", "sentAt", "seq", "shipTo", "shipmentId", "siteId", "takenBackAt", "tenantId", "trackingNumber", "transportBy", "updatedAt", "version", "warehouseSiteId") ON TABLE "public"."ShipmentWarehousePart" TO "factory_partner_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."ShipmentWarehousePart" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."ShipmentWarehousePart" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."ShipmentWarehousePart" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."ShipmentWarehousePart" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."ShipmentWarehousePart" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."ShipmentWarehousePartLine"
+ALTER TABLE "public"."ShipmentWarehousePartLine" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ShipmentWarehousePartLine" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ShipmentWarehousePartLine' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'ShipmentWarehousePartLine'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."ShipmentWarehousePartLine" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ON TABLE "public"."ShipmentWarehousePartLine" TO "factory_partner_runtime";
+GRANT SELECT, INSERT ON TABLE "public"."ShipmentWarehousePartLine" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."ShipmentWarehousePartLine" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."ShipmentWarehousePartLine" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."ShipmentWarehousePartLine" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."ShippingMarkTemplate"
 ALTER TABLE "public"."ShippingMarkTemplate" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."ShippingMarkTemplate" FORCE ROW LEVEL SECURITY;
