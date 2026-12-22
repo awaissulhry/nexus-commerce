@@ -25,6 +25,8 @@ export const overviewContract = defineContract({
     lotId: id().optional(),
     hideId: id().optional(),
     locationId: id().optional(),
+    /** Only what this work order may take: our own, and its own customer's; never another customer's goods. */
+    forWorkOrderId: id().optional(),
     /** Only held stock (a lot that is not RELEASED). */
     held: flag().optional(),
     /** Only stock of a material and colour that open reservations hold at its site (B-W2a-11, the Reserved tile). */

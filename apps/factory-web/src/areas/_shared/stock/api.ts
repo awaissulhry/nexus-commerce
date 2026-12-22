@@ -95,6 +95,8 @@ export interface StockQuery {
   lotId?: string | null
   hideId?: string | null
   locationId?: string | null
+  /** Only what this work order may take: never another customer's own goods. */
+  forWorkOrderId?: string | null
   held?: boolean
   /** B-W2a-11: only the stock of a material and colour that open reservations hold (the Reserved tile). */
   reserved?: boolean

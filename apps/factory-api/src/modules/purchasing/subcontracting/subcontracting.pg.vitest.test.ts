@@ -69,6 +69,7 @@ const SESSIONS: Record<string, SessionContext> = {
   warehouse: office(A.tenant, [grant(['purchasing.view', 'purchasing.subcontract.kit', 'purchasing.subcontract.receive', 'shipping.view', 'shipping.ddt.issue', 'shipping.ddt.cancel', 'files.read'])]),
   kitNoDdt: office(A.tenant, [grant(['purchasing.view', 'purchasing.subcontract.kit'])]),
   planner: office(A.tenant, [grant(['purchasing.view'])]),
+  stock: office(A.tenant, [grant(['inventory.stock.view'])]),
   otherWorkshop: office(A.tenant, [grant(['purchasing.view', 'purchasing.subcontract.manage', 'money.cost'], [A.P1])]),
   otherTenant: office(seedUuid(ns.b, 'tenant'), [grant(['purchasing.view', 'purchasing.subcontract.manage', 'money.cost'])]),
   floor: { audience: 'floor', tenantId: A.tenant, actorId: newId(), siteId: A.siteA1, deviceId: newId(), grants: [{ permissions: ['floor.work', 'purchasing.view', 'purchasing.subcontract.kit'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] },
@@ -354,6 +355,35 @@ describe('the kit out with its DDT for work on our behalf (SCM-140), stock at th
     const warehouse = await ok('warehouse', 'GET', '/purchasing/subcontracting/stock')
     expect(warehouse.rows[0]).not.toHaveProperty('value')
     expect(warehouse.rows[0]).not.toHaveProperty('unitCost')
+  })
+
+  it('never takes another customer’s own goods to the workshop, nor what Quality holds', async () => {
+    const version = async () => (await ok('buyer', 'GET', url(order.id))).order.version as number
+    const theirs = newId()
+    const [otherCustomer] = await admin<{ id: string }>(`SELECT p.id FROM "Party" p WHERE p."tenantId" = $1 AND p.roles && ARRAY['CUSTOMER', 'BRAND']::"PartyRole"[] AND p.id NOT IN (SELECT "partyId" FROM "WorkOrderSize" WHERE "workOrderId" = $2 AND "partyId" IS NOT NULL) LIMIT 1`, [A.tenant, order.workOrder.id])
+    await admin(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $2::text, 'code', 'SEED-LOT-THEIRS', 'receiptLineId', NULL, 'ownerPartyId', $3::text, 'createdAt', now(), 'updatedAt', now()))).* FROM "Lot" l WHERE l.id = $1`, [liningLot, theirs, otherCustomer!.id])
+    await admin(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', gen_random_uuid()::text, 'reason', 'OPENING', 'lotId', $2::text, 'fromLocationId', NULL, 'toLocationId', $3::text, 'workOrderId', NULL, 'receiptLineId', NULL, 'reversalOfId', NULL, 'transferLineId', NULL, 'quantity', '500', 'baseQuantity', '500', 'uom', 'M', 'idempotencyKey', gen_random_uuid()::text))).* FROM "StockMove" m WHERE m."lotId" = $1 LIMIT 1`, [liningLot, theirs, bin])
+    // Planned with it, or changed to it: it is as if it were not there.
+    const typed = { itemId: A.lining, itemColourId: A.liningGrey, quantity: '1' }
+    expect((await refused('buyer', 'POST', url(order.id, '/kit'), { version: await version(), lines: [{ ...typed, lotId: theirs }] }, 400)).issues.map((issue: Json) => issue.path)).toEqual(['body/lines/0/lotId'])
+    const planned = (await ok('buyer', 'POST', url(order.id, '/kit'), { version: await version(), lines: [typed] }, 201)).order
+    const line = planned.kitLines.find((row: Json) => row.status === 'PLANNED')
+    const send = async (lotId: string) => (await refused('warehouse', 'POST', url(order.id, '/kit/send'), { version: await version(), lines: [{ lineId: line.id, fromLocationId: bin, lotId }], ddt: null }, 400)).issues.map((issue: Json) => issue.path)
+    expect(await send(theirs)).toEqual(['body/lines/0/lotId'])
+    // The list the kit is taken from does not offer it.
+    const lots = async (query = '') => (await ok('stock', 'GET', `/inventory/stock?siteId=${order.site.id}&itemId=${A.lining}${query}`)).rows.map((row: Json) => row.lot?.id)
+    expect(await lots()).toContain(theirs)
+    expect(await lots(`&forWorkOrderId=${order.workOrder.id}`)).not.toContain(theirs)
+    expect(await lots(`&forWorkOrderId=${order.workOrder.id}`)).toContain(liningLot)
+    // A hold that came after the list was read.
+    const hold = newId()
+    await admin(`INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", number, "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."siteId", 'SEED-HOLD-KIT', 'Lot', ARRAY[$2]::uuid[], 'MATERIAL', 'Made-up fault', now(), now() FROM "SubcontractOrder" o WHERE o.id = $3`, [hold, liningLot, order.id])
+    expect(await send(liningLot)).toEqual(['body/lines/0/lotId'])
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`DELETE FROM "QualityHold" WHERE id = $1`, [hold])
+    await admin('COMMIT')
+    order = (await ok('buyer', 'DELETE', url(order.id, `/kit/${line.id}?version=${await version()}`))).order
   })
 
   it('takes back a kit line that never left only once its DDT is cancelled, and refuses cancelling an order that is out', async () => {
