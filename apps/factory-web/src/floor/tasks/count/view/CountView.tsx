@@ -11,6 +11,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import { PhoneScan } from '../../../warehouse/view/PhoneScan'
 import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import {
@@ -170,6 +171,10 @@ export function CountView({ model, onAction, onFrame, camera }: CountViewProps) 
   const figure = (value: number) => formatNumber(value, locale, { maximumFractionDigits: 2 })
   const amount: Amount = (value, uom) => (value === null || value === undefined ? '' : `${figure(typeof value === 'string' ? num(value) : value)} ${unitWord(t, uom)}`.trim())
   const camProps: CamProps = camera ? { scanner: camera, startLabel: floor('scan.camera.start'), stopLabel: floor('scan.camera.stop'), errorLabel: floor('scan.camera.error') } : undefined
+  // A phone's camera is on by itself and stays on from the shelf to its last thing.
+  const phone = Boolean(model.frame.phone)
+  const step = model.step.kind
+  const phoneHint = !phone || model.problem ? null : step === 'what' ? t('what.scan.label') : step === 'reading' ? t('what.reading', { code: (model.step as { code: string }).code }) : step === 'bin' && model.bin ? (model.busy ? t('held.busy') : binCounted(model.bin) ? t('bin.counted') : t('scan.label')) : null
   const scanWords = { scannedLabel: (code: string) => floor('scan.read', { code }), keyboardLabel: floor('scan.type') }
 
   let actions: FloorActions | null = null
@@ -218,15 +223,17 @@ export function CountView({ model, onAction, onFrame, camera }: CountViewProps) 
     body = (
       <div className="fw-floor-stack">
         {!model.online ? <HeldLine text={t('offline.line')} /> : null}
-        <ScanInput
-          label={t('what.scan.label')}
-          hint={model.held ? floor('tile.held.notice') : t('what.scan.hint')}
-          scannedLabel={scanWords.scannedLabel}
-          keyboardLabel={scanWords.keyboardLabel}
-          disabled={Boolean(model.held)}
-          camera={camProps}
-          onScan={(code) => send({ type: 'scan', code })}
-        />
+        {phone ? null : (
+          <ScanInput
+            label={t('what.scan.label')}
+            hint={model.held ? floor('tile.held.notice') : t('what.scan.hint')}
+            scannedLabel={scanWords.scannedLabel}
+            keyboardLabel={scanWords.keyboardLabel}
+            disabled={Boolean(model.held)}
+            camera={camProps}
+            onScan={(code) => send({ type: 'scan', code })}
+          />
+        )}
         <WhatToCount model={model} t={t} shared={shared} time={time} send={send} />
       </div>
     )
@@ -234,7 +241,10 @@ export function CountView({ model, onAction, onFrame, camera }: CountViewProps) 
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : undefined}>
-      <div className="fw-count">{body}</div>
+      <div className="fw-count">
+        {phoneHint !== null ? <PhoneScan camera={camera} resting={Boolean(model.held) || Boolean(model.busy) || step === 'reading' || Boolean(model.pad)} tucked={step === 'bin' && Boolean(model.pad)} hint={model.held ? floor('tile.held.notice') : phoneHint} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
+        {body}
+      </div>
     </FloorFrameView>
   )
 }
@@ -399,7 +409,7 @@ function BinStep({
             autoFocus
           />
         </section>
-      ) : (
+      ) : model.frame.phone ? null : (
         <ScanInput
           label={t('scan.label')}
           hint={scanHint}

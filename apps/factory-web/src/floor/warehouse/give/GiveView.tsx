@@ -13,9 +13,10 @@ import { useFloorWindowLabels } from '../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import { stopBounds, stopHeld, takesWhole, type WalkStop } from '../../tasks/issue/picklist/model'
-import { PackCamera, type CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
+import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import type { GiveLine } from '../model'
 import { amount, Shelf, WAREHOUSE_NS } from '../view/parts'
+import { PhoneScan } from '../view/PhoneScan'
 
 /**
  * Give the material of one work: what it is and where it goes, how far it is, the camera, one row for each thing with its shelf. A scan gives;
@@ -129,7 +130,7 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
             {model.notOpen ? <p className="fw-floor-notice" data-tone="warning">{t('give.closed')}</p> : null}
             {scans ? (
               phone ? (
-                <PackCamera camera={camera} resting={model.scanHeld || model.open !== null} hint={t('give.hint')} said={model.said} onCode={(code) => onAction({ type: 'code', code })} label={t('give.camera')} />
+                <PhoneScan camera={camera} resting={model.scanHeld || model.open !== null} hint={t('give.hint')} said={model.said} onCode={(code) => onAction({ type: 'code', code })} label={t('give.camera')} />
               ) : (
                 <>
                   <ScanInput label={t('give.hint')} hint={model.scanHeld ? tf('tile.held.notice') : undefined} disabled={model.scanHeld} scannedLabel={(code) => t('type.read', { code })} onScan={(code) => onAction({ type: 'code', code })} />
@@ -141,7 +142,6 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
                 </>
               )
             ) : null}
-            {scans && phone ? <TypeCode onCode={(code) => onAction({ type: 'code', code })} /> : null}
             {all === 0 ? <FloorState tone="info" icon={<Layers />} title={t('give.nothing')} /> : null}
             <ul className="fw-wh-lines" aria-label={t('give.lines')}>
               {model.lines.map((line) => (
@@ -221,20 +221,6 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
       ) : null}
     </li>
   )
-}
-
-/** A label that the camera cannot read: its number by hand, behind one tap. */
-function TypeCode({ onCode }: { readonly onCode: (code: string) => void }) {
-  const t = useT(WAREHOUSE_NS)
-  const fw = useFloorWords(WAREHOUSE_NS)
-  const [open, setOpen] = useState(false)
-  if (!open)
-    return (
-      <FloorButton size="md" variant="quiet" className="fw-wh-type" onClick={() => setOpen(true)}>
-        {fw('type.press')}
-      </FloorButton>
-    )
-  return <ScanInput label={t('type.label')} scannedLabel={(code) => t('type.read', { code })} onScan={(code) => onCode(code)} />
 }
 
 /** One thing without its label: how much, one press. A hide goes whole, by its own number. */

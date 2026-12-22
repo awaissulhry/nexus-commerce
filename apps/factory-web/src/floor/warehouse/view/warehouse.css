@@ -429,3 +429,17 @@ div.fw-wh-line-press {
   font-weight: var(--nds-font-weight-semibold);
   line-height: 1.35;
 }
+
+/* The camera of a warehouse page: it stays on; tucked away while a number is typed (never display: none, which stops the picture). */
+.fw-wh-phone-scan {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-wh-phone-scan[data-tucked='true'] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}

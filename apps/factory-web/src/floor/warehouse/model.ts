@@ -149,3 +149,23 @@ export const GIVE_UNDO_MS = 5 * 60_000 - 5_000
 const COUNTED = new Set(['PCS', 'PAIR', 'SET', 'HIDE', 'SIDE', 'ROLL', 'CONE', 'BOX'])
 /** A quantity as a person reads it: pieces whole, the rest with two digits at most. */
 export const digitsOf = (uom: string): number => (COUNTED.has(uom) ? 0 : 2)
+
+// ---- the camera that stays on ----------------------------------------------------------------------------------------------------------
+
+/** A label that left the picture this long ago is a new scan. */
+const AGAIN_MS = 2_500
+
+/**
+ * What of the camera's reads is a scan: a label counts once while it stays in the picture, also while the page rests (it reads, a window is
+ * open) and after it. While the page rests another label is not taken, and counts as soon as the page is ready.
+ */
+export function scanGate(): (code: string, resting: boolean, at: number) => boolean {
+  let last: { code: string; at: number } | null = null
+  return (code, resting, at) => {
+    const same = last !== null && last.code === code && at - last.at < AGAIN_MS
+    if (same) last = { code, at }
+    if (same || resting) return false
+    last = { code, at }
+    return true
+  }
+}

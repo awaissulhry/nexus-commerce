@@ -12,6 +12,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import { PhoneScan } from '../../../warehouse/view/PhoneScan'
 import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, ProblemState, TaskLine, Ticks, UndoStrip } from '../../shared/view/TaskParts'
 import { codeOfTask, isLate, KIND_TONE, quantityOf, type WarehouseTask } from '../../mywork/warehouse/model'
@@ -141,6 +142,9 @@ export function MoveView({ model, onAction, onFrame, camera }: MoveViewProps) {
   const figure = (value: number) => formatNumber(value, locale, { maximumFractionDigits: 2 })
   const amount = (value: number | string | null | undefined, uom: string | null | undefined) => (value === null || value === undefined ? null : `${figure(typeof value === 'string' ? num(value) : value)} ${unitWord(t, uom)}`.trim())
   const camProps = camera ? { scanner: camera, startLabel: floor('scan.camera.start'), stopLabel: floor('scan.camera.stop'), errorLabel: floor('scan.camera.error') } : undefined
+  // A phone's camera is on by itself and stays on from the goods to the place: two scans, no press between them.
+  const phone = Boolean(model.frame.phone)
+  const phoneScan = phone && !model.problem ? phoneScanOf(model, t, floor) : null
   const scanWords = { scannedLabel: (code: string) => floor('scan.read', { code }), keyboardLabel: floor('scan.type') }
 
   let actions: FloorActions | null = null
@@ -166,15 +170,17 @@ export function MoveView({ model, onAction, onFrame, camera }: MoveViewProps) {
       <div className="fw-floor-stack">
         {!model.online ? <HeldLine text={t('offline.line')} /> : null}
         <LastLine last={model.last ?? null} undo={model.undo ?? null} online={model.online} t={t} amount={amount} send={send} />
-        <ScanInput
-          label={t('what.scan.label')}
-          hint={model.held ? floor('tile.held.notice') : t('what.scan.hint')}
-          scannedLabel={scanWords.scannedLabel}
-          keyboardLabel={scanWords.keyboardLabel}
-          disabled={Boolean(model.held)}
-          camera={camProps}
-          onScan={(code) => send({ type: 'scan', code })}
-        />
+        {phone ? null : (
+          <ScanInput
+            label={t('what.scan.label')}
+            hint={model.held ? floor('tile.held.notice') : t('what.scan.hint')}
+            scannedLabel={scanWords.scannedLabel}
+            keyboardLabel={scanWords.keyboardLabel}
+            disabled={Boolean(model.held)}
+            camera={camProps}
+            onScan={(code) => send({ type: 'scan', code })}
+          />
+        )}
         <Waiting model={model} t={t} shared={shared} amount={amount} time={(value) => formatTime(value, place)} now={now} ds={ds} send={send} />
       </div>
     )
@@ -182,7 +188,10 @@ export function MoveView({ model, onAction, onFrame, camera }: MoveViewProps) {
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : undefined}>
-      <div className="fw-move">{body}</div>
+      <div className="fw-move">
+        {phoneScan ? <PhoneScan camera={camera} resting={phoneScan.resting} hint={phoneScan.hint} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
+        {body}
+      </div>
     </FloorFrameView>
   )
 }
@@ -262,19 +271,64 @@ function Waiting({ model, t, shared, amount, time, now, ds, send }: { model: Mov
   )
 }
 
+const isPlaceOnly = (task: WarehouseTask): boolean => task.kind === 'QUARANTINE' && !codeOfTask(task)
+
+/** What a waiting task asks to scan. */
+function taskWords(t: Translate, task: WarehouseTask): string {
+  const code = codeOfTask(task)
+  if (isPlaceOnly(task)) return task.to ? t('task.scanQuarantine', { place: task.to.code }) : t('task.scanQuarantineAny')
+  return code ? t('task.scanGoods', { code }) : t('task.scanItem', { item: task.item?.code ?? '', from: task.from?.code ?? '' })
+}
+
+/** What the goods in hand ask of the place's scan: its words, and why it is not taken yet. */
+function placeScanOf(model: MoveViewModel, t: Translate, floor: Translate): { readonly hint: string; readonly held: ReturnType<typeof placeHeld> } {
+  const scan = model.scan ?? null
+  const from = scan ? fromOf(scan, model.picked ?? null, model.taskId ?? null) : null
+  const held = placeHeld(scan, from, scan ? padOf(scan.hand, from) : null, model.value ?? null)
+  const goes = scan ? goesTo(scan, taskOfMove(scan, from, model.taskId ?? null), purposeOf(from)) : null
+  const asked = scan ? (quarantineTaskOf(scan)?.to?.code ?? null) : null
+  const hint = model.held
+    ? floor('tile.held.notice')
+    : model.busy
+      ? t('where.held.busy')
+      : held
+        ? t(`where.held.${held}`)
+        : placeActOf(scan, from).kind === 'quarantine'
+          ? asked
+            ? t('where.scan.quarantine', { place: asked })
+            : t('where.scan.quarantineAny')
+          : goes
+            ? t('where.scan.to', { place: goes.code })
+            : t('where.scan.hint')
+  return { hint, held }
+}
+
+/** The phone's camera at each step: what to show it, and when it rests. Null: nothing is scanned here. */
+function phoneScanOf(model: MoveViewModel, t: Translate, floor: Translate): { readonly hint: string; readonly resting: boolean } | null {
+  const rests = Boolean(model.held) || Boolean(model.busy)
+  switch (model.step.kind) {
+    case 'what':
+      return { hint: model.held ? floor('tile.held.notice') : t('what.scan.label'), resting: rests }
+    case 'reading':
+      return { hint: t('what.reading', { code: model.step.code }), resting: true }
+    case 'task':
+      return { hint: model.held ? floor('tile.held.notice') : taskWords(t, model.step.task), resting: rests }
+    case 'hand': {
+      const place = placeScanOf(model, t, floor)
+      return { hint: place.hint, resting: rests || place.held !== null }
+    }
+    default:
+      return null
+  }
+}
+
 /** A waiting task's card: where its goods are, where they go; the scan of the goods (or the quarantine place) starts it. */
 function TaskStep({ task, model, t, amount, time, now, camProps, scanWords, send }: { task: WarehouseTask; model: MoveViewModel; t: Translate; amount: Amount; time: (value: string) => string; now: Date; camProps: CamProps; scanWords: ScanWords; send: Send }) {
   const floor = useT('floor')
   const ds = useDsWords()
   const code = codeOfTask(task)
-  const placeOnly = task.kind === 'QUARANTINE' && !code
-  const instruction = placeOnly
-    ? task.to
-      ? t('task.scanQuarantine', { place: task.to.code })
-      : t('task.scanQuarantineAny')
-    : code
-      ? t('task.scanGoods', { code })
-      : t('task.scanItem', { item: task.item?.code ?? '', from: task.from?.code ?? '' })
+  const placeOnly = isPlaceOnly(task)
+  const instruction = taskWords(t, task)
   return (
     <div className="fw-floor-stack">
       {!model.online ? <HeldLine text={t('offline.line')} /> : null}
@@ -298,15 +352,17 @@ function TaskStep({ task, model, t, amount, time, now, camProps, scanWords, send
           {instruction}
         </TaskLine>
       </FloorCard>
-      <ScanInput
-        label={placeOnly ? t('where.scan.label') : t('what.scan.label')}
-        hint={model.held ? floor('tile.held.notice') : instruction}
-        scannedLabel={scanWords.scannedLabel}
-        keyboardLabel={scanWords.keyboardLabel}
-        disabled={Boolean(model.held) || Boolean(model.busy)}
-        camera={camProps}
-        onScan={(scanned) => send({ type: 'scan', code: scanned })}
-      />
+      {model.frame.phone ? null : (
+        <ScanInput
+          label={placeOnly ? t('where.scan.label') : t('what.scan.label')}
+          hint={model.held ? floor('tile.held.notice') : instruction}
+          scannedLabel={scanWords.scannedLabel}
+          keyboardLabel={scanWords.keyboardLabel}
+          disabled={Boolean(model.held) || Boolean(model.busy)}
+          camera={camProps}
+          onScan={(scanned) => send({ type: 'scan', code: scanned })}
+        />
+      )}
     </div>
   )
 }
@@ -345,26 +401,13 @@ function HandStep({
   const purpose = purposeOf(from)
   const act = placeActOf(scan, from)
   const goes = scan ? goesTo(scan, task, purpose) : null
-  const held = placeHeld(scan, from, pad, value)
   const quarantine = scan ? quarantineTaskOf(scan) : null
   const hand = scan?.hand ?? null
   const asked = quarantine?.to?.code ?? null
 
   const where = hand ? (hand.lying.length === 0 ? t('hand.nowhere') : hand.lying.length === 1 ? hand.lying[0]!.code : t('hand.places', { count: hand.lying.length })) : null
   const goesWords = goes ? (goes.why === 'QUARANTINE' ? t('hand.flag.quarantine', { place: goes.code }) : t(`hand.flag.suggestion.${goes.why}`, { place: goes.code })) : null
-  const scanHint = model.held
-    ? floor('tile.held.notice')
-    : model.busy
-      ? t('where.held.busy')
-      : held
-        ? t(`where.held.${held}`)
-        : act.kind === 'quarantine'
-          ? asked
-            ? t('where.scan.quarantine', { place: asked })
-            : t('where.scan.quarantineAny')
-          : goes
-            ? t('where.scan.to', { place: goes.code })
-            : t('where.scan.hint')
+  const { hint: scanHint, held } = placeScanOf(model, t, floor)
   const flags: { id: string; label: string; tone: FloorTone }[] = []
   if (hand && hand.quality !== 'RELEASED') flags.push({ id: 'quality', label: hand.quality === 'ON_HOLD' ? t('hand.flag.hold') : t('hand.flag.notReleased'), tone: 'warning' })
   if (quarantine) flags.push({ id: 'quarantine', label: asked ? t('hand.flag.quarantine', { place: asked }) : t('hand.flag.quarantineAny'), tone: 'warning' })
@@ -460,15 +503,17 @@ function HandStep({
           />
         </section>
       ) : null}
-      <ScanInput
-        label={t('where.scan.label')}
-        hint={scanHint}
-        scannedLabel={scanWords.scannedLabel}
-        keyboardLabel={scanWords.keyboardLabel}
-        disabled={Boolean(model.held) || Boolean(model.busy) || held !== null}
-        camera={camProps}
-        onScan={(scanned) => send({ type: 'scan', code: scanned })}
-      />
+      {model.frame.phone ? null : (
+        <ScanInput
+          label={t('where.scan.label')}
+          hint={scanHint}
+          scannedLabel={scanWords.scannedLabel}
+          keyboardLabel={scanWords.keyboardLabel}
+          disabled={Boolean(model.held) || Boolean(model.busy) || held !== null}
+          camera={camProps}
+          onScan={(scanned) => send({ type: 'scan', code: scanned })}
+        />
+      )}
     </div>
   )
 }
