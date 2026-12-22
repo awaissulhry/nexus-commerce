@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../../production/print-start/store'
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import type { MeasurementSheetState, StyleOrderLine, StyleOrdersView } from '@nexus/factory-domain/product/styles/contracts'
@@ -85,7 +86,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
     // from), else the customer's reference: the Prices sheet's rule (pricing/prices.ts).
     const subjects = await orderSubjects(client, orderIds)
     const parties = await client.party.findMany({ where: { id: { in: [...new Set(heads.map((head) => head.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
-    const printed = await client.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, kind: 'FIRST' }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
+    const printed = await client.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, ...STANDING_PRINT }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
     const sizes = await client.salesOrderLineSize.findMany({ where: { lineId: { in: lineIds } }, select: { lineId: true, size: true, quantity: true } })
     const revisionIds = [...new Set(rows.flatMap((row) => (row.styleRevisionId ? [row.styleRevisionId] : [])))]
     const revisions = revisionIds.length === 0 ? [] : await client.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })

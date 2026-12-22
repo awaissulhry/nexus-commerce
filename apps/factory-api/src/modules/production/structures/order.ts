@@ -10,7 +10,7 @@ import { refuse } from '../../people/employees/access'
 import { teamFaces } from '../../people/teams/faces'
 import { mayOn, officeContextOf } from '../../sales/orders/access'
 import { readOrder, type OrderRow } from '../order-teams/read'
-import { isOpenStatus, isPrinted, madeLinesOf, namesFor, openOverridesOf, partyNames, readsAt, rulesOfCompany, structuresByIds, userNames } from './facts'
+import { KEPT_STANDS, isOpenStatus, isPrinted, madeLinesOf, namesFor, openOverridesOf, partyNames, readsAt, rulesOfCompany, structuresByIds, userNames } from './facts'
 import { linePicturesOf } from './pictures'
 import { replanInCommand } from './replan'
 
@@ -87,7 +87,7 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
   const started = printed || !isOpenStatus(order.status)
   const lines = await madeLinesOf(client, [order.id])
   const override = (await openOverridesOf(client, [order.id])).get(order.id) ?? null
-  const kept = new Map((await client.orderLineStructureKept.findMany({ where: { salesOrderId: order.id }, select: { salesOrderLineId: true, structureId: true, ruleId: true, keptFrom: true, snapshot: true } })).map((row) => [row.salesOrderLineId, row]))
+  const kept = new Map((await client.orderLineStructureKept.findMany({ where: { salesOrderId: order.id, ...KEPT_STANDS }, select: { salesOrderLineId: true, structureId: true, ruleId: true, keptFrom: true, snapshot: true } })).map((row) => [row.salesOrderLineId, row]))
   const rules = started ? [] : await rulesOfCompany(client, order.companyId)
   const structures = await structuresByIds(client, [...rules.map((rule) => rule.structureId), override?.structureId ?? null, ...[...kept.values()].map((row) => row.structureId)])
   const names = namesFor(context, order.companyId, await partyNames(client, rules.map((rule) => rule.partyId)))

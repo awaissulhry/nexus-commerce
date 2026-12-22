@@ -3,7 +3,7 @@ import type { RouteLevelStep, StructureRouteFacts } from '@nexus/factory-domain/
 import type { WorkCentreKind } from '@nexus/factory-domain/product/routing/operations'
 import { structureOf } from '@nexus/factory-domain/production/structures/rules'
 import type { CommandTx } from '../../../core/command'
-import { madeLinesOf, openOverridesOf, rulesOfCompany, type OverrideRecord } from './facts'
+import { KEPT_STANDS, madeLinesOf, openOverridesOf, rulesOfCompany, type OverrideRecord } from './facts'
 
 /**
  * An order structure's own route (owr-s3-4 step 4; research R6 B6; design rules.js "1 · The route": As the product says · a
@@ -139,7 +139,7 @@ export async function structureRouteFactsOfOrders(db: Client, salesOrderIds: rea
   const orderOf = new Map(orders.map((order) => [order.id, order]))
   const lines = await madeLinesOf(db, orders.map((order) => order.id))
   if (lines.length === 0) return out
-  const kept = await db.orderLineStructureKept.findMany({ where: { salesOrderId: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { salesOrderLineId: true, structureId: true, keptFrom: true, snapshot: true } })
+  const kept = await db.orderLineStructureKept.findMany({ where: { salesOrderId: { in: [...new Set(lines.map((line) => line.orderId))] }, ...KEPT_STANDS }, select: { salesOrderLineId: true, structureId: true, keptFrom: true, snapshot: true } })
   const keptOf = new Map(kept.map((row) => [row.salesOrderLineId, row]))
   const live = lines.filter((line) => !keptOf.has(line.id))
   const liveOrders = [...new Set(live.map((line) => line.orderId))]

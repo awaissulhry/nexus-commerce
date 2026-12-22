@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { linePieces } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { StyleUsedView } from '@nexus/factory-domain/product/styles/contracts'
@@ -81,7 +82,7 @@ export async function usedOrdersOf(client: FactoryClient, reach: UsedReach, styl
 
   const subjects = await orderSubjects(client, shownOrders)
   const printed = new Set(
-    (shownOrders.length === 0 ? [] : await client.orderPrint.findMany({ where: { salesOrderId: { in: shownOrders }, kind: 'FIRST' }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })).map((row) => row.salesOrderId),
+    (shownOrders.length === 0 ? [] : await client.orderPrint.findMany({ where: { salesOrderId: { in: shownOrders }, ...STANDING_PRINT }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })).map((row) => row.salesOrderId),
   )
   const orderLines = shownOrders.length === 0 ? [] : await client.salesOrderLine.findMany({ where: { orderId: { in: shownOrders }, styleId, ...GOODS }, select: { orderId: true, quantity: true, closedShortQuantity: true } })
   const requestLines =

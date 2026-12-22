@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -276,7 +277,7 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
   return {
     incoming: sent + waitingApproval,
     // N16: the step SHOWN (a hand step's); Late keeps following the facts.
-    waitingForPrint: await count({ AND: [shownStepWhere(['CONFIRMED']), { prints: { none: { kind: 'FIRST' } } }] }),
+    waitingForPrint: await count({ AND: [shownStepWhere(['CONFIRMED']), { prints: { none: STANDING_PRINT } }] }),
     inProduction: await count(shownStepWhere(['IN_PRODUCTION'])),
     problems,
     late: await count(lateWhere(today)),
@@ -474,7 +475,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const partyOf = new Map(rows.map((row) => [row.id, row.partyId]))
   for (const line of lineRows) if (sheetLineKindOf(line.kind)) pairLines.push({ id: line.id, partyId: partyOf.get(line.orderId)!, styleId: line.styleId, colourwayId: line.colourwayId })
   // "Printed" = an OrderPrint FIRST row exists (S3 writes it at "Print and start the work").
-  const printed = new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: ids }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const printed = new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: ids }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   // The shipments that left (the life word: delivered once every one that left was delivered) and the shipped pieces.
   const shipments = await client.shipment.findMany({ where: { salesOrderId: { in: ids }, status: { in: [...LEFT] } }, select: { id: true, salesOrderId: true, status: true } })
   const shippedPieces = await piecesByOrderOf(client, shipments.map((row) => row.id), ids)

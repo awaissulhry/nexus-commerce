@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../print-start/store'
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCTION_TEAMS_ASSIGN } from '@nexus/factory-domain/production/order-teams/permissions'
@@ -54,7 +55,7 @@ export async function putOrderTeams(caller: CommandCaller, orderId: string, body
     const version = await orderTeamsVersion(tx, orderId)
     if (version !== body.version) throw new ConflictError(`The order’s teams changed since you read them (version ${version}, not ${body.version}): read them again.`)
     const current = await tx.orderTeam.findMany({ where: { salesOrderId: orderId, endedAt: null }, select: { id: true, teamId: true, inCharge: true, basketShare: true, siteId: true } })
-    const printed = (await tx.orderPrint.findFirst({ where: { salesOrderId: orderId, kind: 'FIRST' }, select: { id: true } })) !== null
+    const printed = (await tx.orderPrint.findFirst({ where: { salesOrderId: orderId, ...STANDING_PRINT }, select: { id: true } })) !== null
     const plannedBaskets = (await basketsOfOrders(tx, [orderId])).get(orderId)?.planned ?? 0
     const problems = teamRowsProblems(body.rows, { plannedBaskets, printed, current })
     if (problems.length > 0) refuse(problems[0]!, ORDER_TEAM_REFUSALS[problems[0]!], 'rows', problems.slice(1).map((code) => ({ path: `refusal/${code}`, message: ORDER_TEAM_REFUSALS[code] })))

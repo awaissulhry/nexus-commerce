@@ -78,3 +78,10 @@ export const printAndStartContract = defineContract({
   }),
   response: { 200: output({ printId: id(), orderId: id(), workOrders: z.array(output({ id: id(), number: z.string() })), baskets: z.number().int(), version: z.number().int() }) },
 })
+
+/** The start of the work taken back, until the first scan (./take-back.ts). */
+export const takePrintBackContract = defineContract({
+  params: orderParams,
+  body: input({ version: z.number().int().min(1).optional(), reason: z.string().trim().max(500).nullish() }),
+  response: { 200: output({ orderId: id(), workOrders: z.number().int(), baskets: z.number().int() }) },
+})

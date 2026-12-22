@@ -171,7 +171,7 @@ async function createStepRequest(tools: CommandTools, order: StepOrder, step: Pi
   return id
 }
 
-async function insertSteps(tools: CommandTools, order: StepOrder, steps: readonly PlannedMilestone[]): Promise<string[]> {
+export async function insertSteps(tools: CommandTools, order: StepOrder, steps: readonly PlannedMilestone[]): Promise<string[]> {
   const ids: string[] = []
   // B-W2a-F2: a before-shipping step with its day gets its own deposit request, made first (the step names it).
   const profile = steps.some((step) => step.kind === 'BEFORE_SHIPPING' && step.depositRequestId === null && step.dueDate !== null) ? await profileNow(tools.tx, order.partyId, tools.now) : null
@@ -270,10 +270,10 @@ export async function remakeScheduleInCommand(
 }
 
 /** Inside the cancel's command: the OPEN steps cancelled with the order (statusNote says why). */
-export async function cancelScheduleInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId' | /* B-SA-001 */ 'partyId'>, reason: string): Promise<string[]> {
+export async function cancelScheduleInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId' | /* B-SA-001 */ 'partyId'>, reason: string, note = `Order ${order.number} cancelled: ${reason}`): Promise<string[]> {
   const open = await tools.tx.salesOrderMilestone.findMany({ where: { orderId: order.id, status: 'OPEN' }, select: { id: true }, orderBy: { seq: 'asc' } })
   if (open.length === 0) return []
-  await tools.tx.salesOrderMilestone.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: 'OPEN' }, data: { status: 'CANCELLED', statusNote: `Order ${order.number} cancelled: ${reason}`, updatedAt: tools.now, version: { increment: 1 } } })
+  await tools.tx.salesOrderMilestone.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: 'OPEN' }, data: { status: 'CANCELLED', statusNote: note, updatedAt: tools.now, version: { increment: 1 } } })
   const ids = open.map((row) => row.id)
   tools.emit({ type: 'sales_order.schedule_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'CANCELLED', milestoneIds: ids, partyId: order.partyId /* B-SA-001 */ } })
   return ids

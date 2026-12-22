@@ -16,6 +16,7 @@ import { passChecks } from '../../../platform/overrides/overrides'
 // B-OO-003: the standing credit hold lives beside the credit check (the cancel reads it too).
 import { creditHoldOf } from '../credit/check'
 import { officeContextOf } from '../orders/access'
+import { confirmedAgainInCommand } from '../orders/confirmed-again'
 import { cancelOrderInCommand } from '../orders/moves'
 import { officeOrder } from '../orders/moves'
 import { readOrder, type Reader } from '../orders/store'
@@ -94,7 +95,7 @@ const lockRow = (tx: CommandTx, orderId: string) => tx.$queryRaw`SELECT 1 FROM "
 
 /** SALES_ORDER's yes (platform/approvals/kinds/sales-order.ts onApproved), in the approver's command. */
 export async function approvedInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
-  const { tx, now } = tools
+  const { tx } = tools
   await lockRow(tx, task.recordId)
   const order = await tx.salesOrder.findUnique({ where: { id: task.recordId }, select: { id: true, number: true, status: true, companyId: true, /* B-SA-001 */ partyId: true } })
   if (!order || order.status !== 'PENDING_APPROVAL') throw new InvalidStateError('The order this yes is about does not wait any more: nothing to let go on.')
@@ -108,10 +109,7 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'MEASUREMENTS' } })
     return
   }
-  await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', taskId: task.id, decidedById: task.decidedById } })
-  // B-W2b-294: the schedule of an order that waited follows this event (worker handler sales.orderSchedule).
-  tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId /* B-SA-001 */ } })
+  await confirmedAgainInCommand(tools, order, { action: 'orders.approvalYes', after: { taskId: task.id, decidedById: task.decidedById } })
 }
 
 /** SALES_ORDER's no (onRejected), in the approver's command: the waiting order is cancelled with the reason. */
@@ -304,7 +302,7 @@ const requesterNameOf = async (tx: CommandTx, userId: string | null): Promise<st
  * review still holds it: then it keeps waiting for that, and says so.
  */
 async function goOnWithoutRule(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }): Promise<{ taskId: null; confirmed: boolean; waitsFor: 'CREDIT' | 'MEASUREMENTS' | null }> {
-  const { tx, now } = tools
+  const { tx } = tools
   const at = { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId } as const
   const hold = await creditHoldOf(tx, order.id)
   if (hold) {
@@ -315,9 +313,7 @@ async function goOnWithoutRule(tools: CommandTools, order: { readonly id: string
     tools.audit({ action: 'orders.approvalYes', ...at, after: { status: 'PENDING_APPROVAL', noRule: true, stillWaitsFor: 'MEASUREMENTS' } })
     return { taskId: null, confirmed: false, waitsFor: 'MEASUREMENTS' }
   }
-  await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  tools.audit({ action: 'orders.approvalYes', ...at, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', noRule: true } })
-  tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId } })
+  await confirmedAgainInCommand(tools, order, { action: 'orders.approvalYes', after: { noRule: true } })
   return { taskId: null, confirmed: true, waitsFor: null }
 }
 
