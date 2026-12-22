@@ -1310,12 +1310,18 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   whether mail can go NOW (SUCCESS, PENDING while paused, FAILED while the service does not let us in): every module keeps asking
   `companyMailReady` / `identityReady`. `GET /integrations/mailbox`, `POST …/connect` (a test mail to the person first; the key is kept
   only when it went; step-up) `…/test` `…/disconnect` (key deleted; step-up), `PUT …/limit`, `GET …/waited` (open invitations never mailed,
-  order confirmations made and never sent; each is sent by its own command, never by itself). Mode: FAKE on local and test (nothing
+  confirmations made and never sent, quotes and purchase orders marked sent with no mail; each is sent by its own command, never by itself).
+  Connecting tries port 465, then 587 (`portsToTry`). The limit starts careful (`startLimitOf`: 100, Google at work 500) and a person raises it
+  up to `mostLimitOf`. It stopped, or the day is full (said once a day, `sayFull`): `mailbox/notices.ts` rings who holds integrations.manage and
+  Today has the row MAIL_STOPPED (`insights/sources/mail-stopped.ts`); both end by themselves. Mode: FAKE on local and test (nothing
   leaves), SANDBOX on staging (only to the mailbox itself), LIVE on own-server and production. Adapter codes: ProviderError.problem →
   EmailOutbound.failureCode. `queue.ts`: at most `dailyLimit` people in 24 hours, the last 15 % for sign-in links and invitations; a
   thread mail waits (`waitingFor`, `waitingSince`), at most 3 days; cron `email.mailboxQueue` (5 min). `delivery/again.ts`: `POST
-  /email/delivery/:id/again` sends a mail that never left once more, from the address of today; `again: UNBLOCK` while one
-  of its addresses is blocked. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`). Refusals carry
+  /email/delivery/:id/again` sends a mail that never left once more, from the address of today, only when
+  its whole text is kept (`EmailOutbound.textKept`, the database refuses the rest): a mail sent in the process once (`deliverOutbound` with
+  `retry: false`) carried a link kept nowhere; `again: UNBLOCK` while one
+  of its addresses is blocked. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`); `auth.mailReady(tenant, to)` is false for one, so every door that
+  can give a link by hand does. Refusals carry
   a code of `MAIL_REFUSALS` (`refusal/<CODE>`), so a page says them in the reader's language. `GET /shell/notices` `mail`: can mail go,
   from where. Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.
 - Delivery log and blocked addresses (`delivery/`, B-W2a-41; PLT-149): `GET /email/delivery` (email.delivery.view, scopeWhere over the mail's company; state WAITING|SENT|DELIVERED|PROBLEM|FAILED, `about=INVOICES|LINKS`, record, from/to, `before` paging; addresses masked unless email.manage over that company; a mail that carried a OneOffLink names its purpose; counts per state over 30 days), `GET /email/blocked` (tenant-wide; BLOCKED or UNBLOCKED), `POST /email/blocked/:id/unblock` {version, reason} (email.delivery.unblock over every active company; command email.unblockAddress: the Suppression row stays, its address moved to `~unblocked:<id>:<address>` (factory-domain email-delivery/rules: no lifted column yet), audit with the reason, event email.address_unblocked). Every send looks addresses up, so an unblocked one receives mail again; a later bounce blocks it in a new row.

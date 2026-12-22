@@ -437,7 +437,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `fields` slot on its first tab.
 - Connections (`src/areas/admin/connections/home/`, catalogue `connections-home`): `/admin/connections` in plain words: one line for each
   outside thing, "Connect your mailbox" (the password lives in the window's draft only), the mail card, `?view=not-sent|blocked`; the page
-  of before is `?view=technician` (`#mail` and `#capture` lead there). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
+  of before is `?view=technician` (`#mail` and `#capture` lead there). `?connect=1` opens the window that repairs it (Today, the bell). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
   every window that sends mail: from whose address, or that it is not sent and what to do (from `GET /shell/notices`, given by OfficeShell).
 - B-W2b-397 (catalogue `mail-depth`): `src/shell/panels/mis-send/` = "Send to <party>?" (SCR-437, COL-004): the old record
   panels' email send went through `useMisSend` (`POST /threads/:type/:id/emails/check`, then the panel's own send; Send held while checking, on
