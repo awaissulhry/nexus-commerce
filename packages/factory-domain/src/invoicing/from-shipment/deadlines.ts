@@ -108,6 +108,16 @@ export interface TypeChoice {
 }
 
 /**
+ * From a company outside Italy: one kind of invoice, for one delivery or several, and no last day: the days an Italian invoice has are
+ * Italian law. (`TD01` is the app's own mark of an ordinary invoice; no paper and no page of such a company shows it.)
+ */
+export function chooseAbroad(ddts: readonly unknown[], requested?: ShipInvoiceType, path = 'body/docType'): TypeChoice {
+  const problem = ddts.length === 0 ? { path: 'body/ddtIds', message: 'Choose at least one delivery to invoice.' } : requested !== undefined && requested !== 'TD01' ? { path, message: 'A company outside Italy has one kind of invoice.' } : null
+  const words = problem?.message ?? 'One invoice for the goods that left.'
+  return { docType: problem ? null : 'TD01', suggested: 'TD01', allowed: ['TD01'], deadline: null, immediate: null, deferred: null, words, problems: problem ? [problem] : [] }
+}
+
+/**
  * The type of the invoice of these DDTs (all of one customer), today, and its deadline. `requested`: the office's pick
  * (refused, with why, when it is not allowed). `preset`: the customer's (B-W2a-54), suggested whenever it is allowed.
  */

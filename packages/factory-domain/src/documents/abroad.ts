@@ -1,0 +1,33 @@
+import { parseDecimal } from '../tax/decimal'
+import type { DocumentLanguage, DocumentLine } from './model'
+
+/**
+ * What a company outside Italy prints in words, in the language of its paper: its units ("pieces", never the Italian code "PZ") and the
+ * size of a garment ("size 52", "made to measure"). A line keeps codes and the bare size, so the words follow the language of the paper,
+ * also when it is changed on the draft.
+ */
+const WORDS = Object.freeze({
+  en: { size: 'size', madeToMeasure: 'made to measure', tax: 'Tax', swift: 'SWIFT / BIC', account: 'Account number' },
+  it: { size: 'taglia', madeToMeasure: 'su misura', tax: 'Imposta', swift: 'SWIFT / BIC', account: 'Conto n.' },
+} as const satisfies Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>>)
+export const abroadWords = (language: DocumentLanguage) => WORDS[language]
+
+/** The unit codes the app writes, in words: one, several. Any other unit is printed as it was typed. */
+const UNITS: readonly { readonly codes: readonly string[]; readonly en: readonly [string, string]; readonly it: readonly [string, string] }[] = [
+  { codes: ['PCS', 'PC', 'PZ', 'N.', 'NO.', 'NR', 'N', 'PEZZI', 'PIECES'], en: ['piece', 'pieces'], it: ['pezzo', 'pezzi'] },
+  { codes: ['PA', 'PR', 'PAIA', 'PAIRS'], en: ['pair', 'pairs'], it: ['paio', 'paia'] },
+  { codes: ['MT', 'M', 'MTR'], en: ['m', 'm'], it: ['m', 'm'] },
+  { codes: ['MQ', 'M2', 'MTK'], en: ['m²', 'm²'], it: ['m²', 'm²'] },
+  { codes: ['KG', 'KGM'], en: ['kg', 'kg'], it: ['kg', 'kg'] },
+]
+export function unitInWords(uom: string, quantity: string, language: DocumentLanguage): string {
+  const unit = UNITS.find((entry) => entry.codes.includes(uom.trim().toUpperCase()))
+  return unit ? unit[language][parseDecimal(quantity)?.eq(1) ? 0 : 1] : uom.trim()
+}
+
+/** The size of a line in words ("size 52", "made to measure"); null: it has none. */
+export function sizeInWords(line: Pick<DocumentLine, 'size' | 'madeToMeasure'>, language: DocumentLanguage): string | null {
+  if (line.madeToMeasure === true) return WORDS[language].madeToMeasure
+  const size = line.size?.trim()
+  return size ? `${WORDS[language].size} ${size}` : null
+}

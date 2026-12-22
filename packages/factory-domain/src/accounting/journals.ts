@@ -80,6 +80,8 @@ export function buyerOfBillTo(billTo: unknown): BuyerAsInvoiced {
       return { kind: 'IT_BUSINESS', name, vatId: text('vatNumber') ? `IT${text('vatNumber')}` : null, fiscalCode: text('fiscalCode'), country: 'IT' }
     case 'IT_CONSUMER':
       return { kind: 'IT_CONSUMER', name, vatId: null, fiscalCode: text('fiscalCode'), country: 'IT' }
+    case 'PLAIN':
+      return { kind: 'FOREIGN', name, vatId: text('taxNumber'), fiscalCode: null, country: addressCountry }
     case 'FOREIGN': {
       const country = text('country') ?? addressCountry
       const taxId = text('taxId')

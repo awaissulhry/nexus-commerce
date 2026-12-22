@@ -39,7 +39,6 @@ export interface DocumentWords {
     readonly inLiquidation: string
     readonly pec: string
     /** A company outside Italy: its tax number at home, its register entry. */
-    readonly taxNumberAbroad: string
     readonly registerAbroad: string
   }
   /** "How to pay": the account, what to write on the transfer, the instalments. */
@@ -163,7 +162,6 @@ const IT: DocumentWords = {
     soleShareholder: 'Società con socio unico',
     inLiquidation: 'in liquidazione',
     pec: 'PEC',
-    taxNumberAbroad: 'Codice fiscale estero',
     registerAbroad: 'Registro delle società',
   },
   pay: {
@@ -322,7 +320,6 @@ const EN: DocumentWords = {
     soleShareholder: 'Single-shareholder company',
     inLiquidation: 'in liquidation',
     pec: 'Certified email (PEC)',
-    taxNumberAbroad: 'Tax no.',
     registerAbroad: 'Company register',
   },
   pay: {
@@ -489,7 +486,14 @@ const COUNTRIES: Readonly<Record<string, Readonly<Record<DocumentLanguage, strin
   RO: { it: 'Romania', en: 'Romania' },
 }
 
-/** A country's name in the language; the ISO code when the table has none. */
+/** Every other country by its usual name; the code only where there is none. */
+function regionName(country: string, language: DocumentLanguage): string {
+  if (!/^[A-Z]{2}$/.test(country)) return country
+  return new Intl.DisplayNames([language], { type: 'region' }).of(country) ?? country
+}
+
+/** A country's name in the language. */
 export function countryName(code: string, language: DocumentLanguage): string {
-  return COUNTRIES[code.toUpperCase()]?.[language] ?? code.toUpperCase()
+  const country = code.toUpperCase()
+  return COUNTRIES[country]?.[language] ?? regionName(country, language)
 }

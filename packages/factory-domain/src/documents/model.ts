@@ -181,6 +181,10 @@ export interface DocumentLine {
   // What a bill knows of the goods it bills, for the columns and the sums of a look (look/papers.ts): the size, the colour, the
   // customs code, the delivery note and the customer's order it belongs to.
   readonly size?: string | null
+  /** Made to measure: the size is the customer's body, so no size of the scale is printed. */
+  readonly madeToMeasure?: boolean
+  /** The description does not name the size: the paper says it in its own language after it, where it has no column for it. */
+  readonly sizeApart?: boolean
   readonly colour?: string | null
   readonly hsCode?: string | null
   readonly ddtNumber?: string | null
@@ -330,7 +334,9 @@ export interface CustomsFacts {
 /** The account a customer pays to. */
 export interface PaperBank {
   readonly accountHolder?: string | null
-  readonly iban: string
+  readonly iban: string | null
+  /** The account of a bank without IBANs (then `iban` is null). */
+  readonly accountNumber?: string | null
   readonly bic?: string | null
   readonly bankName?: string | null
 }

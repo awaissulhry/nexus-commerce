@@ -85,20 +85,28 @@ describe('how to pay it (Q12: bank transfer)', () => {
 })
 
 describe("the company's bank account (Q12; stored with a step-up)", () => {
-  it('normalises and accepts an IBAN of a SEPA country with its length and check digits', () => {
+  it('normalises and accepts an IBAN with its length and check digits', () => {
     expect(bankDetailsOf({ accountHolder: ' Conceria Finta S.r.l. ', iban: 'it60 x054 2811 1010 0000 0123 456', bic: 'exmpitmm', bankName: null })).toEqual({
-      value: { accountHolder: 'Conceria Finta S.r.l.', iban: 'IT60X0542811101000000123456', bic: 'EXMPITMM', bankName: null },
+      value: { accountHolder: 'Conceria Finta S.r.l.', iban: 'IT60X0542811101000000123456', accountNumber: null, bic: 'EXMPITMM', bankName: null },
     })
     expect(maskIban('IT60X0542811101000000123456')).toBe('IT60…3456')
     expect(normaliseIban(' de89 3704 0044 0532 0130 00 ')).toBe('DE89370400440532013000')
   })
 
-  it('refuses a wrong check digit, a wrong length, a country outside SEPA, a missing holder, a bad BIC', () => {
+  it('refuses a wrong check digit, a wrong length, a country without IBANs, a missing holder, a bad BIC', () => {
     const issues = (input: Parameters<typeof bankDetailsOf>[0]) => ('issues' in bankDetailsOf(input) ? (bankDetailsOf(input) as { issues: { path: string; message: string }[] }).issues : [])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT61X0542811101000000123456', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'The IBAN check digits do not match: check it again.' }])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT60X054281110100000012345', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'An IBAN of IT has 27 characters.' }])
-    expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('Not an IBAN of a SEPA country.')
+    expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('This country has no IBAN: type the account number instead.')
     expect(issues({ accountHolder: null, iban: 'IT60X0542811101000000123456', bic: 'EXMP', bankName: null }).map((issue) => issue.path)).toEqual(['body/accountHolder', 'body/bic'])
+  })
+
+  it('takes the IBAN of every country that has one, else the number of the account with its bank', () => {
+    expect(bankDetailsOf({ accountHolder: 'Seed Proof Leathers', iban: 'PK36 SCBL 0000 0011 2345 6702', bic: null, bankName: 'Seed Bank' })).toMatchObject({ value: { iban: 'PK36SCBL0000001123456702', accountNumber: null } })
+    expect(bankDetailsOf({ accountHolder: 'Seed Proof Leathers', iban: null, accountNumber: ' 0011-223344 ', bic: 'scblpkkx', bankName: 'Seed Bank' })).toEqual({ value: { accountHolder: 'Seed Proof Leathers', iban: null, accountNumber: '0011-223344', bic: 'SCBLPKKX', bankName: 'Seed Bank' } })
+    const paths = (input: Parameters<typeof bankDetailsOf>[0]) => ((bankDetailsOf(input) as { issues: { path: string }[] }).issues ?? []).map((issue) => issue.path)
+    expect(paths({ accountHolder: 'X', iban: null, accountNumber: '1', bic: null, bankName: null })).toEqual(['body/accountNumber', 'body/bankName', 'body/accountHolder'])
+    expect(paths({ accountHolder: 'Seed', iban: 'IT60X0542811101000000123456', accountNumber: '123456', bic: null, bankName: null })).toEqual(['body/accountNumber'])
   })
 
   it('every field empty removes the account; a holder without an IBAN is refused', () => {
