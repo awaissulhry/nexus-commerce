@@ -7,6 +7,7 @@ import {
   CANCEL_STATUSES,
   daysLate,
   followMoves,
+  openAgainTo,
   orderActions,
   orderFromVersion,
   orderProgress,
@@ -109,6 +110,9 @@ describe('the moves the system follows (workorder.released, shipments, the settl
     expect(followMoves('SHIPPED', { shipped: 'PARTLY' })).toEqual(['PARTLY_SHIPPED'])
     expect(followMoves('SHIPPED', { shipped: 'ALL', settlement: unsettled })).toEqual([])
     expect(followMoves('CLOSED', { shipped: 'PARTLY' })).toEqual([])
+    // Opened again by a person: it follows its facts, but a person closes it.
+    expect(followMoves('SHIPPED', { shipped: 'ALL', delivered: true, settlement: settled, openedAgain: true })).toEqual(['DELIVERED'])
+    expect([openAgainTo({ deliveredAt: null }), openAgainTo({ deliveredAt: '2026-12-01T10:00:00.000Z' })]).toEqual(['SHIPPED', 'DELIVERED'])
     expect(followMoves('CANCELLED', { releasedWorkOrders: 1 })).toEqual([])
   })
 
@@ -366,7 +370,7 @@ describe('what a person may do next', () => {
       { action: 'close', allowed: true, needsReason: false, held: null },
     ])
     expect(orderActions('SHIPPED', { settlement: unsettled }).find((action) => action.action === 'close')).toMatchObject({ needsReason: true, held: expect.stringMatching(/^Not settled: A balance/) })
-    expect(orderActions('CLOSED', {})).toEqual([])
+    expect(orderActions('CLOSED', {})).toEqual([{ action: 'openAgain', allowed: true, needsReason: true, held: null }])
   })
   // ── B-OO-003 (order overview N3): an order waiting for a yes is cancelled too ──
   it('a waiting order offers cancel (a reason asked); its impact check has no STATE block; shipped states keep theirs', () => {

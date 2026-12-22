@@ -8,7 +8,8 @@ import { issuedInvoiceOf } from '../invoice-files'
 import { draftChecks } from '../issue'
 import { lookAtIssue } from '../paper-facts'
 import { officeContextOf, readLines } from '../store'
-import { draftOfGoods, goodsPlan, taxOfficeOf, type GoodsInput } from './ask'
+import { taxOfficeOf } from '../tax-office'
+import { draftOfGoods, goodsPlan, type GoodsInput } from './ask'
 import { invoiceContacts, mailHindrance } from './mail'
 
 /**

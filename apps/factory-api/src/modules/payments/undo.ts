@@ -11,6 +11,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { settleOrders } from '../invoicing/from-shipment/settlement'
+import { reopenDepositInCommand } from '../sales/deposits/deposits'
 import { lockMoney } from './locks'
 import { refundedOf } from './refunds'
 import { allocatedOf, officeContextOf, officePayment, paymentDetail, readPayment, type PaymentDetail } from './store'
@@ -21,8 +22,8 @@ import { allocatedOf, officeContextOf, officePayment, paymentDetail, readPayment
  * the payment's money lock, then the request's (reverseAllocation's order); every live allocation of the payment on THIS request
  * reversed (append-only rows, the reason in their note); when the payment then pays nothing, voided with the same reason (the
  * void's checks: nothing refunded, the month's HARD lock refused, a SOFT one with an override reason); the request's order settled
- * again at the end. Held in words (the plan read's verdict, factory-domain money-plan `undoVerdictOf`): the request PAID (a NONE
- * one is carried), a deposit invoice (TD02) of the request issued and not credited in full ("a credit note first, in Finance"),
+ * again at the end. A request it had paid in full is asked for again. Held in words (the plan read's verdict, factory-domain money-plan
+ * `undoVerdictOf`): a deposit invoice (TD02) of the request issued and not credited in full ("a credit note first, in Finance"),
  * its draft, a write-off standing on the payment. Never deleted: reversed and voided rows stay. Audit payments.undoDepositPayment.
  */
 
@@ -77,6 +78,8 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       const standing = await tx.paymentWriteOff.findFirst({ where: { paymentId: current.id, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })
       const verdict = await depositUndoVerdict(tx, request, standing !== null)
       if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `undo/${verdict.code}`, message: verdict.why!.en }])
+      // Said paid in full by this money: asked for again, before its money comes off.
+      await reopenDepositInCommand(tools, request.id, reason)
       // The payment's allocations on this request reversed (append-only rows).
       const reversed: string[] = []
       for (const allocation of live) {

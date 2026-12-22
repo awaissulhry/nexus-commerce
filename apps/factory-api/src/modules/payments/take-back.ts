@@ -5,10 +5,12 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_RECORD, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
+import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
+import { reopenDepositInCommand } from '../sales/deposits/deposits'
 import { lockAll, lockMoney } from './locks'
 import { reverseMatch } from './matching/accept'
 import { refundedOf } from './refunds'
@@ -24,7 +26,8 @@ import { reverseWriteOffInCommand } from './write-offs/write-offs'
  * The payment a line of the bank recorded goes the bank's own way back (its line is to match again). Refused in words:
  *   BANK_LINE       a line of the bank names this payment, which was written down before: that line is taken back first
  *   REFUNDED        part of it was given back, or is to be: that is cancelled first
- *   a deposit       the order's own words (its invoice went, it is carried over, the deposit is paid)
+ *   a deposit       its invoice went or is drafted (a credit note first), or it was carried onto the order's invoice; a deposit this money
+ *                   had paid in full is asked for again
  *   a closed month  the month it came in is closed
  */
 
@@ -86,7 +89,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   await lockMoney(tx, tools.context, 'payment', paymentId)
   const current = (await readPayment(tx, paymentId))!
   if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is taken back already.')
-  const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFromId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
   const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
   const requestIds = live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))
@@ -95,6 +98,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   await lockAll(tx, tools.context, 'invoice', invoiceIds)
   if (await tx.bankMatch.findFirst({ where: { paymentId, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })) throw refusal('BANK_LINE', 'A line of the bank names this payment: take that line back first, in Bank.')
   if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.')
+  if (live.some((row) => row.carriedFromId !== null)) throw new DomainError('conflict', UNDO_HELD_WORDS.CARRIED.en, [{ path: 'refusal/CARRIED', message: UNDO_HELD_WORDS.CARRIED.en, words: UNDO_HELD_WORDS.CARRIED }])
   for (const request of await tx.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })) {
     const verdict = await depositUndoVerdict(tx, request, false)
     if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
@@ -103,6 +107,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   await honourPeriodLocks(tools, [{ companyId: current.companyId, day: receivedOn, refused: `the payment received on ${dayWords(receivedOn)} (${current.externalRef}) is not taken back`, path: 'body/reason', record: { type: 'Payment', id: paymentId } }], input.periodLockOverride)
   // Its small differences first (they stand on its places), then its places, each with a row of its own.
   for (const writeOff of await tx.paymentWriteOff.findMany({ where: { paymentId, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })) await reverseWriteOffInCommand(tools, writeOff.id, `The payment was taken back: ${reason}`)
+  for (const requestId of [...new Set(requestIds)].sort()) await reopenDepositInCommand(tools, requestId, reason)
   const reversed: string[] = []
   for (const allocation of live) {
     const id = newId()

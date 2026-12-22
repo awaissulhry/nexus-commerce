@@ -25,6 +25,14 @@ import type { CoreLine } from './invoices'
  * N3.1 for an export), and a causale naming the payment.
  */
 
+/**
+ * How long the app waits, after the money of a deposit was written down, before the deposit's invoice takes its number: an invoice is final,
+ * and a mistake in the money (the wrong customer, the wrong amount) is seen and taken back in these minutes. The day of the invoice may be
+ * the day after when the money is written down just before midnight: well inside the twelve days the law gives.
+ */
+export const DEPOSIT_INVOICE_WAIT_MINUTES = 10
+export const depositInvoiceWaitMs = (writtenAt: Date | string, now: Date): number => Math.max(0, new Date(writtenAt).getTime() + DEPOSIT_INVOICE_WAIT_MINUTES * 60_000 - now.getTime())
+
 export interface DepositInvoiceDecisionInput {
   readonly fiscalDocument: 'TD02' | 'NONE'
   /** The rule code the request recorded (its fiscalRule). */

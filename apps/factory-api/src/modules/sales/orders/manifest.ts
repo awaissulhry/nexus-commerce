@@ -23,6 +23,8 @@ export const manifest = defineManifest({
   'POST /sales/orders/:orderId/ready': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'POST /sales/orders/:orderId/cancel': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'POST /sales/orders/:orderId/close': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
+  // The way back from a closing, by the rights that close (the handler: orders.manage or orders.close).
+  'POST /sales/orders/:orderId/open-again': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   // B-W2a-30 (orders every day): manual entry, amendments, close and reopen lines, the cancel's impact check, the payment
   // schedule, an order copied as a new quote (orders.view on it; quotes.manage for the customer it is for).
   'GET /sales/order-numbers/next': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },

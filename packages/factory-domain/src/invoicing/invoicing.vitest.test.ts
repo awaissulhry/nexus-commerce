@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { depositInvoiceWaitMs } from './deposit'
 import { describe, expect, it } from 'vitest'
 import { validateXML } from 'xmllint-wasm'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
@@ -295,5 +296,13 @@ describe('the checks before issue, in plain words', () => {
     const problems = issueProblems(facts({ docType: 'TD02', deposit: { status: 'PAID', currency: 'EUR', amount: 100000, invoicedGross: 50000 } }))
     expect(problems.map((problem) => problem.code)).toEqual(['DEPOSIT_OVER_REQUEST'])
     expect(problems[0]!.message).toContain('1000.00 EUR')
+  })
+})
+
+describe('the invoice of a deposit waits before it takes its number', () => {
+  it('ten minutes after the money was written down, never below nothing', () => {
+    expect(depositInvoiceWaitMs('2026-12-01T10:00:00.000Z', new Date('2026-12-01T10:00:00.000Z'))).toBe(600_000)
+    expect(depositInvoiceWaitMs('2026-12-01T10:00:00.000Z', new Date('2026-12-01T10:09:00.000Z'))).toBe(60_000)
+    expect(depositInvoiceWaitMs('2026-12-01T10:00:00.000Z', new Date('2026-12-01T11:00:00.000Z'))).toBe(0)
   })
 })

@@ -3,8 +3,6 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DomainError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { inItaly } from '@nexus/factory-domain/documents/legal'
-import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { issueStops } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { PRESS_UNDO_SECONDS } from '@nexus/factory-domain/invoicing/presses/rules'
@@ -15,7 +13,8 @@ import { draftFromDdtsInCommand, draftPlanOf, scopeOfDdts, type DraftPlan, type 
 import { readDdts } from '../from-shipment/store'
 import { draftFromShipmentInCommand } from '../from-shipment/without-ddt'
 import { draftChecks, refusal } from '../issue'
-import { assertMay, officeContextOf, officeInvoice, readInvoice, type InvoiceRow, type Reader } from '../store'
+import { assertMay, officeContextOf, officeInvoice, readInvoice, type InvoiceRow } from '../store'
+import { taxOfficeOf } from '../tax-office'
 import { insertPress, pressViews, problemRows, readPress, type PressProblem, type PressView } from './store'
 
 /**
@@ -90,15 +89,6 @@ export async function draftOfGoods(tools: CommandTools, goods: GoodsInput, known
     ? await draftFromDdtsInCommand(tools, known.scope, [...new Set(goods.ddtIds)], { ddtIds: goods.ddtIds }, known.plan!, 'invoices.fromDdts')
     : await draftFromShipmentInCommand(tools, { shipmentId: goods.shipmentId!, salesOrderId: goods.salesOrderId }, known.scope, known.plan!)
   return (await readInvoice(tools.tx, made.invoice.id))!
-}
-
-/** The company's way to the tax office: null outside Italy (no file is made), else none, linked for practice, or linked. */
-export async function taxOfficeOf(db: Reader, companyId: string): Promise<'none' | 'practice' | 'linked' | null> {
-  const company = await db.company.findUnique({ where: { id: companyId }, select: { country: true, address: true } })
-  if (!company || !inItaly({ country: company.country, address: company.address as unknown as PostalAddress | null })) return null
-  const accounts = await db.integrationAccount.findMany({ where: { provider: 'SDI', companyId, status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
-  const only = accounts.length === 1 && accounts[0]!.status === 'ACTIVE' ? accounts[0]! : null
-  return only === null ? 'none' : only.mode === 'LIVE' ? 'linked' : 'practice'
 }
 
 async function askOne(caller: CommandCaller, item: AskInput['items'][number], body: AskInput, index: number, idempotencyKey: string | undefined): Promise<string> {

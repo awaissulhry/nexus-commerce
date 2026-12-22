@@ -6,7 +6,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { BY_HAND_NOTES, MONEY_PLAN_REFUSAL_WORDS, UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
+import { BY_HAND_NOTES, MONEY_PLAN_REFUSAL_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -444,10 +444,18 @@ describe('B-OM-017 undo a payment on a deposit request', () => {
     const after = await planOf(order.id)
     expect(requestOf(after, balance.id)).toMatchObject({ paid: 0 })
     expect(requestOf(after, deposit.id)).toMatchObject({ status: 'PAID', paid: deposit.amount })
-    // The deposit is PAID: its payment stays (a refund is a credit note and a refund).
-    expect(requestOf(after, deposit.id).payments[0].undo).toEqual({ may: false, why: UNDO_HELD_WORDS.PAID, code: 'PAID' })
-    const held = await refused('finance', 'POST', `/payments/${payment.id}/undo`, { depositRequestId: deposit.id, version: answer.payment.version, reason: 'Made-up: all of it.' }, 409)
-    expect(held).toMatchObject({ message: UNDO_HELD_WORDS.PAID.en, issues: [{ path: 'undo/PAID', message: UNDO_HELD_WORDS.PAID.en }] })
+    // The deposit is PAID and no invoice of it went: a mistake is undone as well. It is asked for again, and its step on the plan with it.
+    await followDeposit(deposit.id, order.id)
+    expect(stepOf(await planOf(order.id), 'DEPOSIT').status).toBe('PAID')
+    expect(requestOf(after, deposit.id).payments[0].undo).toEqual({ may: true, why: null, code: null })
+    const whole = await ok('finance', 'POST', `/payments/${payment.id}/undo`, { depositRequestId: deposit.id, version: answer.payment.version, reason: 'Made-up: all of it.' })
+    expect(whole).toMatchObject({ payment: { status: 'VOIDED' }, undone: { voided: true } })
+    const open = await planOf(order.id)
+    expect(requestOf(open, deposit.id)).toMatchObject({ status: 'OPEN', paid: 0 })
+    expect(stepOf(open, 'DEPOSIT').status).toBe('OPEN')
+    // A late hand of the worker on the old news changes nothing.
+    await followDeposit(deposit.id, order.id)
+    expect(stepOf(await planOf(order.id), 'DEPOSIT').status).toBe('OPEN')
   })
 })
 
