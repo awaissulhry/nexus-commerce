@@ -421,7 +421,7 @@
   },
   "spec": {
     "title": "Measurement spec",
-    "intro": "Points of measure × sizes of revision {revision}, graded from the base size.",
+    "intro": "Points of measure × sizes of version {revision}, graded from the base size.",
     "loading": "Reading the measurement spec…",
     "failed": "Couldn't load the measurement spec",
     "add": "Add points",
@@ -478,18 +478,18 @@
       "remove_other": "Take out {count}"
     },
     "frozen": {
-      "released": "Revision {revision} is released and frozen: its spec is read only.",
-      "obsolete": "Revision {revision} is obsolete and frozen: its spec is read only."
+      "released": "Version {revision} is released and frozen: its spec is read only.",
+      "obsolete": "Version {revision} is obsolete and frozen: its spec is read only."
     },
     "held": {
       "archived": "The product is archived: its spec does not change.",
-      "frozen": "This revision is frozen: its spec changes only in a new revision.",
+      "frozen": "This version is frozen: its spec changes only in a new version.",
       "approved": "The spec is approved: reopen it to change it.",
       "archivedSpec": "This spec is archived: it never changes.",
       "noManage": "Changing the spec needs the right to edit a draft bill of materials (a product developer's role).",
       "rule": "The product's edit rule holds changes in this lifecycle state (Product settings).",
       "noRange": "The product has no sizes yet: choose them above first.",
-      "noRelease": "Approving or reopening needs the right to release a revision.",
+      "noRelease": "Approving or reopening needs the right to release a version.",
       "notDraft": "Only a draft spec is approved.",
       "noPoints": "Add points first.",
       "missing_one": "{count} value is still missing.",
@@ -505,8 +505,8 @@
     "offline_one": "Offline: {count} value waits on this page and is sent when the connection is back.",
     "offline_other": "Offline: {count} values wait on this page and are sent when the connection is back.",
     "empty": {
-      "body": "Start the spec of revision {revision}: its base size and grade rule, or a copy of an earlier spec.",
-      "held": "This revision has no measurement spec.",
+      "body": "Start the spec of version {revision}: its base size and grade rule, or a copy of an earlier spec.",
+      "held": "This version has no measurement spec.",
       "points": "Add the points this product is measured at, each with its value in the base size.",
       "frozen": "This spec has no points."
     },
@@ -539,11 +539,11 @@
       "tolerance": "Type a tolerance of 0 or more, with at most 2 decimals."
     },
     "start": {
-      "title": "Start the measurement spec of revision {revision}",
+      "title": "Start the measurement spec of version {revision}",
       "intro": "Type the base size's values; a grade rule fills the other sizes.",
       "from": "Start from",
       "blank": "Blank",
-      "copy": "A copy of an earlier spec of this revision",
+      "copy": "A copy of an earlier spec of this version",
       "copyOf": "Copy of",
       "archivedSpec": "Spec with base {base}, started {date}",
       "go": "Start",
@@ -669,18 +669,18 @@
         "reason": "Say why first."
       },
       "approve": {
-        "title": "Approve the measurement spec of revision {revision}",
+        "title": "Approve the measurement spec of version {revision}",
         "body": "{points} point(s) × {sizes} size(s), none missing. Once approved, the final inspection measures against it and it changes only after it is reopened.",
         "go": "Approve"
       },
       "reopen": {
-        "title": "Reopen the measurement spec of revision {revision}",
+        "title": "Reopen the measurement spec of version {revision}",
         "body": "Its approval is cleared; the final inspection no longer measures against it until it is approved again.",
         "go": "Reopen"
       },
       "archive": {
-        "title": "Archive the measurement spec of revision {revision}",
-        "body": "It is kept, read only; a new spec of this revision can then be started (a copy of it, too).",
+        "title": "Archive the measurement spec of version {revision}",
+        "body": "It is kept, read only; a new spec of this version can then be started (a copy of it, too).",
         "go": "Archive"
       }
     },

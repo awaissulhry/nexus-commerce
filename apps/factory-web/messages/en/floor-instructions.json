@@ -126,18 +126,18 @@
     "fact": {
       "workOrder": "Work order",
       "style": "Style",
-      "revision": "Spec revision",
+      "revision": "Spec version",
       "colourway": "Colourway",
       "size": "Size",
       "bundle": "Bundle",
       "label": "Label",
       "ppe": "PPE"
     },
-    "revision": "Revision {n}",
-    "noRevision": "No revision chosen",
+    "revision": "Version {n}",
+    "noRevision": "No version chosen",
     "frozen": "Frozen at release, {date}",
     "pieces": "{count} pieces",
-    "labelValue": "{code} · revision {n}",
+    "labelValue": "{code} · version {n}",
     "noLabel": "No label set",
     "measuresTitle": "Measures for size {size}",
     "col": {
@@ -168,11 +168,11 @@
     "pdfNote": "The full spec pages with the label positions are the tech pack's: the office prints them.",
     "banner": {
       "title": "Spec changed",
-      "newer": "Revision {newer} of this spec is out. This work order is made to revision {pinned}: keep to revision {pinned} until the office decides.",
-      "withdrawn": "Revision {pinned} of this spec was withdrawn. Keep to the pages you have and ask the office before going on.",
+      "newer": "Version {newer} of this spec is out. This work order is made to version {pinned}: keep to version {pinned} until the office decides.",
+      "withdrawn": "Version {pinned} of this spec was withdrawn. Keep to the pages you have and ask the office before going on.",
       "decided": {
-        "FINISH_OLD": "Decided ({changeOrder}): finish this work order on revision {pinned}, as these pages show.",
-        "REWORK": "Decided ({changeOrder}): rework to revision {newer}. The new pages apply.",
+        "FINISH_OLD": "Decided ({changeOrder}): finish this work order on version {pinned}, as these pages show.",
+        "REWORK": "Decided ({changeOrder}): rework to version {newer}. The new pages apply.",
         "SCRAP": "Decided ({changeOrder}): the work in progress is scrapped. Stop and ask your team leader.",
         "HOLD": "Decided ({changeOrder}): the work order is held. Stop and ask your team leader."
       },

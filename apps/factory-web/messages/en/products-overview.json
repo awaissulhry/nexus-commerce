@@ -29,8 +29,8 @@
     "foot": "{company} · no price on this page",
     "label": "Product sheet of {name}",
     "material": "Material",
-    "revisionLabel": "Revision",
-    "noRevision": "No revision yet",
+    "revisionLabel": "Version",
+    "noRevision": "No version yet",
     "ceClass": "CE class {class}",
     "ceClassStandard": "CE class {class} · {standard}",
     "noClass": "No class yet",
@@ -40,7 +40,7 @@
   },
   "overview": {
     "answer": {
-      "noRevision": "No revision yet.",
+      "noRevision": "No version yet.",
       "inOrders_one": "It is in {count} order.",
       "inOrders_other": "It is in {count} orders.",
       "noOrders": "No order uses it yet."
@@ -53,7 +53,7 @@
     "facts": {
       "title": "Product facts",
       "change": "Change",
-      "info": "The fixed facts of this product. Product facts change with the right to manage products; the designer changes them while the newest revision is a draft.",
+      "info": "The fixed facts of this product. Product facts change with the right to manage products; the designer changes them while the newest version is a draft.",
       "materials": "Materials",
       "notChosen": "Not chosen yet",
       "ceClass": "CE class {class}",
@@ -66,7 +66,7 @@
       "things_other": "{count} things before release.",
       "info": "What a draft still needs before it can be ordered. Press r to open the check.",
       "ready": "Ready. The production manager or the owner can release it, or anyone given that right.",
-      "released": "Revision {revision} is released. Orders use it.",
+      "released": "Version {revision} is released. Orders use it.",
       "more_one": "And {count} more thing.",
       "more_other": "And {count} more things."
     },
@@ -174,14 +174,14 @@
       "waiting_one": "{count} sheet still waits.",
       "waiting_other": "{count} sheets still wait."
     },
-    "lock": "Revision {revision} is released: it is frozen.",
+    "lock": "Version {revision} is released: it is frozen.",
     "answerShort": "{from} to {to}. The base size is {base}.",
     "sizesLabel": "Sizes",
     "marked": "Sizes (the base size is marked)"
   },
   "mat": {
-    "lock": "Revision {revision} is released: its material list is frozen.",
-    "lockCost": "Revision {revision} is released: its material list is frozen. A cost can change at any time."
+    "lock": "Version {revision} is released: its material list is frozen.",
+    "lockCost": "Version {revision} is released: its material list is frozen. A cost can change at any time."
   },
   "more": {
     "title": "More",
@@ -195,7 +195,7 @@
       "level": "CE level {level}. The label goes on each piece.",
       "none": "No CE class yet. Choose one before release."
     },
-    "lock": "Revision {revision} is released: it is frozen.",
+    "lock": "Version {revision} is released: it is frozen.",
     "class": {
       "title": "Protection class",
       "info": "The class of the protective garment (EN 17092): AAA is the highest.",
@@ -235,19 +235,19 @@
       "none": "No pattern piece is written yet.",
       "chip": "{name} ×{count}"
     },
-    "lock": "Revision {revision} is released: its pattern pieces are frozen.",
+    "lock": "Version {revision} is released: its pattern pieces are frozen.",
     "more": {
       "answer": "The pattern files, and each pattern piece with its material, grade, grain and sizes.",
-      "info": "The pattern files of each revision and size range, and the pattern pieces in full: how many of each, the material line it is cut from, the lowest hide grade, the grain and the sizes. Closed to keep the page short."
+      "info": "The pattern files of each version and size range, and the pattern pieces in full: how many of each, the material line it is cut from, the lowest hide grade, the grain and the sizes. Closed to keep the page short."
     }
   },
   "versions": {
-    "answer": "A released revision is frozen. A change goes into the next revision.",
-    "noRevision": "No revision yet.",
+    "answer": "A released version is frozen. A change goes into the next version.",
+    "noRevision": "No version yet.",
     "revisions": {
-      "title": "Revisions",
-      "info": "Every revision of this product. Orders use the released one.",
-      "rev": "Revision {revision}"
+      "title": "Versions",
+      "info": "Every version of this product. Orders use the released one.",
+      "rev": "Version {revision}"
     },
     "flag": {
       "DRAFT": "Draft",
@@ -256,7 +256,7 @@
     },
     "asks": {
       "title": "Changes asked",
-      "info": "What people ask to change. A change goes into the next revision.",
+      "info": "What people ask to change. A change goes into the next version.",
       "none": "No change is asked.",
       "held": "The changes asked are not in your role.",
       "failed": "The changes asked could not be read.",
@@ -281,7 +281,7 @@
     },
     "history": {
       "title": "What changed",
-      "info": "Every change that a tab of this product wrote: the product and its revisions, the materials, the route, the sizes. When, who, what. The amount of a cost is never here for sales or the designer: it is in the owner’s own list.",
+      "info": "Every change that a tab of this product wrote: the product and its versions, the materials, the route, the sizes. When, who, what. The amount of a cost is never here for sales or the designer: it is in the owner’s own list.",
       "none": "No change yet. A change on Materials, Route, Sizes or Cost shows here.",
       "failed": "What changed could not be read.",
       "onlyYou": "only you see it",
@@ -312,9 +312,9 @@
         "SIZES": "Sizes",
         "SIZES_CHANGED": "Sizes changed",
         "STATUS": "Status",
-        "REVISION_STARTED": "Revision",
-        "REVISION_RELEASED": "Revision",
-        "DRAFT_DROPPED": "Revision",
+        "REVISION_STARTED": "Version",
+        "REVISION_RELEASED": "Version",
+        "DRAFT_DROPPED": "Version",
         "MATERIALS": "Material list changed",
         "LEATHERS": "Materials to choose from",
         "ROUTE": "Route changed",
@@ -344,10 +344,10 @@
         "COST_CHANGED": "Cost changed"
       },
       "detail": {
-        "REVISION_STARTED": "Rev {subject} draft",
-        "REVISION_RELEASED": "Rev {subject} released",
-        "DRAFT_DROPPED": "Rev {subject} draft dropped",
-        "TECH_PACK_PDF": "Rev {subject}",
+        "REVISION_STARTED": "Version {subject} draft",
+        "REVISION_RELEASED": "Version {subject} released",
+        "DRAFT_DROPPED": "Version {subject} draft dropped",
+        "TECH_PACK_PDF": "Version {subject}",
         "PINS": "pins {subject}",
         "STANDARD_COST_KEPT": "version {subject}",
         "STANDARD_COST_ASKED": "version {subject}",
@@ -357,8 +357,8 @@
       }
     },
     "more": {
-      "answer": "Compare revisions, each revision in full, the change requests and change orders, and the orders on older revisions.",
-      "info": "Compare two revisions part by part; each revision with why it changed, who released it and what was made from it; the change requests and change orders of this product; the open quotes and orders that still use an older revision. Closed to keep the page short."
+      "answer": "Compare versions, each version in full, the change requests and change orders, and the orders on older versions.",
+      "info": "Compare two versions part by part; each version with why it changed, who released it and what was made from it; the change requests and change orders of this product; the open quotes and orders that still use an older version. Closed to keep the page short."
     }
   }
 }

@@ -67,7 +67,7 @@ function record(tools: CommandTools, style: LockedStyle, revisionId: string, rev
 const ROUTE_IN_USE = { en: 'An order line uses this route.', it: 'Una riga d’ordine usa questo percorso.' }
 
 /** A revision's routes have different names (the wave's unique key): 409 in words. */
-const ROUTE_NAME_TAKEN = { en: 'Another route of this revision has this name.', it: 'Un altro percorso di questa revisione ha questo nome.' }
+const ROUTE_NAME_TAKEN = { en: 'Another route of this version has this name.', it: 'Un altro percorso di questa versione ha questo nome.' }
 const nameTaken = (error: unknown): never => {
   if ((error as { code?: unknown } | null)?.code === 'P2002') throw new DomainError('conflict', ROUTE_NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', message: ROUTE_NAME_TAKEN.en }])
   throw error
