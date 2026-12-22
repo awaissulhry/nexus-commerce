@@ -28,7 +28,7 @@ const FACTS = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirma
 describe('item 1 — a band button has a size (S1-webA’s ask): lg for the design’s big buttons, sm otherwise', () => {
   it('Orders’ + New order and the order’s Ask for a change… are lg; the shell draws a button at its size, sm when none', () => {
     expect(listBandOf({ words: orderWords('en'), asOf: null, newOrder: `${PREFIX}/orders/new` }).actions?.[0]).toMatchObject({ id: 'new-order', size: 'lg' })
-    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS, onAsk: () => undefined })
     expect(band.actions?.find((action) => action.id === 'ask')).toMatchObject({ variant: 'primary', size: 'lg' })
     const shell = read('./view/PortalShellView.tsx')
     expect(shell.match(/size=\{action\.size \?\? 'sm'\}/g)).toHaveLength(2)
@@ -77,7 +77,7 @@ describe('item 3 — the search placeholder ends with the ONE ellipsis character
 describe('item 4 — the design’s phone band (+ S1-webA’s ask: an option on the band action)', () => {
   it('the order’s and Orders’ primaries stay in the band on a phone (`phone: band`); any other primary keeps the action bar', () => {
     expect(listBandOf({ words: orderWords('en'), asOf: null, newOrder: `${PREFIX}/orders/new` }).actions?.[0]).toMatchObject({ phone: 'band' })
-    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS, onAsk: () => undefined })
     expect(band.actions?.find((action) => action.id === 'ask')).toMatchObject({ phone: 'band' })
     expect(read('./frame.tsx')).toContain("phone?: 'band' | 'bar'")
     const shell = read('./view/PortalShellView.tsx')

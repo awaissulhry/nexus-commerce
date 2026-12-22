@@ -220,6 +220,8 @@ export const boardContract = defineContract({
       lanes: z.array(lane),
       /** The orders of `items` in no lane: not started yet, or in work with no basket of their own to show. */
       unplaced: z.array(id()),
+      /** Pieces of each order that can go into a new package now (quality released them, no package or shipment has them); none: not in the list. */
+      sendable: z.array(output({ orderId: id(), pieces: z.number().int() })),
       /** One order has more work than a board counts: its pieces are not all here. */
       more: z.boolean(),
       live,

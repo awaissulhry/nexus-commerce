@@ -20,6 +20,7 @@ import { defineEvent } from '../events/define'
  *                                    office decided it
  *   portal_order_request.picture_set  N9: the order's picture was chosen or cleared on a Draft or Sent order, from either door
  *   payment_notice.sent              owb- po2.2: a customer said it paid for one of its orders ("I paid": a notice, nothing owed moves)
+ *   payment_notice.taken_back        the customer took "I paid" back before the office answered
  *   customer_file_ask.withdrawn      next round PR-11b: the customer cancelled its ask for a file (its office notice is settled)
  *   delivery_address.checked        the office approved or refused an address the customer added (B-W2b-F15)
  *
@@ -105,6 +106,13 @@ export const events = [
     type: 'payment_notice.sent',
     context: 'portal-ordering',
     description: 'A customer told the factory it paid for one of its orders (a notice the office records or dismisses; nothing owed changes by it).',
+    payload: z.strictObject({ noticeId: z.uuid(), salesOrderId: z.uuid(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['noticeId', 'salesOrderId'] },
+  }),
+  defineEvent({
+    type: 'payment_notice.taken_back',
+    context: 'portal-ordering',
+    description: 'A customer took back that it paid, before the office answered (what it owes waits again; nothing owed changes by it).',
     payload: z.strictObject({ noticeId: z.uuid(), salesOrderId: z.uuid(), partyId: z.uuid() }),
     live: { permission: 'orders.view', fields: ['noticeId', 'salesOrderId'] },
   }),

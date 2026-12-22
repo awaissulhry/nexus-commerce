@@ -24,7 +24,9 @@
     "deliveries": "Deliveries",
     "profile": "Profile",
     "accounting": "Accounting",
-    "auditRoom": "Audit room"
+    "auditRoom": "Audit room",
+    "moneyPapers": "Money & papers",
+    "papers": "Papers"
   },
   "top": {
     "home": "{name} portal: Home",

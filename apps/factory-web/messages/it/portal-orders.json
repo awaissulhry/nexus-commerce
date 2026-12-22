@@ -411,7 +411,7 @@
     "note": "Nota",
     "noteHint": "Qualcosa che dobbiamo sapere (facoltativo).",
     "noteNeeded": "Scriveteci qualche parola: questo motivo lo richiede.",
-    "send": "Invia la richiesta di annullamento",
+    "send": "Chiedete di annullare",
     "problem": {
       "lines": "Scegliete almeno una riga che si può annullare.",
       "reason": "Scegliete un motivo.",
@@ -858,7 +858,7 @@
     "deposit": "Acconto da pagare entro il {date}"
   },
   "money": {
-    "sent": "Abbiamo avvisato la fabbrica. Registra il pagamento quando arriva."
+    "notSent": "Non ha funzionato. Non è stato inviato nulla."
   },
   "look": {
     "life": {

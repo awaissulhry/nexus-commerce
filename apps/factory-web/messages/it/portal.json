@@ -24,7 +24,9 @@
     "deliveries": "Consegne",
     "profile": "Profilo",
     "accounting": "Contabilità",
-    "auditRoom": "Sala revisione"
+    "auditRoom": "Sala revisione",
+    "moneyPapers": "Pagamenti e documenti",
+    "papers": "Documenti"
   },
   "top": {
     "home": "Portale {name}: Home",

@@ -629,7 +629,8 @@ export const fetchRequests = (api: ApiClient, orderId: string, signal?: AbortSig
 
 export interface ChangeBody {
   readonly kind: 'CHANGE'
-  readonly cells: readonly { lineId: string; size: string; quantity: number }[]
+  /** None: no size is asked. */
+  readonly cells?: readonly { lineId: string; size: string; quantity: number }[]
   readonly requestedDate?: string | null
   readonly shipToAddressId?: string | null
   readonly note?: string | null

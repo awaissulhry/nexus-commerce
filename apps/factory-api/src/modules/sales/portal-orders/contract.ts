@@ -631,6 +631,8 @@ export const moneyContract = defineContract({
       invoices: z.array(output({ id: id(), kind: z.enum(MONEY_DOCUMENT_KINDS), number: z.string(), date: z.string(), amount: money.price(z.number().int()), open: amount, documentId: id().nullable() })),
       notices: z.array(notice),
       may: output({ notify: z.boolean() }),
+      /** While something is still to pay: the factory's account (null: none on record) and what to write in the transfer. */
+      pay: output({ bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(), reference: z.string() }).nullable(),
     }),
   },
 })

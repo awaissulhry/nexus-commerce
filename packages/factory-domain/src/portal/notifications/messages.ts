@@ -122,6 +122,13 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.payment.recorded': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received the payment you told us about for {yours}{reason}', it: 'Abbiamo ricevuto il pagamento che ci avete comunicato per {yours}{reason}' },
   'portal.payment.not_found': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not find the payment you told us about for {yours}{reason}', it: 'Non abbiamo trovato il pagamento che ci avete comunicato per {yours}{reason}' },
   'portal.file.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'The file you asked for on {yours} is here: check it', it: 'Il file che avete chiesto per {yours} è arrivato: controllatelo' },
+  // An answer that waited its seconds and could not be given ({yours}: the customer's own order, else what was asked).
+  'portal.answer.withdrawn': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take your answer for {yours}: we had taken the question back', it: 'Non abbiamo preso la vostra risposta per {yours}: avevamo ritirato la domanda' },
+  'portal.answer.changed': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take your answer for {yours}: it changed in the same moment. Please look at it again', it: 'Non abbiamo preso la vostra risposta per {yours}: è cambiato nello stesso momento. Guardatelo di nuovo' },
+  'portal.answer.answered': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take your answer for {yours}: there was another answer first', it: 'Non abbiamo preso la vostra risposta per {yours}: c’era già un’altra risposta' },
+  'portal.answer.no_right': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take the answer of {who} for {yours}: they may not answer any more. It waits for you again', it: 'Non abbiamo preso la risposta di {who} per {yours}: non può più rispondere. Aspetta di nuovo voi' },
+  // A colleague who sees no prices asks the one who does.
+  'portal.answer.asked': { topic: 'ORDERS', category: 'ASSIGNMENT', en: '{who} asks you: say yes or no to our question about {yours}. A price is in it', it: '{who} vi chiede: dite sì o no alla nostra domanda su {yours}. C’è un prezzo' },
   'portal.project.added': { topic: 'MESSAGES', category: 'FOLLOWING', en: '{company} added you to the project {label}', it: '{company} vi ha aggiunto al progetto {label}' },
 } as const satisfies Record<string, { readonly topic: PartnerEmailTopic | null; readonly category: 'ASSIGNMENT' | 'FOLLOWING' | 'SYSTEM'; readonly en: string; readonly it: string }>
 
@@ -208,7 +215,9 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
   const { yours, Yours } = yoursOf(notice, locale) // th-backend-g step 2: one rule, shared with the new-message mail's template
   const { inYours, more, gate } = productionWordsOf(notice.params, locale) // B-PR-31
   const pack = packageNoticeWords(notice.params, locale)
+  const who = typeof params.who === 'string' && params.who.trim() !== '' ? params.who.trim() : locale === 'it' ? 'un collega' : 'a colleague'
   return PARTNER_MESSAGE_TEMPLATES[notice.messageKey][locale]
+    .replace('{who}', () => who)
     .replace('{yours}', () => yours)
     .replace('{Yours}', () => Yours)
     .replace('{company}', company)

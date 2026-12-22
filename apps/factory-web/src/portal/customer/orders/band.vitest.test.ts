@@ -36,7 +36,7 @@ const urgency = (code: Urgency['code']): Urgency => ({ code, words: say(code ===
 const LATE_URGENT: BandProduction = { health: health('LATE'), urgency: urgency('URGENT') }
 
 const bandOf = (facts: Partial<OrderBandFacts> = {}, status: OrderRecord['order']['status'] = 'IN_PRODUCTION', locale: Locale = 'en') =>
-  orderBandOf({ words: orderWords(locale), record: orderRecord({ status }), prefix: PREFIX, facts: { ...FACTS, ...facts } })
+  orderBandOf({ words: orderWords(locale), record: orderRecord({ status }), prefix: PREFIX, facts: { ...FACTS, ...facts }, onAsk: () => undefined })
 const drawBand = (band: PortalBand, locale: Locale) => render(createElement(CustomerCase, { model: (at: Locale): CustomerCaseModel => ({ shell: shellOf(at, band), body: { kind: 'noAccess', admins: [] } }) }), locale)
 const plain = (band: PortalBand) => JSON.stringify(band, (_key, value) => (typeof value === 'function' ? undefined : value))
 
@@ -54,6 +54,9 @@ describe('the ONE button an order needs now, by its state', () => {
   it('only what this person may do: without the right to order again, what is wrong keeps its place on the phone', () => {
     expect(of('DELIVERED', { onWrong: acts.onWrong })).toEqual([['Something is wrong', 'secondary', 'band']])
     expect(of('DELIVERED', {})).toEqual([])
+  })
+  it('a person who may ask nothing has no "Ask…": the chat stands beside it', () => {
+    expect(of('CONFIRMED', { onWrong: acts.onWrong })).toEqual([])
   })
   it('nothing to ask before the factory’s yes, nothing on a cancelled order', () => {
     expect(of('REQUESTED')).toEqual([])

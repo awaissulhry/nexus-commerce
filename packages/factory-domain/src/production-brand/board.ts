@@ -36,6 +36,30 @@ export interface BoardBasket {
   readonly pieces: number
 }
 
+/** What the factory knows of a basket, for the customer's board. */
+export interface BasketStand {
+  /** Every step is behind it. */
+  readonly ready: boolean
+  /** Its work is stopped. */
+  readonly onHold: boolean
+  /** Its check is signed and the release still waits. */
+  readonly waitsRelease: boolean
+  /** Quality signed every check of its route; null: its route has none. */
+  readonly qualityDone: boolean | null
+  readonly departmentId: string | null
+  readonly route: readonly string[]
+}
+
+/**
+ * Where a basket stands for the customer. "Ready to send" is what quality released and nobody holds; one that only went past its last step
+ * (moved by hand, a check that waits, stopped work) still stands in the last department of its way.
+ */
+export function placeForCustomer(basket: BasketStand): { readonly ready: boolean; readonly departmentId: string | null } {
+  if (!basket.ready) return { ready: false, departmentId: basket.departmentId }
+  if (!basket.onHold && !basket.waitsRelease && basket.qualityDone !== false) return { ready: true, departmentId: null }
+  return { ready: false, departmentId: basket.route.at(-1) ?? null }
+}
+
 export interface BoardCard {
   readonly orderId: string
   /** Its pieces in this lane; null: the level shares no count. */

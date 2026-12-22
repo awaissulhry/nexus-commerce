@@ -189,6 +189,8 @@ const KIND_OF_KEY: Readonly<Partial<Record<OrderLogAction, Exclude<ChangeKind, '
   LINE_ASK_CONFIRMED: 'asks',
   LINE_ASK_REFUSED: 'asks',
   DRAFT_CHANGED: 'lines',
+  DRAFT_DELETED: 'lines',
+  DRAFT_BROUGHT_BACK: 'lines',
   LINES_ADDED: 'lines',
   LINE_CHANGED: 'lines',
   LINE_TAKEN_OUT: 'lines',

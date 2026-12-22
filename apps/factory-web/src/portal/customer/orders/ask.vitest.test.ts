@@ -365,7 +365,7 @@ describe('F-SA-246: the doors, the request card and the words', () => {
     expect(textOf(html)).not.toContain('Ask for a change')
     expect(html).not.toContain('fw-prf-door')
     expect(readFileSync(new URL('../../shell/record/PortalRecordFrame.tsx', import.meta.url), 'utf8')).not.toMatch(/\bdoor\??:/)
-    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null } } })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null } }, onAsk: () => undefined })
     expect(band.actions?.map((action) => [action.id, action.label])).toEqual([['ask', 'Ask…']])
   })
 

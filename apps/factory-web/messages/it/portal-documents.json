@@ -1,5 +1,10 @@
 {
-  "title": "Documenti",
+  "title": "Pagamenti e documenti",
+  "titlePapers": "Documenti",
+  "tab": {
+    "pay": "Da pagare",
+    "papers": "Documenti"
+  },
   "band": {
     "updated": "Aggiornato alle {time}",
     "statement": "Scarica l’estratto conto"
@@ -149,7 +154,8 @@
       "XML": "Apri l’XML (la fattura legale) in una nuova scheda",
       "FILE": "Apri il file in una nuova scheda"
     },
-    "askInvoice": "Chiedi di questa fattura"
+    "askInvoice": "Chiedi di questa fattura",
+    "versionNo": "Versione {version}"
   },
   "for": {
     "shipment": "Spedizione {label}",
@@ -377,5 +383,58 @@
     "new": "Nuovi",
     "expires": "Valido fino al",
     "otherInvoice": "Altra fattura"
+  },
+  "desk": {
+    "label": "Che cosa dovete pagare",
+    "owed": "Documenti aperti",
+    "nothing": "Niente da pagare",
+    "nothingBody": "Quando la fabbrica invia una fattura, la trovate qui.",
+    "allTold": "Avete detto alla fabbrica di tutto quello che era aperto.",
+    "toPay_one": "Da pagare, {count} documento",
+    "toPay_other": "Da pagare, {count} documenti",
+    "late_one": "In ritardo, {count} documento",
+    "late_other": "In ritardo, {count} documenti",
+    "next": "Prossima scadenza: {sum}",
+    "invoice": "Fattura {number}",
+    "deposit": "Acconto",
+    "depositOf": "Acconto, {order}",
+    "tick": "Pagate {name}",
+    "more": "Altro per {name}",
+    "ask": "Chiedete informazioni",
+    "xml": "Il file della fattura (XML)",
+    "how": "Come pagare",
+    "tickFirst": "Spuntate quello che pagate. Il conto e la somma compaiono qui.",
+    "none": "Spuntate quello che pagate.",
+    "ticked_one": "{count} spuntato",
+    "ticked_other": "{count} spuntati",
+    "pay": "Pagate…",
+    "payN_one": "Pagate {count} · {sum}",
+    "payN_other": "Pagate {count} · {sum}",
+    "byTransfer": "Con bonifico",
+    "to": "A",
+    "bank": "Banca",
+    "write": "Causale del bonifico",
+    "copy": "Copiate",
+    "copyOf": "Copiate: {what}",
+    "copied": "Copiato.",
+    "notCopied": "Il browser non l’ha copiato. Selezionate il testo e copiatelo.",
+    "apart_one": "È {count} bonifico.",
+    "apart_other": "Questi documenti vanno su conti diversi: fate {count} bonifici.",
+    "noAccount": "Qui la fabbrica non ha un conto registrato.",
+    "askAccount": "Chiedete nella chat",
+    "tell": "Abbiamo pagato: ditelo alla fabbrica",
+    "tellHint": "La fabbrica guarda in banca. Potete ritirarlo finché non risponde.",
+    "noOrder": "Uno di questi non è di un ordine: scrivete alla fabbrica nella chat che l’avete pagato.",
+    "mayNot": "Il vostro ruolo non comunica i pagamenti alla fabbrica.",
+    "working": "Un momento…",
+    "card": "Pagate {sum} con carta",
+    "told": "Avete detto di aver pagato",
+    "toldLine": "La fabbrica guarda in banca.",
+    "paidOn": "Avete pagato il {date}",
+    "takeBack": "Ritiratelo",
+    "saidOne": "La fabbrica sa che avete pagato.",
+    "saidMany": "La fabbrica sa che avete pagato {count} documenti.",
+    "undone": "Ritirato. È di nuovo tra quelli da pagare.",
+    "failed": "Non ha funzionato. Non è stato inviato nulla."
   }
 }

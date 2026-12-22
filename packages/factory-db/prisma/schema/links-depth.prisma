@@ -278,8 +278,10 @@ model ApprovalAnswerHold {
   state     ApprovalHoldState @default(WAITING)
   /// When it becomes the answer: some seconds after it was given (a minute at most: the guard).
   finalAt   DateTime          @db.Timestamptz(3)
-  /// Set exactly with the end of the wait.
+  /// Set exactly with the end of the wait. An ended one keeps no words, no name ("—") and no evidence: the request has them when it was given.
   endedAt   DateTime?         @db.Timestamptz(3)
+  /// Who took it back (the person, or an admin of the customer); null: it ended by itself.
+  endedById String?           @db.Uuid
   version   Int               @default(1)
   createdAt DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
@@ -287,6 +289,7 @@ model ApprovalAnswerHold {
   company Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   request ApprovalRequest @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   heldBy  User            @relation("ApprovalAnswerHoldHeldBy", fields: [tenantId, heldById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  endedBy User?           @relation("ApprovalAnswerHoldEndedBy", fields: [tenantId, endedById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([tenantId, requestId, state])
   // What still waits, soonest first (the worker's look, and the customer's own list).

@@ -182,7 +182,7 @@
       "LATE": "Late",
       "LATER": "Not due yet"
     },
-    "notify": "I paid: tell the factory…",
+    "notify": "I paid it: tell the factory",
     "invoices": "Invoices & credit notes",
     "noInvoices": "No invoice yet. The invoice comes when the order ships.",
     "invoice": {
@@ -324,7 +324,15 @@
       "OTHER": "Other"
     },
     "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then.",
-    "compareNone": "Nothing to compare yet."
+    "compareNone": "Nothing to compare yet.",
+    "notifyPart": "Another amount or another day…",
+    "takeBack": "Take it back",
+    "where": "Where to pay: by bank transfer",
+    "noAccount": "The factory has no account on record here. Ask in the chat.",
+    "toldSaid": "The factory knows that you paid.",
+    "backSaid": "Taken back.",
+    "copied": "Copied.",
+    "notCopied": "Your browser did not copy it. Mark the text and copy it."
   },
   "shipments": {
     "report": "Report a complaint or a return…"
@@ -560,6 +568,7 @@
   },
   "askFactory": {
     "title": "Ask the factory",
+    "menu": "Ask the factory…",
     "lead": "This order is confirmed. The factory says yes or no. Nothing changes before that.",
     "reading": "Reading what you can ask…",
     "failed": "We could not read what you can ask.",
@@ -578,9 +587,13 @@
       "title": "Change the design",
       "hint": "Say what is different. A picture helps."
     },
-    "RUSH": {
-      "title": "I need it sooner",
-      "hint": "Give the day you need it."
+    "DAY": {
+      "title": "Another day",
+      "hint": "Sooner or later: say the day."
+    },
+    "ADDRESS": {
+      "title": "Another address",
+      "hint": "For the whole order."
     },
     "HOLD": {
       "title": "Wait with this order",
@@ -620,5 +633,35 @@
     "look_one": "Look at it",
     "look_other": "Look at them",
     "ask": "Ask the factory"
+  },
+  "photos": {
+    "add": "Add photos",
+    "label": "Your photos",
+    "checking": "We check it for viruses.",
+    "again": "Send again"
+  },
+  "wholeAsk": {
+    "day": "Which day?",
+    "promise": "The factory promised {day}.",
+    "sooner_one": "{count} day sooner than {day}.",
+    "sooner_other": "{count} days sooner than {day}.",
+    "later_one": "{count} day later than {day}.",
+    "later_other": "{count} days later than {day}.",
+    "noPromise": "The factory did not promise a day yet.",
+    "where": "Where does it go?",
+    "type": "A new address…",
+    "typeAgain": "Another new address…",
+    "only": "For this order only. It is not added to your addresses.",
+    "ownLines": "These lines keep their own address: {lines}.",
+    "note": "A word to the factory (you may leave it empty)",
+    "missing": {
+      "day": "Pick the day.",
+      "past": "Pick a day after today.",
+      "same": "That is the day already.",
+      "address": "Pick an address.",
+      "allOwn": "Every line has an address of its own. Change it in the lines.",
+      "onlySooner": "Now you can only ask for a sooner day.",
+      "closed": "The day cannot be changed any more."
+    }
   }
 }

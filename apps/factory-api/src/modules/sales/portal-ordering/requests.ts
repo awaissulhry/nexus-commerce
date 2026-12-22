@@ -470,7 +470,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
   // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
   const readsApprovals = writer.door === 'portal' && can(writer.actor, PORTAL_APPROVALS_VIEW, { companyId: row.companyId, partyId: row.partyId })
-  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
+  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
   const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).

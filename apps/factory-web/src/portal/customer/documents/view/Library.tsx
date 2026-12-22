@@ -73,7 +73,7 @@ const GROUP_ICON: Readonly<Record<string, LucideIcon>> = { DELIVERY: Truck, CONF
 export const kindIcon = (group: string): LucideIcon => GROUP_ICON[group] ?? FileText
 
 export function LibrarySection({ model, actions }: { model: LibraryModel; actions?: LibraryActions }) {
-  const { t, day } = useDocumentWords()
+  const { t, day, locale } = useDocumentWords()
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
 
@@ -102,7 +102,17 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
                   {t('row.replacedBy', { version: data.replacedBy.version })}
                 </button>
               ) : null}
-              <span className="fw-pdoc-ellipsis">{t(kindKey(data.kind))}</span>
+              {/* Only what is there to say: a later version, the day it runs out, a language that is not the reader's. */}
+              <span className="fw-pdoc-ellipsis">
+                {[
+                  t(kindKey(data.kind)),
+                  data.version > 1 ? t('row.versionNo', { version: data.version }) : null,
+                  data.expiresOn ? t('row.validUntil', { date: day(data.expiresOn) }) : null,
+                  data.language && data.language !== locale ? languageWords(t, data.language) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
             </span>
           </span>
         </span>
@@ -142,23 +152,12 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
         </span>
       )
     }
-    const VersionCell = ({ data }: ICellRendererParams<LibraryRow>) =>
-      data ? (
-        <span className="fw-pdoc-two">
-          <span className="fw-pdoc-mono" title={t('row.fingerprintHint')}>
-            {t('row.version', { version: data.version, fingerprint: data.fingerprint })}
-          </span>
-          {data.expiresOn ? <span className="fw-pdoc-sub">{t('row.validUntil', { date: day(data.expiresOn) })}</span> : null}
-        </span>
-      ) : null
     const column = (colId: string, header: string, cellRenderer: ColDef<LibraryRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<LibraryRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: the document's title.
       { ...column('document', t('col.document'), DocumentCell, { flex: 1.5, minWidth: 230 }), valueGetter: ({ data }) => data?.title ?? '' },
       { ...column('for', t('col.for'), ForCell, { flex: 1, minWidth: 190 }), valueGetter: ({ data }) => (data ? [data.order ? t('row.order', { number: data.order.words }) : null, data.forLabel, data.style?.code].filter(Boolean).join(' · ') : '') },
       { ...column('date', t('col.date'), undefined, { flex: 0.5, minWidth: 104 }), valueGetter: ({ data }) => (data ? day(data.date) : '') },
-      { ...column('version', t('col.version'), VersionCell, { flex: 0.8, minWidth: 150 }), valueGetter: ({ data }) => (data ? t('row.version', { version: data.version, fingerprint: data.fingerprint }) : '') },
-      { ...column('language', t('col.language'), undefined, { flex: 0.4, minWidth: 112 }), valueGetter: ({ data }) => (data?.language ? languageWords(t, data.language) : '—') },
       // N12: Preview and Download are the row's verbs, the file tabs and the doors its ⋯ (the design system's actionsColumn).
       actionsColumn<LibraryRow>({
         primary: (row) => {
@@ -210,7 +209,7 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
         menuLabel: (data) => t('row.menu', { title: data.title }),
       }),
     ]
-  }, [t, day])
+  }, [t, day, locale])
 
   const selected = model.selected
   const count = selected.length

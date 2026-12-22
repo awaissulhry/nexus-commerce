@@ -411,7 +411,7 @@
     "note": "Note",
     "noteHint": "Anything we should know (optional).",
     "noteNeeded": "Tell us a few words: this reason needs them.",
-    "send": "Send cancel request",
+    "send": "Ask to cancel",
     "problem": {
       "lines": "Choose at least one line that may be cancelled.",
       "reason": "Choose a reason.",
@@ -858,7 +858,7 @@
     "deposit": "Deposit to pay by {date}"
   },
   "money": {
-    "sent": "We told the factory. It records the payment when it arrives."
+    "notSent": "It did not work. Nothing was sent."
   },
   "look": {
     "life": {

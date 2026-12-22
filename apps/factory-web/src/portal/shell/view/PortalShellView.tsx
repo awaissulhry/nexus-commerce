@@ -28,7 +28,7 @@ import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import type { LiveState } from '../../../shell/live/bus'
 import type { PortalBand } from '../frame'
 import { menuCountOf, type MenuCounts, type PortalNotice } from '../model'
-import { phoneBarOf, portalPlace, translatePortalNav, type PhonePlace } from '../nav/portal-nav'
+import { portalPlace, translatePortalNav } from '../nav/portal-nav'
 import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE initialsOf for both doors (was defined here)
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
@@ -56,7 +56,7 @@ import { keepAddresses, keepCodeRefs, keepCodes } from '../../../lib/words/keep-
  *    (primary last) and ⋯ ending with "Ask a question"; record pages: link tabs below;
  *  - the page (`children`, `<main id="main-content">`), and the foot: the company's legal block (c.c. art. 2250), the privacy
  *    notice and the portal terms (new tabs), and for a supplier "Free for suppliers — no fees, no document limits";
- *  - on a phone (< 720 px): no rail; the DS BottomBar (Home · Orders · New order · Account) and the band's primary action in the
+ *  - on a phone (< 720 px): no rail; a search button in the top bar; the DS BottomBar (Home · Orders · New order · Packages · More) and the band's primary action in the
  *    PortalActionBar above it — or, an action marked `phone: 'band'`, in the band under the title (owb-po-lm6b, the design's phone
  *    band: the order's and Orders' primaries); the band's buttons keep their words.
  * Fails closed: `nav` holds only what this person may open.
@@ -99,8 +99,6 @@ export interface PortalShellViewModel {
   pictures?: ReadPictures | null
   /** owb-po5.4: the top bar's Chat — the new messages of every chat (null: not read: no number); absent: no Chat button. */
   chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null; /** owr-s1-4: the panel's id (aria-controls). */ readonly panelId?: string } | null
-  /** owb-po-lm5: on a phone, the places the bottom bar no longer holds (no More): rows of the person menu. Absent or empty: none. */
-  phonePlaces?: readonly PhonePlace[]
   /**
    * N18 (the Owner, 2026-12-17): the eye that hides or shows every amount on the screen (lib/money-privacy), for a person who holds
    * `money.price` (eye.ts `portalMoneyEye`). Absent or false: no eye.
@@ -149,7 +147,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const brand = model.brand ? checkBranding(model.brand) : null
   const money = useMoneyHidden() // N18
   const nav = useMemo(() => translatePortalNav(model.nav, t), [model.nav, t])
-  const phoneBar = useMemo(() => phoneBarOf(nav).bar, [nav])
   const place = portalPlace(nav, model.path)
   // owr-b-59 (row 2; P backWord: a page's menu label): a menu page names itself ("Orders", "Home"); a record under it gets its list's
   // label WEAKLY — never over the record's own name ("Your order 14", written first)
@@ -210,15 +207,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bell = model.bell
   const bellLabel = bell ? (bell.unread > 0 ? t(bell.complete ? 'bell.unread' : 'bell.unreadMore', { count: bell.unread }) : t('bell.none')) : t('bell.label')
 
-  // owb-po-lm5: on a phone the bar has no More — its places (Products, People, Documents …) are the person menu's first rows.
-  const places: MenuItemDef[] = (model.phonePlaces ?? []).map((place) => {
-    const Icon = place.icon
-    return { id: `place-${place.id}`, label: t(place.label), ...(Icon ? { icon: <Icon size={15} aria-hidden /> } : {}), href: toHref(place.href) }
-  })
   const personItems: MenuItemDef[] = [
     { id: 'who', label: model.person.displayName, description: model.person.email, icon: <UserRound size={15} aria-hidden />, disabled: true },
     { id: 'sep-1', separator: true },
-    ...(places.length > 0 ? [...places, { id: 'sep-places', separator: true }] : []),
     { id: 'access', label: t('menu.access'), icon: <ShieldCheck size={15} aria-hidden />, onSelect: () => onOpen?.('access') },
     ...(model.preview ? [] : [{ id: 'email', label: t('menu.email'), icon: <Mail size={15} aria-hidden />, onSelect: () => onOpen?.('email') }]),
     { id: 'display', label: t('menu.display'), icon: <Palette size={15} aria-hidden />, onSelect: () => onOpen?.('display') },
@@ -387,7 +378,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             </span>
           </div>
           {model.canSearch ? (
-            // owr-s1-4 (4.4; design: the phone top bar is Chat · bell · person, no search icon): no compact search button — "/" still opens search.
             <div className="fw-ptop-search">
               <SearchTrigger
                 className="fw-ptop-field"
@@ -400,6 +390,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             </div>
           ) : null}
           <div className="fw-ptop-utility">
+            {/* A phone has no room for the field: its button opens the same search. */}
+            {model.canSearch ? <ToolbarButton size="lg" className="fw-ptop-find" icon={<Search size={18} />} label={t('search.label')} onClick={() => onOpen?.('search')} /> : null}
             {/* N18: the eye before Chat — ONE name (a toggle's name never changes), pressed while the amounts are hidden (a phone keeps it in the bar). */}
             {model.moneyEye ? (
               <ToolbarButton
@@ -532,8 +524,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         />
       ) : null}
       <BottomBar
-        /* owb-po-lm5 (design `bottomBar('portal', …)`): the four tabs and NO More — its places are rows of the person menu on a phone. */
-        nav={phoneBar}
+        /* Four tabs and More, a sheet with every other place (nav/portal-nav.ts: the `phone` marks). */
+        nav={nav}
         /* owb-po4.1: a card's page (Waiting for you) lights its area's slot. */
         pathname={place?.card ? place.area.href : model.path}
         LinkComponent={BarLink}

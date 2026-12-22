@@ -33,6 +33,10 @@ export interface AnswerWindowProps {
   readonly held?: string | null
   /** The facts of the one shown big (a new date, the changed lines); absent while they are read. */
   readonly facts?: ReactNode
+  /** The facts of a question are not on the screen yet: nobody says yes to what is not shown. */
+  readonly unseen?: boolean
+  /** How many are asked after this one. */
+  readonly left?: number
   readonly onClose: () => void
   readonly onBig: (id: string | null) => void
   readonly onTick: (id: string) => void
@@ -49,7 +53,7 @@ export function AnswerWindow(props: AnswerWindowProps) {
   const shown = alone ? asks[0]! : (asks.find((ask) => ask.id === props.big) ?? null)
   const send = sendKeyOf(asks, answersOf(asks, drafts))
   const noun = nounOf(asks.map((ask) => ask.kind))
-  const held = props.held ?? (busy ? t('window.sending') : send ? null : t('window.nothing'))
+  const held = props.held ?? (busy ? t('window.sending') : props.unseen ? t('window.reading') : send ? null : t('window.nothing'))
   return (
     <Modal
       open
@@ -65,6 +69,7 @@ export function AnswerWindow(props: AnswerWindowProps) {
           <span className="fw-pans-signed">
             <Lock size={14} aria-hidden />
             {t(noun === 'design' || noun === 'sample' ? 'window.signedMade' : 'window.signed', { name: props.signedAs })}
+            {(props.left ?? 0) > 0 ? ` ${t('window.left', { count: props.left! })}` : ''}
           </span>
           <Button heldReason={busy ? t('window.sending') : null} onClick={props.onClose}>
             {t('window.later')}
@@ -97,8 +102,9 @@ function Grid({ asks, drafts, files, busy, onBig, onTick, onWrite, onWords }: An
             <SelectableCard title={<Face file={face} files={files} name={words.nameOf(ask)} />} ariaLabel={t(draft.yes ? 'window.isYes' : 'window.isOpen', { name: words.nameOf(ask), about: words.aboutOf(ask) })} selected={draft.yes} onSelect={() => onTick(ask.id)} labels={{ selected: t('window.tick') }}>
               <span className="fw-pans-name">{words.nameOf(ask)}</span>
               <span className="fw-pans-about">{words.aboutOf(ask)}</span>
+              {ask.question.trim() ? <span className="fw-pans-asks">{ask.question}</span> : null}
             </SelectableCard>
-            {face ? (
+            {face || ask.question.trim() ? (
               <Button size="sm" variant="quiet" onClick={() => onBig(ask.id)}>
                 <Maximize2 size={14} aria-hidden />
                 {t('window.big')}

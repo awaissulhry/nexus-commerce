@@ -173,6 +173,11 @@ body:has(.fw-portal) > .fw-skip {
   width: 100%;
 }
 
+/* The phone's search button: only where the field has no room. */
+.fw-ptop-find {
+  display: none;
+}
+
 .fw-ptop-utility {
   flex: 1 1 0;
   min-width: max-content;
@@ -1112,8 +1117,12 @@ span.fw-pband-pic {
   .fw-ptop-sep,
   .fw-ptop-chat-words,
   .fw-pmenu-name,
-  .fw-ptop-search > .nds-searchtrigger {
+  .fw-ptop-search {
     display: none;
+  }
+
+  .fw-ptop-find {
+    display: inline-flex;
   }
 
   /* The left part gives way, never the person's own button: a wide logo grows smaller, then the customer's name is cut with "…". */
@@ -1143,11 +1152,6 @@ span.fw-pband-pic {
      a PC, 10 px after the logo tile (the left part's gap; the line between them is hidden). */
   .fw-ptop-party {
     max-width: 16ch;
-  }
-
-  .fw-ptop-search {
-    flex: 0 0 auto;
-    margin-left: auto;
   }
 
   /* owr-s1-17 (look r1; prototype v2.css:617 `.ptop .tbtn.person{padding:0 4px;border-color:transparent}`): on a phone the person is

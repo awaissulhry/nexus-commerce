@@ -134,7 +134,7 @@ export function waitingRowsOf(input: WaitingInput): WaitingRow[] {
     })
   const payHref = `${input.prefix}/documents?group=FINANCE`
   const orderOfDeposit = new Map((input.payments?.deposits ?? []).map((deposit) => [deposit.depositRequestId, deposit.orderId ?? null]))
-  for (const pay of payRowsOf(input.payments)) {
+  for (const pay of payRowsOf(input.payments).filter((row) => !row.told) /* "I paid it" was said: it waits for the factory */) {
     const kind = pay.target.kind === 'deposit' ? 'PAY_DEPOSIT' : 'PAY_INVOICE'
     const at = `${pay.dueDate.slice(0, 10)}T16:00:00Z`
     rows.push({

@@ -199,6 +199,8 @@ export const CHARGE_ADDED_ACTION = 'orders.addCharge'
 export const ORDER_LOG_ACTIONS = [
   'DRAFT_STARTED',
   'DRAFT_CHANGED',
+  'DRAFT_DELETED',
+  'DRAFT_BROUGHT_BACK',
   'LINES_ADDED',
   'LINE_CHANGED',
   'LINE_TAKEN_OUT',
@@ -293,6 +295,8 @@ export interface ActionFace {
 export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.freeze({
   DRAFT_STARTED: 'file-plus',
   DRAFT_CHANGED: 'pencil',
+  DRAFT_DELETED: 'list-minus',
+  DRAFT_BROUGHT_BACK: 'undo-2',
   LINES_ADDED: 'list-plus',
   LINE_CHANGED: 'pencil-line',
   LINE_TAKEN_OUT: 'list-minus',
@@ -369,6 +373,8 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
 const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'portalOrdering.createDraft': 'DRAFT_STARTED',
   'portalOrdering.changeDraft': 'DRAFT_CHANGED',
+  'portalOrdering.holdDiscard': 'DRAFT_DELETED',
+  'portalOrdering.bringBack': 'DRAFT_BROUGHT_BACK',
   'portalOrdering.addLines': 'LINES_ADDED',
   'portalOrdering.addCustomLine': 'LINES_ADDED',
   [SENT_LINE_ADDED_ACTION]: 'LINES_ADDED', // owb-of-wf3

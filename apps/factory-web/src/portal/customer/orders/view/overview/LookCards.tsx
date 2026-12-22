@@ -247,6 +247,7 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
         )
       }
     >
+      {waits?.colleagues ?? null}
       {all || also.length || answered.length ? (
         <>
           {count ? (

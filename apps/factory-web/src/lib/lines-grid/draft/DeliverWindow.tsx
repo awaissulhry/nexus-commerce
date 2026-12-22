@@ -24,7 +24,7 @@ export const lineAddressOf = (typed: Typed): LineShipTo => ({ ...(typed.name.tri
  * Session 2 PR 2 (N8; design 5 "Deliver this line to…") — New address… in the Deliver-to list: an address for this ONE line. It is never
  * added to the customer's address book; the factory packs the line apart.
  */
-export function DeliverWindow({ start, onCancel, onUse }: { readonly start: string; readonly onCancel: () => void; readonly onUse: (address: LineShipTo) => void }): ReactElement {
+export function DeliverWindow({ start, only, onCancel, onUse }: { readonly start: string; /** What it is for, when it is not one line. */ readonly only?: string; readonly onCancel: () => void; readonly onUse: (address: LineShipTo) => void }): ReactElement {
   const t = useT(LINES_GRID_NS)
   const locale = useLocale()
   const countries = useMemo(() => countryOptions(locale), [locale])
@@ -80,7 +80,7 @@ export function DeliverWindow({ start, onCancel, onUse }: { readonly start: stri
             </Select>
           </Field>
         </div>
-        <p className="fw-lg-quiet">{t('deliver.only')}</p>
+        <p className="fw-lg-quiet">{only ?? t('deliver.only')}</p>
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Modal>

@@ -25,7 +25,7 @@ import { requestFrameOf, requestTabOf, takeBackRefusal } from './request-record'
 
 const FACTS: OrderBandFacts = { ask: { held: null } }
 const bandOf = (status: OrderRecord['order']['status'], over: Partial<OrderRecord['order']> = {}, locale: Locale = 'en') =>
-  orderBandOf({ words: orderWords(locale), record: orderRecord({ status, ...over }), prefix: PREFIX, facts: FACTS, picture: { onOpen: () => undefined } })
+  orderBandOf({ words: orderWords(locale), record: orderRecord({ status, ...over }), prefix: PREFIX, facts: FACTS, picture: { onOpen: () => undefined }, onAsk: () => undefined })
 const drawRequest = (id: string, locale: Locale = 'en') => render(createElement(requestScreen.view, { model: requestScreen.cases.find((item) => item.id === id)!.model }), locale)
 
 describe('owb-po5.1 — the band: picture · "Your order 12 · subject" · the life chip · ONE primary', () => {
@@ -124,7 +124,8 @@ describe('owb-po5.2 — five tabs for both records; old tab names land', () => {
     expect([tabFor('status', true), tabFor('documents', true)]).toEqual(['overview', 'files'])
     expect(requestTabOf('money', false)).toBe('overview')
     expect([requestTabOf('status', true), requestTabOf('documents', true), requestTabOf('nothing', true)]).toEqual(['overview', 'files', 'overview'])
-    expect(textOf(drawRequest('designer'))).not.toContain('Money')
+    // The page itself (its menu beside it may say "Money & papers"): no Money tab.
+    expect(textOf(drawRequest('designer')).replaceAll('Money & papers', '')).not.toContain('Money')
   })
 
   // owr-portal-fb (L31, moved on purpose: the design keeps the sections — P/rec.js:652 moneyTab, ship.js:147 shipmentsTab — not one quiet line).

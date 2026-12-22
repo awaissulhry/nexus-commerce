@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
+import { Undo2, Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
@@ -17,6 +17,7 @@ import { Loading } from './parts'
 import { PriceCheckDialog, PriceCheckSection } from './PriceCheck'
 import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTone } from './sections'
 import './order-tabs.css'
+import { PayFacts } from '../../documents/pay/view/PayFacts'
 import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards ("I paid") live with the ONE claim window
 
 /**
@@ -255,7 +256,7 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
                         </Pill>
                       ) : (
                         <Button size="sm" variant="secondary" heldReason={model.offlineSince ? words.t('held.offline') : null} onClick={() => actions?.onNotify?.(step.id)}>
-                          <Send size={14} aria-hidden /> {page('money.notify')}
+                          <Check size={14} aria-hidden /> {page('money.notify')}
                         </Button>
                       )
                     ) : null}
@@ -268,15 +269,25 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
                   {page(`money.dueWords.${when.key}`, { date: day(when.date) })}
                   {step.state === 'PART_PAID' ? ` · ${page('money.dueWords.partly', { paid: money(step.paid), open: money(stepOpen(step)) })}` : ''}
                 </small>
+                {isDue && !step.noticeOpen && actions?.onNotifyPart ? (
+                  <button type="button" className="fw-pdoc-linkbtn" onClick={() => actions.onNotifyPart?.(step.id)}>
+                    {page('money.notifyPart')}
+                  </button>
+                ) : null}
               </Row>
             )
           })}
         </RowGroup>
       ) : null}
+      {read.pay && read.totals.stillToPay > 0 ? (
+        <RowGroup title={page('money.where')}>
+          {read.pay.bank ? <PayFacts bank={read.pay.bank} reference={read.pay.reference} onCopy={actions?.onCopyText} /> : <p className="is-muted">{page('money.noAccount')}</p>}
+        </RowGroup>
+      ) : null}
       {read.notices.length > 0 ? (
         <RowGroup title={page('money.noticesTitle')} count={read.notices.length}>
           {read.notices.map((notice) => (
-            <Row key={notice.id} icon={<Send aria-hidden />} end={<Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>}>
+            <Row key={notice.id} icon={<Send aria-hidden />} end={<><Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>{notice.state === 'OPEN' && read.may.notify && actions?.onNoticeBack ? <Button size="sm" heldReason={model.offlineSince ? words.t('held.offline') : null} onClick={() => actions.onNoticeBack?.(notice.id)}><Undo2 size={14} aria-hidden /> {page('money.takeBack')}</Button> : null}</>}>
               {rich(page('money.notice', { amount: legal(notice.amount), date: day(notice.paidOn) }))}
               {notice.state !== 'DISMISSED' ? <small>{page(`money.noticeLine.${notice.state}`)}</small> : null}
             </Row>
