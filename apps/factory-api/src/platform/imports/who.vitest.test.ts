@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor, Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -65,6 +67,15 @@ describe('who sees the plan of an import', () => {
     // The columns of the sheet are asked too: the cost of a material is not theirs to import.
     expect(maySeeImport(person(grant(run, SOME)), materials, { ...colleagues, columns: ['standardCost'] })).toBe(false)
     expect(maySeeImport(person(grant(see)), silent, colleagues)).toBe(true)
+  })
+
+  it('every other door that takes an import’s id asks for it as the import itself is asked (getImport)', () => {
+    const src = fileURLToPath(new URL('../../', import.meta.url))
+    /** Not a door: the write of an importer (who applies it was asked), and the opening stock, which is for who reaches every customer. */
+    const INSIDE = ['modules/inventory/opening/post.ts', 'modules/inventory/opening/summary.ts', 'modules/sales/order-import/importer.ts']
+    const readers = (readdirSync(src, { recursive: true }) as string[]).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.startsWith('platform/imports/') && /\bimport(Job|Row)\.(find|count|groupBy|aggregate)/.test(readFileSync(`${src}${file}`, 'utf8')))
+    expect(readers.length).toBeGreaterThan(4)
+    expect(readers.filter((file) => !INSIDE.includes(file) && !/\b(getImport|importsWall)\(/.test(readFileSync(`${src}${file}`, 'utf8')))).toEqual([])
   })
 
   it('the places are of every customer: who is kept to some of them starts no import of places, at one site or at all', () => {

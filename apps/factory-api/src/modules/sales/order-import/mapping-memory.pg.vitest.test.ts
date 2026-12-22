@@ -87,10 +87,11 @@ async function job(input: { readonly companyId?: string; readonly status: 'PLANN
 
 const MANAGE: Permission[] = ['orders.view', 'orders.manage', 'imports.view', 'imports.run']
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all', companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties })
-const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants })
+const office = (grants: Grant[], actorId = newId()): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId, grants })
+const ofBrandB = newId()
 const SESSIONS: Record<string, () => SessionContext> = {
   sales: () => office([grant(MANAGE)]),
-  brandBOnly: () => office([grant(MANAGE, [A.brandB])]),
+  brandBOnly: () => office([grant(MANAGE, [A.brandB])], ofBrandB),
   companyBOnly: () => office([grant(MANAGE, 'all', [A.companyB])]),
   viewer: () => office([grant(['orders.view', 'imports.view'])]),
 }
@@ -153,8 +154,12 @@ describe('B-TH-101: order import remembers a customer’s columns', () => {
 
   it('W17-like: brand A’s mapping is never offered for brand B; a sheet of two customers is no one’s memory', async () => {
     expect((await remembered('sales', S.asking, A.brandB)).body).toEqual({ remembered: null })
-    // A person limited to brand B asking for brand A: nothing, and no hint that brand A has a mapping.
-    expect((await remembered('brandBOnly', S.asking, A.brandA)).body).toEqual({ remembered: null })
+    // A person limited to brand B: a colleague's import is one nobody knows; with their own, asking for brand A: nothing, and no hint that it has a mapping.
+    expect((await remembered('brandBOnly', S.asking, A.brandA)).body.error.message).toBe((await remembered('brandBOnly', newId(), A.brandA)).body.error.message)
+    expect((await remembered('brandBOnly', S.asking, A.brandB)).status).toBe(404)
+    const own = await job({ status: 'PLANNED', layout: layout(HEADERS), name: 'Their own.xlsx' })
+    await force('UPDATE "ImportJob" SET "createdById" = $2 WHERE id = $1', [own, ofBrandB])
+    expect((await remembered('brandBOnly', own, A.brandA)).body).toEqual({ remembered: null })
     // The two-customer import is newer, but its "Pz → Customer PO" is never what brand A is offered.
     expect((await remembered('sales', S.asking, A.brandA)).body.remembered.fromImportId).toBe(S.applied)
   })

@@ -15,6 +15,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { countingAcks, workerNoticeGate, workerNoticeRule } from '../../../platform/privacy/read'
+import { getImport } from '../../../platform/imports/jobs'
 import { assertMay, dateOf, dayOf, dayOrNull, may, officeOf, scopeOf, todayOf, wallOf } from './access'
 import { caseViewOf, CASE_SELECT } from './cases'
 import { EMPLOYEE_SELECT, employeeView, employeeViews, nameOf, noticesOf, noticeStateOf, readEmployee, type EmployeeRow, type NoticeState } from './store'
@@ -369,6 +370,7 @@ export async function employeeRecord(caller: CommandCaller, employeeId: string, 
 /** GET /people/employees/import/:jobId/missing: active records of the job's company whose code the file does not have. */
 export async function importMissing(caller: CommandCaller, jobId: string) {
   const context = officeOf(caller)
+  await getImport(caller, jobId) // an import they do not see is one nobody knows
   return caller.withClient(async (client) => {
     const job = await client.importJob.findUnique({ where: { id: jobId }, select: { id: true, importerKey: true, companyId: true, status: true } })
     if (!job || job.importerKey !== EMPLOYEES_IMPORTER_KEY || job.companyId === null) throw new NotFoundError('Employees import not found.')
