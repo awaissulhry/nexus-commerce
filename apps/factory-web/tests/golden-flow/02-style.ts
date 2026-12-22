@@ -1,13 +1,16 @@
 import { expect } from '@playwright/test'
 import { seen } from './_harness/flow'
 import { defineStage } from './_harness/stages'
-import { answerOf, byApi, dialog, press } from './_harness/ui'
+import { answerOf, dialog, press } from './_harness/ui'
+import { startsWith, words } from './_harness/words'
 
 /**
  * The style of the first order (made up): a leather touring jacket, PPE category II, one colourway, three sizes. owb-pd-wf1: `autoCode`
  * is the code "A new product" makes from the name; Product facts › Change then gives it `code`.
  */
 export const STYLE = { code: 'GF-JKT-01', autoCode: 'GOLDEN-TOURING-JACKET', name: 'Golden touring jacket', sizes: ['50', '52', '54'] as const }
+
+const NEW = words('products-new')
 
 const box = (scope: { getByRole: import('@playwright/test').Page['getByRole'] }, name: string) => scope.getByRole('textbox', { name, exact: true })
 const select = (scope: { getByRole: import('@playwright/test').Page['getByRole'] }, name: string) => scope.getByRole('combobox', { name, exact: true })
@@ -18,25 +21,21 @@ export default defineStage({
     const manager = await flow.desk('manager')
     const { page } = manager
 
-    // owb-pd-f3 (the new truth, owb-pd-lm1 / pd4 / lm2 / lm3): "A new product" asks only its name, its type and who it is for ("Make
-    // the draft"); the season and the protection are set in Product facts, the size scale, the sizes and the base size on Sizes &
-    // measurements — one path each. owb-pd-wf1 (walk O11, prototype productModal): the window has no Code field — the code is made from
-    // the name; the stage proves that automatic code, then gives the product its own code in Product facts › Change (the facts step
-    // below, through the screens, before any SKU exists). The stage still makes the same draft: GF-JKT-01, jacket, EU 50/52/54 base
-    // 52, FW27, PPE II AA.
-    const style = await flow.step('the production manager makes the draft product: a jacket named, its code made from the name, from "New product…"', async () => {
+    // "A new product" has three ways: like one we make, from a customer's design, or empty. The first product of a new customer starts empty:
+    // its name, for whom it is and its kind; the code is made from the name (there is no field for it). The season, the protection and its own
+    // code are set in Product facts (the facts step below, before any SKU exists), the scale, the sizes and the base size on Sizes.
+    const style = await flow.step('the production manager makes the draft product for the customer: an empty one, a touring jacket, its code made from its name', async () => {
       await manager.go('/products/styles')
       await press(page.getByRole('button', { name: 'New product…' }).first())
       const form = dialog(page)
+      await form.getByRole('radio', { name: startsWith(NEW('way.EMPTY')) }).check()
       await expect(form.getByRole('textbox', { name: 'Code', exact: true })).toHaveCount(0)
-      // owr-s4-30 (since #2348 owr-s4-11, the New product window as the design): the field reads "Its name"; its accessible name is the
-      // whole question, "The name of the product" (aria-label, products newStyle.nameAria).
-      await form.getByRole('textbox', { name: 'The name of the product', exact: true }).fill(STYLE.name)
-      // owr-s4-f1 (finish row 1): the Type chips are the factory's own product types (the base seed's SEED-PT-JKT-TOUR "Seed touring jacket",
-      // a JACKET whose one required fact, the CE class, this stage sets).
-      await form.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Seed touring jacket', exact: true }).click()
-      const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: 'Make the draft' })))
-      expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET' })
+      await box(form, NEW('name')).fill(STYLE.name)
+      await select(form, NEW('for')).selectOption({ value: flow.state.party.id })
+      // The factory's own product types (the base seed's "Seed touring jacket", a JACKET whose one required fact, the CE class, this stage sets).
+      await select(form, NEW('kind')).selectOption({ label: 'Seed touring jacket' })
+      const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: NEW('make'), exact: true })))
+      expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET', brand: { id: flow.state.party.id } })
       await page.waitForURL(/\/products\/styles\/[0-9a-f-]{36}/)
       await expect(page.getByText('Rev 1 draft').first()).toBeVisible()
       return made.style as Record<string, any>
@@ -66,12 +65,6 @@ export default defineStage({
       const saved = await answerOf(page, 'PATCH', new RegExp(`^/product/styles/${style.id}$`), () => press(facts.getByRole('button', { name: 'Save' }).first()))
       expect(saved.style).toMatchObject({ code: STYLE.code, season: 'FW27', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
       flow.state.style.code = saved.style.code
-    })
-
-    await flow.step('the brand is the customer (by the API: the production manager may not read customers, so the screen offers no brand)', async () => {
-      byApi('02-style: the style’s brand = the customer (PATCH /product/styles/:id): the production_manager template has no parties.view, so the New style dialog and the Overview show no brand picker')
-      const current = (await flow.read(page, `/product/styles/${style.id}`)).style
-      await flow.write(page, 'PATCH', `/product/styles/${style.id}`, { version: current.version, brandPartyId: flow.state.party.id })
     })
 
     await flow.step('colourway RED and its three SKUs', async () => {

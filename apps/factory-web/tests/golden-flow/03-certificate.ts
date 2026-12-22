@@ -3,6 +3,7 @@ import { CUSTOMER } from './01-customer'
 import { STYLE } from './02-style'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, pdf, pickDate, press } from './_harness/ui'
+import { words } from './_harness/words'
 
 export const CERTIFICATE = { number: 'GF-CERT-0001', validFrom: '2026-01-15', validTo: '2030-12-31' }
 
@@ -70,6 +71,8 @@ async function openMore(page: Page): Promise<void> {
   if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await press(details.locator('summary').first())
   await expect.poll(() => details.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true)
 }
+
+const P = words('products')
 
 export default defineStage({
   proves: 'a certificate covers the style; label template (named on the draft revision, which the production manager then releases); the signed DoC and the user information on file',
@@ -157,7 +160,8 @@ export default defineStage({
     await flow.step('the production manager releases revision 1: the style is active', async () => {
       const manager = await flow.desk('manager')
       await manager.go(`/products/styles/${styleId}?tab=overview`)
-      await press(manager.page.getByRole('button', { name: 'Release revision 1' }).first())
+      // The page's one press says what it does, "Use version 1…"; its window with every check is the same.
+      await press(manager.page.getByRole('button', { name: P('action.release', { revision: 1 }), exact: true }).first())
       await answerOf(manager.page, 'POST', /\/release$/, () => press(dialog(manager.page).getByRole('button', { name: 'Release revision 1' })))
       await expect(manager.page.getByText('Revision 1 is released: new work orders use it.').first()).toBeVisible()
       await flow.shot(manager.page, 'style-released')

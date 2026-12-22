@@ -207,6 +207,8 @@ describe("a person's own phone stays signed in until the shift ends", { timeout:
     const off = await sessionTimes(phone.deviceId)
     expect(off.idleExpiresAt.getTime()).toBeLessThan(off.endsAt.getTime())
     expect((await me(phone)).body).toMatchObject({ phone: { staySignedIn: false }, session: { idleMinutes: 10 } })
+    // A second later, so the audit has the two in their order.
+    h.clock.advance(1_000)
     expect((await stay(phone, true)).body).toEqual({ staySignedIn: true })
     const on = await sessionTimes(phone.deviceId)
     expect(on.idleExpiresAt).toEqual(on.endsAt)

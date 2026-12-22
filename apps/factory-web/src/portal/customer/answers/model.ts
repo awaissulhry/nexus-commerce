@@ -44,6 +44,22 @@ export interface Ask {
   readonly withChanges: boolean
 }
 
+/**
+ * What one window holds: looks together, or ONE question. A yes counts only for what is on the screen: a question says its facts and its prices,
+ * and they stand only in a window of its own, so a changed order or a price is never one of "these 2". The rest waits for its own window.
+ */
+export function heldTogether(asks: readonly Ask[]): readonly Ask[] {
+  if (asks.length < 2) return asks
+  const looks = asks.filter((ask) => isLook(ask.kind))
+  return looks.length > 0 ? looks : asks.slice(0, 1)
+}
+
+/** How far the facts of the one ask in the window are read. */
+export type FactsState = 'reading' | 'failed' | 'read'
+/** Why a question takes no answer yet (a key of `portal-answers`): what it is about is not on the screen. A look has its pictures. */
+export const waitsForFacts = (asks: readonly Ask[], facts: FactsState): 'window.reading' | 'window.readFailed' | null =>
+  asks.length !== 1 || isLook(asks[0]!.kind) || facts === 'read' ? null : facts === 'failed' ? 'window.readFailed' : 'window.reading'
+
 /** What this person may answer now, in the list's order (the soonest due first); one that waits with an answer already is not asked again. */
 export function asksOf(approvals: readonly WaitingApproval[], locale: Locale): Ask[] {
   return approvals.flatMap((row): Ask[] =>

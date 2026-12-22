@@ -67,6 +67,24 @@ export function pdf(title: string): { name: string; mimeType: string; buffer: Bu
   return { name: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(text) }
 }
 
+/** Where the last press of a page was, and when. */
+const lastPress = new WeakMap<Page, { readonly x: number; readonly y: number; readonly at: number }>()
+
+/**
+ * The floor never lets two different acts answer one place, one right after the other (src/floor/frame/same-place.ts: "Next", then "I have
+ * read it" where the finger still is). What stands there now is pale for up to three seconds and is there again by itself. A person waits for
+ * it, and so does a stage; elsewhere on the page the first moment is enough.
+ */
+async function whenItAnswers(button: Locator): Promise<void> {
+  const page = button.page()
+  const last = lastPress.get(page)
+  if (!last || !new URL(page.url()).pathname.startsWith('/floor')) return
+  const box = await button.boundingBox()
+  if (!box || last.x < box.x || last.x > box.x + box.width || last.y < box.y || last.y > box.y + box.height) return
+  await page.waitForTimeout(Math.max(0, last.at + 800 - Date.now()))
+  await expect(button, 'pale while it does not answer yet').not.toHaveAttribute('data-not-yet', 'true', { timeout: 10_000 })
+}
+
 /** Clicks a button once it is no longer held; a held one fails with the reason it gives (aria-description). */
 export async function press(button: Locator, timeout = 30_000): Promise<void> {
   await button.waitFor({ state: 'visible', timeout })
@@ -76,7 +94,10 @@ export async function press(button: Locator, timeout = 30_000): Promise<void> {
     const reason = (await button.getAttribute('aria-description').catch(() => null)) ?? (await button.getAttribute('title').catch(() => null))
     throw new Error(`the button "${await button.innerText().catch(() => '?')}" stays held${reason ? `: ${reason}` : ''}`, { cause: error })
   }
+  await whenItAnswers(button)
+  const box = await button.boundingBox()
   await button.click()
+  if (box) lastPress.set(button.page(), { x: box.x + box.width / 2, y: box.y + box.height / 2, at: Date.now() })
 }
 
 /**
@@ -193,30 +214,34 @@ export async function routerActivity(page: Page, ms: number, action: () => Promi
   return seen
 }
 
-// ---- the writing box: the reader's tabs stand on it (the customer by its name · "Office only" · "Floor" on an order's chat), pressed = who reads
-// what is written. The customer's two ways (by email · in their portal) are rows of the "+" menu; the box's `data-mode` says the way in use.
+// ---- The writing box of every chat: who reads it are the TABS that stand on it (the pressed one and the box are one coloured shape): the
+// customer by its name ("<name> · by email" when it goes by mail and the portal is offered too), "Office only", "Floor". The customer's two ways (in the
+// portal · by email) are rows of the box's "+", the one in use ticked. The box says the way it is in (`data-mode` note | portal |
+// reply) and who reads it (`data-reader` office | customer | floor | bridge).
 const COMPOSER = words('record-thread-composer')
-const ATTACH = words('record-thread-attach')
-/** The tab "Office only". */
-export const audienceChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-tabs').getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('aud.office'))}`) })
-/** The customer's tab: the first one, in the customer's colour, by the customer's own name. */
-export const customerChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-tabs button.is-emerald')
-/** The "+" of the box: files, saved replies, a name, an amount, and the customer's two ways. */
-export const plusMenu = (scope: Page | Locator): Locator => scope.locator('.fw-rt-composer').getByRole('button', { name: ATTACH('clip.label'), exact: true })
+const PLUS = [COMPOSER('plus.label'), words('record-thread-attach')('clip.label')]
+const readerTabs = (scope: Page | Locator): Locator => scope.getByRole('group', { name: COMPOSER('modeLabel'), exact: true })
+/** "Office only" (a press) — kept under its old name for the stages that call it (th5-projects, th6-records, th8-dock). */
+export const audienceChip = (scope: Page | Locator): Locator => readerTabs(scope).getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('aud.office'))}`) })
+/** The customer's tab, by whatever name: the one that is neither the office's nor the floor's. */
+export const customerChip = (scope: Page | Locator): Locator => readerTabs(scope).getByRole('button', { name: new RegExp(`^(?!${escapeText(COMPOSER('aud.office'))}|${escapeText(COMPOSER('aud.floor'))})`) })
+/** The box's "+": a file, a photo, a saved reply, and the customer's two ways when both are offered. */
+export const plusOf = (scope: Page | Locator): Locator => scope.locator('.fw-rt-composer').getByRole('button', { name: new RegExp(`^(?:${PLUS.map(escapeText).join('|')})$`) }).first()
 /**
- * A row of the "+" menu: `reply` (by email) or `portal`, whatever the party's name. tw- fx1: the DS draws the row in use with
+ * A row of the "+": `reply` (by email) or `portal`, whatever the party's name. tw- fx1: the DS draws the row in use with
  * a "✓" before its words (part of its accessible name) — the row may start with it.
  */
 const TICK = '(?:✓\\s*)?'
 export const audienceRow = (way: 'reply' | 'portal'): RegExp => new RegExp(`^${TICK}${escapeText(COMPOSER(way === 'reply' ? 'modeMenu.reply' : 'modeMenu.portal', { party: '@@' })).replace('@@', '.+')}$`)
 export async function chooseAudience(page: Page, scope: Page | Locator, way: 'note' | 'reply' | 'portal'): Promise<void> {
-  const tab = way === 'note' ? audienceChip(scope).first() : customerChip(scope).first()
-  await tab.click()
+  const tab = (way === 'note' ? audienceChip(scope) : customerChip(scope)).first()
+  if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click()
   await expect(tab).toHaveAttribute('aria-pressed', 'true')
-  if (way === 'note') return
   const box = scope.locator('.fw-rt-composer').first()
-  if ((await box.getAttribute('data-mode')) !== way) await chooseFromMenu(plusMenu(scope).first(), page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
+  if ((await box.getAttribute('data-mode')) !== way) await chooseFromMenu(plusOf(scope), page.getByRole('menuitemcheckbox', { name: audienceRow(way as 'reply' | 'portal') }))
   await expect(box).toHaveAttribute('data-mode', way)
+  // Who reads it is held every time a stage is about to write: a note for the office never goes to the customer.
+  await expect(box, 'who reads what is written now').toHaveAttribute('data-reader', way === 'note' ? 'office' : 'customer')
 }
 // ---- end tw- T.3
 

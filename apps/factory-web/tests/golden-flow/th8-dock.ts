@@ -336,9 +336,10 @@ export default defineStage({
       await expectPicked(page, OD('record.dock.order'))
       // W2.3: the audience chip (its name "Who reads what you write: …") and the box's data-mode say it is a reply, not an office note.
       await expect(cardOf(page).locator('.fw-rt-composer').first(), 'a reply, not an office note').not.toHaveAttribute('data-mode', 'note')
-      // The tabs on the box: the customer's pressed, not "Office only".
+      await expect(cardOf(page).locator('.fw-rt-composer').first(), 'the customer reads it').toHaveAttribute('data-reader', 'customer')
+      // The tabs on the box (pressed = in use): the customer's, not "Office only".
       await expect(customerChip(cardOf(page)).first(), 'the customer’s tab in use').toHaveAttribute('aria-pressed', 'true')
-      await expect(audienceChip(cardOf(page)).first(), 'Office only not in use').not.toHaveAttribute('aria-pressed', 'true')
+      await expect(audienceChip(cardOf(page)).first(), '"Office only" not in use').not.toHaveAttribute('aria-pressed', 'true')
       await seen(replying)
       await flow.shot(page, 'answer-reply')
 
@@ -350,7 +351,8 @@ export default defineStage({
       await expectCursorStays(page) // owr-s1-26: before the ⋮
       await expectPicked(page, OD('record.dock.general', { customer }))
       await expect(cardOf(page).locator('.fw-rt-composer').first()).toHaveAttribute('data-mode', 'note')
-      await expect(audienceChip(cardOf(page)).first(), 'Office only in use').toHaveAttribute('aria-pressed', 'true')
+      await expect(cardOf(page).locator('.fw-rt-composer').first(), 'the office alone reads it').toHaveAttribute('data-reader', 'office')
+      await expect(audienceChip(cardOf(page)).first(), '"Office only" in use').toHaveAttribute('aria-pressed', 'true')
       // Leave the box empty: nothing is written by this check.
       await page.keyboard.press('Escape')
     })

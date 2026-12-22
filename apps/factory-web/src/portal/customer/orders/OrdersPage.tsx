@@ -76,7 +76,7 @@ import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft 
 import { useNarrow } from '@nexus/ui/components'
 import { SheetFilterTabs } from '../../../lib/orders-sheet/view/OrdersSheet'
 import type { OrdersSheetOrder } from '../../../lib/orders-sheet/model'
-import { asksOf, nounOf, NS as ANSWERS_NS, type Ask } from '../answers/model'
+import { asksOf, isLook, nounOf, NS as ANSWERS_NS, type Ask } from '../answers/model'
 import { useAnswers } from '../answers/use-answers'
 import type { ProductionRow } from '../production/api'
 import { rowHref, rowName, NS as PRODUCTION_NS } from '../production/model'
@@ -849,14 +849,16 @@ function ListContainer() {
   const sheetTabs = { items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length })), active: sheetFilter, onPick: (id: string) => (isPortalSheetFilter(id) ? place({ tab: id }) : undefined) }
   // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked — the
   // Sheet's and the List's ONE band (owr-s2-15, prototype portal.js `sheetBulk('portal', list)` above the List's table).
-  const asksIn = (keys: readonly string[]): Ask[] => keys.flatMap((key) => asksByOrder.get(key) ?? [])
+  // Only the looks: a changed order or a price is answered alone, with its lines and its sums on the screen.
+  const asksIn = (keys: readonly string[]): Ask[] => keys.flatMap((key) => asksByOrder.get(key) ?? []).filter((ask) => isLook(ask.kind))
+  const looksThere = asksIn([...asksByOrder.keys()])
   const inWork = sheetFilter === 'OPEN' || sheetFilter === 'ALL'
   const sheetBulk = [
     // The ticked orders in work: sooner, wait, one yes to all their designs, their files.
     ...(inWork && work.board?.urgencyOn && frame.me.permissions.includes('portal.production.urgency') ? [{ id: 'sooner', words: ta('bulk.sooner'), icon: 'clock', countOf: acts.many.sooner.count, run: acts.many.sooner.run }] : []),
     ...(inWork && frame.me.permissions.includes('portal.salesOrders.ask') && mayBoard ? [{ id: 'wait', words: ta('bulk.wait'), icon: 'pause', countOf: acts.many.wait.count, run: acts.many.wait.run }] : []),
-    ...(inWork && asksByOrder.size > 0
-      ? [{ id: 'yes', words: ta('bulk.yesNone'), icon: 'check', countOf: (keys: readonly string[]) => asksIn(keys).length, wordsOf: (count: number) => ta(nounOf([...asksByOrder.values()].flat().map((ask) => ask.kind)) === 'design' ? 'bulk.yes' : 'bulk.yesThings', { count }), run: (keys: readonly string[]) => answers.open(asksIn(keys)) }]
+    ...(inWork && looksThere.length > 0
+      ? [{ id: 'yes', words: ta('bulk.yesNone'), icon: 'check', countOf: (keys: readonly string[]) => asksIn(keys).length, wordsOf: (count: number) => ta(nounOf(looksThere.map((ask) => ask.kind)) === 'design' ? 'bulk.yes' : 'bulk.yesThings', { count }), run: (keys: readonly string[]) => answers.open(asksIn(keys)) }]
       : []),
     ...(inWork && frame.me.permissions.includes('portal.customerDocuments.view') && mayBoard ? [{ id: 'files', words: ta('bulk.files'), icon: 'download', countOf: acts.many.files.count, run: acts.many.files.run }] : []),
     // owr-portal-fa (H2; prototype sheet.js:151 — "Send the drafts · n…" for every portal person): a draft keeper who may not order counts

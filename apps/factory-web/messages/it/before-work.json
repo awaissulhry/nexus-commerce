@@ -24,6 +24,7 @@
     "NOBODY": "Design: non ce l’ha ancora nessuno",
     "NOBODY_sub": "Dallo al designer, o manda un’immagine che hai.",
     "DESIGNER": "Design: ce l’ha {name}",
+    "DESIGNER_you": "Design: ce l’hai tu",
     "DESIGNER_nobody": "Design: dal designer",
     "DESIGNER_sub": "Da {when}",
     "OFFICE": "Design: pronto, guardalo tu",

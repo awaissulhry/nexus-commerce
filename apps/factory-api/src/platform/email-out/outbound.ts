@@ -200,6 +200,15 @@ export async function companyMailReady(db: FactoryClient | CommandTx, companyId:
 }
 
 /**
+ * Whether the app's own news can go out from the company now (it left, where it is, it did not leave): they take the NOTIFICATION address and,
+ * when that one is missing or not ready, the CONVERSATION one. Either is enough.
+ */
+export async function companyNewsReady(db: FactoryClient | CommandTx, companyId: string): Promise<boolean> {
+  const identity = await db.emailIdentity.findFirst({ where: { companyId, kind: 'NOTIFICATION', isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return (identity !== null && identityReady(identity)) || companyMailReady(db, companyId)
+}
+
+/**
  * Glitch hunt C9–C11 (2026-12-07): no mail can go from this company (no sending address, or one not verified: an own server
  * before its mail). Both refusals carry this issue, so a screen says so in its own words — never "it changed meanwhile" or
  * "check what you entered" (the status and the text stay as they were).
