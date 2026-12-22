@@ -147,7 +147,7 @@
    FloorChatView marks `data-basket`) and a found message's row (`fw-fchat-bname`) is in the MONO face, as the floor names a basket
    elsewhere (`fw-bk-code`); size and weight stay the row's and the head's. The chats found by name keep P's plain words.
    Session 5: a chat with the brand (`bridge:`) and a team's room (`team:`) are named in words: the sans face. */
-.fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody'], [data-chat^='bridge:'], [data-chat^='team:']) .fw-cp-r1 > b,
+.fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody'], [data-chat^='bridge:'], [data-chat^='team:']) .fw-cp-r1 > .fw-cp-name > b,
 .fw-fchat-conv[data-basket='true'] .fw-cp-htitle,
 .fw-fchat .fw-fchat-bname {
   font-family: var(--nds-font-mono);
