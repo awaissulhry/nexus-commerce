@@ -13,10 +13,11 @@ import { seed as seedParties } from '../../../../../../packages/factory-db/seed/
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
-import { systemContext, testAuthenticator, type SessionContext } from '../../../core/context'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { forgetLogos } from '../../../platform/branding/logo'
 import { useFiles, type FilesRuntime } from '../../../platform/files/service'
+import { systemContext } from '../../../platform/outbox/system'
 import { markLogoBytes } from '../cartons/logos'
 
 /**
