@@ -138,8 +138,22 @@ function ProblemsCount({ page, problems }: { readonly page: PhonePage; readonly 
   )
 }
 
+/** The number of calls that wait for me, on Baskets: whatever page is open, one tap from it. */
+function CallsCount({ page, calls }: { readonly page: PhonePage; readonly calls: number | undefined }) {
+  const t = useT('floor-calls')
+  if (page !== 'home' || !calls || calls <= 0) return null
+  return (
+    <>
+      <span className={`fw-fnb ${departmentToneClass('red')}`} aria-hidden="true">
+        {calls}
+      </span>
+      <span className="nds-vh">{t('tab', { count: calls })}</span>
+    </>
+  )
+}
+
 /** The PC tab row: every page of this person, the open one marked. */
-export function PhoneTabs({ nav, onPage, problems }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null }) {
+export function PhoneTabs({ nav, onPage, problems, calls }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null; readonly calls?: number }) {
   const t = useT('floor')
   const fw = useFloorWords('floor')
   return (
@@ -147,6 +161,7 @@ export function PhoneTabs({ nav, onPage, problems }: { readonly nav: PhoneNav; r
       {nav.tabs.map((page) => (
         <FloorButton key={page} size="md" variant="secondary" className="fw-ftab" icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
           {fw(page === 'board' ? 'nav.boardLong' : PAGE_WORD[page])}
+          <CallsCount page={page} calls={calls} />
           <ProblemsCount page={page} problems={problems} />
           {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>
@@ -156,13 +171,14 @@ export function PhoneTabs({ nav, onPage, problems }: { readonly nav: PhoneNav; r
 }
 
 /** The phone's bottom bar: icon over word, Scan in the department's colour. */
-export function PhoneBar({ nav, onPage, problems }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null }) {
+export function PhoneBar({ nav, onPage, problems, calls }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null; readonly calls?: number }) {
   const t = useT('floor')
   return (
     <nav className="fw-fbar" aria-label={t('nav.label')}>
       {nav.bar.map((page) => (
         <FloorButton key={page} size="sm" variant="quiet" className="fw-fbar-item" data-scan={page === 'scan' ? 'true' : undefined} icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
           {t(PAGE_WORD[page])}
+          <CallsCount page={page} calls={calls} />
           <ProblemsCount page={page} problems={problems} />
           {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>

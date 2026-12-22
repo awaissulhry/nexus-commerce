@@ -10,6 +10,7 @@ import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { StandsOn } from '@nexus/factory-domain/core/take-back'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { bestNameScore, partyKeys } from '@nexus/factory-domain/imports/duplicates/rules'
 import { codeChoices, FIRST_PERSON_ROLE, languageOfCountry, loginProblems, NEW_CUSTOMER_MAKES } from '@nexus/factory-domain/parties/new-customer'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { isCustomer, newParty, partyMachine, type PartyFields } from '@nexus/factory-domain/parties/rules'
@@ -199,6 +200,13 @@ export async function newCustomerReady(app: FastifyInstance, request: FastifyReq
   })
 }
 
+/** How the office knows the customer; when only its legal name is the one that looks alike, that name stands behind it. */
+function alikeName(typed: string, party: { readonly legalName: string; readonly tradeName: string | null }): string {
+  if (party.tradeName === null) return party.legalName
+  const alike = (known: string) => bestNameScore(partyKeys({ legalName: typed }).names, partyKeys({ legalName: known }).names)
+  return alike(party.tradeName) >= alike(party.legalName) ? party.tradeName : `${party.tradeName} (${party.legalName})`
+}
+
 export async function lookAtNewCustomer(request: FastifyRequest, body: { readonly name?: string | undefined; readonly country?: string | undefined; readonly email?: string | undefined }) {
   const context = officeOf(request)
   const actor = actorOf(context)
@@ -206,7 +214,8 @@ export async function lookAtNewCustomer(request: FastifyRequest, body: { readonl
   const email = body.email?.trim() && isEmailAddress(normalizeEmail(body.email)) ? normalizeEmail(body.email) : null
   return request.withClient(async (client) => {
     // The office's own list only (a person limited to some customers hears of those alone).
-    const candidates = name.length >= 3 || email ? await partyCandidates(client, actor, { legalName: name || null, tradeName: null, vatNumbers: [], fiscalCodes: [], emails: email ? [email] : [], website: null, country: body.country ?? null }) : []
+    // Asked by the name alone: "… is here already" names a customer with the same or nearly the same name, never one that only shares a mail domain.
+    const candidates = name.length >= 3 ? await partyCandidates(client, actor, { legalName: name, tradeName: null, vatNumbers: [], fiscalCodes: [], emails: [], website: null, country: body.country ?? null }) : []
     const ids = candidates.slice(0, 3).map((candidate) => candidate.id)
     const rows = ids.length > 0 ? await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, legalName: true, tradeName: true, country: true, roles: true } }) : []
     const holder = email && holds(actor, 'partners.invite') ? await client.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email } }, select: { id: true, audience: true, status: true, lastSignInAt: true } }) : null
@@ -214,7 +223,7 @@ export async function lookAtNewCustomer(request: FastifyRequest, body: { readonl
     return {
       parties: ids.flatMap((id) => {
         const row = rows.find((entry) => entry.id === id)
-        return row ? [{ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, country: row.country, customer: isCustomer(row.roles) }] : []
+        return row ? [{ id: row.id, code: row.code, name: alikeName(name, row), country: row.country, customer: isCustomer(row.roles) }] : []
       }),
       address: holder && !free ? (holder.audience === 'OFFICE' ? ('OFFICE' as const) : ('OTHER_CUSTOMER' as const)) : ('NONE' as const),
     }

@@ -11,6 +11,7 @@ import { designAskBodyOf, flowProblemOf } from '../../sales/orders/record/band/m
 import { confirmationRecipient } from '../../sales/orders/depth/model'
 import { getParty } from '../../sales/quotes/api'
 import { DesignLook } from './DesignLook'
+import { inItsPlace, onlyReplaces } from './replaces'
 
 /**
  * The office's send of a design, for the pages that show a design and are not its order's page (the chat's card, the design desk): the look, then
@@ -35,10 +36,12 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<readonly OverrideWarning[] | null>(null)
+  const [replaces, setReplaces] = useState(false)
 
   const look = useCallback((next: DesignToSend) => {
     setProblem(null)
     setWarnings(null)
+    setReplaces(false)
     setDesign(next)
   }, [])
   const close = () => {
@@ -61,6 +64,7 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
       })
       .catch((error: unknown) => {
         const found = overrideWarningsOf(error)
+        if (!override && onlyReplaces(found)) return setReplaces(true)
         if (found && !override) return setWarnings(found.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: flow('design.replaces') } : warning)))
         const said = flowProblemOf(error, 'design.failed')
         setProblem(flow(said.key))
@@ -74,7 +78,7 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
     busy: busy ? (design?.record.id ?? null) : null,
     windows: (
       <>
-        <DesignLook api={api} open={design !== null && warnings === null} fileId={design?.fileId ?? null} customer={design?.customer ?? ''} order={design?.order ?? ''} busy={busy} problem={problem} onSend={() => send()} onClose={close} />
+        <DesignLook api={api} open={design !== null && warnings === null} fileId={design?.fileId ?? null} customer={design?.customer ?? ''} order={design?.order ?? ''} busy={busy} problem={problem} replaces={replaces} onSend={() => send(replaces ? inItsPlace(flow('design.replacedBy')) : undefined)} onClose={close} />
         <DoItAnywayWindow open={warnings !== null} onClose={() => setWarnings(null)} warnings={warnings ?? []} act={{ words: flow('design.send'), run: send, busy }} problem={warnings ? problem : null} />
       </>
     ),

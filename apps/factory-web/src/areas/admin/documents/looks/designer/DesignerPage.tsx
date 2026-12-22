@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { designProblems, READY_LOOKS, readyDesign, readyOf, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
+import { designProblems, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS, takesOwnColumns, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { isApiError, issuePath } from '../../../../../lib/api/errors'
@@ -18,7 +18,7 @@ import { applyInvoiceLook, applyLook, draftLook, dropInvoiceLook, getInvoicePape
 import { papersWords } from '../model'
 import { dataUrlOf, PictureError, pictureFor } from '../pictures'
 import { designerHref } from '../LooksSection'
-import { addThing, historyOf, problemWords, redone, refusedWords, settled, startAgain, stepped, undone, usualPlace, type History, type Selected } from './model'
+import { addThing, historyOf, otherLanguage, problemWords, redone, refusedWords, settled, stepped, undone, usualPlace, type History, type Selected } from './model'
 import type { DesignerModel, SaveState, UseDialog } from './state'
 import { DesignerView } from './view/DesignerView'
 import { customerOf, whomChoices } from './view/UseDialog'
@@ -28,9 +28,8 @@ const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe
 const SAVE_AFTER = 700
 
 /**
- * `/w/<company>/admin/documents/looks/<id>` (`?invoice=<id>`: the look of one draft invoice; `?start=<ready>`: the ready look a person
- * asked for when a draft was open already): reads the version (`GET
- * /documents/looks/:id`), keeps its steps for Undo and Redo, saves the draft by itself (one save at a time, each at the version the
+ * `/w/<company>/admin/documents/looks/<id>` (`?invoice=<id>`: the look of one draft invoice; `?other=<id>`: another version begun for
+ * the same people): reads the version (`GET /documents/looks/:id`), keeps its steps for Undo and Redo, saves the draft by itself (one save at a time, each at the version the
  * last one gave), shows it with the newest invoice the person may see or the one they pick, and puts it into use. The words typed into
  * columns of one's own are the invoice's (`PUT …/paper-words`), saved apart.
  */
@@ -54,7 +53,7 @@ function Page({ lookId }: { lookId: string }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   const invoiceId = params?.get('invoice') ?? null
   const asked = params?.get('paper') ?? null
-  const start = READY_LOOKS.find((ready) => ready === params?.get('start')) ?? null
+  const other = params?.get('other') ?? null
   const seesPrices = held.has('invoices.view') && held.has('money.price')
 
   const [read, setRead] = useState<DesignerModel['read']>({ status: 'loading' })
@@ -71,6 +70,7 @@ function Page({ lookId }: { lookId: string }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [pictureProblem, setPictureProblem] = useState<string | null>(null)
   const [dialog, setDialog] = useState<UseDialog | null>(null)
+  const [write, setWrite] = useState<DesignerModel['write']>(null)
 
   // ── the version, and its saves ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -270,7 +270,8 @@ function Page({ lookId }: { lookId: string }) {
     busy,
     pictureProblem,
     mayPictures: held.has('files.upload'),
-    began: read.status === 'ready' && read.page.may.change && start !== null && history.past.length === 0 && readyOf(history.now) !== start ? start : null,
+    otherHref: other && read.status === 'ready' && read.page.may.change && history.past.length === 0 ? designerHref(prefix, other) : null,
+    write,
     dialog,
     today: today(),
   }
@@ -388,10 +389,6 @@ function Page({ lookId }: { lookId: string }) {
             () => setSave({ state: 'failed', why: 'kept.stale' }),
           )
         },
-        onStartAgain: (ready) => {
-          change((current) => stepped(current, startAgain(current.now, ready)))
-          setSelected(null)
-        },
         onPaper: (next) => {
           setPaper(next)
           setSelected(null)
@@ -412,12 +409,22 @@ function Page({ lookId }: { lookId: string }) {
         onPdf,
         onAskUse: () => {
           const choices = whomChoices(model)
+          setWrite(null)
           const look = read.status === 'ready' ? read.page.look : null
           setDialog({ whom: look?.scope === 'PAPER' && choices.includes('INVOICE') ? 'INVOICE' : look?.party && choices.includes('CUSTOMER') ? 'CUSTOMER' : choices[0]!, papers: [...PAPERS], problem: null })
         },
         onDialog: (next) => setDialog((current) => (current ? { ...current, ...next } : current)),
         onUse: () => void onUse(),
         onClose: () => setDialog(null),
+        // The paper stays in the language that has the words; the other one is written beside it.
+        onWriteOther: ({ id, paper: on, language: missing }) => {
+          setDialog(null)
+          setPaper(on)
+          setLanguage(otherLanguage(missing))
+          if (shown) void show(shown.invoiceId, otherLanguage(missing))
+          setSelected({ kind: 'thing', id })
+          setWrite({ id, language: missing })
+        },
         onNewVersion: () => {
           if (read.status !== 'ready') return
           const { look } = read.page

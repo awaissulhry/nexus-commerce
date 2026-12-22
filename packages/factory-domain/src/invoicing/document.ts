@@ -89,12 +89,26 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Fattur
   return { seller, issues }
 }
 
+/** A FatturaPA address as a paper prints it: its house number, when it stands apart, behind its street. */
+export const printedAddressOf = (address: Address): PostalAddress => ({
+  line1: [address.street, address.streetNumber].filter((part) => typeof part === 'string' && part.trim() !== '').join(' '),
+  postalCode: address.postcode ?? '',
+  city: address.city,
+  province: address.province ?? null,
+  country: address.country,
+})
+
 /**
- * The company as an issued invoice's paper names it: `known` (as it printed itself that day, else as its row is now), but for what the
- * invoice's own seller says differently. The e-invoice is made from that seller, also when a refused one is corrected; the two never
- * tell the customer another seat or another tax number.
+ * The company as an issued invoice's paper names it: `known`, but for what the invoice's own seller says differently. The e-invoice is
+ * made from that seller, also when a refused one is corrected; the two never tell the customer another seat or another tax number.
+ * What the seller does not say stays as `known` says it: a stored seller may have no register entry, and a paper without one is refused.
+ * An entry is said whole: one without a capital says there is none.
+ *
+ * `ofItsDay`: `known` is the company as it printed itself that day (Invoice.paperKept), and nothing of today is in the answer. Then a
+ * seller without a codice fiscale says it is the Partita IVA (sellerOf leaves it out only then). Else `known` is the company as it is
+ * now, and an unsaid codice fiscale is the company's, while its Partita IVA is still the seller's.
  */
-export function companyAsIssued(known: CompanyLegal, seller: FatturaPaSeller): CompanyLegal {
+export function companyAsIssued(known: CompanyLegal, seller: FatturaPaSeller, ofItsDay: boolean): CompanyLegal {
   const said = sellerOf({
     legalName: known.legalName,
     vatNumber: known.vatNumber,
@@ -109,18 +123,23 @@ export function companyAsIssued(known: CompanyLegal, seller: FatturaPaSeller): C
   }).seller
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b))
   if (said && same(said, seller)) return known
-  const { address, rea } = seller
+  const { rea } = seller
+  const sameVat = known.vatNumber !== null && ITALIAN_VAT.exec(known.vatNumber.replace(/\s+/g, '').toUpperCase())?.[1] === seller.vatNumber
   return {
     ...known,
     legalName: seller.name,
     vatNumber: `IT${seller.vatNumber}`,
-    fiscalCode: seller.fiscalCode ?? seller.vatNumber,
-    address: { line1: address.street, postalCode: address.postcode ?? '', city: address.city, province: address.province ?? null, country: address.country },
-    reaOffice: rea?.office ?? null,
-    reaNumber: rea?.number ?? null,
-    shareCapital: rea?.shareCapital === undefined ? null : String(rea.shareCapital),
-    soleShareholder: rea?.shareholders === 'SU',
-    inLiquidation: rea?.inLiquidation === true,
+    fiscalCode: seller.fiscalCode ?? (!ofItsDay && sameVat && known.fiscalCode ? known.fiscalCode : seller.vatNumber),
+    address: printedAddressOf(seller.address),
+    ...(rea
+      ? {
+          reaOffice: rea.office,
+          reaNumber: rea.number,
+          shareCapital: rea.shareCapital === undefined ? null : String(rea.shareCapital),
+          soleShareholder: rea.shareholders === 'SU',
+          inLiquidation: rea.inLiquidation === true,
+        }
+      : {}),
   }
 }
 
@@ -362,13 +381,7 @@ type FatturaPaLineInputMethod = NonNullable<FatturaPaInvoiceInput['payment']>['i
 /** The buyer's lines on the copy: name, address, tax ids, SDI code or PEC. */
 function copyParty(billTo: BillTo): DocumentInput['party'] {
   const name = 'name' in billTo && billTo.name ? billTo.name : [('firstName' in billTo && billTo.firstName) || '', ('lastName' in billTo && billTo.lastName) || ''].join(' ').trim()
-  const address: PostalAddress = {
-    line1: billTo.address.street,
-    postalCode: billTo.address.postcode ?? '',
-    city: billTo.address.city,
-    province: billTo.address.province ?? null,
-    country: billTo.address.country,
-  }
+  const address = printedAddressOf(billTo.address)
   if (billTo.kind === 'IT_BUSINESS') return { name, address, vatNumber: `IT${billTo.vatNumber}`, fiscalCode: billTo.fiscalCode ?? null, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
   if (billTo.kind === 'IT_CONSUMER') return { name, address, fiscalCode: billTo.fiscalCode, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
   return { name, address, vatNumber: `${billTo.country === 'GR' ? 'EL' : billTo.country}${billTo.taxId}` }

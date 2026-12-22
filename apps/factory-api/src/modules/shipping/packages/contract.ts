@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { amountMinor, businessDate, currency, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { money } from '@nexus/factory-domain/money/marked'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import {
   LINE_ANSWERS,
   OFFER_ANSWERS,
@@ -267,6 +267,8 @@ const officePackage = output({
   answer: output({ words: z.string().nullable(), by: person, at: instant() }).nullable(),
   refusal,
   pieces: output({ asked: z.number().int(), ready: z.number().int() }),
+  /** The part of the agreed transport price that is on no shipment and that none can take any more: the office bills it by hand. 0: none. */
+  unbilled: money.price(amountMinor()),
   orders: z.array(output({ id: id(), number: z.string() })),
   lines: z.array(
     output({
@@ -312,10 +314,10 @@ const lineAnswer = input({ lineId: id(), answer: z.enum(LINE_ANSWERS), keeps: z.
 export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional() }), response: oneOffice })
 export const officeChangeContract = defineContract({
   params: packageParams,
-  body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), courier: courier.optional(), leavesOn: businessDate().nullable().optional(), payer: z.enum(PACKAGE_PAYERS).optional(), transportPrice: money.price(amountMinor().nullable()), to: address.optional(), words: text(L.word).nullable().optional() }),
+  body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), courier: courier.optional(), leavesOn: businessDate().nullable().optional(), payer: z.enum(PACKAGE_PAYERS).optional(), transportPrice: money.price(amountMinor().nullable()), to: address.optional(), words: text(L.word).nullable().optional(), /** "Send them anyway": the words look like a price (409 refusal/NAMES_A_PRICE), and the writer means it. */ pricesInWordsOk: notMoney(z.boolean().optional()) }),
   response: oneOffice,
 })
-export const officeNoContract = defineContract({ params: packageParams, body: input({ ...versioned, code: z.enum(REFUSAL_CODES), words: text(L.word).nullable().optional() }), response: oneOffice })
+export const officeNoContract = defineContract({ params: packageParams, body: input({ ...versioned, code: z.enum(REFUSAL_CODES), words: text(L.word).nullable().optional(), /** "Send them anyway": the words look like a price (409 refusal/NAMES_A_PRICE), and the writer means it. */ pricesInWordsOk: notMoney(z.boolean().optional()) }), response: oneOffice })
 export const officeTakeBackContract = defineContract({ params: packageParams, body: input({ ...versioned, words: text(L.word).nullable().optional() }), response: oneOffice })
 export const officeActContract = defineContract({ params: packageParams, body: input({ ...versioned }), response: oneOffice })
 export const officeUndoContract = defineContract({ params: packageParams, body: input({ stepId: id() }), response: oneOffice })

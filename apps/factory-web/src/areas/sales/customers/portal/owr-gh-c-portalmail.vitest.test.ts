@@ -57,7 +57,7 @@ describe('the screens', () => {
     // On the code step a line says it; on the first step no button for a code is drawn, and the one link asks for a new link.
     expect(view.match(/<MailOffLine brand=\{model\.brand\} \/>/g)).toHaveLength(1)
     expect(view).toContain("t(mailOff ? 'password.forgotOrNone' : 'password.forgot')")
-    expect(view).toContain("t('mailOff.withContact', { company: brand.companyName, contact: brand.contactEmail })")
+    expect(view).toContain("t('mailOff.withContact', { company: brand.name, contact: brand.contactEmail })")
   })
 
   it('"Confirm it\'s you": a 503 not_ready says mail is off; anything else as before', () => {

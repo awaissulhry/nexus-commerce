@@ -12,7 +12,7 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { Problems } from '../../../../parties/_shared/model'
 import { CountrySelect, IdentityFields } from '../../../../parties/_shared/view/dialogs'
 import type { Look, Ready } from '../api'
-import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, NS, TYPES, type NewBrandDraft } from '../model'
+import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, missingOf, NS, TYPES, type NewBrandDraft } from '../model'
 import '../../../../parties/_shared/parties.css'
 import '../new-brand.css'
 
@@ -63,6 +63,15 @@ export function Fact({ icon, good = false, children }: { readonly icon: ReactNod
   )
 }
 
+/** What the press still needs, right beside the button that waits for it. */
+export function Missing({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="fw-nb-missing" role="status">
+      {children}
+    </span>
+  )
+}
+
 export function NewBrandView({ model, actions }: { readonly model: NewBrandModel; readonly actions?: NewBrandActions }) {
   const t = useT(NS)
   const p = useT('parties')
@@ -95,9 +104,12 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
   const taken = draft.person.email.trim() !== '' && look !== null && look.address !== 'NONE' ? look.address : null
   const count = Object.keys(problems).length
   const foldOpen = fold || (model.tried && inFold(problems)) || (model.refused?.field?.startsWith('identity.') ?? false)
-  const held = taken && draft.login && stop === null ? t('problem.taken') : model.tried && count > 0 ? t('problem.fix') : gives && wantsCode && model.code.length < 6 ? t('problem.code') : null
+  // What is missing stands beside the button; the button waits for the code, for another address, and after a press for the red lines.
+  const missing = missingOf(draft, look, ready, wantsCode, model.code)
+  const waits = (taken !== null && draft.login && stop === null) || (model.tried && count > 0) || (gives && wantsCode && model.code.length < 6)
+  const held = missing && waits ? t(missing) : null
   const words = gives ? t(draft.type === 'BRAND' ? 'go.both' : 'go.bothOther') : t(`go.${draft.type}`)
-  const foot = gives ? t(ready?.mailReady ? 'foot.byMail' : 'foot.byHand', { name }) : null
+  const foot = missing ? null : gives ? t(ready?.mailReady ? 'foot.byMail' : 'foot.byHand', { name }) : draft.login && stop === null ? t('foot.noLogin') : null
   const italian = draft.country === 'IT'
   const setAddress = (patch: Partial<NewBrandDraft['address']>) => set({ address: { ...draft.address, ...patch } })
   return (
@@ -110,6 +122,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
       subtitle={t('sub')}
       width={760}
       more={foot ? <span className="fw-nb-foot">{foot}</span> : undefined}
+      before={missing ? <Missing>{t(missing)}</Missing> : undefined}
       act={{ words, onAct: () => actions?.onSubmit?.(), held, busy: model.busy, icon: <Check size={14} aria-hidden /> }}
     >
       <form
@@ -257,11 +270,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
 
         {gives && wantsCode && (
           <div className="fw-nb-code">
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} labels={ds.codeInput} />
+            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} labels={ds.codeInput} />
           </div>
         )}
 

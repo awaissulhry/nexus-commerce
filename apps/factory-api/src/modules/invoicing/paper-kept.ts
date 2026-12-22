@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
 import type { CompanyLegal, DocumentInput, DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
-import { companyAsIssued, type BillTo } from '@nexus/factory-domain/invoicing/document'
+import { companyAsIssued, printedAddressOf, type BillTo } from '@nexus/factory-domain/invoicing/document'
 import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/types'
 import { isPaymentMethod, PAYMENT_METHODS, termsNameIn } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTx } from '../../core/command'
@@ -22,7 +22,7 @@ import { storedSourceOf } from './terms'
  * another one by then: that is not kept.
  *
  * Written once, inside the issue, and frozen with the rest of the invoice. An invoice from before this was kept (null) takes today's,
- * but never another seat or tax number than its own seller's (companyAsIssued). No amount is in it.
+ * but never another seat or tax number than its own seller's (companyAsIssued); what that seller does not say is the company's of today.
  */
 
 const text = z.string().nullable()
@@ -83,7 +83,7 @@ const sourceKey = (paymentTerms: unknown): string => {
 }
 
 /** The buyer's seat as a paper's address. */
-export const seatOf = (billTo: BillTo): PostalAddress => ({ line1: billTo.address.street, postalCode: billTo.address.postcode ?? '', city: billTo.address.city, province: billTo.address.province ?? null, country: billTo.address.country })
+export const seatOf = (billTo: BillTo): PostalAddress => printedAddressOf(billTo.address)
 
 /** Inside the issue: what its paper says beside the invoice's own columns, as it is now. */
 export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id' | 'companyId'>, lines: readonly LineRow[], now: { readonly billTo: BillTo; readonly paymentTerms: unknown }): Promise<Prisma.InputJsonObject> {
@@ -140,7 +140,7 @@ export function dressAsIssued(found: { readonly lookId: string | null; readonly 
   return {
     lookId: found.lookId,
     asIssued: {
-      company: (today) => companyAsIssued(was ? (was.company as CompanyLegal) : today, seller),
+      company: (today) => (was ? companyAsIssued(was.company as CompanyLegal, seller, true) : companyAsIssued(today, seller, false)),
       branding: was ? { colour: was.colour, logoFileId: was.logoFileId, logoDarkFileId: was.logoDarkFileId } : null,
     },
   }

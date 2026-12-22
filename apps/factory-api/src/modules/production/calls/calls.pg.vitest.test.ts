@@ -84,6 +84,8 @@ const ALL: Permission[] = ['production.calls.view', 'production.calls.answer', '
 const RESPONDER: Permission[] = ['floor.work', 'floor.lead', 'production.calls.view', 'production.calls.answer']
 const SESSIONS: Record<string, SessionContext> = {
   manager: office(A.tenant, [grant(ALL)], A.actor),
+  // A person with an account, so with a language of their own.
+  account: office(A.tenant, [grant(['production.calls.view'])], A.member),
   viewer: office(A.tenant, [grant(['production.calls.view'])]),
   floorNow: office(A.tenant, [grant(['workorders.view'])]),
   companyB: office(A.tenant, [grant(ALL, [A.companyB])]),
@@ -514,12 +516,53 @@ describe('a call for help is never refused, never waits behind another person\'s
   const NOT_KNOWN = /^(Place not known|Luogo non noto)$/
   const send = (session: string, typeId: string, status = 201) => ok(session, 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, status)
   const cancel = (session: string, id: string) => ok(session, 'POST', `/production/calls/station/${id}/cancel`, {})
+  const solve = (session: string, id: string) => ok(session, 'POST', `/production/calls/station/${id}/solve`, {})
   const kept = async (id: string) => (await admin<Json>('SELECT "stationId", "standsElsewhere", place, note, "workerId", "perPerson" FROM "HelpCall" WHERE id = $1', [id]))[0]!
   const toldOf = (id: string) => admin<{ messageKey: string; recordLabel: string; title: string }>(`SELECT DISTINCT "messageKey", "recordLabel", params->>'title' AS title FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY "messageKey"`, [id])
   let safetyTypeId = ''
 
   beforeAll(async () => {
     safetyTypeId = (await ok('manager', 'POST', '/production/calls/types', { siteId: A.siteA1, code: 'SAFETY', kind: 'OTHER', responderTeamId: A.teamA, escalateAfterMinutes: 2 }, 201)).type.id
+  })
+
+  it('the office reads a person who is hurt first, then the newest, page by page; every place is in the language of who reads it', async () => {
+    const speaks = (locale: string) => admin('UPDATE "User" SET locale = $2 WHERE id = $1', [A.member, locale])
+    const [before] = await admin<{ locale: string }>('SELECT locale FROM "User" WHERE id = $1', [A.member])
+    const read = async (query = '') => (await ok('account', 'GET', `/production/calls?siteId=${A.siteA1}&view=open${query}`)) as { calls: Json[]; nextCursor: string | null }
+    const [stitching] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 4`, [A.tenant])
+    const first = await send('operator', andon.typeIds.maintenance)
+    const hurt = await send('phone', safetyTypeId)
+    const later = await send('otherPhone', andon.typeIds.material)
+    // The phone's person reads Italian.
+    expect((await ok('phone', 'POST', `/production/calls/station/${hurt.call.id}/details`, { departmentId: stitching!.id })).call).toMatchObject({ saidPlace: { name: 'Cucitura' }, station: { code: 'Cucitura', name: 'Detto dalla persona' } })
+
+    await speaks('en')
+    const { calls } = await read()
+    expect(calls.slice(0, 3).map((row) => row.id)).toEqual([hurt.call.id, later.call.id, first.call.id])
+    const times = calls.slice(1).map((row) => row.sentAt as string)
+    expect(times.length).toBeGreaterThan(1)
+    expect(times).toEqual([...times].sort().reverse())
+    expect(calls[0]).toMatchObject({ type: { code: 'SAFETY' }, saidPlace: { name: 'Stitching' }, station: { code: 'Stitching', name: 'Said by the person' } })
+    expect(calls[1]).toMatchObject({ saidPlace: { name: null }, station: { code: 'Place not known', name: 'Ask the person' } })
+    expect(keysOf(calls).filter((key) => PERSON_KEYS.test(key))).toEqual([])
+    const paged: string[] = []
+    for (let cursor: string | null = ''; cursor !== null; ) {
+      const page = await read(`&limit=1${cursor ? `&cursor=${cursor}` : ''}`)
+      paged.push(...page.calls.map((row) => row.id as string))
+      cursor = page.nextCursor
+    }
+    expect(paged).toEqual(calls.map((row) => row.id))
+    // The words a person reads find the call, in either language.
+    for (const typed of ['stitch', 'cucit']) expect((await read(`&q=${typed}`)).calls.map((row) => row.id), typed).toContain(hurt.call.id)
+
+    await speaks('it')
+    const italian = (await read()).calls
+    expect(italian[0]).toMatchObject({ saidPlace: { name: 'Cucitura' }, station: { code: 'Cucitura', name: 'Detto dalla persona' } })
+    expect(italian[1]).toMatchObject({ station: { code: 'Luogo non noto', name: 'Chiedi alla persona' } })
+    await speaks(before!.locale)
+    await cancel('operator', first.call.id)
+    await cancel('phone', hurt.call.id)
+    await cancel('otherPhone', later.call.id)
   })
 
   it('whoever stands at that station gets an own call when they press the same help; the board and the notices name the right place', async () => {
@@ -667,16 +710,22 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('phone', lost.call.id)
   })
 
-  it('a saved press rings nobody when the same person called again another way and that call was closed; a press of after it rings', async () => {
+  it('a saved press rings nobody when the same person called again another way and that call was solved; one taken back is no help, and a press of after it rings', async () => {
     await signedInThere()
+    // Called again and taken back: nobody came, so the saved press still goes out.
+    const back = await send('phone', safetyTypeId)
+    await cancel('phone', back.call.id)
+    const still = await saved(safetyTypeId, minutesAgo(85))
+    expect(still).not.toBe(back.call.id)
+    await cancel('operator', still)
     const again = await send('phone', safetyTypeId)
-    await cancel('phone', again.call.id)
+    await solve('phone', again.call.id)
     await fanOutSince([])
     const before = Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall"'))[0]!.n)
     expect(await saved(safetyTypeId, minutesAgo(80), undefined, 'duplicate')).toBe(again.call.id)
     expect(Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall"'))[0]!.n)).toBe(before)
     expect(await fanOutSince(['help_call.raised'])).toBe(0)
-    // Pressed now, after it was closed: a new call.
+    // Pressed now, after it was solved: a new call.
     const [now] = await sync('operator', [pressed(safetyTypeId, new Date())])
     expect(now).toMatchObject({ status: 'accepted' })
     expect(now!.result.id).not.toBe(again.call.id)
@@ -687,14 +736,14 @@ describe('a call for help is never refused, never waits behind another person\'s
     await signedInThere()
     const typeId = (await ok('operator', 'GET', '/production/calls/station')).tiles.find((tile: Json) => tile.type.code === 'UNCLEAR').type.id as string
     const count = async () => Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall" WHERE "typeId" = $1', [typeId]))[0]!.n)
-    // Called and closed at SEW-02 since: the press at SEW-01 still goes out.
+    // Called and solved at SEW-02 since: the press at SEW-01 still goes out.
     const there = await send('operatorAtSew2', typeId)
-    await cancel('operatorAtSew2', there.call.id)
+    await solve('operatorAtSew2', there.call.id)
     const here = await saved(typeId, minutesAgo(80))
     expect(here).not.toBe(there.call.id)
     expect(await kept(here)).toMatchObject({ stationId: A.sew1, standsElsewhere: false, workerId: A.operator })
-    await cancel('operator', here)
-    // Closed at SEW-01 since: an older press of the same place rings nobody.
+    await solve('operator', here)
+    // Solved at SEW-01 since: an older press of the same place rings nobody.
     const before = await count()
     expect(await saved(typeId, minutesAgo(75), undefined, 'duplicate')).toBe(here)
     expect(await count()).toBe(before)

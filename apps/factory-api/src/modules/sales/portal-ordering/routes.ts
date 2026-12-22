@@ -211,7 +211,7 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.get('/sales/order-requests/:requestId/other-rows', { schema: otherRowsContract }, async (request) => otherRows(request, request.params.requestId)) // s2-lines-tabs (D3, N13)
   app.post('/sales/order-requests/:requestId/confirm', { schema: confirmContract }, async (request) => confirmRequest(request, request.params.requestId, request.body, idempotencyKeyFrom(request), appClock(app)))
   // B-CQ-030 (customer page › Quotes & incoming): a page of portal orders' pictures in one read (drafts too); absent ids say nothing.
-  app.post('/sales/order-requests/pictures', { schema: orderRequestPicturesContract }, async (request) => recordPictures(request, 'portalOrder', request.body.requestIds))
+  app.post('/sales/order-requests/pictures', { schema: orderRequestPicturesContract }, async (request) => recordPictures(ordersReader(request), 'portalOrder', request.body.requestIds))
 
   // B-W2b-F13b: the office's check of the delivery addresses customers add in the portal.
   app.get('/sales/delivery-addresses', { schema: addressChecksContract }, async (request) => listAddressChecks(request, request.query))

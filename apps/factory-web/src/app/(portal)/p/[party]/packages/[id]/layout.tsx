@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { portalTitle } from '../../../../../../portal/shell/page-title'
 
 /** The page here is a client component, which cannot name itself: its tab title, in the reader's own language. */
-export const generateMetadata = portalTitle('portal:nav.packages')
+export const generateMetadata = portalTitle('titles:portal.package')
 
 export default function PageTitleLayout({ children }: { children: ReactNode }) {
   return children

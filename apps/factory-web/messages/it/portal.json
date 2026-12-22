@@ -227,6 +227,7 @@
       "more": "Non è stato possibile leggere i messaggi precedenti."
     },
     "designer": {
+      "writesWithYou": "{name}, il nostro designer, scrive con te in questo ordine.",
       "ask": "Chiedete a {name}, designer della fabbrica",
       "hint": "{name} riceve subito il vostro messaggio; il resto della fabbrica lo legge come sempre.",
       "typeAt": "Scrivete @ per chiedere a {name}.",

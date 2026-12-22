@@ -38,8 +38,8 @@ describe('a tick for each stop', () => {
   const WEIGHT: CheckResult = { code: 'PACK_WITHOUT_WEIGHTS', words: 'Parcel 1 not weighed (made-up).', overridable: true }
   const HELD: CheckResult = { code: 'ACCOUNT_ON_HOLD', words: 'The customer is on hold (made-up).', overridable: true }
 
-  it('the one list: a missing number, a short material, a missing weight — nothing about money, a second person, a law or a right', () => {
-    expect(OVERRIDE_TICK_CODES).toEqual(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS'])
+  it('the one list: a missing number, a short material, a missing weight, a change the customer has not answered — nothing about money, a second person, a law or a right', () => {
+    expect(OVERRIDE_TICK_CODES).toEqual(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS'])
     for (const code of ['ACCOUNT_ON_HOLD', 'PRICE_TO_FOLLOW', 'CREDIT_LIMIT', 'SHIP_UNRELEASED', 'CRITICAL_FAILED', 'QUALITY_HOLD', 'RELEASE_WITHOUT_PASSED_INSPECTION']) expect(tickPasses(code), code).toBe(false)
   })
   it('a listed code passes with no words; one not on the list does not; a hard stop never, listed or not', () => {

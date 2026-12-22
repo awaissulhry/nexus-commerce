@@ -20,6 +20,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { lineAddressFor } from '../../brand-privacy/mask' // N22
+import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
 import { ownOrdersOf } from '../orders/on-the-order'
@@ -509,6 +510,8 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const mayConfirm = undecided && can(actor, ORDERS_MANAGE, scope)
   const mayStyleDraft = undecided && row.styleIds.length < STYLE_DRAFTS_MAX && can(actor, PRODUCT_STYLES_MANAGE, { companyId: row.companyId })
   // ---- end od-s s.3
+  // The designer's wall: what the customer typed, without a way to a person in it.
+  const typed = sees.people === false ? wordsWithoutContacts({ subject: row.subject, note: row.note }, ['subject', 'note']) : row
   return {
     request: {
       id: row.id,
@@ -519,7 +522,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       party: { id: row.partyId, code: party?.code ?? '', name: nameOfParty(party) }, // od-fx9: the name office bands show
       customerRef: row.customerRef,
       requestedDate: dayText(row.requestedDate),
-      note: row.note,
+      note: typed.note,
       currency: row.currency,
       shipTo,
       ...(sees.address ? {} : { shipToHidden: true }), // N22
@@ -538,7 +541,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       draft, // B-CP-071: a draft's office facts (null once sent)
       customLines: customViews.map((line) => lineAddressFor(line, sees)), // B-CP-075; N22
       acceptMap: acceptMapOf(lines, people), // B-CP-077: the lines to map before the accept, and why it is not an order
-      subject: row.subject, // od-s s.3 (addendum R2)
+      subject: typed.subject, // od-s s.3 (addendum R2)
       styles, // od-s s.3: the style drafts made for it (office only)
       restricted, // owr-s2-fl4 (full list row 10): Restrict on the floor (office only)
     },

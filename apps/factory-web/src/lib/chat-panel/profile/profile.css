@@ -276,6 +276,7 @@
 .fw-cpp-avb:hover .fw-cpp-face { box-shadow: 0 0 0 2px var(--nds-primary-soft); }
 .fw-cpp-avb:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-cpp-p-text { display: grid; flex: 1 1 180px; min-inline-size: 0; }
+.fw-cpp-p.has-contact .fw-cpp-p-text { flex-basis: 110px; }
 .fw-cpp-p-name,
 .fw-cpp-p-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fw-cpp-p-name { font-weight: var(--nds-font-weight-bold); }

@@ -1,4 +1,4 @@
-import { Clock, Factory, MapPin, Search } from 'lucide-react'
+import { Clock, Factory, Hourglass, MapPin, Search } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Button, Checkbox, FilterChip, Input, NumberStepper } from '@nexus/ui/primitives'
@@ -76,6 +76,13 @@ export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, 
           ))}
         </Group>
       ) : null}
+      {list.late.length > 0 ? (
+        <Group icon={<Hourglass size={16} aria-hidden />} title={t('ready.late')} note={t('ready.lateNote')}>
+          {list.late.map((row) => (
+            <PieceTick key={rowKey(row)} {...{ words, prefix, row, onPick, nameOf, mayPick }} picked={draft.picks[rowKey(row)] ?? 0} />
+          ))}
+        </Group>
+      ) : null}
       {list.warehouses.map(({ place, boxes }) => (
         <Group key={place} icon={<MapPin size={16} aria-hidden />} title={t('ready.warehouse', { place })} note={t('ready.warehouseNote')}>
           {boxes.map((box) => (
@@ -116,7 +123,7 @@ function PieceTick({ words, prefix, row, picked, onPick, nameOf, mayPick }: { re
       </span>
       <span className="fw-ppk-state">
         {row.state === 'READY' ? <ReadyChip>{t('ready.chip')}</ReadyChip> : null}
-        {row.state === 'SOON' ? <ReadyChip soon>{row.readyOn ? t('ready.chipSoon', { day: day(row.readyOn) }) : t('page.waitsOpen')}</ReadyChip> : null}
+        {row.state === 'SOON' ? <ReadyChip soon>{row.readyOn ? t('ready.chipSoon', { day: day(row.readyOn) }) : t('ready.chipLate')}</ReadyChip> : null}
         {row.state === 'IN_PACKAGE' && row.inPackage ? <Link href={packageHref(prefix, row.inPackage.id)}>{t('ready.inPackage', { name: packName(t, row.inPackage.seq) })}</Link> : null}
         {row.state === 'PACKING' ? <span>{t('ready.packing')}</span> : null}
       </span>

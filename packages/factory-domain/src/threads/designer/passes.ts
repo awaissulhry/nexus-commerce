@@ -1,3 +1,5 @@
+import { officeFirstName } from '../chat/floor-chat'
+import { twoLanguages } from '../two-languages'
 import type { ContactStep, ContactWords } from './contact'
 
 /**
@@ -43,22 +45,29 @@ export const PASS_WORDS = Object.freeze({
   CHANGED: { en: 'This was answered or taken back in the meantime. Read it again.', it: 'Nel frattempo è già stata data una risposta, o è stato ripreso. Rileggi.' },
   ASKED_ALREADY: { en: 'You asked already: the office answers you.', it: 'Hai già chiesto: l’ufficio ti risponde.' },
   WRITES_ALREADY: { en: 'You may write to the customer here: write in the chat.', it: 'Qui puoi già scrivere al cliente: scrivi nella chat.' },
+  APPROVED_ALREADY: { en: 'The design is approved already: pick a last day, or no end.', it: 'La grafica è già approvata: scegli un ultimo giorno, o nessuna fine.' },
   NO_UNDO: { en: 'This can no longer be taken back.', it: 'Non si può più riprendere.' },
   NOT_A_DESIGNER: { en: 'This person is no factory designer for this customer: nothing to allow.', it: 'Questa persona non è un designer della fabbrica per questo cliente: non c’è nulla da permettere.' },
   NOT_A_CUSTOMER_WORD: { en: 'Only a word of the customer is passed on.', it: 'Si passa solo una parola del cliente.' },
 } satisfies Record<string, ContactWords>)
 
 /** The line the office reads when a designer who may write sent a design to the customer. */
-export const designSentLine = (name: string): string => `${name} ha mandato la grafica al cliente · ${name} sent the design to the customer`
+export const designSentLine = (name: string): string => twoLanguages({ it: `${firstOf(name)} ha mandato la grafica al cliente`, en: `${firstOf(name)} sent the design to the customer` })
+
+const firstOf = (name: string): string => officeFirstName(name) ?? name
+const MONTHS = { it: ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'], en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] } as const
+const dayIn = (day: string | null, locale: 'it' | 'en'): string => (day ? `${Number(day.slice(8, 10))} ${MONTHS[locale][Number(day.slice(5, 7)) - 1] ?? ''}` : '')
 
 /**
- * The line the office and the designer read in the conversation when the contact changes (both of the office's languages, as its other lines):
- * who did it (`by` null: it ended by itself, the design was approved), whose contact, what it is now, until when.
+ * The line the office and the designer read in the conversation when the contact changes: one short line for a pick, each reader in their own
+ * language (../two-languages) — who did it (`by` null: it ended by itself, the design was approved), whose contact, what it is now, until when.
  */
 export function contactLine(by: string | null, name: string, choice: { readonly step: ContactStep; readonly until: 'DESIGN_APPROVED' | 'DAY' | 'NO_END'; readonly untilDay: string | null }): string {
-  if (by === null) return `Grafica approvata: finito il contatto di ${name} con il cliente · Design approved: the contact of ${name} with the customer is over`
-  if (choice.step === 'NONE') return `${by} ha chiuso il contatto di ${name} con il cliente · ${by} closed the contact of ${name} with the customer`
-  const [it, en] = choice.step === 'PASS' ? ['scrive, l’ufficio passa avanti', 'writes, the office passes it on'] : ['può scrivere al cliente, l’ufficio legge', 'may write to the customer, the office reads along']
-  const until = choice.until === 'DESIGN_APPROVED' ? [' fino all’approvazione della grafica', ' until the design is approved'] : choice.until === 'DAY' ? [` fino al ${choice.untilDay}`, ` until ${choice.untilDay}`] : ['', '']
-  return `${by}: ${name} ${it}${until[0]} · ${by}: ${name} ${en}${until[1]}`
+  const who = firstOf(name)
+  if (by === null) return twoLanguages({ it: `Grafica approvata: ${who} non ha più contatto con il cliente`, en: `Design approved: ${who} has no contact with the customer now` })
+  const from = firstOf(by)
+  if (choice.step === 'NONE') return twoLanguages({ it: `${from}: ${who} non ha contatto con il cliente`, en: `${from}: ${who} has no contact with the customer` })
+  const words = choice.step === 'PASS' ? { it: 'scrive, l’ufficio invia', en: 'writes, the office sends' } : { it: 'può scrivere al cliente', en: 'may write to the customer' }
+  const until = choice.until === 'DESIGN_APPROVED' ? { it: ', fino all’approvazione', en: ', until the approval' } : choice.until === 'DAY' ? { it: `, fino al ${dayIn(choice.untilDay, 'it')}`, en: `, until ${dayIn(choice.untilDay, 'en')}` } : { it: '', en: '' }
+  return twoLanguages({ it: `${from}: ${who} ${words.it}${until.it}`, en: `${from}: ${who} ${words.en}${until.en}` })
 }

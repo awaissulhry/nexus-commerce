@@ -8,7 +8,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import type { CustomerPick } from '@nexus/factory-domain/shipping-packages/answers'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
-import { boxStage, customerMay, isPacked, isRunning, pieceKey, type PackageCourier, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
+import { boxStage, customerMay, isPacked, isRunning, pieceKey, stillAhead, type PackageCourier, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
@@ -19,6 +19,7 @@ import { completeUpload, requestUpload, systemCallerOf } from '../../../platform
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { knownToCustomerOf } from '../../../platform/threads/chat/known-people'
 import { portalSees } from '../../brand-privacy/facts'
 import { portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { linePicturesFor, type LinePicture } from '../../sales/portal-orders/line-pictures'
@@ -74,8 +75,8 @@ async function portalFacts(request: FastifyRequest, { reader, place, maySend }: 
     const names = await pieceNames(client, place.partyId, lineIds)
     const ids = [...new Set(userIds)]
     const people = ids.length > 0 ? await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, partyId: true } }) : []
-    // Of the factory's people, the customer reads the names of those it was given; any other is "the factory".
-    const given = new Set(ids.length > 0 ? (await client.partyOfficePerson.findMany({ where: { partyId: place.partyId, endedAt: null, userId: { in: ids } }, select: { userId: true } })).map((row) => row.userId) : [])
+    // Of the factory's people, the customer reads the names of those it was given, never a designer's; any other is "the factory".
+    const given = await knownToCustomerOf(client, place.partyId, ids)
     const company = await client.company.findUnique({ where: { id: place.companyId }, select: { currency: true } })
     return {
       names,
@@ -205,6 +206,7 @@ export async function portalPieces(app: FastifyInstance, request: FastifyRequest
   })
   const lineIds = [...read.pieces.rows.filter((row) => row.ready + row.soon + row.packing > 0 || row.inPackages.length > 0).map((row) => row.salesOrderLineId), ...read.boxes.flatMap((box) => box.lines.map((line) => line.salesOrderLineId))]
   const facts = await portalFacts(request, open, lineIds, [], [])
+  const today = businessDate(now)
   const rows = read.pieces.rows.flatMap((row) => {
     const base = { salesOrderLineId: row.salesOrderLineId, sizeKey: row.size, piece: portalPieceView(facts, row) }
     // The package it changes holds its pieces for it: they are free here.
@@ -214,8 +216,9 @@ export async function portalPieces(app: FastifyInstance, request: FastifyRequest
     const soon = row.soon + mine - mineReady
     return [
       ...(ready > 0 ? [{ ...base, state: 'READY' as const, quantity: ready, readyOn: null, inPackage: null }] : []),
-      // A piece with no promised day is not offered: nobody could say when it goes. One that is asked for already stays in its package.
-      ...(soon > 0 && (row.readyOn !== null || mine > mineReady) ? [{ ...base, state: 'SOON' as const, quantity: soon, readyOn: row.readyOn, inPackage: null }] : []),
+      // A piece with no promised day is not offered: nobody could say when it goes. One that is asked for already stays in its package. One
+      // whose day is over is offered without it.
+      ...(soon > 0 && (row.readyOn !== null || mine > mineReady) ? [{ ...base, state: 'SOON' as const, quantity: soon, readyOn: stillAhead(row.readyOn, today), inPackage: null }] : []),
       ...row.inPackages.filter((entry) => entry.packageId !== changing).map((entry) => ({ ...base, state: 'IN_PACKAGE' as const, quantity: entry.quantity, readyOn: null, inPackage: { id: entry.packageId, seq: entry.seq } })),
       ...(row.packing > 0 ? [{ ...base, state: 'PACKING' as const, quantity: row.packing, readyOn: null, inPackage: null }] : []),
     ]

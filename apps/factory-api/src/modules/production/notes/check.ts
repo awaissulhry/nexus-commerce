@@ -10,6 +10,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { MIS_SEND_LIMITS, partiesNamedIn } from '../../../platform/email-out/mis-send/rules'
+import { ownOrdersFilter } from '../../../platform/threads/order-wall'
 import { mayOnThread, type WallScope } from '../../../platform/threads/records'
 import { EVERY_PARTY_MARKER } from '../../quality/wall'
 import { personActors } from '../supervisor/follows'
@@ -89,10 +90,11 @@ const nameOf = (party: { readonly legalName: string; readonly tradeName: string 
 const fold = (name: string | null | undefined): string => (name ?? '').trim().toLowerCase()
 
 /** The picked records as the writer sees them (one read per type, threads' read rule over each record's own scope). */
-async function seenRecordsOf(db: Reader, actor: Actor, records: readonly NoteRecordInput[]): Promise<{ seen: Omit<SeenRecord, 'supervisorId' | 'namesOther'>[]; unknown: number }> {
+async function seenRecordsOf(db: Reader, context: OfficeContext, actor: Actor, records: readonly NoteRecordInput[]): Promise<{ seen: Omit<SeenRecord, 'supervisorId' | 'namesOther'>[]; unknown: number }> {
   const idsOf = (type: NoteRecordType) => records.filter((record) => record.type === type && isUuid(record.id)).map((record) => record.id)
   const orders = new Map((idsOf('SalesOrder').length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: idsOf('SalesOrder') } }, select: { id: true, number: true, companyId: true, partyId: true } })).map((row) => [row.id, row]))
   const workOrders = new Map((idsOf('WorkOrder').length === 0 ? [] : await db.workOrder.findMany({ where: { id: { in: idsOf('WorkOrder') } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } })).map((row) => [row.id, row]))
+  const onOrder = await ownOrdersFilter(db, context) // the designer's wall: an order they are not on is as unknown
   const seen: Omit<SeenRecord, 'supervisorId' | 'namesOther'>[] = []
   let unknown = 0
   records.forEach((record, index) => {
@@ -104,7 +106,7 @@ async function seenRecordsOf(db: Reader, actor: Actor, records: readonly NoteRec
         ? { label: workOrder.number, companyId: workOrder.companyId, siteId: workOrder.siteId, partyId: workOrder.partyId, scope: { companyId: workOrder.companyId, siteId: workOrder.siteId, partyId: null, wallPartyId: workOrder.partyId ?? EVERY_PARTY_MARKER } satisfies WallScope }
         : null
     // Another customer's record, or none such: counted, never named (PW-13).
-    if (!row || !mayOnThread(actor, THREADS_READ, record.type, row.scope)) {
+    if (!row || !mayOnThread(actor, THREADS_READ, record.type, row.scope) || !onOrder(record, row.scope)) {
       unknown++
       return
     }
@@ -173,7 +175,7 @@ export async function planNotes(db: Reader, context: OfficeContext, draft: NoteD
   const persons = mentions.flatMap((userId, index) => (people.some((person) => person.id === userId) ? [] : [{ path: `body/mentions/${index}`, message: NOTE_WORDS.NOT_A_PERSON.en }]))
   if (persons.length > 0) throw new ValidationError(persons[0]!.message, persons)
   const records = uniqueRecords(draft.records)
-  const { seen: found, unknown } = await seenRecordsOf(db, actor, records)
+  const { seen: found, unknown } = await seenRecordsOf(db, context, actor, records)
   const supervisors = await supervisorsOf(db, found)
   const others = await otherCustomersOf(db, bodyText, found)
   const seen: SeenRecord[] = found.map((record) => ({ ...record, supervisorId: supervisors.get(recordKey(record)) ?? null, namesOther: others.get(recordKey(record)) ?? [] }))
