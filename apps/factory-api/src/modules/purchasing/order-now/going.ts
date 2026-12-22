@@ -1,19 +1,21 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { ORDER_HOWS, orderMailMessage, orderWaitMs, OUTSIDE_REASON } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
+import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { SENT_OUTSIDE } from '@nexus/factory-domain/purchasing/send-overrides'
-import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { z } from 'zod'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { processEmail } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
 import { tellAskers } from '../ask-to-buy/convert'
 import { asPerson, codesOf } from '../po-approvals/approved-send'
 import { sendAs, type SendHost } from '../send'
 import { ORDER_BACK_ACTION } from './order'
+import { noteForPerson } from './tell-person'
 
 /**
  * The order goes when its Undo is over: the worker's handler of purchase_order.going. It waits what is left of the seconds, reads the order
@@ -22,9 +24,9 @@ import { ORDER_BACK_ACTION } from './order'
  * on it hear that it is ordered.
  *
  * Only the draft that was pressed goes: taken back or sent by hand meanwhile, nothing happens. Changed meanwhile, or refused in words (the
- * supplier blocked, the person's right gone, the mail not accepted), it stays where it is and its person reads why: an internal note on the
- * order's conversation that names them, and purchase_order.going_held. Anything else is the job's error and is tried again; one key per
- * press, so a repeated job sends nothing twice.
+ * supplier blocked, the mail not accepted), it stays where it is and its person reads why: an internal note on the order's conversation that
+ * names them, and purchase_order.going_held. A person closed, or without the right, since the press sends nothing: the note names the
+ * colleagues who may send it. Anything else is the job's error and is tried again; one key per press, so a repeated job sends nothing twice.
  */
 
 export const ORDER_GOES_HANDLER = 'purchasing.orderGoes'
@@ -34,6 +36,8 @@ const payload = z.object({ purchaseOrderId: z.uuid(), number: z.string(), orderV
 export const GOING_WORDS = Object.freeze({
   held: (number: string, reasons: string) => `Order ${number} did not go to the supplier: ${reasons} It waits as a draft under Buying › Ordered.`,
   changed: (number: string) => `Order ${number} did not go to the supplier: it changed right after the press. Read it and send it again under Buying › Ordered.`,
+  /** The person who pressed is closed or lost the right in those seconds: a colleague who may send reads it. */
+  gone: (number: string, name: string) => `Order ${number} did not go to the supplier: ${name} pressed "Send" and may not send orders any more. It waits as a draft under Buying › Ordered: read it and send it.`,
   mail: (number: string) => `Order ${number} is written down, but its mail did not leave. Send the mail again from the order ("New link").`,
 })
 
@@ -42,13 +46,12 @@ interface GoingOrder {
   readonly number: string
   readonly companyId: string
   readonly siteId: string
+  readonly partyId: string
 }
 
 async function tellPresser(system: CommandCaller, order: GoingOrder, personId: string, words: string, codes: readonly string[], key: string): Promise<void> {
   await command(system, { name: 'purchasing.orderHeld', idempotencyKey: `po-going-held-${key}`, input: { purchaseOrderId: order.id } }, async (tools) => {
-    const { thread } = await ensureThread(tools, { type: 'PurchaseOrder', id: order.id }, null)
-    const mentions = (await mentionProblems(tools.tx, tools.context, thread, [personId], tools.now)).length === 0 ? [personId] : []
-    await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(words), mentions })
+    await noteForPerson(tools, { record: { type: 'PurchaseOrder', id: order.id }, place: { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId }, permission: PURCHASING_SEND, personId, words })
     tools.audit({ action: 'purchasing.orderHeld', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { codes: [...codes], words } })
     tools.emit({ type: 'purchase_order.going_held', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, codes: [...codes] } })
     return { held: true }
@@ -76,6 +79,11 @@ export async function orderGoes(system: CommandCaller, event: { readonly eventId
   }
   const now = serverClock.now()
   const person = await asPerson(system, askedById, now)
+  if (!can(actorOf(person.factoryContext!), PURCHASING_SEND, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) {
+    const presser = await system.withClient((client) => client.user.findUnique({ where: { id: askedById }, select: { displayName: true } }))
+    await tellPresser(system, order, askedById, GOING_WORDS.gone(order.number, presser?.displayName ?? 'The person who pressed'), ['PERSON_MAY_NOT'], event.eventId)
+    return 'HELD'
+  }
   const outside = how !== 'MAIL'
   const people = await system.withClient(async (client) => ({
     party: await client.party.findUniqueOrThrow({ where: { id: order.partyId }, select: { language: true } }),

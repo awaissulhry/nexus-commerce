@@ -222,6 +222,32 @@ describe('one press', () => {
     expect(await eventsOf('purchase_order.going_held', saved.order.id)).toHaveLength(1)
   })
 
+  it('REFUSED at the wait: the person is closed, or loses the right, before it goes: nothing is sent and a colleague who may send is told', async () => {
+    const mails = h.ses.mails.length
+    const colleague = await addUser(h, { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }, { email: 'carla.colleague@seed-a.example.com', role: 'buyer' })
+    const mentioned = async (orderId: string) =>
+      (await admin<{ userId: string }>(`SELECT m."userId" FROM "MessageMention" m JOIN "Message" s ON s.id = m."messageId" JOIN "Thread" t ON t.id = s."threadId" WHERE t."recordId" = $1`, [orderId])).map((row) => row.userId)
+    const people = [
+      { off: `UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, on: `UPDATE "User" SET status = 'ACTIVE' WHERE id = $1` },
+      { off: `UPDATE "RoleAssignment" SET "validTo" = now() - interval '1 minute', "validFrom" = now() - interval '2 days' WHERE "userId" = $1`, on: `UPDATE "RoleAssignment" SET "validTo" = NULL WHERE "userId" = $1` },
+    ]
+    for (const person of people) {
+      const pressed = await as('POST', '/purchasing/order-now', press(await ask(), 'MAIL'), 201)
+      await admin(person.off, [buyerUser.id])
+      try {
+        expect(await goes(pressed.order.id)).toBe('HELD')
+      } finally {
+        await admin(person.on, [buyerUser.id])
+      }
+      expect(await statusOf(pressed.order.id)).toBe('DRAFT')
+      expect((await eventsOf('purchase_order.going_held', pressed.order.id)).map((event) => event.payload.codes)).toEqual([['PERSON_MAY_NOT']])
+      expect(await mentioned(pressed.order.id)).toEqual([colleague.id])
+      // The colleague's list shows it as not sent: the buyer (or they) sends it from there.
+      expect((await as('GET', '/purchasing/ordered')).orders.find((row: Json) => row.id === pressed.order.id)?.state).toBe('NOT_SENT')
+    }
+    expect(h.ses.mails.length).toBe(mails)
+  })
+
   it('REFUSED: who may only prepare lets nothing go, a reader makes nothing, a day that is past', async () => {
     const asked = await ask()
     await wall('helper', 'POST', '/purchasing/order-now', press(asked, 'MAIL'), 403)
