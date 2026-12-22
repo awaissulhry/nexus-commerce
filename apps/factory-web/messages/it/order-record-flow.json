@@ -348,7 +348,7 @@
     "count_one": "{count} persona della fabbrica lavora per questo cliente",
     "count_other": "{count} persone della fabbrica lavorano per questo cliente",
     "door": "Persone per cliente ›",
-    "info": "Le persone dell’ufficio affidate a questo cliente: sono messe sui suoi ordini, e il cliente legge i loro nomi.",
+    "info": "Le persone dell’ufficio affidate a questo cliente: sono messe sui suoi ordini, e il cliente legge i loro nomi (quello di un designer solo quando permetti il contatto).",
     "none": "Ancora nessuno della fabbrica è affidato a questo cliente."
   },
   "lm": {
