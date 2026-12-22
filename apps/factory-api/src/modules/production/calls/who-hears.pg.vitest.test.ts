@@ -254,13 +254,13 @@ describe('every kind of call reaches a person, on every way of calling', () => {
     }, 300_000)
   }
 
-  it('about a basket: the same people; the designer\'s questions stand on the Design desk, and the caller reads that', async () => {
+  it('about a basket: the same people; the designer\'s questions stand on the Design desk, and with no designer on the order the caller reads that the office has them', async () => {
     await noTeamNamed()
     await onShift('red', 'line', 'green', 'inspector', 'technician')
     for (const [code, who] of Object.entries(HEARS)) {
       const sent = await send('caller', code, BASKET)
       if (DESK.includes(code)) {
-        expect(sent.heard, code).toEqual({ at: 'DESIGN_DESK', now: false, names: [], more: 0 })
+        expect(sent.heard, code).toEqual({ at: 'OFFICE', now: false, names: [], more: 0 })
         expect(await screensOf(sent.id), code).toEqual([])
         expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
         // The worker picked the team leader for the same question: it is on the floor.
@@ -336,7 +336,8 @@ describe('a factory that has no station at all (every new one)', () => {
       await none()
       const sent = await send('caller', code, BASKET)
       if (DESK.includes(code)) {
-        expect(sent.heard, code).toMatchObject({ at: 'DESIGN_DESK' })
+        // No designer is on this order: the question is at the office, and stands on the Design desk.
+        expect(sent.heard, code).toMatchObject({ at: 'OFFICE' })
         expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
         await none()
         const leader = await send('caller', code, { ...BASKET, askTo: 'TEAM_LEADER' })
@@ -588,8 +589,10 @@ describe('who is here decides who hears it', () => {
     const own = await send('caller', SAFETY_CODE)
     await ok('caller', 'POST', `/production/calls/station/${own.id}/solve`, {})
     expect(await closed()).toEqual({ id: own.id, by: 'YOU' })
-    // Half an hour later it is told no more.
-    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '50 minutes', "seenAt" = NULL, "solvedAt" = now() - interval '31 minutes', "cancelledAt" = NULL, status = 'SOLVED' WHERE "workerId" = $1 AND "perPerson"`, [P.caller.worker])
+    // Half an hour later it is told no more. Every closed call goes back in time: the newest one that was closed is the one told, and calls
+    // of the tests before were closed a moment ago too.
+    const back = ['sentAt', 'seenAt', 'onTheWayAt', 'solvedAt', 'cancelledAt'].map((column) => `"${column}" = "${column}" - interval '31 minutes'`).join(', ')
+    await replica(`UPDATE "HelpCall" SET ${back} WHERE "tenantId" = $1 AND status IN ('SOLVED', 'CANCELLED')`, [A.tenant])
     expect(await closed()).toBeNull()
   })
 

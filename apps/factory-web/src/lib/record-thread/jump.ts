@@ -88,3 +88,21 @@ export function lightRow(messageId: string): void {
   centreInList(target) // tw- fx2 (G-3): the list scrolls, never the page
   target?.focus({ preventScroll: true })
 }
+
+/** The writing box of the open conversation: its card stands in the chat panel, or in a page's own dock. */
+export const OPEN_BOX = ':is(.fw-cp-record, .fw-rcf-dock) .fw-rt-composer textarea'
+
+/**
+ * The cursor goes into the box and stays there. A jump to a loaded message lights its row in this turn, the box comes after it. A message
+ * that had to be read first is lit when it comes, and its row takes the cursor: the box takes it back, unless the person has moved the
+ * cursor somewhere else meanwhile.
+ */
+export function cursorInBox(reached: Promise<boolean> | null = null): void {
+  const box = () => document.querySelector<HTMLTextAreaElement>(OPEN_BOX)
+  requestAnimationFrame(() => box()?.focus())
+  void reached?.then(() => {
+    // Asked before the row is lit (its frame comes after this turn): the cursor is still where the person has it.
+    const at = document.activeElement
+    if (at === null || at === document.body || at === box()) requestAnimationFrame(() => box()?.focus())
+  })
+}

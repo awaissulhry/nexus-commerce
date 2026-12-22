@@ -9,7 +9,7 @@ import { FloorActionBar, useIdleSignOut } from '@nexus/ui/floor'
 import type { ApiClient } from '../lib/api/client'
 import { browserApi } from '../lib/api/browser'
 import { readCookie, writeCookie } from '../lib/cookies'
-import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, type Locale } from '../lib/i18n/locales'
+import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, localeFromAcceptLanguage, type FloorLocale, type Locale } from '../lib/i18n/locales'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
 import type { LocaleMessages } from '../lib/i18n/messages'
@@ -98,6 +98,8 @@ export interface FloorStore {
   /** Re-read the device and the operator (after a 401, an enrolment, a sign-in). */
   reload: () => Promise<void>
   setDevice: (device: DeviceInfo) => void
+  /** The set-up traded its code: from here the screens speak the language of this device's site. */
+  speakFor: (device: DeviceInfo) => void
   setMe: (me: FloorMe | null, why?: SignedOutWhy) => void
   signOut: (why: Exclude<SignedOutWhy, null>) => Promise<void>
   /** Why the last operator left (the sign-in screen says it once). */
@@ -252,6 +254,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [picked, setPicked] = useState<FloorLocale | null>(null)
+  const [browserLocale, setBrowserLocale] = useState<string | null>(null)
+  // A phone or tablet just set up: its screens speak the site's language at once, before the app reads the device again.
+  const [justSetUp, setJustSetUp] = useState<DeviceInfo | null>(null)
   const [sessionLocale, setSessionLocale] = useState<FloorLocale | null>(null)
   // owr-s5-f4 (look18 N6): the session's language is kept in the tab for THIS session (./session-locale), so a reload keeps it.
   const sessionMemory = useMemo(() => sessionLocaleMemory(), [])
@@ -314,6 +319,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   useEffect(() => {
     setPicked(((value) => (isFloorLocale(value) ? value : null))(readCookie(LOCALE_COOKIE)))
+    setBrowserLocale(localeFromAcceptLanguage((navigator.languages ?? [navigator.language]).join(',')))
     void reload()
     const keep = (event: Event) => {
       event.preventDefault()
@@ -505,10 +511,11 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }, [api, online, keepsSheets])
   useEffect(() => router.arrived(), [router, pathname])
 
-  // The screen's language: the operator's (or the one they chose for this session), else the one picked here, else the tenant's.
+  // The screen's language: the operator's (or the one they chose for this session), else the one picked here, else the site's main one.
   // owb-fl7 (pick J): Urdu only where the site's floor languages list it; its words are Urdu over English (`locale` = the base).
-  const siteLocales = me?.site.floorLocales ?? device?.site.floorLocales ?? null
-  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: device?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: device?.defaultLocale, site: siteLocales })
+  const known = device ?? justSetUp
+  const siteLocales = me?.site.floorLocales ?? known?.site.floorLocales ?? null
+  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: known?.defaultLocale, site: siteLocales, browser: browserLocale })
   const locale = baseLocaleOf(spoken)
   useEffect(() => {
     const html = document.documentElement
@@ -767,6 +774,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     online,
     reload,
     setDevice,
+    speakFor: setJustSetUp,
     setMe,
     signOut,
     signedOut,

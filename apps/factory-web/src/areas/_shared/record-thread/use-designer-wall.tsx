@@ -20,6 +20,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { useLiveChanges } from '../../../record-panels/live'
 import { romeToday } from '../../sales/orders/model'
 import { maySendDesign } from '../../sales/orders/record/band/model'
+import { withdrawApproval } from '../../../record-panels/approvals/api'
 import { useDesignSend } from '../design-look/use-design-send'
 import { refusalCode } from './state'
 
@@ -49,10 +50,12 @@ export interface DesignerWall {
   readonly cards: ReactNode
   readonly quickOf: ((message: CardMessage) => ReactNode) | undefined
   readonly noteOf: ((message: CardMessage) => ReactNode) | undefined
+  /** The words of a design's note in this reader's language, as the design stands now; null: any other message (its own words). */
+  readonly wordsOf: ((messageId: string) => string | null) | undefined
   readonly windows: ReactNode
 }
 
-const WALL_EVENTS: readonly string[] = ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact']
+const WALL_EVENTS: readonly string[] = ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact', 'approval_request.answered', 'approval_request.withdrawn', 'approval_request.decided_for_party', 'approval_request.reversed']
 const MAY_OPEN: readonly string[] = ['threads.groups.manageOwn', 'threads.groups.manage']
 
 export function useDesignerWall(host: WallHost): DesignerWall {
@@ -224,9 +227,24 @@ export function useDesignerWall(host: WallHost): DesignerWall {
   }
   const band = order && designer && contact && contact !== 'WRITE' && customer ? <WallBand customer={customer} step={contact} asked={asked} busy={busy !== null} onAsk={ask} /> : null
 
+  // Undo of a design that went: the ask is taken back at the customer, and the design waits for our look again.
+  const undoDesign = (pass: Pass) => {
+    const { approval } = pass
+    if (!approval || busy) return
+    setBusy(pass.id)
+    withdrawApproval(api, approval.requestId, approval.version, null)
+      .then(() => toast(t('said.designBack'), 'success'))
+      .catch((error: unknown) => toast(wordsOf(error), 'danger'))
+      .finally(() => {
+        setBusy(null)
+        all()
+      })
+  }
+  const notes = useMemo(() => new Map((read?.passes ?? []).flatMap((pass) => (pass.kind === 'DESIGN' && pass.messageId ? [[pass.messageId, t(pass.state === 'WAITS' ? 'mark.note.waits' : 'mark.note.went')] as const] : []))), [read, t])
+  const wordsOfNote = useMemo(() => (notes.size === 0 ? undefined : (messageId: string): string | null => notes.get(messageId) ?? null), [notes])
   const noteOf = marks.size === 0 ? undefined : (message: CardMessage): ReactNode => {
     const own = marks.get(message.id)
-    return own ? <WallMarks marks={own} reader={designer ? 'designer' : 'office'} busy={busy !== null} onTakeBack={(pass) => run(pass, () => wall.undoPass(pass, newIdempotencyKey()))} /> : null
+    return own ? <WallMarks marks={own} reader={designer ? 'designer' : 'office'} customer={customer} busy={busy !== null} onTakeBack={(pass) => run(pass, () => wall.undoPass(pass, newIdempotencyKey()))} onUndoDesign={undoDesign} /> : null
   }
   const quickOf = !mayOpen || !order || designers.length === 0 ? undefined : (message: CardMessage): ReactNode => {
     if (message.kind !== 'theirs' || message.outbox || message.deleted) return null
@@ -251,5 +269,5 @@ export function useDesignerWall(host: WallHost): DesignerWall {
     )
   }
 
-  return { band, cards, quickOf, noteOf, windows: design.windows }
+  return { band, cards, quickOf, noteOf, wordsOf: wordsOfNote, windows: design.windows }
 }

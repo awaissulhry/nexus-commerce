@@ -1,5 +1,6 @@
 import { parseScanId, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import { isBadgeCode } from '../model'
+import type { PageBaskets } from '../basket/api'
 import { isCartonMarks, type CartonScanCard } from '../tasks/scan/result/carton/model'
 
 /**
@@ -17,6 +18,8 @@ import { isCartonMarks, type CartonScanCard } from '../tasks/scan/result/carton/
  *   bundle, lot, batch, serial, carton                                                  named, "not on this tablet yet"
  *   cut ticket   (B-W2b-112's number: Fabric cutting opens it at the cutting table)      named, where it is used
  *   trolley      (B-W2b-117's label "T-3": the line confirms receipt with it, B-W2b-F17)   named, where it is used
+ *   design page  GET /production/baskets/of-page?number=      production.scan         its baskets (its code is the work order's
+ *                                                                                      number: ./basket-open.ts pageBasketsFor)
  *
  * A code that is no label code (an office number such as a work order's, a tag printed before label codes, a location
  * code, a machine's asset number, a carton's marks) is looked up in that order by what it is: hide tag, work order number,
@@ -83,6 +86,14 @@ const TROLLEY_LABEL = /^(?:[A-Z0-9]{1,10}-)?T-?\d{1,4}$/
 export const isTrolleyLabel = (raw: string): boolean => TROLLEY_LABEL.test(raw.trim().toUpperCase())
 
 /**
+ * A work order's number typed without its hyphens (`WO202603942`). With them its hyphens stand elsewhere than a label's, so the label
+ * rule leaves it alone (factory-domain numbering/scan-id splitAsPrinted); without them it holds as many signs as a label code, and would
+ * read as a misread one. No label of a work order is printed: its number is the code on the design page, the measurement page and the
+ * traveller.
+ */
+const BARE_WORK_ORDER_NUMBER = /^WO\d{6,}$/
+
+/**
  * The code a box label's QR names: the QR holds a web link (`https://<any host>/box/<code>`), the bars and the print hold the bare code.
  * Only that shape: http(s), exactly one segment after `/box/`, no anchor, no sign-in in it, and a code shaped like a carton's marks. A
  * query (`?p=`, whose portal it is) is for the web page: the floor ignores it. Null: anything else, read as it is.
@@ -112,6 +123,7 @@ export function readScan(raw: string, scanTag: string | null): ScanRead {
   if (isCutTicketNumber(code)) return { kind: 'free', code: code.toUpperCase(), cutTicket: true }
   // B-W2b-F17: a trolley's label is no label code either: named by its own shape.
   if (isTrolleyLabel(code)) return { kind: 'free', code: code.toUpperCase(), trolley: true }
+  if (BARE_WORK_ORDER_NUMBER.test(code.toUpperCase())) return { kind: 'free', code: code.toUpperCase() }
   const parsed = parseScanId(code, scanTag ? { tenantTag: scanTag } : {})
   if (parsed.ok) return { kind: 'label', type: TYPE_OF[parsed.type], code: parsed.text }
   if (parsed.problem === 'tenant') return { kind: 'otherFactory', code: code.toUpperCase() }
@@ -240,6 +252,8 @@ export type ScanResult =
   | MachineCard
   /** B-W2b-387: a carton, by its marks' code. */
   | CartonScanCard
+  /** A printed design page with several baskets: the person taps theirs. */
+  | ({ readonly kind: 'page' } & PageBaskets)
   /** A label the floor names but cannot open yet. */
   | { readonly kind: 'notOnFloor'; readonly type: LabelType; readonly code: string }
   | { readonly kind: 'noPermission'; readonly type: LabelType; readonly code: string }
@@ -256,6 +270,7 @@ export type ScanResult =
 export function resultCode(result: ScanResult): string {
   switch (result.kind) {
     case 'workOrder':
+    case 'page':
       return result.number
     default:
       return result.code
@@ -276,6 +291,8 @@ export function resultType(result: ScanResult): CardType | null {
     case 'cutTicket':
     case 'trolley':
       return result.kind
+    case 'page':
+      return 'workOrder'
     case 'notOnFloor':
     case 'noPermission':
       return result.type

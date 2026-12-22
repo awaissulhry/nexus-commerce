@@ -55,7 +55,8 @@
   },
   "answer": {
     "title": "آپ کے لیے جواب",
-    "prefix": "جواب"
+    "prefix": "جواب",
+    "picture": "جواب کی تصویر"
   },
   "window": {
     "loading": "کھل رہا ہے…",

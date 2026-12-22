@@ -1,12 +1,17 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { Accountants } from './api'
 import { designScreen } from './fixtures'
 import { accountantRows, blankInvite, changeHeld, changeSaveHeld, endHeld, inviteBody, inviteHeld, inviteProblems, laterEndHeld, mayGive, NS, OWNER_GIVES, OWNER_LATER, rowHeld, writeProblemKey } from './model'
+
+// The windows draw in the page's body: here in place, so their words can be read.
+vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
+vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
+vi.stubGlobal('document', { body: null, activeElement: null })
 
 /**
  * Accountant access on Finance › Close (B-W2b-201; SCR-268-office), the pure part: one list of every firm's accountants, what
@@ -179,6 +184,14 @@ describe('F-CP-159: only the Owner gives the accountant access (it sees our pric
 const KEY = /\b(?:office|state|notice|held|stepUp|moneyWall)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
 
 describe('SCR-268-office design cases', () => {
+  it('the missing portal rules are said in the window before its first field, and it waits for them', () => {
+    const draw = (id: string) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+    const html = draw('invite-rules')
+    expect(html).toContain('No login yet: the portal rules are not published.')
+    expect(html).toContain('write=PORTAL_TERMS')
+    expect(html.indexOf('Read and publish…')).toBeLessThan(html.indexOf('type="email"'))
+    expect(draw('invite-filled')).not.toContain('portal rules')
+  })
   it('every case draws in Italian and English with no key on screen and made-up data only', () => {
     expect(designScreen.cases.length).toBeGreaterThanOrEqual(15)
     for (const locale of ['it', 'en'] as const) {

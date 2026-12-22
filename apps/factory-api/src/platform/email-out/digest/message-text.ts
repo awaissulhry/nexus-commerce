@@ -2,7 +2,7 @@ import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
-import { mayOnThread } from '../../threads/records'
+import { conversationFilter, officeReaderOf } from '../../threads/order-wall'
 import { readsMessage } from '../../threads/designer-wall' // the designer's wall
 import { wallScopesOf } from '../../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message is quoted through its customer
 import { shownFactoryAuthors } from '../../threads/chat/faces' // owr-s1-1: THE face rule on the portal's mail
@@ -15,7 +15,8 @@ import { deletionsOf } from '../../threads/chat/deleted' // owr-s1-2 (R18): a de
  * moment the mail is made, never once for all:
  *
  *   - an office person: the message of their notification (params.messageId), while they may still read its thread now
- *     (threads.read over the thread's company, site and customer, and its record type's gate); a note is the office's own;
+ *     (threads.read over the thread's company, site and customer, its record type's gate, and the right to see the order for an order's);
+ *     a note is the office's own;
  *   - a customer's portal person: only a message SHARED with their own customer (audience PARTNER, its party theirs, never an
  *     internal note) of a notification that points at it (anchor `message:<id>`), whatever made the notification.
  *
@@ -43,7 +44,7 @@ const anchoredMessageOf = (anchor: string | null): string | null => (anchor && a
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** An office person's quotes, per notification id: the messages their notifications name that they may read now. */
-export async function officeQuotes(db: Reader, actor: Actor, notifications: readonly { readonly id: string; readonly params: unknown }[]): Promise<Map<string, string>> {
+export async function officeQuotes(db: Reader, actor: Actor, personId: string, notifications: readonly { readonly id: string; readonly params: unknown }[]): Promise<Map<string, string>> {
   const wanted = notifications.flatMap((row) => {
     const messageId = messageIdOf(row.params)
     return messageId && UUID.test(messageId) ? [{ id: row.id, messageId }] : []
@@ -57,10 +58,11 @@ export async function officeQuotes(db: Reader, actor: Actor, notifications: read
   const scopeOf = await wallScopesOf(db, messages.map((message) => message.thread)) // B-PR-08a part 2
   // owr-s1-2 (R18, D1 a): a message deleted for everyone is quoted by no mail (a later mail says what it said before, no words).
   const gone = (await deletionsOf(db, { userId: null }, messages.map((message) => message.id))).erased
+  const reads = await conversationFilter(db, officeReaderOf(actor, personId), THREADS_READ) // an order's words only to whoever may see that order
   const quotes = new Map<string, string>()
   for (const entry of wanted) {
     const message = byId.get(entry.messageId)
-    if (!message || gone.has(message.id) || !mayOnThread(actor, THREADS_READ, message.thread.recordType, scopeOf(message.thread)) || !readsMessage(actor, message.thread.recordType, scopeOf(message.thread), message)) continue
+    if (!message || gone.has(message.id) || !reads({ type: message.thread.recordType, id: message.thread.recordId }, scopeOf(message.thread)) || !readsMessage(actor, message.thread.recordType, scopeOf(message.thread), message)) continue
     const quote = quoteOf(message.bodyText)
     if (quote) quotes.set(entry.id, quote)
   }

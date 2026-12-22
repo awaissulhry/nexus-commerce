@@ -6,6 +6,7 @@ import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/pe
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
+import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
 import { usualCallsInCommand } from '../../../modules/production/calls/usual'
@@ -299,6 +300,12 @@ const auditedCompany = (row: CompanyRow) => {
   return { ...fields, shareCapital: row.shareCapital === null ? null : row.shareCapital.toFixed(2) }
 }
 
+/** The clock of the country it stands in, when the country has only one; else the usual one, until somebody picks. */
+const zoneData = (country: string): { timezone?: string } => {
+  const timezone = zoneOfCountry(country)
+  return timezone ? { timezone } : {}
+}
+
 /** org.createCompany: a new legal entity of the tenant (only with companies.manage over every company). */
 export async function createCompany(caller: CommandCaller, input: CreateCompanyBody, idempotencyKey?: string): Promise<CompanyView> {
   if (!grantsFor(actor(caller), COMPANIES_MANAGE).some((grant) => grant.companies === 'all')) throw new ForbiddenError()
@@ -307,7 +314,7 @@ export async function createCompany(caller: CommandCaller, input: CreateCompanyB
   const { result } = await command(caller, { name: 'org.createCompany', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
     const id = newId()
     const row = await tx.company.create({
-      data: { id, code: input.code, legalName: input.legalName, vatNumber: input.vatNumber ?? null, country: input.country ?? 'IT', createdAt: now, updatedAt: now, createdById: createdBy(context) },
+      data: { id, code: input.code, legalName: input.legalName, vatNumber: input.vatNumber ?? null, country: input.country ?? 'IT', ...zoneData(input.country ?? 'IT'), createdAt: now, updatedAt: now, createdById: createdBy(context) },
       select: COMPANY,
     })
     audit({ recordType: 'Company', recordId: id, companyId: id, after: auditedCompany(row) })

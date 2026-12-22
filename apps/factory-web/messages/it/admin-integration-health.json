@@ -478,6 +478,10 @@
           "name": "Controllo spedizioni in viaggio",
           "what": "Ogni giorno alle 07:10: le spedizioni senza notizie dal corriere o oltre il giorno previsto ricevono un'attività."
         },
+        "packageReminder": {
+          "name": "Promemoria per un pacco cambiato",
+          "what": "Ogni ora: al cliente che da due giorni non risponde a un pacco cambiato arriva un solo promemoria."
+        },
         "systemHolds": {
           "name": "Blocchi di sistema delle spedizioni",
           "what": "Ogni 30 minuti: i blocchi di sistema sulle spedizioni seguono le loro cause."

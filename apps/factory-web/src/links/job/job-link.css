@@ -78,13 +78,14 @@
   display: flex;
 }
 
+/* Only while the job is on the page: a stylesheet stays loaded when the reader goes on. */
 @media print {
-  body * {
+  body:has(.fw-ljob-job) * {
     visibility: hidden;
   }
 
-  .fw-ljob-job,
-  .fw-ljob-job * {
+  body:has(.fw-ljob-job) .fw-ljob-job,
+  body:has(.fw-ljob-job) .fw-ljob-job * {
     visibility: visible;
   }
 

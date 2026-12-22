@@ -3,6 +3,7 @@ import { USUAL_PLACES } from '@nexus/factory-domain/inventory/locations/usual'
 import { START_FISCAL_KINDS, START_KINDS, usualPattern } from '@nexus/factory-domain/numbering/start'
 import { USUAL_RUN_TIME } from '@nexus/factory-domain/planning/settings/settings'
 import { USUAL_SCALES } from '@nexus/factory-domain/product/sizes/usual'
+import { USUAL_CARTONS } from '@nexus/factory-domain/shipping/usual-cartons'
 import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
 import { standardReasonsOf } from '@nexus/factory-domain/reasons/standard'
 import { READY_DEPARTMENTS, readyNames, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
@@ -60,9 +61,16 @@ export const EMPTY_SETUP: SetupAnswer = {
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: 0, safety: 'NONE', missing: NAMED_CALLS, may: true }] },
   machines: { may: true, types: 0, missing: 14 },
+  cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 0, missing: USUAL_CARTONS.map((carton) => ({ name: carton.name.en, lengthCm: Number(carton.innerLengthCm), widthCm: Number(carton.innerWidthCm), heightCm: Number(carton.innerHeightCm), maxWeightKg: Number(carton.maxWeightKg) })), may: true }] },
+  products: { may: true, count: 0 },
+  prices: { may: true, ready: false, draft: false },
+  customers: { may: true, count: 0 },
+  teams: { sites: [{ ...plant, teams: 0, may: true }] },
+  floorNames: { sites: [{ ...plant, state: 'NO_BASIS', inItaly: true, may: true }] },
+  languages: { sites: [{ ...plant, locales: ['it', 'en'], waiting: [{ locale: 'ur', workers: 3, letter: false }], may: true }] },
 }
 /** The parts that are about sites, while there is none. */
-export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] } } satisfies Partial<SetupAnswer>
+export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] }, teams: { sites: [] }, floorNames: { sites: [] }, languages: { sites: [] } } satisfies Partial<SetupAnswer>
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
   sizes: { may: true, lists: 2, missing: [] },
@@ -72,9 +80,17 @@ export const FULL_SETUP: SetupAnswer = {
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, safety: 'READY', missing: [], may: true }] },
   machines: { may: true, types: 8, missing: 0 },
+  cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 3, missing: [], may: true }] },
+  products: { may: true, count: 4 },
+  prices: { may: true, ready: true, draft: false },
+  customers: { may: true, count: 3 },
+  teams: { sites: [{ ...plant, teams: 2, may: true }] },
+  floorNames: { sites: [{ ...plant, state: 'NAMES', inItaly: true, may: true }] },
+  languages: { sites: [{ ...plant, locales: ['it', 'en', 'ur'], waiting: [], may: true }] },
 }
 
 const duties = (done: boolean) => [
+  { key: 'portalTerms', done },
   { key: 'workerNotice', done },
   { key: 'dpia', done },
 ]
@@ -171,7 +187,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'normal', label: 'First day: the company and its site are there', model: model(FACTS), note: 'Each state is read from the API. The six departments are ticked and not made yet; "Fill in" shows its list first.' },
     { id: 'started', label: 'Filled in; the floor still waits', model: started, note: 'Nothing is left to fill in, so the band is gone. The e-invoice is connected as a test, one tablet waits for its code.' },
     { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, workers: checking }) },
-    { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) }) },
+    { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, cartons: { companies: [] }, ...NO_SITES }) }) },
     { id: 'outside-italy', label: 'A company outside Italy', model: model({ ...FACTS, companies: ok([{ ...COMPANIES[0]!, country: 'DE' }]) }), note: 'No e-invoice and no tax rule of Italy.' },
     { id: 'two-companies', label: 'Two companies, the second one bare', model: model({ ...DONE, companies: ok(COMPANIES) }) },
     { id: 'wrong-kind', label: 'A department known as something else', model: wrongKind, note: 'The page says it and offers "What happens here?".' },
@@ -181,15 +197,15 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       label: 'A person with one right only',
       model: model({
         ...FACTS,
-        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null }),
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
         identities: { state: 'no-right', need: 'email.send' },
         privacy: { state: 'no-right', need: 'privacy.view' },
         accounts: { state: 'no-right', need: 'integrations.view' },
       }),
       note: 'A read the person may not make is "Not checked" with the right it needs, never a guess. "Fill in" makes only their part.',
     },
-    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, stations: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
-    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
+    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, stations: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14, cartons: 3 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
+    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0, cartons: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
     { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
     { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
     { id: 'window-calls', label: 'The list of "Fill in": a site with four help calls, one with SAFETY switched off', model: { ...callsShort, open: 'fill' }, note: 'What a site has stays; the calls it lacks are named, SAFETY first. Only a SAFETY call that is off is switched on again, and the window says so.' },

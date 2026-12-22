@@ -296,16 +296,22 @@ describe('owr-s3-25: the page\'s work order number before the print; the garment
   const cardsOfLine = async () => ((await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).cards as Json[]).filter((card) => card.salesOrderLineId === ids.line)
   const pageOfLine = async () => ((await ok('sales', 'GET', `/production/orders/${ids.order}/print-start`)).pages as Json[]).find((page) => page.salesOrderLineId === ids.line)!
 
-  it('25A: once the line\'s work order is made, the preview\'s page names the number its code carries — the print sheet\'s own', async () => {
+  it('25A: once the line\'s work order is made, the preview\'s page names what stands under its code — the print sheet\'s own', async () => {
     const sheet = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)
     const printed = (sheet.pages as Json[]).find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!
-    expect(printed.qr).toBe(printed.workOrderNumber)
+    // Its one basket's own code, else its work order's number (with the line's, where the work order makes other lines too).
+    const own = (sheet.cards as Json[]).filter((card) => card.salesOrderLineId === ids.line)
+    if (own.length === 1) expect([printed.qr, printed.codeWords]).toEqual([own[0]!.code, own[0]!.basketNo])
+    else expect(String(printed.qr).startsWith(printed.workOrderNumber)).toBe(true)
+    // No two lines of the order share a code while each has baskets of its own.
+    const designs = (sheet.pages as Json[]).filter((page) => page.kind === 'DESIGN' && (sheet.cards as Json[]).some((card) => card.salesOrderLineId === page.salesOrderLineId))
+    expect(new Set(designs.map((page) => page.qr)).size).toBe(designs.length)
     expect((await pageOfLine()).workOrderNumber).toBe(printed.workOrderNumber)
-    expect((await pageOfLine()).codeNumber).toBe(printed.workOrderNumber)
+    expect((await pageOfLine()).codeNumber).toBe(printed.codeWords)
     // The placements read says the same to one who prints; the designer on the order reads no work order: the design's form, the
     // order's number and the line's place among its goods lines.
     const forSales = ((await ok('sales', 'GET', `/production/orders/${ids.order}/placements`)).pages as Json[]).find((page) => page.salesOrderLineId === ids.line)!
-    expect(forSales).toMatchObject({ workOrderNumber: printed.workOrderNumber, codeNumber: printed.workOrderNumber })
+    expect(forSales).toMatchObject({ workOrderNumber: printed.workOrderNumber, codeNumber: printed.codeWords })
     const place = (await admin<{ place: number }>(`SELECT count(*)::int AS place FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' AND seq <= (SELECT seq FROM "SalesOrderLine" WHERE id = $2)`, [ids.order, ids.line]))[0]!.place
     const forDesigner = ((await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)).pages as Json[]).find((page) => page.salesOrderLineId === ids.line)!
     expect(forDesigner).toMatchObject({ workOrderNumber: null, codeNumber: `SO-PLACE-1-${place}` })

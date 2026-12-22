@@ -18,6 +18,7 @@ import { readRequest } from '../portal-ordering/store'
 import type { DraftWriter } from '../portal-ordering/writer'
 import { partnerOrder, portalReader } from '../portal-orders/access'
 import { assertMay, officeContextOf } from './access'
+import { shareDesignsWithFloor } from './floor-designs'
 import type { Reader } from './log'
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines' // owb- po2.3 (S1, S2's yes 2026-11-28)
 
@@ -211,6 +212,8 @@ async function writeOrderPicture(tools: Pick<CommandTools, 'tx' | 'now' | 'audit
   const columns = columnsOf(fileId, tools.now, userId)
   const after = await tools.tx.salesOrder.update({ where: { id: orderId }, data: columns, select: { pictureFileId: true, pictureSetAt: true, version: true } })
   tools.audit({ action: PICTURE_SET_ACTION, recordType: 'SalesOrder', recordId: orderId, companyId: before.companyId, before: { pictureFileId: before.pictureFileId }, after: { pictureFileId: fileId } })
+  // An order in the works: "the office and the floor see this picture" is true with the same press.
+  await shareDesignsWithFloor(tools, { salesOrderId: orderId, reason: 'The picture of the order changed: the floor sees it.' })
   // N9 (owner round 2026-12-17): the picture changes on the other door's screens at once (one event for both doors' acts).
   tools.emit({ type: 'sales_order.picture_set', subject: orderId, companyId: before.companyId, payload: { orderId, number: before.number, partyId: before.partyId } })
   await writeQuietLine(tools, { record: { type: 'SalesOrder', id: orderId }, actorId: userId, eventKey: 'quiet.pictureSet', eventArgs: { fileId: fileId ?? '' } }) // owb- po2.3 (S1)

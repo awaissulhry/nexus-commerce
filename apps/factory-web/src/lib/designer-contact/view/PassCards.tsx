@@ -1,14 +1,15 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Eye, FileText, Hourglass, Image as ImageIcon, Lock, MessageSquare, Pencil, Send, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, Check, Eye, FileText, Hourglass, Image as ImageIcon, Lock, MessageSquare, Pencil, Send, Undo2, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
-import { useT } from '../../i18n/provider'
+import { formatDate, formatDateTime, formatTime } from '../../i18n/format'
+import { useLocale, useT } from '../../i18n/provider'
 import { useThumbnail } from '../../record-thread/card/use-thumbnails'
 import { Avatar } from '../../record-thread/parts/Avatar'
 import { StoreImage } from '../../store-address/StoreImage'
-import { DESIGNER_CONTACT_NS, firstNameOf, passStateKey, type MessageMark } from '../model'
+import { DESIGNER_CONTACT_NS, designLineOf, firstNameOf, passStateKey, type MessageMark } from '../model'
 import type { OpenChange, Pass } from '../schemas'
 import '../designer-contact.css'
 
@@ -246,12 +247,16 @@ export function WallBand({ customer, step, asked, busy, onAsk }: { readonly cust
   )
 }
 
-/** On a message of the conversation: a customer's word passed on ("passed on by Sam"; the office: to whom, and taken back) · the office's message for a designer. */
-export function WallMarks({ marks, reader, busy, onTakeBack }: { readonly marks: readonly MessageMark[]; readonly reader: 'office' | 'designer'; readonly busy: boolean; readonly onTakeBack: (pass: Pass) => void }): ReactNode {
+/**
+ * On a message of the conversation: a customer's word passed on ("passed on by Sam"; the office: to whom, and taken back) · the office's message for a
+ * designer · a design's note: where the design is now ("Sent to Seed Racing, 13:18", with Undo while the customer has not answered; "Approved by …").
+ */
+export function WallMarks({ marks, reader, customer, busy, onTakeBack, onUndoDesign }: { readonly marks: readonly MessageMark[]; readonly reader: 'office' | 'designer'; readonly customer: string; readonly busy: boolean; readonly onTakeBack: (pass: Pass) => void; readonly onUndoDesign: (pass: Pass) => void }): ReactNode {
   const t = useT(DESIGNER_CONTACT_NS)
   return (
     <>
       {marks.map(({ kind, pass }) => {
+        if (kind === 'design') return <DesignMark key={`${kind}:${pass.id}`} pass={pass} customer={customer} busy={busy} onUndo={() => onUndoDesign(pass)} />
         const by = pass.moved?.by ? firstNameOf(pass.moved.by) : t('theOffice')
         const name = firstNameOf(pass.designer.name)
         return (
@@ -267,6 +272,25 @@ export function WallMarks({ marks, reader, busy, onTakeBack }: { readonly marks:
         )
       })}
     </>
+  )
+}
+
+function DesignMark({ pass, customer, busy, onUndo }: { readonly pass: Pass; readonly customer: string; readonly busy: boolean; readonly onUndo: () => void }) {
+  const t = useT(DESIGNER_CONTACT_NS)
+  const locale = useLocale()
+  const line = designLineOf(pass)
+  const at = formatDate(line.at, { locale }) === formatDate(new Date(), { locale }) ? formatTime(line.at, { locale }) : formatDateTime(line.at, { locale })
+  const done = line.key === 'approved' || line.key === 'approvedWithChanges'
+  return (
+    <span className="fw-dc-mark fw-dc-design" data-done={done || undefined}>
+      {done ? <Check size={14} aria-hidden /> : line.key === 'change' ? <Pencil size={14} aria-hidden /> : line.key === 'no' ? <X size={14} aria-hidden /> : <Send size={14} aria-hidden />}
+      <span>{line.by && line.key !== 'no' ? t(`mark.design.${line.key}By`, { by: line.by, at }) : t(`mark.design.${line.key}`, { customer, at })}</span>
+      {pass.approval?.takeBack ? (
+        <button type="button" className="fw-dc-link" disabled={busy} onClick={onUndo}>
+          {t('act.undoSent')}
+        </button>
+      ) : null}
+    </span>
   )
 }
 

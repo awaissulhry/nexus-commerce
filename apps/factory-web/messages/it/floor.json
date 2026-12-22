@@ -25,7 +25,6 @@
     },
     "languageDialog": {
       "title": "Lingua",
-      "body": "Solo per questa schermata. Dopo l'accesso la schermata parla la tua lingua.",
       "signedIn": "La tua lingua qui fino all'uscita."
     },
     "idle": {
@@ -546,6 +545,11 @@
       "locked": "Non usare questa macchina: è stata segnalata non sicura e aspetta che un tecnico la firmi sicura.",
       "doNotUse": "Non usare questa macchina: l’ufficio l’ha messa fuori uso.",
       "retired": "Questa macchina è dismessa: la sua targhetta non segnala più guasti."
+    },
+    "page": {
+      "title": "Quale cesto?",
+      "body_one": "{count} cesto nasce da questa pagina. Toccalo per aprirlo.",
+      "body_other": "{count} cesti nascono da questa pagina. Tocca quello che hai in mano."
     }
   },
   "label": {

@@ -3,6 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, Val
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import type { MONITORING_CHANGES } from '@nexus/factory-domain/production/events'
 import {
   basisReasonProblems,
@@ -134,10 +135,17 @@ function ifSwitched(rules: RulesView, affected: AffectedView) {
   }
 }
 
+/** Which of these sites stand in Italy (their own address's country, else their company's). */
+async function italianSites(db: Pick<CommandTx, 'site'>, siteIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const rows = await db.site.findMany({ where: { id: { in: [...siteIds] } }, select: { id: true, address: true, company: { select: { address: true, country: true } } } })
+  return new Set(rows.filter((row) => siteCountry(row, row.company) === 'IT').map((row) => row.id))
+}
+
 async function detailOf(db: Reader, site: SiteView, row: RulesRow | null) {
   const rules = await rulesView(db, row)
   const affected = await affectedAt(db, site.id)
-  return { site, rules, status: statusOf(rules, affected), affected, ifSwitched: ifSwitched(rules, affected) }
+  const inItaly = (await italianSites(db, [site.id])).has(site.id)
+  return { site, inItaly, rules, status: statusOf(rules, affected), affected, ifSwitched: ifSwitched(rules, affected) }
 }
 
 /** production.settings.view: every site the caller's grants reach, with its floor rules (the default when it has none). */
@@ -150,10 +158,11 @@ export async function listRules(caller: CommandCaller, query: { companyId?: stri
     const sites = await client.site.findMany({ where, select: SITE_SELECT, orderBy: [{ companyId: 'asc' }, { code: 'asc' }] })
     const rows = await client.productionSettings.findMany({ where: { id: { in: sites.map((site) => site.id) } }, select: RULES_SELECT })
     const byId = new Map(rows.map((row) => [row.id, row]))
+    const italian = await italianSites(client, sites.map((site) => site.id))
     const answer = []
     for (const site of sites) {
       const rules = await rulesView(client, byId.get(site.id) ?? null)
-      answer.push({ site, rules, status: statusOf(rules) })
+      answer.push({ site, inItaly: italian.has(site.id), rules, status: statusOf(rules) })
     }
     return { sites: answer }
   })

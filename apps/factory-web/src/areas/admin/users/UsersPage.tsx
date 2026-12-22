@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type Worker } from '../shared/api'
+import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice, type ScopeOption } from '../shared/model'
@@ -42,6 +42,7 @@ export function UsersPage() {
     suspend: held.has('users.suspend'),
     reactivate: held.has('users.reactivate'),
     deactivate: held.has('users.deactivate'),
+    writeLetter: held.has('privacy.manage'),
   }
   // N33: the list, its tile and its filter bar are the address (`bar.ts`), so a filtered list can be shared and Back works.
   const audience: Audience = params?.get('audience') === 'partners' && held.has('partners.view') ? 'partners' : params?.get('audience') === 'floor' || !can.viewUsers ? 'floor' : 'office'
@@ -65,7 +66,7 @@ export function UsersPage() {
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [inviteResults, setInviteResults] = useState<InviteResult[] | null>(null)
-  const [workerMade, setWorkerMade] = useState<Worker | null>(null)
+  const [workerMade, setWorkerMade] = useState<SavedWorker | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   // One Idempotency-Key per invitee for as long as the dialog is open: a retry after a refusal never mails twice.
   const inviteKeys = useRef(new Map<string, string>())

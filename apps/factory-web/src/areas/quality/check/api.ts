@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 
 /**
@@ -17,6 +18,7 @@ const rowSchema = z.object({
   bundleId: z.string(),
   code: z.string(),
   size: z.string(),
+  toMeasure: z.boolean().optional(),
   garments: z.number().int(),
   label: z.string().nullable(),
   picture: z.object({ src: z.string().nullable() }).nullable().optional(),
@@ -27,6 +29,8 @@ const rowSchema = z.object({
   promised: z.string().nullable(),
   workOrderId: z.string(),
   workOrderNumber: z.string(),
+  /** Its size and colour: baskets of the same one wait for the same papers. */
+  workOrderSizeId: z.string().optional(),
   late: z.boolean(),
   onHold: z.boolean(),
   madeBy: z.array(z.string()),
@@ -69,7 +73,22 @@ export const readChecks = (api: ApiClient, signal?: AbortSignal): Promise<Checks
 
 const personSchema = z.object({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
 export type Person = z.infer<typeof personSchema>
-const waitSchema = z.object({ code: z.string(), message: z.string(), fix: z.string(), paper: z.boolean(), people: z.array(personSchema), toldAt: z.string().nullable() })
+const waitSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  fix: z.string(),
+  paper: z.boolean(),
+  people: z.array(personSchema),
+  toldAt: z.string().nullable(),
+  /** This reader's own role clears it: the line has the button to do it. */
+  mine: z.boolean().optional(),
+  styleId: z.string().optional(),
+  papers: z.array(z.string()).optional(),
+  /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
+  pass: z.string().nullable().optional(),
+  /** Why no label can be printed. */
+  label: z.string().nullable().optional(),
+})
 export type Wait = z.infer<typeof waitSchema>
 
 const standingSchema = z.object({
@@ -96,7 +115,7 @@ export const checkBasketSchema = z.object({
     .optional(),
   check: z
     .object({
-      rights: z.object({ mayPass: z.boolean(), mayOverFault: z.boolean(), statementNeeded: z.boolean() }).nullable(),
+      rights: z.object({ mayPass: z.boolean(), mayOverFault: z.boolean(), statementNeeded: z.boolean(), /** What the release would wait for if the check were signed now. */ waits: z.array(waitSchema).optional() }).nullable(),
       standing: standingSchema.nullable(),
     })
     .nullable()
@@ -116,6 +135,8 @@ export interface PassBody {
   readonly steps?: readonly string[]
   readonly faults?: readonly { readonly code: string; readonly note: string }[]
   readonly notMakerStatement?: boolean
+  /** Why the garments go without a garment label. */
+  readonly override?: OverrideInput
 }
 const answerSchema = z.object({
   bundleId: z.string(),

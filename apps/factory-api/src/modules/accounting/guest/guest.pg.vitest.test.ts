@@ -13,7 +13,7 @@ import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
-import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
+import { freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -168,7 +168,7 @@ describe('the Owner gives the accountant access (FIN-158, PLT-022; B-CP-011)', {
     expect(before.may.manage).toBe(true)
     // B-CP-011 (follow-up 13): the list says before the click who gives the access — finance manages it, the Owner gives it.
     expect(before.may).toEqual({ manage: true, give: false })
-    expect((await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))).may).toEqual({ manage: true, give: true })
+    expect(await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))).toMatchObject({ may: { manage: true, give: true }, rulesMissing: null })
     expect(before.downloads).toEqual([])
     const body = { companyId: companyA, partyId: firmId, email: people.accountant, displayName: 'Anna Conti', locale: 'it', accessUntil: inAYear() }
     h.clock.advance(6 * 60_000)
@@ -392,5 +392,34 @@ describe('the end of access (PLT-022)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     expect((await second.get('/portal/accounting')).status).toBe(200)
     h.clock.advance(6 * 60_000)
     expect((await second.get('/portal/accounting')).status).toBe(401)
+  })
+})
+
+describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the Owner gets the invitation’s own link to give by hand: it works for 7 days, not for 15 minutes, and once', async () => {
+    const at = h.clock.now()
+    const mail = (on: boolean) => admin(`UPDATE "EmailIdentity" SET "isDefault" = $2 WHERE "tenantId" = $1`, [T, on])
+    await mail(false)
+    try {
+      const mails = h.ses.mails.length
+      const answer = await ok(asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: firmId, email: 'berta.prova@studio-prova.example', displayName: 'Berta Prova', locale: 'en', accessUntil: inAYear() }), 201)
+      expect(answer.delivery).toBe('link')
+      expect(answer.link).toMatch(/\/p\/welcome#token=pi1\./)
+      expect(h.ses.mails.length).toBe(mails)
+      const token = answer.link.split('#token=')[1]!
+      // No row keeps it: only its hash.
+      for (const table of ['AuditLog', 'IdempotencyReceipt', 'Invitation', 'PortalSignInCode', 'OutboxEvent']) expect((await admin(`SELECT count(*)::int AS n FROM "${table}" t WHERE t::text LIKE $1`, [`%${token.split('.').pop()}%`]))[0]!.n, table).toBe(0)
+
+      h.clock.advance(6 * 24 * 60 * 60_000)
+      freshGuard(h)
+      const used = await startByLink(await portalBrowser(h), token)
+      expect(used.status, JSON.stringify(used.body)).toBe(200)
+      expect(used.body.status).toBe('signed_in')
+      expect((await startByLink(await portalBrowser(h), token)).status).toBe(404)
+    } finally {
+      await mail(true)
+      h.clock.set(at)
+      freshGuard(h)
+    }
   })
 })

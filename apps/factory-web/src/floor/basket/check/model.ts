@@ -1,4 +1,6 @@
 import type { BasketCheck, BasketHome, BasketRead, BasketRow, QualityStep, ReleaseWaitRead, StandingCheck } from '../api'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { Translate } from '../../../lib/i18n/messages'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { PinProblem } from '../../tasks/shared/view/TaskParts'
 
@@ -55,12 +57,40 @@ export const checkedOnItsPage = (check: BasketRead['check']): boolean => check?.
 /** The check that is signed while its release still waits. */
 export const waitingCheckOf = (check: BasketRead['check']): StandingCheck | null => (check?.standing && check.standing.release === null ? check.standing : null)
 
+/** What the release of a basket that is not checked yet would wait for: said before anybody signs. */
+export const waitsAheadOf = (check: BasketRead['check']): readonly ReleaseWaitRead[] => (passesHere(check) ? (check?.rights?.waits ?? []) : [])
+
+/** A label nobody can print here: this reader may release the basket without it, and says why. */
+export const mayGoWithout = (wait: Pick<ReleaseWaitRead, 'pass' | 'mine'>): boolean => Boolean(wait.pass) && wait.mine === true
+
+/** The waits that still stand when the reason for a missing label is given. */
+export const stillWaits = <Wait extends Pick<ReleaseWaitRead, 'pass' | 'mine'>>(waits: readonly Wait[], labelReason: string | null | undefined): readonly Wait[] => (labelReason ? waits.filter((wait) => !mayGoWithout(wait)) : waits)
+
+/** The press's own `override`: the reason, under the codes of what it passes; null: nothing to pass, or no reason. */
+export function withoutLabel(waits: readonly Pick<ReleaseWaitRead, 'pass' | 'mine'>[], labelReason: string | null | undefined): OverrideInput | null {
+  const codes = [...new Set(waits.flatMap((wait) => (mayGoWithout(wait) ? [wait.pass!] : [])))]
+  return labelReason && codes.length > 0 ? { reason: labelReason, codes } : null
+}
+
+/** The press of this reader releases too: nothing is missing (or its reason is given), and no rule asks another person for it. */
+export const releasesToo = (check: BasketRead['check'], labelReason?: string | null): boolean => passesHere(check) && stillWaits(waitsAheadOf(check), labelReason).length === 0 && check?.rights?.secondName !== true
+
 // ---- what the release waits for ---------------------------------------------------------------------------------------------------
 
 /** The words of a wait on the phone (floor-basket `check.wait.<key>`): never the server's sentence with its numbers and articles. */
 export const WAIT_WORDS = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS'] as const
 export type WaitWords = (typeof WAIT_WORDS)[number] | 'other'
 export const waitWordsOf = (code: string): WaitWords => WAIT_WORDS.find((key) => key === code) ?? 'other'
+
+/** What is missing, once each, as words to put in a sentence (floor-basket `check.missing.<key>`). */
+export const missingOf = (waits: readonly Pick<ReleaseWaitRead, 'code'>[]): WaitWords[] => [...new Set(waits.filter((wait) => wait.code !== 'SECOND_PERSON').map((wait) => waitWordsOf(wait.code)))]
+
+/** "Not released yet: the certificate is missing." — null: nothing is missing. */
+export function notReleasedWords(tb: Translate, waits: readonly Pick<ReleaseWaitRead, 'code'>[], locale: string): string | null {
+  const missing = missingOf(waits)
+  if (missing.length === 0) return null
+  return tb('check.notReleased', { count: missing.length, missing: new Intl.ListFormat(locale, { type: 'conjunction' }).format(missing.map((key) => tb(`check.missing.${key}`))) })
+}
 
 /** The waits of a checked basket without the second person (that one has its own line and its people). */
 export const plainWaitsOf = (standing: StandingCheck): ReleaseWaitRead[] => standing.waits.filter((wait) => wait.code !== 'SECOND_PERSON')
@@ -73,18 +103,19 @@ export const nameOf = (people: ReleaseWaitRead['people']): string | null => peop
 /** "Passed and release" (or a second person's "Release") as the page holds it: one client id for every try. */
 export interface SignHeld {
   readonly act: 'pass' | 'release'
-  readonly body: { readonly clientEventId: string; readonly workOrderOperationId?: string; readonly notMakerStatement?: true }
+  readonly body: { readonly clientEventId: string; readonly workOrderOperationId?: string; readonly notMakerStatement?: true; /** Why it goes without a garment label. */ readonly override?: OverrideInput }
   /** 'statement': the site's records name no worker, so the person says they did not make it; 'pin': the API asked the PIN. */
   readonly stage: 'statement' | 'sending' | 'pin'
   readonly busy: boolean
   readonly pinProblem: PinProblem
 }
 
-export function signOpened(input: { readonly act: SignHeld['act']; readonly clientEventId: string; readonly operationId: string | null; readonly check: BasketCheck | null }): SignHeld {
+export function signOpened(input: { readonly act: SignHeld['act']; readonly clientEventId: string; readonly operationId: string | null; readonly check: BasketCheck | null; /** Why it goes without a garment label, when none can be printed here. */ readonly labelReason?: string | null }): SignHeld {
   const asks = input.act === 'pass' && input.check?.rights?.statementNeeded === true
+  const override = withoutLabel(input.act === 'pass' ? waitsAheadOf(input.check) : (waitingCheckOf(input.check)?.waits ?? []), input.labelReason)
   return {
     act: input.act,
-    body: { clientEventId: input.clientEventId, ...(input.act === 'pass' && input.operationId ? { workOrderOperationId: input.operationId } : {}) },
+    body: { clientEventId: input.clientEventId, ...(input.act === 'pass' && input.operationId ? { workOrderOperationId: input.operationId } : {}), ...(override ? { override } : {}) },
     stage: asks ? 'statement' : 'sending',
     busy: !asks,
     pinProblem: null,

@@ -6,6 +6,7 @@ import { readProblem, writeProblem } from '../../model'
 import { PART_LOADING, type OrderRecordModel, type Part } from '../record-model'
 import { answerProblemOf, askCustomerAnswerSchema, customerAnswerSchema, floorAsksSchema, withAsk, withoutAsk, type FloorAnswering, type FloorAsk, type FloorAsksActions, type FloorAsksModel } from './floor-asks'
 import { ANSWER_MAX } from './floor-asks' // owr-s2-f3 (row 5): the worker's one line, at most the call's own note
+import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus'
 import { answerAsk } from '../../../../home/design-desk/api' // owr-s2-f3 (row 5): the design desk's ONE "Done — tell the worker" call
 
 /**
@@ -27,6 +28,9 @@ export const askFloorCustomer = (api: ApiClient, orderId: string, callId: string
   api.post(`${path(orderId)}/${encodeURIComponent(callId)}/ask-customer`, { body: {}, schema: askCustomerAnswerSchema, idempotencyKey: newIdempotencyKey() })
 export const giveFloorAnswer = (api: ApiClient, orderId: string, callId: string, answer: string) =>
   api.post(`${path(orderId)}/${encodeURIComponent(callId)}/customer-answer`, { body: { answer }, schema: customerAnswerSchema, idempotencyKey: newIdempotencyKey() })
+
+/** Puts one designer on the order (the office's own act, orders.manage): from then on the floor's questions reach them. */
+export const giveOrderToDesigner = (api: ApiClient, orderId: string, userId: string) => api.post('/sales/orders/designer', { body: { orderIds: [orderId], userId }, idempotencyKey: newIdempotencyKey() })
 
 export function useFloorAsks(input: {
   readonly api: ApiClient
@@ -113,8 +117,25 @@ export function useFloorAsks(input: {
       })
   }
 
+  const giveDesigner = (person: { readonly id: string; readonly name: string }) => {
+    if (!orderId || busy) return
+    setBusy(person.id)
+    setNotice(null)
+    giveOrderToDesigner(api, orderId, person.id)
+      .then(() => {
+        setNotice({ tone: 'success', words: { key: 'productionTab.floorAsks.given', params: { name: person.name } } })
+        peopleChanged({ recordType: 'SalesOrder', recordId: orderId })
+      })
+      .catch((error: unknown) => setNotice({ tone: 'danger', words: writeProblem(error) }))
+      .finally(() => {
+        setBusy(null)
+        read()
+      })
+  }
+
   const actions: FloorAsksActions = {
     onAskCustomer: askCustomer,
+    onGiveDesigner: giveDesigner,
     onAnswerOpen: (callId) => {
       const ask = asks?.value?.find((entry) => entry.callId === callId)
       if (ask) setAnswering({ ask, text: '', sending: false, problem: null })

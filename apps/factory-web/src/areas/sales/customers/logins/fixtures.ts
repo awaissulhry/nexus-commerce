@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { inShell } from '../../../parties/_shared/fixtures'
-import { NS as NEW_BRAND_NS } from '../new-brand/model'
+import { rulesOf } from '../new-brand/fixtures'
+import { NS as NEW_BRAND_NS, type RulesMissing } from '../new-brand/model'
 import type { Login, LoginBrand, Logins } from './api'
 import { draftFor, draftProblems, filterCounts, NS, shownBrands, type Filter, type LoginWindow } from './model'
 import { ActWindowView, type ActWindowModel } from './view/ActWindowView'
@@ -45,6 +46,7 @@ export const brand = (id: string, name: string, people: Login[], over: Partial<L
   portalOn: people.length > 0,
   settingsVersion: people.length > 0 ? 1 : 0,
   may: MAY,
+  rulesMissingAt: null,
   contact: null,
   people,
   ...over,
@@ -62,15 +64,15 @@ export const MOTO = brand('p1', 'Seed Moto', [PAOLO, ANNA, DARIO])
 export const APEX = brand('p3', 'Apex Moto Club', [], { contact: { name: 'Lars Apex', email: 'lars@apex.example.com', phone: null, language: 'en' }, party: { id: 'p3', code: 'APEX', name: 'Apex Moto Club', country: 'DE' } })
 export const BRANDS: LoginBrand[] = [APEX, MOTO, brand('p2', 'Volta Riders', [VERA, VITO, FIONA]), brand('p4', 'Seed Tannery', [TINA], { customer: false, kinds: ['SUPPLIER'] })]
 
-export const list = (over: { readonly brands?: LoginBrand[]; readonly filter?: Filter; readonly query?: string; readonly answer?: Logins | null; readonly problem?: string | null; readonly mailReady?: boolean } = {}): LoginsListModel => {
+export const list = (over: { readonly brands?: LoginBrand[]; readonly filter?: Filter; readonly query?: string; readonly answer?: Logins | null; readonly problem?: string | null; readonly mailReady?: boolean; readonly rules?: readonly RulesMissing[] } = {}): LoginsListModel => {
   const all = over.brands ?? BRANDS
   const filter = over.filter ?? 'ALL'
-  return { answer: over.answer === undefined ? { mailReady: over.mailReady ?? false, codeUntil: null, brands: all } : over.answer, problem: over.problem ?? null, now: NOW, filter, filters: filterCounts(all), query: over.query ?? '', brands: shownBrands(all, filter, over.query ?? ''), shown: 40, hrefOf: (entry) => `/w/DEMO/sales/customers/${entry.party.id}?tab=people`, newBrand: true }
+  return { answer: over.answer === undefined ? { mailReady: over.mailReady ?? false, codeUntil: null, rulesMissing: [], brands: all } : over.answer, problem: over.problem ?? null, now: NOW, filter, filters: filterCounts(all), query: over.query ?? '', brands: shownBrands(all, filter, over.query ?? ''), shown: 40, hrefOf: (entry) => `/w/DEMO/sales/customers/${entry.party.id}?tab=people`, newBrand: true, rules: over.rules ?? [] }
 }
-export const card = (over: Partial<LoginsCardModel> = {}): LoginsCardModel => ({ brand: MOTO, problem: null, now: NOW, ...over })
+export const card = (over: Partial<LoginsCardModel> = {}): LoginsCardModel => ({ brand: MOTO, rules: null, problem: null, now: NOW, ...over })
 export const act = (window: LoginWindow, over: Partial<ActWindowModel> = {}): ActWindowModel => {
   const draft = over.draft ?? draftFor(window, TODAY)
-  return { window, draft, problems: {}, refused: null, asksCode: false, code: '', codeProblem: null, busy: false, today: TODAY, mailReady: false, ...over }
+  return { window, draft, problems: {}, refused: null, asksCode: false, code: '', codeProblem: null, busy: false, today: TODAY, mailReady: false, rules: null, ...over }
 }
 
 type Case = { readonly list: LoginsListModel } | { readonly card: LoginsCardModel } | { readonly act: ActWindowModel }
@@ -96,6 +98,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'list-empty', label: 'No customer yet', model: { list: list({ brands: [] }) } },
     { id: 'list-reading', label: 'Reading', model: { list: list({ answer: null }) } },
     { id: 'list-failed', label: 'Could not be read', model: { list: list({ answer: null, problem: 'The server did not answer. Try again in a moment.' }) } },
+    { id: 'list-rules', label: 'A new company: the portal rules are missing, the Owner writes them', model: { list: list({ brands: [], rules: [rulesOf(true)] }) }, note: 'Said before anybody types a name. The button opens the window with a sample text.' },
+    { id: 'list-rules-ask', label: 'The portal rules are missing: ask who may write them', model: { list: list({ brands: [APEX], rules: [rulesOf(false, { id: 'o1', name: 'Otto Owner' }, { at: 'Seed Factory A' })] }) } },
     { id: 'card', label: 'One customer: link waits, signs in, paused', model: { card: card() } },
     { id: 'card-nobody', label: 'One customer: nobody yet', model: { card: card({ brand: APEX }) } },
     { id: 'card-shut', label: 'One customer: the door is closed', model: { card: card({ brand: shut }) } },
@@ -104,6 +108,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'card-read-only', label: 'One customer: a reader who only looks', model: { card: card({ brand: { ...MOTO, may: { invite: false, manage: false, preview: false } } }) } },
     { id: 'card-supplier', label: 'One supplier (its people see no prices)', model: { card: card({ brand: BRANDS[3]! }) } },
     { id: 'invite', label: 'Window: a login for the contact of a brand', model: { act: act(invite, { asksCode: true }) } },
+    { id: 'card-rules', label: 'One customer: nobody yet, and the portal rules are missing', model: { card: card({ brand: APEX, rules: rulesOf(true) }) } },
+    { id: 'invite-rules', label: 'Window: an invitation waits for the portal rules', model: { act: act(invite, { asksCode: true, rules: rulesOf(true) }) } },
     { id: 'invite-problems', label: 'Window: pressed with fields missing', model: { act: act({ kind: 'invite', brand: MOTO, person: null }, { problems: draftProblems('invite', draftFor({ kind: 'invite', brand: MOTO, person: null }, TODAY), TODAY) }) } },
     { id: 'new-link', label: 'Window: new link for the first visit', model: { act: act({ kind: 'newLink', brand: MOTO, person: PAOLO }, { asksCode: true, code: '4819' }) } },
     { id: 'new-password', label: 'Window: new link for somebody who was here', model: { act: act({ kind: 'newLink', brand: BRANDS[2]!, person: VERA }) } },

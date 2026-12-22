@@ -1,9 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { FactoryClient } from '@nexus/factory-db'
 import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { PARTNER_WORDS, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -15,9 +13,7 @@ import { codeChoices, FIRST_PERSON_ROLE, languageOfCountry, loginProblems, NEW_C
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { isCustomer, newParty, partyMachine, type PartyFields } from '@nexus/factory-domain/parties/rules'
 import { isEmailAddress } from '@nexus/factory-domain/parties/tax'
-import { PRIVACY_MANAGE } from '@nexus/factory-domain/privacy/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
-import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireFreshStepUp, requireStepUp, stepUpUntil } from '../../../platform/auth/office/account'
@@ -25,15 +21,13 @@ import { answerInvitation, mayChange, portalCompanyOf, type HeldToken } from '..
 import { inviteInCommand, neverUsed } from '../../../platform/auth/partners/people'
 import { portalOnInCommand, settingsEventFields } from '../../../platform/auth/partners/portal-switch'
 import { lockParty, partyView, peopleOf, settingsOf } from '../../../platform/auth/partners/store'
-import { portalTermsInForce, requirePortalTerms } from '../../../platform/auth/portal/terms'
-import { heldRoles } from '../../../platform/auth/roles/access'
-import { holdsOwnerRole } from '../../../platform/auth/roles/assignments'
+import { portalRulesState } from '../../../platform/auth/portal/rules-state'
+import { requirePortalTerms } from '../../../platform/auth/portal/terms'
 import { officeSessionOf } from '../../../platform/auth/sessions/authenticator'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { emailOrThrow, normalizeEmail } from '../../../platform/auth/users/email'
 import { userStatus } from '../../../platform/auth/users/status'
 import { partyCandidates } from '../../../platform/imports/duplicates/candidates'
-import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { childrenOf } from '../parties'
 import { assertMayWrite, insertParty, isUniqueViolation, mayWrite, readParty, today } from '../store'
 import type { NewCustomerBody } from './contract'
@@ -156,20 +150,6 @@ export async function createNewCustomer(app: FastifyInstance, request: FastifyRe
 
 // ---- before and while typing ----------------------------------------------------------------------------------------------------
 
-/** Who may publish the portal terms and may be asked with a task: an Owner first, else the first by name. */
-async function whomToAsk(client: FactoryClient, tenantId: string, companyId: string, now: Date): Promise<{ id: string; name: string } | null> {
-  const people = await client.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: 200, select: { id: true, displayName: true } })
-  let first: { id: string; name: string } | null = null
-  for (const person of people) {
-    const actor: Actor = { audience: 'office', tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, person.id, now), true) }
-    if (!can(actor, PRIVACY_MANAGE, { companyId }) || !(await mayBeAssigned(client, tenantId, person.id, { companyId: null, siteId: null, partyId: null }, false, now))) continue
-    const entry = { id: person.id, name: person.displayName }
-    if (await holdsOwnerRole(client, person.id, now)) return entry
-    first ??= entry
-  }
-  return first
-}
-
 export async function newCustomerReady(app: FastifyInstance, request: FastifyRequest, asked: string | undefined) {
   const auth = officeAuthOf(app)
   const context = officeOf(request)
@@ -186,13 +166,12 @@ export async function newCustomerReady(app: FastifyInstance, request: FastifyReq
     const row = rows.length === 1 && rows[0]!.status === 'ACTIVE' ? rows[0]! : null
     // A company the caller's customers do not reach is not named.
     if (!row || !can(actor, PARTIES_MANAGE, { companyId: row.id })) return { company: null, rulesPublished: false, mayPublish: false, ask: null, mayInvite: holds(actor, 'partners.invite'), ...caller, me: me.displayName }
-    const rulesPublished = (await portalTermsInForce(client, row.id)) !== null
-    const mayPublish = can(actor, PRIVACY_MANAGE, { companyId: row.id })
+    const rules = await portalRulesState(client, context, row.id, now)
     return {
       company: { id: row.id, name: row.tradeName ?? row.legalName },
-      rulesPublished,
-      mayPublish,
-      ask: rulesPublished || mayPublish || !holds(actor, TASKS_MANAGE) ? null : await whomToAsk(client, context.tenantId, row.id, now),
+      rulesPublished: rules.published,
+      mayPublish: rules.mayPublish,
+      ask: rules.ask,
       mayInvite: can(actor, 'partners.invite', { companyId: row.id }),
       ...caller,
       me: me.displayName,
