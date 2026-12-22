@@ -14,7 +14,7 @@ import type { Issue } from '../../core/errors'
  * a received mail no longer keeps its envelope sender (it was IMMUTABLE): every column of the person in it is blanked.
  */
 
-export const KEPT_WHY = ['FISCAL', 'DISPUTE', 'SAFETY_REPORT', 'EMPLOYMENT', 'HEALTH', 'CUSTOMER', 'MEASUREMENTS', 'ALREADY_ERASED', 'NOTICE_PROOF', 'LEGAL_HOLD', 'RETAINED'] as const
+export const KEPT_WHY = ['FISCAL', 'DISPUTE', 'SAFETY_REPORT', 'EMPLOYMENT', 'HEALTH', 'CUSTOMER', 'MEASUREMENTS', 'ALREADY_ERASED', 'NOTICE_PROOF', 'ANSWER_PROOF', 'LEGAL_HOLD', 'RETAINED'] as const
 export type KeptWhy = (typeof KEPT_WHY)[number]
 
 /** The words stored as ErasureRecord.keptWhy (3-1000 characters): what the law keeps and why. */
@@ -28,6 +28,8 @@ export const KEPT_WHY_WORDS: Readonly<Record<KeptWhy, string>> = Object.freeze({
   MEASUREMENTS: 'Kept: the measurements a garment was made to, for the legal guarantee of conformity (D.Lgs. 206/2005 art. 132: 26 months; GDPR art. 17(3)(e)); their photos go on their own delete date.',
   ALREADY_ERASED: 'Already erased earlier: nothing of the person is left in this record.',
   NOTICE_PROOF: "Kept: the proof that the person was given the privacy notice (GDPR arts. 5(2), 13) names the notice's version, not the person's data.",
+  // What a person of a customer or a supplier signed, in the portal or through a link.
+  ANSWER_PROOF: 'Kept: the answer the person signed and its proof (the name, the time, the scrambled address, the browser) belong to the paper it decided, and are kept as long as that paper (c.c. art. 2220: 10 years; GDPR art. 17(3)(b), (e)); after that the address and the browser go.',
   // B-W2b-GF1 (F54): a file attached to what the person sent, which a hold or a retention date keeps.
   LEGAL_HOLD: 'Kept: the file is on legal hold (a dispute, an inspection or a claim needs it as it is; GDPR art. 17(3)(e)).',
   RETAINED: 'Kept until its retention date: the law or a contract keeps the file until then (GDPR art. 17(3)(b)).',

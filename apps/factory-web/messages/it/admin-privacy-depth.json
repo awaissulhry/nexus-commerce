@@ -317,6 +317,7 @@
         "MEASUREMENTS": "Le misure su cui è stato fatto il capo, per la garanzia legale (art. 132 D.Lgs. 206/2005: 26 mesi); le foto vanno via alla loro data.",
         "ALREADY_ERASED": "Già resa anonima prima: non resta nulla della persona.",
         "NOTICE_PROOF": "La prova che alla persona è stata data l'informativa (artt. 5(2), 13 GDPR): nomina la versione dell'informativa, non i dati della persona.",
+        "ANSWER_PROOF": "La risposta firmata dalla persona e la sua prova (nome, ora, indirizzo cifrato, browser): appartengono al documento che ha deciso e si conservano quanto quel documento (art. 2220 c.c.: 10 anni; art. 17(3)(b), (e) GDPR). Dopo, l'indirizzo e il browser vengono tolti.",
         "LEGAL_HOLD": "Il file è sotto blocco legale (una controversia, un'ispezione o un reclamo ne ha bisogno così com'è; art. 17(3)(e) GDPR).",
         "RETAINED": "Conservato fino alla sua data di conservazione: la legge o un contratto lo tengono fino ad allora (art. 17(3)(b) GDPR)."
       },
@@ -338,6 +339,9 @@
         "EmailOutbound": "Mail inviate alla persona",
         "AuditLog": "Storico della sua scheda",
         "StoredFile": "File allegati a ciò che ha inviato",
+        "ApprovalRequest": "Risposte firmate",
+        "ApprovalAnswerHold": "Risposte che poteva ancora ritirare",
+        "LinkEvidence": "Uso dei suoi link",
         "other": "Altre schede"
       },
       "historyScope": "Storico: le modifiche alle schede della persona vengono svuotate; una sua menzione nello storico di un'altra scheda non viene cercata (ogni registrazione di cancellazione dice cosa è stato svuotato).",
@@ -373,6 +377,13 @@
         "before": "valori prima",
         "after": "valori dopo",
         "envelopeFrom": "mittente della busta",
+        "typedName": "nome della firma",
+        "signedAs": "nome della firma",
+        "answer": "parole della risposta",
+        "answerIpHash": "indirizzo cifrato",
+        "answerUserAgent": "browser",
+        "ipHash": "indirizzo cifrato",
+        "userAgent": "browser",
         "other": "altri dati"
       },
       "held": {
@@ -573,6 +584,33 @@
             "ANONYMISE": "Cancella il potenziale cliente di una richiesta chiusa: nome, azienda, e-mail e telefono vuoti per sempre, con quando e chi; restano la richiesta, le righe, la conversazione e la base giuridica.",
             "DELETE": "Una richiesta non si cancella mai con una pulizia: si cancella solo il potenziale cliente.",
             "ARCHIVE": "Una richiesta non si archivia con una pulizia: si cancella solo il potenziale cliente."
+          }
+        },
+        "HelpCall": {
+          "name": "Chiamate per una persona ferita",
+          "countsFrom": "Da quando la chiamata è stata chiusa (mai: una chiamata aperta, una da cui è nato un rapporto d'infortunio, una con un file bloccato, e ogni altro tipo di chiamata). Suggerito: 120 mesi, come i registri degli infortuni, fino alla conferma del consulente privacy.",
+          "does": {
+            "ANONYMISE": "Cancella per sempre i dati sulla salute in una chiamata chiusa per una persona ferita: chi ha chiamato e da quale dispositivo, le parole, le foto e i messaggi vocali. Restano quando è stata, in quale postazione e chi è venuto.",
+            "DELETE": "Una chiamata d'aiuto non viene mai eliminata da una pulizia: si cancellano solo i dati sulla salute.",
+            "ARCHIVE": "Una chiamata d'aiuto non si può archiviare con una pulizia: si cancellano solo i dati sulla salute."
+          }
+        },
+        "ApprovalRequest": {
+          "name": "Prova delle risposte firmate",
+          "countsFrom": "Da quando il cliente o il fornitore ha risposto (una richiesta aperta, ritirata o scaduta non ha una risposta). Suggerito: 120 mesi, come i documenti che decide, fino alla conferma del consulente privacy.",
+          "does": {
+            "ANONYMISE": "Toglie l'indirizzo cifrato e il browser di una risposta. Chi l'ha firmata, quando e che cosa ha risposto restano con il documento che ha deciso.",
+            "DELETE": "Una risposta non viene mai eliminata da una pulizia: si tolgono solo l'indirizzo e il browser.",
+            "ARCHIVE": "Una risposta non si può archiviare con una pulizia: si tolgono solo l'indirizzo e il browser."
+          }
+        },
+        "LinkEvidence": {
+          "name": "Prova dell'uso di un link",
+          "countsFrom": "Da quando il link è stato aperto o usato. Suggerito: 120 mesi, come i documenti a cui servono i link, fino alla conferma del consulente privacy.",
+          "does": {
+            "ANONYMISE": "Toglie l'indirizzo cifrato e il browser. Che cosa è stato fatto con il link, quando, e il nome scritto restano.",
+            "DELETE": "Questa prova non viene mai eliminata da una pulizia: si tolgono solo l'indirizzo e il browser.",
+            "ARCHIVE": "Questa prova non si può archiviare con una pulizia: si tolgono solo l'indirizzo e il browser."
           }
         },
         "other": {

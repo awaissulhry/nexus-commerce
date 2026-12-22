@@ -56,7 +56,7 @@ export async function giveHeld(callers: GiveCallers, holdId: string, clock: Cloc
   const given = request?.answeredByUserId === heldById && request.status === hold.decision
   const { result } = await runCommand(system, { name: 'approvalsOut.holdEnd', input: { holdId } }, async (tools) => {
     const state = given ? ('GIVEN' as const) : ('REFUSED' as const)
-    const { count } = await tools.tx.approvalAnswerHold.updateMany({ where: { id: holdId, state: 'WAITING' }, data: { state, endedAt: tools.now, updatedAt: tools.now, version: { increment: 1 } } })
+    const { count } = await tools.tx.approvalAnswerHold.updateMany({ where: { id: holdId, state: 'WAITING' }, data: { state, endedAt: tools.now, ipHash: null, userAgent: null, updatedAt: tools.now, version: { increment: 1 } } })
     tools.audit({ action: 'approvalsOut.holdEnd', recordType: RECORD, recordId: requestId, companyId: hold.companyId, after: { holdId, state: count === 1 ? state : null } })
     return { state: count === 1 ? state : null }
   }, { ...COMMAND_SETTINGS, clock })

@@ -61,6 +61,8 @@ async function design(): Promise<{ id: string; version: number; orderId: string 
   return { id: made.request.id, version: 1, orderId: recordId }
 }
 const statusOf = async (id: string) => (await one<{ status: string }>('SELECT status FROM "ApprovalRequest" WHERE id = $1', [id])).status
+/** Is there a hashed address on it: the proof of who pressed. */
+const proofOf = async (id: string) => (await one<{ proof: boolean }>('SELECT "ipHash" IS NOT NULL OR "userAgent" IS NOT NULL AS proof FROM "ApprovalAnswerHold" WHERE id = $1', [id])).proof
 const holdOf = (id: string) => one('SELECT state, "signedAs", "endedAt" FROM "ApprovalAnswerHold" WHERE id = $1', [id])
 const yes = (ask: { id: string; version: number }, over: Json = {}) => ({ requestId: ask.id, version: ask.version, decision: 'APPROVED', ...over })
 const listed = async (browser: Browser, id: string): Promise<Json | undefined> => ((await as(browser, 'GET', '/portal/approvals?state=OPEN')).items as Json[]).find((row) => row.id === id)
@@ -117,9 +119,13 @@ describe('an answer that can be taken back', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     const holds = (answer.rows as Json[]).map((row) => row.holdId as string)
     // Too early: nothing is given.
     expect(await give(holds[0]!)).toBe('NOTHING')
+    expect(await proofOf(holds[0]!)).toBe(true)
     h.clock.advance(HOLD_MS + 100)
     expect([await give(holds[0]!), await give(holds[1]!)]).toEqual(['GIVEN', 'GIVEN'])
     expect(await give(holds[0]!)).toBe('NOTHING')
+    // The proof is on the answer now, and only there.
+    expect([await proofOf(holds[0]!), await proofOf(holds[1]!)]).toEqual([false, false])
+    expect((await one<{ proof: boolean }>('SELECT "answerIpHash" IS NOT NULL AS proof FROM "ApprovalRequest" WHERE id = $1', [first.id])).proof).toBe(true)
     const row = await one('SELECT status, "typedName", "answeredByUserId", answer FROM "ApprovalRequest" WHERE id = $1', [second.id])
     expect(row).toEqual({ status: 'REFUSED', typedName: world.people.buyer.name, answeredByUserId: world.people.buyer.id, answer: 'Made-up: the number is too small.' })
     // Settled as every answer: once, on the order's thread.
@@ -137,7 +143,10 @@ describe('an answer that can be taken back', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     // A second answer beside it, by any door, is refused in words.
     expect((await as(buyer, 'POST', '/portal/approvals/hold', { answers: [yes(ask)] })).rows[0]).toMatchObject({ held: false, refusal: { message: HOLD_REFUSALS.WAITS_ALREADY.it } })
     await as(buyer, 'POST', `/portal/approvals/${ask.id}/answer`, { decision: 'APPROVED', typedName: 'Made Up', version: 1 }, 409)
+    expect(await proofOf(holdId)).toBe(true)
     expect((await as(buyer, 'POST', '/portal/approvals/holds/undo', { holdIds: [holdId] })).rows).toEqual([{ holdId, requestId: ask.id, takenBack: true, refusal: null }])
+    // Taken back: nothing is left to prove.
+    expect(await proofOf(holdId)).toBe(false)
     expect((await as(buyer, 'POST', '/portal/approvals/holds/undo', { holdIds: [holdId] })).rows[0].takenBack).toBe(true)
     h.clock.advance(HOLD_MS + 100)
     expect(await give(holdId)).toBe('NOTHING')
@@ -160,6 +169,7 @@ describe('an answer that can be taken back', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     await as(owner, 'POST', `/approvals-out/${ask.id}/withdraw`, { version: 1, reason: 'Made-up: a newer drawing comes.' })
     h.clock.advance(HOLD_MS + 100)
     expect(await give(rows[0].holdId)).toBe('REFUSED')
+    expect(await proofOf(rows[0].holdId)).toBe(false)
     expect(await statusOf(ask.id)).toBe('WITHDRAWN')
   })
 
@@ -177,5 +187,12 @@ describe('an answer that can be taken back', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     // The database itself: a kept answer never changes after its end, is never deleted, and there is one for a request.
     await expect(admin(`UPDATE "ApprovalAnswerHold" SET state = 'WAITING', "endedAt" = NULL, version = version + 1 WHERE id = $1`, [rows[0].holdId])).rejects.toThrow(/never changes again/)
     await expect(admin(`DELETE FROM "ApprovalAnswerHold" WHERE id = $1`, [rows[0].holdId])).rejects.toThrow(/never deleted/)
+    for (const wrong of [`"signedAs" = '—'`, `"answer" = 'Made-up'`, `"ipHash" = 'made-up'`, `"userAgent" = 'made-up'`]) await expect(admin(`UPDATE "ApprovalAnswerHold" SET ${wrong} WHERE id = $1`, [rows[0].holdId]), wrong).rejects.toThrow(/never changes again/)
+    // Whoever ends one and forgets its proof (an app of before): the database takes it away in the same act.
+    const last = await as(buyer, 'POST', '/portal/approvals/hold', { answers: [yes(await design())] })
+    const lastId = last.rows[0].holdId as string
+    expect(await proofOf(lastId)).toBe(true)
+    await admin(`UPDATE "ApprovalAnswerHold" SET state = 'TAKEN_BACK', "endedAt" = "createdAt", version = version + 1 WHERE id = $1`, [lastId])
+    expect(await proofOf(lastId)).toBe(false)
   })
 })

@@ -137,7 +137,7 @@ export async function undoHolds(app: FastifyInstance, request: FastifyRequest, h
     try {
       await auth.command(auth.contextFor(request, session.tenantId, userId), { name: 'approvalsOut.holdUndo', idempotencyKey: ownKey(idempotencyKey, 'hold-undo', userId, holdId), input: { holdId, sessionId: session.id } }, async (tools) => {
         const current = await lockRequest(tools.tx, hold.requestId)
-        const { count } = current.status === 'OPEN' ? await tools.tx.approvalAnswerHold.updateMany({ where: { id: holdId, state: 'WAITING' }, data: { state: 'TAKEN_BACK', endedAt: tools.now, updatedAt: tools.now, version: { increment: 1 } } }) : { count: 0 }
+        const { count } = current.status === 'OPEN' ? await tools.tx.approvalAnswerHold.updateMany({ where: { id: holdId, state: 'WAITING' }, data: { state: 'TAKEN_BACK', endedAt: tools.now, ipHash: null, userAgent: null, updatedAt: tools.now, version: { increment: 1 } } }) : { count: 0 }
         const taken = count === 1 || (await tools.tx.approvalAnswerHold.findUnique({ where: { id: holdId }, select: { state: true } }))?.state === 'TAKEN_BACK'
         if (!taken) throw new InvalidStateError(HOLD_REFUSALS.FINAL[who.locale])
         tools.audit({ action: 'approvalsOut.holdUndo', recordType: RECORD, recordId: hold.requestId, companyId: hold.companyId, after: { holdId, personId: userId } })

@@ -150,7 +150,8 @@ model ApprovalRequest {
   answeredByUserId  String?        @db.Uuid
   answeredViaLinkId String?        @db.Uuid
   /// The answer's evidence (as a link's, EPQ.5): the request that wrote it (its audit rows, and a link's evidence row,
-  /// share it), the HMAC of the shortened client address, the user agent.
+  /// share it), the HMAC of the shortened client address, the user agent. The last two are kept as long as the paper it decided: then a
+  /// switched-on keeping rule (RetentionRule for ApprovalRequest) empties them; the name and the answer stay with the paper.
   answerRequestId   String?
   answerIpHash      String?
   answerUserAgent   String?
@@ -256,7 +257,8 @@ enum ApprovalStatus {
 /// An answer a person of the party gave in the portal and can still take back: it waits here some seconds, on the server, before it
 /// becomes the request's answer (so a closed tab loses nothing, and an Undo is a real one). WAITING → GIVEN (it became the answer),
 /// TAKEN_BACK (the person pressed Undo) or REFUSED (the request could no longer take it: withdrawn or answered meanwhile). The request
-/// stays OPEN all the time it waits. One WAITING answer for a request. Nothing here changes after its end, and nothing is deleted.
+/// stays OPEN all the time it waits. One WAITING answer for a request. Nothing here changes after its end (an erasure takes the name and the
+/// words), and nothing is deleted.
 model ApprovalAnswerHold {
   id        String            @id @db.Uuid
   tenantId  String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -275,7 +277,8 @@ model ApprovalAnswerHold {
   /// Whether the person sees prices (a priced offer is answered only by who does), as it was when they pressed.
   /// @not-money yes or no, never an amount
   seesPrices Boolean          @default(false)
-  /// The answer's evidence: the HMAC of the shortened client address, the user agent.
+  /// The proof of who pressed, only while it waits: the HMAC of the shortened client address, the user agent. Both go with its end, whatever
+  /// it is (the guard): given, the request keeps the only copy; taken back or refused, there is nothing to prove.
   ipHash    String?
   userAgent String?
   state     ApprovalHoldState @default(WAITING)
