@@ -48,7 +48,15 @@ export interface OnlineFirstAction<Answer> {
    * phone behind them, and the queue sends them in order. Absent: the try goes at once.
    */
   readonly after?: (item: QueueItem) => boolean
+  /**
+   * A call for help: also kept when the office answers that it is busy or that something failed there, and sent again under the same id.
+   * Nobody presses twice for help because a server had a bad moment. Every other act shows such an answer (absent).
+   */
+  readonly keepsWhenBusy?: boolean
 }
+
+/** The office gave no answer to the act itself: the network failed, or (a call for help) it is busy or failed. */
+const unanswered = (kind: string, keepsWhenBusy: boolean | undefined): boolean => kind === 'offline' || (keepsWhenBusy === true && (kind === 'unavailable' || kind === 'rateLimited'))
 
 /**
  * True when nothing the act follows waits on the phone unanswered — after one send of the queue when something did. An action the office
@@ -69,7 +77,7 @@ export async function onlineFirst<Answer extends Outcome>(queue: KeepsActions, a
     const answer = await action.attempt(clientEventId)
     // owr-s5-20 step 14 (look F6): an action the office took at once stays in this person's My record on this device ("✓✓ At the office").
     if (answer.ok) queue.remember?.(action.kind, action.payload, clientEventId, typeof action.note === 'function' ? action.note(answer) : action.note)
-    if (answer.ok || answer.problem.kind !== 'offline') return { kept: null, answer }
+    if (answer.ok || !unanswered(answer.problem.kind, action.keepsWhenBusy)) return { kept: null, answer }
   }
   return { kept: await queue.enqueue(action.kind, action.payload, clientEventId), answer: null }
 }

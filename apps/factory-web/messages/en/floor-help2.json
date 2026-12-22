@@ -68,6 +68,7 @@
     "failed": "It did not go. Try again.",
     "already": "Already told for {code}: the team leader comes.",
     "saved": "{what}: saved here. It goes to the team leader when the network is back.",
+    "savedUnanswered": "{what}: saved here. The office did not answer: it is sent again by itself.",
     "again": "Back",
     "voice": "Voice",
     "close": "Close"
