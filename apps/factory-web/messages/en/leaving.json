@@ -8,7 +8,9 @@
     "left_other": "{count} left: {numbers}. The customers hear it in 10 seconds.",
     "undone_one": "{numbers} is here again. It waits to leave.",
     "undone_other": "{numbers} are here again. They wait to leave.",
-    "onTheWay": "{number} is on its way again."
+    "onTheWay": "{number} is on its way again.",
+    "leftNoMail_one": "{numbers} left. No mail goes now: only the portal tells the customer.",
+    "leftNoMail_other": "{count} left: {numbers}. No mail goes now: only the portal tells the customers."
   },
   "undo": {
     "reason": "Undone right after the press"

@@ -11,6 +11,7 @@ import { Textarea } from '../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { useMailNow } from '../../../lib/mail-now/context'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
@@ -53,9 +54,11 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
   const t = useT(LEAVING_NS)
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const mail = useMailNow()
   return (gone) => {
     if (gone.length === 0) return
-    const words = t('done.left', { count: gone.length, numbers: numbers(gone) })
+    // Never "they hear it" where no mail can go: then only the portal tells them.
+    const words = t(mail && !mail.ready ? 'done.leftNoMail' : 'done.left', { count: gone.length, numbers: numbers(gone) })
     // What travels with its own invoice stays gone: no Undo is offered that the server would refuse.
     const back = gone.filter((row) => !row.noWayBack)
     if (!session.permissions.includes('shipping.ship.undo') || back.length === 0) return void toast(words, 'success')

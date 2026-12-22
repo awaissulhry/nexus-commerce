@@ -374,7 +374,6 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const numbers = shipment ? (shipment.salesOrders && shipment.salesOrders.length > 0 ? shipment.salesOrders.map((order) => order.number) : [shipment.salesOrder.number]) : []
   // ship.js shipModal: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue), or after a 409.
   const asked: readonly OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : shipment && dueSeenOf(phase, leavingAsksOf(shipment).length > 0) ? leavingAsksOf(shipment) : []
-  const dueSeen = asked.length > 0
   const owing = asked.includes('PAYMENT_DUE_AT_SHIP') ? numbers : null
 
   const model: ShipmentWindowModel = {

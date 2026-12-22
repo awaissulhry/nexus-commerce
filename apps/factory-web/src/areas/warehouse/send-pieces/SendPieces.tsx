@@ -98,7 +98,7 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
     if (!done) {
       const stopped = stoppedOf(failed)
       if (stopped.kind === 'papers') return setLawMissing(true)
-      if (stopped.kind === 'ask' && !stopped.unpaid) return setAsk(stopped.warnings)
+      if (stopped.kind === 'ask' && !stopped.open) return setAsk(stopped.warnings)
       const said = piecesProblem(failed)
       setProblem(said)
       if (said.reload) load()

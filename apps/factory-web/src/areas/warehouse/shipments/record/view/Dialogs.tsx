@@ -1,5 +1,6 @@
 'use client'
 
+import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import { useState } from 'react'
 import { CheckCircle2, CircleAlert, Lock } from 'lucide-react'
 import { Banner, Field, KeyValue, phraseMatches } from '@nexus/ui/components'
@@ -627,6 +628,7 @@ function SendLinkDialog({ shipment, model, actions }: DialogProps) {
         <NumberStepper size="sm" min={1} max={LINK_EXPIRY_DAYS} value={days} onChange={setDays} decrementLabel={t('link.fewer')} incrementLabel={t('link.more')} />
       </Field>
       <p className="fw-sh-hint">{t('link.resendNote')}</p>
+      <MailNowLine hand="paper" />
     </Frame>
   )
 }

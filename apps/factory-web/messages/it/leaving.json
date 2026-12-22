@@ -8,7 +8,9 @@
     "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
     "undone_one": "{numbers} è di nuovo qui. Aspetta di partire.",
     "undone_other": "{numbers} sono di nuovo qui. Aspettano di partire.",
-    "onTheWay": "{number} è di nuovo in viaggio."
+    "onTheWay": "{number} è di nuovo in viaggio.",
+    "leftNoMail_one": "{numbers} è partita. Ora non parte nessuna mail: il cliente lo sa solo dal portale.",
+    "leftNoMail_other": "Ne sono partite {count}: {numbers}. Ora non parte nessuna mail: i clienti lo sanno solo dal portale."
   },
   "undo": {
     "reason": "Annullato subito dopo aver premuto"
