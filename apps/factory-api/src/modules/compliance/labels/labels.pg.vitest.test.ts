@@ -400,13 +400,13 @@ describe('test labels and the garment label at the final operation', () => {
 
   it('a garment made to measure has no size: its label takes that, says the measures its person was cut to on the paper, and none on a screen', async () => {
     const caller = callerFor(database, { audience: 'office', tenantId: tenant, actorId: user, grants: [], requestId: newId() })
-    const [cut, later] = [newId(), newId()]
+    const [cut, later, again] = [newId(), newId(), newId()]
     const measures = (chest: string, height: string | null) => ({ chest: { value: chest, unit: 'cm' }, waist: { value: '88', unit: 'cm' }, sleeve: { value: '64', unit: 'cm' }, ...(height ? { height: { value: height, unit: 'cm' } } : {}) })
     await caller.withClient(async (client) => {
       const partyId = (await client.party.findFirst({ select: { id: true } }))!.id
       const row = { partyId, riderName: 'Seed Rider', garmentType: 'SUIT', takenAt: new Date('2026-10-20T10:00:00.000Z'), takenBy: 'Seed fitter', privacyNoticeRef: 'seed-notice', privacyNoticeAt: new Date('2026-10-20T10:00:00.000Z') }
       await client.measurementProfile.create({ data: { ...row, id: cut, revision: 1, measurements: measures('102.5', null) }, select: { id: true } })
-      await client.measurementProfile.create({ data: { ...row, id: later, revision: 2, supersedesId: cut, measurements: measures('104.5', '179') }, select: { id: true } })
+      await client.measurementProfile.create({ data: { ...row, id: later, revision: 2, supersedesId: cut, takenAt: new Date('2026-11-12T10:00:00.000Z'), measurements: measures('110', '179') }, select: { id: true } })
     })
     const label = async () =>
       caller.withClient(async (client) =>
@@ -424,16 +424,21 @@ describe('test labels and the garment label at the final operation', () => {
         }),
       )
     const field = (of: { readonly blocks: readonly { readonly field: string; readonly value: string | null; readonly lines: readonly { readonly text: string }[] }[] }, name: string) => of.blocks.find((block) => block.field === name)!
-    // The garment was cut to a revision without a height; the next one has it, and nobody confirmed that one yet.
+    // The garment was cut to a revision without a height; the next one has it, and another chest: its label waits, whoever confirms it.
+    const other = await label()
+    expect(other.problems.map((problem) => problem.path)).toContain('personMeasuresChanged')
+    expect(other.measuredAgain).toEqual({ takenOn: '2026-11-12', points: ['chest'] })
+    // A new record with the measures it was cut to: nobody confirmed that one yet.
+    await admin(`INSERT INTO "MeasurementProfile" SELECT (jsonb_populate_record(p, jsonb_build_object('id', $1::text, 'revision', 3, 'supersedesId', p.id, 'takenAt', '2026-11-20T10:00:00.000Z', 'measurements', jsonb_set(p.measurements, '{chest,value}', '"102.5"')))).* FROM "MeasurementProfile" p WHERE p.id = $2`, [again, later])
     const waits = await label()
     expect(waits.problems.map((problem) => problem.path)).toContain('personMeasuresToCheck')
-    expect(waits.blocks.find((block) => block.field === 'bodyMeasures')).toMatchObject({ value: null, source: { kind: 'MEASUREMENTS', recordId: later } })
-    await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [later, newId()])
+    expect(waits.blocks.find((block) => block.field === 'bodyMeasures')).toMatchObject({ value: null, source: { kind: 'MEASUREMENTS', recordId: again } })
+    await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [again, newId()])
     const ready = await label()
     expect(ready.problems.map((problem) => problem.path).filter((path) => path.startsWith('person'))).toEqual([])
-    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'chest 104.5 cm, height 179 cm, waist 88 cm'])
-    expect(JSON.stringify(labelView(ready))).not.toMatch(/104\.5|179|Seed Rider/)
-    expect(JSON.stringify(ready)).not.toMatch(/Seed Rider|64/)
+    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'chest 102.5 cm, height 179 cm, waist 88 cm'])
+    expect(JSON.stringify(labelView(ready))).not.toMatch(/102\.5|179|Seed Rider/)
+    expect(JSON.stringify(ready)).not.toMatch(/Seed Rider|64|110/)
   })
 })
 

@@ -89,11 +89,12 @@ export type LabelRefusalCode = (typeof LABEL_REFUSALS)[number]
  *   TO_CHECK   the size still says the usual measures of a man, and nobody of the maker looked at them yet
  *   PERSON     the garment is made to measure, and its record of measures (or a measure that the label must say) is missing
  *   PERSON_TO_CHECK   that record is there, and nobody confirmed it yet
+ *   PERSON_CHANGED    the person was measured again, not the same, and the measures it was cut to are not enough for the label
  *   LANGUAGE   the label is not printed in a language its buyer needs
  *   ROOM       the words do not fit on the label
  *   RULE       a rule of the label print refuses it (compliance/gates): the refusal's own words say which
  */
-export const LABEL_CAUSES = ['PRINTER', 'MEASURES', 'TO_CHECK', 'PERSON', 'PERSON_TO_CHECK', 'LANGUAGE', 'ROOM', 'RULE'] as const
+export const LABEL_CAUSES = ['PRINTER', 'MEASURES', 'TO_CHECK', 'PERSON', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'LANGUAGE', 'ROOM', 'RULE'] as const
 export type LabelCause = (typeof LABEL_CAUSES)[number]
 export interface LabelWhy {
   readonly cause: LabelCause
@@ -102,6 +103,8 @@ export interface LabelWhy {
   readonly scaleId?: string
   /** The record of measures that a made-to-measure label waits for: its id, and nothing of what stands in it. */
   readonly profileId?: string
+  /** The person was measured again: when, and which measures differ (codes, never a number). */
+  readonly again?: { readonly takenOn: string; readonly points: readonly string[] }
   /** The body measures of the size that say one end only: the end that is missing. */
   readonly open?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
   readonly languages?: readonly string[]
@@ -280,7 +283,7 @@ export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly
  * (an expired, suspended or withdrawn certificate, a size or colourway outside the coverage), a label template that is
  * no longer ACTIVE, or any other problem of the label (compliance/labels renderLabel `problems`).
  */
-export function gateRefusal(cell: Pick<LabelCell, 'cellId' | 'colourwayCode' | 'size'>, label: { readonly printable: boolean; readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open'] }): LabelRefusal | null {
+export function gateRefusal(cell: Pick<LabelCell, 'cellId' | 'colourwayCode' | 'size'>, label: { readonly printable: boolean; readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open']; readonly measuredAgain?: LabelWhy['again'] | null }): LabelRefusal | null {
   if (label.printable) return null
   const gate = label.problems.find((problem) => problem.path === 'certificate')
   if (gate) return refusal('CERTIFICATE', gate.message, 'Tell quality: the labels of this size print only once a valid certificate covers it.', cell.cellId)
@@ -300,16 +303,16 @@ export function gateRefusal(cell: Pick<LabelCell, 'cellId' | 'colourwayCode' | '
 
 /** Where each printed value came from (compliance/labels RenderedLabel). */
 type LabelBlocks = readonly { readonly field: string; readonly source: { readonly recordId: string | null } }[]
-const CAUSE_OF: Readonly<Record<string, LabelCause>> = Object.freeze({ bodyMeasures: 'MEASURES', bodyMeasuresToCheck: 'TO_CHECK', personMeasures: 'PERSON', personMeasuresToCheck: 'PERSON_TO_CHECK', languages: 'LANGUAGE', heightMm: 'ROOM', widthMm: 'ROOM' })
+const CAUSE_OF: Readonly<Record<string, LabelCause>> = Object.freeze({ bodyMeasures: 'MEASURES', bodyMeasuresToCheck: 'TO_CHECK', personMeasures: 'PERSON', personMeasuresToCheck: 'PERSON_TO_CHECK', personMeasuresChanged: 'PERSON_CHANGED', languages: 'LANGUAGE', heightMm: 'ROOM', widthMm: 'ROOM' })
 
 /** The facts of a label that cannot print, when a screen has words for everything that stops it (the first one); null: the refusal's own words. */
-function whyOf(cell: Pick<LabelCell, 'size'>, label: { readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open'] }): LabelWhy | null {
+function whyOf(cell: Pick<LabelCell, 'size'>, label: { readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open']; readonly measuredAgain?: LabelWhy['again'] | null }): LabelWhy | null {
   const causes = label.problems.map((problem) => (Object.hasOwn(CAUSE_OF, problem.path) ? CAUSE_OF[problem.path]! : null))
   if (causes.length === 0 || causes.includes(null)) return null
   const cause = LABEL_CAUSES.find((key) => causes.includes(key))!
   const source = label.blocks?.find((block) => block.field === 'bodyMeasures')?.source.recordId
   const scaleId = cause === 'MEASURES' || cause === 'TO_CHECK' ? source : null
-  if (cause === 'PERSON' || cause === 'PERSON_TO_CHECK') return { cause, ...(source ? { profileId: source } : {}) }
+  if (cause === 'PERSON' || cause === 'PERSON_TO_CHECK' || cause === 'PERSON_CHANGED') return { cause, ...(source ? { profileId: source } : {}), ...(cause === 'PERSON_CHANGED' && label.measuredAgain ? { again: label.measuredAgain } : {}) }
   return { cause, ...(cause === 'TO_CHECK' ? { size: cell.size, ...(scaleId ? { scaleId } : {}) } : {}), ...(cause === 'MEASURES' ? { size: cell.size, ...(scaleId ? { scaleId } : {}), open: [...(label.openMeasures ?? [])] } : {}), ...(cause === 'LANGUAGE' ? { languages: [...(label.missingLanguages ?? [])] } : {}) }
 }
 

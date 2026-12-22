@@ -6,7 +6,7 @@ import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/per
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { composeLabel, type LabelInput, type LabelKind } from '@nexus/factory-domain/labels/model'
-import { labelZpl, MAX_LABEL_COPIES } from '@nexus/factory-domain/labels/zpl'
+import { labelZpl, MAX_LABEL_COPIES, withoutBodyData } from '@nexus/factory-domain/labels/zpl'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { RelayError, type PrintRelayKind, type RelayJob } from '../../adapters/print-relay/port'
 import { command, type CommandCaller } from '../../core/command'
@@ -94,7 +94,8 @@ export function jobView(row: JobRow): PrintJobView {
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
-    ...('zpl' in row ? { zpl: row.zpl ?? null } : {}),
+    // The printer gets the label as it is; a page never a person's body measures.
+    ...('zpl' in row ? { zpl: row.zpl ? withoutBodyData(row.zpl) : null } : {}),
   }
 }
 

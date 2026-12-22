@@ -176,8 +176,9 @@
     "NO_MEASURES": "La taglia {size} non dice per quale corpo è, e l'etichetta deve dirlo.",
     "MEASURES_TO_CHECK": "La taglia {size} ha le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
     "NO_PERSON_MEASURES": "Questo capo è su misura, e manca una misura del corpo per l'etichetta.",
-    "NO_PERSON_RECORD": "Questo capo è su misura, e il suo ordine non ha una scheda delle misure.",
+    "NO_PERSON_RECORD": "Questo ordine non indica misure. Aggiungile all'ordine prima di stampare il prossimo.",
     "PERSON_TO_CHECK": "Questo capo è su misura, e nessuno ha ancora confermato le misure.",
+    "PERSON_CHANGED": "Le misure sono state prese di nuovo il {day}. Non sono le stesse: {points}. Scrivi una scheda nuova con le misure con cui è tagliato questo capo.",
     "OPEN_MEASURES": "La taglia {size} ha solo un estremo di: {points}. L'etichetta vuole da e a.",
     "NO_LANGUAGE": "L'etichetta non è nella lingua del cliente: {languages}.",
     "NO_ROOM": "Le parole non entrano nell'etichetta.",
@@ -198,6 +199,7 @@
     "MEASURES_TO_CHECK": "Guardale",
     "PERSON": "Aggiungi la misura",
     "PERSON_TO_CHECK": "Guarda le misure",
+    "PERSON_CHANGED": "Scrivi la scheda nuova",
     "LABEL": "Apri l'etichetta",
     "CHANGE": "Apri la modifica"
   },
@@ -236,5 +238,13 @@
     "title": "Rilasciare senza l'etichetta: perché?",
     "own": "Con parole tue",
     "number": "Ogni capo di questo prodotto ha il suo numero, e il numero è sull'etichetta."
+  },
+  "bodyPoint": {
+    "chest": "torace",
+    "bust": "seno",
+    "waist": "vita",
+    "height": "statura",
+    "hand": "mano",
+    "foot": "piede"
   }
 }

@@ -253,13 +253,16 @@ export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<Cel
     styleRevisionId: header.styleRevisionId,
     colourwayId: cell.colourwayId,
     size: cell.size,
-    person: cell.measurementProfileId === null ? [] : (forWhom.persons.get(cell.measurementProfileId) ?? []),
+    ...(isMadeToMeasure(header, cell) ? { person: cell.measurementProfileId === null ? [] : (forWhom.persons.get(cell.measurementProfileId) ?? []) } : {}),
     identification,
     manufactured: header.releasedAt ? { date: businessDate(header.releasedAt), recordType: 'WorkOrder', recordId: header.id, reference: header.number } : null,
     date,
     marketLanguages: language ? [language] : [],
   })
 }
+
+/** One garment for one person: its order says so, or it has no size at all. The size its pattern started from, if any, is not its size. */
+const isMadeToMeasure = (header: Pick<LabelHeader, 'kind'>, cell: Pick<CellFacts, 'size' | 'measurementProfileId'>): boolean => header.kind === 'MADE_TO_MEASURE' || cell.measurementProfileId !== null || cell.size === TO_MEASURE_SIZE
 
 /** Who the garments are for, as their labels need it. */
 export interface ForWhom {
@@ -275,7 +278,7 @@ export async function forWhomOf(caller: CommandCaller, cells: readonly Pick<Cell
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
     languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
-    persons: await personsOnLabels(client, cells.flatMap((cell) => (cell.size === TO_MEASURE_SIZE && cell.measurementProfileId !== null ? [cell.measurementProfileId] : []))),
+    persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
   }))
 }
 

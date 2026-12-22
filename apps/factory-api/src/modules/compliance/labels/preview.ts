@@ -69,7 +69,7 @@ async function revisionFor(client: Reader, styleId: string, templateId: string, 
 }
 
 /** The cell's records, read with this client (a request's, or a command's transaction). The style is given, already checked. */
-async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; person?: readonly PersonMeasures[] | undefined; date: BusinessDate }): Promise<Cell> {
+async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; date: BusinessDate }): Promise<Cell> {
   const revision = await revisionFor(client, style.id, templateId, ask.revisionId)
   const colourway = ask.colourwayId
     ? await client.colourway.findFirst({ where: { id: ask.colourwayId, styleId: style.id }, select: { id: true, code: true, name: true } })
@@ -78,8 +78,9 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
   if (ask.colourwayId && !colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`)
   const sizeCode = ask.size ?? style.baseSize ?? sizesToMake(style)[0] ?? null
   let size: LabelValues['size'] = null
-  if (sizeCode === TO_MEASURE_SIZE && !style.sizes.includes(sizeCode)) {
-    // Cut to one person's measures: there is no size to look up, and the label says so (factory-domain compliance/labels/person).
+  if (sizeCode !== null && (ask.person !== undefined || (sizeCode === TO_MEASURE_SIZE && !style.sizes.includes(sizeCode)))) {
+    // Cut to one person's measures, also where its pattern started from a size: that size says nothing of the body it is made for, so the label
+    // says that it is made to measure (factory-domain compliance/labels/person).
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
     size = { code: sizeCode, label: null, scaleId: style.sizeScaleId, scaleCode: scale?.code ?? '', bodyMeasures: null, toMeasure: true, person: ask.person ?? [] }
   } else if (sizeCode !== null) {
@@ -285,7 +286,7 @@ export interface GarmentLabelQuestion {
   readonly styleRevisionId: string | null
   readonly colourwayId: string
   readonly size: string
-  /** Whose measures a garment made to measure is cut to (./cell personsOnLabels). */
+  /** A garment made to measure: whose measures it is cut to (./cell personsOnLabels), empty where nobody's are named. Left out: made in a size. */
   readonly person?: readonly PersonMeasures[] | undefined
   /** The work order's batch number, or the garment's serial. */
   readonly identification: Identification

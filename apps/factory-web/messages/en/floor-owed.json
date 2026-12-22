@@ -46,6 +46,7 @@
     "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
     "NO_PERSON_MEASURES": "It is made to measure, and a body measure is missing. The office adds it.",
     "PERSON_TO_CHECK": "It is made to measure. The office looks at the measures first.",
+    "PERSON_CHANGED": "It is made to measure. The office says first which measures it is cut to.",
     "NO_LANGUAGE": "A language is missing on the label. The office adds it.",
     "NO_ROOM": "The words do not fit on the label. The office makes room.",
     "RETIRED": "The label was put away. The office makes a new one.",

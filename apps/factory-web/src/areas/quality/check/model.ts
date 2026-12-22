@@ -301,10 +301,11 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: wait.label === 'NO_MEASURES' ? 'MEASURES' : 'MEASURES_TO_CHECK', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
     case 'NO_PERSON_MEASURES':
-    case 'PERSON_TO_CHECK': {
+    case 'PERSON_TO_CHECK':
+    case 'PERSON_CHANGED': {
       // Without a record of measures there is nothing to open: the label goes on from elsewhere, with a reason.
       const review = wait.label === 'PERSON_TO_CHECK'
-      return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: review ? 'PERSON_TO_CHECK' : 'PERSON', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null
+      return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: review ? 'PERSON_TO_CHECK' : wait.label === 'PERSON_CHANGED' ? 'PERSON_CHANGED' : 'PERSON', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null
     }
     case 'CERTIFICATE':
       return may.certificates ? { key: 'CHANGE', href: `${prefix}/compliance/certificates?view=changes` } : null
@@ -369,12 +370,15 @@ export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'lang
   if (wait.label === 'NO_PERSON_MEASURES' && !wait.labelWhy?.profileId) return 'wait.NO_PERSON_RECORD'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
 }
-/** The facts in those words; `named`: a language by its name. */
-export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages'>, named: { readonly language: (code: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
+/** The body measures the page has a name for; another one is said by its code. */
+export const MEASURE_POINTS = ['chest', 'bust', 'waist', 'height', 'hand', 'foot'] as const
+/** The facts in those words; `named`: a language, a measure, a day as people say them. */
+export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages'>, named: { readonly language: (code: string) => string; readonly point: (code: string) => string; readonly day: (date: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
   const { labelWhy: why } = wait
   return {
     size: why?.size ?? '',
-    points: named.list((why?.open ?? []).map((one) => one.point)),
+    points: named.list([...(why?.open ?? []).map((one) => one.point), ...(why?.again?.points ?? [])].map(named.point)),
+    day: why?.again ? named.day(why.again.takenOn) : '',
     languages: named.list((why?.languages.length ? why.languages : (wait.languages ?? [])).map(named.language)),
     printer: why?.printer?.code ?? '',
     holds: why?.printer ? `${why.printer.widthMm} × ${why.printer.heightMm}` : '',

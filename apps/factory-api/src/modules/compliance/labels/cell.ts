@@ -1,5 +1,5 @@
 import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { certificateGateFor, measurementsOf, type GateAnswer } from '../certificates/gate'
 import type { Reader } from './store'
 
@@ -26,8 +26,8 @@ export async function personsOnLabels(client: Reader, profileIds: readonly strin
   const out = new Map<string, PersonMeasures[]>()
   for (const row of own) {
     const later = await client.measurementProfile.findMany({ where: { partyId: row.partyId, riderName: row.riderName, garmentType: row.garmentType, revision: { gt: row.revision } }, select: REVISION, orderBy: { revision: 'desc' } })
-    out.set(row.id, [row, ...later].map((revision) => ({ profileId: revision.id, checked: revision.reviewStatus === 'CONFIRMED', measures: measurementsOf(revision.measurements) })))
+    out.set(row.id, [row, ...later].map((revision) => ({ profileId: revision.id, takenOn: businessDate(revision.takenAt), checked: revision.reviewStatus === 'CONFIRMED', measures: measurementsOf(revision.measurements) })))
   }
   return out
 }
-const REVISION = { id: true, reviewStatus: true, measurements: true } as const
+const REVISION = { id: true, reviewStatus: true, measurements: true, takenAt: true } as const

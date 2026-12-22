@@ -4,12 +4,12 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import { formatTime } from '../../../../lib/i18n/format'
+import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { basketNameOf } from '../../../../lib/production/basket-name'
 import type { Person, Wait } from '../api'
 import { languageName } from '../../../../lib/language-name'
-import { CHECK_NS, eachThing, knownWait, mayGoWithout, thingKey, waitFacts, waitWords, wayTo, wayToLabel, type LabelRights, type Outcome } from '../model'
+import { CHECK_NS, eachThing, knownWait, mayGoWithout, MEASURE_POINTS, thingKey, waitFacts, waitWords, wayTo, wayToLabel, type LabelRights, type Outcome } from '../model'
 
 /** "Otto Owner (in the office)": who can clear it; a person whose name this reader may not see is "an inspector". */
 export function usePeopleWords(): (people: readonly Person[]) => string {
@@ -29,7 +29,7 @@ export function WaitLine({ wait, prefix, sizes = null, labelAct, may = NOBODY }:
   const people = usePeopleWords()
   const way = wayTo(wait, prefix)
   const label = wayToLabel(wait, prefix, may)
-  const facts = waitFacts(wait, { language: (code) => languageName(code, locale), list: (names) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names) })
+  const facts = waitFacts(wait, { language: (code) => languageName(code, locale), point: (code) => ((MEASURE_POINTS as readonly string[]).includes(code) ? t(`bodyPoint.${code}`) : code.replaceAll('_', ' ')), day: (date) => formatDate(date, { locale }), list: (names) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names) })
   // Something on the label this page has no words for: the server's own sentence stands beside ours, so nobody has to guess.
   const more = wait.code === 'LABELS' && (wait.label === 'NOT_PRINTABLE' || wait.label === 'RULE') ? ` ${wait.message}` : ''
   const line = (

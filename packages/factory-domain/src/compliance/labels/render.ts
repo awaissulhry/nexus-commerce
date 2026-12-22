@@ -2,7 +2,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { classificationOf } from '../../product/compliance/rules'
-import { designationOf, MADE_TO_MEASURE_WORDS, personOnLabel, type PersonMeasures } from './person'
+import { designationOf, MADE_TO_MEASURE_WORDS, personOnLabel, type PersonMeasures, type PersonOnLabel } from './person'
 import {
   animalOriginText,
   CARE_CATEGORIES,
@@ -122,6 +122,8 @@ export interface RenderedLabel {
   readonly missingLanguages?: readonly string[]
   /** The body measures of the size that say one end only. */
   readonly openMeasures?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
+  /** Made to measure: the person was measured again, when, and which measures differ (codes, never a number). */
+  readonly measuredAgain?: PersonOnLabel['again']
 }
 
 /** The template as the renderer reads it. `storedProblems`: what its stored JSON had wrong (unreadable layout…). */
@@ -395,6 +397,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
           if (!classification.isPpe) break
           const person = personOnLabel(classification.standardCode, size.person ?? [])
           if (!values.sample && person.state === 'TO_CHECK') problems.push({ path: 'personMeasuresToCheck', message: 'The garment is made to measure, and nobody confirmed those measures yet: the label waits (EN ISO 13688 size designation).' })
+          if (!values.sample && person.state === 'CHANGED') problems.push({ path: 'personMeasuresChanged', message: 'The person was measured again, and not the same: somebody says which measures this garment is cut to before its label says a body (EN ISO 13688 size designation).' })
           if (!values.sample && person.state === 'MISSING') {
             problems.push({
               path: 'personMeasures',
@@ -699,6 +702,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     printable: problems.length === 0,
     missingLanguages: missing,
     openMeasures: openMeasures(values.size?.bodyMeasures ?? null),
+    measuredAgain: values.size?.toMeasure ? personOnLabel(classificationOf(values.style).standardCode, values.size.person ?? []).again : null,
   }
 }
 

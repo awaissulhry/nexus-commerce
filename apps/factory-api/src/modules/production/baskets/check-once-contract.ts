@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { CHECK_ITEMS, NOTE_MAX } from '@nexus/factory-domain/quality/final/rules'
 import { NOT_ON_IT } from '@nexus/factory-domain/quality/final/tiles'
@@ -55,6 +55,8 @@ export const labelWhyOut = output({
   scaleId: id().nullable(),
   /** The record of measures that a made-to-measure label waits for: only its id. */
   profileId: id().nullable(),
+  /** The person was measured again, not the same: when, and which measures (their codes, never a number). */
+  again: output({ takenOn: businessDate(), points: z.array(z.string()) }).nullable(),
   /** Its body measures with one end only, and which end is missing. */
   open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
   languages: z.array(z.string()),

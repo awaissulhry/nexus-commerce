@@ -50,7 +50,8 @@ export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: Owed
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: 'sizes', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
     case 'NO_PERSON_MEASURES':
-    case 'PERSON_TO_CHECK': {
+    case 'PERSON_TO_CHECK':
+    case 'PERSON_CHANGED': {
       // Without a record of measures there is nothing to open: the label goes on from elsewhere, with a reason.
       const review = wait.label === 'PERSON_TO_CHECK'
       return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: 'measures', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null

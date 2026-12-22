@@ -60,7 +60,12 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(line(bare)).toContain('a body measure for the label is missing')
     expect(line(bare)).toContain('href="/w/A/sales/made-to-measure/profile-1?do=revision"')
     // The order names nobody's measures: there is no record to open.
-    expect(line({ ...bare, labelWhy: NOTHING })).toContain('its order has no record of measures')
+    expect(line({ ...bare, labelWhy: NOTHING })).toContain('This order names no measures. Add them on the order before you print the next one.')
+    // Measured again, and not the same: the day and the measure, no number.
+    const again = { ...waits, label: 'PERSON_CHANGED', labelWhy: { ...NOTHING, profileId: 'profile-2', again: { takenOn: '2027-01-12', points: ['chest', 'sleeve_length'] } } }
+    expect(line(again)).toMatch(/The person was measured again on [^.]*2027\. Not the same: chest and sleeve length\. Write a new record with the measures this garment was cut to\./)
+    expect(line(again)).toContain('href="/w/A/sales/made-to-measure/profile-2?do=revision"')
+    expect(line(again, may, 'it')).toContain('torace')
     expect(line({ ...bare, labelWhy: NOTHING })).not.toContain('<a')
   })
 

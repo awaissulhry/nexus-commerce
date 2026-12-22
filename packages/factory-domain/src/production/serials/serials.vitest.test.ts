@@ -123,6 +123,8 @@ describe('gateRefusal: the certificate gate in its own words, per size', () => {
     // Made to measure: the record to open, and nothing of what stands in it.
     const record = [{ field: 'bodyMeasures', source: { recordId: 'p1' } }]
     expect(['personMeasures', 'personMeasuresToCheck'].map((path) => gateRefusal(c60, { printable: false, problems: [{ path, message: 'x' }], blocks: record })?.why)).toEqual([{ cause: 'PERSON', profileId: 'p1' }, { cause: 'PERSON_TO_CHECK', profileId: 'p1' }])
+    const again = { takenOn: '2027-01-12', points: ['chest'] }
+    expect(gateRefusal(c60, { printable: false, problems: [{ path: 'personMeasuresChanged', message: 'x' }], blocks: record, measuredAgain: again })?.why).toEqual({ cause: 'PERSON_CHANGED', profileId: 'p1', again })
     expect(gateRefusal(c60, { printable: false, problems: [{ path: 'heightMm', message: 'x' }, { path: 'languages', message: 'y' }], missingLanguages: ['de'] })?.why).toEqual({ cause: 'LANGUAGE', languages: ['de'] })
     expect(gateRefusal(c60, { printable: false, problems: [{ path: 'bodyMeasures', message: 'x' }, { path: 'pictogram', message: 'y' }] })?.why).toBeUndefined()
     expect(gateRefusal(c60, { printable: false, problems: [{ path: 'languages', message: 'The buyer needs de.' }] })).toMatchObject({ code: 'LABEL_NOT_PRINTABLE', message: 'The garment label of BLK 60 cannot print: The buyer needs de.' })

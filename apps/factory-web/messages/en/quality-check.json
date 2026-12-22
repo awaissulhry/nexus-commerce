@@ -176,8 +176,9 @@
     "NO_MEASURES": "Size {size} does not say which body it is for, and the label must say it.",
     "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
     "NO_PERSON_MEASURES": "This garment is made to measure, and a body measure for the label is missing.",
-    "NO_PERSON_RECORD": "This garment is made to measure, and its order has no record of measures.",
+    "NO_PERSON_RECORD": "This order names no measures. Add them on the order before you print the next one.",
     "PERSON_TO_CHECK": "This garment is made to measure, and nobody has confirmed the measures yet.",
+    "PERSON_CHANGED": "The person was measured again on {day}. Not the same: {points}. Write a new record with the measures this garment was cut to.",
     "OPEN_MEASURES": "Size {size} says one end only of: {points}. The label needs from and to.",
     "NO_LANGUAGE": "The label is not in the language of the customer: {languages}.",
     "NO_ROOM": "The words do not fit on the label.",
@@ -198,6 +199,7 @@
     "MEASURES_TO_CHECK": "Look at them",
     "PERSON": "Add the measure",
     "PERSON_TO_CHECK": "Look at the measures",
+    "PERSON_CHANGED": "Write the new record",
     "LABEL": "Open the label",
     "CHANGE": "Open the change"
   },
@@ -236,5 +238,13 @@
     "title": "Release it without the label: why?",
     "own": "In your words",
     "number": "Each garment of this product has its own number, and the label carries it."
+  },
+  "bodyPoint": {
+    "chest": "chest",
+    "bust": "bust",
+    "waist": "waist",
+    "height": "height",
+    "hand": "hand",
+    "foot": "foot"
   }
 }
