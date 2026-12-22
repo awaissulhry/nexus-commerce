@@ -2226,7 +2226,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     await settle()
   })
 
-  it('K8 the jackets come back: 6 good, 1 with an open seam, 2 m of lining unused back on the shelf; the workshop’s fee is on the work order; the buyer closes the order', async () => {
+  it('K8 the jackets come back: 6 good, 1 with an open seam, 2 m of lining unused back on the shelf; the workshop’s fee is on the work order; the warehouse books the lining it used, and the buyer closes the order', async () => {
     const s = kx()
     let order = G.subcontract
     const before = await kxOnHand(P.warehouse, s.liningLot, s.bin)
@@ -2253,11 +2253,21 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     // The fee (6 good × 4.50) is posted on SEED-WO-0001's cost ledger in the same command (B-W2a-25; payables posts none, B-W2a-62).
     expect(answer.ledger).toEqual({ posted: 1, waiting: [] })
     expect(await kxOnHand(P.warehouse, s.liningLot, s.bin)).toBe(kxDec4(Number(before) + 2))
-    // What the workshop sewed into the jackets stays our stock at its place: the material balance (consumption) is W2b.
-    const atWorkshop = await ok(P.warehouse, 'GET', `/purchasing/subcontracting/stock?partyId=${s.p2}`)
-    expect(atWorkshop.rows).toEqual([expect.objectContaining({ lot: expect.objectContaining({ id: s.liningLot }), onHand: '10.6000' })])
+    // What the workshop sewed into the jackets stays our stock at its place until somebody books it as used: the close asks for that first.
+    const url = `/purchasing/subcontracting/orders/${order.id}`
+    const atWorkshop = async () => (await ok(P.warehouse, 'GET', `/purchasing/subcontracting/stock?partyId=${s.p2}`)).rows as Json[]
+    expect(await atWorkshop()).toEqual([expect.objectContaining({ lot: expect.objectContaining({ id: s.liningLot }), onHand: '10.6000' })])
+    const note = 'All back; one jacket to repair in house.'
+    const asked = await ok(P.buyer, 'POST', `${url}/close`, { version: order.version, note }, 409)
+    expect(asked.error.issues, JSON.stringify(asked)).toEqual([expect.objectContaining({ path: 'override/USE_NOT_BOOKED' })])
+    // The warehouse books the use: the lining leaves the workshop's place for the work order, and nothing of ours lies there any more.
+    const [line] = (await ok(P.warehouse, 'GET', `${url}/balance`)).lines as Json[]
+    const booked = await ok(P.warehouse, 'POST', `${url}/balance/declare`, { version: order.version, receiptId: answer.receipt.id, lines: [{ kitLineId: line!.kitLineId, used: '10.6', returned: '2', scrapped: '0' }] }, 201)
+    expect(booked.balance.lines).toEqual([expect.objectContaining({ used: '10.6000', returned: '2.0000', open: '0.0000' })])
+    expect(await atWorkshop()).toEqual([])
 
-    order = (await ok(P.buyer, 'POST', `/purchasing/subcontracting/orders/${order.id}/close`, { version: order.version, note: 'All back; one jacket to repair in house.' })).order
+    order = (await ok(P.buyer, 'GET', url)).order
+    order = (await ok(P.buyer, 'POST', `${url}/close`, { version: order.version, note })).order
     expect(order.status).toBe('CLOSED')
     const record = (await ok(P.warehouse, 'GET', `/purchasing/subcontracting/orders/${order.id}`)).order
     expect(record.receipts).toHaveLength(1)
