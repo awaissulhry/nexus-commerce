@@ -1,18 +1,22 @@
 import { ValidationError, type Issue } from '../core/errors'
 import { fitsDecimal, isCurrencyCode, isMinorUnits, type MinorUnits } from '../core/money'
 import { BUSINESS_TIME_ZONE, businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
-import { parseDecimal } from '../tax/decimal'
+import { Dec, parseDecimal, type Decimal } from '../tax/decimal'
 import { formatDate, formatDateTime, formatDecimal, formatMoney, formatPercent, formatQuantity, formatUnitPrice } from './format'
 import { countryName, DOCUMENT_WORDS, ddtPartyHeading, type DocumentWords } from './i18n'
 // B-W2b-422 (PLT-231): layoutFor, layoutTemplateOf: the company's document template in use is read first; its words fill their placeholders.
 import { DOCUMENT_LAYOUTS, layoutFor, layoutTemplateOf, type ColumnKey, type LayoutColumn } from './layouts'
 import { documentPlaceholderValues } from '../templates/documents'
-import { fillPlaceholders } from '../templates/placeholders'
-import { withOptions } from './options-block'
+import { fillPlaceholders, type PlaceholderValues } from '../templates/placeholders'
+import { optionWords, withOptions } from './options-block'
 // B-W2b-409: the commercial invoice's reasons and EORI.
 import { EORI_PATTERN, EXPORT_REASONS } from '../shipping/customs/rules'
 import { addressComplete, addressLine, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
 import { isPaymentMethod, PAYMENT_METHODS } from '../sales/terms/terms'
+import { lookOf, type AttachedLook } from './look/attached'
+import { withRequired, type DesignColumn } from './look/design'
+import { isOwnColumn, paperOf, type LookColumnKey, type Paper } from './look/papers'
+import { isPieceUnit, LOOK_WORDS } from './look/words'
 import {
   DDT_FREIGHT,
   DDT_REASONS,
@@ -64,7 +68,10 @@ export interface ComposedBlock {
   readonly lines: readonly string[]
 }
 
-export interface ComposedColumn extends LayoutColumn {
+export interface ComposedColumn extends Omit<LayoutColumn, 'key' | 'align'> {
+  /** The layout's column, or a look's own (`own:…`). */
+  readonly key: LookColumnKey
+  readonly align: 'left' | 'center' | 'right'
   readonly label: string
 }
 
@@ -77,6 +84,12 @@ export interface ComposedDocument {
   readonly language: DocumentLanguage
   /** The layout id and version (`DDT/1`). */
   readonly layout: string
+  /** Which of the nine papers it is; absent: a document of another module, printed as it always was. */
+  readonly paper?: Paper
+  /** The company's look for it (look/design.ts); absent or null: the paper as it was before there were looks. */
+  readonly look?: AttachedLook | null
+  /** The document's values a look's words may name. */
+  readonly values?: PlaceholderValues
   readonly title: string
   /** The company's name as printed, and the legal lines under it (art. 2250). */
   readonly issuer: ComposedBlock & { readonly name: string; readonly logo?: DocumentLogo | null }
@@ -87,7 +100,16 @@ export interface ComposedDocument {
   /** The party, then a place of delivery or a carrier, in print order. */
   readonly blocks: readonly ComposedBlock[]
   readonly facts: readonly ComposedFact[]
-  readonly table: { readonly columns: readonly ComposedColumn[]; readonly rows: readonly (readonly string[])[] }
+  readonly table: {
+    readonly columns: readonly ComposedColumn[]
+    readonly rows: readonly (readonly string[])[]
+    /** With a look: the line under the description (a garment's options), per row; null: none. */
+    readonly details?: readonly (string | null)[]
+    /** With a look: the sum of an order's or a delivery note's lines, after its last one. */
+    readonly sums?: readonly { readonly after: number; readonly label: string; readonly value: string }[]
+    /** With a look: the row with all pieces. */
+    readonly count?: { readonly label: string; readonly value: string } | null
+  }
   readonly totals: readonly ComposedTotal[]
   /** Why no VAT applies, one sentence per nature, printed under the totals; absent or empty: none. */
   readonly vatReasons?: readonly string[]
@@ -327,17 +349,90 @@ function cell(key: ColumnKey, line: DocumentLine, currency: string, language: Do
       return line.amountMinor === null || line.amountMinor === undefined ? '' : formatMoney(line.amountMinor, currency, language)
     case 'parcel':
       return line.parcel?.trim() ?? ''
+    // A look's columns: "–" where the line has none, so a gap is never read as forgotten.
+    case 'size':
+      return line.size?.trim() || '–'
+    case 'colour':
+      return line.colour?.trim() || '–'
+    case 'ddt':
+      return line.ddtNumber?.trim() || '–'
+    case 'hs':
+      return line.hsCode?.trim() || '–'
+    case 'no':
+      return ''
   }
 }
 
-function referenceFacts(input: DocumentInput, words: DocumentWords): ComposedFact[] {
+/** The sheet of a look: its columns with their names, every cell, what stands under a description, the sums and the pieces. */
+function lookTable(input: DocumentInput, paper: Paper, look: AttachedLook, words: DocumentWords): ComposedDocument['table'] {
+  const { language, currency } = input
+  const said = LOOK_WORDS[language]
+  const other = language === 'it' ? 'en' : 'it'
+  const sheet = withRequired(look.design, paper).lines
+  const has = (key: string): boolean => sheet.columns.some((entry) => entry.key === key)
+  const inPieces = input.lines.every((line) => isPieceUnit(line.uom))
+  const layout = DOCUMENT_LAYOUTS[input.type]
+  const nameOf = (entry: DesignColumn): string => {
+    const own = entry.label?.[language].trim() || entry.label?.[other].trim()
+    if (own) return own
+    const key = entry.key as ColumnKey
+    return key === 'quantity' && !inPieces ? said.amountOf : (said.columns[key] ?? words.columns[key])
+  }
+  const right: readonly string[] = ['quantity', 'unitPrice', 'discount', 'vat', 'amount']
+  const alignOf = (entry: DesignColumn): ComposedColumn['align'] => (entry.align === 'LEFT' ? 'left' : entry.align === 'RIGHT' ? 'right' : entry.align === 'CENTRE' ? 'center' : right.includes(entry.key) ? 'right' : 'left')
+  const columns = sheet.columns.filter((entry) => layout.priced || !(PRICED_ONLY as readonly string[]).includes(entry.key)).map((entry): ComposedColumn => ({ key: entry.key as LookColumnKey, width: entry.width, align: alignOf(entry), label: nameOf(entry) }))
+  const cellOf = (key: LookColumnKey, line: DocumentLine, index: number): string => {
+    if (isOwnColumn(key)) return line.own?.[key]?.trim() ?? ''
+    if (key === 'no') return String(index + 1)
+    const text = cell(key, line, currency, language)
+    // What a column left out would say stands beside the number it changes: a unit that is no piece, a discount.
+    if (key === 'quantity' && !has('uom') && !isPieceUnit(line.uom)) return `${text} ${line.uom.trim()}`
+    if (key === 'unitPrice' && text !== '' && !has('discount')) {
+      const discount = cell('discount', line, currency, language)
+      return discount === '' ? text : `${text} ${said.lessDiscount(discount)}`
+    }
+    return text
+  }
+  const sums: { after: number; label: string; value: string }[] = []
+  if (layout.priced) {
+    for (const by of sheet.sums) {
+      const groups = new Map<string, { after: number; amount: MinorUnits }>()
+      input.lines.forEach((line, index) => {
+        const name = (by === 'ORDER' ? line.orderNumber : line.ddtNumber)?.trim()
+        if (name) groups.set(name, { after: index, amount: (groups.get(name)?.amount ?? 0) + (line.amountMinor ?? 0) })
+      })
+      for (const [name, group] of groups) sums.push({ after: group.after, label: by === 'ORDER' ? said.order(name) : said.deliveryNote(name), value: formatMoney(group.amount, currency, language) })
+    }
+    sums.sort((a, b) => a.after - b.after)
+  }
+  return {
+    columns,
+    rows: input.lines.map((line, index) => columns.map((entry) => cellOf(entry.key, line, index))),
+    details: input.lines.map((line) => (layout.printsOptions && line.options && line.options.length > 0 ? line.options.map(optionWords).join(' · ') : null)),
+    ...(sums.length > 0 ? { sums } : {}),
+    ...(sheet.count ? { count: { label: said.allPieces, value: piecesOf(input.lines, language) } } : {}),
+  }
+}
+
+/** All pieces of a paper's goods; goods counted in several units: one sum for each. */
+function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): string {
+  const byUnit = new Map<string, Decimal>()
+  for (const line of lines) {
+    if (line.counts === false) continue
+    const unit = isPieceUnit(line.uom) ? '' : line.uom.trim()
+    byUnit.set(unit, (byUnit.get(unit) ?? new Dec(0)).plus(new Dec(line.quantity)))
+  }
+  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unit}` : ''}`).join(' + ')
+}
+
+function referenceFacts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {
   return (input.references ?? []).map((reference) => ({
-    label: words.facts.reference[reference.kind],
+    label: look && reference.kind === 'DDT' ? LOOK_WORDS[input.language].columns.ddt! : words.facts.reference[reference.kind],
     value: reference.date ? words.facts.referenceDated(reference.number.trim(), formatDate(reference.date, input.language)) : reference.number.trim(),
   }))
 }
 
-function facts(input: DocumentInput, words: DocumentWords): ComposedFact[] {
+function facts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {
   const language = input.language
   const fact = (label: string, value: string | null | undefined): ComposedFact[] => (filled(value) ? [{ label, value: value.trim() }] : [])
   const date = (label: string, value: string | null | undefined): ComposedFact[] => (value ? [{ label, value: formatDate(value, language) }] : [])
@@ -368,11 +463,12 @@ function facts(input: DocumentInput, words: DocumentWords): ComposedFact[] {
     case 'INVOICE_COPY':
       return [
         // The FatturaPA kind is Italian: a company in another country prints the paper's name only.
-        ...(inItaly(input.company) ? [{ label: words.facts.invoiceKind, value: words.invoiceKinds[input.invoice?.kind ?? 'TD01'] }] : []),
+        ...(inItaly(input.company) && !look ? [{ label: words.facts.invoiceKind, value: words.invoiceKinds[input.invoice?.kind ?? 'TD01'] }] : []),
         ...fact(words.facts.sdiId, input.invoice?.sdiId),
-        ...referenceFacts(input, words),
-        ...fact(words.facts.paymentTerms, input.paymentTerms),
-        ...date(words.facts.dueDate, input.invoice?.dueDate),
+        ...referenceFacts(input, words, look),
+        // A look says the terms where it says how to pay.
+        ...(look && payBlock(input, words) ? [] : fact(words.facts.paymentTerms, input.paymentTerms)),
+        ...date(look ? LOOK_WORDS[language].payBy : words.facts.dueDate, input.invoice?.dueDate),
       ]
     case 'PACKING_LIST': {
       const packing = input.packing!
@@ -425,11 +521,11 @@ const SELF_INVOICE_KINDS: readonly string[] = ['TD16', 'TD17', 'TD18', 'TD19']
 const isSelfInvoiceCopy = (input: Pick<DocumentInput, 'type' | 'invoice'>): boolean => input.type === 'INVOICE_COPY' && SELF_INVOICE_KINDS.includes(input.invoice?.kind ?? '')
 // ---- end B-W2b-GB02
 
-function blocks(input: DocumentInput, words: DocumentWords): ComposedBlock[] {
+function blocks(input: DocumentInput, words: DocumentWords, look = false): ComposedBlock[] {
   const language = input.language
   // W2b (B-W2b-19): a DDT's party is the "cessionario" only when the goods are sold to it (i18n ddtPartyHeading).
   // B-W2b-GB02 (G150): a self-invoice's party is its supplier, the seller.
-  const heading = input.type === 'DDT' ? ddtPartyHeading(words, input.transport!.reason) : isSelfInvoiceCopy(input) ? words.headings.issuer.INVOICE_COPY : words.headings.party[input.type]
+  const heading = input.type === 'DDT' ? ddtPartyHeading(words, input.transport!.reason) : isSelfInvoiceCopy(input) ? words.headings.issuer.INVOICE_COPY : look && input.type === 'INVOICE_COPY' ? (input.invoice?.kind === 'TD04' ? LOOK_WORDS[language].creditNoteTo : LOOK_WORDS[language].invoiceTo) : words.headings.party[input.type]
   const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language) }]
   if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language) })
   if (input.type === 'DDT') {
@@ -443,11 +539,13 @@ function blocks(input: DocumentInput, words: DocumentWords): ComposedBlock[] {
       })
     }
   }
+  // A look says on a bill where the goods went, when that is another place.
+  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language) })
   if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language) })
   return result
 }
 
-function totals(input: DocumentInput, words: DocumentWords): ComposedTotal[] {
+function totals(input: DocumentInput, words: DocumentWords, look = false): ComposedTotal[] {
   const totalsOf = input.totals
   if (!DOCUMENT_LAYOUTS[input.type].priced || !totalsOf) return []
   const money = (amount: MinorUnits): string => formatMoney(amount, input.currency, input.language)
@@ -457,7 +555,7 @@ function totals(input: DocumentInput, words: DocumentWords): ComposedTotal[] {
     rows.push({ label: exempt ? words.totals.vatExempt(entry.nature!.trim()) : words.totals.vat(formatPercent(entry.rate, input.language)), value: money(entry.vatMinor), strong: false })
   }
   if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
-  rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
+  rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
   if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows
@@ -507,15 +605,15 @@ function vatReasons(input: DocumentInput, words: DocumentWords): string[] {
 
 /**
  * The paper's own name: an invoice by its kind (TD04 credit note, TD05 debit note), as the copy of the e-invoice when the
- * company is in Italy; the delivery note of a company in another country without the Italian "DDT"; else its type's.
+ * company is in Italy (with a look the notice alone says so, in its own box); the delivery note of a company in another country without the Italian "DDT"; else its type's.
  */
-function titleOf(input: DocumentInput, words: DocumentWords): string {
+function titleOf(input: DocumentInput, words: DocumentWords, look = false): string {
   const italian = inItaly(input.company)
   if (input.type === 'DDT' && !italian) return words.deliveryNoteAbroad
   if (input.type !== 'INVOICE_COPY') return words.title[input.type]
   const kind = input.invoice?.kind
   const name = kind === 'TD04' ? words.invoiceNames.creditNote : kind === 'TD05' ? words.invoiceNames.debitNote : words.invoiceNames.invoice
-  return italian ? words.invoiceNames.courtesyCopy(name) : name
+  return italian && !look ? words.invoiceNames.courtesyCopy(name) : name
 }
 
 /** The fixed notices of the type; those that name Italian law or the SdI only for a company in Italy. */
@@ -541,23 +639,31 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
   const problems = documentProblems(input)
   if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems)
   const words = DOCUMENT_WORDS[input.language]
-  // B-W2b-422: the template in use of the company for this type and language first, else the fixed layout.
-  const template = layoutTemplateOf(input.company, input.type, input.language)
+  // The company's look for this paper first (for this customer or for everybody); without one the paper as it always was: the
+  // template in use of the company for this type and language (B-W2b-422), else the fixed layout.
+  const paper = paperOf(input)
+  const look = lookOf(input.company, paper)
+  const template = look ? null : layoutTemplateOf(input.company, input.type, input.language)
   const layout = layoutFor(input.type, template)
-  const values = template ? documentPlaceholderValues(input) : {}
+  const layoutId = look ? `${layout.id}+l${look.revision}` : layout.id
+  const values = template || look ? documentPlaceholderValues(input) : {}
   const templateWords = (value: string | null | undefined): string | null => (filled(value) ? fillPlaceholders(value, values) || null : null)
   const footerText = template && filled(template.footer) ? templateWords(template.footer) : filled(input.company.documentFooter) ? input.company.documentFooter.trim() : null
   const language = input.language
   const name = legalName(input.company, language)
   const columns = layout.columns.filter((entry) => layout.priced || !PRICED_ONLY.includes(entry.key)).map((entry) => ({ ...entry, label: words.columns[entry.key] }))
-  const title = titleOf(input, words)
+  const dressed = look !== null
+  const title = titleOf(input, words, dressed)
   const notices = noticesOf(input, words)
-  const pay = payBlock(input, words)
+  const plainPay = payBlock(input, words)
+  const pay = plainPay && dressed && input.type === 'INVOICE_COPY' && filled(input.paymentTerms) ? { ...plainPay, lines: [...plainPay.lines, input.paymentTerms.trim()] } : plainPay
   const reasons = vatReasons(input, words)
   return {
     type: input.type,
     language,
-    layout: layout.id,
+    layout: layoutId,
+    paper,
+    ...(look ? { look, values } : {}),
     title,
     // B-W2b-161: the company's logo above its name, when its branding has one (model.ts attachDocumentLogo: not data).
     // B-W2b-GB02 (G150): the company issues a self-invoice as the buyer.
@@ -567,10 +673,10 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
       { label: words.date, value: formatDate(input.date, language) },
     ],
     banner: input.sample === true ? words.notices.sample : null,
-    blocks: blocks(input, words),
-    facts: facts(input, words),
-    table: { columns, rows: input.lines.map((line) => columns.map((entry) => cell(entry.key, line, input.currency, language, layout.printsOptions === true))) },
-    totals: totals(input, words),
+    blocks: blocks(input, words, dressed),
+    facts: facts(input, words, dressed),
+    table: look ? lookTable(input, paper, look, words) : { columns, rows: input.lines.map((line) => columns.map((entry) => cell(entry.key, line, input.currency, language, layout.printsOptions === true))) },
+    totals: totals(input, words, dressed),
     ...(reasons.length > 0 ? { vatReasons: reasons } : {}),
     ...(pay ? { pay } : {}),
     notes: filled(input.notes) ? { label: words.notes, value: input.notes.trim() } : null,
@@ -587,7 +693,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
     meta: {
       title: `${title} ${input.number.trim()}`,
       author: name,
-      subject: `${layout.id} ${language}`,
+      subject: `${layoutId} ${language}`,
       createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? BUSINESS_TIME_ZONE)),
       keywords: [input.type, input.number.trim(), input.date].join(' '),
     },

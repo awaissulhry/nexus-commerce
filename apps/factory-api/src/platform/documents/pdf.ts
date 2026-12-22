@@ -1,51 +1,52 @@
 import PDFDocument from 'pdfkit'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, oneLine, printableText, useFonts } from './fonts'
+import { FACES, oneLine, printableText, useFonts } from './fonts'
 import { imageSizeOf } from '@nexus/factory-domain/branding/rules'
-import { pageLabel, type ComposedBlock, type ComposedDocument, type ComposedFact } from '@nexus/factory-domain/documents/compose'
+import { pageLabel, type ComposedDocument } from '@nexus/factory-domain/documents/compose'
+import { arrangePaper, cellBox, type ArrangedCell, type ArrangedPaper, type ArrangedRow, type Content, type PictureBox, type TextLine } from '@nexus/factory-domain/documents/look/arrange'
+import type { PaperTheme, Type } from '@nexus/factory-domain/documents/look/theme'
 
 /**
- * The shared PDF renderer (plan A1 §3.9; GAP-008): paints a composed document (factory-domain documents/compose.ts:
- * every word and number already decided) on A4 with pdfkit, in one fixed geometry for every type:
+ * The shared PDF renderer (plan A1 §3.9; GAP-008): paints a composed document (factory-domain documents/compose.ts: every word and
+ * number already decided) on A4 with pdfkit, as its look says (factory-domain documents/look/arrange.ts: what stands where, how
+ * big, in which colour):
  *
- *   ┌───────────────────────────────────────────────────────────┐
- *   │ MITTENTE (CEDENTE)                       Documento di …    │  header: the company and its art. 2250 lines,
- *   │ Pelletteria Fittizia S.r.l.                  Numero: …     │  the title, number and date
- *   │ Sede legale: …  P. IVA …  REA …              Data: …       │
- *   │ [ banner of a sample ]                                     │
- *   │ ┌ Destinatario ┐ ┌ Luogo di destinazione ┐ ┌ Vettore ┐     │  the party and the other places
- *   │ facts, three per row (the DDT's transport, a quote's validity)│
- *   │ Codice | Descrizione                  | Q.tà | U.M. | …    │  the lines; the header repeats on every page
- *   │ Come pagare: banca · IBAN …            Imponibile  € …     │  how to pay beside the totals
- *   │ Note: …   [notice box]   [signature boxes]                 │
- *   │ legal line (art. 2250) · footer text           Pagina 1 di 2│  every page
- *   └───────────────────────────────────────────────────────────┘
+ *   top      rows of things beside each other on twelve steps; a band of the look's colour goes to the edges of the page
+ *   sheet    the lines: the columns of the look; their names again on every page; a row never breaks over two pages
+ *   after    rows under the lines; room to the end of the page pushes what follows down to it
+ *   foot     on every page: the legal line (art. 2250), the company's own words, the page label
  *
- * Fonts (B-W2b-GF2, G076; owr-s3-7): Inter regular and bold, the design system's font, embedded as subsets (./fonts.ts), so
- * Polish, Greek, Czech and every other European letter prints as written; a character the fonts lack (CJK, emoji) prints
- * "?". Every box is measured in the font it prints (heightOfString), so the geometry holds Inter's wider letters. Until G076
- * the PDF standard fonts (WinAnsi) printed "?" for any of them.
- * Metadata comes from the composition only (the creation date is the document's date), so the same document gives the
- * same bytes.
+ * Each row is measured, then placed; one that does not fit goes to the next page, long words break line by line. So nothing can
+ * cover anything, whatever the number of lines. A document without a look is painted exactly as every paper was before there were
+ * looks (the style BEFORE: its numbers in look/theme.ts, its page here in BEFORE_PAGE).
+ *
+ * Fonts (B-W2b-GF2, G076; owr-s3-7): embedded as subsets (./fonts.ts), so Polish, Greek, Czech and every other European letter
+ * prints as written; a character the fonts lack (CJK, emoji) prints "?". Every box is measured in the font it prints.
+ * Metadata comes from the composition only (the creation date is the document's date), so the same document gives the same bytes.
  */
 
 export const PDF_CREATOR = 'Nexus Factory'
-const REGULAR = FONT.regular
-const BOLD = FONT.bold
-const TEXT = '#111111'
-const MUTED = '#555555'
-const RULE = '#9a9a9a'
-const SHADE = '#ececec'
-const MARGIN = { top: 40, bottom: 60, left: 42, right: 42 } as const
-const FOOTER_TOP = 50
-/** The totals' box, at the right edge. */
-const TOTALS_WIDTH = 240
+
+/** The page of a paper without a look: its margins, and where its foot begins. */
+const BEFORE_PAGE = { margins: { top: 40, bottom: 60, left: 42, right: 42 }, footTop: 50 } as const
+/** With a look: from the last line of the foot to the end of the paper, and from the page to its foot. */
+const FOOT_END = 20
+const FOOT_GAP = 10
+/** The room inside a band, above and under what stands on it. */
+const BAND_PAD = 18
+
+type Pdf = PDFKit.PDFDocument
+
+/** What reads the bytes of a look's own picture (a stored file of the company); null: it cannot be read, the paper prints without it. */
+export type PictureReader = (fileId: string) => Promise<Uint8Array | null>
 
 /** The PDF of a composed document. */
-export async function renderDocumentPdf(document: ComposedDocument): Promise<Buffer> {
+export async function renderDocumentPdf(document: ComposedDocument, pictures?: PictureReader): Promise<Buffer> {
+  const arranged = arrangePaper(document)
+  const before = arranged.style === 'BEFORE'
   const pdf = new PDFDocument({
     size: 'A4',
-    margins: MARGIN,
+    margins: before ? BEFORE_PAGE.margins : { top: arranged.edge, bottom: FOOT_END, left: arranged.edge, right: arranged.edge },
     bufferPages: true,
     compress: true,
     lang: document.language,
@@ -60,253 +61,563 @@ export async function renderDocumentPdf(document: ComposedDocument): Promise<Buf
       CreationDate: new Date(document.meta.createdAt),
     },
   })
-  useFonts(pdf)
+  useFonts(pdf, arranged.letters)
   const chunks: Buffer[] = []
   pdf.on('data', (chunk: Buffer) => chunks.push(chunk))
   const ended = new Promise<void>((resolve, reject) => {
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, document, await logoOf(document))
+  new Painter(pdf, arranged, await picturesOf(document, arranged, pictures)).paint(document)
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-type Pdf = PDFKit.PDFDocument
-
-/** B-W2b-161: the logo's box above the company's name (points): wide logos keep their width, tall ones their height. */
-export const LOGO_BOX = { width: 150, height: 42 } as const
+const sourceKey = (picture: PictureBox): string => (typeof picture.source === 'string' ? picture.source : picture.source.fileId)
 
 /**
- * B-W2b-161 (PLT-228): the company's logo, when its branding has one (compose's issuer.logo): its bytes, read now (every
- * PDF is painted outside a command's transaction). A logo that cannot be read or drawn is left out: the document is printed
- * with the name alone, never refused for its logo.
+ * The pictures an arrangement shows: the company's logo (B-W2b-161, PLT-228: compose's issuer.logo), its logo for dark grounds, the
+ * look's own. Their bytes are read now: every PDF is painted outside a command's transaction. One that cannot be read or drawn is
+ * left out: a document is never refused for a picture.
  */
-async function logoOf(document: ComposedDocument): Promise<Buffer | null> {
-  const logo = document.issuer.logo
-  if (!logo) return null
-  try {
-    const bytes = await logo.load()
-    return bytes ? Buffer.from(bytes) : null
-  } catch {
-    return null
-  }
-}
-
-/** Draws the logo at the top left inside LOGO_BOX, its proportions kept; returns the y under it (or `y` when none was drawn). */
-function paintLogo(pdf: Pdf, logo: Buffer | null, x: number, y: number): number {
-  if (!logo) return y
-  const size = imageSizeOf(logo)
-  if (!size) return y
-  try {
-    const scale = Math.min(LOGO_BOX.width / size.width, LOGO_BOX.height / size.height, 1)
-    const height = size.height * scale
-    pdf.image(logo, x, y, { width: size.width * scale, height })
-    return y + height + 6
-  } catch {
-    return y
-  }
-}
-
-function paint(pdf: Pdf, document: ComposedDocument, logo: Buffer | null = null): void {
-  const left = MARGIN.left
-  const right = pdf.page.width - MARGIN.right
-  const width = right - left
-  const bottom = (): number => pdf.page.height - MARGIN.bottom
-  const text = (value: string, x: number, y: number, options: PDFKit.Mixins.TextOptions & { font?: string; size?: number; color?: string } = {}): number => {
-    const { font = REGULAR, size = 9, color = TEXT, ...rest } = options
-    pdf.font(font).fontSize(size).fillColor(color).text(printableText(value), x, y, { lineGap: 1, ...rest })
-    return pdf.y
-  }
-  const heightOf = (value: string, w: number, font = REGULAR, size = 9): number => pdf.font(font).fontSize(size).heightOfString(printableText(value), { width: w, lineGap: 1 })
-
-  // Header: the company on the left, the title and identity on the right.
-  const companyWidth = Math.round(width * 0.58)
-  let y: number = paintLogo(pdf, logo, left, MARGIN.top)
-  y = text(document.issuer.heading.toUpperCase(), left, y, { font: BOLD, size: 6.5, color: MUTED, width: companyWidth })
-  y = text(document.issuer.name, left, y + 1, { font: BOLD, size: 13, width: companyWidth })
-  for (const line of document.issuer.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
-  const identityLeft = left + companyWidth + 12
-  const identityWidth = right - identityLeft
-  // F1 (end run 1; owr-s3-7's one-line rule, fonts.ts): the title is ONE line. Inter is wider than the face before it, and
-  // "Documento di trasporto (DDT)" at 14 pt no longer fits this box — it wrapped before "(DDT)". Condensed to fit when it must
-  // be, never wrapped; a title that fits is drawn as before (the next row starts one line + the 1 pt gap lower, as text() gave).
-  pdf.font(BOLD).fontSize(14).fillColor(TEXT)
-  oneLine(pdf, document.title, identityLeft, MARGIN.top, identityWidth, 'right')
-  let identityY = MARGIN.top + pdf.currentLineHeight(true) + 1
-  for (const fact of document.identity) identityY = text(`${fact.label}: ${fact.value}`, identityLeft, identityY + 2, { size: 10, width: identityWidth, align: 'right' })
-  y = Math.max(y, identityY) + 10
-
-  if (document.banner) {
-    const height = heightOf(document.banner, width - 12, BOLD, 11) + 10
-    pdf.save().rect(left, y, width, height).fillColor('#fde8e8').fill().restore()
-    text(document.banner, left + 6, y + 5, { font: BOLD, size: 11, color: '#a40000', width: width - 12, align: 'center' })
-    y += height + 8
-  }
-
-  y = paintBlocks(pdf, document.blocks, left, y, width, text, heightOf) + 8
-  y = paintFacts(pdf, document.facts, left, y, width, text, heightOf) + 10
-
-  // The lines table: its header repeats on every new page, under a short reminder of the document.
-  const columns = document.table.columns.map((column) => ({ ...column, width: (width * column.width) / 1000 }))
-  const paintTableHeader = (at: number): number => {
-    const height = Math.max(...columns.map((column) => heightOf(column.label, column.width - 6, BOLD, 7.5))) + 6
-    pdf.save().rect(left, at, width, height).fillColor(SHADE).fill().restore()
-    let x = left
-    for (const column of columns) {
-      text(column.label, x + 3, at + 3, { font: BOLD, size: 7.5, width: column.width - 6, align: column.align })
-      x += column.width
+async function picturesOf(document: ComposedDocument, arranged: ArrangedPaper, pictures?: PictureReader): Promise<Map<string, Buffer>> {
+  const wanted = [...arranged.top, ...arranged.after, ...arranged.foot].flatMap((row) => row.cells).flatMap((cell) => {
+    if (cell.content?.type === 'picture') return [cell.content.picture]
+    return cell.content?.type === 'words' && cell.content.picture ? [cell.content.picture] : []
+  })
+  const loaded = new Map<string, Buffer>()
+  for (const picture of wanted) {
+    const key = sourceKey(picture)
+    if (loaded.has(key)) continue
+    try {
+      const bytes = picture.source === 'LOGO' ? await document.issuer.logo?.load() : picture.source === 'LOGO_DARK' ? await document.look?.logoDark?.load() : await pictures?.(picture.source.fileId)
+      if (bytes && imageSizeOf(bytes)) loaded.set(key, Buffer.from(bytes))
+    } catch {
+      // Left out: see above.
     }
-    return at + height
   }
-  const newPage = (): number => {
-    pdf.addPage()
-    const top = text(`${document.issuer.name} · ${document.title} ${document.identity[0]?.value ?? ''} (${document.footer.continued})`, left, MARGIN.top, { size: 8, color: MUTED, width })
+  return loaded
+}
+
+interface TextOptions {
+  readonly bold?: boolean
+  readonly italic?: boolean
+  readonly size: number
+  readonly ink: string
+  readonly width: number
+  readonly align?: 'left' | 'center' | 'right'
+}
+
+const ALIGN = { LEFT: 'left', CENTRE: 'center', RIGHT: 'right' } as const
+/** The columns that hold a number. */
+const NUMBERS: readonly string[] = ['no', 'quantity', 'unitPrice', 'discount', 'vat', 'amount']
+/** The slant of italic letters (neither face ships an italic file). */
+const SLANT = 12
+
+class Painter {
+  private readonly theme: PaperTheme
+  private readonly before: boolean
+  private readonly left: number
+  private readonly right: number
+  private readonly width: number
+  /** The last y a page's own content may reach. */
+  private readonly bottom: number
+  private readonly footTop: number
+
+  constructor(
+    private readonly pdf: Pdf,
+    private readonly paper: ArrangedPaper,
+    private readonly pictures: ReadonlyMap<string, Buffer>,
+  ) {
+    this.theme = paper.theme
+    this.before = paper.style === 'BEFORE'
+    this.left = pdf.page.margins.left
+    this.right = pdf.page.width - pdf.page.margins.right
+    this.width = this.right - this.left
+    if (this.before) {
+      this.footTop = pdf.page.height - BEFORE_PAGE.footTop
+      this.bottom = pdf.page.height - BEFORE_PAGE.margins.bottom
+    } else {
+      // The foot is as high as what stands in it, at most a third of the page.
+      const height = Math.min(paper.foot.reduce((sum, row) => sum + this.rowHeight(row), 0) + 6, pdf.page.height / 3)
+      this.footTop = pdf.page.height - FOOT_END - height
+      this.bottom = this.footTop - FOOT_GAP
+    }
+  }
+
+  paint(document: ComposedDocument): void {
+    let y = this.pdf.page.margins.top
+    this.paper.top.forEach((row, index) => {
+      if (row.band) y = this.paintBand(row, index === 0 ? 0 : y)
+      else {
+        if (!this.before && y + this.rowHeight(row) > this.bottom) y = this.newPage()
+        this.paintRow(row, y)
+        y += this.rowHeight(row)
+      }
+      y += row.gapAfter
+      if (index === 0 && this.paper.banner) y = this.paintBanner(this.paper.banner, y)
+    })
+    y = this.paintSheet(y)
+    this.paper.after.forEach((row, index) => {
+      y = this.paintAfter(row, y, this.paper.after.slice(index + 1))
+    })
+    this.paintFoots(document)
+  }
+
+  // ── text ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private face(bold: boolean | undefined): string {
+    const faces = FACES[this.paper.letters]
+    return bold ? faces.bold : faces.regular
+  }
+
+  private say(value: string): string {
+    return printableText(value, this.paper.letters)
+  }
+
+  private text(value: string, x: number, y: number, options: TextOptions): number {
+    this.pdf.font(this.face(options.bold)).fontSize(options.size).fillColor(options.ink).text(this.say(value), x, y, { lineGap: 1, width: options.width, ...(options.align && options.align !== 'left' ? { align: options.align } : {}), ...(options.italic ? { oblique: SLANT } : {}) })
+    return this.pdf.y
+  }
+
+  private heightOf(value: string, width: number, bold: boolean | undefined, size: number): number {
+    return this.pdf.font(this.face(bold)).fontSize(size).heightOfString(this.say(value), { width, lineGap: 1 })
+  }
+
+  private inkOf(type: Type): string {
+    return type.mine ? this.paper.inkMine : type.muted ? this.theme.muted : this.theme.text
+  }
+
+  private lineHeight(line: TextLine, width: number): number {
+    if (line.oneLine) return this.pdf.font(this.face(line.bold)).fontSize(line.size).currentLineHeight(true) + 1
+    if (line.value !== undefined) return this.fits(line, width) ? this.heightOf('X', width, false, line.size) : this.heightOf(`${line.text} ${line.value}`, width, true, line.size)
+    return this.heightOf(line.text, width, line.bold, line.size)
+  }
+
+  /** The two halves of "Number INV-0046" on one line. */
+  private fits(line: TextLine, width: number): boolean {
+    return this.halves(line).total <= width
+  }
+
+  private halves(line: TextLine): { readonly label: number; readonly total: number } {
+    const label = this.pdf.font(this.face(false)).fontSize(line.size).widthOfString(`${this.say(line.text)} `)
+    const value = this.pdf.font(this.face(true)).fontSize(line.size).widthOfString(this.say(line.value ?? ''))
+    return { label, total: label + value }
+  }
+
+  private paintLine(line: TextLine, x: number, y: number, width: number, align: 'left' | 'center' | 'right'): number {
+    if (line.oneLine) {
+      this.pdf.font(this.face(line.bold)).fontSize(line.size).fillColor(line.ink)
+      oneLine(this.pdf, line.text, x, y, width, align, this.paper.letters)
+      return y + this.pdf.font(this.face(line.bold)).fontSize(line.size).currentLineHeight(true) + 1
+    }
+    if (line.value !== undefined) {
+      if (!this.fits(line, width)) return this.text(`${line.text} ${line.value}`, x, y, { size: line.size, ink: line.ink, bold: true, width, align })
+      const { label, total } = this.halves(line)
+      const start = align === 'right' ? x + width - total : align === 'center' ? x + (width - total) / 2 : x
+      this.pdf.font(this.face(false)).fontSize(line.size).fillColor(line.ink).text(this.say(line.text), start, y, { lineBreak: false })
+      this.pdf.font(this.face(true)).text(this.say(line.value), start + label, y, { lineBreak: false })
+      return y + this.lineHeight(line, width)
+    }
+    return this.text(line.text, x, y, { size: line.size, ink: line.ink, bold: line.bold, italic: line.italic, width, align })
+  }
+
+  private linesHeight(lines: readonly TextLine[], width: number): number {
+    return lines.reduce((sum, line) => sum + line.before + this.lineHeight(line, width), 0)
+  }
+
+  private paintLines(lines: readonly TextLine[], x: number, y: number, width: number, align: 'left' | 'center' | 'right'): number {
+    return lines.reduce((top, line) => this.paintLine(line, x, top + line.before, width, align), y)
+  }
+
+  // ── pages ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** A further page, under a short reminder of the document. */
+  private newPage(): number {
+    this.pdf.addPage()
+    const top = this.text(this.paper.continued, this.left, this.pdf.page.margins.top, { size: 8, ink: this.theme.muted, width: this.width })
     return top + 8
   }
-  // B-W2b-422 (PLT-231): a document template's words, line by line as written (the header above the lines, the terms after
-  // the totals); the code's layout has none.
-  const paragraphs = (value: string, at: number): number => {
-    let top = at
-    for (const line of value.split('\n')) {
-      const shown = line.trim() === '' ? ' ' : line
-      if (top + heightOf(shown, width, REGULAR, 8.5) > bottom()) top = newPage()
-      top = text(shown, left, top, { size: 8.5, width })
-    }
-    return top
-  }
-  if (document.intro) y = paragraphs(document.intro, y) + 8
-  y = paintTableHeader(y)
-  for (const row of document.table.rows) {
-    const height = Math.max(...row.map((cell, index) => heightOf(cell, columns[index]!.width - 6, REGULAR, 8.5))) + 6
-    if (y + height > bottom()) y = paintTableHeader(newPage())
-    let x = left
-    row.forEach((cell, index) => {
-      const column = columns[index]!
-      text(cell, x + 3, y + 3, { size: 8.5, width: column.width - 6, align: column.align })
-      x += column.width
-    })
-    y += height
-    pdf.save().moveTo(left, y).lineTo(right, y).lineWidth(0.4).strokeColor(RULE).stroke().restore()
-  }
-  y += 8
 
-  // How to pay stands beside the totals (on the left, where the table leaves room); both start on the same line.
-  const payWidth = width - TOTALS_WIDTH - 20
-  const pay = document.pay ?? null
-  const payHeight = pay ? heightOf(pay.heading, payWidth - 10, BOLD, 6.5) + 1 + pay.lines.reduce((sum, line, index) => sum + heightOf(line, payWidth - 10, index === 0 ? BOLD : REGULAR, 8.5), 0) : 0
-  if (document.totals.length > 0 || pay) {
-    const boxLeft = right - TOTALS_WIDTH
-    const needed = Math.max(document.totals.length * 15, payHeight)
-    if (y + needed > bottom()) y = newPage()
-    if (pay) {
-      pdf.save().moveTo(left + 1, y).lineTo(left + 1, y + payHeight).lineWidth(1.5).strokeColor(RULE).stroke().restore()
-      let payY = text(pay.heading, left + 10, y, { font: BOLD, size: 6.5, color: MUTED, width: payWidth - 10 }) + 1
-      pay.lines.forEach((line, index) => {
-        payY = text(line, left + 10, payY, { font: index === 0 ? BOLD : REGULAR, size: 8.5, width: payWidth - 10 })
+  // ── rows ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private box(cell: ArrangedCell): { readonly x: number; readonly width: number } {
+    const box = cellBox(cell, this.width, this.theme.gapCell, this.before)
+    return { x: this.left + box.left, width: box.width }
+  }
+
+  private rowHeight(row: ArrangedRow): number {
+    return Math.max(0, ...row.cells.map((cell) => (cell.content ? this.contentHeight(cell.content, this.box(cell).width) : 0)))
+  }
+
+  private paintRow(row: ArrangedRow, y: number): void {
+    const height = this.rowHeight(row)
+    for (const cell of row.cells) {
+      if (!cell.content) continue
+      const { x, width } = this.box(cell)
+      this.paintContent(cell.content, x, y, width, height, ALIGN[cell.align])
+    }
+  }
+
+  /** A row on a band of the look's colour, from edge to edge of the page; the things on it stand in its middle. */
+  private paintBand(row: ArrangedRow, y: number): number {
+    const inner = this.rowHeight(row)
+    const height = inner + 2 * BAND_PAD
+    this.pdf.save().rect(0, y, this.pdf.page.width, height).fillColor(this.paper.colour).fill().restore()
+    for (const cell of row.cells) {
+      if (!cell.content) continue
+      const { x, width } = this.box(cell)
+      const own = this.contentHeight(cell.content, width)
+      this.paintContent(cell.content, x, y + BAND_PAD + (inner - own) / 2, width, own, ALIGN[cell.align])
+    }
+    return y + height
+  }
+
+  private paintBanner(banner: string, y: number): number {
+    const height = this.heightOf(banner, this.width - 12, true, 11) + 10
+    this.pdf.save().rect(this.left, y, this.width, height).fillColor('#fde8e8').fill().restore()
+    this.text(banner, this.left + 6, y + 5, { bold: true, size: 11, ink: '#a40000', width: this.width - 12, align: 'center' })
+    return y + height + 8
+  }
+
+  /** A row under the lines: on this page when it fits, else on the next one; long words and notices break where they must. */
+  private paintAfter(row: ArrangedRow, y: number, rest: readonly ArrangedRow[]): number {
+    const only = row.cells.length === 1 ? row.cells[0]! : null
+    const content = only?.content ?? null
+    if (only && content?.type === 'space') return y + (content.height === 'FILL' ? this.fill(y, rest) : content.height)
+    if (row.band) {
+      if (y + this.rowHeight(row) + 2 * BAND_PAD > this.bottom) y = this.newPage()
+      return this.paintBand(row, y) + row.gapAfter
+    }
+    if (only && content?.type === 'notices') {
+      const { x, width } = this.box(only)
+      content.notices.forEach((notice, index) => {
+        const height = this.noticeHeight(notice, width)
+        if (y + height > this.bottom) y = this.newPage()
+        this.paintNotice(notice, x, y, width)
+        y += height + (index < content.notices.length - 1 ? this.theme.notice.gap : 0)
       })
+      return y + row.gapAfter
     }
-    let totalsY = y
-    for (const total of document.totals) {
-      const font = total.strong ? BOLD : REGULAR
-      text(total.label, boxLeft, totalsY, { font, size: 9, width: TOTALS_WIDTH - 100 })
-      text(total.value, boxLeft + TOTALS_WIDTH - 100, totalsY, { font, size: 9, width: 100, align: 'right' })
-      totalsY += 15
-      if (total.strong) pdf.save().moveTo(boxLeft, totalsY - 2).lineTo(right, totalsY - 2).lineWidth(0.4).strokeColor(RULE).stroke().restore()
+    if (only && content?.type === 'words' && content.splits && content.frame === 'NONE' && !content.picture) {
+      const { x, width } = this.box(only)
+      for (const line of content.lines) {
+        if (y + line.before + this.lineHeight(line, width) > this.bottom) y = this.newPage()
+        y = this.paintLine(line, x, y + line.before, width, ALIGN[only.align])
+      }
+      return y + row.gapAfter
     }
-    y = Math.max(totalsY, y + payHeight) + 6
-  }
-  for (const reason of document.vatReasons ?? []) {
-    if (y + heightOf(reason, width, REGULAR, 7.5) > bottom()) y = newPage()
-    y = text(reason, left, y, { size: 7.5, color: MUTED, width }) + 4
-  }
-
-  if (document.terms) y = paragraphs(document.terms, y) + 8
-
-  if (document.notes) {
-    const value = `${document.notes.label}: ${document.notes.value}`
-    if (y + heightOf(value, width, REGULAR, 8.5) > bottom()) y = newPage()
-    y = text(value, left, y, { size: 8.5, width }) + 8
+    const height = this.rowHeight(row)
+    if (y + height > this.bottom) y = this.newPage()
+    this.paintRow(row, y)
+    return y + height + row.gapAfter
   }
 
-  for (const notice of document.notices) {
-    const height = heightOf(notice, width - 12, BOLD, 8.5) + 10
-    if (y + height > bottom()) y = newPage()
-    pdf.save().rect(left, y, width, height).lineWidth(0.8).strokeColor(TEXT).stroke().restore()
-    text(notice, left + 6, y + 5, { font: BOLD, size: 8.5, width: width - 12 })
-    y += height + 8
+  /** The room that takes what follows to the end of the page: 0 when that does not fit on it any more. */
+  private fill(y: number, rest: readonly ArrangedRow[]): number {
+    const following = rest.reduce((sum, row, index) => sum + this.rowHeight(row) + (row.band ? 2 * BAND_PAD : 0) + (index < rest.length - 1 ? row.gapAfter : 0), 0)
+    // Half a point less: sums of decimals never push the last box onto a page of its own.
+    const room = this.bottom - y - following - 0.5
+    return room > 0 && rest.length > 0 ? room : 0
   }
 
-  if (document.signatures.length > 0) {
-    const gap = 12
-    const boxWidth = (width - gap * (document.signatures.length - 1)) / document.signatures.length
-    if (y + 60 > bottom()) y = newPage()
-    document.signatures.forEach((caption, index) => {
-      const x = left + index * (boxWidth + gap)
-      pdf.save().moveTo(x, y + 40).lineTo(x + boxWidth, y + 40).lineWidth(0.6).strokeColor(TEXT).stroke().restore()
-      text(caption, x, y + 44, { size: 7.5, color: MUTED, width: boxWidth, align: 'center' })
+  // ── what stands in a cell ──────────────────────────────────────────────────────────────────────────────────────────
+
+  private pictureSize(picture: PictureBox, width: number): { readonly width: number; readonly height: number } | null {
+    const bytes = this.pictures.get(sourceKey(picture))
+    const size = bytes ? imageSizeOf(bytes) : null
+    if (!size) return null
+    const pad = picture.plate ? 8 : 0
+    const scale = Math.min(picture.height / size.height, (Math.min(width, picture.maxWidth ?? width) - pad) / size.width, ...(picture.maxWidth === null ? [] : [1]))
+    return { width: size.width * scale, height: size.height * scale }
+  }
+
+  private paintPicture(picture: PictureBox, x: number, y: number, width: number, align: 'left' | 'center' | 'right'): number {
+    const size = this.pictureSize(picture, width)
+    if (!size) return y
+    const pad = picture.plate ? 4 : 0
+    const outer = size.width + 2 * pad
+    const start = align === 'right' ? x + width - outer : align === 'center' ? x + (width - outer) / 2 : x
+    try {
+      if (picture.plate) this.pdf.save().roundedRect(start, y, outer, size.height + 2 * pad, 3).fillColor('#ffffff').fill().restore()
+      this.pdf.image(this.pictures.get(sourceKey(picture))!, start + pad, y + pad, { width: size.width, height: size.height })
+    } catch {
+      return y
+    }
+    return y + size.height + 2 * pad
+  }
+
+  private insets(content: Extract<Content, { type: 'words' }>): { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number } {
+    if (content.frame === 'BOX') return { left: 6, right: 6, top: 6, bottom: 6 }
+    return content.frame === 'BAR' ? { left: 9, right: 0, top: 0, bottom: 0 } : { left: 0, right: 0, top: 0, bottom: 0 }
+  }
+
+  private noticeHeight(notice: TextLine, width: number): number {
+    return this.heightOf(notice.text, width - 12, notice.bold, notice.size) + 2 * this.theme.notice.pad
+  }
+
+  private paintNotice(notice: TextLine, x: number, y: number, width: number): void {
+    this.pdf.save().rect(x, y, width, this.noticeHeight(notice, width)).lineWidth(this.theme.notice.line).strokeColor(this.theme.text).stroke().restore()
+    this.text(notice.text, x + 6, y + this.theme.notice.pad, { bold: notice.bold, size: notice.size, ink: notice.ink, width: width - 12 })
+  }
+
+  private factRow(row: Extract<Content, { type: 'facts' }>['rows'][number], cellWidth: number): number {
+    const { pad, top, bottom } = this.theme.facts
+    const inner = cellWidth - 2 * pad
+    return Math.max(...row.map((fact) => this.heightOf(fact.label.text, inner, fact.label.bold, fact.label.size) + this.heightOf(fact.value.text, inner, fact.value.bold, fact.value.size))) + top + bottom
+  }
+
+  private totalsWidth(width: number): number {
+    return Math.min(this.theme.totals.width, width)
+  }
+
+  private contentHeight(content: Content, width: number): number {
+    switch (content.type) {
+      case 'words': {
+        const inset = this.insets(content)
+        const picture = content.picture ? this.pictureSize(content.picture, width) : null
+        return (picture ? picture.height + (content.picture!.plate ? 8 : 0) + 6 : 0) + this.linesHeight(content.lines, width - inset.left - inset.right) + inset.top + inset.bottom
+      }
+      case 'boxes': {
+        const inner = (width - 10 * (content.blocks.length - 1)) / content.blocks.length - 12
+        return Math.max(...content.blocks.map((lines) => this.linesHeight(lines, inner))) + 12
+      }
+      case 'facts':
+        return content.rows.reduce((sum, row) => sum + this.factRow(row, width / (content.fixed ?? row.length)), 0)
+      case 'totals':
+        return content.rows.reduce((sum, row) => sum + (row.strong ? this.theme.totals.bigHeight : this.theme.totals.rowHeight), 0) + this.linesHeight(content.reasons, this.totalsWidth(width))
+      case 'notices':
+        return content.notices.reduce((sum, notice, index) => sum + this.noticeHeight(notice, width) + (index > 0 ? this.theme.notice.gap : 0), 0)
+      case 'signatures':
+        return 60
+      case 'picture': {
+        const size = this.pictureSize(content.picture, width)
+        return size ? size.height + (content.picture.plate ? 8 : 0) : 0
+      }
+      case 'rule':
+        return content.width
+      case 'space':
+        return content.height === 'FILL' ? 0 : content.height
+      case 'page':
+        return this.lineHeight(content.line, width)
+    }
+  }
+
+  private paintContent(content: Content, x: number, y: number, width: number, height: number, align: 'left' | 'center' | 'right'): void {
+    switch (content.type) {
+      case 'words': {
+        const inset = this.insets(content)
+        const own = this.contentHeight(content, width)
+        if (content.frame === 'BOX') this.pdf.save().rect(x, y, width, height).lineWidth(0.6).strokeColor(content.frameInk).stroke().restore()
+        if (content.frame === 'BAR') this.pdf.save().moveTo(x + 1.2, y).lineTo(x + 1.2, y + own).lineWidth(2.4).strokeColor(content.frameInk).stroke().restore()
+        let top = y + inset.top
+        if (content.picture) {
+          const under = this.paintPicture(content.picture, x + inset.left, top, width - inset.left - inset.right, align)
+          top = under > top ? under + 6 : top
+        }
+        this.paintLines(content.lines, x + inset.left, top, width - inset.left - inset.right, align)
+        return
+      }
+      case 'boxes': {
+        const boxWidth = (width - 10 * (content.blocks.length - 1)) / content.blocks.length
+        content.blocks.forEach((lines, index) => {
+          const start = x + index * (boxWidth + 10)
+          this.pdf.save().rect(start, y, boxWidth, height).lineWidth(0.6).strokeColor(this.theme.rule).stroke().restore()
+          this.paintLines(lines, start + 6, y + 6, boxWidth - 12, 'left')
+        })
+        return
+      }
+      case 'facts':
+        this.paintFacts(content, x, y, width)
+        return
+      case 'totals':
+        this.paintTotals(content, x, y, width, align)
+        return
+      case 'notices': {
+        let top = y
+        for (const notice of content.notices) {
+          this.paintNotice(notice, x, top, width)
+          top += this.noticeHeight(notice, width) + this.theme.notice.gap
+        }
+        return
+      }
+      case 'signatures': {
+        const gap = 12
+        const boxWidth = (width - gap * (content.captions.length - 1)) / content.captions.length
+        content.captions.forEach((caption, index) => {
+          const start = x + index * (boxWidth + gap)
+          this.pdf.save().moveTo(start, y + 40).lineTo(start + boxWidth, y + 40).lineWidth(0.6).strokeColor(this.theme.text).stroke().restore()
+          this.text(caption.text, start, y + 44, { size: caption.size, ink: caption.ink, width: boxWidth, align: 'center' })
+        })
+        return
+      }
+      case 'picture':
+        this.paintPicture(content.picture, x, y, width, align)
+        return
+      case 'rule':
+        this.pdf.save().moveTo(x, y + content.width / 2).lineTo(x + width, y + content.width / 2).lineWidth(content.width).strokeColor(content.ink).stroke().restore()
+        return
+      case 'space':
+      case 'page':
+        return
+    }
+  }
+
+  /** Labels and values in cells: the old page ruled each one, a look draws one box (or two lines) with lines between. */
+  private paintFacts(content: Extract<Content, { type: 'facts' }>, x: number, y: number, width: number): void {
+    const { pad, top, frame } = this.theme.facts
+    const height = this.contentHeight(content, width)
+    let rowTop = y
+    content.rows.forEach((facts, at) => {
+      const cellWidth = width / (content.fixed ?? facts.length)
+      const rowHeight = this.factRow(facts, cellWidth)
+      facts.forEach((fact, index) => {
+        const cellLeft = x + index * cellWidth
+        if (frame === 'CELLS') this.pdf.save().rect(cellLeft, rowTop, cellWidth, rowHeight).lineWidth(0.4).strokeColor(this.theme.rule).stroke().restore()
+        else if (index > 0) this.pdf.save().moveTo(cellLeft, rowTop).lineTo(cellLeft, rowTop + rowHeight).lineWidth(0.6).strokeColor(this.theme.rule).stroke().restore()
+        const under = this.text(fact.label.text, cellLeft + pad, rowTop + top, { size: fact.label.size, ink: fact.label.ink, bold: fact.label.bold, width: cellWidth - 2 * pad })
+        this.text(fact.value.text, cellLeft + pad, under + fact.value.before, { size: fact.value.size, ink: fact.value.ink, bold: fact.value.bold, width: cellWidth - 2 * pad })
+      })
+      rowTop += rowHeight
+      if (frame !== 'CELLS' && at < content.rows.length - 1) this.pdf.save().moveTo(x, rowTop).lineTo(x + width, rowTop).lineWidth(0.4).strokeColor(this.theme.rule).stroke().restore()
     })
-    y += 60
+    if (frame === 'BOX') this.pdf.save().roundedRect(x, y, width, height, 2).lineWidth(0.7).strokeColor(this.theme.rule).stroke().restore()
+    if (frame === 'LINES') for (const line of [y, y + height]) this.pdf.save().moveTo(x, line).lineTo(x + width, line).lineWidth(0.7).strokeColor(this.theme.rule).stroke().restore()
   }
 
-  // Every page's footer: the legal line (art. 2250 "on every document"), the company's own text, the page label.
-  const range = pdf.bufferedPageRange()
-  for (let index = range.start; index < range.start + range.count; index++) {
-    pdf.switchToPage(index)
-    const savedBottom = pdf.page.margins.bottom
-    pdf.page.margins.bottom = 0
-    const top = pdf.page.height - FOOTER_TOP
-    pdf.save().moveTo(left, top).lineTo(right, top).lineWidth(0.4).strokeColor(RULE).stroke().restore()
-    const footerWidth = width - 80
-    const after = text(document.footer.legal, left, top + 4, { size: 6.5, color: MUTED, width: footerWidth })
-    if (document.footer.text) text(document.footer.text, left, after + 1, { size: 6.5, color: MUTED, width: footerWidth })
-    text(pageLabel(document.footer.page, index - range.start + 1, range.count), right - 76, top + 4, { size: 7.5, color: MUTED, width: 76, align: 'right' })
-    pdf.page.margins.bottom = savedBottom
+  private paintTotals(content: Extract<Content, { type: 'totals' }>, x: number, y: number, cell: number, align: 'left' | 'center' | 'right'): void {
+    const { totals } = this.theme
+    const width = this.totalsWidth(cell)
+    // The totals stand at the right edge of their cell unless the look puts them elsewhere.
+    const left = align === 'center' ? x + (cell - width) / 2 : x + cell - width
+    let top = y
+    for (const row of content.rows) {
+      const type = row.strong ? totals.big : totals.row
+      const height = row.strong ? totals.bigHeight : totals.rowHeight
+      const over = totals.rule === 'OVER'
+      if (row.strong && over) this.pdf.save().moveTo(left, top + 1).lineTo(left + width, top + 1).lineWidth(1.4).strokeColor(content.ruleInk).stroke().restore()
+      const at = top + (over && row.strong ? 6 : 0)
+      const amount = Math.min(width / 2, 110)
+      this.text(row.label, left, at, { bold: type.bold, size: type.size, ink: this.inkOf(type), width: width - (this.before ? 100 : amount) })
+      this.text(row.value, left + width - (this.before ? 100 : amount), at, { bold: type.bold || !this.before, size: type.size, ink: this.inkOf(type), width: this.before ? 100 : amount, align: 'right' })
+      top += height
+      if (row.strong && !over) this.pdf.save().moveTo(left, top - 2).lineTo(left + width, top - 2).lineWidth(0.4).strokeColor(content.ruleInk).stroke().restore()
+    }
+    this.paintLines(content.reasons, left, top, width, 'left')
   }
-}
 
-type Text = (value: string, x: number, y: number, options?: PDFKit.Mixins.TextOptions & { font?: string; size?: number; color?: string }) => number
-type HeightOf = (value: string, width: number, font?: string, size?: number) => number
+  // ── the sheet ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The party and the other places side by side, each in a box; returns the y under them. */
-function paintBlocks(pdf: Pdf, blocks: readonly ComposedBlock[], left: number, top: number, width: number, text: Text, heightOf: HeightOf): number {
-  if (blocks.length === 0) return top
-  const gap = 10
-  const boxWidth = (width - gap * (blocks.length - 1)) / blocks.length
-  const inner = boxWidth - 12
-  const heights = blocks.map(
-    (block) => heightOf(block.heading.toUpperCase(), inner, BOLD, 6.5) + 2 + block.lines.reduce((sum, line, index) => sum + heightOf(line, inner, index === 0 ? BOLD : REGULAR, 9), 0) + 12,
-  )
-  const height = Math.max(...heights)
-  blocks.forEach((block, index) => {
-    const x = left + index * (boxWidth + gap)
-    pdf.save().rect(x, top, boxWidth, height).lineWidth(0.6).strokeColor(RULE).stroke().restore()
-    let y = text(block.heading.toUpperCase(), x + 6, top + 6, { font: BOLD, size: 6.5, color: MUTED, width: inner }) + 2
-    block.lines.forEach((line, lineIndex) => {
-      y = text(line, x + 6, y, { font: lineIndex === 0 ? BOLD : REGULAR, size: 9, width: inner })
+  private paintSheet(from: number): number {
+    const { sheet, theme } = { sheet: this.paper.sheet, theme: this.theme.sheet }
+    const { left, right, width, pdf } = this
+    const columns = sheet.columns.map((column) => ({ ...column, width: (width * column.width) / 1000 }))
+    const inner = (column: { readonly width: number }): number => column.width - 2 * theme.padX
+    const headInk = theme.headFill === 'MINE' ? this.paper.inkOnMine : this.inkOf(theme.head)
+    const paintHead = (at: number): number => {
+      const height = Math.max(...columns.map((column) => this.heightOf(column.label, inner(column), theme.head.bold, theme.head.size))) + 2 * theme.headPad
+      if (theme.headFill !== 'NONE') pdf.save().rect(left, at, width, height).fillColor(theme.headFill === 'MINE' ? this.paper.colour : this.theme.shade).fill().restore()
+      let x = left
+      for (const column of columns) {
+        this.text(column.label, x + theme.padX, at + theme.headPad, { bold: theme.head.bold, size: theme.head.size, ink: headInk, width: inner(column), align: column.align })
+        x += column.width
+      }
+      if (theme.headFill === 'NONE') pdf.save().moveTo(left, at + height).lineTo(right, at + height).lineWidth(1.2).strokeColor(this.theme.text).stroke().restore()
+      return at + height
+    }
+    const typeOf = (index: number): Type => (index === sheet.main ? theme.main : theme.cell)
+    const rule = (at: number): void => void pdf.save().moveTo(left, at).lineTo(right, at).lineWidth(theme.rule).strokeColor(this.theme.rule).stroke().restore()
+    let y = from
+    // Never a head alone at the end of a page: with a look, its first line goes with it.
+    if (!this.before && y + 60 > this.bottom) y = this.newPage()
+    y = paintHead(y)
+    sheet.rows.forEach((row, rowIndex) => {
+      const cells = row.cells.map((cell, index) => {
+        const main = this.squeezed(columns[index]!, cell, inner(columns[index]!), typeOf(index)) ? this.heightOf('X', inner(columns[index]!), typeOf(index).bold, typeOf(index).size) : this.heightOf(cell, inner(columns[index]!), typeOf(index).bold, typeOf(index).size)
+        const detail = index === sheet.main && row.detail ? this.heightOf(row.detail, inner(columns[index]!), theme.detail.bold, theme.detail.size) : 0
+        return main + detail
+      })
+      const height = Math.max(...cells) + theme.padTop + theme.padBottom
+      if (y + height > this.bottom) y = paintHead(this.newPage())
+      if (sheet.stripes && rowIndex % 2 === 1) pdf.save().rect(left, y, width, height).fillColor(this.theme.stripe).fill().restore()
+      let x = left
+      row.cells.forEach((cell, index) => {
+        const column = columns[index]!
+        const type = typeOf(index)
+        const top = y + theme.padTop + (this.before ? 0 : (height - theme.padTop - theme.padBottom - cells[index]!) / 2)
+        const squeezed = this.squeezed(column, cell, inner(column), type)
+        if (squeezed) {
+          pdf.font(this.face(type.bold)).fontSize(type.size).fillColor(this.inkOf(type))
+          oneLine(pdf, cell, x + theme.padX, top, inner(column), column.align, this.paper.letters)
+        }
+        const under = squeezed ? top : this.text(cell, x + theme.padX, top, { size: type.size, bold: type.bold, ink: this.inkOf(type), width: inner(column), align: column.align })
+        if (index === sheet.main && row.detail) this.text(row.detail, x + theme.padX, under, { size: theme.detail.size, ink: this.inkOf(theme.detail), width: inner(column), align: column.align })
+        x += column.width
+      })
+      y += height
+      rule(y)
+      for (const sum of sheet.sums.filter((entry) => entry.after === rowIndex)) y = this.paintSheetRow(sum.label, sum.value, null, y, paintHead)
     })
-  })
-  return top + height
-}
-
-/** Label-and-value facts, three per row in a ruled grid; returns the y under them. */
-function paintFacts(pdf: Pdf, facts: readonly ComposedFact[], left: number, top: number, width: number, text: Text, heightOf: HeightOf): number {
-  if (facts.length === 0) return top
-  const perRow = 3
-  const cellWidth = width / perRow
-  const inner = cellWidth - 8
-  let y = top
-  for (let start = 0; start < facts.length; start += perRow) {
-    const row = facts.slice(start, start + perRow)
-    const height = Math.max(...row.map((fact) => heightOf(fact.label, inner, REGULAR, 6.5) + heightOf(fact.value, inner, BOLD, 9))) + 8
-    row.forEach((fact, index) => {
-      const x = left + index * cellWidth
-      pdf.save().rect(x, y, cellWidth, height).lineWidth(0.4).strokeColor(RULE).stroke().restore()
-      const valueTop = text(fact.label, x + 4, y + 3, { size: 6.5, color: MUTED, width: inner })
-      text(fact.value, x + 4, valueTop + 1, { font: BOLD, size: 9, width: inner })
-    })
-    y += height
+    if (sheet.count) {
+      const place = sheet.columns.findIndex((column) => column.key === 'quantity')
+      y = this.paintSheetRow(sheet.count.label, sheet.count.value, place < 0 ? null : place, y, paintHead)
+    }
+    return y + theme.gapAfter
   }
-  return y
+
+  /** A number too wide for its column is condensed onto its one line, never broken in two (the old page broke it). */
+  private squeezed(column: { readonly key: string }, value: string, width: number, type: Type): boolean {
+    return !this.before && NUMBERS.includes(column.key) && this.pdf.font(this.face(type.bold)).fontSize(type.size).widthOfString(this.say(value)) > width
+  }
+
+  /** A row of the sheet that is no line: a sum under the last column, all pieces under theirs. */
+  private paintSheetRow(label: string, value: string, column: number | null, y: number, paintHead: (at: number) => number): number {
+    const theme = this.theme.sheet
+    const columns = this.paper.sheet.columns.map((entry) => ({ ...entry, width: (this.width * entry.width) / 1000 }))
+    const place = column ?? columns.length - 1
+    const start = columns.slice(0, place).reduce((sum, entry) => sum + entry.width, this.left)
+    const labelLeft = this.left + theme.padX
+    const labelWidth = Math.max(60, start - labelLeft - theme.padX)
+    const height = Math.max(this.heightOf(label, labelWidth, true, theme.cell.size), this.heightOf(value, columns[place]!.width - 2 * theme.padX, true, theme.cell.size)) + theme.padTop + theme.padBottom
+    let top = y
+    if (top + height > this.bottom) top = paintHead(this.newPage())
+    this.text(label, labelLeft, top + theme.padTop, { size: theme.cell.size, bold: true, ink: this.theme.text, width: labelWidth, align: place === 0 ? 'left' : 'right' })
+    this.text(value, start + theme.padX, top + theme.padTop, { size: theme.cell.size, bold: true, ink: this.theme.text, width: columns[place]!.width - 2 * theme.padX, align: columns[place]!.align })
+    this.pdf.save().moveTo(this.left, top + height).lineTo(this.right, top + height).lineWidth(theme.rule).strokeColor(this.theme.rule).stroke().restore()
+    return top + height
+  }
+
+  // ── the foot ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Every page's foot: the legal line (art. 2250 "on every document"), the company's own words, the page label, a look's things. */
+  private paintFoots(document: ComposedDocument): void {
+    const { pdf, left, right, width } = this
+    const range = pdf.bufferedPageRange()
+    for (let index = range.start; index < range.start + range.count; index++) {
+      pdf.switchToPage(index)
+      const savedBottom = pdf.page.margins.bottom
+      pdf.page.margins.bottom = 0
+      const label = pageLabel(document.footer.page, index - range.start + 1, range.count)
+      pdf.save().moveTo(left, this.footTop).lineTo(right, this.footTop).lineWidth(0.4).strokeColor(this.theme.rule).stroke().restore()
+      if (this.before) {
+        const [legal, words] = this.paper.foot.flatMap((row) => row.cells).flatMap((cell) => (cell.content?.type === 'words' ? cell.content.lines : []))
+        const after = this.text(legal?.text ?? '', left, this.footTop + 4, { size: 6.5, ink: this.theme.muted, width: width - 80 })
+        if (words) this.text(words.text, left, after + 1, { size: 6.5, ink: this.theme.muted, width: width - 80 })
+        this.text(label, right - 76, this.footTop + 4, { size: 7.5, ink: this.theme.muted, width: 76, align: 'right' })
+      } else {
+        let y = this.footTop + 6
+        for (const row of this.paper.foot) {
+          this.paintRow(row, y)
+          for (const cell of row.cells) {
+            if (cell.content?.type !== 'page') continue
+            const { x, width: room } = this.box(cell)
+            this.paintLine({ ...cell.content.line, text: label }, x, y, room, ALIGN[cell.align])
+          }
+          y += this.rowHeight(row)
+        }
+      }
+      pdf.page.margins.bottom = savedBottom
+    }
+  }
 }

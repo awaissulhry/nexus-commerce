@@ -178,6 +178,17 @@ export interface DocumentLine {
   readonly parcel?: string | null
   /** B-W2b-374 (XF3:03): the options the garment is sold with, printed after the description where the layout says so. */
   readonly options?: readonly PrintedOption[] | null
+  // What a bill knows of the goods it bills, for the columns and the sums of a look (look/papers.ts): the size, the colour, the
+  // customs code, the delivery note and the customer's order it belongs to.
+  readonly size?: string | null
+  readonly colour?: string | null
+  readonly hsCode?: string | null
+  readonly ddtNumber?: string | null
+  readonly orderNumber?: string | null
+  /** A person's own words for this line, by the id of the look's own column (`own:…`). */
+  readonly own?: Readonly<Record<string, string>> | null
+  /** false: a charge or a deduction, not goods: not counted among the pieces. Absent: goods. */
+  readonly counts?: boolean
 }
 
 /** One VAT rate of the totals. */
@@ -371,6 +382,8 @@ export interface DocumentInput {
   readonly proforma?: ProformaFacts | null
   /** B-W2b-409: COMMERCIAL_INVOICE only, required there: the EORI, the reason, the destination, parcels, weights and origin. */
   readonly customs?: CustomsFacts | null
+  /** A bill: how its goods were sent, for the words of a look (the day, the courier, the parcel's number). */
+  readonly sent?: { readonly day?: BusinessDate | null; readonly courier?: string | null; readonly tracking?: string | null } | null
   readonly notes?: string | null
   /** A preview: printed with a "sample, not a valid document" banner, never stored. */
   readonly sample?: boolean

@@ -87,7 +87,17 @@ export function documentPlaceholderValues(input: DocumentInput): PlaceholderValu
     case 'DDT':
       return { ...common, 'ddt.number': number, 'ddt.date': date }
     case 'INVOICE_COPY':
-      return { ...common, 'invoice.number': number, 'invoice.date': date, 'invoice.dueDate': day(input.invoice?.dueDate) }
+      return {
+        ...common,
+        'invoice.number': number,
+        'invoice.date': date,
+        'invoice.dueDate': day(input.invoice?.dueDate),
+        // For the words of a look (documents/look/design.ts BILL_PLACEHOLDERS): the customer's order, how the goods were sent.
+        'order.yours': (input.references ?? []).filter((reference) => reference.kind === 'CUSTOMER_ORDER').map((reference) => reference.number.trim()).join(', ') || null,
+        'shipping.day': day(input.sent?.day),
+        'shipping.courier': input.sent?.courier?.trim() || null,
+        'shipping.tracking': input.sent?.tracking?.trim() || null,
+      }
     case 'PACKING_LIST':
       return { ...common, 'packingList.number': number, 'packingList.date': date, 'packingList.packages': input.packing ? String(input.packing.packages) : null }
     // B-W2b-F60: the proforma and the commercial invoice are template kinds too.

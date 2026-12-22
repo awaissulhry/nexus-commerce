@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
-import type { CompanyLegal, DocumentInput } from '@nexus/factory-domain/documents/model'
+import { attachDocumentLogo, type CompanyLegal, type DocumentInput } from '@nexus/factory-domain/documents/model'
+import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
+import { READY_LOOKS, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
+import { PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
+import { lookSample } from '@nexus/factory-domain/documents/look/sample'
 import { composeLabel } from '@nexus/factory-domain/labels/model'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { renderLabelPdf } from './label-pdf'
@@ -136,6 +140,78 @@ describe('renderDocumentPdf', () => {
     // owr-s3-7 (pin moved): Inter, the design system's font, no longer Liberation Sans (Arial's metrics).
     expect(pdf.toString('latin1')).toMatch(/\/BaseFont \/[A-Z]{6}\+Inter-Regular/)
     expect(sha256(await renderDocumentPdf(composeDocument(foreign)))).toBe(sha256(pdf))
+  })
+})
+
+describe('renderDocumentPdf without a look', () => {
+  // What the painter drew for each paper before there were looks (every text, box and line of its pages, hashed): not a point moved.
+  const DRAWN: Readonly<Record<Paper, string>> = {
+    INVOICE: '94edf430939ef9a2',
+    CREDIT_NOTE: '1aca9dadfa0d14fb',
+    PROFORMA: 'dda98afcc15ce08b',
+    QUOTE: 'bae4110fd527a24d',
+    ORDER_CONFIRMATION: '3f9890b32cc564ee',
+    DDT: '5ab115a94d202bd9',
+    PACKING_LIST: 'f57f8e9ceaf03479',
+    COMMERCIAL_INVOICE: '6421712033d20099',
+    PURCHASE_ORDER: 'c4efe383e7826767',
+  }
+  const drawn = (pdf: Buffer): string => createHash('sha256').update(pdfStreams(pdf).filter((stream) => / Tm\b/.test(stream) || /\bBT\b/.test(stream)).join('\n')).digest('hex').slice(0, 16)
+  it.each(PAPERS)('%s is drawn as it always was', async (paper) => {
+    expect(drawn(await renderDocumentPdf(composeDocument({ ...lookSample(paper, 'it', { ...COMPANY }, '2026-12-22'), payment: null, notes: 'Una nota' })))).toBe(DRAWN[paper])
+  })
+})
+
+describe('renderDocumentPdf with a look', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const dressed = (design: PaperDesign, paper: Paper, logo: (() => Promise<Uint8Array | null>) | null = null) => {
+    const company = attachLooks(attachDocumentLogo({ ...COMPANY }, logo ? { fileId: 'x', load: logo } : null), { [paper]: { id: null, revision: 1, design, colour: null } })
+    return lookSample(paper, 'en', company, '2026-12-22')
+  }
+
+  it.each(READY_LOOKS)('%s prints every word of every paper on its page, and the same bytes twice', async (style) => {
+    for (const paper of PAPERS) {
+      const document = composeDocument(dressed(readyDesign(style), paper))
+      const pdf = await renderDocumentPdf(document)
+      const text = pdfText(pdf).replace(/\s+/g, ' ')
+      for (const expected of [document.title, document.identity[0]!.value, ...document.totals.map((row) => row.value), ...document.facts.map((fact) => fact.value), ...document.signatures, 'Page 1 of 1']) expect(text, `${paper}: ${expected}`).toContain(expected)
+      expect(pdfPageCount(pdf), paper).toBe(1)
+      expect(sha256(await renderDocumentPdf(composeDocument(dressed(readyDesign(style), paper))))).toBe(sha256(pdf))
+    }
+  })
+
+  it('goes over as many pages as 200 lines with long words need: the head on each, the totals and the notice once, at the end', async () => {
+    const input = dressed(readyDesign('CLEAR'), 'INVOICE')
+    const lines = Array.from({ length: 200 }, (_, index) => ({ ...input.lines[index % 4]!, description: `Line ${index + 1} ${'with many long words '.repeat(index % 6)}` }))
+    const pdf = await renderDocumentPdf(composeDocument({ ...input, lines }))
+    const pages = pdfPageCount(pdf)
+    expect(pages).toBeGreaterThan(5)
+    const text = pdfText(pdf)
+    expect(text.match(/\bWhat\b/g)).toHaveLength(pages)
+    expect(text).toContain(`Page ${pages} of ${pages}`)
+    expect(text.match(/€2,488\.80/g)).toHaveLength(1)
+    expect(text.match(/Courtesy copy/g)).toHaveLength(1)
+    for (const line of [1, 77, 200]) expect(text).toContain(`Line ${line}`)
+  })
+
+  it('is never refused for a picture: a logo that is not there or cannot be read is left out', async () => {
+    for (const load of [async () => null, async () => Buffer.from('not a picture'), async () => Promise.reject(new Error('the store does not answer'))]) {
+      const pdf = await renderDocumentPdf(composeDocument(dressed(readyDesign('BAND'), 'INVOICE', load)))
+      expect(pdfText(pdf)).toContain('Pelletteria Fittizia S.r.l.')
+    }
+    expect((await renderDocumentPdf(composeDocument(dressed(readyDesign('BAND'), 'INVOICE', async () => PNG)))).toString('latin1')).toMatch(/\/Subtype \/Image/)
+  })
+
+  it('reads a picture of the look from the company’s files', async () => {
+    const clear = readyDesign('CLEAR')
+    const fileId = '0199f0a0-0000-7000-8000-000000000009'
+    const design: PaperDesign = { ...clear, foot: [{ id: 'pic', cells: [{ at: 0, span: 3, thing: { id: 'stamp', kind: 'picture', fileId, height: 10 } }] }, ...clear.foot] }
+    const asked: string[] = []
+    await renderDocumentPdf(composeDocument(dressed(design, 'QUOTE')), async (id) => {
+      asked.push(id)
+      return PNG
+    })
+    expect(asked).toEqual([fileId])
   })
 })
 

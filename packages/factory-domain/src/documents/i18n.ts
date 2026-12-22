@@ -65,6 +65,11 @@ export interface DocumentWords {
     readonly amount: string
     readonly delivery: string
     readonly parcel: string
+    readonly no: string
+    readonly size: string
+    readonly colour: string
+    readonly ddt: string
+    readonly hs: string
   }
   readonly facts: {
     readonly validUntil: string
@@ -182,6 +187,11 @@ const IT: DocumentWords = {
     amount: 'Importo',
     delivery: 'Consegna',
     parcel: 'Collo',
+    no: 'N.',
+    size: 'Taglia',
+    colour: 'Colore',
+    ddt: 'DDT',
+    hs: 'Codice doganale',
   },
   facts: {
     validUntil: 'Valida fino al',
@@ -336,6 +346,11 @@ const EN: DocumentWords = {
     amount: 'Amount',
     delivery: 'Delivery',
     parcel: 'Parcel',
+    no: 'No.',
+    size: 'Size',
+    colour: 'Colour',
+    ddt: 'Delivery note',
+    hs: 'Customs code',
   },
   facts: {
     validUntil: 'Valid until',
