@@ -353,6 +353,8 @@ export const payContract = defineContract({
     paidOn: businessDate(),
     /** The bank's words of the transfer; absent: they are not at hand (the payment gets a reference of its own). */
     paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(),
+    /** Paid as it is although a credit note for it is open. */
+    whole: z.boolean().optional(),
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: one,

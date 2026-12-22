@@ -14,7 +14,7 @@ import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, withdrawA
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
 import { getToPay, sayPaid, takeBackPaid, wholeAccount, type PaidRow, type ToPay, type ToPayRow } from './api'
-import { bankWords, payable, refusedOf, sumsOf } from './model'
+import { creditsWaiting, goesOut, bankWords, payable, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
 
@@ -52,6 +52,8 @@ function Container() {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [day, setDay] = useState(today)
   const [words, setWords] = useState('')
+  // Paid as they are although a credit note is still open: the person's own word, asked again for every press.
+  const [whole, setWhole] = useState(false)
   const [lock, setLock] = useState<{ asked: boolean; reason: string }>({ asked: false, reason: '' })
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<ToPayModel['refused']>(null)
@@ -107,14 +109,15 @@ function Container() {
     setLock({ asked: false, reason: '' })
     setRefused(null)
   }
-  const total = (of: readonly ToPayRow[]) => sumsOf(of)?.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') ?? ''
+  const out = (of: readonly ToPayRow[]) => of.map((row) => ({ currency: row.currency, amount: goesOut(row, whole) }))
+  const total = (of: readonly ToPayRow[]) => sumsOf(out(of))?.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') ?? ''
 
   const pay = async () => {
     if (busy || picked.length === 0) return
     setBusy('pay')
     setRefused(null)
     try {
-      const answer = await sayPaid(api, { items: picked.map((row) => ({ id: row.id, version: row.version })), paidOn: day, ...(words.trim() ? { paymentRef: words.trim() } : {}), ...(lock.asked ? { periodLockOverride: { reason: lock.reason.trim() } } : {}) }, key.current)
+      const answer = await sayPaid(api, { items: picked.map((row) => ({ id: row.id, version: row.version })), paidOn: day, ...(words.trim() ? { paymentRef: words.trim() } : {}), ...(whole ? { whole } : {}), ...(lock.asked ? { periodLockOverride: { reason: lock.reason.trim() } } : {}) }, key.current)
       const no = refusedOf(answer, picked)
       const went = answer.results.filter((entry) => entry.paid)
       const softly = no.length > 0 && no.every((entry) => entry.code === 'SOFT_LOCKED')
@@ -123,6 +126,7 @@ function Container() {
       key.current = newIdempotencyKey()
       if (went.length > 0) {
         setWords('')
+        setWhole(false)
         setTicked(new Set(answer.results.filter((entry) => !entry.paid).map((entry) => entry.id)))
         const paidRows = picked.filter((row) => went.some((entry) => entry.id === row.id))
         doneWithUndo({
@@ -153,7 +157,7 @@ function Container() {
     try {
       const accounts = new Map<string, string>()
       if (can.account) for (const row of picked) if (row.account && !accounts.has(row.account.id)) accounts.set(row.account.id, await guard('stepUp.sentence.account', () => wholeAccount(api, row.supplier.id, row.account!.id)))
-      await navigator.clipboard.writeText(bankWords(picked, accounts, { to: t('copy.to'), account: t('copy.account'), amount: t('copy.amount'), words: t('copy.words'), unknown: t('copy.unknown'), money: (amount, currency) => money(amount, currency, locale) }))
+      await navigator.clipboard.writeText(bankWords(picked.map((row) => ({ ...row, amount: goesOut(row, whole) })), accounts, { to: t('copy.to'), account: t('copy.account'), amount: t('copy.amount'), words: t('copy.words'), unknown: t('copy.unknown'), money: (amount, currency) => money(amount, currency, locale) }))
       const missing = picked.filter((row) => !row.account).length
       toast(t(missing > 0 ? 'copy.doneMissing' : can.account ? 'copy.done' : 'copy.doneCovered', { count: missing }), missing > 0 ? 'warning' : 'success')
     } catch (error) {
@@ -202,7 +206,7 @@ function Container() {
     }
   }
   const row = pick ? (rows.find((entry) => entry.id === pick) ?? null) : null
-  const model: ToPayModel = { prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(picked), back, stepUp }
+  const model: ToPayModel = { prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, back, stepUp }
   return (
     <ToPayView
       model={model}
@@ -253,6 +257,10 @@ function Container() {
         onDay: (value) => {
           change()
           setDay(value)
+        },
+        onWhole: (value) => {
+          change()
+          setWhole(value)
         },
         onWords: (value) => {
           key.current = newIdempotencyKey()
