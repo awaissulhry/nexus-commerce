@@ -58,6 +58,16 @@ export const lifeOf = (call: HurtCall, comers: readonly Comer[]): Date => new Da
 /** Is it an old call at that moment: open, and no sign of life for half an hour? It never answers a press of then. */
 export const isOldCall = (call: HurtCall, comers: readonly Comer[], at: Date): boolean => isOpenCall(call.status) && at.getTime() - lifeOf(call, comers).getTime() > LIFE_MS
 
+/**
+ * Was a closed call still alive when it closed? Then the person's next call goes on with it: they are in another place now. An old one, that
+ * nobody had closed, had shown no sign of life for half an hour: it leads to their next call too, but that may be about something else.
+ * `aliveAt`: its `lifeOf`; a closed call has nobody on the way any more, so the first who came counts by the call's own time.
+ */
+export const wasAliveAtItsEnd = (call: { readonly aliveAt: Date | null; readonly onTheWayAt: Date | null; readonly closedAt: Date | null }): boolean => {
+  const alive = latest(call.aliveAt, call.onTheWayAt)
+  return alive === 0 || call.closedAt === null || call.closedAt.getTime() - alive <= LIFE_MS
+}
+
 /** Does a press of the person at that moment ring everybody again? Not the second tap of one press; but always when somebody said "I am here" before it. */
 export const pressRings = (call: HurtCall, comers: readonly Comer[], pressedAt: Date): boolean =>
   isOpenCall(call.status) &&

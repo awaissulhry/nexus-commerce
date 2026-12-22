@@ -1,4 +1,4 @@
-import { LIFE_MS } from '@nexus/factory-domain/production/calls/ring'
+import { wasAliveAtItsEnd } from '@nexus/factory-domain/production/calls/ring'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, OPEN_CALL_STATUSES, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
 // N33: the filter bar above the list.
@@ -229,9 +229,8 @@ export function closeHeld(call: Pick<Call, 'open'>, state: StepState): string | 
  */
 export function isMoved(call: Pick<Call, 'outcome' | 'aliveAt' | 'onTheWayAt' | 'cancelledAt'>): boolean {
   if (call.outcome?.recordType !== 'HelpCall') return false
-  // A closed call has nobody on the way any more; the first who came stands in its own times.
-  const alive = Math.max(...[call.aliveAt, call.onTheWayAt].map((at) => (at ? Date.parse(at) : 0)))
-  return alive === 0 || !call.cancelledAt || Date.parse(call.cancelledAt) - alive <= LIFE_MS
+  const time = (at: string | null): Date | null => (at ? new Date(at) : null)
+  return wasAliveAtItsEnd({ aliveAt: time(call.aliveAt), onTheWayAt: time(call.onTheWayAt), closedAt: time(call.cancelledAt) })
 }
 
 /** Why "Open a maintenance job" is held for a machine call, or null; it is offered on machine and maintenance calls. */
