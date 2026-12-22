@@ -60,6 +60,8 @@ export const personRow = output({
   /** The letter to the workers in force: read, not read yet, none; null: not on the floor. */
   letter: z.enum(['ACKNOWLEDGED', 'MISSING', 'NONE_IN_FORCE']).nullable(),
   leaving: output({ caseId: id(), version: z.number().int(), lastWorkingDay: z.string(), openSteps: z.number().int() }).nullable(),
+  /** Added less than a day ago, and the reader may take it back; people of one press have the same moment. */
+  addedAt: instant().nullable(),
   /** The last coming back, while it can still be taken back. */
   cameBack: output({ stayId: id() }).nullable(),
   state: z.enum(PERSON_STATES),
@@ -154,8 +156,9 @@ export const addPeopleContract = defineContract({
 })
 
 export const takeBackAddedContract = defineContract({
-  body: input({ employeeIds: z.array(id()).max(ADD_PEOPLE_LIMIT), workerIds: z.array(id()).max(ADD_PEOPLE_LIMIT) }),
-  response: { 200: output({ takenBack: z.number().int() }) },
+  /** `theOthers`: who cannot be taken back (they signed in already) stays, the others go; else one of them refuses all, by name. */
+  body: input({ employeeIds: z.array(id()).max(ADD_PEOPLE_LIMIT), workerIds: z.array(id()).max(ADD_PEOPLE_LIMIT), theOthers: z.boolean().optional() }),
+  response: { 200: output({ takenBack: z.number().int(), stayed: z.array(output({ name: z.string(), why: z.enum(['SIGNED_IN', 'TOO_LATE', 'LEAVING', 'IN_USE']) })) }) },
 })
 
 export const giveFloorSignInContract = defineContract({

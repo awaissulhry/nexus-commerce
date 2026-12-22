@@ -348,7 +348,7 @@ describe('a real floor sign-in tells the tablet what to do about the notice', ()
     expect(worker.status, JSON.stringify(worker.body)).toBe(200)
     const badge = await asAdmin('POST', `/auth/floor/workers/${worker.body.id}/badges`)
     expect(badge.status, JSON.stringify(badge.body)).toBe(200)
-    await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [worker.body.id, await hashPin('482913', h.auth.pins, { logN: 12, r: 8, p: 1 })])
+    await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [worker.body.id, await hashPin('482913', h.auth.pins, { logN: 12, r: 8, p: 1 })])
 
     const signedIn = await tablet.post('/floor/sign-in', { badgeCode: badge.body.code, pin: '482913' })
     expect(signedIn.status, JSON.stringify(signedIn.body)).toBe(200)

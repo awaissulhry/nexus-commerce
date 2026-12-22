@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -8,6 +8,7 @@ import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { endSessions } from '../../../platform/auth/floor/store'
 import { addWorkerInCommand, floorRoles, type TellPin } from '../../../platform/auth/floor/workers'
 import { assertMay, dateOf, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
 import { lockEmployee, nameOf, readEmployee, type EmployeeRow } from '../employees/store'
@@ -148,6 +149,17 @@ const REFUSED: Readonly<Record<AddedRefusal, string>> = {
   IN_USE: 'has hours, shifts or papers already: use "Leaves…".',
 }
 
+/** Not all of them can be taken back: which, and why, so the office knows who and can take back the others. */
+class StayError extends DomainError {
+  override name = 'StayError'
+  constructor(readonly people: readonly { readonly name: string; readonly why: AddedRefusal }[]) {
+    super('conflict', people.map((person) => `${person.name} ${REFUSED[person.why]}`).join(' '), [
+      { path: `refusal/${people[0]!.why}`, message: `${people[0]!.name} ${REFUSED[people[0]!.why]}` },
+      ...people.map((person) => ({ path: `stays/${person.why}`, message: person.name })),
+    ])
+  }
+}
+
 /** Something of the person's work or papers stands on the record: it is no mistake any more. */
 async function usedOf(tx: CommandTx, employeeId: string): Promise<boolean> {
   const where = { employeeId }
@@ -159,7 +171,7 @@ async function usedOf(tx: CommandTx, employeeId: string): Promise<boolean> {
   )
 }
 
-export async function takeBackAdded(caller: CommandCaller, body: { readonly employeeIds: readonly string[]; readonly workerIds: readonly string[] }, stepUp: StepUp, idempotencyKey?: string) {
+export async function takeBackAdded(caller: CommandCaller, body: { readonly employeeIds: readonly string[]; readonly workerIds: readonly string[]; readonly theOthers?: boolean | undefined }, stepUp: StepUp, idempotencyKey?: string) {
   const context = officeOf(caller)
   const employeeIds = [...new Set(body.employeeIds)].sort()
   const workerIds = [...new Set(body.workerIds)].sort()
@@ -172,10 +184,14 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
   if (known.workers.some((worker) => worker.employeeId !== null && !employeeIds.includes(worker.employeeId))) throw new NotFoundError('Person not found.')
   if (known.employees.some((row) => !mayKeepRecords(context, row)) || known.workers.some((row) => !mayGiveFloor(context, row))) throw new ForbiddenError('What you did not make is taken back by who made it.')
   if (workerIds.length > 0) stepUp()
-  const { result } = await command(caller, { name: 'people.takeBackAdded', idempotencyKey, input: { employeeIds, workerIds } }, async (tools) => {
+  const { result } = await command(caller, { name: 'people.takeBackAdded', idempotencyKey, input: { employeeIds, workerIds, ...(body.theOthers ? { theOthers: true } : {}) } }, async (tools) => {
     const { tx, now } = tools
+    // Their sign-ins queue behind this: one in the same moment is either seen here, or finds its worker switched off.
+    if (workerIds.length > 0) await tx.$queryRaw`SELECT 1 FROM "Worker" WHERE "id" = ANY(${workerIds}::uuid[]) ORDER BY "id" FOR UPDATE`
     const problems: { readonly name: string; readonly why: AddedRefusal }[] = []
     const records: EmployeeRow[] = []
+    /** Who stays when "the others" go: the sign-in of a record that stays, stays with it. */
+    const stay = new Set<string>()
     for (const id of employeeIds) {
       const record = (await lockEmployee(tx, id))!
       const workers = await tx.worker.findMany({ where: { employeeId: id }, select: { id: true, pinHash: true, pinMustChange: true, _count: { select: { sessions: true } } } })
@@ -188,19 +204,26 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
         },
         now,
       )
-      if (why) problems.push({ name: record.displayName, why })
-      records.push(record)
+      if (why) {
+        problems.push({ name: nameOf(record), why })
+        for (const worker of workers) stay.add(worker.id)
+      } else records.push(record)
     }
     const workers = await tx.worker.findMany({ where: { id: { in: workerIds } }, select: { id: true, companyId: true, siteId: true, displayName: true, employeeId: true, createdAt: true, status: true, pinHash: true, pinMustChange: true, _count: { select: { sessions: true } } } })
     for (const worker of workers) {
       if (worker.employeeId !== null) continue
       const why = addedRefusal({ createdAt: worker.createdAt, everIn: everInOf(worker, worker._count.sessions > 0), leaving: worker.status !== 'ACTIVE', used: false }, now)
-      if (why) problems.push({ name: worker.displayName, why })
+      if (why) {
+        problems.push({ name: worker.displayName, why })
+        stay.add(worker.id)
+      }
     }
-    if (problems.length > 0) refuse(problems[0]!.why, problems.map((problem) => `${problem.name} ${REFUSED[problem.why]}`).join(' '))
-    for (const worker of workers) {
+    if (problems.length > 0 && !body.theOthers) throw new StayError(problems)
+    const going = workers.filter((worker) => !stay.has(worker.id))
+    for (const worker of going) {
       const badges = await tx.badge.updateMany({ where: { workerId: worker.id, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: context.actorId, version: { increment: 1 } } })
-      await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', version: { increment: 1 } }, select: { id: true } })
+      await endSessions(tx, { workerId: worker.id }, 'WORKER_DEACTIVATED', now)
+      await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', pinHash: null, pinMustChange: false, pinChangedAt: now, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'people.takeBackAdded', recordType: 'Worker', recordId: worker.id, companyId: worker.companyId, siteId: worker.siteId, before: { status: worker.status }, after: { status: 'INACTIVE', badgesStopped: badges.count } })
     }
     const today = todayOf(now)
@@ -211,8 +234,8 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
       tools.audit({ action: 'people.takeBackAdded', recordType: 'Employee', recordId: record.id, companyId: record.companyId, siteId: record.siteId, before: { status: record.status }, after: { status: 'LEFT', addedByMistake: true } })
       tools.emit({ type: 'employee.updated', subject: record.id, companyId: record.companyId, siteId: record.siteId, payload: { employeeId: record.id, change: 'LEFT', fields: ['status', 'endDate'], workerId: null, by: 'OFFICE' } })
     }
-    if (records.length + workers.length === 0) refuse('NOBODY', 'Nobody to take back.')
-    return { takenBack: records.length + workers.filter((worker) => worker.employeeId === null).length }
+    if (records.length + going.length === 0) refuse('NOBODY', 'Nobody to take back.')
+    return { takenBack: records.length + going.filter((worker) => worker.employeeId === null).length, stayed: problems.map((problem) => ({ name: problem.name, why: problem.why })) }
   })
   return result
 }

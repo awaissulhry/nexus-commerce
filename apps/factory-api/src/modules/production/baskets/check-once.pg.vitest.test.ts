@@ -162,7 +162,7 @@ async function credentials(workerId: string, roles: string[]): Promise<string> {
   if (placed.status !== 200) throw new Error(`roles: ${placed.status} ${JSON.stringify(placed.body)}`)
   const badge = await supervisor.browser.post(`/auth/floor/workers/${workerId}/badges`)
   if (badge.status !== 200) throw new Error(`badge: ${badge.status} ${JSON.stringify(badge.body)}`)
-  await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [workerId, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
+  await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [workerId, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
   return badge.body.code as string
 }
 const pin = async (browser: Browser) => expect((await browser.post('/floor/step-up', { pin: PIN })).status).toBe(200)

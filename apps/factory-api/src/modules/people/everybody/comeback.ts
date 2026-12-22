@@ -22,7 +22,8 @@ import { badgeInCommand, mintBadges, papersOf, pinsFor, pinsToTell } from './bad
  *                                                            its own (EmployeePastStay), so the months of that time keep the person; the
  *                                                            record opens from the new first day. The floor sign-in opens with its old
  *                                                            roles, the old PIN is gone and a new badge is printed: the old badge stays
- *                                                            dead. For who may not keep badges the sign-in waits (`floor: NEEDED`).
+ *                                                            dead. For who may not keep badges, and for a first day still to come, the
+ *                                                            sign-in waits (`floor: NEEDED`) and is opened on the day.
  *   POST /people/employees/:employeeId/came-back/take-back   { stayId }: the press was a mistake. While the person has not signed in and
  *                                                            nothing of the new time stands on the record, everything stands as before.
  *
@@ -54,7 +55,9 @@ export async function comeBack(
   if (!mayKeepRecords(context, known)) throw new ForbiddenError('The staff records of this site are kept by a role that keeps them.')
   if (body.teamId && !mayMoveTeams(context, known)) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.')
   const before = await caller.withClient((client) => client.worker.findFirst({ where: { employeeId, siteId: known.siteId }, select: { id: true, userId: true, employeeCode: true, roles: { where: { endedAt: null, role: { audience: 'FLOOR' } }, select: { role: { select: { permissions: true } } } } } }))
-  const opensFloor = before !== null && mayGiveFloor(context, known) && before.userId !== context.actorId
+  // Somebody who comes later gets the sign-in and the badge on the day: a badge printed now would be too old then, and whoever finds it could
+  // choose the PIN of a person who is not here yet.
+  const opensFloor = before !== null && mayGiveFloor(context, known) && before.userId !== context.actorId && body.firstDay <= todayOf(new Date())
   if (opensFloor) stepUp()
   const minted = opensFloor ? mintBadges(1) : []
   const told = opensFloor ? await pinsFor([signsOnFloor(before.roles.map((entry) => entry.role))], tellPin, [before.employeeCode]) : []

@@ -96,7 +96,7 @@ async function worker(site: Site, name: string, roles: string[] = ['operator'], 
   const badge = await by.post(`/auth/floor/workers/${made.body.id}/badges`)
   if (badge.status !== 200) throw new Error(`badge: ${badge.status} ${JSON.stringify(badge.body)}`)
   const pinHash = await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })
-  await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [made.body.id, pinHash])
+  await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [made.body.id, pinHash])
   return { id: made.body.id, badgeCode: badge.body.code, pin: PIN }
 }
 
@@ -684,6 +684,10 @@ describe('revocation ends sessions', () => {
     expect((await me(device)).status).toBe(401)
     expect((await signIn(device, max)).status).toBe(401)
     const fresh = { ...max, badgeCode: reprint.body.code }
+    // A new badge is a new PIN: the one of before opens nothing any more, also by name; the worker chooses the next with the new badge.
+    expect((await signIn(device, fresh)).status).toBe(401)
+    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: max.pin })).status).toBe(401)
+    expect((await device.browser.post('/floor/first-pin', { badgeCode: fresh.badgeCode, newPin: max.pin })).status).toBe(200)
     expect((await signIn(device, fresh)).status).toBe(200)
     const second = await currentSession(device.deviceId)
     await stepped(office)

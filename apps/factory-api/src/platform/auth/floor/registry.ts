@@ -9,7 +9,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { idempotencyKeyFrom, type CommandTx } from '../../../core/command'
+import { idempotencyKeyFrom, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { closeDeviceBlocks } from '../../numbering/scan-ids'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -316,6 +316,23 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
     return deviceViewOf(await deviceRow(tx, deviceId), now, (await kioskChecks(tx, [deviceId])).get(deviceId) ?? null)
   })
   return result
+}
+
+/**
+ * The phones that are one worker's own stop with them, inside the command that ends their sign-in: such a phone opens the floor for that
+ * person only, also at home. How many. (A tablet of the hall belongs to nobody and stays.)
+ */
+export async function stopOwnPhones(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, actorId: string | null, workerId: string, why: string): Promise<number> {
+  const { tx, now, audit } = tools
+  const phones = await tx.device.findMany({ where: { personalWorkerId: workerId, mode: 'PHONE', status: { not: 'REVOKED' } }, select: { id: true, companyId: true, siteId: true, status: true } })
+  for (const phone of phones) {
+    const ended = await endSessions(tx, { deviceId: phone.id }, 'DEVICE_REVOKED', now)
+    await tx.device.update({ where: { id: phone.id }, data: { status: 'REVOKED', tokenHash: null, currentSessionId: null, inUseSince: null, revokedAt: now, revokedById: actorId, version: { increment: 1 } }, select: { id: true } })
+    await tx.deviceEnrolment.updateMany({ where: { deviceId: phone.id, usedAt: null, revokedAt: null }, data: { revokedAt: now } })
+    const blocksClosed = await closeDeviceBlocks({ tx, now, audit }, phone, `Phone stopped: ${why}`)
+    audit({ action: 'devices.revoke', recordType: 'Device', recordId: phone.id, companyId: phone.companyId, siteId: phone.siteId, before: { status: phone.status }, after: { status: 'REVOKED', sessionsEnded: ended.length, blocksClosed }, reason: why })
+  }
+  return phones.length
 }
 
 export async function revokeDevice(auth: OfficeAuth, request: FastifyRequest, deviceId: string, body: RevokeDeviceBody) {

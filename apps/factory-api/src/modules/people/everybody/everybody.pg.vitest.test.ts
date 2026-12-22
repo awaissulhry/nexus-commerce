@@ -278,7 +278,13 @@ describe('Undo of adding', () => {
     const body = { employeeIds: made.people.map((person: any) => person.employeeId), workerIds: made.people.map((person: any) => person.workerId) }
     expect((await hr.post('/people/everybody/add/take-back', body)).status).toBe(403)
     await stepped(owner)
-    expect(await ok(owner.post('/people/everybody/add/take-back', body))).toEqual({ takenBack: 2 })
+    // The way back stands on the rows for a day, the same moment for the people of one press.
+    const moments = [(await rowOf(owner, 'Mia Mistake')).addedAt, (await rowOf(owner, 'Max Mistake')).addedAt]
+    expect(moments).toEqual([expect.any(String), moments[0]])
+    expect((await rowOf(hr, 'Mia Mistake')).addedAt).toBeNull()
+    expect(await ok(owner.post('/people/everybody/add/take-back', body))).toEqual({ takenBack: 2, stayed: [] })
+    // On no list any more, also not among those who left.
+    expect(JSON.stringify(await ok(owner.get('/people/employees?limit=100')))).not.toContain('Mistake')
     expect(await rowOf(owner, 'Mia Mistake')).toBeUndefined()
     expect((await tablet.post('/floor/first-pin', { badgeCode: made.badges[0].code, newPin: PIN })).status).toBe(401)
     // Nothing is deleted, and a mistake never works again.
@@ -287,11 +293,18 @@ describe('Undo of adding', () => {
     await expect(admin(`UPDATE "Employee" SET status = 'ACTIVE' WHERE id = $1`, [body.employeeIds[0]])).rejects.toThrow(/added by mistake/)
 
     await stepped(owner)
-    const next = await ok(add(owner, [['Ida', 'Inside']]), 201)
+    const next = await ok(add(owner, [['Ida', 'Inside'], ['Otto', 'Other']]), 201)
     await chooseAndSignIn(next.badges[0].code)
-    const refused = await owner.post('/people/everybody/add/take-back', { employeeIds: [next.people[0].employeeId], workerIds: [next.people[0].workerId] })
+    const both = { employeeIds: next.people.map((person: any) => person.employeeId), workerIds: next.people.map((person: any) => person.workerId) }
+    const refused = await owner.post('/people/everybody/add/take-back', both)
     expect(refused.status).toBe(409)
-    expect(JSON.stringify(refused.body)).toContain('refusal/SIGNED_IN')
+    expect(refused.body.error.issues.map((issue: any) => issue.path)).toEqual(['refusal/SIGNED_IN', 'stays/SIGNED_IN'])
+    expect(refused.body.error.issues[1].message).toBe('Ida Inside')
+    expect(await rowOf(owner, 'Otto Other')).toBeDefined()
+    // "The others": she stays with her sign-in, he goes.
+    expect(await ok(owner.post('/people/everybody/add/take-back', { ...both, theOthers: true }))).toEqual({ takenBack: 1, stayed: [{ name: 'Ida Inside', why: 'SIGNED_IN' }] })
+    expect(await rowOf(owner, 'Otto Other')).toBeUndefined()
+    expect(await rowOf(owner, 'Ida Inside')).toMatchObject({ state: 'WORKS', floor: { active: true, pin: 'CHOSEN' } })
   })
 })
 
@@ -355,16 +368,37 @@ describe('leaving and coming back', () => {
     await expect(admin(`UPDATE "EmployeePastStay" SET "endDate" = $2 WHERE "employeeId" = $1 AND "takenBackAt" IS NULL`, [employeeId, today])).rejects.toThrow(/keeps its person and its days/)
   })
 
+  it('who comes back later gets the sign-in and the badge on the day, not a paper that lies about until then', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Lena', 'Later']]), 201)
+    const { employeeId } = made.people[0]
+    await admin(`UPDATE "Employee" SET "startDate" = $2 WHERE id = $1`, [employeeId, addDays(today, -50)])
+    await ok(hr.post(`/people/employees/${employeeId}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
+    const left = await rowOf(owner, 'Lena Later')
+    await stepped(owner)
+    expect(await ok(owner.post(`/people/employees/${employeeId}/came-back`, { version: left.employeeVersion, firstDay: addDays(today, 30) }))).toMatchObject({ floor: 'NEEDED', badges: [], pins: [] })
+    expect(await rowOf(owner, 'Lena Later')).toMatchObject({ state: 'STARTS', floor: { active: false, badge: null } })
+  })
+
   it('HR opens the record; the sign-in waits for who keeps the badges', async () => {
     await stepped(owner)
     const made = await ok(add(owner, [['Hugo', 'Home']]), 201)
     const { employeeId, workerId } = made.people[0]
     await chooseAndSignIn(made.badges[0].code)
+    // His own phone opens the floor for him, also at home.
+    const own = await ok(supervisor.post('/auth/floor/devices', { siteId: site.id, name: 'Phone of Hugo', mode: 'PHONE', personalWorkerId: workerId }))
+    const phone = new Browser(h.app)
+    await phone.get('/auth/csrf')
+    await ok(phone.post('/floor/device/enrol', { code: own.enrolment.code, appVersion: '1.0.0' }))
+    expect((await phone.get('/floor/device')).status).toBe(200)
     await admin(`UPDATE "Employee" SET "startDate" = $2 WHERE id = $1`, [employeeId, addDays(today, -50)])
     await ok(hr.post(`/people/employees/${employeeId}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
     const left = await rowOf(hr, 'Hugo Home')
     expect(await ok(hr.post(`/people/employees/${employeeId}/came-back`, { version: left.employeeVersion, firstDay: today }))).toMatchObject({ floor: 'NEEDED', badges: [] })
     expect(await rowOf(hr, 'Hugo Home')).toMatchObject({ act: null, waitsFor: 'OPEN_AGAIN' })
+    // The phone stopped with him; the tablet of the hall belongs to nobody and stays.
+    expect((await phone.get('/floor/device')).status).toBe(401)
+    expect((await tablet.get('/floor/device')).status).toBe(200)
     const waits = await rowOf(supervisor, 'Hugo Home')
     expect(waits).toMatchObject({ act: 'OPEN_AGAIN' })
     // "Open again" opens the sign-in, never the PIN of the time before: a new badge is the way in.
