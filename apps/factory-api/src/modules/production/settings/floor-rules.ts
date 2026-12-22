@@ -17,7 +17,7 @@ import {
   type LimitChange,
 } from '@nexus/factory-domain/production/settings/floor-rules'
 import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { SiteView } from './contract'
 import { mayOn, siteOf } from './settings'
 
@@ -184,6 +184,27 @@ export async function changeFloorRules(caller: CommandCaller, siteId: string, bo
     },
   )
   return result
+}
+
+/**
+ * "Make the baskets when I print" switched on at a site inside another command, whose caller has asked production.settings.manage
+ * there and shown the person the site ("Fill in the usual things"): the same row, history and event as the switch in Floor rules. False:
+ * it is on already, nothing changed.
+ */
+export async function basketsAtPrintOnInCommand(tools: CommandTools, site: { readonly id: string; readonly companyId: string }): Promise<boolean> {
+  const { tx, now, context } = tools
+  await tx.$queryRaw`SELECT "id" FROM "ProductionSettings" WHERE "id" = ${site.id}::uuid FOR UPDATE`
+  const row = await readRow(tx, site.id)
+  const before = floorChecksOf(row)
+  const after = changedChecks(before, { basketsAtPrint: true })
+  const fields = changedFields(before, after)
+  if (fields.length === 0) return false
+  const data = audited(after)
+  if (row) await tx.productionSettings.update({ where: { id: site.id }, data: { ...data, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  else await tx.productionSettings.create({ data: { id: site.id, companyId: site.companyId, siteId: site.id, ...data, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null }, select: { id: true } })
+  tools.audit({ action: FLOOR_RULES_ACTION, recordType: 'ProductionSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: audited(before), after: data })
+  tools.emit({ type: 'production.floor_rules_changed', subject: site.id, companyId: site.companyId, siteId: site.id, payload: { siteId: site.id, fields, ...data } })
+  return true
 }
 
 /**

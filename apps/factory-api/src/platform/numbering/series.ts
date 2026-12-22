@@ -17,7 +17,7 @@ import {
   type NumberReset,
 } from '@nexus/factory-domain/numbering/kinds'
 import { NUMBERING_MANAGE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
-import { command, type CommandCaller, type CommandTx } from '../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import type { AllocationSummary, AllocationView, SeriesView } from './contract'
@@ -117,7 +117,7 @@ async function companyOf(caller: CommandCaller, seriesId: string): Promise<strin
   return row.companyId
 }
 
-function mayManage(caller: CommandCaller, companyId: string): void {
+export function mayManage(caller: CommandCaller, companyId: string): void {
   const context = caller.factoryContext
   if (!context) throw new ApiError('unauthenticated')
   if (!can(actorOf(context), NUMBERING_MANAGE, { companyId })) throw new ForbiddenError()
@@ -154,7 +154,8 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
   const startValue = input.startValue ?? 1
   const label = kindLabel(input.kind)
 
-  const { result } = await command(caller, { name: 'numbering.createSeries', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
+  const { result } = await command(caller, { name: 'numbering.createSeries', idempotencyKey, input }, async (tools) => {
+    const { tx, now } = tools
     const scopeKey = reset === 'NEVER' ? NO_RESET_SCOPE : String(input.year ?? Number.parseInt(businessDate(now, BUSINESS_TIME_ZONE).slice(0, 4), 10))
     const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } })
     if (!company) throw new NotFoundError('Company not found.')
@@ -167,29 +168,30 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
     if (family.some((row) => row.scopeKey === scopeKey)) {
       throw new ConflictError(`The ${label} series ${code} ${scopeKey === NO_RESET_SCOPE ? '' : `for ${scopeKey} `}exists already; set its start or move it past a number instead.`)
     }
-    const id = newId()
-    const row = await tx.numberSeries.create({
-      data: {
-        id,
-        companyId: input.companyId,
-        kind: input.kind,
-        code,
-        scopeKey,
-        reset,
-        pattern,
-        fiscal,
-        startValue,
-        nextValue: startValue,
-        createdAt: now,
-        updatedAt: now,
-        createdById: context.audience === 'office' ? context.actorId : null,
-      },
-      select: SELECT,
-    })
-    audit({ recordType: 'NumberSeries', recordId: id, companyId: input.companyId, after: audited(row) })
-    return viewOf(row)
+    return insertSeries(tools, { companyId: input.companyId, kind: input.kind, code, scopeKey, reset, pattern, startValue })
   })
   return result
+}
+
+export interface NewSeriesRow {
+  readonly companyId: string
+  readonly kind: DocumentKind
+  readonly code: string
+  readonly scopeKey: string
+  readonly reset: NumberReset
+  readonly pattern: string
+  readonly startValue: number
+}
+
+/** One series written and audited in the caller's command (also ./start: the missing ones). */
+export async function insertSeries({ tx, audit, now, context }: CommandTools, row: NewSeriesRow): Promise<SeriesView> {
+  const id = newId()
+  const made = await tx.numberSeries.create({
+    data: { id, ...row, fiscal: isFiscalKind(row.kind), nextValue: row.startValue, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null },
+    select: SELECT,
+  })
+  audit({ action: 'numbering.createSeries', recordType: 'NumberSeries', recordId: id, companyId: row.companyId, after: audited(made) })
+  return viewOf(made)
 }
 
 /** numbering.setStart: another first number for a series that has issued none (and was never moved past one). */

@@ -1,0 +1,188 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { START_KINDS } from '@nexus/factory-domain/numbering/start'
+import { STARTER_CLASSES, STARTER_SYMPTOMS } from '@nexus/factory-domain/plant/starter'
+import { routeProblems } from '@nexus/factory-domain/product/routing/rules'
+import { buildApp } from '../../../core/app'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+
+/**
+ * "Fill in the usual things" on an EMPTY factory, with the app's real routes on a throwaway PostgreSQL 17 database from the
+ * migrations: one press makes the number series, the size lists, the ticked departments with the right kinds and their work centres,
+ * "Make the baskets when I print" and the machine types; a second press makes nothing; a person with one right sees and does only that
+ * part. Made-up names. Run with `node scripts/factory/run-pg-tests.mjs platform/admin/setup`.
+ */
+
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+
+const tenant = newId()
+const company = newId()
+const user = newId()
+const NUMBERS: Permission[] = ['numbering.view', 'numbering.manage']
+const SIZES: Permission[] = ['product.styles.view', 'product.styles.manage']
+const DEPARTMENTS: Permission[] = ['workorders.view', 'production.departments.manage']
+const FLOOR: Permission[] = ['production.settings.view', 'production.settings.manage']
+const MACHINES: Permission[] = ['plant.view', 'plant.machines.manage']
+
+const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
+const office = (permissions: Permission[], companies: Grant['companies'] = 'all'): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: user, grants: [grant(permissions, companies)] })
+const SESSIONS: Record<string, SessionContext> = {
+  owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, 'companies.view', 'companies.manage', 'sites.view', 'sites.manage']),
+  finance: office(NUMBERS),
+  manager: office([...DEPARTMENTS, ...FLOOR]),
+  oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
+  reader: office(['workorders.view']),
+  stranger: office(['parties.view']),
+}
+
+type Json = Record<string, any>
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
+const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
+const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, machines: 0 }
+
+let oldSite = ''
+
+beforeAll(async () => {
+  db = await migratedDatabase('admin_setup')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
+  await admin('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2)', [tenant, 'setup'])
+  await admin(`INSERT INTO "Company" (id, "tenantId", code, "legalName", country) VALUES ($1, $2, 'SETUP', 'Seed Setup Ltd', 'GB')`, [company, tenant])
+  // A plant from before the switch existed: no floor rules of its own, so its prints make no baskets.
+  oldSite = newId()
+  await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, 'OLD', 'Seed old plant', 'PLANT')`, [oldSite, tenant, company])
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 180_000)
+
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+  await db?.close()
+}, 60_000)
+
+describe('GET /admin/setup', () => {
+  it('says what an empty factory lacks, and only the parts a person may read', async () => {
+    const all = await setup('owner')
+    expect(all.numbers.companies).toEqual([expect.objectContaining({ companyId: company, code: 'SETUP', may: true, needed: START_KINDS.length })])
+    expect(all.numbers.companies[0].missing.map((row: Json) => row.kind)).toEqual(START_KINDS)
+    expect(all.numbers.companies[0].missing.filter((row: Json) => row.fiscal).map((row: Json) => row.kind)).toEqual(['DDT', 'INVOICE'])
+    expect(all.sizes).toMatchObject({ may: true, lists: 0, missing: [{ code: 'EU-44-60' }, { code: 'S-XXL' }] })
+    expect(all.departments).toEqual({ may: true, departments: [], missingCentres: [] })
+    expect(all.baskets.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', on: false, may: true }])
+    expect(all.machines).toEqual({ may: true, types: 0, missing: STARTER_CLASSES.length + STARTER_SYMPTOMS.length })
+
+    expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
+    expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
+    expect(await setup('stranger')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, machines: null })
+    // The lists of the whole factory are filled by a role over every company.
+    expect(await setup('oneCompany')).toMatchObject({ sizes: { may: false, missing: [] }, departments: { may: false }, machines: { may: false } })
+  })
+})
+
+describe('POST /admin/setup/fill', () => {
+  const everything = () => ({
+    numbers: [{ companyId: company, starts: [{ kind: 'INVOICE', startValue: 41 }, { kind: 'DDT', startValue: 1 }] }],
+    sizes: true,
+    departments: [1, 2, 3, 4, 5, 6],
+    baskets: [oldSite],
+    machines: true,
+  })
+
+  it('does only the part a person may do, says which were left out, and refuses who may do none', async () => {
+    const finance = await fill('finance', everything())
+    expect(finance.made).toEqual({ ...NOTHING, numbers: START_KINDS.length })
+    expect([...finance.left].sort()).toEqual(['baskets', 'departments', 'machines', 'sizes'])
+    expect(await admin(`SELECT count(*)::int AS n FROM "Department"`)).toEqual([{ n: 0 }])
+    expect(await admin(`SELECT count(*)::int AS n FROM "SizeScale"`)).toEqual([{ n: 0 }])
+    expect(await admin(`SELECT "startValue" FROM "NumberSeries" WHERE kind = 'INVOICE'`)).toEqual([{ startValue: 41 }])
+    expect((await call('stranger', 'POST', '/admin/setup/fill', everything())).statusCode).toBe(403)
+    expect((await call('owner', 'POST', '/admin/setup/fill', { baskets: [newId()] })).statusCode).toBe(404)
+  })
+
+  it('makes six departments with the right kinds, one work centre each kind, and the switch with its history', async () => {
+    const manager = await fill('manager', { departments: [1, 2, 3, 4, 5, 6], baskets: [oldSite] })
+    // Pattern and Cutting share the cutting work centre.
+    expect(manager).toEqual({ made: { ...NOTHING, departments: 6, workCentres: 5, baskets: 1 }, left: [] })
+    expect(await admin(`SELECT number, "shortName", "workCentreKind"::text AS kind, "floorReady", seq FROM "Department" ORDER BY seq`)).toEqual([
+      { number: 1, shortName: 'Pattern', kind: 'CUTTING', floorReady: true, seq: 20 },
+      { number: 2, shortName: 'Cutting', kind: 'CUTTING', floorReady: true, seq: 30 },
+      { number: 3, shortName: 'Patch & print', kind: 'FINISHING', floorReady: true, seq: 50 },
+      { number: 4, shortName: 'Stitching', kind: 'SEWING', floorReady: true, seq: 60 },
+      { number: 5, shortName: 'Quality', kind: 'INSPECTION', floorReady: true, seq: 80 },
+      { number: 6, shortName: 'Packing', kind: 'PACKING', floorReady: true, seq: 90 },
+    ])
+    expect((await admin(`SELECT code FROM "WorkCentre" WHERE "siteId" = $1 ORDER BY code`, [oldSite])).map((row) => row.code)).toEqual(['CUT', 'FIN', 'PACK', 'QC', 'SEW'])
+    expect((await admin(`SELECT code, "workCentreKind"::text AS kind FROM "Operation" WHERE "departmentDefault" ORDER BY code`)).map((row) => [row.code, row.kind])).toEqual([
+      ['DEPT-1', 'CUTTING'],
+      ['DEPT-2', 'CUTTING'],
+      ['DEPT-3', 'FINISHING'],
+      ['DEPT-4', 'SEWING'],
+      ['DEPT-5', 'INSPECTION'],
+      ['DEPT-6', 'PACKING'],
+    ])
+    expect(await admin(`SELECT before->>'basketsAtPrint' AS before, after->>'basketsAtPrint' AS after FROM "AuditLog" WHERE action = 'production.changeFloorRules' AND "recordId" = $1`, [oldSite])).toEqual([{ before: 'false', after: 'true' }])
+  })
+
+  it('gives a route that ends in Packing and has its check (the route builder’s own rules)', async () => {
+    const { departments } = (await ok('owner', 'GET', '/production/departments')) as { departments: { id: string; number: number; workCentreKind: 'CUTTING'; status: 'ACTIVE' }[] }
+    const at = (number: number) => departments.find((row) => row.number === number)!.id
+    expect(routeProblems([2, 4, 5, 6].map((number) => ({ departmentId: at(number), isNew: true })), departments)).toEqual({ errors: [], warnings: [] })
+    expect(routeProblems([2, 4, 5].map((number) => ({ departmentId: at(number), isNew: true })), departments).errors).toEqual(['LAST_NOT_PACKING'])
+  })
+
+  it('makes the rest for the Owner, and nothing at all the second time', async () => {
+    const first = await fill('owner', everything())
+    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length }, left: [] })
+    expect((await admin(`SELECT c.code, count(*)::int AS n FROM "SizeScale" c JOIN "Size" s ON s."scaleId" = c.id GROUP BY c.code ORDER BY c.code`))).toEqual([
+      { code: 'EU-44-60', n: 9 },
+      { code: 'S-XXL', n: 5 },
+    ])
+    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'ProductionSettings', 'MachineClass', 'MachineSymptom']
+    const counts = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}"`))[0]!.n] as const)))
+    const before = await counts()
+    expect((await fill('owner', { ...everything(), workCentres: true })).made).toEqual(NOTHING)
+    expect(await counts()).toEqual(before)
+    // The page sees the same: nothing is missing.
+    const after = await setup('owner')
+    expect(after.numbers.companies[0].missing).toEqual([])
+    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [] }, baskets: { sites: [{ on: true }] }, machines: { missing: 0 } })
+  })
+
+  it('gives a new site its work centres, and only those: its switch is on from the start', async () => {
+    const site = (await ok('owner', 'POST', '/org/sites', { companyId: company, code: 'NEW', name: 'Seed new plant', kind: 'PLANT', timezone: 'Europe/Rome' }, 201)) as Json
+    const siteId = (await admin<{ id: string }>(`SELECT id FROM "Site" WHERE code = 'NEW'`))[0]!.id
+    expect(site).toBeTruthy()
+    const seen = await setup('owner')
+    expect(seen.baskets.sites.find((row: Json) => row.siteId === siteId).on).toBe(true)
+    expect(seen.departments.missingCentres.map((row: Json) => [row.siteCode, row.kind]).sort()).toEqual([
+      ['NEW', 'CUTTING'],
+      ['NEW', 'FINISHING'],
+      ['NEW', 'INSPECTION'],
+      ['NEW', 'PACKING'],
+      ['NEW', 'SEWING'],
+    ])
+    expect((await fill('owner', { workCentres: true })).made).toEqual({ ...NOTHING, workCentres: 5 })
+  })
+
+  it('leaves the lists a factory has of its own alone', async () => {
+    await admin(`UPDATE "SizeScale" SET status = 'ARCHIVED' WHERE code = 'S-XXL'`)
+    expect((await fill('owner', { sizes: true, machines: true })).made).toEqual(NOTHING)
+  })
+})

@@ -8,6 +8,8 @@ import { defineManifest, SIGNED_IN } from '../../core/manifest'
 export const manifest = defineManifest({
   'GET /numbering/series': { audiences: ['office'], permission: 'numbering.view', scope: 'record' },
   'POST /numbering/series': { audiences: ['office'], permission: 'numbering.manage', scope: 'record' },
+  // The series one order needs, only the ones the company has none of.
+  'POST /numbering/series/missing': { audiences: ['office'], permission: 'numbering.manage', scope: 'record' },
   'PUT /numbering/series/:seriesId/start': { audiences: ['office'], permission: 'numbering.manage', scope: 'record' },
   'POST /numbering/series/:seriesId/advance': { audiences: ['office'], permission: 'numbering.manage', scope: 'record' },
   'GET /numbering/series/:seriesId/allocations': { audiences: ['office'], permission: 'numbering.view', scope: 'record' },

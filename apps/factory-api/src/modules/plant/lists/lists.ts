@@ -301,42 +301,45 @@ export async function updateSymptom(caller: CommandCaller, symptomId: string, bo
 
 /** POST /plant/starter: the starter set's missing classes and symptoms, in one command (a repeat adds nothing). */
 export async function addStarter(caller: CommandCaller, idempotencyKey?: string) {
-  const context = officeOf(caller)
-  assertManageLists(context)
-  const { result } = await command(caller, { name: 'plant.addStarter', idempotencyKey, input: {} }, async (tools) => {
-    const { tx, now } = tools
-    // Two starters of a tenant at once add once (the second waits, then finds the codes).
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.plant-starter', current_setting('factory.tenant_id', true)), 0))`
-    const classes = await tx.machineClass.findMany({ select: { id: true, code: true } })
-    const symptoms = await tx.machineSymptom.findMany({ select: { code: true } })
-    const missing = missingStarter(new Set(classes.map((row) => row.code)), new Set(symptoms.map((row) => row.code)))
-    const classIds = new Map(classes.map((row) => [row.code, row.id]))
-    let order = await nextOrder(tx, 'class')
-    for (const entry of missing.classes) {
-      const id = newId()
-      await tx.machineClass.create({ data: { id, code: entry.code, labelIt: entry.labelIt, labelEn: entry.labelEn, icon: entry.icon, sortOrder: order++, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
-      classIds.set(entry.code, id)
-      tools.audit({ action: 'plant.addStarter', recordType: 'MachineClass', recordId: id, ...tenantWide, after: { code: entry.code, labelIt: entry.labelIt, labelEn: entry.labelEn, icon: entry.icon } })
-    }
-    let symptomOrder = await nextOrder(tx, 'symptom')
-    const added: string[] = []
-    for (const entry of missing.symptoms) {
-      // A class-bound starter symptom whose class the tenant has not (and the starter did not add): skipped.
-      const classId = entry.classCode ? (classIds.get(entry.classCode) ?? undefined) : null
-      if (classId === undefined) continue
-      const id = newId()
-      await tx.machineSymptom.create({
-        data: { id, classId, code: entry.code, labelIt: entry.labelIt, labelEn: entry.labelEn, icon: entry.icon, colour: entry.colour, unsafe: entry.unsafe, needsDetail: entry.needsDetail, sortOrder: symptomOrder++, createdAt: now, updatedAt: now, createdById: context.actorId },
-        select: { id: true },
-      })
-      added.push(entry.code)
-      tools.audit({ action: 'plant.addStarter', recordType: 'MachineSymptom', recordId: id, ...tenantWide, after: { code: entry.code, classId, unsafe: entry.unsafe } })
-    }
-    const answer = { classes: missing.classes.map((entry) => entry.code), symptoms: added }
-    if (answer.classes.length === 0 && answer.symptoms.length === 0) tools.audit({ action: 'plant.addStarter', recordType: 'MachineClass', recordId: classes[0]?.id ?? newId(), ...tenantWide, after: { added: 0 } })
-    changed(tools, 'STARTER', 'ADDED', [...answer.classes, ...answer.symptoms])
-    return { added: answer }
-  })
+  assertManageLists(officeOf(caller))
+  const { result } = await command(caller, { name: 'plant.addStarter', idempotencyKey, input: {} }, async (tools) => ({ added: await addStarterInCommand(tools) }))
   return result
+}
+
+/** The same inside another command, whose caller has asked the right ("Fill in the usual things"; a new factory's first company). */
+export async function addStarterInCommand(tools: CommandTools): Promise<{ classes: string[]; symptoms: string[] }> {
+  const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
+  const { tx, now } = tools
+  // Two starters of a tenant at once add once (the second waits, then finds the codes).
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.plant-starter', current_setting('factory.tenant_id', true)), 0))`
+  const classes = await tx.machineClass.findMany({ select: { id: true, code: true } })
+  const symptoms = await tx.machineSymptom.findMany({ select: { code: true } })
+  const missing = missingStarter(new Set(classes.map((row) => row.code)), new Set(symptoms.map((row) => row.code)))
+  const classIds = new Map(classes.map((row) => [row.code, row.id]))
+  let order = await nextOrder(tx, 'class')
+  for (const entry of missing.classes) {
+    const id = newId()
+    await tx.machineClass.create({ data: { id, code: entry.code, labelIt: entry.labelIt, labelEn: entry.labelEn, icon: entry.icon, sortOrder: order++, createdAt: now, updatedAt: now, createdById }, select: { id: true } })
+    classIds.set(entry.code, id)
+    tools.audit({ action: 'plant.addStarter', recordType: 'MachineClass', recordId: id, ...tenantWide, after: { code: entry.code, labelIt: entry.labelIt, labelEn: entry.labelEn, icon: entry.icon } })
+  }
+  let symptomOrder = await nextOrder(tx, 'symptom')
+  const added: string[] = []
+  for (const entry of missing.symptoms) {
+    // A class-bound starter symptom whose class the tenant has not (and the starter did not add): skipped.
+    const classId = entry.classCode ? (classIds.get(entry.classCode) ?? undefined) : null
+    if (classId === undefined) continue
+    const id = newId()
+    await tx.machineSymptom.create({
+      data: { id, classId, code: entry.code, labelIt: entry.labelIt, labelEn: entry.labelEn, icon: entry.icon, colour: entry.colour, unsafe: entry.unsafe, needsDetail: entry.needsDetail, sortOrder: symptomOrder++, createdAt: now, updatedAt: now, createdById },
+      select: { id: true },
+    })
+    added.push(entry.code)
+    tools.audit({ action: 'plant.addStarter', recordType: 'MachineSymptom', recordId: id, ...tenantWide, after: { code: entry.code, classId, unsafe: entry.unsafe } })
+  }
+  const answer = { classes: missing.classes.map((entry) => entry.code), symptoms: added }
+  if (answer.classes.length === 0 && answer.symptoms.length === 0) tools.audit({ action: 'plant.addStarter', recordType: 'MachineClass', recordId: classes[0]?.id ?? newId(), ...tenantWide, after: { added: 0 } })
+  changed(tools, 'STARTER', 'ADDED', [...answer.classes, ...answer.symptoms])
+  return answer
 }
 
