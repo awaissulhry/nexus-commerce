@@ -104,7 +104,9 @@ export async function placeOfDeviceCall(auth: OfficeAuth, request: FastifyReques
   const call = await ownOpen(system, device, body.callId)
   const place = call.standsElsewhere ? await knownPlaceOf(system, device.companyId, { departmentId: body.departmentId, lineId: null }) : null
   if (place === null) throw new NotFoundError('Not a department of the factory.')
-  await tellPlace(system, call, place)
+  // The helper runs to what the call says: a place that could not be written is never told as told.
+  const now = (await tellPlace(system, call, place)) ?? (await system.withClient((db) => readCall(db, call.id)))
+  if (now?.place !== place) throw new ConflictError('The place did not go. Tap it again.')
   return { call: { id: call.id }, place }
 }
 

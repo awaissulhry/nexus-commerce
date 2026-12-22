@@ -227,8 +227,12 @@ export function closeHeld(call: Pick<Call, 'open'>, state: StepState): string | 
  * The person hurt called again from another place: this call was closed by the system, and led to the new one. An old one that nobody had closed
  * leads to their next call too; it had shown no sign of life for half an hour.
  */
-export const isMoved = (call: Pick<Call, 'outcome' | 'aliveAt' | 'cancelledAt'>): boolean =>
-  call.outcome?.recordType === 'HelpCall' && !(call.aliveAt && call.cancelledAt && Date.parse(call.cancelledAt) - Date.parse(call.aliveAt) > LIFE_MS)
+export function isMoved(call: Pick<Call, 'outcome' | 'aliveAt' | 'onTheWayAt' | 'cancelledAt'>): boolean {
+  if (call.outcome?.recordType !== 'HelpCall') return false
+  // A closed call has nobody on the way any more; the first who came stands in its own times.
+  const alive = Math.max(...[call.aliveAt, call.onTheWayAt].map((at) => (at ? Date.parse(at) : 0)))
+  return alive === 0 || !call.cancelledAt || Date.parse(call.cancelledAt) - alive <= LIFE_MS
+}
 
 /** Why "Open a maintenance job" is held for a machine call, or null; it is offered on machine and maintenance calls. */
 export function jobHeld(record: Pick<CallRecord, 'outcome' | 'type'>, canNameOutcome: boolean, can: Pick<CallsCan, 'plantJobs' | 'answer'>, busy: boolean): string | null {

@@ -11,7 +11,7 @@ import { DeviceHurtCard } from './view/DeviceHurtCard'
 /** The red button where nobody is signed in, and what it says after the press: never more than is true, and no name of anybody. */
 const draw = (hurt: Partial<DeviceHurt>, locale: 'en' | 'it' | 'ur' = 'en', below = false) =>
   renderToString(
-    createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(DeviceHurtCard, { below, number: '1122', hurt: { state: null, unsent: null, failed: false, telling: null, press: () => undefined, another: () => undefined, place: () => undefined, mistake: () => undefined, ...hurt } }) })),
+    createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(DeviceHurtCard, { below, number: '1122', hurt: { state: null, unsent: null, failed: false, telling: null, rests: false, press: () => undefined, another: () => undefined, place: async () => true, mistake: async () => true, ...hurt } }) })),
   ).replace(/<!-- -->/g, '')
 const state = (extra: Partial<DeviceHurtState>): DeviceHurtState => ({ emergency: '1122', calls: [], departments: [], closed: null, ...extra })
 const call = (extra: object = {}): DeviceHurtState['calls'][number] => ({ id: 'c', status: 'SENT', minutes: 0, heard: true, comers: [], place: null, asksPlace: false, changesPlace: false, mistake: false, ...extra })
@@ -54,7 +54,11 @@ describe('a person is hurt and nobody is signed in', () => {
     const departments = [{ id: 'd1', number: 1, name: 'Pattern', shortName: 'Pattern', tone: 'cyan', icon: 'shirt', nameI18n: { it: 'Cartamodello' } }]
     const html = draw({ state: state({ calls: [call({ asksPlace: true })], departments }) })
     expect(html).toMatch(/Help is called\.[^]*Where are you\?[^]*Pattern/)
-    expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: 'failed' })).toMatch(/Where are you\?[^]*role="alert"/)
+    expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: { callId: 'c', state: 'failed' } })).toMatch(/Where are you\?[^]*role="alert"/)
+    // Another call's trouble is not said here.
+    expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: { callId: 'd', state: 'failed' } })).not.toContain('role="alert"')
+    // The question closes only when the place went.
+    expect(readFileSync(new URL('./view/DeviceHurtCard.tsx', import.meta.url), 'utf8')).toMatch(/hurt\.place\(call\.id, action\.departmentId\)\.then\(\(went\) => \(went \? setAsks\(null\)/)
     // Kept in the company's language, read in the one of the page.
     const known = draw({ state: state({ calls: [call({ place: 'Cartamodello', changesPlace: true })], departments }) })
     expect(known).toContain('They read: near Pattern.')
@@ -79,6 +83,8 @@ describe('a person is hurt and nobody is signed in', () => {
     // In the first minute a second tap is the same person's.
     expect(draw({ state: state({ calls: [call()] }) })).not.toContain(own)
     for (const first of [call({ minutes: 1 }), call({ comers: [{ minutes: 0, here: true }] })]) expect(draw({ state: state({ calls: [first] }) })).toContain(own)
+    // A moment after a call went out a press would be taken for its second tap: the button waits and says why.
+    expect(draw({ state: state({ calls: [call({ minutes: 1 })] }), rests: true })).toMatch(/aria-disabled="true"[^>]*aria-description="One moment[^]*One moment: the last call has only just gone out\./)
     const two = draw({ state: state({ calls: [call({ minutes: 6, comers: [{ minutes: 5, here: true }] }), call({ id: 'd', minutes: 1, heard: false })] }) })
     expect(two.match(/Help is called\./g)).toHaveLength(2)
     expect(two).toMatch(/6 min ago[^]*Somebody is there\.[^]*1 min ago[^]*Nobody has this on the phone now\./)

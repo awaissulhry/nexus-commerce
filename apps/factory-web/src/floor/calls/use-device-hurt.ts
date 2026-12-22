@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
 import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
-import { CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_LIMITS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { ApiClient } from '../../lib/api/client'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { departmentLookSchema } from '../basket/api'
@@ -49,10 +49,13 @@ export interface DeviceHurt {
   readonly press: () => void
   /** Somebody else is hurt too: a call of their own. */
   readonly another: () => void
-  readonly place: (callId: string, departmentId: string) => void
-  readonly mistake: (callId: string) => void
-  /** A tap on an open call that is on its way, or did not go. */
-  readonly telling: 'busy' | 'failed' | null
+  /** True: it went. */
+  readonly place: (callId: string, departmentId: string) => Promise<boolean>
+  readonly mistake: (callId: string) => Promise<boolean>
+  /** A tap on an open call that is on its way, or did not go: which one. */
+  readonly telling: { readonly callId: string; readonly state: 'busy' | 'failed' } | null
+  /** A call went out this moment: until then a press for another person would be taken for its second tap. */
+  readonly rests: boolean
 }
 
 const BEAT_MS = 15_000
@@ -63,6 +66,12 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
   const [state, setState] = useState<DeviceHurtState | null>(null)
   const [failed, setFailed] = useState(false)
   const [telling, setTelling] = useState<DeviceHurt['telling']>(null)
+  const [sentAt, setSentAt] = useState<number | null>(null)
+  useEffect(() => {
+    if (sentAt === null) return
+    const rest = window.setTimeout(() => setSentAt(null), CALL_LIMITS.anotherPressMs + 1_000)
+    return () => window.clearTimeout(rest)
+  }, [sentAt])
   const read = useCallback(async () => {
     const answer = await floorRead(api, '/production/calls/device/hurt', { schema: deviceHurt })
     if (answer.ok) setState(answer.value)
@@ -82,6 +91,7 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
     (another: boolean) => {
       setFailed(false)
       setTelling(null)
+      setSentAt(Date.now())
       void queue
         .keepHurt(another)
         .catch(() => sendDeviceHurt(api, { clientEventId: newIdempotencyKey(), occurredAt: new Date().toISOString(), ...(another ? { another } : {}) }, SEND_LIMIT_MS).then(() => read()))
@@ -91,10 +101,11 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
   )
   const tell = useCallback(
     async (what: 'place' | 'mistake', body: { readonly callId: string; readonly departmentId?: string }) => {
-      setTelling('busy')
+      setTelling({ callId: body.callId, state: 'busy' })
       const went = await answerDeviceHurt(api, what, body)
       await read()
-      setTelling(went ? null : 'failed')
+      setTelling(went ? null : { callId: body.callId, state: 'failed' })
+      return went
     },
     [api, read],
   )
@@ -104,8 +115,9 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
     failed,
     press: () => send(false),
     another: () => send(true),
-    place: (callId, departmentId) => void tell('place', { callId, departmentId }),
-    mistake: (callId) => void tell('mistake', { callId }),
+    place: (callId, departmentId) => tell('place', { callId, departmentId }),
+    mistake: (callId) => tell('mistake', { callId }),
     telling,
+    rests: sentAt !== null,
   }
 }
