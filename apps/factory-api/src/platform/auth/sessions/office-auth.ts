@@ -44,7 +44,7 @@ export interface AuthRateLimits {
   readonly resetRequest: AuthRateLimit
   /** Using a link: accept an invitation, set a new password, preview. */
   readonly tokenUse: AuthRateLimit
-  /** Step-up and two-factor codes: per signed-in session (its own cookie). */
+  /** Step-up and two-factor codes: per signed-in person, over all their sessions. */
   readonly codes: AuthRateLimit
   /** Opening and answering a one-off link (platform/links): a token tried from one address. */
   readonly linkUse: AuthRateLimit

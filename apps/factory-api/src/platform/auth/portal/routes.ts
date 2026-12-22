@@ -1,6 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { callerKeyOf } from '../../../core/urgent'
+import { budgetKeyOf } from '../../../core/rate-limit'
 import { AUTH_RATE_LIMITS, type AuthRateLimit } from '../sessions/office-auth'
 import { changeLocale, firstVisit, me, refresh, terms } from './account'
 import { askForLink } from './ask'
@@ -73,8 +73,8 @@ import { acceptWelcome, previewWelcome } from './welcome'
 export default defineRoutes('auth-portal', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
   const limit = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs } })
-  // The codes of a signed-in person count for that person's own cookie: a house has many people.
-  const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, keyGenerator: callerKeyOf } })
+  // The codes of a signed-in person count for the PERSON, whatever cookie they bring: asked once the access check has read the session.
+  const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, hook: 'preHandler' as const, keyGenerator: budgetKeyOf } })
 
   app.post('/portal/signin/start', { schema: startContract, config: limit(limits.signIn) }, (request, reply) => startSignIn(app, request, reply, request.body))
   app.post('/portal/signin/code', { schema: codeContract, config: limit(limits.signIn) }, (request, reply) => signInWithCode(app, request, reply, request.body))

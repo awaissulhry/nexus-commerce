@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { clientNetworkOf } from '../../../core/client-address'
 import { ApiError } from '../../../core/errors'
 import { defineRoutes } from '../../../core/manifest'
-import { callerKeyOf } from '../../../core/urgent'
+import { budgetKeyOf } from '../../../core/rate-limit'
 import { AUTH_RATE_LIMITS, officeAuthOf, SIGN_IN_PEOPLE_OF_A_NETWORK, type AuthRateLimit } from '../sessions/office-auth'
 import { normalizeEmail } from '../users/email'
 import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, startTotpReplace, startTotpSetup } from './account'
@@ -44,8 +44,8 @@ import { proveStepUp } from './step-up-policy'
 export default defineRoutes('auth-office', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
   const limit = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs } })
-  // The codes of a signed-in person count for that person's own cookie: a house has many people.
-  const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, keyGenerator: callerKeyOf } })
+  // The codes of a signed-in person count for the PERSON, whatever cookie they bring: asked once the access check has read the session.
+  const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, hook: 'preHandler' as const, keyGenerator: budgetKeyOf } })
 
   // Two numbers for signing in: the network as a whole (`config`, before the body is read), and one e-mail from that network. The key is
   // an HMAC: no address and no e-mail is ever a key.
