@@ -292,6 +292,11 @@ describe('what is missing for an order, from the database', () => {
       await raw(`UPDATE "BomLine" SET "customerSuppliedByPartyId" = NULL WHERE "revisionId" = $1 AND id <> $2`, [cell!.revision, cell!.bom])
       // Nobody planned it, nothing came: the plan has no number for it, and it is said.
       expect(await waits()).toEqual(missing)
+      // The work is made here although its line stands at another plant: its customer's part is said all the same.
+      const [stood] = await admin<{ site: string | null }>(`SELECT "siteId" AS site FROM "SalesOrderLine" WHERE id = $1`, [cell!.id])
+      await raw(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [cell!.id, idOf('site:A2')])
+      expect(await waits()).toEqual(missing)
+      await raw(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [cell!.id, stood!.site])
       expect(await waits({ orderIds: [cell!.order] })).toEqual(missing)
       const orderLines = await admin<{ id: string; order: string }>(`SELECT DISTINCT l.id, l."orderId" AS "order" FROM "WorkOrderSize" z JOIN "SalesOrderLine" l ON l.id = z."salesOrderLineId" WHERE z."workOrderId" = $1`, [workOrder])
       const set = (values: Json) => raw(`UPDATE "CustomerMaterial" SET "receivedQuantity" = $2, "returnedQuantity" = $3, "saidAllAt" = $4 WHERE "partyId" = $1`, [brand, values.received ?? 0, values.returned ?? 0, values.said ? new Date().toISOString() : null])

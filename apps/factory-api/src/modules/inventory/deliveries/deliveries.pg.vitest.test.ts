@@ -467,20 +467,21 @@ describe('the tab', () => {
 })
 
 describe('what customers send themselves', () => {
+  const asSeed = async (sql: string, values: unknown[]) => {
+    await admin('BEGIN')
+    try {
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(sql, values)
+    } finally {
+      await admin('COMMIT')
+    }
+  }
   it('is named only to who works where it is made; what no plant makes yet, to every plant of the company', async () => {
     await admin(`INSERT INTO "Site" SELECT (jsonb_populate_record(NULL::"Site", to_jsonb(s) || jsonb_build_object('id', $1::text, 'code', 'A9', 'name', 'Made-up second plant'))).* FROM "Site" s WHERE s.id = $2`, [OTHER_PLANT, A.siteA1])
     const [line] = await admin<{ id: string; order: string; party: string; number: string; bom: string; revision: string }>(
-      `SELECT l.id, o.id AS "order", o."partyId" AS party, o.number, b.id AS bom, b."revisionId" AS revision FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" CROSS JOIN LATERAL (SELECT * FROM "BomLine" LIMIT 1) b WHERE o.number = 'SEED-SO-0002' ORDER BY l.seq LIMIT 1`,
+      `SELECT l.id, o.id AS "order", o."partyId" AS party, o.number, b.id AS bom, b."revisionId" AS revision FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" CROSS JOIN LATERAL (SELECT * FROM "BomLine" WHERE "itemId" = $1 LIMIT 1) b WHERE o.number = 'SEED-SO-0002' ORDER BY l.seq LIMIT 1`,
+      [A.lining],
     )
-    const asSeed = async (sql: string, values: unknown[]) => {
-      await admin('BEGIN')
-      try {
-        await admin('SET LOCAL session_replication_role = replica')
-        await admin(sql, values)
-      } finally {
-        await admin('COMMIT')
-      }
-    }
     await asSeed(`INSERT INTO "CustomerMaterial" (id, "tenantId", "companyId", "partyId", "orderId", "orderLineId", "bomRevisionId", "bomLineId", "itemId", "itemColourId", uom, "expectedQuantity", "receivedQuantity", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'M', 7, 3, now())`, [newId(), A.tenant, A.companyA, line!.party, line!.order, line!.id, line!.revision, line!.bom, A.lining, A.liningGRY])
     const seen = async (session: string) => ((await ok(session, 'GET', '/inventory/deliveries')).fromCustomers as Json[]).map((row) => [row.number, row.mayReceive])
     await asSeed(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [line!.id, A.siteA1])
@@ -515,5 +516,23 @@ describe('what customers send themselves', () => {
       ['inventory.customerSendsMore', IDS.second],
     ])
     expect((await admin<{ change: string }>(`SELECT payload->>'change' AS change FROM "OutboxEvent" WHERE type = 'customer_material.changed' AND subject = $1 ORDER BY "occurredAt", id`, [orderId])).map((event) => event.change)).toEqual(['SAID_ALL', 'MORE_COMES'])
+  })
+
+  it('goods and "that is all" in one press; the delivery taken back, it is waited for again; a closed order waits for nothing', async () => {
+    const row = async () => ((await ok('operator', 'GET', '/inventory/deliveries')).fromCustomers as Json[])[0]!
+    const { orderId, customer } = await row()
+    const window = await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)
+    const goods = { siteId: A.siteA1, partyId: customer.id, orderId, locationId: window.places[0].id, thatIsAll: true, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '2', uom: 'M' }] }
+    const came = (await ok('warehouse', 'POST', '/inventory/receipts/customer', goods, 201)).receipt
+    const kept = async () => (await admin<{ received: string; said: boolean }>(`SELECT "receivedQuantity"::text AS received, "saidAllAt" IS NOT NULL AS said FROM "CustomerMaterial" WHERE "orderId" = $1`, [orderId]))[0]
+    expect(await kept()).toEqual({ received: '2.0000', said: true })
+    expect(await row()).toMatchObject({ saidAll: { at: expect.any(String) } })
+    await ok('warehouse', 'POST', `/inventory/deliveries/${came.id}/back`, { reason: 'Made-up.' })
+    expect(await kept()).toEqual({ received: '0.0000', said: false })
+    expect(await row()).toMatchObject({ saidAll: null, mayReceive: true })
+    const [was] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [orderId])
+    await asSeed(`UPDATE "SalesOrder" SET status = 'CLOSED' WHERE id = $1`, [orderId])
+    await refused('operator', 'POST', '/inventory/receipts/customer/all', { orderId, all: true }, 409)
+    await asSeed(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [orderId, was!.status])
   })
 })

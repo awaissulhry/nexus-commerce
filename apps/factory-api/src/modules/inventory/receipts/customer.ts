@@ -80,13 +80,15 @@ async function orderOf(tools: CommandTools, input: { readonly orderId: string | 
   return order
 }
 
+const lockOrder = (tools: CommandTools, orderId: string) => tools.tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
+
 /**
  * "That is all, go on" of an order's materials that did not come whole (`all`), or taken back: on the rows, with when and who; the row's
  * numbers stay as they are. Answers how many it said it of. The order's materials are planned first when nobody did.
  */
 async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean): Promise<number> {
   const { tx, now } = tools
-  await tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
+  await lockOrder(tools, order.id)
   if (all && (await tx.customerMaterial.count({ where: { orderId: order.id } })) === 0) await planInCommand(tools, order)
   const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true }, orderBy: { id: 'asc' } })
   const open = rows.filter((row) => (all ? row.saidAllAt === null && row.receivedQuantity.lt(row.expectedQuantity) : row.saidAllAt !== null))
@@ -116,6 +118,7 @@ export async function sayAll(caller: CommandCaller, body: { readonly orderId: st
     return [...sites].some((siteId) => can(actor, INVENTORY_RECEIVE, { companyId: found.companyId, siteId, partyId: found.partyId })) ? found : null
   })
   if (!order) throw new NotFoundError('Order not found.')
+  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: nothing is waited for any more.`)
   const { result } = await command(caller, { name: 'inventory.customerSaysAll', idempotencyKey, input: body }, async (tools) => {
     const materials = await sayAllInCommand(tools, order, body.all)
     if (materials === 0) throw new InvalidStateError(body.all ? `Nothing is still to come for ${order.number} from its customer.` : `Nobody said "that is all" for ${order.number}.`)
@@ -142,6 +145,8 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
     const order = await orderOf(tools, { orderId: body.orderId, partyId: party.id, companyId: site.companyId })
     const at = receivedAt ?? now
     if (at > now) throw invalid([{ path: 'body/receivedAt', message: 'Not in the future.' }])
+    // "That is all" is written on the order's materials: its row first, before the stock, as whoever changes the order takes them.
+    if (order && body.thatIsAll) await lockOrder(tools, order.id)
     const items = await tx.item.findMany({ where: { id: { in: [...new Set(body.lines.map((line) => line.itemId))] } }, select: { id: true, code: true, tracking: true, baseUom: true } })
     const lineIssues: Issue[] = []
     body.lines.forEach((line, index) => {

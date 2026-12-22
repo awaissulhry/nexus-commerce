@@ -153,12 +153,13 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
   const orderOfLine = new Map(plan.inputs.input.orderLines.map((line) => [line.orderLineId, line.orderId]))
   // The lines asked for: the orders' own, and those the work orders make.
   const workOrders = new Set(wanted.flatMap((entry) => (entry.workOrderId ? [entry.workOrderId] : [])))
+  const made = new Set(cells.filter((cell) => workOrders.has(cell.workOrderId)).map((cell) => cell.orderLineId))
   const lines = await db.salesOrderLine.findMany({
-    where: { takenOut: false, OR: [{ orderId: { in: wanted.flatMap((entry) => (entry.orderId ? [entry.orderId] : [])) } }, { id: { in: [...new Set(cells.filter((cell) => workOrders.has(cell.workOrderId)).map((cell) => cell.orderLineId))] } }] },
+    where: { takenOut: false, OR: [{ orderId: { in: wanted.flatMap((entry) => (entry.orderId ? [entry.orderId] : [])) } }, { id: { in: [...made] } }] },
     select: { id: true, orderId: true, siteId: true, order: { select: { id: true, companyId: true, partyId: true } } },
     orderBy: [{ seq: 'asc' }, { id: 'asc' }],
   })
-  const theirs = await fromCustomers(db, site, lines.filter((line) => line.siteId === null || line.siteId === site.id))
+  const theirs = await fromCustomers(db, site, lines.filter((line) => line.siteId === null || line.siteId === site.id || made.has(line.id)))
   const leftOutOf = (orderId: string | null, workOrderId: string | null): LeftOut[] => [
     ...(workOrderId === null ? lines.filter((line) => line.orderId === orderId && line.siteId !== null && line.siteId !== site.id).map((line) => ({ code: 'OTHER_PLANT' as const, orderLineId: line.id, item: null, size: null })) : []),
     ...theirs.flatMap((row) => ((workOrderId === null ? lines.some((line) => line.id === row.orderLineId && line.orderId === orderId) : cells.some((cell) => cell.workOrderId === workOrderId && cell.orderLineId === row.orderLineId)) ? [{ code: 'FROM_CUSTOMER' as const, orderLineId: row.orderLineId, item: row.item, size: null }] : [])),
