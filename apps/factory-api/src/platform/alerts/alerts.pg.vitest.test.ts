@@ -306,7 +306,7 @@ describe('the alerts (home.alerts)', () => {
     const so2 = await alertOf('ORDER_LATE_RISK', ids.so2)
     const read = await ok('planner', 'GET', `/alerts/${so2.id}`)
     expect(read.alert).toMatchObject({ id: so2.id, record: { type: 'SalesOrder', id: ids.so2, label: 'SEED-SO-0002' }, facts: { daysLeft: 2 } })
-    expect(read.rule.sentence).toMatch(/^When an order is promised within 3 days and is not ready, or is late, tell Planner by the bell at most once a day\.$/)
+    expect(read.rule.sentence).toMatch(/^When an order is promised within 3 days and is not ready, is late, or the floor says it will be, tell Planner by the bell at most once a day\.$/)
     expect((read.history as Json[]).map((entry) => [entry.verb, entry.actor])).toEqual([['RAISED', null]])
     expect((read.similar as Json[]).map((entry) => entry.record.label)).toContain('SEED-SO-0001')
     expect((await call('outsider', 'GET', `/alerts/${so2.id}`)).status).toBe(404)

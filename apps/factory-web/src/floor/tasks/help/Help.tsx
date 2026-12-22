@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { TASK_ROUTES } from '../routes'
@@ -12,6 +13,7 @@ import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
 import { askOf, CALL_ANSWER, CALL_SEND, callWords, closePayload, detailsHeld, detailsOf, newlyOnTheWay, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { keepHelp, keptHelp } from './kept'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
 /**
@@ -19,8 +21,10 @@ import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
  * (`andon.call.send`: it works offline and the office records it once; a second tap shows the call, never a second one),
  * the two ticks follow it, and the open call is read again when the office recorded it, on every live hint from the
  * responder (`help_call.*`: "On my way" plays the success sound) and on a beat while the screen is in view (a missed hint).
- * "It's solved" and "Cancel call" queue too (`andon.call.answer`); details on a call need the network: words, and on a
- * material call why and how much (B-W2b-81; MES-137). What the tablet read stays for this visit with its time (offline: "as of").
+ * A call goes out on every device at once, also from an own phone where no department is picked; where the person is, is asked on the
+ * call's card after it went. "It's solved" and "Cancel call" queue too (`andon.call.answer`); details on a call need the network: words, and on a
+ * material call why and how much (B-W2b-81; MES-137). What the tablet read stays for this visit with its time (offline: "as of");
+ * who can be called stays on the device (kept.ts), so the buttons are there with no network too.
  */
 
 const KEPT = new AsOfMemory<HelpStation>(1)
@@ -33,6 +37,8 @@ export function FloorHelp() {
   const feedback = useConfirmFeedback()
   const { frame, onFrame } = store.frame('tile.help', { showHome: true })
   const { api, me, online, sessionEnded, queue, queueSnapshot } = store
+  const deviceId = store.device?.device.id ?? null
+  const { departments } = useDepartments(api, { locale: store.floorLocale })
   const [station, setStation] = useState<{ readonly value: HelpStation; readonly asOf: string | null } | null>(null)
   const [step, setStep] = useState<HelpStep>({ kind: 'loading' })
   const current = useRef(step)
@@ -49,7 +55,7 @@ export function FloorHelp() {
         void sessionEnded()
         return null
       }
-      const kept = KEPT.get('station')
+      const kept = KEPT.get('station') ?? keptHelp(deviceId)
       const waits = answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable'
       if (kept && waits) {
         setStation({ value: kept.value, asOf: kept.asOf })
@@ -61,12 +67,13 @@ export function FloorHelp() {
       return null
     }
     KEPT.keep('station', answer.value)
+    keepHelp(deviceId, answer.value, new Date())
     if (newlyOnTheWay(open.current, answer.value.open)) feedback('success')
     open.current = answer.value.open
     setStation({ value: answer.value, asOf: null })
     setStep((now) => (now.kind === 'loading' ? { kind: 'tiles' } : now))
     return answer.value
-  }, [api, feedback, sessionEnded])
+  }, [api, deviceId, feedback, sessionEnded])
 
   // On opening, and when the network is back.
   useEffect(() => {
@@ -121,7 +128,7 @@ export function FloorHelp() {
 
   const press = async (typeId: string) => {
     const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)
-    if (!tile || !station?.value.station) return
+    if (!tile) return
     const what = tilePress(tile, queued)
     feedback('success')
     if (what.kind === 'open') return setStep({ kind: 'call', callId: what.callId })
@@ -166,6 +173,23 @@ export function FloorHelp() {
     feedback('success')
     await read()
     setStep({ kind: 'call', callId: call.id, done: shown.ask ? 'ask' : 'details' })
+  }
+
+  /** Where the person is, told on the open call: the call is out already, so a failure only says to try again. */
+  const sayPlace = async (departmentId: string) => {
+    const shown = current.current
+    const call = shown.kind === 'call' ? callOf(shown.callId) : null
+    if (shown.kind !== 'call' || !call || !online || shown.placing === 'busy') return
+    setStep({ ...shown, placing: 'busy' })
+    const answer = await addDetails(api, call, { departmentId }, newIdempotencyKey())
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setStep({ ...shown, placing: 'failed' })
+    }
+    feedback('success')
+    await read()
+    setStep({ kind: 'call', callId: call.id, done: 'place' })
   }
 
   const back = () => {
@@ -226,6 +250,11 @@ export function FloorHelp() {
         return
       case 'sendDetails':
         return void sendDetails()
+      case 'place':
+        return void sayPlace(action.departmentId)
+      case 'again':
+        setStep({ kind: 'loading' })
+        return void read()
       case 'machine':
         return router.push(TASK_ROUTES.machine)
       case 'incident':
@@ -236,5 +265,5 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, step, station: station?.value ?? null, asOf: station?.asOf ?? null, queued }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, step, station: station?.value ?? null, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
 }

@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { placeShown, saidPlaceOf, wordsOfNote } from '@nexus/factory-domain/production/calls/place'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandTx } from '../../../core/command'
 import type { CallContext } from './access'
@@ -327,6 +328,7 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
   return rows.map((row) => {
     const team = row.type.responderTeamId ? (teams.get(row.type.responderTeamId) ?? null) : null
     const seenBy = row.seenById ? (people.get(row.seenById) ?? null) : null
+    const place = saidPlaceOf(row.note)
     return {
       id: row.id,
       version: row.version,
@@ -334,12 +336,14 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       status: row.status as CallStatus,
       open: isOpenCall(row.status),
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
-      station: { id: row.station.id, code: row.station.code, name: row.station.name },
-      line: row.line ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
+      // A call whose sender stood at no station: the place they said (or that nobody knows it yet), never the station it hangs on.
+      station: { id: row.station.id, ...(place ? placeShown(place) : { code: row.station.code, name: row.station.name }) },
+      saidPlace: place ? { name: place.name } : null,
+      line: row.line && !place ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,
       responderTeam: team ? { id: team.id, code: team.code, name: team.name } : null,
-      note: row.note,
+      note: wordsOfNote(row.note),
       reasonCode: row.reasonCode,
       requestedQuantity: row.requestedQuantity === null ? null : decimalText(row.requestedQuantity.toString()),
       sentAt: toUtcIso(row.sentAt),

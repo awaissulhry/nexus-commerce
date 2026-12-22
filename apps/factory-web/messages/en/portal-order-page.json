@@ -23,11 +23,29 @@
     "toOrders": "Back to your orders",
     "lines": {
       "sent": "The order is sent: take it back to change it.",
+      "started": "The factory works on the design already. To change a line, write to the factory in the chat.",
       "open": "Open the order"
     },
     "look": {
       "draft": "Draft",
       "nextDraft": "Send it to the factory when you are ready."
+    },
+    "closed": {
+      "refused": {
+        "head": "The factory said no",
+        "why": "Why: {reason}",
+        "noWhy": "No reason is written here.",
+        "next": "Write to the factory, or make a new order.",
+        "lines": "The factory said no to this order: its lines do not change any more."
+      },
+      "withdrawn": {
+        "head": "This order was withdrawn",
+        "next": "Make a new order when you need one.",
+        "lines": "This order was withdrawn: its lines do not change any more."
+      },
+      "stop": "This order goes no further.",
+      "write": "Write to the factory",
+      "newOrder": "New order"
     }
   },
   "changes": {
@@ -40,7 +58,11 @@
         "ask": "**Yes, by an ask.** You ask; the factory says yes or no.",
         "left": "**No.** It left the factory. A change now is a return.",
         "partly": "**Partly.** What left the factory is a return; for the rest, write to the factory in the chat.",
-        "free": "**Yes, freely.** You change the order until the factory confirms it."
+        "free": "**Yes, until the factory answers.** Take it back, change it, send it again.",
+        "draft": "**Yes, freely.** You did not send it yet.",
+        "started": "**Only with the factory’s yes.** It works on the design already. Write to the factory in the chat.",
+        "refused": "**No.** The factory said no to this order.",
+        "withdrawn": "**No.** This order was withdrawn."
       },
       "next": {
         "printed": "when the design is on the pieces",
@@ -70,13 +92,17 @@
         "waiting": "Please accept the change",
         "notConfirmed": "Not confirmed yet",
         "design": "The design waits for approval",
-        "agreed": "Agreed"
+        "agreed": "Agreed",
+        "refused": "Not agreed",
+        "withdrawn": "Withdrawn"
       },
       "sentence": {
         "waiting": "The factory changed your order and asks you to accept it.",
         "notConfirmed": "The factory did not confirm the order yet.",
         "design": "You and the factory agree on this order. The design still waits for your approval.",
-        "agreed": "You and the factory agree on this order."
+        "agreed": "You and the factory agree on this order.",
+        "refused": "The factory said no to this order.",
+        "withdrawn": "This order was withdrawn."
       },
       "confirmed": "The factory’s confirmation",
       "byFactory": "The factory · {date}",

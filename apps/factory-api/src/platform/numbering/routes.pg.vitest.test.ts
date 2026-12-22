@@ -88,7 +88,7 @@ describe('POST /numbering/series/missing', () => {
     const response = await call('admin', 'POST', '/numbering/series/missing', { companyId: companyFour, starts: [{ kind: 'INVOICE', startValue: 41 }] })
     expect(response.statusCode, response.body).toBe(200)
     const made = (response.json() as { made: (Series & { kind: string; pattern: string; reset: string })[] }).made
-    expect(made.map((row) => row.kind)).toEqual(['PORTAL_REQUEST', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'INSPECTION', 'RELEASE', 'HOLD', 'NCR', 'SHIPMENT', 'INVOICE'])
+    expect(made.map((row) => row.kind)).toEqual(['PORTAL_REQUEST', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'INSPECTION', 'RELEASE', 'HOLD', 'NCR', 'SHIPMENT', 'INVOICE', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'LOT', 'INCOMING_INSPECTION', 'CLAIM', 'COUNT'])
     expect(made.find((row) => row.kind === 'INVOICE')).toMatchObject({ code: 'MAIN', pattern: 'FT-{YYYY}-{N:5}', startValue: 41, nextValue: 41 })
     expect(made.find((row) => row.kind === 'BATCH')).toMatchObject({ reset: 'NEVER', scopeKey: 'ALL', startValue: 1 })
     // The DDT waits for its start number: the person had not seen it.
@@ -169,12 +169,19 @@ describe('GET /numbering/series', () => {
   it('lists the series the caller\'s grant reaches, with their next number', async () => {
     await call('admin', 'POST', '/numbering/series', { companyId: companyTwo, kind: 'WORK_ORDER', reset: 'NEVER' })
     const all = (await call('viewer', 'GET', '/numbering/series')).json() as { series: Series[] }
-    expect(new Set(all.series.map((series) => series.companyId))).toEqual(new Set([companyOne, companyTwo]))
+    // Exactly the companies of their own tenant that have a series, read past the wall: whatever the tests before this one made.
+    const withSeries = async (tenant: string) => (await db.admin.query<{ id: string }>(`SELECT DISTINCT "companyId"::text AS id FROM "NumberSeries" WHERE "tenantId" = $1`, [tenant])).rows.map((row) => row.id)
+    const own = await withSeries(tenantA)
+    expect(own).toEqual(expect.arrayContaining([companyOne, companyTwo]))
+    expect(new Set(all.series.map((series) => series.companyId))).toEqual(new Set(own))
+    expect(own).not.toContain(companyB)
     const one = (await call('admin-one', 'GET', '/numbering/series')).json() as { series: Series[] }
     expect(one.series.length).toBeGreaterThan(0)
     expect(one.series.every((series) => series.companyId === companyOne)).toBe(true)
     const workOrders = (await call('viewer', 'GET', `/numbering/series?companyId=${companyTwo}&kind=WORK_ORDER`)).json() as { series: Series[] }
     expect(workOrders.series).toEqual([expect.objectContaining({ scopeKey: 'ALL', year: null, nextNumber: 'WO-••••••' })])
+    // Another tenant has none, and sees none of these.
+    expect(await withSeries(tenantB)).toEqual([])
     expect(((await call('admin-b', 'GET', '/numbering/series')).json() as { series: Series[] }).series).toEqual([])
     expect((await call('floor', 'GET', '/numbering/series')).statusCode).toBe(403)
     expect((await call('viewer', 'GET', '/numbering/series?kind=NOPE')).statusCode).toBe(400)

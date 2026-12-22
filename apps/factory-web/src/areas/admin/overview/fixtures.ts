@@ -1,6 +1,9 @@
 import { createElement } from 'react'
+import { USUAL_PLACES } from '@nexus/factory-domain/inventory/locations/usual'
 import { START_FISCAL_KINDS, START_KINDS, usualPattern } from '@nexus/factory-domain/numbering/start'
+import { USUAL_RUN_TIME } from '@nexus/factory-domain/planning/settings/settings'
 import { USUAL_SCALES } from '@nexus/factory-domain/product/sizes/usual'
+import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
 import { READY_DEPARTMENTS, readyNames, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { DepartmentAnswer } from '../../../lib/department/model'
@@ -46,13 +49,21 @@ export const EMPTY_SETUP: SetupAnswer = {
   sizes: { may: true, lists: 0, missing: USUAL_SCALES.map(({ code, name }) => ({ code, name })) },
   departments: { may: true, departments: [], missingCentres: [] },
   baskets: { sites: [{ ...plant, on: false, may: true }] },
+  places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
+  morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
+  helpCalls: { sites: [{ ...plant, calls: 0, missing: USUAL_CALLS.length, may: true }] },
   machines: { may: true, types: 0, missing: 14 },
 }
+/** The parts that are about sites, while there is none. */
+export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] } } satisfies Partial<SetupAnswer>
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
   sizes: { may: true, lists: 2, missing: [] },
   departments: { may: true, departments: SIX, missingCentres: [] },
   baskets: { sites: [{ ...plant, on: true, may: true }] },
+  places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },
+  morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
+  helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, missing: 0, may: true }] },
   machines: { may: true, types: 8, missing: 0 },
 }
 
@@ -142,7 +153,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'normal', label: 'First day: the company and its site are there', model: model(FACTS), note: 'Each state is read from the API. The six departments are ticked and not made yet; "Fill in" shows its list first.' },
     { id: 'started', label: 'Filled in; the floor still waits', model: started, note: 'Nothing is left to fill in, so the band is gone. The e-invoice is connected as a test, one tablet waits for its code.' },
     { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, workers: checking }) },
-    { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, baskets: { sites: [] } }) }) },
+    { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) }) },
     { id: 'outside-italy', label: 'A company outside Italy', model: model({ ...FACTS, companies: ok([{ ...COMPANIES[0]!, country: 'DE' }]) }), note: 'No e-invoice and no tax rule of Italy.' },
     { id: 'two-companies', label: 'Two companies, the second one bare', model: model({ ...DONE, companies: ok(COMPANIES) }) },
     { id: 'wrong-kind', label: 'A department known as something else', model: wrongKind, note: 'The page says it and offers "What happens here?".' },
@@ -152,15 +163,15 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       label: 'A person with one right only',
       model: model({
         ...FACTS,
-        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, machines: null }),
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null }),
         identities: { state: 'no-right', need: 'email.send' },
         privacy: { state: 'no-right', need: 'privacy.view' },
         accounts: { state: 'no-right', need: 'integrations.view' },
       }),
       note: 'A read the person may not make is "Not checked" with the right it needs, never a guess. "Fill in" makes only their part.',
     },
-    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 12, sizes: 2, departments: 6, workCentres: 6, baskets: 1, machines: 14 }, left: [] } } } },
-    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, baskets: 0, machines: 0 }, left: ['numbers', 'departments'] } } } },
+    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14 }, left: [] } } } },
+    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }, left: ['numbers', 'departments'] } } } },
     { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
     { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
     { id: 'window-another', label: 'Another department', model: { ...model(FACTS), open: { kind: 'new' } } },

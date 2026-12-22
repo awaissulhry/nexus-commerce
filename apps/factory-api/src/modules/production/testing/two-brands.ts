@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import type { FactoryDatabase } from '@nexus/factory-db'
-import type { MigratedDatabase } from '@nexus/factory-db/testing'
+import { seedDay, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db fixtures and seeds are no package export: a test reads them where they live.
@@ -92,6 +92,9 @@ export function twoBrandSessions(tenantId: string, a: string, b: string, permiss
   return { 'office.all': office('all'), 'office.p1': office([a]), 'office.p2': office([b]) }
 }
 
+/** The day brand A's order is promised for: in the seeds' future, so its work is not late unless a test makes it so. */
+export const alphaPromise = (): string => seedDay('2026-12-18')
+
 /** The ids the harness uses before it runs (its sessions name the two parties). */
 export function twoBrandIds(namespace: string): { readonly tenantId: string; readonly a: string; readonly b: string } {
   const second = `ffffffff${seedUuid(namespace, 'second-brand:party').slice(8)}`
@@ -134,7 +137,7 @@ export async function productionTwoBrands(t: { readonly db: MigratedDatabase; re
   await t.database.withScope({ audience: 'office', tenantId, actorId }, (client) =>
     client.$transaction(async (tx) => {
       await tx.salesOrder.create({
-        data: { id: alphaOrder, companyId, partyId: a, number: `T-PR03-SO-${alphaOrder.slice(-6)}`, customerRef: `T-PR03-PO-${alphaOrder.slice(-6)}`, status: 'CONFIRMED', orderDate: new Date('2026-11-02T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-18T00:00:00.000Z') },
+        data: { id: alphaOrder, companyId, partyId: a, number: `T-PR03-SO-${alphaOrder.slice(-6)}`, customerRef: `T-PR03-PO-${alphaOrder.slice(-6)}`, status: 'CONFIRMED', orderDate: new Date('2026-11-02T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date(`${alphaPromise()}T00:00:00.000Z`) },
         select: { id: true },
       })
       for (const [key, orderId, partyId] of [['a', alphaOrder, a], ['b', second.salesOrderId, b]] as const) {

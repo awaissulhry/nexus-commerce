@@ -1,6 +1,6 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
@@ -22,6 +22,7 @@ import {
   leftWithout,
   legalOf,
   newDraft,
+  withKind,
   newSeriesHeld,
   patternChips,
   printsRandom,
@@ -69,33 +70,51 @@ describe('the pattern', () => {
 })
 
 describe('the new-series form', () => {
+  const TODAY = '2026-11-03'
+
+  it('takes the year of today in Rome: the new year begins there an hour before it does in UTC', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-31T22:59:59.000Z'))
+      expect(newDraft('c1', 'INVOICE').year).toBe('2026')
+      vi.setSystemTime(new Date('2026-12-31T23:00:00.000Z'))
+      expect(newDraft('c1', 'INVOICE').year).toBe('2027')
+      expect(draftPreview(newDraft('c1', 'INVOICE'))).toBe('FT-2027-00001')
+      // Another kind keeps the year a person typed; an emptied one is today's again.
+      expect(withKind({ ...newDraft('c1', 'INVOICE'), year: '2028', code: 'B' }, 'DDT')).toMatchObject({ kind: 'DDT', year: '2028', code: 'B' })
+      expect(withKind({ ...newDraft('c1', 'INVOICE'), year: '' }, 'DDT').year).toBe('2027')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('starts from the kind\'s defaults and shows the first number as it will print', () => {
-    const draft = newDraft('c1', 'INVOICE')
+    const draft = newDraft('c1', 'INVOICE', TODAY)
     expect(draft).toMatchObject({ kind: 'INVOICE', code: 'MAIN', reset: 'YEARLY', prefix: 'FT', yearToken: 'YYYY', digits: '5' })
     expect(draftPreview(draft)).toBe('FT-2026-00001')
     expect(draftPreview({ ...draft, start: '143' })).toBe('FT-2026-00143')
-    expect(newDraft('c1', 'LOT')).toMatchObject({ reset: 'NEVER', yearToken: 'none', digits: '6' })
-    expect(draftPreview(newDraft('c1', 'LOT'))).toBe('LOT-••••••')
-    expect(draftPreview({ ...newDraft('c1', 'LOT'), random: false })).toBe('LOT-000001')
+    expect(newDraft('c1', 'LOT', TODAY)).toMatchObject({ reset: 'NEVER', yearToken: 'none', digits: '6' })
+    expect(draftPreview(newDraft('c1', 'LOT', TODAY))).toBe('LOT-••••••')
+    expect(draftPreview({ ...newDraft('c1', 'LOT', TODAY), random: false })).toBe('LOT-000001')
   })
 
   it('counts 1, 2, 3 for a fiscal document and draws random digits for the rest, unless the admin chooses', () => {
-    expect(newDraft('c1', 'INVOICE').random).toBe(false)
-    expect(draftBody(newDraft('c1', 'SALES_ORDER'))).toMatchObject({ pattern: 'SO-{YYYY}-{R:5}', startValue: 1 })
-    expect(draftBody({ ...newDraft('c1', 'SALES_ORDER'), random: false })).toMatchObject({ pattern: 'SO-{YYYY}-{N:5}' })
-    expect(draftProblems({ ...newDraft('c1', 'INVOICE'), typed: true, pattern: 'FT-{YYYY}-{R:5}' })).toEqual({ pattern: 'docs.pattern.issue.fiscalRandom' })
-    expect(draftProblems({ ...newDraft('c1', 'SALES_ORDER'), typed: true, pattern: 'SO-{R:13}' })).toEqual({ pattern: 'docs.pattern.issue.digits' })
+    expect(newDraft('c1', 'INVOICE', TODAY).random).toBe(false)
+    expect(draftBody(newDraft('c1', 'SALES_ORDER', TODAY))).toMatchObject({ pattern: 'SO-{YYYY}-{R:5}', startValue: 1 })
+    expect(draftBody({ ...newDraft('c1', 'SALES_ORDER', TODAY), random: false })).toMatchObject({ pattern: 'SO-{YYYY}-{N:5}' })
+    expect(draftProblems({ ...newDraft('c1', 'INVOICE', TODAY), typed: true, pattern: 'FT-{YYYY}-{R:5}' })).toEqual({ pattern: 'docs.pattern.issue.fiscalRandom' })
+    expect(draftProblems({ ...newDraft('c1', 'SALES_ORDER', TODAY), typed: true, pattern: 'SO-{R:13}' })).toEqual({ pattern: 'docs.pattern.issue.digits' })
     expect(patternChips('SO-{YYYY}-{R:5}')).toEqual([{ kind: 'text', text: 'SO-' }, { kind: 'year', digits: 4 }, { kind: 'text', text: '-' }, { kind: 'random', digits: 5 }])
     expect([printsRandom('SO-{YYYY}-{R:5}'), printsRandom('FT-{YYYY}-{N:5}'), printsRandom('bad {X}')]).toEqual([true, false, false])
   })
 
   it('lists each problem by field and sends only a clean draft', () => {
-    const bad = { ...newDraft('', 'INVOICE'), code: 'b c', year: '99', start: '0', typed: true, pattern: 'FT' }
+    const bad = { ...newDraft('', 'INVOICE', TODAY), code: 'b c', year: '99', start: '0', typed: true, pattern: 'FT' }
     expect(draftProblems(bad)).toEqual({ companyId: 'docs.form.required', code: 'docs.form.code', year: 'docs.form.year', pattern: 'docs.pattern.issue.noNumber', start: 'docs.form.start' })
     expect(draftPreview(bad)).toBeNull()
-    expect(draftProblems(newDraft('c1', 'DDT'))).toEqual({})
-    expect(draftBody({ ...newDraft('c1', 'DDT'), start: '101' })).toEqual({ companyId: 'c1', kind: 'DDT', code: 'MAIN', reset: 'YEARLY', year: 2026, pattern: 'DDT-{YYYY}-{N:5}', startValue: 101 })
-    expect(draftBody(newDraft('c1', 'LOT'))).not.toHaveProperty('year')
+    expect(draftProblems(newDraft('c1', 'DDT', TODAY))).toEqual({})
+    expect(draftBody({ ...newDraft('c1', 'DDT', TODAY), start: '101' })).toEqual({ companyId: 'c1', kind: 'DDT', code: 'MAIN', reset: 'YEARLY', year: 2026, pattern: 'DDT-{YYYY}-{N:5}', startValue: 101 })
+    expect(draftBody(newDraft('c1', 'LOT', TODAY))).not.toHaveProperty('year')
   })
 })
 

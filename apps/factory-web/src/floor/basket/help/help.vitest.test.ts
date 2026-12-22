@@ -18,7 +18,6 @@ import {
   leaderButtons,
   mediaHeld,
   mediaName,
-  needsDepartment,
   pendingAfter,
   pickOutcome,
   PROBLEM_CODES,
@@ -110,13 +109,7 @@ describe('owb-fl8 — one tap tells it', () => {
   })
 })
 
-describe('owb-fl8 — a problem without a department pick asks for it first (settle 3)', () => {
-  it('opens on the department pick while the phone has none, and on the tiles once picked', () => {
-    expect(needsDepartment(helpRead({ here: { departmentId: null } }))).toBe(true)
-    expect(needsDepartment(helpRead({ here: { departmentId: null } }), true)).toBe(false)
-    expect(needsDepartment(helpRead())).toBe(false)
-  })
-
+describe('a call is never held for a department pick; the pick comes only when the site had no station for it', () => {
   it('turns a NO_STATION refusal into the pick, in words: "Pick your department first."', () => {
     const refused = { kept: null, answer: { ok: false as const, problem: { kind: 'refused' as const, code: 'NO_STATION', message: 'No station', fix: null } } }
     expect(raiseOutcome(refused)).toEqual({ kind: 'department' })

@@ -57,7 +57,7 @@ import { stillToDoOf } from './still-to-do'
 // B-OO-008 (order overview N7, N8): who answers the customer by the threads' own owner chain, office only (W08).
 import { ownerOf } from '../../../platform/threads/owner'
 // B-PT-001 (order production tab R1): a work order's risk by the Production list's own rule (one rule for both screens).
-import { riskFactsOf, type RiskRow } from '../../production/work-orders/risk'
+import { riskFactsOf, rowDaysLate, type RiskRow } from '../../production/work-orders/risk'
 // B-PT-004 (R4): the spec each work order is made to — the domain's rule and the change order's decision, as …/spec/versions reads them.
 import { newerSpecOf, type Decision } from '@nexus/factory-domain/product/versions/drift'
 import type { RevisionStatus } from '@nexus/factory-domain/product/styles/revisions'
@@ -847,7 +847,8 @@ async function workPart(db: Db, context: OfficeContext, order: OrderRow, load: L
       sharedWithOtherCustomers: workOrder.partyId === null,
       cutWithOtherWork: cutLines.some((line) => line.workOrderId === workOrder.id && sharedCuts.has(line.cutOrderId)),
       due: dayOrNull(workOrder.dueDate),
-      daysLate: daysLate(workOrder.status as WorkOrderStatus, dayOrNull(workOrder.dueDate), today),
+      // The same "late" as its risk (the customer's promised day first); a work order whose risk is not read here goes by its own day.
+      daysLate: risks.has(workOrder.id) ? rowDaysLate(risks.get(workOrder.id)!.risk, dayOrNull(workOrder.dueDate)) : daysLate(workOrder.status as WorkOrderStatus, dayOrNull(workOrder.dueDate), today),
       // ── B-OP-021 (B6; review R-11): its version, release and priority; its cells of this order's lines; the reader's rights ──
       version: workOrder.version,
       releasedAt: workOrder.releasedAt ? toUtcIso(workOrder.releasedAt) : null,

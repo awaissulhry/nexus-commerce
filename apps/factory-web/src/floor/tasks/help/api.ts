@@ -26,6 +26,8 @@ export const callSchema = z.object({
   open: z.boolean(),
   type: z.object({ id: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   station: place,
+  /** null: sent from `station`. Else its sender stood at no station: the place they said since, or null: not said yet. */
+  saidPlace: z.object({ name: z.string().nullable() }).nullable().optional(),
   line: place.nullable(),
   responderTeam: place.nullable(),
   note: z.string().nullable(),
@@ -51,8 +53,9 @@ const callAnswer = z.object({ call: callSchema, replayed: z.boolean() })
 /** The tablet's station, its tiles (the site's active call types, each with this station's open call) and its open calls. */
 export const readHelpStation = (api: ApiClient): Promise<TaskOutcome<HelpStation>> => floorRead(api, '/production/calls/station', { schema: stationState })
 
-/** What "Add details" sends: words, and on a material call its reason and quantity. */
+/** What "Add details" sends: words, and on a material call its reason and quantity; where the person is, on a call sent from no station. */
 export interface CallDetails {
+  readonly departmentId?: string
   readonly note?: string
   readonly reasonCode?: string
   /** A decimal string, as the API keeps quantities. */

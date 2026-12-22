@@ -8,22 +8,23 @@ import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { LEFT } from '../../sales/orders/store'
+import { orderLatesOf } from '../../production/order-teams/late'
 import { asDay, capped, dayOrNull, partyNames, SOURCE_LIMIT, type Source } from './common'
 // B-OP-045 (order page N6, lines-derived): pieces by the order of each line.
 import { piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 
 /**
- * Sales (B-W1-25 orders, B-W1-21 quotes): orders late or at risk against their promise (the orders module's daysLate),
+ * Sales (B-W1-25 orders, B-W1-21 quotes): orders late or at risk against their promise (factory-domain production/late),
  * and quote versions waiting for an approval (never shown to the person who asked; a margin-floor request only to an
  * approver who sees margins: the quotes module's own rules for deciding it).
  */
 
-/** ORDER_PROMISE: open orders whose promise passed or comes within AT_RISK_DAYS. */
+/** ORDER_PROMISE: open orders whose promise passed or comes within AT_RISK_DAYS, or that the floor says will be late. */
 export const orderPromise: Source = async ({ caller, viewer }) => {
   const scope = scopeWhere(viewer.actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput
   return caller.withClient(async (db) => {
     const found = await db.salesOrder.findMany({
-      where: { AND: [scope, { status: { in: [...OPEN_STATUSES] } }, { promiseDate: { lte: asDay(addDays(viewer.today, AT_RISK_DAYS)) } }] },
+      where: { AND: [scope, { status: { in: [...OPEN_STATUSES] } }, { OR: [{ promiseDate: { lte: asDay(addDays(viewer.today, AT_RISK_DAYS)) } }, { lines: { some: { takenOut: false, workOrderSizes: { some: { workOrder: { floorLateWarnings: { some: { state: 'OPEN' } } } } } } } }] }] },
       orderBy: [{ promiseDate: 'asc' }, { id: 'asc' }],
       take: SOURCE_LIMIT + 1,
       select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true, createdAt: true, currency: true, netAmount: true },
@@ -36,15 +37,17 @@ export const orderPromise: Source = async ({ caller, viewer }) => {
     const shipments = ids.length > 0 ? await db.shipment.findMany({ where: { ...shipmentsOfOrdersWhere(ids), status: { in: [...LEFT] } }, select: { id: true } }) : []
     const shippedOf = await piecesByOrderOf(db, shipments.map((row) => row.id), ids)
     const names = await partyNames(db, rows.map((row) => row.partyId))
+    const lateBy = await orderLatesOf(db, rows, viewer.today)
     const candidates: AttentionCandidate[] = []
     for (const row of rows) {
       const promiseDate = dayOrNull(row.promiseDate)
-      const state = orderPromiseState(row.status, promiseDate, viewer.today)
-      if (!state || promiseDate === null) continue
+      const late = lateBy(row.id)
+      const state = orderPromiseState(row.status, promiseDate, viewer.today, late?.why === 'FLOOR_SAYS' ? late.days : null)
+      if (!state) continue
       const units = ordered.find((entry) => entry.orderId === row.id)?._sum.quantity ?? 0
       const left = shippedOf.get(row.id) ?? 0 // B-OP-045
       const customer = names.get(row.partyId) ?? 'the customer'
-      const words = orderPromiseWords({ number: row.number, customer, state: state.state, days: state.days, promiseDate, toShip: Math.max(0, units - left) })
+      const words = orderPromiseWords({ number: row.number, customer, state: state.state, floorSays: state.why === 'FLOOR_SAYS', days: state.days, promiseDate, toShip: Math.max(0, units - left) })
       candidates.push({
         kind: 'ORDER_PROMISE',
         state: state.state,

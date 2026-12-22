@@ -353,8 +353,6 @@ export type HelpHeld =
   | 'offline'
   /** The office did not answer. */
   | 'failed'
-  /** The tablet is at no station: a call goes out from a station. */
-  | 'noStation'
   /** The site has no active material call. */
   | 'noType'
   /** This station already has a material call open. */
@@ -365,7 +363,6 @@ export type HelpHeld =
 /** Why the call cannot go now; null: one tap sends it. */
 export function helpHeld(input: { readonly help: StationHelp | null; readonly problem: 'reading' | 'offline' | 'failed' | null }): HelpHeld | null {
   if (!input.help) return input.problem ?? 'failed'
-  if (!input.help.station) return 'noStation'
   const tile = materialTile(input.help)
   if (!tile) return 'noType'
   return tile.open ? 'open' : null

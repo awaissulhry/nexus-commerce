@@ -37,9 +37,9 @@ export const boardWhere = (asks: Asks, today: BusinessDate): Prisma.BundleWhereI
     mark: null,
   })
 
-export type FilteredFact = Pick<BasketFact, 'department' | 'teams' | 'ready' | 'state' | 'first' | 'problem' | 'late'>
+export type FilteredFact = Pick<BasketFact, 'department' | 'teams' | 'ready' | 'state' | 'first' | 'problem' | 'lateBy'>
 
-const MARKED: Readonly<Record<BasketMark, (fact: FilteredFact) => boolean>> = { FIRST: (fact) => fact.first, PROBLEM: (fact) => fact.problem !== null, LATE: (fact) => fact.late !== null }
+const MARKED: Readonly<Record<BasketMark, (fact: FilteredFact) => boolean>> = { FIRST: (fact) => fact.first, PROBLEM: (fact) => fact.problem !== null, LATE: (fact) => fact.lateBy !== null }
 
 /** The bar's fields a basket's facts answer (null: none is asked). A basket with two teams is with both, as its card draws them. */
 export function keepsBasket(asks: Asks): ((fact: FilteredFact) => boolean) | null {

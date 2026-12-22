@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import NextLink from 'next/link'
-import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, Plus, RotateCcw, Tag as TagIcon, Truck } from 'lucide-react'
+import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, MessageSquare, Plus, RotateCcw, Tag as TagIcon, Truck, XCircle } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView'
 import { openWaitsOf, waitsOf } from '../asks-count' // N14
@@ -83,6 +83,8 @@ export interface RequestLook {
   /** Why a door waits (a preview, offline), or null. */
   readonly held: string | null
   readonly files: RequestFilesModel
+  /** "New order", the way on from an order the factory said no to (who may start one, never in a preview); null / absent: no button. */
+  readonly newOrderHref?: string | null
 }
 
 /** The Files tab of a request: its files as the portal files body reads them, your asks, the doors' windows, the ONE viewer. */
@@ -106,6 +108,8 @@ export interface RequestTabActions extends Partial<FilesActs> {
   onMockupBig?: OpenBig
   /** The order's chat ("The factory designer helps you…" › Chat). */
   onAsk?: () => void
+  /** "Write to the factory" on an order the factory said no to: this order's chat (who may read chats). */
+  onWrite?: () => void
   /** owr-s1-p2 (FINISH PORTAL H9): Need help with the graphics? › Ask the factory designer — one press. */
   onDesignerHelp?: () => void
   /** owr-s1-r5-4: "Look at the design" — the design window (the confirmed order's ONE window) on the request's waiting artwork. */
@@ -121,24 +125,25 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
   const { t, day } = useOrderWords()
   const page = usePageWords()
   const draft = frame.status === 'DRAFT'
+  const closed = frame.closed // refused or withdrawn: no step, no date, no price and no parcel comes any more
   const waits = waitsOf(own) // N14: the header's own list
   const open = openWaitsOf(waits) ?? look.waiting.you.length + look.waiting.factory.length
   const book = look.book ?? null
   const customerHref = (customerId: string) => `${prefix}/customers/${encodeURIComponent(customerId)}`
   const where: WhereLookModel = {
     // WhereLook draws the life through `steps`, `head` and `next` (a draft has no step now: P/ui.js lifeLine `draft: -1`).
-    life: 'sent',
-    tone: draft ? 'slate' : 'blue',
-    head: draft ? page('request.look.draft') : t('look.place.sent'),
+    life: closed ? 'gone' : 'sent',
+    tone: closed === 'refused' ? 'red' : draft || closed ? 'slate' : 'blue',
+    head: closed ? page(`request.closed.${closed}.head`) : draft ? page('request.look.draft') : t('look.place.sent'),
     line: null,
-    cancelled: null,
+    cancelled: closed ? page('request.closed.stop') : null,
     steps: look.steps,
-    next: draft ? page('request.look.nextDraft') : t('look.next.sent'),
+    next: closed ? page(`request.closed.${closed}.next`) : draft ? page('request.look.nextDraft') : t('look.next.sent'),
     facts: { pieces: frame.pieces, promised: '—', open },
     lines: look.lines,
     // P/rec.js pieceWhere: before the factory confirms, every line is "Not started". owr-s1-p4 (owr-portal-fb's ask): at the share level
     // Status no "Progress by line", as on the confirmed order (OverviewTab statusLevel).
-    where: look.productionLevel === 'STATUS' ? null : () => ({ words: t('look.place.notStarted'), tone: 'neutral' }),
+    where: closed || look.productionLevel === 'STATUS' ? null : () => ({ words: t('look.place.notStarted'), tone: 'neutral' }),
     failed: null,
     linesHref: `${href}?tab=lines`,
     info: t(look.productionLevel === 'STATUS' ? 'look.where.infoStatus' : 'look.where.info'),
@@ -147,9 +152,10 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
   }
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
+      {closed ? <ClosedLine frame={frame} newOrderHref={look.newOrderHref ?? null} {...(actions?.onWrite ? { onWrite: actions.onWrite } : {})} /> : null}
       {/* owr-s1-r5-4 (no-stops row 5; P/rec.js:90): the confirmed order's ONE notice — "The designer waits for your approval of the design." with
           "The work goes on. Your approval makes it sure." and "Look at the design" (the design window). */}
-      {look.designWaits && actions?.onDesign ? (
+      {!closed && look.designWaits && actions?.onDesign ? (
         <AnswerLine
           icon={<ImageIcon size={16} aria-hidden />}
           tone="yellow"
@@ -168,8 +174,8 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
       <Flow>
         <div className="fw-plk-col">
           <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} waits={waits} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
-          <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />
-          <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />
+          {closed ? null : <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />}
+          {closed ? null : <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
         </div>
         <div className="fw-plk-col">
           <FactsLook
@@ -192,8 +198,41 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
       </Flow>
       {/* P/rec.js:121: "Need help with the graphics?" on a draft, sent or confirmed order with no design state. owr-s1-p2 (FINISH PORTAL
           H9; P core.js designHelp): one press asks; then the request reads "The factory designer helps you…" (P/rec.js:131). */}
-      {look.designerHelps ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}
+      {closed ? null : look.designerHelps ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}
     </div>
+  )
+}
+
+/** The factory said no (or it was withdrawn): the reason in its own words, and the ways on that are there. */
+function ClosedLine({ frame, newOrderHref, onWrite }: { frame: RequestFrame; newOrderHref: string | null; onWrite?: () => void }): ReactNode {
+  const page = usePageWords()
+  const refused = frame.closed === 'refused'
+  return (
+    <AnswerLine
+      icon={<XCircle size={16} aria-hidden />}
+      tone={refused ? 'red' : 'slate'}
+      doors={
+        onWrite || newOrderHref ? (
+          <>
+            {refused && onWrite ? (
+              <Button size="sm" variant="secondary" onClick={onWrite}>
+                <MessageSquare size={14} aria-hidden /> {page('request.closed.write')}
+              </Button>
+            ) : null}
+            {newOrderHref ? (
+              <Button asChild size="sm" variant="secondary">
+                <a href={newOrderHref}>
+                  <Plus size={14} aria-hidden /> {page('request.closed.newOrder')}
+                </a>
+              </Button>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
+      <strong>{page(`request.closed.${refused ? 'refused' : 'withdrawn'}.head`)}.</strong>
+      {refused ? ` ${frame.refuseReason ? page('request.closed.refused.why', { reason: frame.refuseReason }) : page('request.closed.refused.noWhy')}` : null}
+    </AnswerLine>
   )
 }
 

@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, output } from '@nexus/factory-
 import { MAX_ORDER_TEAMS, ORDER_TEAM_MODES } from '@nexus/factory-domain/production/order-teams/rules'
 import { PICTURE_KINDS } from '@nexus/factory-domain/people/teams/picture'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
+import { lateView } from '../late-view'
 
 /**
  * Teams own the work (owb-ss5 step 5.1; build/briefs/owb-ss5.md § Shape — FIXED: web B codes against it). Office only. A team's
@@ -81,6 +82,8 @@ export const teamsBoardContract = defineContract({
           marks: z.array(z.string()),
           /** owb-ss-lm3c: `started` = past Confirmed (in production); `share` = the column team's baskets when the teams split them (null: together, no team, or a small team). */
           orders: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), baskets: z.number().int().nullable(), inCharge: z.boolean(), due: businessDate().nullable(), late: z.boolean(), started: z.boolean(), share: z.number().int().nullable(),
+            /** Late by the one rule every page asks (`late` = this is not null): the promised day is over, or the floor says it will be. */
+            lateBy: lateView.nullable(),
             /** owb-ss-lm3f: the customer — its name only for an office reader with orders.view over it (else null); the order's subject likewise. */
             customer: output({ code: z.string(), name: z.string().nullable() }),
             subject: z.string().nullable(),

@@ -44,6 +44,7 @@ import {
   skippedWords,
   startEditable,
   withKind,
+  yearNow,
   YEAR_TOKENS,
   type DocumentsDialog,
   type DocumentsView as ViewName,
@@ -512,7 +513,7 @@ function NewSeriesModal({ model, actions }: { model: DocumentsViewModel; actions
             </Select>
           </Field>
           <Field label={t('docs.field.kind')} required>
-            <Select value={draft.kind} onChange={(event) => setDraft(withKind(draft, event.target.value as SeriesDraft['kind'], 2026))}>
+            <Select value={draft.kind} onChange={(event) => setDraft(withKind(draft, event.target.value as SeriesDraft['kind']))}>
               {DOCUMENT_KINDS.map((kind) => (
                 <option key={kind} value={kind}>
                   {t(kindKey(kind))}
@@ -571,7 +572,7 @@ function NewSeriesModal({ model, actions }: { model: DocumentsViewModel; actions
                   <Select value={draft.yearToken} onChange={(event) => set({ yearToken: event.target.value as SeriesDraft['yearToken'] })}>
                     {YEAR_TOKENS.map((token) => (
                       <option key={token} value={token}>
-                        {t(`docs.yearToken.${token}`)}
+                        {t(`docs.yearToken.${token}`, { year: (draft.year.trim() || yearNow()).slice(token === 'YY' ? -2 : 0) })}
                       </option>
                     ))}
                   </Select>

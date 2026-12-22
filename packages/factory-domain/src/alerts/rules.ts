@@ -279,7 +279,7 @@ function whenWords(kind: RuleKind, threshold: Record<string, number | boolean>, 
   const days = (count: number) => (it ? `${count} ${working ? 'giorni lavorativi' : count === 1 ? 'giorno' : 'giorni'}` : `${count} ${working ? 'working ' : ''}day${count === 1 ? '' : 's'}`)
   switch (kind) {
     case 'ORDER_LATE_RISK':
-      return it ? `Quando un ordine è promesso entro ${days(n('daysBeforePromise'))} e non è pronto, o è in ritardo` : `When an order is promised within ${days(n('daysBeforePromise'))} and is not ready, or is late`
+      return it ? `Quando un ordine è promesso entro ${days(n('daysBeforePromise'))} e non è pronto, è in ritardo, o il reparto dice che lo sarà` : `When an order is promised within ${days(n('daysBeforePromise'))} and is not ready, is late, or the floor says it will be`
     case 'HOLD_TOO_LONG':
       return it ? `Quando qualcosa resta bloccato più di ${n('hours')} h` : `When goods are on hold longer than ${n('hours')} h`
     case 'MATERIAL_SHORT':
@@ -362,6 +362,8 @@ export const kindLabel = (kind: RuleKind, locale: Locale = 'en'): string => pick
 export const ALERT_TEMPLATES = {
   'alerts.ORDER_LATE_RISK.LATE': { en: 'Order {label} is {days} days late: it was promised for {promiseDate}.', it: "L'ordine {label} è in ritardo di {days} giorni: era promesso per il {promiseDate}." },
   'alerts.ORDER_LATE_RISK.AT_RISK': { en: 'Order {label} is promised for {promiseDate} ({days} days left) and is not ready.', it: "L'ordine {label} è promesso per il {promiseDate} (mancano {days} giorni) e non è pronto." },
+  'alerts.ORDER_LATE_RISK.FLOOR_SAYS': { en: 'The floor says order {label} will be {days} days late. It is promised for {promiseDate}.', it: "Il reparto dice che l'ordine {label} sarà in ritardo di {days} giorni. È promesso per il {promiseDate}." },
+  'alerts.ORDER_LATE_RISK.FLOOR_SAYS.NO_DAY': { en: 'The floor says order {label} will be {days} days late. It has no promised day.', it: "Il reparto dice che l'ordine {label} sarà in ritardo di {days} giorni. Non ha un giorno promesso." },
   'alerts.HOLD_TOO_LONG': { en: '{label} has been on hold for {hours} hours (the rule says {threshold} h).', it: '{label} è bloccato da {hours} ore (la regola dice {threshold} h).' },
   'alerts.MATERIAL_SHORT': { en: 'Material {item} is short for released work order {label}.', it: "Il materiale {item} manca per l'ordine di lavoro rilasciato {label}." },
   'alerts.APPROVAL_OVERDUE': { en: 'Quote {label} has waited {hours} hours for its approval.', it: 'Il preventivo {label} aspetta la sua approvazione da {hours} ore.' },
@@ -435,6 +437,12 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
   switch (kind) {
     case 'ORDER_LATE_RISK': {
       const days = left('promiseDate')
+      // The floor's word, while the promised day is not over yet (then it is late, whatever the floor said).
+      if (num('floorSays') > 0 && !(dated('promiseDate') && days < 0)) {
+        return text('promiseDate')
+          ? { key: 'alerts.ORDER_LATE_RISK.FLOOR_SAYS', params: { label, days: num('floorSays'), promiseDate: text('promiseDate') } }
+          : { key: 'alerts.ORDER_LATE_RISK.FLOOR_SAYS.NO_DAY', params: { label, days: num('floorSays') } }
+      }
       return (dated('promiseDate') ? days < 0 : f.late === true)
         ? { key: 'alerts.ORDER_LATE_RISK.LATE', params: { label, days: Math.abs(days), promiseDate: text('promiseDate') } }
         : { key: 'alerts.ORDER_LATE_RISK.AT_RISK', params: { label, days, promiseDate: text('promiseDate') } }

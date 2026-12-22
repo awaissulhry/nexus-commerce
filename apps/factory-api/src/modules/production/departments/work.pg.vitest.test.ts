@@ -134,7 +134,7 @@ describe('what happens in a department, said later', () => {
     expect(after.routing.revision.version).toBe(before.routing.revision.version + 1)
     // The old QC is archived and keeps its code: the new one is QC-2.
     expect(await admin(`SELECT code FROM "WorkCentre" WHERE kind = 'INSPECTION' AND status = 'ACTIVE' AND "siteId" = $1`, [idOf('site:A1')])).toEqual([{ code: 'QC-2' }])
-    expect(await admin(`SELECT payload->>'change' AS change FROM "OutboxEvent" WHERE type = 'production.department_changed' AND subject = $1 ORDER BY "createdAt" DESC LIMIT 1`, [checking.id])).toEqual([{ change: 'WORK_CHANGED' }])
+    expect(await admin(`SELECT payload->>'change' AS change FROM "OutboxEvent" WHERE type = 'production.department_changed' AND subject = $1 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [checking.id])).toEqual([{ change: 'WORK_CHANGED' }])
     const audited = await admin<{ recordType: string }>(`SELECT DISTINCT "recordType" FROM "AuditLog" WHERE action IN ('production.departments.work', 'product.operations.update', 'org.createWorkCentre') ORDER BY "recordType"`)
     expect(audited.map((row) => row.recordType)).toEqual(expect.arrayContaining(['Department', 'Operation', 'RoutingOperation', 'StyleRevision', 'WorkCentre']))
     // Said again: nothing changes.

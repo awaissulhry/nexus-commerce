@@ -263,7 +263,9 @@ describe('one tap from the station (MES-142, MES-143, MES-137)', () => {
     // owr-s5-ov-c1 (pin moved; BLOCKS.md C51): a tablet at no station (the line tablet) was refused NO_STATION; an andon call always reaches
     // someone now — the site's team leaders, by the first station of the caller's team's line (L1-A on L1: SEW-01), no waiting booked.
     const routed = await ok('operatorOnLine', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId() }, 201)
-    expect(routed.call).toMatchObject({ station: { id: A.sew1 }, line: { id: A.lineL1 } })
+    // It hangs on the first station of the team's line, and says the place it knows: the tablet's own line, never that station.
+    expect(routed.call).toMatchObject({ station: { id: A.sew1 }, saidPlace: { name: expect.any(String) }, line: null, note: null })
+    expect(routed.call.station.code).toBe(routed.call.saidPlace.name)
     expect(await waitingOf(routed.call.id)).toEqual([])
     expect((await ok('operatorOnLine', 'POST', `/production/calls/station/${routed.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
     // owr-ov-c5 (pin moved; BLOCKS.md C52): another station without being the team leader is the kit's passable warning (no longer a

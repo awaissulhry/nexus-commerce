@@ -216,7 +216,7 @@ describe('L12 — "All changes" on a Draft / Sent order opens the four-part wind
     ...over,
   })
 
-  it('"Can it still change?": before the factory confirms — Yes, freely; each part now, then after the factory confirms', () => {
+  it('"Can it still change?": before the factory answers — take it back, change it, send it again; each part now, then after the factory confirms', () => {
     const can = canChangeOf('pre', true)
     expect(can.sentence).toBe('changes.can.sentence.free')
     expect(can.next).toBe('changes.can.next.confirmed')
@@ -230,19 +230,19 @@ describe('L12 — "All changes" on a Draft / Sent order opens the four-part wind
     expect(canChangeOf('pre', false).parts.map((row) => row.part)).not.toContain('price')
   })
 
-  it('the window: Waiting (the factory reads it) · Yes, freely · Not confirmed yet with "Your order · Sent by You" · What changed', () => {
+  it('the window: Waiting (the factory reads it) · Yes, until the factory answers · Not confirmed yet with "Your order · Sent by You" · What changed', () => {
     const text = textOf(render(createElement(AsksChangesBody, { model: model() })))
-    for (const words of ['Waiting', 'The factory reads your order and confirms it', 'Yes, freely.', 'You change the order until the factory confirms it.', 'Next: after the factory confirms', 'Not confirmed yet', 'The factory did not confirm the order yet.', 'Your order', 'Sent by You · 21/11', 'What changed'])
+    for (const words of ['Waiting', 'The factory reads your order and confirms it', 'Yes, until the factory answers.', 'Take it back, change it, send it again.', 'Next: after the factory confirms', 'Not confirmed yet', 'The factory did not confirm the order yet.', 'Your order', 'Sent by You · 21/11', 'What changed'])
       expect(text, words).toContain(words)
     expect(text).not.toContain('The factory’s confirmation')
     expect(textOf(render(createElement(AsksChangesBody, { model: model({ sent: null }) })))).not.toContain('Sent by')
-    expect(textOf(render(createElement(AsksChangesBody, { model: model() }), 'it'))).toContain('Sì, liberamente.')
+    expect(textOf(render(createElement(AsksChangesBody, { model: model() }), 'it'))).toContain('Sì, finché la fabbrica non risponde. Riprendetelo, cambiatelo, inviatelo di nuovo.')
   })
 
   it('the page reads the newest Send of the request’s ONE log; no "Ask for a change…" before Confirm; the old log-only window is gone', () => {
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("page.rows.find((row) => actionKeyOf(row.action) === 'SENT')")
-    expect(page).toContain("stage: 'pre',")
+    expect(page).toContain('stage: changesStageOf(shown,')
     expect(page).toContain('ask: false,')
     expect(page).not.toContain('AllChangesWindow')
   })

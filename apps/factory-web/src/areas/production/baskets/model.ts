@@ -58,7 +58,7 @@ export function cardStateOf(card: BoardCard, ready: boolean): CardState {
 }
 
 export const hasProblem = (card: BoardCard): boolean => Boolean(card.flags?.problem)
-export const isLate = (card: BoardCard): boolean => Boolean(card.late) || card.flags?.late === true
+export const isLate = (card: BoardCard): boolean => Boolean(card.lateBy) || card.flags?.late === true
 
 // ---- Move it to (the window) -----------------------------------------------------------------------------------------------
 

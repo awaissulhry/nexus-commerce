@@ -20,7 +20,7 @@
     "PROJECT_STALE": "Progetti oltre la data obiettivo e senza messaggi da 14 giorni"
   },
   "when": {
-    "ORDER_LATE_RISK": "Quando un ordine è promesso entro {daysBeforePromise} e non è pronto, o è in ritardo",
+    "ORDER_LATE_RISK": "Quando un ordine è promesso entro {daysBeforePromise} e non è pronto, è in ritardo, o il reparto dice che lo sarà",
     "HOLD_TOO_LONG": "Quando qualcosa resta bloccato più di {hours}",
     "MATERIAL_SHORT": "Quando manca materiale per un ordine di lavoro rilasciato",
     "APPROVAL_OVERDUE": "Quando un'approvazione aspetta più di {hours}",

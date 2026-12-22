@@ -224,7 +224,7 @@ function WorkOrdersContainer() {
   }, [newAsked, newWorkOrder.model, can.manage]) // eslint-disable-line react-hooks/exhaustive-deps
   // ---- end F-OP-112
 
-  // B-W2b-13: a cell or Edit N saved — the row takes its new due date, priority and version (days late follow the due date).
+  // B-W2b-13: a cell or Edit N saved — the row takes its new due date, priority and version (days late follow the due date only where no order was promised).
   const saved = useCallback((rowId: string, after: Readonly<Record<string, string | number | null>>, version: number) => {
     setRows((current) => ({
       ...current,
@@ -234,7 +234,7 @@ function WorkOrdersContainer() {
           const dueDate = 'due' in after ? ((after.due as string | null) ?? null) : row.dueDate
           const priority = typeof after.priority === 'number' ? after.priority : row.priority
           const rushed = typeof after.rush === 'string' ? after.rush === 'RUSH' : row.rush
-          return { ...row, dueDate, priority, rush: rushed, version, daysLate: daysLate(row.status, dueDate, romeDay()) }
+          return { ...row, dueDate, priority, rush: rushed, version, daysLate: row.orders.length === 0 ? daysLate(row.status, dueDate, romeDay()) : row.daysLate }
         }) ?? null,
     }))
   }, [])

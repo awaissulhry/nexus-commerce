@@ -10,7 +10,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
 import type { SetupAnswer } from './api'
 import { badStarts, departmentTicks, emptyBody, fillBodyOf, fillPlanOf, firstDraft, firstTicks, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf } from './fill'
-import { departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, SIX } from './fixtures'
+import { departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NO_SITES, SIX } from './fixtures'
 import { doneCount, POINT_IDS, readyLists, type OverviewFacts, type Point, type PointId, type Read } from './model'
 
 /** "Get the factory ready": every point from a read, the plan of "Fill in", the department ticks, and every word in it and en. */
@@ -37,17 +37,17 @@ const setup = (over: Partial<SetupAnswer>): Partial<OverviewFacts> => ({ setup: 
 describe('the two lists', () => {
   it('a company in Italy has the tax data and the e-invoice; one outside Italy has neither; opening stock is on no list', () => {
     expect(lists().order.map((each) => each.id)).toEqual(['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail'])
-    expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'letter', 'workData', 'device', 'printer', 'people'])
+    expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'places', 'morningRun', 'helpCalls', 'letter', 'workData', 'device', 'printer', 'people'])
     const abroad = lists({ companies: ok([{ ...company, country: 'DE' }]) })
     expect(abroad.order.map((each) => each.id)).toEqual(['company', 'site', 'numbers', 'sizes', 'departments', 'mail'])
-    expect(doneCount(abroad)).toEqual({ done: 2, total: 12 })
+    expect(doneCount(abroad)).toEqual({ done: 2, total: 15 })
     expect([...POINT_IDS]).not.toContain('stock')
   })
 
   it('a factory without a company: the company first, what needs it says so, nothing is called done', () => {
-    const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, baskets: { sites: [] } }) })
+    const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) })
     const state = Object.fromEntries([...none.order, ...none.floor].map((each) => [each.id, each.state]))
-    expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', mail: 'open', baskets: 'blocked', letter: 'blocked', workData: 'blocked', device: 'open', printer: 'open', people: 'open' })
+    expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', letter: 'blocked', workData: 'blocked', device: 'open', printer: 'open', people: 'open' })
     expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin/companies?new=company` })
     expect(doneCount(none).done).toBe(0)
   })
@@ -75,7 +75,19 @@ describe('the two lists', () => {
     expect(point('departments', {}, 0).detail.key).toBe('detail.departments.none')
     expect(point('baskets')).toMatchObject({ state: 'open', detail: { key: 'detail.baskets.open' } })
     const full = lists({ setup: ok(FULL_SETUP) })
-    for (const id of ['numbers', 'sizes', 'departments', 'baskets']) expect([...full.order, ...full.floor].find((each) => each.id === id)!.state, id).toBe('done')
+    for (const id of ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls']) expect([...full.order, ...full.floor].find((each) => each.id === id)!.state, id).toBe('done')
+  })
+
+  it('the first delivery, what to buy and the help buttons: each says what is there, and what a press makes', () => {
+    expect(point('places')).toMatchObject({ state: 'open', detail: { key: 'detail.places.open', params: { name: SITES[0]!.name, places: 'Goods in, On hold, Store, Finished goods' } }, href: `${PREFIX}/warehouse/locations` })
+    expect(point('morningRun')).toMatchObject({ state: 'open', detail: { key: 'detail.morningRun.open', params: { time: '05:00' } }, href: `${PREFIX}/planning/settings` })
+    expect(point('helpCalls')).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.open' }, href: `${PREFIX}/production/settings?tab=calls` })
+    const site = EMPTY_SETUP.helpCalls!.sites[0]!
+    // A site with one call of its own is ready; one whose list of help reasons is switched off opens the page.
+    expect(point('helpCalls', setup({ helpCalls: { sites: [{ ...site, calls: 1, missing: 0 }] } })).state).toBe('done')
+    expect(point('helpCalls', setup({ helpCalls: { sites: [{ ...site, missing: 0 }] } }))).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.none' }, action: { label: 'open' } })
+    expect(point('places', setup({ places: { sites: [{ ...EMPTY_SETUP.places!.sites[0]!, may: false }] } })).detail.key).toBe('detail.places.notMine')
+    expect(point('morningRun', setup({ morningRun: null })).state).toBe('unknown')
   })
 
   it('departments are ready with a packing department and every work centre; without packing the point says why', () => {
@@ -115,6 +127,9 @@ describe('"Fill in the usual things"', () => {
       sizes: true,
       departments: [1, 2, 3, 4, 5, 6],
       baskets: [SITES[0]!.id],
+      places: [SITES[0]!.id],
+      morningRun: [SITES[0]!.id],
+      helpCalls: [SITES[0]!.id],
       machines: true,
     })
   })
@@ -127,7 +142,7 @@ describe('"Fill in the usual things"', () => {
 
   it('a person with one right fills their part only', () => {
     const plan = fillPlanOf(
-      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, machines: null },
+      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null },
       [1, 2, 3, 4, 5, 6],
     )
     expect(partsOf(plan)).toEqual(['baskets'])
@@ -195,7 +210,7 @@ describe('the words', () => {
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking'].map((state) => `state.${state}`),
       ...['setUp', 'connect', 'add', 'open'].map((label) => `act.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
-      ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'machines'].map((part) => `made.${part}`),
+      ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'].map((part) => `made.${part}`),
       ...EMPTY_SETUP.sizes!.missing.map((scale) => `size.${scale.code}`),
     ]
     expect(built.filter((key) => !has(key))).toEqual([])

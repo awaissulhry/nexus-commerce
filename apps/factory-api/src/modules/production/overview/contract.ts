@@ -65,6 +65,7 @@ const row = output({
 const riskFacts = output({
   state: z.enum(WORK_ORDER_RISKS),
   daysLate: z.number().int().nullable(),
+  floorSays: z.number().int().nullable(),
   plannedEnd: businessDate().nullable(),
   planAfterDue: z.boolean(),
   raised: z.enum(HEALTH_REASON_CODES).nullable(),
