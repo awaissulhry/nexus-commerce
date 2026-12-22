@@ -3,7 +3,9 @@ import type { BusinessDate } from '../core/time'
 
 /**
  * "Late", the ONE rule for work in the factory: the Baskets board, the Teams page, Production › Overview (and the Work orders list
- * behind it) and Today all ask it, so a basket, its order and its team never disagree. Pure.
+ * behind it) and Today all ask it. They may still say different things of one order, because each asks it of its own piece of work (see
+ * "finished"): a team whose baskets all stand at Ready to ship is done, while the order is late until it has left. The Sales pages do not
+ * ask it yet: they know only the promised day, not the floor's word. Pure.
  *
  *   DAY_OVER     the promised day is over and the goods are not finished; `days` = how many days it is over
  *   FLOOR_SAYS   the day is not over yet, but the floor said "will be late" and the office has not answered; `days` = what the floor says
