@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { DraftFile } from '../attachments/model'
 import { draftKey } from '../helpers/model'
-import { boxKept, keepBox } from './kept-box'
+import { boxKept, keepBox, wentAlready } from './kept-box'
 
 /** A customer's begun message: another chat, another page or a closed browser never loses it, and nobody else on the device reads it. */
 const NOW = Date.parse('2026-12-22T10:00:00.000Z')
@@ -20,7 +20,7 @@ describe('the customer’s box, kept', () => {
     const key = chat('p-1', 'o-1')
     keepBox(key, { draft: 'The stripe, please', files: [photo('one', { phase: 'uploading' })], replyTo: 'm-1' }, blobs, storage, NOW)
     const again = new Map<string, File>()
-    expect(boxKept(key, again, storage, NOW + 1000)).toEqual({ draft: 'The stripe, please', files: [photo('one')], replyTo: 'm-1' })
+    expect(boxKept(key, again, storage, NOW + 1000)).toEqual({ draft: 'The stripe, please', files: [photo('one')], replyTo: 'm-1', savedAt: NOW })
     expect([...again.keys()]).toEqual(['one'])
     // Only the words are written down on the device: never a file's name, never the message.
     expect([...storage.held.values()].join()).toContain('The stripe, please')
@@ -34,6 +34,15 @@ describe('the customer’s box, kept', () => {
     keepBox(chat('p-1', 'o-1'), { draft: '', files: [], replyTo: null }, new Map(), storage, NOW)
     expect(boxKept(chat('p-1', 'o-1'), new Map(), storage, NOW)).toBeNull()
     expect(storage.held.size).toBe(0)
+  })
+  it('words that went while the page closed leave the box: the same words, said since; anything else stays', () => {
+    const kept = { draft: 'The stripe, please ', savedAt: NOW }
+    const said = (body: string, ms: number) => [{ body, at: new Date(NOW + ms).toISOString() }]
+    expect(wentAlready(kept, said('The stripe, please', 2_000))).toBe(true)
+    expect(wentAlready(kept, said('The stripe, please', -30_000))).toBe(true) // the server's clock is behind
+    expect(wentAlready(kept, said('The stripe, please', -3_600_000))).toBe(false) // said an hour before: written again on purpose
+    expect(wentAlready(kept, said('The other stripe', 2_000))).toBe(false)
+    expect(wentAlready({ draft: '', savedAt: null }, said('', 2_000))).toBe(false)
   })
   it('no storage: the box works on, and nothing breaks', () => {
     const key = chat('p-3', 'o-1')

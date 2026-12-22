@@ -15,6 +15,18 @@ export interface BoxParts {
   readonly replyTo: string | null
 }
 
+/** What comes back into the box, and when its words were written. */
+export interface KeptParts extends BoxParts {
+  readonly savedAt: number | null
+}
+
+/**
+ * The words went, and this page never heard it (closed in that very moment, an answer lost on the way): the person's own message with the same words,
+ * said since they were written down. They leave the box, or the same words would go twice. A minute of grace: two clocks never agree.
+ */
+export const wentAlready = (kept: { readonly draft: string; readonly savedAt: number | null }, mine: readonly { readonly body: string; readonly at: string }[]): boolean =>
+  kept.savedAt !== null && kept.draft.trim() !== '' && mine.some((message) => message.body.trim() === kept.draft.trim() && Date.parse(message.at) >= kept.savedAt! - 60_000)
+
 interface InThisTab {
   readonly files: readonly DraftFile[]
   readonly blobs: ReadonlyMap<string, File>
@@ -32,12 +44,13 @@ const device = (): Kept => {
 }
 
 /** What was kept for this chat; its files' own bytes come back into `blobs`. A file that went up already stays the one that went up. */
-export function boxKept(key: string, blobs: Map<string, File>, storage: Kept, now: number): BoxParts | null {
-  const words = readDraft(storage, key, now)?.text ?? ''
+export function boxKept(key: string, blobs: Map<string, File>, storage: Kept, now: number): KeptParts | null {
+  const written = readDraft(storage, key, now)
+  const words = written?.text ?? ''
   const rest = inThisTab.get(key)
   if (words === '' && !rest) return null
   for (const [file, blob] of rest?.blobs ?? []) blobs.set(file, blob)
-  return { draft: words, files: (rest?.files ?? []).map((file) => (file.phase === 'uploading' ? { ...file, phase: 'done' as const } : file)), replyTo: rest?.replyTo ?? null }
+  return { draft: words, files: (rest?.files ?? []).map((file) => (file.phase === 'uploading' ? { ...file, phase: 'done' as const } : file)), replyTo: rest?.replyTo ?? null, savedAt: written?.savedAt ?? null }
 }
 
 /** Keeps the box as it stands; an empty one forgets it (sent, or taken out by its writer). */
@@ -49,7 +62,7 @@ export function keepBox(key: string, parts: BoxParts, blobs: ReadonlyMap<string,
 }
 
 /** The box of one chat, put back when the chat stands on screen and kept as it changes. `personId` null: nobody to keep it for. */
-export function useKeptBox(personId: string | null, record: { readonly type: string; readonly id: string }, parts: BoxParts, blobs: { readonly current: Map<string, File> }, putBack: (parts: BoxParts) => void): void {
+export function useKeptBox(personId: string | null, record: { readonly type: string; readonly id: string }, parts: BoxParts, blobs: { readonly current: Map<string, File> }, putBack: (parts: KeptParts) => void): void {
   const key = personId ? draftKey(personId, record, 'portal') : null
   const latest = useRef({ parts, putBack })
   latest.current = { parts, putBack }
@@ -74,6 +87,9 @@ export function useKeptBox(personId: string | null, record: { readonly type: str
   const { draft, files, replyTo } = parts
   useEffect(() => {
     if (!key) return
+    // An emptied box (sent, or taken out) is forgotten at once: a page closed a moment later must not bring back words that went.
+    const now = latest.current.parts
+    if (ready.current === key && now.draft === '' && now.files.length === 0) return keepBox(key, now, blobs.current, device(), Date.now())
     const id = setTimeout(() => {
       if (ready.current === key) keepBox(key, { draft, files, replyTo }, blobs.current, device(), Date.now())
     }, 400)

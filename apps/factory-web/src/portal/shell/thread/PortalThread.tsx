@@ -10,7 +10,7 @@ import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
-import { useKeptBox } from '../../../lib/record-thread/partner/kept-box'
+import { useKeptBox, wentAlready, type KeptParts } from '../../../lib/record-thread/partner/kept-box'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
 import { AFTER_UNDO_MS, useWaitingClock, waitingIdOf, withWaiting } from '../../../lib/record-thread/waiting'
@@ -298,8 +298,18 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     dropPreview(filesRef.current.find((file) => file.key === fileKey))
     setFiles((now) => now.filter((file) => file.key !== fileKey))
   }
+  // Words that came back into the box and went all the same (the page closed in that moment, an answer lost): out of the box once the chat is read.
+  const cameBack = useRef<KeptParts | null>(null)
+  useEffect(() => {
+    const was = cameBack.current
+    if (!read || !was) return
+    cameBack.current = null
+    const mine = [...read.messages.filter((message) => message.author.mine), ...(read.waiting ?? []).filter((one) => one.state !== 'FAILED' && one.state !== 'UNDONE')]
+    if (wentAlready(was, mine)) setDraft((now) => (now === was.draft ? '' : now))
+  }, [read])
   // What stands in the box unsent is kept: another chat, another page, the browser closed. A preview of the portal by the office keeps nothing.
   useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
+    cameBack.current = parts
     setDraft(parts.draft)
     setFiles(parts.files)
     setReplyTo(parts.replyTo)

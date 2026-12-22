@@ -14,6 +14,7 @@ import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1
 import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // session 5 N23
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
+import { wentAlready } from '../../../lib/record-thread/partner/kept-box'
 import { composerModes, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
@@ -1242,6 +1243,19 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       to: way === 'reply' && contact ? [{ address: contact.email.toLowerCase(), name: contact.name, kind: 'PARTY', organisation: party?.name ?? null } satisfies Recipient] : way === 'reply' && mail ? mail.to.map((address) => ({ address, name: null, kind: null, organisation: null }) satisfies Recipient) : now.to,
     }))
   }
+  // Words kept on this device that went all the same (the page closed in that moment, an answer lost): out of the box once the chat is read.
+  const lookedBack = useRef<string | null>(null)
+  useEffect(() => {
+    const at = `${key.type}:${key.id}`
+    if (server.status !== 'ready' || lookedBack.current === at) return
+    lookedBack.current = at
+    const kept = arrivalLocal.current
+    if (!kept || workRef.current.draft.body !== kept.text || workRef.current.files.length > 0) return
+    const mine = feed.messages.filter((message) => message.mine && !message.outbox).map((message) => ({ body: message.body, at: message.at }))
+    if (!wentAlready({ draft: kept.text, savedAt: kept.savedAt }, mine)) return
+    forgetDraft()
+    setWork((now) => (now.draft.body === kept.text ? { ...now, draft: { ...now.draft, body: '', link: undefined } } : now))
+  }, [server.status, server.messages, key])
   // The door: once the message one came from is read, an empty box starts with that message's reader; what somebody typed stays.
   useEffect(() => {
     if (cameTo === null || server.status !== 'ready') return
