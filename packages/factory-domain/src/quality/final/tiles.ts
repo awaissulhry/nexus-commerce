@@ -40,6 +40,24 @@ export const PACKING_TILES: readonly PointTile[] = Object.freeze([
   { code: 'PACKAGING', words: { en: 'Bag', it: 'Busta', ur: 'تھیلا' }, points: ['PACKAGING'] },
 ])
 
+/**
+ * "Not good: what is wrong?" — the words one tap sends a basket back with. The move's note keeps the English word; every screen shows it in
+ * its reader's language (`faultOfNote`), and a note somebody wrote in their own words stays as written.
+ */
+export const FAULT_WORDS: readonly { readonly code: string; readonly words: TileWords }[] = Object.freeze([
+  { code: 'STITCH', words: { en: 'Stitching', it: 'Cuciture', ur: 'سلائی' } },
+  { code: 'SIZE', words: { en: 'Measures', it: 'Misure', ur: 'ناپ' } },
+  { code: 'LOGO', words: { en: 'Logos', it: 'Loghi', ur: 'لوگو' } },
+  { code: 'COLOUR', words: { en: 'Colour', it: 'Colore', ur: 'رنگ' } },
+  { code: 'ZIPS', words: { en: 'Zips', it: 'Cerniere', ur: 'زپ' } },
+  { code: 'DAMAGED', words: { en: 'Damaged', it: 'Rovinato', ur: 'خراب' } },
+])
+/** A move's note in the reader's language: the fixed word it is, else the note as it was written. */
+export function faultOfNote(note: string, language: string | null | undefined): string {
+  const lang = language === 'it' || language === 'ur' ? language : 'en'
+  return FAULT_WORDS.find((fault) => fault.words.en === note)?.words[lang] ?? note
+}
+
 /** A step of the checklist with the points of the final check its tick answers (none: a plain step); `tile`: not one of the routing's own. */
 export type TileStep<Step extends ChecklistStep = ChecklistStep> = Step & { readonly points?: readonly ChecklistCode[]; readonly tile?: true }
 

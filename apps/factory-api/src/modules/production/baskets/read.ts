@@ -408,6 +408,10 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const reportedForStart = facts.place.operationId !== null && startStanding !== null && startStanding.has(standingKey(bundleId, facts.place.operationId))
   const answer = facts.calls.find((row) => row.status === 'SOLVED' && floorGroupOf(row.typeCode) === 'ASK' && (row.resolutionNote ?? '').trim() !== '' && row.solvedAt !== null) ?? null
 
+  // The newest move that counts, when it is Quality's "Not good" with its words; a later move on, or the quality step again, ends it.
+  const newestMove = effectiveMoves(facts.moves).at(-1)
+  const sentBack: BasketView['sentBack'] = !hidden && !atQuality && newestMove?.kind === 'BACK' && newestMove.reason === 'REDO' && newestMove.note ? { note: newestMove.note, at: toUtcIso(newestMove.serverTime) } : null
+
   return {
     scanned: query.via === 'scan',
     refusal,
@@ -464,6 +468,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     access,
     quality,
     check,
+    sentBack,
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),

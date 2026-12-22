@@ -214,6 +214,8 @@ export const basketView = output({
   }).nullable(),
   /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
   check: output({ way: checkWay.nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
+  /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
+  sentBack: output({ note: z.string(), at: instant() }).nullable(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),
