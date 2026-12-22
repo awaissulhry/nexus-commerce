@@ -1,6 +1,9 @@
 {
   "failed": "Non è andato. Niente è cambiato. Riprova.",
   "lost": "Ancora nessuna risposta. Premi di nuovo: non si fa mai due volte.",
+  "newer": "Nel frattempo qualcuno ha cambiato questo prodotto. Guardalo, poi premi di nuovo.",
+  "rowRefused": "{name}: così il server non lo prende. Guarda la quantità e l’unità.",
+  "routeRefused": "Il percorso così non è accettato. Guarda il nuovo reparto: gli serve il suo lavoro nella libreria.",
   "failedRead": "Non è stato possibile leggerlo.",
   "retry": "Riprova",
   "reading": "Lettura…",

@@ -1,9 +1,10 @@
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../../../lib/api/errors'
 import { leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import type { BomView } from '../api'
 import { actions, base, bom, changed, draft, facts, model, old, plain, routing, started } from './fixtures'
-import { added, amountOf, changesOf, moved, NO_CHANGE, placed, sameRoute, saveOut, taken, tilesOf, without, wrongRows, type Tile } from './model'
+import { added, amountOf, changesOf, moved, NO_CHANGE, placed, refusedBecause, sameRoute, saveOut, taken, tilesOf, without, wrongRows, type Tile } from './model'
 import { MadeView, type MadeModel } from './view/MadeView'
 
 /** "How it is made": the rules of the page (./model.ts) and the page as it is drawn. Every name is made up. */
@@ -88,6 +89,34 @@ describe('the changes', () => {
 
 const draw = (made: MadeModel, locale: 'en' | 'it' = 'en') => render(createElement(MadeView, { model: made, actions }), locale)
 const says = (made: MadeModel, locale: 'en' | 'it' = 'en') => textOf(draw(made, locale))
+
+describe('why the server said no', () => {
+  const error = (status: number, issues: { path: string; message?: string; words?: { en: string; it: string } }[]) => new ApiError('invalid', status, 'validation_failed', 'The server’s own words.', null, issues)
+  const out = saveOut(draft({ amounts: { [plain.id]: '7' }, add: [{ key: 'n1', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: '' }] }), facts, at, true)
+  const sent = { out, nameOf: (id: string) => bom.lines.find((line) => line.id === id)?.item.name ?? '', added: ['Made-up thread'] }
+
+  it('a rule of the route, in the reader’s language', () => {
+    expect(refusedBecause(error(400, [{ path: 'refusal/LAST_NOT_PACKING', message: 'x' }]), 'en', sent)).toEqual(['The last step of a route is Packing.'])
+    expect(refusedBecause(error(400, [{ path: 'refusal/LAST_NOT_PACKING', message: 'x' }]), 'it', sent)).toEqual(['L’ultimo passaggio di un percorso è l’Imballaggio.'])
+    expect(refusedBecause(error(400, [{ path: 'body/steps/2/departmentId', message: 'x' }]), 'en', sent)).toEqual([{ key: 'routeRefused' }])
+  })
+
+  it('a material by its name, once; a started version in its own words', () => {
+    expect(refusedBecause(error(400, [{ path: 'body/materials/change/0/qty', message: 'x' }, { path: 'body/materials/change/0/uom', message: 'y' }, { path: 'body/materials/add/0/uom', message: 'z' }]), 'en', sent)).toEqual([{ key: 'rowRefused', params: { name: plain.item.name } }, { key: 'rowRefused', params: { name: 'Made-up thread' } }])
+    expect(refusedBecause(error(409, [{ path: 'refusal/VERSION_STARTED', message: 'x', words: { en: 'Version 4 is started already.', it: 'La versione 4 è già iniziata.' } }]), 'it', sent)).toEqual(['La versione 4 è già iniziata.'])
+  })
+
+  it('a stop of the release that nobody may pass is said as the server says it, never as "somebody was faster"', () => {
+    expect(refusedBecause(error(409, [{ path: 'bom/lines/1/itemId', message: 'The leather is blocked.' }]), 'en', sent)).toEqual(['The leather is blocked.'])
+  })
+
+  it('somebody was faster: said, and the page reads again; anything else is no word of this page', () => {
+    expect(refusedBecause(error(409, []), 'en', sent)).toEqual([{ key: 'newer' }])
+    expect(refusedBecause(error(400, [{ path: 'body/note', message: 'x' }]), 'en', sent)).toBeNull()
+    expect(refusedBecause(error(500, []), 'en', sent)).toBeNull()
+    expect(refusedBecause(new Error('no answer'), 'en', sent)).toBeNull()
+  })
+})
 
 describe('the page', () => {
   it.each(['en', 'it'] as const)('%s: every word is there', (locale) => {

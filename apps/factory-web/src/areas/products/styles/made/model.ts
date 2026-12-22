@@ -1,3 +1,5 @@
+import { ROUTE_RULE_WORDS } from '@nexus/factory-domain/product/routing/rules'
+import { ApiError, issuePath } from '../../../../lib/api/errors'
 import type { Department } from '../../../../lib/department/model'
 import type { BomLine, BomView, RoutingView } from '../api'
 import { decimalInput } from '../model'
@@ -168,6 +170,29 @@ export function saveOut(draft: Draft, facts: Pick<Facts, 'bom' | 'routing'>, at:
     use,
     ...(!use && ask ? { ask: ask.slice(0, 200) } : {}),
   }
+}
+
+/**
+ * Why the server said no, one sentence each: a rule of the route or a started version in the reader's language, a material by its name; `null`:
+ * nothing it says for this page. `NEWER`: somebody changed the product in between.
+ */
+export function refusedBecause(error: unknown, locale: 'en' | 'it', sent: { readonly out: SaveOut; readonly nameOf: (lineId: string) => string; readonly added: readonly string[] } | null): readonly (string | Words)[] | null {
+  if (!(error instanceof ApiError) || (error.status !== 400 && error.status !== 409)) return null
+  const said = error.issues.flatMap((issue): (string | Words)[] => {
+    const path = issuePath(issue)
+    const refusal = /^refusal\/(.+)$/.exec(path)?.[1]
+    if (refusal) return [issue.words?.[locale] ?? (ROUTE_RULE_WORDS as Readonly<Record<string, { readonly en: string; readonly it: string }>>)[refusal]?.[locale] ?? issue.message ?? '']
+    if (/^body\/(steps|route)\b/.test(path)) return [{ key: 'routeRefused' }]
+    const row = /^body\/materials\/(change|add)\/(\d+)/.exec(path)
+    // Any other stop of the release (the law's, a blocked material) in the server's own words.
+    if (!row || !sent) return error.status === 409 ? [issue.words?.[locale] ?? issue.message ?? ''] : []
+    const at = Number(row[2])
+    const name = row[1] === 'add' ? sent.added[at] : sent.out.materials?.change?.[at] ? sent.nameOf(sent.out.materials.change[at].lineId) : undefined
+    return name ? [{ key: 'rowRefused', params: { name } }] : []
+  })
+  const words = said.filter((one) => one !== '')
+  if (words.length > 0) return words.filter((one, index) => words.findIndex((other) => JSON.stringify(other) === JSON.stringify(one)) === index)
+  return error.status === 409 ? [{ key: 'newer' }] : null
 }
 
 /** Rows that stand open from the start; the rest behind "n more materials". */

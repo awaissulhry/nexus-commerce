@@ -1,6 +1,9 @@
 {
   "failed": "It did not go. Nothing is changed. Try again.",
   "lost": "No answer yet. Press again: it is never done twice.",
+  "newer": "Somebody changed this product in between. Look at it, then press again.",
+  "rowRefused": "{name}: the server does not take it like this. Look at its amount and its unit.",
+  "routeRefused": "The route is not taken like this. Look at the new department: it needs its own work in the library.",
   "failedRead": "This could not be read.",
   "retry": "Try again",
   "reading": "Reading…",
