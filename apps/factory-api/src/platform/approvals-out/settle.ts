@@ -94,11 +94,13 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
     ...(row.answer ? ['', row.answer] : []),
     ...(file ? ['', locale === 'it' ? `Segni sulla foto: ${file.originalName}` : `Marked on the photo: ${file.originalName}`] : []),
   ].join('\n')
+  let answerId: string | null = null
   if (forParty !== null) {
     const company = shared ? await tx.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } }) : null
     await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text) })
   } else {
     const answer = await writeMessage(tools, thread, { direction: shared ? 'INBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: shared ? { kind: 'PARTY', id: null, name: row.typedName } : { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(text), approvalRequestId: requestId /* owr-s3-asks: one answer, one bell item */ })
+    answerId = answer.id
     // pg-s1 S1.4 (the pt- lane's L-1): the portal person who answered read their own answer (their mark only, in the tenant's system
     // scope); an answer by link has no person (no mark), an internal note is never theirs to read.
     if (shared) await readOwnMessage(tools, thread, { userId: row.answeredByUserId }, answer)
@@ -119,7 +121,7 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
     outboundId = await queueMail(tools, { companyId: row.companyId, record: { type: RECORD, id: requestId }, template: APPROVAL_MAIL_TEMPLATES.receipt, to, locale, subject: mail.subject, sender: null })
     body = mail.body
   }
-  tools.audit({ action: SETTLE_ACTION, recordType: RECORD, recordId: requestId, companyId: row.companyId, after: { status, thread: { type: where.type, id: where.id }, shared, receipt: outboundId !== null, ...(forParty !== null ? { decidedForParty: true } : {}), ...(done ? { done } : {}) } })
+  tools.audit({ action: SETTLE_ACTION, recordType: RECORD, recordId: requestId, companyId: row.companyId, after: { status, thread: { type: where.type, id: where.id }, shared, receipt: outboundId !== null, /* the customer's own words of it, where the office passes a change on (threads/designer/passes.ts) */ messageId: answerId, ...(forParty !== null ? { decidedForParty: true } : {}), ...(done ? { done } : {}) } })
   return { settled: true, outboundId, body }
 }
 

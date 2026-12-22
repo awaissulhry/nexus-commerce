@@ -70,6 +70,8 @@ export interface ReplyInput {
   readonly pricesInWordsOk?: boolean | undefined
   // ---- owr-s1-3 s3.2: the people of the chat the reply names (each `mentionable` in its people read, else 400 MENTION_NOT_IN_CHAT).
   readonly mentions?: readonly string[] | undefined
+  /** What goes for a designer (./designer/passes.ts): the office person's own unsent words on this record stay. Set by the API only. */
+  readonly keepDraft?: boolean | undefined
 }
 
 // ---- B-SA-073 ----------------------------------------------------------------------------------------------------------------
@@ -199,7 +201,7 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       // ---- end owr-s1-3
       // The designer's wall: a designer the office lets write is never alone with the customer: the office is told.
       if (designerStepOf(actor, record.type, wall) !== null) tools.emit({ type: 'thread.designer_wrote', subject: thread.recordId, companyId: thread.companyId, payload: { messageId: message.id, recordType: thread.recordType, recordId: thread.recordId, userId: context.actorId, partyId: thread.partyId } })
-      await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
+      if (!input.keepDraft) await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
       const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
       const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)
       // tw-s S.1: the quote counts the files of what it answers through the writer's own file walls.

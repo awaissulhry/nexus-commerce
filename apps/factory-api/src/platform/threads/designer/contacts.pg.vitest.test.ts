@@ -231,6 +231,28 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(paths(await sales.post(`/threads/SalesOrder/${R.order}/designer-passes/show`, { userId: salesId, messageId: R.said }, key()))).toEqual(['body/userId'])
   })
 
+  it("a finished design waits for the office; the customer's change comes back to the office, with its words, and goes to the designer with one press", async () => {
+    const ask = { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: 'Made-up: is the design right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [R.picture], send: false, language: 'en' }
+    expect(await ok(designer.post('/approvals-out', ask, key()), 201)).toMatchObject({ request: null, url: null })
+    const design = (await passes(sales)).find((pass) => pass.kind === 'DESIGN')!
+    expect(design).toMatchObject({ state: 'WAITS', design: { fileId: R.picture }, may: { send: false, decline: true } })
+    const { request } = await ok(sales.post('/approvals-out', ask, key()), 201)
+    expect((await passes(designer)).find((pass) => pass.id === design.id)).toMatchObject({ state: 'SENT' })
+    const page = await ok(buyer.get(`/portal/approvals/${request.id}`))
+    await ok(buyer.post(`/portal/approvals/${request.id}/answer`, { decision: 'REFUSED', answer: 'CHANGEWORDS the blue is too dark', typedName: 'Made-up Buyer', version: page.request.version }, key()))
+    // The office has the words and whom to pass them to; the designer nothing yet: no card, no line, no approval.
+    const { changes } = await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))
+    expect(changes).toMatchObject([{ requestId: request.id, words: 'CHANGEWORDS the blue is too dark', designers: [{ id: designerId }] }])
+    const sees = async () => text([await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`)), await ok(designer.get(`/threads/SalesOrder/${R.order}/designer-passes`)), await ok(designer.get('/design-desk')), await ok(designer.get(`/approvals-out?recordType=SalesOrder&recordId=${R.order}`))])
+    expect(await sees()).not.toContain('CHANGEWORDS')
+    await ok(sales.post(`/threads/SalesOrder/${R.order}/designer-passes/show`, { userId: designerId, approvalRequestId: request.id }, key()), 201)
+    expect((await passes(designer)).find((pass) => pass.change)).toMatchObject({ kind: 'SHOWN', change: { requestId: request.id, words: 'CHANGEWORDS the blue is too dark' } })
+    expect((await ok(designer.get('/design-desk'))).approvals).toMatchObject([{ approvalId: request.id, change: 'CHANGEWORDS the blue is too dark' }])
+    expect((await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))).changes).toEqual([])
+    // Every other word of the customer stays the office's.
+    expect(await sees()).not.toContain('CUSTOMERWORDS')
+  })
+
   it('stopped: at once, and the words that waited did not go; the undo of the stop brings both back', async () => {
     const { pass } = await ok(handOver({ kind: 'MESSAGE', body: 'Made-up: one more question about the sleeves' }), 201)
     const { actId } = await ok(onThis('NONE'))

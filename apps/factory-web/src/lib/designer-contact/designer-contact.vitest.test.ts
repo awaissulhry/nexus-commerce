@@ -87,6 +87,16 @@ describe('the cards over the box', () => {
     expect(cards('designer', [pass({ kind: 'SHOWN', state: 'SENT', words: '', moved, change: { requestId: 'r-1', status: 'REFUSED', words: 'The blue is too dark' } })])).toContain('The blue is too dark')
   })
 
+  it('a design the customer asks to change: the office reads the words and passes them on with one press, per designer on the order', () => {
+    const drawn = cards('office', [], { changes: [{ requestId: 'r-1', words: 'The blue is too dark', at: '2026-12-22T09:00:00.000Z', designers: [{ id: 'd-1', name: 'Dina Designer' }] }] })
+    for (const words of ['Seed Racing asks to change the design', 'The blue is too dark', 'Pass to Dina']) expect(drawn).toContain(words)
+    // For the designer it stands until the next design is handed over.
+    const change = pass({ id: 'c', kind: 'SHOWN', state: 'SENT', words: '', change: { requestId: 'r-1', status: 'REFUSED', words: 'The blue is too dark' }, at: '2026-12-22T09:00:00.000Z' })
+    const now = new Date('2026-12-22T12:00:00.000Z')
+    expect(stripOf([change], 'designer', now)).toEqual([change])
+    expect(stripOf([change, pass({ id: 'd', kind: 'DESIGN', at: '2026-12-22T10:00:00.000Z' })], 'designer', now).map((one) => one.id)).toEqual(['d'])
+  })
+
   it('who sees what: the office what waits; the designer what waits and yesterday\'s no, never an old one', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
     const no = (at: string) => pass({ id: at, state: 'DECLINED', moved: { at, by: 'Sam Sales', words: null, stopped: false } })

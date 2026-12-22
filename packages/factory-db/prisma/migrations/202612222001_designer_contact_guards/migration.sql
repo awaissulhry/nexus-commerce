@@ -82,7 +82,7 @@ ALTER TABLE "DesignerPass" ADD CONSTRAINT "DesignerPass_kind_check"
     WHEN 'MESSAGE' THEN (btrim("bodyText") <> '' OR cardinality("attachmentFileIds") > 0) AND "messageId" IS NULL AND "approvalRequestId" IS NULL
     WHEN 'DESIGN' THEN "messageId" IS NOT NULL AND "sentMessageId" IS NULL
     WHEN 'ASK' THEN "messageId" IS NULL AND "approvalRequestId" IS NULL AND "sentMessageId" IS NULL AND cardinality("attachmentFileIds") = 0
-    ELSE ("messageId" IS NULL) <> ("approvalRequestId" IS NULL) AND "sentMessageId" IS NULL AND "bodyText" = '' AND cardinality("attachmentFileIds") = 0
+    ELSE ("messageId" IS NOT NULL OR "approvalRequestId" IS NOT NULL) AND "sentMessageId" IS NULL AND "bodyText" = '' AND cardinality("attachmentFileIds") = 0
   END);
 ALTER TABLE "DesignerPass" ADD CONSTRAINT "DesignerPass_moved_check"
   CHECK (("movedAt" IS NULL) = ("movedById" IS NULL) AND ("state" = 'WAITS' OR "kind" = 'SHOWN' OR "movedAt" IS NOT NULL) AND ("movedWords" IS NULL OR "state" = 'DECLINED'));

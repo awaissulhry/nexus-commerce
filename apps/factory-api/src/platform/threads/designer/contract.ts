@@ -34,7 +34,7 @@ export const contactsContract = defineContract({
   response: {
     200: output({
       party: output({ id: id(), code: z.string(), name: z.string() }),
-      designers: z.array(output({ user: person, /** The step that counts here. */ step: z.enum(CONTACT_STEPS), /** Of this order. */ here: contactView.nullable(), /** For all orders. */ all: contactView.nullable() })),
+      designers: z.array(output({ user: person, /** They work on this order (or are given to this customer): a word may be passed to them. */ works: z.boolean(), /** The step that counts here. */ step: z.enum(CONTACT_STEPS), /** Of this order. */ here: contactView.nullable(), /** For all orders. */ all: contactView.nullable() })),
       mayChange: z.boolean(),
     }),
   },
@@ -86,7 +86,7 @@ const passParams = input({ passId: id() })
 const onePass = { 200: output({ pass: passView }) }
 
 /** GET /threads/:recordType/:recordId/designer-passes — for the office what waits (and what was just answered); for a designer their own. */
-export const passesContract = defineContract({ params: recordParams, response: { 200: output({ party: output({ id: id(), name: z.string() }).nullable(), passes: z.array(passView) }) } })
+export const passesContract = defineContract({ params: recordParams, response: { 200: output({ party: output({ id: id(), name: z.string() }).nullable(), passes: z.array(passView), /** The office: a design the customer asks to change, not passed on yet, and to whom it may be. */ changes: z.array(output({ requestId: id(), words: z.string().nullable(), at: instant(), designers: z.array(person) })) }) } })
 
 /** POST /threads/:recordType/:recordId/designer-passes — a designer hands words over, or asks to write. */
 export const handOverContract = defineContract({

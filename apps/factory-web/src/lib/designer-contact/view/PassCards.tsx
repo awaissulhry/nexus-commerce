@@ -9,14 +9,14 @@ import { useThumbnail } from '../../record-thread/card/use-thumbnails'
 import { Avatar } from '../../record-thread/parts/Avatar'
 import { StoreImage } from '../../store-address/StoreImage'
 import { DESIGNER_CONTACT_NS, firstNameOf, passStateKey, type MessageMark } from '../model'
-import type { Pass } from '../schemas'
+import type { OpenChange, Pass } from '../schemas'
 import '../designer-contact.css'
 
 /**
  * What goes between a factory designer and a customer through the office, in the order's chat (over the writing box):
  *
  *   the office    one card per thing that waits: "Dina wants to send this to Seed Racing" · Send · Change… · No; "Dina asks to write to …" · You
- *                 pass it on · May write · No; "Dina's design is ready" · Look… · No.
+ *                 pass it on · May write · No; "Dina's design is ready" · Look… · No; "Seed Racing asks to change the design" · Pass to Dina.
  *   the designer  their own things: "For Seed Racing · waits for the office" · Take it back; what was not sent, and why; what the customer asks to
  *                 change, once the office passed it on.
  *   the band      a designer reads who does not read this chat, with "Ask to write".
@@ -26,6 +26,8 @@ export interface PassCardsModel {
   readonly reader: 'office' | 'designer'
   readonly customer: string
   readonly passes: readonly Pass[]
+  /** The office: a design the customer asks to change, to be passed on to one of these designers. */
+  readonly changes?: readonly OpenChange[]
   /** The thing a press runs on; its buttons hold. */
   readonly busy: string | null
   readonly offline: boolean
@@ -43,18 +45,53 @@ export interface PassCardsActions {
   readonly onAllow?: (pass: Pass, step: 'PASS' | 'WRITE') => void
   readonly onLook?: (pass: Pass) => void
   readonly onTakeBack?: (pass: Pass) => void
+  readonly onPassChange?: (change: OpenChange, designerId: string) => void
   readonly onOpenFile?: (fileId: string) => void
 }
 
 export function PassCards({ model, actions }: { readonly model: PassCardsModel; readonly actions: PassCardsActions }) {
   const t = useT(DESIGNER_CONTACT_NS)
-  if (model.passes.length === 0) return null
+  const changes = model.changes ?? []
+  if (model.passes.length === 0 && changes.length === 0) return null
   return (
     <ul className="fw-dc-cards" aria-label={t('cards.label')}>
+      {changes.map((change) => (
+        <li key={change.requestId}>
+          <ChangeCard change={change} model={model} actions={actions} />
+        </li>
+      ))}
       {model.passes.map((pass) => (
         <li key={pass.id}>{model.reader === 'office' ? <OfficeCard pass={pass} model={model} actions={actions} /> : <OwnCard pass={pass} model={model} actions={actions} />}</li>
       ))}
     </ul>
+  )
+}
+
+/** "Seed Racing asks to change the design": the words, and one press to the designer. The designer reads it from the office, never by itself. */
+function ChangeCard({ change, model, actions }: { readonly change: OpenChange; readonly model: PassCardsModel; readonly actions: PassCardsActions }) {
+  const t = useT(DESIGNER_CONTACT_NS)
+  const held = model.offline ? t('held.offline') : model.busy ? t('held.busy') : null
+  const title = t('card.CHANGE', { customer: model.customer })
+  return (
+    <div className="fw-dc-card is-change" role="group" aria-label={title}>
+      <p className="fw-dc-card-h">
+        <Pencil size={16} aria-hidden />
+        <b>{title}</b>
+      </p>
+      <p className="fw-dc-words">{change.words || t('pass.changeNoWords')}</p>
+      <div className="fw-dc-acts">
+        {change.designers.map((designer, index) => (
+          <Button key={designer.id} size="sm" variant={index === 0 ? 'primary' : 'secondary'} heldReason={held} onClick={() => actions.onPassChange?.(change, designer.id)}>
+            <ArrowLeftRight size={14} aria-hidden /> {t('act.passTo', { name: firstNameOf(designer.name) })}
+          </Button>
+        ))}
+      </div>
+      {model.problem?.id === change.requestId ? (
+        <p className="fw-dc-note is-bad" role="alert">
+          {model.problem.words}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

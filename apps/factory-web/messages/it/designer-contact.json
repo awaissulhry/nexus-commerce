@@ -41,6 +41,7 @@
     }
   },
   "said": {
+    "change": "Ora {name} può leggere cosa chiede di cambiare il cliente.",
     "NONE": {
       "order": "{name} non ha contatti con {customer} su questo ordine.",
       "all": "{name} non ha contatti con {customer}."
@@ -80,6 +81,7 @@
     "words": "Le parole per il cliente"
   },
   "card": {
+    "CHANGE": "{customer} chiede di cambiare la grafica",
     "MESSAGE": "{name} vuole mandare questo a {customer}",
     "ASK": "{name} chiede di scrivere a {customer}",
     "DESIGN": "La grafica di {name} è pronta per {customer}",

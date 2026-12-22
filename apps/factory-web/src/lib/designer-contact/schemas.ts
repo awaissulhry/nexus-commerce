@@ -22,7 +22,7 @@ export type Contact = z.infer<typeof contactSchema>
 
 export const contactsSchema = z.object({
   party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
-  designers: z.array(z.object({ user: person, step: z.enum(CONTACT_STEPS), here: contactSchema.nullable(), all: contactSchema.nullable() })),
+  designers: z.array(z.object({ user: person, works: z.boolean().default(false), step: z.enum(CONTACT_STEPS), here: contactSchema.nullable(), all: contactSchema.nullable() })),
   mayChange: z.boolean(),
 })
 export type ContactsRead = z.infer<typeof contactsSchema>
@@ -50,6 +50,8 @@ export const passSchema = z.object({
   may: z.object({ send: z.boolean(), decline: z.boolean(), takeBack: z.boolean(), undo: z.boolean() }),
 })
 export type Pass = z.infer<typeof passSchema>
-export const passesSchema = z.object({ party: person.nullable(), passes: z.array(passSchema) })
+const changeSchema = z.object({ requestId: z.string(), words: z.string().nullable(), at: z.string(), designers: z.array(person) })
+export type OpenChange = z.infer<typeof changeSchema>
+export const passesSchema = z.object({ party: person.nullable(), passes: z.array(passSchema), changes: z.array(changeSchema).default([]) })
 export type PassesRead = z.infer<typeof passesSchema>
 export const onePassSchema = z.object({ pass: passSchema })

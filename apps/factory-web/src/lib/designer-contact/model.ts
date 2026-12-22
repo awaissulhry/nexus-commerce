@@ -58,7 +58,13 @@ export function passStateKey(pass: Pick<Pass, 'kind' | 'state' | 'moved'>): stri
 export function stripOf(passes: readonly Pass[], reader: 'office' | 'designer', now: Date): Pass[] {
   if (reader === 'office') return passes.filter((pass) => pass.state === 'WAITS')
   const day = 24 * 60 * 60_000
-  return passes.filter((pass) => pass.kind !== 'SHOWN' ? pass.state === 'WAITS' || (pass.state === 'DECLINED' && pass.moved !== null && now.getTime() - Date.parse(pass.moved.at) < day) : pass.change !== null && pass.state === 'SENT')
+  // The customer's change stands until the designer handed the next design over.
+  const handed = passes.filter((pass) => pass.kind === 'DESIGN' && pass.state !== 'TAKEN_BACK').map((pass) => pass.at)
+  return passes.filter((pass) =>
+    pass.kind === 'SHOWN'
+      ? pass.change !== null && pass.state === 'SENT' && !handed.some((at) => at > pass.at)
+      : pass.state === 'WAITS' || (pass.state === 'DECLINED' && pass.moved !== null && now.getTime() - Date.parse(pass.moved.at) < day),
+  )
 }
 
 /** What a message of the conversation is on the wall: a word of the customer passed on, or the office's message for a designer. */

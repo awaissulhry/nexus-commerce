@@ -112,7 +112,7 @@ export async function contactsHere(caller: CommandCaller, query: { readonly part
         const mine = here.filter((row) => row.userId === user.id)
         const own = mine.find((row) => row.recordId !== null)
         const all = mine.find((row) => row.recordId === null)
-        return { user: { id: user.id, name: user.displayName }, step: contactStepFor({ contacts: facts.get(user.id) ?? [] }, party.id, order?.id), here: own ? views.get(own.id)! : null, all: all ? views.get(all.id)! : null }
+        return { user: { id: user.id, name: user.displayName }, works: given.includes(user.id), step: contactStepFor({ contacts: facts.get(user.id) ?? [] }, party.id, order?.id), here: own ? views.get(own.id)! : null, all: all ? views.get(all.id)! : null }
       }),
       mayChange: true,
     }

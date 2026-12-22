@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ContactStep } from '@nexus/factory-domain/threads/designer/contact'
-import { useToast } from '@nexus/ui/components'
+import { Banner, useToast } from '@nexus/ui/components'
 import { isApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
 import { designerContactApiOf, type OrderRef } from '../../../lib/designer-contact/api'
-import { onWallChanged, wallChanged } from '../../../lib/designer-contact/bus'
+import { onWallChanged } from '../../../lib/designer-contact/bus'
 import { firstNameOf, marksOf, passableTo, saidKey, stripOf } from '../../../lib/designer-contact/model'
 import type { ContactsRead, Pass, PassesRead } from '../../../lib/designer-contact/schemas'
 import { PassCards, PassTo, WallBand, WallMarks } from '../../../lib/designer-contact/view/PassCards'
@@ -14,6 +14,7 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { useWallWords } from '../../../lib/designer-contact/words'
 import type { CardMessage } from '../../../lib/record-thread/card/model'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { LinkOnce } from '../../../lib/link-once/LinkOnce'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useLiveChanges } from '../../../record-panels/live'
 import { romeToday } from '../../sales/orders/model'
@@ -140,13 +141,26 @@ export function useDesignerWall(host: WallHost): DesignerWall {
   const passes = read?.passes ?? []
   const shown = stripOf(passes, designer ? 'designer' : 'office', new Date())
   const marks = useMemo(() => marksOf(read?.passes ?? []), [read])
-  const designers = useMemo(() => (people?.designers ?? []).map((one) => one.user), [people])
+  const designers = useMemo(() => (people?.designers ?? []).filter((one) => one.works).map((one) => one.user), [people])
 
   const cards = concerned && order ? (
     <>
       <PassCards
-        model={{ reader: designer ? 'designer' : 'office', customer, passes: shown, busy, offline: host.offline, problem, editing }}
+        model={{ reader: designer ? 'designer' : 'office', customer, passes: shown, busy, offline: host.offline, problem, editing, changes: designer ? [] : (read?.changes ?? []) }}
         actions={{
+          onPassChange: (change, userId) => {
+            if (busy) return
+            setBusy(change.requestId)
+            setProblem(null)
+            wall
+              .show(order, { userId, approvalRequestId: change.requestId })
+              .then(({ pass }) => undoable(t('said.change', { name: firstNameOf(pass.designer.name) }), pass))
+              .catch((error: unknown) => setProblem({ id: change.requestId, words: wordsOf(error) }))
+              .finally(() => {
+                setBusy(null)
+                all()
+              })
+          },
           ...(host.onOpenFile ? { onOpenFile: host.onOpenFile } : {}),
           onSend: (pass) =>
             run(pass, async () => {
@@ -186,11 +200,9 @@ export function useDesignerWall(host: WallHost): DesignerWall {
         }}
       />
       {link ? (
-        <p className="fw-dc-note">
-          <a href={link} target="_blank" rel="noreferrer">
-            {t('look.link', { customer })}
-          </a>
-        </p>
+        <Banner tone="warning" title={t('look.link', { customer })}>
+          <LinkOnce url={link} />
+        </Banner>
       ) : null}
     </>
   ) : null
@@ -239,6 +251,3 @@ export function useDesignerWall(host: WallHost): DesignerWall {
 
   return { band, cards, quickOf, noteOf, windows: design.windows }
 }
-
-/** A thing was handed over in this tab: the strip reads again. */
-export const handedOver = (record: { readonly type: string; readonly id: string }): void => wallChanged(record)
