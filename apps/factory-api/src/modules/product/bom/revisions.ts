@@ -239,8 +239,32 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
 }
 
 /**
- * owr-s4-ea E1 (BLOCKS.md flow E; the lead's yes, 2026-12-04): a revision released as is WITHOUT a routing step gets ONE scanned "Make"
- * step, so its work orders keep a scan point (E6, the scan model, stays hard): the default library operation of the first open
+ * A revision released WITHOUT a routing step takes the factory's NORMAL ROUTE: every open department with floor screens, in the factory's
+ * order (Pattern … Packing), each with its own default operation, scanned, 0 minutes (capacity and labour cost count 0 until somebody types
+ * them). So its baskets pass the quality check and the packing like every other product's. Where no such department has its operation, ONE
+ * scanned "Make" step as before (insertDefaultMakeStep), so the work order keeps a scan point.
+ */
+async function insertNormalRoute(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null }): Promise<void> {
+  const { tx } = tools
+  const departments = await tx.department.findMany({
+    where: { status: 'ACTIVE', floorReady: true, OR: [{ companyId: null }, ...(target.companyId ? [{ companyId: target.companyId }] : [])] },
+    select: { id: true },
+    orderBy: [{ seq: 'asc' }, { number: 'asc' }],
+  })
+  const operations = new Map((await tx.operation.findMany({ where: { departmentId: { in: departments.map((department) => department.id) }, departmentDefault: true, status: 'ACTIVE' }, select: { id: true, code: true, name: true, nameI18n: true, workCentreKind: true, departmentId: true } })).map((operation) => [operation.departmentId, operation]))
+  const steps = departments.flatMap((department) => (operations.has(department.id) ? [{ departmentId: department.id, operation: operations.get(department.id)! }] : []))
+  if (steps.length < 2) return insertDefaultMakeStep(tools, target)
+  await insertSteps(
+    tools,
+    { styleId: target.styleId, revisionId: target.revisionId },
+    steps.map(({ departmentId, operation }, index) => ({ id: newId(), seq: SEQ_STEP * (index + 1), operationId: operation.id, code: operation.code, name: operation.name, nameI18n: (operation.nameI18n as Record<string, string> | null) ?? null, workCentreKind: operation.workCentreKind, standardMinutes: '0', scanRequired: true, instructions: null, departmentId })),
+  )
+  tools.audit({ recordType: 'StyleRevision', recordId: target.revisionId, companyId: target.companyId, after: { normalRoute: steps.map((step) => step.operation.code) } })
+}
+
+/**
+ * owr-s4-ea E1 (BLOCKS.md flow E; the lead's yes, 2026-12-04): ONE scanned "Make" step, so a work order keeps a scan point (E6, the scan
+ * model, stays hard): the default library operation of the first open
  * department that sews (SEWING), else assembles (ASSEMBLY), else the first open one, of the style's company or every company; 0 minutes
  * (capacity and labour cost count 0 until a next revision types them). No department with its operation: refused in words.
  */
@@ -324,8 +348,8 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
     // B-W2b-231 (PRD-190, PRD-191, PRD-232): the whole release gate, its score and scope kept. owr-s4-ea (BLOCKS.md E1–E5 + F10): W1's
     // stops go into the gate's ONE pass — a hard stop refuses as today; stops that may be passed go with a reason ("Release as is").
     const gate = await releaseGateInCommand(tools, { styleId, revisionId, companyId: locked.companyId, override: body.override, w1: blockers })
-    // E1: released without a routing step — one scanned "Make" step goes on the revision, so its work order keeps a scan point (E6).
-    if (gate.overridden.some((check) => check.code === 'NO_STEPS')) await insertDefaultMakeStep(tools, { styleId, revisionId, companyId: locked.companyId })
+    // E1: released without a routing step — the normal route goes on the revision, so its work order keeps its scan points (E6).
+    if (gate.overridden.some((check) => check.code === 'NO_STEPS')) await insertNormalRoute(tools, { styleId, revisionId, companyId: locked.companyId })
 
     const previous = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true, version: true } })
     if (previous) {

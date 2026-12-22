@@ -1,3 +1,4 @@
+import { NOTHING_STOPS } from '@nexus/factory-domain/product/new-product/rules'
 import { OVERRIDE_ISSUE, OVERRIDE_REASON, tickPasses, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { poNumberIn } from '@nexus/factory-domain/parties/company-terms/terms'
 import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyIn } from '@nexus/factory-domain/sales/other-products/custom-size'
@@ -60,7 +61,7 @@ export function stopsOf(warnings: readonly OverrideWarning[], locale: Locale): A
 export const needsWords = (stop: Pick<AnywayStop, 'code'>): boolean => !tickPasses(stop.code)
 
 /** The words beside a stop's tick (window-shell.json `override.…`): what going on means there; else "Go on anyway". */
-const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight' }
+const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight', ...Object.fromEntries(NOTHING_STOPS.map((code) => [code, 'override.leaveEmpty'])) }
 export const tickKeyOf = (code: string): string => TICK_KEYS[code] ?? 'override.goOn'
 
 /** The person's own ticks so far, by code (absent: not touched). */
