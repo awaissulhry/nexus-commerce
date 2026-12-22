@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { anonymousRefusal, ANONYMOUS_KINDS, INCIDENT_LIMITS, KIND_WORDS, reportRefusal } from '@nexus/factory-domain/safety/incidents/rules'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
-import { CATALOGUE } from '../../../lib/i18n/messages'
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { EmergencyBanner, type HelpButton } from './view/IncidentParts'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { whatKeyOf } from '../../queue/actions'
 import { FLOOR_PAGES } from '../../moves'
 import { INCIDENT_PAGE } from '../machine/depth'
 import { FLOOR_NAMESPACES, TASK_ROUTES } from '../routes'
-import type { HelpStation } from '../help/api'
+import { HURT_TILE, hurtFirst, type HelpStation } from '../help/api'
+import { hurtWaiting, pressHurt } from '../help/hurt'
+import { sendPayload } from '../help/model'
 import { offerIncident, takeIncidentOffer } from './handoff'
 import {
   EMERGENCY,
   EMPTY_DRAFT,
-  helpCallOf,
-  helpPress,
+  hurtCallOf,
   isKnownRefusal,
   KINDS,
   kindPicked,
@@ -186,28 +192,81 @@ describe('people and photos', () => {
 
 describe('the call for help in one tap', () => {
   const type = (code: string, kind: string) => ({ id: `t-${code}`, kind, code, labelIt: code, labelEn: code, labelI18n: {}, icon: null, colour: null }) as HelpStation['tiles'][number]['type']
-  const station = (types: HelpStation['tiles'][number]['type'][], open: HelpStation['tiles'][number]['open'] = null): HelpStation => ({
+  const station_ = (types: HelpStation['tiles'][number]['type'][], open: HelpStation['tiles'][number]['open'] = null): HelpStation => ({
     station: { id: 's', code: 'SEW-02', name: 'Cucitura 2', line: null },
     tiles: types.map((entry, index) => ({ type: entry, open: index === 0 ? open : null })),
     open: [],
   })
 
-  it('the station’s Safety call, else its team leader’s; none at a tablet without a station', () => {
-    expect(helpCallOf(station([type('MATERIAL', 'MATERIAL'), type('TEAM_LEADER', 'SUPERVISOR'), type('SAFETY', 'OTHER')]))?.code).toBe('SAFETY')
-    expect(helpCallOf(station([type('MATERIAL', 'MATERIAL'), type('TEAM_LEADER', 'SUPERVISOR')]))?.code).toBe('TEAM_LEADER')
-    expect(helpCallOf(station([type('MATERIAL', 'MATERIAL')]))).toBeNull()
-    expect(helpCallOf({ station: null, tiles: [] })).toBeNull()
-    expect(helpCallOf(null)).toBeNull()
+  const phone: HelpStation = { station: null, tiles: [], open: [] }
+  const queueOf = (enqueue: (kind: string, payload: Readonly<Record<string, unknown>>) => Promise<{ clientEventId: string }>) => ({ enqueue }) as unknown as Parameters<typeof pressHurt>[0]['queue']
+  const NO_API = {} as Parameters<typeof pressHurt>[0]['api']
+
+  it('the red button really sends from a phone: no station, no such kind at the site, nothing read; it goes by its code', async () => {
+    const kept: { kind: string; payload: unknown }[] = []
+    const queue = queueOf(async (kind, payload) => (kept.push({ kind, payload }), { clientEventId: 'e-1' }))
+    for (const station of [phone, null, station_([type('MATERIAL', 'MATERIAL')])]) {
+      expect(await pressHurt({ api: NO_API, queue, waiting: hurtWaiting([], 'w1', station) })).toEqual({ kind: 'kept', clientEventId: 'e-1' })
+    }
+    expect(kept).toEqual(Array.from({ length: 3 }, () => ({ kind: 'andon.call.send', payload: { code: 'SAFETY' } })))
   })
 
-  it('one tap sends; a call on this tablet or open at the station is shown, never a second one', () => {
+  it('a second tap shows the one that waits here, never a second one; another person’s is not theirs', async () => {
+    const never = queueOf(async () => { throw new Error('sent twice') })
     const safety = type('SAFETY', 'OTHER')
-    expect(helpPress(station([safety]), safety, [], new Date()).kind).toBe('send')
-    expect(helpPress(station([safety]), safety, [{ clientEventId: 'e1', typeId: safety.id, at: '', workerId: 'w1' }], new Date())).toEqual({ kind: 'queued', clientEventId: 'e1' })
+    const waits = (typeId: string, workerId = 'w1') => [{ clientEventId: 'e1', typeId, at: '', workerId }]
+    for (const typeId of ['SAFETY', safety.id]) expect(await pressHurt({ api: NO_API, queue: never, waiting: hurtWaiting(waits(typeId), 'w1', station_([safety])) })).toEqual({ kind: 'kept', clientEventId: 'e1' })
+    expect(hurtWaiting(waits('SAFETY', 'w2'), 'w1', phone)).toBeNull()
+    expect(hurtWaiting(waits('t-MATERIAL'), 'w1', phone)).toBeNull()
+  })
+
+  it('a device that can keep nothing sends it straight to the office; that fails too: it says so, and never "called"', async () => {
+    const full = queueOf(async () => { throw new Error('no room') })
+    const asked: unknown[] = []
+    const api = (up: boolean) => ({ get: async () => ({}), request: async (...input: unknown[]) => { asked.push(input); if (!up) throw new Error('down'); return {} } }) as unknown as Parameters<typeof pressHurt>[0]['api']
+    expect(await pressHurt({ api: api(true), queue: full, waiting: null })).toEqual({ kind: 'sent' })
+    expect(asked[0]).toMatchObject(['POST', '/production/calls/station', { body: { code: 'SAFETY', clientEventId: expect.any(String) } }])
+    expect(await pressHurt({ api: api(false), queue: full, waiting: null })).toEqual({ kind: 'failed' })
+  })
+
+  it('the open call is shown, and asks where they are only after it went out', () => {
+    const open = (extra: object) => ({ id: 'c1', type: type('SAFETY', 'OTHER'), sentAt: new Date().toISOString(), caller: null, saidPlace: { name: null }, ...extra }) as unknown as HelpStation['open'][number]
+    const now = new Date()
+    expect(hurtCallOf({ open: [open({})] }, now)?.id).toBe('c1')
+    // A call that names nobody holds the button for a moment only: the next press may be another person's. Its own sender still says the place.
+    const old = open({ sentAt: new Date(now.getTime() - 10 * 60_000).toISOString() })
+    expect(hurtCallOf({ open: [old] }, now)).toBeNull()
+    expect(hurtCallOf({ open: [old] }, now, 'c1')?.id).toBe('c1')
+    expect(hurtCallOf({ open: [open({ type: type('MATERIAL', 'MATERIAL') })] }, now)).toBeNull()
+  })
+
+  it('every floor has the tile of a person hurt first, also a site that lacks the kind and a device that read nothing', () => {
+    expect(hurtFirst(phone).tiles.map((tile) => tile.type.code)).toEqual(['SAFETY'])
+    expect(hurtFirst(station_([type('MATERIAL', 'MATERIAL'), type('SAFETY', 'OTHER')])).tiles.map((tile) => tile.type.id)).toEqual(['t-SAFETY', 't-MATERIAL'])
+    expect(sendPayload(HURT_TILE.type)).toEqual({ code: 'SAFETY' })
   })
 })
 
 describe('the wiring', () => {
+  it('the red button of this page is that press, whatever was read; never a door to another page', () => {
+    const page = readFileSync(new URL('./Incident.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("case 'callHelp':\n        return void callHelp()")
+    const press = page.slice(page.indexOf('const callHelp = async'), page.indexOf('/** Where the person is, told'))
+    expect(press).toContain('await pressHurt({ api, queue, waiting: hurtQueued })')
+    expect(press).not.toMatch(/router|station/)
+    const html = (help: HelpButton, dials = false) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor-incident', 'floor-help']) }, createElement(EmergencyBanner, { model: { number: '112', dials, firstAiders: [], help, departments: [{ id: 'd1', no: 1, code: 'CUT', name: 'Cutting', shortName: 'Cutting', icon: null, tone: 'blue', closed: false } as never], online: true }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'x' })))
+    expect(html({ kind: 'send', label: 'Safety' })).toMatch(/<button[^>]*danger[^>]*>[\s\S]*Call for help: Safety/)
+    expect(html({ kind: 'send', label: 'Safety', failed: true })).toContain('It did not go. Call 112')
+    // On a phone the number is one press beside it; a tablet cannot call, so it only shows it.
+    expect(html({ kind: 'send', label: 'Safety' }, true)).toContain('href="tel:112"')
+    expect(html({ kind: 'send', label: 'Safety' })).not.toContain('tel:')
+    // Where they are is asked once the call is out, never before; a refused one can be sent again.
+    expect(html({ kind: 'send', label: 'Safety' })).not.toContain('Cutting')
+    expect(html({ kind: 'open', label: 'Safety', status: 'SENT', place: 'ask' })).toContain('Cutting')
+    expect(html({ kind: 'open', label: 'Safety', status: 'SENT', place: null })).not.toContain('Cutting')
+    expect(html({ kind: 'queued', label: 'Safety', ticks: 'refused', refusal: null })).toMatch(/It did not go[\s\S]*Call for help: Safety/)
+  })
+
   it('the tile’s page, its catalogue, the offline move, the machine report’s hook, the handoff taken once', () => {
     expect(TASK_ROUTES.incident).toBe('/floor/incident')
     expect(FLOOR_PAGES).toContain('/floor/incident')
