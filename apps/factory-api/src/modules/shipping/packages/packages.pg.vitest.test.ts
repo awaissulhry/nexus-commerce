@@ -10,7 +10,7 @@ import { askOf, packagesWorld, type Json, type World } from './testing/world'
 
 /**
  * A package from the ask to the packing table and back, on the local stack: the portal with its real sign-in, the office and the bench.
- * World: ./testing/world.ts. The cases run in order on the same packages. WRITTEN, NOT RUN (tests run at the end). Run with
+ * World: ./testing/world.ts. The cases run in order on the same packages. Run with
  * `node scripts/factory/run-pg-tests.mjs packages/packages`.
  *
  *   switch     off: every portal route refuses; nobody but the office turns it on
