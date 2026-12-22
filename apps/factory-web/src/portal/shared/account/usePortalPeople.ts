@@ -34,7 +34,7 @@ import type { PasswordDialogModel } from './view/PasswordDialogs'
 import type { PeopleDialog, PeopleDialogActions, RoleChoice } from './view/PeopleDialogs'
 import type { EmailCardActions, EmailCardModel, SecurityCardModel } from './view/SettingsCards'
 import { passwordFaultOf } from '../../signin/model'
-import { failedWords, inviteFailed, passwordWords, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
+import { failedWords, inviteFailed, passwordLine, passwordWords, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
 // ---- F-CP-153 (customer page plan C6, D13; review G2, F4): "Your team" — the customer admin's further acts and its projects.
 import { addProjectPerson, fetchProjectPeople, giveAccessBack, pauseAccess, resendInvitation, revokeInvitation } from './api'
 import { bulkPreview, projectsByPerson, seatsFullOf, type TeamAct, type TeamFacts } from './model'
@@ -233,7 +233,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
   // ── the own password ──
   const openPassword = () => {
     if (readOnly) return
-    setDialog({ kind: 'password', person: { email: me.user.email, displayName: me.user.displayName }, has: hasPassword, busy: false, currentWrong: null, refused: null, failed: null })
+    setDialog({ kind: 'password', person: { email: me.user.email, displayName: me.user.displayName, companies: [me.party.name, me.company.name] }, has: hasPassword, busy: false, currentWrong: null, refused: null, failed: null })
   }
   const inPassword = (change: Partial<PasswordDialogModel>) => setDialog((open) => (open?.kind === 'password' ? { ...open, ...change } : open))
   /** One press: the password they have now confirms it's them, then the new one is kept. Without one yet: a code by e-mail first. */
@@ -597,7 +597,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
       password: password
         ? {
             set: password.changedAt !== null,
-            line: password.changedAt === null ? t('password.none') : t(password.helpedBy ? 'password.sinceHelped' : 'password.since', { date: formatDate(password.changedAt, { locale }), person: password.helpedBy ?? '' }),
+            line: passwordLine(password, t, (iso) => formatDate(iso, { locale })),
           }
         : null,
     },

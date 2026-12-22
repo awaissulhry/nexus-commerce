@@ -110,6 +110,7 @@
     "blocked": "Questa organizzazione è bloccata o archiviata: sbloccala prima di dare accesso alle sue persone.",
     "officeAddress": "Questo indirizzo è di una persona dell'ufficio. Un account del portale vuole un altro indirizzo.",
     "otherOrganisation": "Questo indirizzo è di una persona di un'altra organizzazione: un indirizzo, un account.",
+    "otherOrganisationEnded": "Questo indirizzo era l'accesso di una persona di un'altra organizzazione. L'accesso è stato tolto, ma l'indirizzo resta legato. Usa un altro indirizzo.",
     "alreadyIn": "Questa persona ha già accesso (o è sospesa): cambia invece il suo ruolo.",
     "rolesNotReady": "I ruoli del portale non sono ancora impostati: un amministratore aggiorna i modelli di ruolo (Sistema › Ruoli e permessi).",
     "noKind": "Questa organizzazione non ha un portale: nei suoi ruoli non è né cliente, né marchio, né fornitore, né terzista, né consulente.",

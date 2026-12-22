@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../../core/command'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -25,8 +26,21 @@ const admin = async (text: string, values: unknown[] = []) => (await h.db.admin.
 const tokenOf = (link: string) => decodeURIComponent(link.split('#token=')[1]!)
 const parties = async () => (await admin(`SELECT count(*)::int AS n FROM "Party" WHERE "tenantId" = $1`, [tenant.id]))[0]!.n as number
 
-async function person(role: string): Promise<{ browser: Browser; user: TestUser; secret: string }> {
-  const user = await addUser(h, tenant, { email: `${role}@new-customer-a.example.com`, role })
+/** An office person with a made-up role of these permissions, for every company or for some. */
+async function clerkOf(name: string, permissions: string[], companyIds: string[] = []): Promise<{ browser: Browser; secret: string }> {
+  const user = await addUser(h, tenant, { email: `clerk-${name}@new-customer-a.example.com` })
+  await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: user.id }, async (client) => {
+    const roleId = newId()
+    await client.role.create({ data: { id: roleId, key: `t-clerk-${name}`, name: `Clerk ${name} (made up)`, audience: 'OFFICE', permissions, grains: [] }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId: user.id, roleId, allCompanies: companyIds.length === 0, companyIds, validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+  })
+  const browser = new Browser(h.app)
+  await browser.signIn(SLUG, user.email, user.password)
+  return { browser, secret: await enrolTotp(h, browser) }
+}
+
+async function person(role: string, name = role): Promise<{ browser: Browser; user: TestUser; secret: string }> {
+  const user = await addUser(h, tenant, { email: `${name}@new-customer-a.example.com`, role })
   const browser = new Browser(h.app)
   await browser.signIn(SLUG, user.email, user.password)
   return { browser, user, secret: await enrolTotp(h, browser) }
@@ -127,6 +141,35 @@ describe('one press', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   })
 })
 
+describe('who may, and two at once', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a person who may make customers but give no logins makes the brand alone', async () => {
+    const { browser: clerk, secret: clerkSecret } = await clerkOf('brands', ['parties.view', 'parties.manage'])
+    await stepUp(h, clerk, clerkSecret)
+    const before = await parties()
+    expect((await clerk.post('/parties/new-customer', brand('Seed Clerk'))).status).toBe(403)
+    expect(await parties()).toBe(before)
+    const { login: _login, ...plain } = brand('Seed Clerk')
+    expect((await clerk.post('/parties/new-customer', plain)).status).toBe(201)
+  })
+
+  it('a role of one company makes customers of that company', async () => {
+    const { browser: clerk, secret: clerkSecret } = await clerkOf('one', ['parties.view', 'parties.manage', 'partners.view', 'partners.invite', 'partners.manage'], [world.companyId])
+    await stepUp(h, clerk, clerkSecret)
+    const made = await clerk.post('/parties/new-customer', brand('Seed One'))
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    expect(await admin(`SELECT "companyId" FROM "Party" WHERE id = $1`, [made.body.party.id])).toEqual([{ companyId: world.companyId }])
+  })
+
+  it('two people give the same address a login at the same moment: one brand has it, the other press writes nothing', async () => {
+    const both = { name: 'Paolo Prova', email: 'paolo@seed-both.example.com', language: 'it' }
+    await stepUp(h, sales, secret)
+    const before = await parties()
+    const answers = await Promise.all([sales.post('/parties/new-customer', brand('Seed Both A', { person: both })), sales.post('/parties/new-customer', brand('Seed Both B', { person: both }))])
+    expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409])
+    expect(await parties()).toBe(before + 1)
+  })
+})
+
 describe('before and while typing', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('says what a login misses and whom to ask; while the rules are missing only the brand is made', async () => {
     const early = await addTenant(h, 'new-customer-b')
@@ -178,6 +221,42 @@ describe('Undo', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const again = await sales.post(`/partners/${partyId}/people/${made.body.login.userId}/invitation`, {})
     expect(again.status, JSON.stringify(again.body)).toBe(200)
     expect((await startByLink(await portalBrowser(h), tokenOf(again.body.link))).status).toBe(200)
+  })
+
+  it('after it, or after "Stop the link", the address is free: the brand is made again with the same person; the old row takes it back when it can', async () => {
+    const paolo = { name: 'Paolo Prova', email: 'paolo@seed-typo.example.com', language: 'it' }
+    await stepUp(h, sales, secret)
+    const typo = await sales.post('/parties/new-customer', brand('Sed Typo', { person: paolo }))
+    expect((await sales.post(`/parties/${typo.body.party.id}/new-customer/undo`, { version: typo.body.party.version })).status).toBe(200)
+    expect((await sales.post('/parties/new-customer/look', { name: 'Seed Typo', country: 'IT', email: paolo.email })).body.address).toBe('NONE')
+    const right = await sales.post('/parties/new-customer', brand('Seed Typo', { person: paolo }))
+    expect(right.status, JSON.stringify(right.body)).toBe(201)
+    expect(await admin(`SELECT "partyId", email, "askedEmail", status::text AS status FROM "User" WHERE "tenantId" = $1 AND $2 IN (email, "askedEmail") ORDER BY "createdAt"`, [tenant.id, paolo.email])).toEqual([
+      { partyId: typo.body.party.id, email: expect.stringMatching(/@held\.invalid$/), askedEmail: paolo.email, status: 'DEACTIVATED' },
+      { partyId: right.body.party.id, email: paolo.email, askedEmail: null, status: 'INVITED' },
+    ])
+    // Stopped by hand: the same. Once the person came in, the address is theirs there.
+    await stepUp(h, sales, secret)
+    expect((await sales.post(`/partners/${right.body.party.id}/people/${right.body.login.userId}/invitation/revoke`, { version: right.body.login.version })).status).toBe(200)
+    const third = await sales.post('/parties/new-customer', brand('Seed Third', { person: paolo }))
+    expect(third.status, JSON.stringify(third.body)).toBe(201)
+    expect((await startByLink(await portalBrowser(h), tokenOf(third.body.login.link))).status).toBe(200)
+    await stepUp(h, sales, secret)
+    expect((await sales.post('/parties/new-customer', brand('Seed Fourth', { person: paolo }))).status).toBe(409)
+  })
+
+  it('is for the slip just made: not after a day, and never by somebody who may not close a portal', async () => {
+    await stepUp(h, sales, secret)
+    const made = await sales.post('/parties/new-customer', brand('Seed Old'))
+    const undo = (browser: Browser) => browser.post(`/parties/${made.body.party.id}/new-customer/undo`, { version: made.body.party.version })
+    const { browser: clerk, secret: clerkSecret } = await clerkOf('undo', ['parties.view', 'parties.manage', 'partners.view', 'partners.invite'])
+    await stepUp(h, clerk, clerkSecret)
+    expect((await undo(clerk)).status).toBe(403)
+    h.clock.advance(25 * 60 * 60_000)
+    ;({ browser: sales, user: salesUser, secret } = await person('sales', 'later'))
+    await stepUp(h, sales, secret)
+    expect((await undo(sales)).status).toBe(409)
+    expect((await sales.get(`/parties/${made.body.party.id}`)).body.party.status).toBe('ACTIVE')
   })
 
   it('is refused once the person came in: named, and the brand stays', async () => {

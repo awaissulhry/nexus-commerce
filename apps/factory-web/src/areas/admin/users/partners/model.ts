@@ -324,6 +324,7 @@ const CONFLICTS: ReadonlyArray<[string, string]> = [
   [PARTNER_WORDS.blocked, 'problem.blocked'],
   [PARTNER_WORDS.officeAddress, 'problem.officeAddress'],
   [PARTNER_WORDS.otherOrganisation, 'problem.otherOrganisation'],
+  [PARTNER_WORDS.otherOrganisationEnded, 'problem.otherOrganisationEnded'],
   [PARTNER_WORDS.alreadyIn, 'problem.alreadyIn'],
   [PARTNER_WORDS.rolesNotReady, 'problem.rolesNotReady'],
   [PARTNER_WORDS.noKind, 'problem.noKind'],

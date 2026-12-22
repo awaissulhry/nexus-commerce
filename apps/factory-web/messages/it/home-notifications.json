@@ -276,6 +276,7 @@
         "expiryDue": "{kind} su {record} scade il {title}"
       },
       "partners": {
+        "linkAsked": "È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci",
         "cameIn": "Primo ingresso nel portale: {title} di {record}",
         "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",
         "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"

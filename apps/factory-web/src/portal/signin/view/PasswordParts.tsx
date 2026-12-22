@@ -14,6 +14,8 @@ import './password-parts.css'
 export interface PasswordPerson {
   readonly email: string
   readonly displayName?: string | undefined
+  /** Their company's name and the factory's: neither belongs in a password. */
+  readonly companies?: readonly string[] | undefined
 }
 
 /** What a typed new password lacks: nothing is said while it is only too short yet, until the person pressed. */

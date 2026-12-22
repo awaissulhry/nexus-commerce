@@ -43,7 +43,7 @@ const TERMS = {
   body: 'Condizioni d’uso del portale (testo di esempio).\n\n1. Il portale è riservato alle persone invitate da Officina Demo.\n2. Ogni persona usa il proprio accesso e non lo condivide.\n3. I documenti del portale servono al lavoro tra le due aziende.\n4. Officina Demo può sospendere un accesso in qualsiasi momento.\n5. Le e-mail su ordini, consegne e fatture arrivano sempre.\n\nTesto di esempio: le condizioni vere le pubblica l’azienda in Sistema › Privacy.',
 }
 const first = (over: Partial<Extract<SignInScreen, { kind: 'first-visit' }>> = {}): SignInScreen => ({ kind: 'first-visit', displayName: 'Anna Demo', asksSummaries: true, terms: TERMS, ...over })
-const welcome = (over: Partial<Extract<SignInScreen, { kind: 'welcome' }>> = {}): SignInScreen => ({ kind: 'welcome', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, terms: { label: TERMS.label, body: TERMS.body, locale: TERMS.locale }, problem: null, password: true, mayKeep: true, ...over })
+const welcome = (over: Partial<Extract<SignInScreen, { kind: 'welcome' }>> = {}): SignInScreen => ({ kind: 'welcome', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, terms: { noticeId: 'n3', label: TERMS.label, body: TERMS.body, locale: TERMS.locale }, problem: null, password: true, mayKeep: true, ...over })
 const renew = (over: Partial<Extract<SignInScreen, { kind: 'new-password' }>> = {}): SignInScreen => ({ kind: 'new-password', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, madeBy: 'Sam Sales', mayKeep: true, problem: null, ...over })
 const mails = (over: Partial<Extract<SignInScreen, { kind: 'unsubscribe' }>> = {}): SignInScreen => ({ kind: 'unsubscribe', read: { email: 'a••••••@brand.example.com', topics: ['Dates changed', 'Claims', 'Messages', 'Reminders'], alreadyOff: false, settingsHref: '/p/SEED-MOTO?dialog=email-settings' }, stopped: false, ...over })
 const NOTICE = {
@@ -106,6 +106,7 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
     { id: 'code-offline', label: 'Step 2 — offline', model: base(code, { offline: true }) },
     { id: 'code-reset', label: 'I forgot my password — the code and a new password', model: base({ kind: 'code', email: EMAIL, resendAt: null, reset: true }) },
     { id: 'code-reset-weak', label: 'I forgot my password — the new one is refused', model: base({ kind: 'code', email: EMAIL, resendAt: null, reset: true }, { passwordRefused: 'name' }) },
+    { id: 'no-password', label: 'I forgot my password — somebody who never has one', model: base({ kind: 'no-password' }), note: 'A supplier or a workshop typed a new password with the code: they are in, and hear that none was kept.' },
     { id: 'link-checking', label: 'Mailed link — opening', model: base({ kind: 'link-checking' }) },
     { id: 'link', label: 'Mailed link — Continue', model: base({ kind: 'link', company: 'Officina Demo', email: EMAIL }), note: 'Reading the link does not use it: a mail scanner that opened it first burns nothing. Enter presses Continue.' },
     { id: 'link-unread', label: 'Mailed link — could not be read first', model: base({ kind: 'link', company: null, email: null }, { problem: 'signInFailed' }), note: 'Continue still works: it is the press that uses the link.' },
@@ -118,6 +119,7 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
     { id: 'welcome-changed', label: 'The invitation\u2019s link: the rules changed meanwhile', model: base(welcome(), { problem: 'termsChanged' }) },
     { id: 'welcome-starting', label: 'The invitation\u2019s link: opening', model: base(welcome(), { busy: true }) },
     { id: 'new-password', label: 'A link for a new password', model: base(renew()), note: 'The factory gave it by hand; the old password stops with the press.' },
+    { id: 'new-password-company', label: 'A link for a new password — with the company’s name in it', model: base(renew(), { passwordRefused: 'company' }) },
     { id: 'new-password-weak', label: 'A link for a new password — refused', model: base(renew({ madeBy: null }), { passwordRefused: 'common' }) },
     { id: 'new-password-closed', label: 'A link for a new password — the login is paused', model: base(renew({ problem: 'PAUSED' })) },
     { id: 'welcome-dead', label: 'The invitation\u2019s link: used, stopped or ended', model: base({ kind: 'welcome-dead', company: 'Officina Demo' }) },

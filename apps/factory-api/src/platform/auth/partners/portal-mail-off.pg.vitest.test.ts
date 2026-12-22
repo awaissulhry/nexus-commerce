@@ -16,6 +16,7 @@ import { HAND_LINK_WORDS } from './office'
 let h: Harness
 let tenant: TestTenant
 let world: PortalWorld
+let tannery: PortalWorld
 let owner: Browser
 let ownerSecret: string
 const SLUG = 'mail-off-a'
@@ -23,7 +24,8 @@ const admin = async (text: string, values: unknown[] = []) => (await h.db.admin.
 const tokenOf = (link: string) => decodeURIComponent(link.split('#token=')[1]!)
 const mailOff = () => h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = false WHERE "tenantId" = $1`, [tenant.id])
 const mailOn = () => h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = true WHERE "tenantId" = $1`, [tenant.id])
-const linkFor = (userId: string, key?: string) => owner.post(`/partners/${world.partyId}/people/${userId}/sign-in-link`, {}, key ? { headers: { 'idempotency-key': key } } : undefined)
+/** The sign-in link by hand is for the people of a supplier: a customer's get a link for a new password (portal/password-link.ts). */
+const linkFor = (userId: string, key?: string, of: PortalWorld = tannery) => owner.post(`/partners/${of.partyId}/people/${userId}/sign-in-link`, {}, key ? { headers: { 'idempotency-key': key } } : undefined)
 
 async function useLink(link: string) {
   const browser = await portalBrowser(h)
@@ -43,6 +45,7 @@ beforeAll(async () => {
   usePortalOptions({ answerFloorMs: 0 })
   tenant = await addTenant(h, SLUG)
   world = await portalWorld(h, tenant)
+  tannery = await portalWorld(h, tenant, { supplier: true })
   const account = await addUser(h, tenant, { email: 'owner@mail-off-a.example.com', role: 'owner' })
   owner = new Browser(h.app)
   await owner.signIn(SLUG, account.email, account.password)
@@ -61,7 +64,7 @@ afterAll(async () => {
 
 describe('the office gives a portal sign-in link by hand while no mail can go', () => {
   it('needs a fresh code first', async () => {
-    const ada = await addPartner(h, world, 'ada@brand-alpha.example.com')
+    const ada = await addPartner(h, tannery, 'ada@tannery.example.com')
     await mailOff()
     try {
       const asked = await linkFor(ada)
@@ -125,7 +128,7 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
   })
 
   it('a person who joined gets a link on its own; the sign-in page then makes no code, so the link stays live', async () => {
-    const dino = await addPartner(h, world, 'dino@brand-alpha.example.com')
+    const dino = await addPartner(h, tannery, 'dino@tannery.example.com')
     await mailOff()
     try {
       await stepUp(h, owner, ownerSecret)
@@ -135,7 +138,7 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
 
       const codes = (await admin(`SELECT count(*)::int AS n FROM "PortalSignInCode" WHERE "userId" = $1`, [dino]))[0]!.n
       const page = await portalBrowser(h)
-      const start = await page.post('/portal/signin/start', { tenant: SLUG, email: 'dino@brand-alpha.example.com' })
+      const start = await page.post('/portal/signin/start', { tenant: SLUG, email: 'dino@tannery.example.com' })
       expect(start.status).toBe(200)
       expect(start.body.status).toBe('sent')
       await h.auth.settled()
@@ -146,14 +149,30 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
     }
   })
 
+  it('never for a customer\'s person, with a password or without one: the office opens no such account as it stands', async () => {
+    const lia = await addPartner(h, world, 'lia@brand-alpha.example.com')
+    const iris = await addPartner(h, world, 'iris@brand-alpha.example.com', { status: 'INVITED' })
+    await mailOff()
+    try {
+      await stepUp(h, owner, ownerSecret)
+      const refused = await linkFor(lia, undefined, world)
+      expect(refused.status).toBe(409)
+      expect(JSON.stringify(refused.body)).toContain(HAND_LINK_WORDS.customers)
+      expect((await linkFor(iris, undefined, world)).status).toBe(409)
+      expect((await owner.post(`/partners/${world.partyId}/people/${lia}/password-link`, {})).body.link).toMatch(/\/p\/welcome#token=pr1\./)
+    } finally {
+      await mailOn()
+    }
+  })
+
   it('refused while mail works (they ask for a code), and for a paused person', async () => {
-    const ezio = await addPartner(h, world, 'ezio@brand-alpha.example.com')
+    const ezio = await addPartner(h, tannery, 'ezio@tannery.example.com')
     await stepUp(h, owner, ownerSecret)
     const works = await linkFor(ezio)
     expect(works.status).toBe(409)
     expect(JSON.stringify(works.body)).toContain(HAND_LINK_WORDS.mailWorks)
 
-    const paused = await addPartner(h, world, 'fede@brand-alpha.example.com', { status: 'SUSPENDED' })
+    const paused = await addPartner(h, tannery, 'fede@tannery.example.com', { status: 'SUSPENDED' })
     await mailOff()
     try {
       const refused = await linkFor(paused)
@@ -180,7 +199,7 @@ describe('the portal says mail is off', () => {
   })
 
   it('"Confirm it\'s you" answers 503 in words, never a 500, and makes no code', async () => {
-    const gino = await addPartner(h, world, 'gino@brand-alpha.example.com')
+    const gino = await addPartner(h, tannery, 'gino@tannery.example.com')
     await mailOff()
     try {
       await stepUp(h, owner, ownerSecret)

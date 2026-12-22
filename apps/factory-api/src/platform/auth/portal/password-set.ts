@@ -15,6 +15,9 @@ export const NO_PASSWORD_HERE = 'This person signs in with a code by e-mail or a
 /** Only the people of a customer have a password. */
 export const mayHavePassword = (person: { readonly partnerKind: string | null }): boolean => person.partnerKind === 'CUSTOMER'
 
+/** What a new password must not contain: who the person is, their company's name and the factory's. */
+export const passwordContext = (person: { readonly email: string; readonly displayName: string }, party: { readonly name: string }, company: { readonly name: string }): PasswordContext => ({ email: person.email, displayName: person.displayName, companies: [party.name, company.name] })
+
 /** A new password that is not good enough: a 400 at `body/password/<fault>`; the page says it in its own words. */
 export function refuseWeakPassword(password: unknown, person: PasswordContext): asserts password is string {
   const fault = passwordFault(password, person)

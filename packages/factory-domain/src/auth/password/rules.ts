@@ -46,7 +46,7 @@ const COMMON = new Set([
   'zaq12wsxcde3',
 ])
 
-export const PASSWORD_FAULTS = ['missing', 'short', 'long', 'spaces', 'simple', 'common', 'name'] as const
+export const PASSWORD_FAULTS = ['missing', 'short', 'long', 'spaces', 'simple', 'common', 'name', 'company'] as const
 export type PasswordFault = (typeof PASSWORD_FAULTS)[number]
 
 export const PASSWORD_WORDS: Readonly<Record<PasswordFault, string>> = Object.freeze({
@@ -57,13 +57,21 @@ export const PASSWORD_WORDS: Readonly<Record<PasswordFault, string>> = Object.fr
   simple: 'Use more different characters.',
   common: 'This password is too common; choose another.',
   name: 'Do not use your name or email in the password.',
+  company: 'Do not use the name of your company or of the factory in the password.',
 })
 
 export interface PasswordContext {
   /** The account's email; a password that contains its name part is refused. */
   readonly email?: string | undefined
   readonly displayName?: string | undefined
+  /** The names of the person's company and of the factory: the first thing somebody else would try. */
+  readonly companies?: readonly string[] | undefined
 }
+
+const LEGAL_FORM = /\b(?:s\.?\s?r\.?\s?l\.?\s?s?|s\.?\s?p\.?\s?a|s\.?\s?a\.?\s?s|s\.?\s?n\.?\s?c|gmbh|ltd|llc|inc|b\.?\s?v|ag|sa)\b\.?\s*$/i
+const squashed = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** A company's name as it would stand in a password: without its legal form, spaces and signs ("Seed Moto S.r.l." → "seedmoto"). */
+const companyKey = (name: string): string => squashed(name.trim().replace(LEGAL_FORM, ''))
 
 /** NFKC first, so the same characters typed on another keyboard or system are the same password. */
 export const normalizePassword = (password: string): string => password.normalize('NFKC')
@@ -82,5 +90,7 @@ export function passwordFault(password: unknown, context: PasswordContext = {}):
   const parts = [context.email?.split('@')[0], context.email, ...(context.displayName?.split(/\s+/) ?? [])]
     .map((part) => part?.trim().toLowerCase() ?? '')
     .filter((part) => part.length >= 4)
-  return parts.some((part) => lower.includes(part)) ? 'name' : null
+  if (parts.some((part) => lower.includes(part))) return 'name'
+  const plain = squashed(value)
+  return (context.companies ?? []).map(companyKey).some((key) => key.length >= 4 && plain.includes(key)) ? 'company' : null
 }

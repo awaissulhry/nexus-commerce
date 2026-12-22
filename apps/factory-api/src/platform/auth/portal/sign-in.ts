@@ -24,7 +24,8 @@ import { userStatus } from '../users/status'
 import type { ProofInput } from '../../abuse/guard'
 import { clearPortalCookie, portalCookieOf, setPortalCookies } from './cookies'
 import { acceptInvitationInCommand } from './accept'
-import { mayHavePassword, refuseWeakPassword, setPasswordInCommand } from './password-set'
+import { markKnownBrowser } from './known-browser'
+import { mayHavePassword, passwordContext, refuseWeakPassword, setPasswordInCommand } from './password-set'
 import { answerFloor, portalOf, type PortalServices } from './service'
 import { portalTermsInForce } from './terms'
 import { portalSignInRefused } from '../../audit/security-events/sign-in'
@@ -223,7 +224,7 @@ async function proveCode(p: PortalServices, request: FastifyRequest, target: Tar
           return { kind: 'refused', problem }
         }
         // A new password that is not good enough is said now, to the one who holds the code: rolled back, the code stays theirs.
-        if (password !== undefined && mayHavePassword(person!)) refuseWeakPassword(password, person!)
+        if (password !== undefined && mayHavePassword(person!)) refuseWeakPassword(password, passwordContext(person!, party!, target.company))
         await tx.portalSignInCode.update({ where: { id: row.id }, data: { usedAt: now }, select: { id: true } })
         audit({ recordType: 'PortalSignInCode', recordId: row.id, companyId, after: { usedAt: toUtcIso(now), method, refused: null } })
         return { kind: 'proved', invited: person!.status === 'INVITED' }
@@ -310,6 +311,8 @@ export async function signedInAnswer(
   const { tenantId, company, person, party } = target
   // B-W2b-404: the cookies live as long as the session may (the tenant's longest portal session).
   setPortalCookies(reply, token, csrfToken, new Date(session.absoluteExpiresAt).getTime() - p.auth.clock.now().getTime())
+  // A right sign-in: from now on a stranger's wrong tries do not lock this person out of this browser (known-browser.ts).
+  if (mayHavePassword(person)) markKnownBrowser(p.knownKey, reply, { tenantId, userId: person.id, email: person.email }, p.auth.clock.now())
   const facts = await p.auth.inTenant(tenantId, person.id, async (client) => ({ person: await partnerById(client, person.id), terms: await termsState(client, company.id, person.id) }))
   return {
     status: 'signed_in',

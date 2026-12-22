@@ -16,6 +16,16 @@ export function roleChoiceOf(role: OfferedRole, roleWords: Translate, t: Transla
   return { key: role.key, name: roleWords(`role.${role.key}`), sees: known ? sees(key) : t(role.seesPrices ? 'role.sees.withPrices' : 'role.sees.noPrices'), seesPrices: role.seesPrices, admin: role.admin }
 }
 
+/** The person's own password in one line: since when, and whether a link from the factory set it, or the one before it. */
+export function passwordLine(password: { readonly changedAt: string | null; readonly helped: { readonly by: string; readonly at: string } | null }, t: Translate, day: (iso: string) => string): string {
+  const { changedAt, helped } = password
+  if (changedAt === null) return t('password.none')
+  if (helped === null) return t('password.since', { date: day(changedAt) })
+  // The link's use is written in the same command as the password it set.
+  const now = Math.abs(new Date(changedAt).getTime() - new Date(helped.at).getTime()) < 5_000
+  return t(now ? 'password.helpedNow' : 'password.helpedBefore', { date: day(changedAt), before: day(helped.at), person: helped.by })
+}
+
 /** A failure in our words (never the API's English). */
 export function failedWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('failed.network')

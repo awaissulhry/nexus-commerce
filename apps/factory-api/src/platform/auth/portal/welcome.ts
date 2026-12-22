@@ -16,7 +16,7 @@ import { sessionPlaceOf } from '../sessions/place'
 import { securityRulesIn } from '../sessions/rules'
 import { userStatus } from '../users/status'
 import { acceptInvitationInCommand, acknowledgeTermsInCommand, termsAsShown, type TermsShown } from './accept'
-import { mayHavePassword, refuseWeakPassword, setPasswordInCommand } from './password-set'
+import { mayHavePassword, passwordContext, refuseWeakPassword, setPasswordInCommand } from './password-set'
 import { portalOf, type PortalServices } from './service'
 import { refusal, signedInAnswer, type SignedInAnswer, type Target } from './sign-in'
 import { companyById, createPortalSession, partnerById, partyOf, partyOfCompany, portalOn } from './store'
@@ -138,7 +138,7 @@ export async function acceptWelcome(app: FastifyInstance, request: FastifyReques
   const { target, invitationId } = await foundOrDead(p, request, reply, body)
   const { tenantId, company, person } = target
   const chooses = mayHavePassword(person)
-  if (chooses) refuseWeakPassword(body.password, person)
+  if (chooses) refuseWeakPassword(body.password, passwordContext(person, target.party, company))
   const passwordHash = chooses ? await hashPassword(body.password!) : null
   const session = mintPortalToken('session', { tenantId, scopeId: person.partyId, userId: person.id })
   const csrfToken = csrfCookieOf(request) ?? newCsrfToken()

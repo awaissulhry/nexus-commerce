@@ -10,12 +10,14 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { stepUpProblem } from '../../../admin/shared/model'
+import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up'
 import { checkVies } from '../../../parties/_shared/api'
 import { recordHref, SIDES } from '../../../parties/_shared/model'
 import { askToPublish, createNewBrand, lookWhileTyping, readReady, undoNewBrand, type Look, type Made, type Ready } from './api'
 import { LinkWindow } from './LinkWindow'
 import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, linkOf, NS, pressProblem, type LinkToGive, type NewBrandDraft } from './model'
 import { proveCode } from './prove-code'
+import { PortalStepUp } from '../portal/view/parts'
 import { NewBrandView } from './view/NewBrandView'
 
 /**
@@ -47,6 +49,12 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const { doneWithUndo } = useUndo()
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => void (here.current = false)
+  }, [])
   const prefix = companyPrefix(session.company?.code ?? '')
   const [draft, setDraft] = useState<NewBrandDraft>(() => blankDraft())
   const [ready, setReady] = useState<Ready | null>(null)
@@ -142,10 +150,18 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
         </>
       ),
       undo: async (undoKey) => {
-        await undoNewBrand(api, answer.party.id, answer.party.version, undoKey)
+        const undo = () => undoNewBrand(api, answer.party.id, answer.party.version, undoKey)
+        // The code typed for the brand may be old by now (the link was sent first): it is asked here. On another page nobody can ask it.
+        if (!here.current) return void (await undo())
+        try {
+          await guard('stepUp.sentence.invite', undo)
+        } catch (error) {
+          if (isStepUpCancelled(error)) return 'kept'
+          throw error
+        }
       },
       undone: t(withLogin ? 'said.undone' : 'said.undoneBrand', { brand }),
-      refusal: (error) => (isApiError(error) && error.kind === 'conflict' ? t('undoHeld') : null),
+      refusal: (error) => (!isApiError(error) ? null : error.kind === 'step_up' ? t('undoCode') : error.kind === 'conflict' ? t('undoHeld') : null),
       ...(onChanged ? { onAnswer: onChanged } : {}),
     })
   }
@@ -234,6 +250,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
           if (made.current) said(made.current, true)
         }}
       />
+      <PortalStepUp model={stepUp} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} />
     </>
   )
 }

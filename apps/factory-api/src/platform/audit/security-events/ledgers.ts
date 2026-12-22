@@ -25,7 +25,8 @@ import { databaseNow, securityEventRow } from './record'
  *   portal.signInFailed              SIGN_IN_FAILED WRONG_CODE and LOCKOUT CODE at the last try
  *   portal.signInCodeChecked         SIGN_IN_FAILED with the access problem, when the right code (or password) was refused
  *   portal.passwordFailed            SIGN_IN_FAILED WRONG_PASSWORD (portal) and LOCKOUT ACCOUNT when the row set the lock
- *   portal.passwordCheckFailed       LOCKOUT ACCOUNT (portal) when the row set the lock
+ *                                    (a wrong one of the person's own browser is kept too; it never sets the lock)
+ *   portal.passwordCheckFailed       LOCKOUT ACCOUNT (portal) at the last try of the session's own count
  *   roles.* (not roles.twoFactorSince, a bookkeeping fill), workers.setRoles, security.setRoleTwoFactor, and any row of a
  *   RoleAssignment or WorkerRole     ROLE_CHANGED (the record: the role, the assignment, the worker)
  *   exports.request, accounting.export, people.exportPayroll (EXPORTED)   EXPORT + ReadLog EXPORT (office)

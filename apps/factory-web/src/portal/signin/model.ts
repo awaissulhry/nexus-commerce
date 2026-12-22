@@ -139,6 +139,14 @@ export function keptNext(stored: string | null | undefined, now: number): string
   }
 }
 
+/** "Keep me signed in", ticked before the e-mail with the link was asked: the link opens in another tab of this device, which reads it here. */
+export const KEEP_KEY = 'fw-portal-keep'
+export const keepToKeep = (keep: boolean, now: number): string | null => (keep ? String(now) : null)
+export const keptKeep = (stored: string | null | undefined, now: number): boolean => {
+  const at = Number(stored)
+  return !!stored && Number.isFinite(at) && now - at <= NEXT_TTL_MS && now >= at - 60_000
+}
+
 /** The work e-mail of this tab's last sign-in (sessionStorage): an ended session prefills step 1 with it. */
 export const EMAIL_KEY = 'fw-portal-email'
 

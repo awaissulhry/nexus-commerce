@@ -20,7 +20,8 @@ export type WelcomeScreen = Extract<SignInScreen, { kind: 'welcome' }>
 
 export function WelcomeStep({ model, screen, held, problem, onAction }: { readonly model: PortalSignInViewModel; readonly screen: WelcomeScreen; /** No network, or a wait. */ readonly held: string | null; /** Why the person may not start now, in words. */ readonly problem: string | null; readonly onAction?: ((action: SignInAction) => void) | undefined }) {
   const t = useT('portal-signin')
-  const [agreed, setAgreed] = useState(false)
+  /** The version the person said yes to: when the rules change while the page is open, the tick is theirs to give again. */
+  const [agreedTo, setAgreedTo] = useState<string | null>(null)
   const [password, setPassword] = useState('')
   const [keep, setKeep] = useState(false)
   const passwordField = useRef<HTMLInputElement>(null)
@@ -28,7 +29,8 @@ export function WelcomeStep({ model, screen, held, problem, onAction }: { readon
   const errorId = useId()
   const name = firstName(screen.name)
   const terms = screen.terms
-  const person = { email: screen.email, displayName: screen.name }
+  const agreed = terms !== null && agreedTo === terms.noticeId
+  const person = { email: screen.email, displayName: screen.name, companies: [screen.organisation, screen.company] }
   const missing = model.fieldErrors?.terms ?? (tried && !agreed ? 'required' : null)
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -59,7 +61,7 @@ export function WelcomeStep({ model, screen, held, problem, onAction }: { readon
           <div className="fw-psi-welcome-terms">
             <Checkbox
               checked={agreed}
-              onChange={(event) => setAgreed(event.target.checked)}
+              onChange={(event) => setAgreedTo(event.target.checked ? terms.noticeId : null)}
               aria-invalid={missing ? true : undefined}
               aria-describedby={missing ? errorId : undefined}
               label={t('welcome.agree', { company: screen.company })}

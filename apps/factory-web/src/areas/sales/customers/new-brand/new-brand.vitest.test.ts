@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { messagesFor } from '../../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { waLink } from '../../../../lib/whatsapp'
 import { paletteActsFor, palettePages, OFFICE_NAV } from '../../../../shell/nav/office-nav'
@@ -64,6 +64,8 @@ describe('what is sent', () => {
     expect(pressProblem(refused('conflict', 409, 'email'))).toEqual({ field: 'person.email', key: 'problem.taken' })
     expect(pressProblem(refused('invalid', 400, 'body/person/phone'))).toEqual({ field: 'person.phone', key: 'problem.phone' })
     expect(pressProblem(new Error('x'))).toEqual({ field: null, key: 'problem.unavailable' })
+    // A lost answer may come after the brand was made: the words never say that nothing was.
+    expect(createTranslator('en', CATALOGUE.en['new-brand'] ?? {})('problem.unavailable')).toBe('No answer came: we do not know if it was made. Press again without changing anything: it is never made twice.')
   })
 })
 

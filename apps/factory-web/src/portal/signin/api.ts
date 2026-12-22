@@ -29,7 +29,7 @@ const party = z.object({ id: z.string(), name: z.string(), code: z.string().opti
 const company = z.object({ id: z.string(), code: z.string(), name: z.string() })
 
 /** A portal session as the sign-in page needs it. */
-export const signedIn = z.object({ user: person, party, company, termsDue: z.boolean() })
+export const signedIn = z.object({ user: person, party, company, termsDue: z.boolean(), /** This sign-in set the person's new password. */ passwordSet: z.boolean() })
 export type SignedIn = z.infer<typeof signedIn>
 
 /** The portal session of this browser (the portal cookie only), or null when there is none. */
@@ -104,9 +104,9 @@ export function previewLink(api: ApiClient, token: string, onChecking?: () => vo
 }
 
 /** Continue: the one press that uses the link. */
-export async function continueLink(api: ApiClient, token: string, onChecking?: () => void): Promise<SignedIn> {
+export async function continueLink(api: ApiClient, token: string, keep: boolean, onChecking?: () => void): Promise<SignedIn> {
   await api.get('/auth/csrf')
-  return guarded(api, 'portal.signin.link', (proof) => api.post('/portal/signin/link', { body: { token, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
+  return guarded(api, 'portal.signin.link', (proof) => api.post('/portal/signin/link', { body: { token, ...(keep ? { keep: true } : {}), ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }
 
 const welcome = z.object({

@@ -130,7 +130,7 @@ export const changePassword = (api: ApiClient, password: string) => api.post('/p
 const session = z.object({ id: z.string(), current: z.boolean(), createdAt: z.string(), lastSeenAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), userAgent: z.string().nullable(), kept: z.boolean().optional() })
 export type PortalSessionRow = z.infer<typeof session>
 /** `password` null: a person who signs in with codes only (a supplier's, a workshop's, an adviser's). */
-const ownPassword = z.object({ changedAt: z.string().nullable(), helpedBy: z.string().nullable() })
+const ownPassword = z.object({ changedAt: z.string().nullable(), /** In these 90 days a link from the factory set a password: who gave it, and when it was used. */ helped: z.object({ by: z.string(), at: z.string() }).nullable() })
 export type OwnPassword = z.infer<typeof ownPassword>
 export const sessionsSchema = z.object({ password: ownPassword.nullable().optional(), sessions: z.array(session) })
 export const fetchSessions = (api: ApiClient, signal?: AbortSignal) => api.get('/portal/sessions', { schema: sessionsSchema, signal })

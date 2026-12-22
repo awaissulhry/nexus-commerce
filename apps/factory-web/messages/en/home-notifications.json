@@ -276,6 +276,7 @@
         "expiryDue": "{kind} on {record} expires on {title}"
       },
       "partners": {
+        "linkAsked": "Somebody asks for a new link for {title} of {record}: send it only to the number or address you know",
         "cameIn": "First visit: {title} of {record} is in the portal",
         "cameInFrom": "First visit: {title} of {record} is in the portal ({what})",
         "loginNowPossible": "The portal rules are published: give {title} of {record} a login"

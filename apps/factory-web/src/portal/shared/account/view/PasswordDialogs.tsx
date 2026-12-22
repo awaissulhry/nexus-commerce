@@ -71,7 +71,7 @@ export function PasswordStepUp({ busy, error, onSubmit, onByCode, onClose }: { r
 }
 
 export interface PasswordDialogModel {
-  readonly person: { readonly email: string; readonly displayName: string }
+  readonly person: { readonly email: string; readonly displayName: string; readonly companies?: readonly string[] }
   /** The person has a password: the one they have now is asked in the same window. */
   readonly has: boolean
   readonly busy: boolean

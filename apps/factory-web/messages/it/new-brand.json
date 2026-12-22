@@ -123,6 +123,7 @@
     "undoneBrand": "Annullato: {brand} è in Archiviati."
   },
   "undoHeld": "Non si può annullare: qualcuno ha cambiato il marchio nel frattempo.",
+  "undoCode": "Per annullare serve un nuovo codice: apri il marchio, premi “Ferma il link”, poi archivialo.",
   "problem": {
     "name": "Scrivi il nome.",
     "tooLong": "È troppo lungo.",
@@ -137,7 +138,7 @@
     "forbidden": "Qui non puoi creare clienti. Chiedi a un amministratore.",
     "rules": "Le regole del portale non sono ancora pubblicate: crea il marchio senza accesso.",
     "taxTaken": "Un’altra scheda ha questo numero fiscale.",
-    "unavailable": "La fabbrica non ha risposto. Non è stato creato nulla: premi di nuovo.",
+    "unavailable": "Non è arrivata risposta: non sappiamo se è stato creato. Premi di nuovo senza cambiare nulla: non viene mai creato due volte.",
     "other": "Non è stato possibile. Guarda quello che hai scritto e premi di nuovo."
   },
   "door": {

@@ -13,7 +13,7 @@ import type { ProofInput } from '../../abuse/guard'
 import { assertCsrf, csrfCookieOf, newCsrfToken } from '../sessions/cookies'
 import { sessionPlaceOf } from '../sessions/place'
 import { securityRulesIn } from '../sessions/rules'
-import { mayHavePassword, refuseWeakPassword, setPasswordInCommand } from './password-set'
+import { mayHavePassword, passwordContext, refuseWeakPassword, setPasswordInCommand } from './password-set'
 import { portalOf, type PortalServices } from './service'
 import { refusal, signedInAnswer, type SignedInAnswer, type Target } from './sign-in'
 import { companyById, createPortalSession, partnerById, partyOf, partyOfCompany } from './store'
@@ -72,6 +72,21 @@ async function foundOrDead(p: PortalServices, request: FastifyRequest, reply: Fa
   return { ...found, token }
 }
 
+/** How long the Account page keeps saying that a link from the factory set a password. */
+const HELPED_FOR_MS = 90 * 24 * 60 * 60_000
+
+/**
+ * The last password a link of the factory set, in these 90 days: who gave the link and when it was used. Read from the audit log of the
+ * use itself, so a link that was only stopped is never taken for it, and the person's own later change does not wipe it out.
+ */
+export async function helpedChange(client: FactoryClient | CommandTx, userId: string, now: Date): Promise<{ readonly by: string; readonly at: string } | null> {
+  const links = await client.passwordReset.findMany({ where: { userId, kind: 'REQUIRED', usedAt: { gte: new Date(now.getTime() - HELPED_FOR_MS) } }, select: { id: true }, orderBy: [{ usedAt: 'desc' }, { id: 'desc' }], take: 50 })
+  if (links.length === 0) return null
+  const used = await client.auditLog.findFirst({ where: { recordType: 'PasswordReset', recordId: { in: links.map((link) => link.id) }, action: 'portal.setPasswordByLink' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { recordId: true, at: true } })
+  const by = used ? await helperOf(client, used.recordId) : null
+  return used && by ? { by, at: toUtcIso(used.at) } : null
+}
+
 /** The office person who gave a password link by hand (its audit row says who), or null. */
 export async function helperOf(client: FactoryClient | CommandTx, resetId: string): Promise<string | null> {
   const row = await client.auditLog.findFirst({ where: { recordType: 'PasswordReset', recordId: resetId, action: 'partners.passwordLink' }, select: { actorId: true } })
@@ -102,7 +117,7 @@ export async function setPasswordByLink(app: FastifyInstance, request: FastifyRe
   assertCsrf(request)
   const { target, resetId } = await foundOrDead(p, request, reply, body)
   const { tenantId, company, person } = target
-  refuseWeakPassword(body.password, person)
+  refuseWeakPassword(body.password, passwordContext(person, target.party, company))
   const passwordHash = await hashPassword(body.password)
   const session = mintPortalToken('session', { tenantId, scopeId: person.partyId, userId: person.id })
   const csrfToken = csrfCookieOf(request) ?? newCsrfToken()

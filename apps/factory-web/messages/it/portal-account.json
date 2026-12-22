@@ -382,7 +382,7 @@
     "passwordSentence": "Scrivete ancora una volta la password. Conferma che siete voi per i prossimi 5 minuti.",
     "passwordMissing": "Scrivete la vostra password.",
     "passwordWrong": "Questa password è sbagliata.",
-    "passwordWait": "Troppi tentativi sbagliati. Aspettate un minuto o più, poi riprovate.",
+    "passwordWait": "Troppi tentativi sbagliati. Riprovate tra un’ora.",
     "byCode": "Mandatemi invece un codice per e-mail",
     "checking": "Controllo…"
   },
@@ -512,13 +512,14 @@
     "set": "Scegliete una password…",
     "none": "Ancora nessuna: entrate con un codice per e-mail.",
     "since": "La vostra dal {date}.",
-    "sinceHelped": "Cambiata il {date} con un link di {person}.",
     "changeTitle": "Cambiate la password",
     "setTitle": "Scegliete una password",
     "current": "La password di adesso",
     "new": "Nuova password",
     "save": "Salvate la password",
     "changeWhat": "Gli altri vostri dispositivi vengono scollegati. Questo resta collegato.",
-    "setWhat": "Da allora entrate con la vostra e-mail e questa password. Il codice per e-mail vale ancora."
+    "setWhat": "Da allora entrate con la vostra e-mail e questa password. Il codice per e-mail vale ancora.",
+    "helpedNow": "Cambiata il {date} con un link di {person}.",
+    "helpedBefore": "Cambiata il {date}. Prima, il {before}, è stata scelta con un link di {person}."
   }
 }

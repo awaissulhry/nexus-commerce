@@ -6,7 +6,7 @@ import { portalSees } from '../../../modules/brand-privacy/facts' // N22 (sessio
 import { SEES_ALL } from '@nexus/factory-domain/brand-privacy/rules' // N22
 import { isKept } from '@nexus/factory-domain/auth/portal/session'
 import { portalSessionOf } from './authenticator'
-import { helperOf } from './password-link'
+import { helpedChange } from './password-link'
 import { mayHavePassword } from './password-set'
 import { portalOf } from './service'
 
@@ -73,20 +73,17 @@ export async function listSessions(app: FastifyInstance, request: FastifyRequest
   const session = portalSessionOf(request)
   if (session.preview) return { password: null, sessions: [] }
   const now = p.auth.clock.now()
-  const { rows, helpedBy } = await p.auth.inTenant(session.tenantId, session.userId, async (client) => {
+  const { rows, helped } = await p.auth.inTenant(session.tenantId, session.userId, async (client) => {
     const rows = await client.session.findMany({
       where: liveOf(session.userId, session.partyId, now),
       orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, createdAt: true, lastSeenAt: true, idleExpiresAt: true, absoluteExpiresAt: true, userAgent: true },
     })
-    // The link a password was set with is used in the same command, so at the same time.
-    const changedAt = session.person.passwordChangedAt
-    const link = changedAt ? await client.passwordReset.findFirst({ where: { userId: session.userId, kind: 'REQUIRED', usedAt: changedAt }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } }) : null
-    return { rows, helpedBy: link ? await helperOf(client, link.id) : null }
+    return { rows, helped: mayHavePassword(session.person) ? await helpedChange(client, session.userId, now) : null }
   })
   return {
-    password: mayHavePassword(session.person) ? { changedAt: session.person.passwordChangedAt ? toUtcIso(session.person.passwordChangedAt) : null, helpedBy } : null,
+    password: mayHavePassword(session.person) ? { changedAt: session.person.passwordChangedAt ? toUtcIso(session.person.passwordChangedAt) : null, helped } : null,
     sessions: rows.map((row) => ({
       id: row.id,
       current: row.id === session.id,

@@ -132,7 +132,7 @@ const KIND_WORDS: Readonly<Record<PartnerKind, string>> = { CUSTOMER: 'customer'
 const CAPABILITY_WORDS: Readonly<Record<Capability, string>> = { comment: 'write messages', upload: 'send files', approve: 'approve or sign' }
 
 /**
- * The refusals in words, said by the office and the portal alike — but officeAddress and otherOrganisation: the office's alone. The
+ * The refusals in words, said by the office and the portal alike — but officeAddress and otherOrganisation(Ended): the office's alone. The
  * portal is never refused for them (the brand wall: api platform/auth/partners/people.ts inviteInCommand).
  */
 export const PARTNER_WORDS = Object.freeze({
@@ -141,6 +141,8 @@ export const PARTNER_WORDS = Object.freeze({
   kindDoesNotFit: (kind: PartnerKind) => `This organisation is not a ${KIND_WORDS[kind]} (its roles): it has no ${KIND_WORDS[kind]} portal.`,
   blocked: 'This organisation is blocked or archived: unblock it before its people get access.',
   officeAddress: 'This address belongs to a person of the Office. A portal account is a different address.',
+  /** Their login there was taken away already; the address stays with what they did there. */
+  otherOrganisationEnded: 'This address was the login of a person of another organisation, whose login was taken away. One address is one account: use another address.',
   otherOrganisation: 'This address belongs to a person of another organisation: one address is one account. Deactivate that one first, or use another address.',
   alreadyIn: 'This person already has access to the portal (or is suspended): change their role instead.',
   rolesNotReady: 'The portal roles are not set up in this tenant yet: an administrator brings the role templates up to date (Admin › Roles).',

@@ -22,7 +22,7 @@ export function NewPasswordStep({ model, screen, held, problem, onAction }: { re
   const [keep, setKeep] = useState(false)
   const [tried, setTried] = useState(false)
   const field = useRef<HTMLInputElement>(null)
-  const person = { email: screen.email, displayName: screen.name }
+  const person = { email: screen.email, displayName: screen.name, companies: [screen.organisation, screen.company] }
   const working = model.busy || model.checking
   const submit = (event: FormEvent) => {
     event.preventDefault()

@@ -123,6 +123,7 @@
     "undoneBrand": "Undone: {brand} is in Archived."
   },
   "undoHeld": "This could not be undone: somebody changed the brand since.",
+  "undoCode": "Undo needs a fresh code: open the brand, press “Stop the link” there, then archive the brand.",
   "problem": {
     "name": "Write the name.",
     "tooLong": "This is too long.",
@@ -137,7 +138,7 @@
     "forbidden": "You may not make a customer here. Ask an administrator.",
     "rules": "The portal rules are not published yet: make the brand without a login.",
     "taxTaken": "Another record has this tax number.",
-    "unavailable": "The factory did not answer. Nothing was made: press again.",
+    "unavailable": "No answer came: we do not know if it was made. Press again without changing anything: it is never made twice.",
     "other": "This could not be made. Look at what you typed and press again."
   },
   "door": {

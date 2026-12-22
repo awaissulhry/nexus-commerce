@@ -182,7 +182,8 @@
     "spaces": "Una password non può essere fatta di soli spazi.",
     "simple": "Usate più lettere diverse.",
     "common": "Troppe persone usano questa password. Sceglietene un’altra.",
-    "name": "Non usate il vostro nome o la vostra e-mail."
+    "name": "Non usate il vostro nome o la vostra e-mail.",
+    "company": "Non usate il nome della vostra azienda o della fabbrica."
   },
   "ask": {
     "action": "Chiedete un nuovo link",
@@ -203,7 +204,10 @@
     "saving": "Salvataggio della password…",
     "note": "La vecchia password non vale più e gli altri vostri dispositivi vengono scollegati.",
     "codeTitle": "Scegliete una nuova password",
-    "codeLead": "Scrivete il codice di 6 cifre dell’e-mail e la vostra nuova password."
+    "codeLead": "Scrivete il codice di 6 cifre dell’e-mail e la vostra nuova password.",
+    "noneTitle": "Non avete una password",
+    "noneBody": "Accedete sempre con un codice via e-mail. La password che avete scritto non è stata salvata.",
+    "noneGoOn": "Vai al portale"
   },
   "unsubscribe": {
     "title": "Fermare queste e-mail?",

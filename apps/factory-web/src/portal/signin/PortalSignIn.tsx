@@ -45,6 +45,9 @@ import {
   keptNext,
   linkTokenOf,
   NEXT_KEY,
+  KEEP_KEY,
+  keepToKeep,
+  keptKeep,
   nextToKeep,
   passwordFaultOf,
   PORTAL_ADDRESS_COOKIE,
@@ -133,6 +136,8 @@ interface Held {
   keep: boolean
   /** The code step sets a new password. */
   reset: boolean
+  /** In already, while the page still says something ("No password was kept"). */
+  signed: SignedIn | null
 }
 
 export function PortalSignIn({ start }: { start: SignInStart }) {
@@ -141,7 +146,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
   const switchLocale = useLocaleSwitch()
   const first: SignInScreen = start.kind === 'link' || start.kind === 'welcome' || start.kind === 'unsubscribe' ? { kind: 'link-checking' } : start.kind === 'privacy' ? { kind: 'privacy', notice: { state: 'loading' } } : { kind: 'loading' }
   const [model, setModel] = useState<PortalSignInViewModel>({ brand: null, screen: first, autoFocus: true })
-  const held = useRef<Held>({ portal: null, email: '', token: null, next: start.kind === 'email' ? start.next : null, terms: null, asksSummaries: true, welcomeTerms: null, keep: false, reset: false })
+  const held = useRef<Held>({ portal: null, email: '', token: null, next: start.kind === 'email' ? start.next : null, terms: null, asksSummaries: true, welcomeTerms: null, keep: false, reset: false, signed: null })
   const started = useRef(false)
   const localeRef = useRef(locale)
   localeRef.current = locale
@@ -250,6 +255,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       storage.set('session', EMAIL_KEY, signed.user.email)
       held.current.next = held.current.next ?? keptNext(storage.get('local', NEXT_KEY), Date.now())
       storage.set('local', NEXT_KEY, null)
+      storage.set('local', KEEP_KEY, null)
       if (signed.termsDue) firstVisit(signed)
       else void go(signed)
     },
@@ -419,7 +425,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
           ...current,
           autoFocus: false,
           checking: false,
-          screen: { kind: 'welcome', name: read.person.displayName, organisation: read.organisation, company: read.company.name, email: read.person.email, terms: terms ? { label: terms.label, body: terms.body, locale: terms.locale } : null, problem: read.problem, password: read.password, mayKeep: read.mayKeep },
+          screen: { kind: 'welcome', name: read.person.displayName, organisation: read.organisation, company: read.company.name, email: read.person.email, terms: terms ? { noticeId: terms.noticeId, label: terms.label, body: terms.body, locale: terms.locale } : null, problem: read.problem, password: read.password, mayKeep: read.mayKeep },
         }))
       },
       (error: unknown) => live && notRead(error),
@@ -480,6 +486,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       const sent = await startSignIn(api, { ...portal, email }, checking)
       const kept = nextToKeep(held.current.next, Date.now())
       if (kept) storage.set('local', NEXT_KEY, kept)
+      storage.set('local', KEEP_KEY, keepToKeep(held.current.keep, Date.now()))
       const resendAt = Date.now() + sent.resendAfterSeconds * 1000
       if (resend) setModel((current) => (current.screen.kind === 'code' ? { ...current, screen: { ...current.screen, resendAt }, resending: false, resent: true, checking: false, code: null, waitUntil: null } : current))
       else show({ kind: 'code', email, resendAt, reset: held.current.reset }, { banner: null })
@@ -530,7 +537,13 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     if (!portal) return show({ kind: 'unknown', reason: 'none' })
     patch({ busy: true, problem: null, code: null, passwordRefused: null })
     try {
-      signedIn(await signInWithCode(api, { ...portal, email: held.current.email, code, ...(password === undefined ? {} : { password }), keep: keep ?? held.current.keep }, checking))
+      const signed = await signInWithCode(api, { ...portal, email: held.current.email, code, ...(password === undefined ? {} : { password }), keep: keep ?? held.current.keep }, checking)
+      // The page to choose a new password is the same for everybody (it must not say who has one): whose password was not kept hears it here.
+      if (password !== undefined && !signed.passwordSet) {
+        held.current.signed = signed
+        return show({ kind: 'no-password' }, { banner: null })
+      }
+      signedIn(signed)
     } catch (error) {
       if (!isApiError(error)) throw error
       if (refusedAccess(error)) return
@@ -549,7 +562,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     if (!token) return show({ kind: 'link-dead' })
     patch({ busy: true, problem: null })
     try {
-      const signed = await continueLink(api, token, checking)
+      const signed = await continueLink(api, token, held.current.keep || keptKeep(storage.get('local', KEEP_KEY), Date.now()), checking)
       held.current.token = null
       signedIn(signed)
     } catch (error) {
@@ -662,6 +675,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
         return void sendEmail(action.email, false)
       case 'forgot':
         held.current.reset = true
+        held.current.keep = false
         held.current.email = action.email
         return model.brand?.mailOff ? show({ kind: 'ask', email: action.email, sent: false }, { banner: null }) : void sendEmail(action.email, false)
       case 'to-ask':
@@ -672,6 +686,11 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
         return void sendEmail(held.current.email, true)
       case 'code':
         return void sendCode(action.code, action.password, action.keep)
+      case 'go-on': {
+        const { signed } = held.current
+        held.current.signed = null
+        return signed ? signedIn(signed) : undefined
+      }
       case 'other-email':
         return show({ kind: 'email', email: held.current.email }, { banner: null })
       case 'continue':

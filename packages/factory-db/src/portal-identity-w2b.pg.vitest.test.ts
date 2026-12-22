@@ -252,6 +252,7 @@ describe('sessions', () => {
     const supplier = await partnerUser(A.p2, { partnerKind: 'SUPPLIER' })
     const workshop = await partnerUser(A.p2, { partnerKind: 'SUBCONTRACTOR' })
     for (const person of [supplier, workshop]) await expect(partnerSession(person, A.p2, kept)).rejects.toThrow(/only a customer's person stays signed in/)
+    await expect(partnerSession(randomUUID(), A.p1, kept)).rejects.toThrow(/is of nobody this tenant knows/)
     const ordinary = randomUUID()
     await partnerSession(buyer, A.p1, { id: ordinary })
     await expect(update('Session', ordinary, { absoluteExpiresAt: iso(Date.now() + 30 * DAY) })).rejects.toThrow(/never becomes a kept one/)

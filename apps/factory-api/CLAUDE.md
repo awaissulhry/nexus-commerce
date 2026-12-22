@@ -403,6 +403,12 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (`password-link.ts`: `/portal/password/preview|set`), or `/portal/me/password` after a step-up (`/portal/step-up/password` or a code). `keep` = 30
   days (`store.ts createPortalSession`; auth/portal/session.ts `portalLengthsOf`): only while the tenant's portal lengths are at their longest. The
   Office's sign-in answers a portal person as unknown. `POST /portal/signin/ask` = "asks for a new link" (`ask.ts`: an open REQUESTED PasswordReset).
+- The lock of a password is for strangers: every right sign-in marks the browser (`portal/known-browser.ts`, a signed HttpOnly cookie that opens nothing);
+  tries from a known one count under its own name (5 an hour, abuse store) and pass a lock others made; "Confirm it's you" counts per session. A refused
+  password answers on a whole step of 400 ms, two at least, from the arrival (`service.ts evenAnswer`).
+- What closes a door ENDS its sessions, it never only holds them (a kept one would wake with it): portal off, party blocked or archived
+  (`session-store.ts endPartySessions`), an ended access given a later day. The address of a login nobody ever used is free for another organisation
+  (`partners/people.ts neverUsed`). `POST …/sign-in-link` refuses every customer's person: they get the invitation again or a link for a new password.
 - After a right code only: refused in words (`access/<PROBLEM>`, 403) when the person is paused, the access ended, the
   invitation ended, the portal is off (PortalSettings.portalOn) or the company has no PORTAL_TERMS in force
   (GATE-PRIVACY; `terms.ts requirePortalTerms` is the invitation command's check, B-W2b-162). Else ONE command opens a

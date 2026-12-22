@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { unsubscribeToken } from '@nexus/factory-domain/portal/notifications/mail'
 import { callerFor } from '../../../core/command'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
+import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { PORTAL_COOKIE } from './cookies'
 import { WRONG_PASSWORD } from './password'
@@ -13,7 +15,7 @@ import { addPartner, askCode, freshGuard, inWorld, mailedCode, PORTAL_PASSWORD, 
 
 /**
  * A customer's own password and "keep me signed in" on the local stack: chosen on the first visit; one answer for every way it can be
- * wrong; the lock of the Office; "I forgot my password" with a code by e-mail, and with a link by hand while no mail can go; "Confirm it's
+ * wrong; the lock of the Office for strangers, never for the person's own browser; "I forgot my password" with a code by e-mail, and with a link by hand while no mail can go; "Confirm it's
  * you" by password; a kept session of 30 days that every switch of the office still ends; brand B's password never opens brand A; the
  * Office never takes it; no other partner ever has one; the password stands in no table.
  */
@@ -95,7 +97,7 @@ describe('the own password', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const next = await signIn(' Nadia@Alpha.example.com ', PORTAL_PASSWORD)
     expect(next.answer.status, JSON.stringify(next.answer.body)).toBe(200)
     expect(next.answer.body).toMatchObject({ party: { id: alpha.partyId }, termsDue: false, passwordSet: false })
-    expect((await next.browser.get('/portal/sessions')).body.password).toMatchObject({ helpedBy: null })
+    expect((await next.browser.get('/portal/sessions')).body.password).toMatchObject({ helped: null })
   })
 
   it('one answer for an unknown address, no password, a wrong one, an office person, and while locked — even for the right one', async () => {
@@ -210,7 +212,7 @@ describe('"I forgot my password"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       const set = await outside.post('/portal/password/set', { token, password: OTHER })
       expect(set.status, JSON.stringify(set.body)).toBe(200)
       expect((await vera.browser.get('/portal/me')).status).toBe(401)
-      expect((await outside.get('/portal/sessions')).body.password.helpedBy).toMatch(/^owner/)
+      expect((await outside.get('/portal/sessions')).body.password.helped.by).toMatch(/^owner/)
       // Once; and the link of an invitation or of a sign-in is not this one.
       expect((await outside.post('/portal/password/set', { token, password: OTHER })).status).toBe(404)
       expect((await outside.post('/portal/invitation/preview', { token })).status).toBe(404)
@@ -224,10 +226,155 @@ describe('"I forgot my password"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       freshGuard(h)
       expect((await outside.post('/portal/password/preview', { token: second })).status).toBe(404)
       expect((await signIn(vera.email, OTHER)).answer.status).toBe(200)
+      // Her own later change does not wipe out that a link of the factory was used.
+      expect((await outside.post('/portal/step-up/password', { password: OTHER })).status).toBe(200)
+      expect((await outside.post('/portal/me/password', { password: PORTAL_PASSWORD })).status).toBe(200)
+      expect((await outside.get('/portal/sessions')).body.password.helped.by).toMatch(/^owner/)
       // The office opens no account with a password as it stands.
       expect((await owner.post(`/partners/${alpha.partyId}/people/${vera.id}/sign-in-link`, {})).status).toBe(409)
     } finally {
       await mail(true)
+    }
+  })
+})
+
+describe('the link for a new password: who gives it, how long and how often it works', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const linkFor = (userId: string, partyId = alpha.partyId, by = owner) => by.post(`/partners/${partyId}/people/${userId}/password-link`, {})
+  it('two presses at once: one wins; a link that was only made or stopped is never "with a link from …"', async () => {
+    const [twice, own] = [await person(alpha, 'twice'), await person(alpha, 'ownway')]
+    await mail(false)
+    try {
+      await stepUp(h, owner, ownerSecret)
+      const token = tokenOf((await linkFor(twice.id)).body.link)
+      const browsers = [await portalBrowser(h), await portalBrowser(h)]
+      const answers = await Promise.all(browsers.map((browser) => browser.post('/portal/password/set', { token, password: OTHER })))
+      expect(answers.map((answer) => answer.status).sort()).toEqual([200, 404])
+      // A link lies open while the person changes the password themselves: the change is their own.
+      expect((await linkFor(own.id)).status).toBe(200)
+      expect((await own.browser.post('/portal/step-up/password', { password: PORTAL_PASSWORD })).status).toBe(200)
+      expect((await own.browser.post('/portal/me/password', { password: OTHER })).status).toBe(200)
+      expect((await own.browser.get('/portal/sessions')).body.password).toMatchObject({ changedAt: expect.any(String), helped: null })
+    } finally {
+      await mail(true)
+    }
+  })
+
+  it('asks a fresh code; finds nobody of another party; an office person of other customers gets nowhere', async () => {
+    const lena = await person(alpha, 'lena')
+    const user = await addUser(h, tenant, { email: 'only-beta@password-a.example.com' })
+    await inWorld(h, alpha, async (client) => {
+      const roleId = newId()
+      await client.role.create({ data: { id: roleId, key: 't-password-beta', name: 'Beta only (made up)', audience: 'OFFICE', permissions: ['parties.view', 'partners.view', 'partners.invite', 'partners.manage'], grains: [] }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: user.id, roleId, allCompanies: true, partyIds: [beta.partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    })
+    const limited = new Browser(h.app)
+    await limited.signIn(SLUG, user.email, user.password)
+    const limitedSecret = await enrolTotp(h, limited)
+    await mail(false)
+    try {
+      h.clock.advance(6 * 60_000)
+      const early = await linkFor(lena.id)
+      expect([early.status, early.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+      await stepUp(h, owner, ownerSecret)
+      expect((await linkFor(lena.id, beta.partyId)).status).toBe(404)
+      await stepUp(h, limited, limitedSecret)
+      expect((await linkFor(lena.id, alpha.partyId, limited)).status).toBe(404)
+      expect(await admin(`SELECT count(*)::int AS n FROM "PasswordReset" WHERE "userId" = $1`, [lena.id])).toEqual([{ n: 0 }])
+    } finally {
+      await mail(true)
+    }
+  })
+
+  it('a paused person hears why and the link stays good; after 7 days it is dead', async () => {
+    const rosa = await person(alpha, 'rosa')
+    const status = (to: 'ACTIVE' | 'SUSPENDED') => inWorld(h, alpha, (client) => client.user.update({ where: { id: rosa.id }, data: { status: to }, select: { id: true } }))
+    await mail(false)
+    try {
+      await stepUp(h, owner, ownerSecret)
+      const token = tokenOf((await linkFor(rosa.id)).body.link)
+      const browser = await portalBrowser(h)
+      await status('SUSPENDED')
+      const closed = await browser.post('/portal/password/set', { token, password: OTHER })
+      expect([closed.status, closed.body.error.issues[0].path]).toEqual([403, 'access/PAUSED'])
+      await status('ACTIVE')
+      expect((await browser.post('/portal/password/preview', { token })).status).toBe(200)
+      h.clock.advance(7 * DAY + 1_000)
+      freshGuard(h)
+      expect((await browser.post('/portal/password/set', { token, password: OTHER })).status).toBe(404)
+      expect((await signIn(rosa.email, PORTAL_PASSWORD)).answer.status).toBe(200)
+    } finally {
+      await mail(true)
+      await officeAgain()
+    }
+  })
+})
+
+describe('a stranger who only knows the address', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('locks it for strangers, up to an hour, never for the person: their own browser signs in and confirms, a code by e-mail works', async () => {
+    const ugo = await person(alpha, 'ugo')
+    const stranger = async (n: number) => (await (await portalBrowser(h, `203.0.113.${n}`)).post('/portal/signin/password', { tenant: SLUG, email: ugo.email, password: 'not the right words' })).status
+    const lock = async () => (await admin(`SELECT "failedAttempts" AS n, "lockedUntil" AS until FROM "User" WHERE id = $1`, [ugo.id]))[0] as { n: number; until: Date | null }
+    for (let n = 1; n <= 12; n++) {
+      h.clock.advance(61 * 60_000)
+      expect(await stranger(n)).toBe(401)
+    }
+    const locked = await lock()
+    expect([locked.n, locked.until!.getTime() - h.clock.now().getTime()]).toEqual([12, 60 * 60_000])
+    // The right password from a browser nobody knows: the one answer.
+    expect((await signIn(ugo.email, PORTAL_PASSWORD)).answer.body.error.message).toBe(WRONG_PASSWORD)
+    const own = await ugo.browser.post('/portal/signin/password', { tenant: SLUG, email: ugo.email, password: PORTAL_PASSWORD })
+    expect(own.status, JSON.stringify(own.body)).toBe(200)
+    expect((await ugo.browser.get('/portal/me')).status).toBe(200)
+
+    // Locked again while Ugo is in: "Confirm it's you" does not hear of it.
+    for (let n = 21; n <= 25; n++) expect(await stranger(n)).toBe(401)
+    expect((await lock()).until!.getTime()).toBeGreaterThan(h.clock.now().getTime())
+    expect((await ugo.browser.post('/portal/step-up/password', { password: PORTAL_PASSWORD })).status).toBe(200)
+    // Nor does the code by e-mail, on a new phone; the phone is known from then on.
+    const phone = await portalBrowser(h)
+    await askCode(h, phone, SLUG, ugo.email)
+    expect((await phone.post('/portal/signin/code', { tenant: SLUG, email: ugo.email, code: mailedCode(h, ugo.email)!.code })).status).toBe(200)
+    expect((await phone.post('/portal/signin/password', { tenant: SLUG, email: ugo.email, password: PORTAL_PASSWORD })).status).toBe(200)
+    await officeAgain()
+  })
+
+  it('the own browser has 5 tries in an hour of its own, then it is as any other; its mark opens nothing for anybody else', async () => {
+    const ines = await person(alpha, 'ines')
+    const other = await person(alpha, 'otto')
+    const failed = async (id: string) => (await admin(`SELECT "failedAttempts" AS n FROM "User" WHERE id = $1`, [id]))[0]!.n as number
+    const from = (browser: Browser, email: string, password = 'not the right words') => browser.post('/portal/signin/password', { tenant: SLUG, email, password })
+    for (let n = 0; n < 5; n++) expect((await from(ines.browser, ines.email)).status).toBe(401)
+    expect(await failed(ines.id)).toBe(0)
+    expect((await from(ines.browser, ines.email)).status).toBe(401)
+    expect(await failed(ines.id)).toBe(1)
+    freshGuard(h)
+    expect((await from(ines.browser, other.email)).status).toBe(401)
+    expect(await failed(other.id)).toBe(1)
+  })
+
+  it('"Confirm it\'s you": 5 wrong ones in a session hold it for an hour; the sign-in of the person is not touched', async () => {
+    const gaia = await person(alpha, 'gaia', { keep: true })
+    const confirm = (password: string) => gaia.browser.post('/portal/step-up/password', { password })
+    for (let n = 0; n < 5; n++) expect((await confirm('not the right words')).body.error.issues[0].path).toBe('password')
+    expect((await confirm(PORTAL_PASSWORD)).body.error.issues[0].path).toBe('password/LOCKED')
+    expect((await signIn(gaia.email, PORTAL_PASSWORD)).answer.status).toBe(200)
+    h.clock.advance(60 * 60_000 + 1_000)
+    expect((await confirm(PORTAL_PASSWORD)).status).toBe(200)
+  })
+
+  it('waits as long for an address that has a login as for one that has none (the real wait)', async () => {
+    const mara = await person(alpha, 'mara')
+    usePortalOptions({ answerFloorMs: 400 })
+    try {
+      for (const [email, password] of [[mara.email, 'not the right words'], ['nobody@alpha.example.com', 'not the right words'], ['nobody@alpha.example.com', PORTAL_PASSWORD]] as const) {
+        const browser = await portalBrowser(h)
+        const startedAt = Date.now()
+        expect((await browser.post('/portal/signin/password', { tenant: SLUG, email, password })).status).toBe(401)
+        // Two whole steps at least, counted from the arrival: the reads and the writes of a known address are inside.
+        expect(Date.now() - startedAt, email).toBeGreaterThanOrEqual(795)
+      }
+    } finally {
+      usePortalOptions({ answerFloorMs: 0 })
     }
   })
 })
@@ -267,7 +414,80 @@ describe('"Keep me signed in"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await officeAgain()
   })
 
-  it('ends at once when the person is paused, the portal is off or the tenant wants short sessions; then it is not offered', async () => {
+  it('stands in the office\'s list after hours without use, and ends from there', async () => {
+    await officeAgain()
+    const kept = await person(alpha, 'lostphone', { keep: true })
+    const short = await signIn(kept.email, PORTAL_PASSWORD)
+    h.clock.advance(2 * 60 * 60_000)
+    expect((await short.browser.get('/portal/me')).status).toBe(401)
+    const listed = await owner.get(`/auth/users/${kept.id}/sessions`)
+    expect(listed.status, JSON.stringify(listed.body)).toBe(200)
+    expect(listed.body.sessions).toEqual([expect.objectContaining({ surface: 'PORTAL' })])
+    expect(new Date(listed.body.sessions[0].absoluteExpiresAt).getTime() - h.clock.now().getTime()).toBeGreaterThan(29 * DAY)
+    expect((await owner.post(`/auth/users/${kept.id}/sessions/end`, {})).body.ended).toBeGreaterThanOrEqual(1)
+    expect((await kept.browser.get('/portal/me')).status).toBe(401)
+  })
+
+  it('is over when the portal goes off, the brand is blocked or archived, or the access had ended: open again, the old device stays out', async () => {
+    await officeAgain()
+    const world = await portalWorld(h, tenant)
+    const email = 'nina@gamma.example.com'
+    await stepUp(h, owner, ownerSecret)
+    const invited = await owner.post(`/partners/${world.partyId}/people`, { email, displayName: 'Nina Esempio', roleKey: 'customer-admin' })
+    const first = await portalBrowser(h)
+    expect((await startByLink(first, tokenOf(invited.body.link), { keep: true })).status).toBe(200)
+    const again = async () => {
+      freshGuard(h)
+      const { browser, answer } = await signIn(email, PORTAL_PASSWORD, { keep: true })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      return browser
+    }
+    const settings = async (portalOn: boolean) => {
+      await stepUp(h, owner, ownerSecret)
+      const { version } = (await owner.get(`/partners/${world.partyId}`)).body.settings
+      const answer = await owner.post(`/partners/${world.partyId}/settings`, { portalOn, version })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    }
+    const move = async (to: string, body: Record<string, unknown> = {}) => {
+      const { version } = (await owner.get(`/parties/${world.partyId}`)).body.party
+      const answer = await owner.post(`/parties/${world.partyId}/${to}`, { version, ...body })
+      expect(answer.status, `${to} ${JSON.stringify(answer.body)}`).toBe(200)
+    }
+    const out = async (browser: Browser) => expect((await browser.get('/portal/me')).status).toBe(401)
+
+    await settings(false)
+    await out(first)
+    await settings(true)
+    await out(first)
+
+    const second = await again()
+    await move('block', { reason: 'Made-up: a disputed delivery.' })
+    await move('unblock')
+    await out(second)
+
+    const third = await again()
+    await move('archive')
+    await move('reactivate')
+    await out(third)
+
+    // The access ends on a day; the office gives a later one after it: the device that slept signs in again.
+    const fourth = await again()
+    const until = async (at: Date | null) => {
+      await stepUp(h, owner, ownerSecret)
+      const [{ version }] = (await admin(`SELECT version FROM "User" WHERE id = $1`, [invited.body.invitation.userId])) as [{ version: number }]
+      const answer = await owner.send('PATCH', `/partners/${world.partyId}/people/${invited.body.invitation.userId}`, { accessUntil: at ? at.toISOString() : null, version })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    }
+    await until(new Date(h.clock.now().getTime() + 2 * 60 * 60_000))
+    expect((await fourth.get('/portal/me')).status).toBe(200)
+    h.clock.advance(3 * 60 * 60_000)
+    await out(fourth)
+    await until(null)
+    await out(fourth)
+    expect((await again()).cookies.has(PORTAL_COOKIE)).toBe(true)
+  })
+
+  it('ends at once when the person is paused or the tenant wants short sessions; then it is not offered', async () => {
     const kept = await person(alpha, 'paused', { keep: true })
     await stepUp(h, owner, ownerSecret)
     const version = async () => (await admin(`SELECT version FROM "User" WHERE id = $1`, [kept.id]))[0]!.version as number
@@ -296,6 +516,14 @@ describe('"Keep me signed in"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await owner.post(`/partners/${beta.partyId}/people/${gone.id}/deactivate`, { version })).status).toBe(200)
     expect((await admin(`SELECT "passwordHash" IS NULL AS none, "passwordChangedAt" AS at FROM "User" WHERE id = $1`, [gone.id]))[0]).toEqual({ none: true, at: null })
     expect((await signIn(gone.email, PORTAL_PASSWORD)).answer.status).toBe(401)
+    // "Stop these e-mails" in an old mail still stops them: it opens nothing and shows the address only in part.
+    const token = unsubscribeToken(unsubscribeKeyOf(h.auth.secrets), tenant.id, gone.id)
+    const reader = await portalBrowser(h)
+    const page = await reader.post('/portal/unsubscribe/preview', { token })
+    expect(page.status, JSON.stringify(page.body)).toBe(200)
+    expect(page.body.email).not.toContain('gone@')
+    expect((await reader.post('/portal/unsubscribe', { token })).status).toBe(200)
+    expect(reader.cookies.has(PORTAL_COOKIE)).toBe(false)
   })
 })
 
@@ -315,6 +543,13 @@ describe('who has none', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await browser.get('/portal/sessions')).body.password).toBeNull()
     expect((await browser.post('/portal/me/password', { password: PORTAL_PASSWORD })).status).toBe(403)
     expect((await signIn('tina@tannery.example.com', PORTAL_PASSWORD)).answer.status).toBe(401)
+    // "I forgot my password" is the same page for everybody: the code lets them in, and the answer says that no password was kept.
+    const mailed = await portalBrowser(h)
+    h.clock.advance(61_000)
+    await askCode(h, mailed, SLUG, 'tina@tannery.example.com')
+    const byCode = await mailed.post('/portal/signin/code', { tenant: SLUG, email: 'tina@tannery.example.com', code: mailedCode(h, 'tina@tannery.example.com')!.code, password: PORTAL_PASSWORD, keep: true })
+    expect(byCode.body, JSON.stringify(byCode.body)).toMatchObject({ status: 'signed_in', passwordSet: false })
+    expect((await mailed.get('/portal/me')).body.session.kept).toBe(false)
     expect((await admin(`SELECT count(*)::int AS n FROM "User" WHERE "partyId" = $1 AND "passwordHash" IS NOT NULL`, [partyId]))[0]!.n).toBe(0)
   })
 })

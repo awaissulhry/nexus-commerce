@@ -135,3 +135,12 @@ export async function endSessions(
   })
   return count
 }
+
+/**
+ * Ends every portal session of a party's people (its portal goes off, it is blocked or archived): a kept one would else sleep and be in
+ * again, without a password, when the door opens once more. An office person's preview is their own session and stays.
+ */
+export async function endPartySessions(tx: CommandTx, input: { readonly partyId: string; readonly now: Date }): Promise<number> {
+  const { count } = await tx.session.updateMany({ where: { partyId: input.partyId, audience: 'PARTNER', previewOfPartyId: null, revokedAt: null }, data: { revokedAt: input.now, revokedReason: 'ENDED_BY_ADMIN' } })
+  return count
+}

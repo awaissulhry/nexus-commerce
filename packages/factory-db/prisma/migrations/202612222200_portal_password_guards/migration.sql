@@ -144,6 +144,10 @@ BEGIN
         RAISE EXCEPTION 'portal: only a customer''s person stays signed in longer than 12 hours (session % of a % person)', NEW."id", person.kind
           USING ERRCODE = 'check_violation';
       END IF;
+    ELSIF kept THEN
+      -- The other rules leave a person they cannot see to the foreign key; 30 days are never given on trust.
+      RAISE EXCEPTION 'portal: kept partner session % is of nobody this tenant knows (%)', NEW."id", NEW."userId"
+        USING ERRCODE = 'check_violation';
     END IF;
   END IF;
   RETURN NEW;

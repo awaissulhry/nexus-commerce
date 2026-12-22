@@ -182,7 +182,8 @@
     "spaces": "A password cannot be only spaces.",
     "simple": "Use more different letters.",
     "common": "Too many people use this password. Choose another.",
-    "name": "Do not use your name or e-mail in it."
+    "name": "Do not use your name or e-mail in it.",
+    "company": "Do not use the name of your company or of the factory in it."
   },
   "ask": {
     "action": "Ask for a new link",
@@ -203,7 +204,10 @@
     "saving": "Saving the password…",
     "note": "Your old password stops working, and your other devices are signed out.",
     "codeTitle": "Choose a new password",
-    "codeLead": "Type the 6-digit code from the e-mail and your new password."
+    "codeLead": "Type the 6-digit code from the e-mail and your new password.",
+    "noneTitle": "You have no password",
+    "noneBody": "You always sign in with a code by e-mail. The password you typed was not kept.",
+    "noneGoOn": "Go to the portal"
   },
   "unsubscribe": {
     "title": "Stop these e-mails?",

@@ -4,7 +4,7 @@ import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { PARTNER_WORDS, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { StandsOn } from '@nexus/factory-domain/core/take-back'
@@ -19,9 +19,9 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
-import { requireFreshStepUp, stepUpUntil } from '../../../platform/auth/office/account'
+import { requireFreshStepUp, requireStepUp, stepUpUntil } from '../../../platform/auth/office/account'
 import { answerInvitation, mayChange, portalCompanyOf, type HeldToken } from '../../../platform/auth/partners/office'
-import { inviteInCommand } from '../../../platform/auth/partners/people'
+import { inviteInCommand, neverUsed } from '../../../platform/auth/partners/people'
 import { portalOnInCommand, settingsEventFields } from '../../../platform/auth/partners/portal-switch'
 import { lockParty, partyView, peopleOf, settingsOf } from '../../../platform/auth/partners/store'
 import { portalTermsInForce, requirePortalTerms } from '../../../platform/auth/portal/terms'
@@ -209,20 +209,21 @@ export async function lookAtNewCustomer(request: FastifyRequest, body: { readonl
     const candidates = name.length >= 3 || email ? await partyCandidates(client, actor, { legalName: name || null, tradeName: null, vatNumbers: [], fiscalCodes: [], emails: email ? [email] : [], website: null, country: body.country ?? null }) : []
     const ids = candidates.slice(0, 3).map((candidate) => candidate.id)
     const rows = ids.length > 0 ? await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, legalName: true, tradeName: true, country: true, roles: true } }) : []
-    const holder = email && holds(actor, 'partners.invite') ? await client.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email } }, select: { audience: true } }) : null
+    const holder = email && holds(actor, 'partners.invite') ? await client.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email } }, select: { id: true, audience: true, status: true, lastSignInAt: true } }) : null
+    const free = holder === null || (await neverUsed(client, holder))
     return {
       parties: ids.flatMap((id) => {
         const row = rows.find((entry) => entry.id === id)
         return row ? [{ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, country: row.country, customer: isCustomer(row.roles) }] : []
       }),
-      address: holder ? (holder.audience === 'OFFICE' ? ('OFFICE' as const) : ('OTHER_CUSTOMER' as const)) : ('NONE' as const),
+      address: holder && !free ? (holder.audience === 'OFFICE' ? ('OFFICE' as const) : ('OTHER_CUSTOMER' as const)) : ('NONE' as const),
     }
   })
 }
 
 // ---- undo -----------------------------------------------------------------------------------------------------------------------
 
-/** What stands on a new customer: somebody of it who came in, an order, a request, a quote. */
+/** What stands on a new customer: somebody of it who came in, an order, a quote, a request in Incoming, an order being written. */
 async function standsOn(tx: CommandTx, partyId: string, people: readonly { readonly id: string; readonly displayName: string; readonly status: string; readonly lastSignInAt: Date | null }[]): Promise<StandsOn[]> {
   const stands: StandsOn[] = people
     .filter((person) => person.lastSignInAt !== null || person.status === 'ACTIVE' || person.status === 'SUSPENDED')
@@ -238,8 +239,15 @@ async function standsOn(tx: CommandTx, partyId: string, people: readonly { reado
   if (order) stands.push({ type: 'SalesOrder', id: order.id, label: order.number, words: { en: `Order ${order.number} is for this customer`, it: `L’ordine ${order.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
   const quote = await tx.quote.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })
   if (quote) stands.push({ type: 'Quote', id: quote.id, label: quote.number, words: { en: `Quote ${quote.number} is for this customer`, it: `Il preventivo ${quote.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
+  const asked = await tx.inquiry.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })
+  if (asked) stands.push({ type: 'Inquiry', id: asked.id, label: asked.number, words: { en: `Request ${asked.number} came from this customer`, it: `La richiesta ${asked.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
+  const request = await tx.portalOrderRequest.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })
+  if (request) stands.push({ type: 'PortalOrderRequest', id: request.id, label: request.number ?? 'PR', words: { en: 'An order is being written for this customer', it: 'Per questo cliente si sta scrivendo un ordine' }, first: { en: 'it stays', it: 'il cliente resta' } })
   return stands
 }
+
+/** Undo is for the slip just made, not for a customer of last month. */
+const UNDO_FOR_MS = 24 * 60 * 60_000
 
 export async function undoNewCustomer(app: FastifyInstance, request: FastifyRequest, partyId: string, body: { readonly version: number }, idempotencyKey?: string) {
   const auth = officeAuthOf(app)
@@ -249,12 +257,13 @@ export async function undoNewCustomer(app: FastifyInstance, request: FastifyRequ
   const partner = partyView({ id: seen.id, code: seen.code, country: seen.country, companyId: seen.companyId, legalName: seen.legalName, tradeName: seen.tradeName, roles: [...seen.roles], status: seen.status })
   if (!isCustomer(seen.roles) || partnerKindsOf(seen.roles).length !== 1) throw new NotFoundError('Party not found.')
   const now = auth.clock.now()
-  const open = (await request.withClient((client) => peopleOf(client, partyId, now))).some((person) => person.status === 'INVITED')
-  if (open) {
-    // A link stops: the same right and the same fresh code as stopping it by itself.
-    if (!mayChange(actorOf(context), partner, 'partners.invite')) throw new ForbiddenError()
-    requireFreshStepUp(auth, request)
-  }
+  if (now.getTime() - seen.createdAt.getTime() > UNDO_FOR_MS) throw new InvalidStateError('This customer was made more than a day ago: archive it on its page.')
+  const { portalOn, open } = await request.withClient(async (client) => ({ portalOn: (await settingsOf(client, partyId)).portalOn, open: (await peopleOf(client, partyId, now)).some((person) => person.status === 'INVITED') }))
+  // The portal closes with it, and a link stops: the rights and the code of each act by itself.
+  if (portalOn && !mayChange(actorOf(context), partner, 'partners.manage')) throw new ForbiddenError()
+  if (open && !mayChange(actorOf(context), partner, 'partners.invite')) throw new ForbiddenError()
+  if (open) requireFreshStepUp(auth, request)
+  else if (portalOn) requireStepUp(auth, request)
   const { result } = await auth.command(
     context,
     { name: 'parties.undoNewCustomer', idempotencyKey, input: { partyId, ...body }, record: { type: 'Party', id: partyId, expectedVersion: body.version, transition: { machine: partyMachine, to: 'ARCHIVED' as const } } },

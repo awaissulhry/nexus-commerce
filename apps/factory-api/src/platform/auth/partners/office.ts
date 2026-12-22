@@ -18,9 +18,11 @@ import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { setPortalCookies } from '../portal/cookies'
+import { mayHavePassword } from '../portal/password-set'
 import { portalTermsInForce } from '../portal/terms'
 import { csrfCookieOf, newCsrfToken } from '../sessions/cookies'
 import type { OfficeAuth } from '../sessions/office-auth'
+import { endPartySessions } from '../sessions/session-store'
 import { adminFacts, userStatus } from '../users/status'
 import { emailOrThrow } from '../users/email'
 import type { ChangeBody, InviteBody, ProductionBody, SettingsBody, StatusBody } from './contract'
@@ -235,12 +237,14 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
       // One row per party, its id the party's (B-W2b-152).
       await tx.portalSettings.create({ data: { id: party.id, partyId: party.id, ...next, createdAt: now, createdById: context.actorId }, select: { id: true } })
     }
+    // Off ends what is open, it does not only hold it: a device signed in for 30 days is not in again when the portal opens once more.
+    const sessionsEnded = before.portalOn && !next.portalOn ? await endPartySessions(tx, { partyId: party.id, now }) : 0
     audit({
       recordType: 'PortalSettings',
       recordId: party.id,
       companyId: party.companyId,
       before: before.exists ? Object.fromEntries(fields.map((field) => [field, before[field]])) : null,
-      after: Object.fromEntries(fields.map((field) => [field, next[field]])),
+      after: { ...Object.fromEntries(fields.map((field) => [field, next[field]])), ...(sessionsEnded > 0 ? { sessionsEnded } : {}) },
     })
     // B-PR-14: the event carries the production limits as they are after the write (B-PR-40: the settings no longer move them).
     const settings = await settingsOf(tx, party.id)
@@ -536,7 +540,7 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
 export const HAND_LINK_WORDS = {
   mailWorks: 'Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.',
   held: 'This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.',
-  hasPassword: 'This person has a password of their own: give them a link for a new one.',
+  customers: 'A customer’s person gets the invitation again before their first visit, and later a link for a new password: never a link that opens their account as it is.',
   notNow: 'This person cannot sign in now (paused, ended or not invited): no sign-in link.',
 } as const
 
@@ -555,9 +559,9 @@ export async function signInLink(auth: OfficeAuth, request: FastifyRequest, part
   if (person.status !== 'ACTIVE' && !(person.status === 'INVITED' && person.invitation)) throw new InvalidStateError(HAND_LINK_WORDS.notNow)
   // Their address is held by somebody else: they cannot sign in until it is free and the invitation is sent again.
   if (person.held) throw new InvalidStateError(HAND_LINK_WORDS.held)
-  // Whoever has a password of their own gets a link for a NEW one (password-link.ts): the office never opens such an account as it stands.
-  const own = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { passwordChangedAt: true } }))
-  if (own?.passwordChangedAt) throw new InvalidStateError(HAND_LINK_WORDS.hasPassword)
+  // A customer's person gets the invitation again, or a link for a NEW password (password-link.ts), whether they have one yet or not: the
+  // office never opens such an account as it stands, unseen.
+  if (mayHavePassword({ partnerKind: person.kind })) throw new InvalidStateError(HAND_LINK_WORDS.customers)
   const company = await request.withClient((client) => portalCompanyOf(client, context, party, body.companyId))
   const token = handLinkToken({ tenantId: context.tenantId, companyId: company.id, userId })
   const outcome = await auth.command(context, { name: 'partners.signInLink', idempotencyKey, input: { partyId, userId, companyId: company.id } }, async (tools) => {

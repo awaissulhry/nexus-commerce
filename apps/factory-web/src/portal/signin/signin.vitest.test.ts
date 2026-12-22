@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/api/errors'
 import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { readHead, signInWithCode, startSignIn } from './api'
+import { continueLink, readHead, signInWithCode, startSignIn } from './api'
 import { designScreen } from './fixtures'
 import {
   accessOf,
@@ -24,6 +24,8 @@ import {
   firstVisitProblems,
   isPasswordLink,
   isWrongPassword,
+  keepToKeep,
+  keptKeep,
   keptNext,
   linkTokenOf,
   NEXT_TTL_MS,
@@ -128,6 +130,9 @@ describe('where a signed-in person goes', () => {
     expect(nextToKeep('https://evil.example', 1_000)).toBeNull()
     expect(keptNext('{"next":"//evil","at":1000}', 1_000)).toBeNull()
     expect(keptNext('not json', 1_000)).toBeNull()
+    // The tick "keep me signed in" goes the same way, for the same 15 minutes.
+    expect(keepToKeep(false, 1_000)).toBeNull()
+    expect([keptKeep(keepToKeep(true, 1_000), 1_000 + NEXT_TTL_MS), keptKeep(keepToKeep(true, 1_000), 1_001 + NEXT_TTL_MS), keptKeep(null, 1_000), keptKeep('x', 1_000)]).toEqual([true, false, false, false])
     expect(endedOf('idle')).toBe('idle')
     expect(endedOf('x')).toBeNull()
   })
@@ -242,6 +247,15 @@ describe('the calls', () => {
     expect(seen.find((entry) => entry.url.startsWith('/api/abuse/challenge'))!.url).toBe('/api/abuse/challenge?policy=portal.signin.start')
   })
 
+  it('Continue sends the tick of the page that asked for the mail; the answer says whether a typed password was kept', async () => {
+    const signed = { status: 'signed_in', user: { id: COMPANY, email: 'tina@tannery.example', displayName: 'Tina', locale: 'it' }, party: { id: COMPANY, name: 'Tannery' }, company: { id: COMPANY, code: 'SCA', name: 'Seed A' }, termsDue: false, passwordSet: false }
+    const { api, seen } = fake((_, url) => ({ status: 200, body: url.startsWith('/api/auth/csrf') ? {} : signed }))
+    await continueLink(api, 'pl1.x', true)
+    await continueLink(api, 'pl1.x', false)
+    expect(seen.filter((entry) => entry.method === 'POST').map((entry) => entry.body)).toEqual([{ token: 'pl1.x', keep: true }, { token: 'pl1.x' }])
+    expect((await signInWithCode(api, { tenant: 'seed', company: 'SCA', email: 'tina@tannery.example', code: '123456', password: 'three words are easy' })).passwordSet).toBe(false)
+  })
+
   it('a wrong code comes back as the API\'s error for the page to read', async () => {
     const { api } = fake((_, url) =>
       url.startsWith('/api/auth/csrf') ? { status: 200, body: {} } : { status: 401, body: { error: { code: 'unauthenticated', message: 'That code does not match. 3 tries left.', issues: [{ path: 'code', message: 'That code does not match. 3 tries left.' }] } } },
@@ -301,6 +315,10 @@ describe('SCR-026 draws every case in both languages with no key left on screen'
     expect(drawn('welcome-code')).not.toContain('Keep me signed in')
     expect(drawn('new-password')).toContain('Sam Sales made this link for you')
     expect(drawn('code-reset')).toContain('Type the 6-digit code from the e-mail and your new password.')
+    // A password manager keeps it under the address; who never has one hears that none was kept.
+    expect(drawn('code-reset')).toContain('autoComplete="username"')
+    for (const words of ['You have no password', 'The password you typed was not kept.', 'Go to the portal']) expect(drawn('no-password')).toContain(words)
+    expect(drawn('new-password-company')).toContain('Do not use the name of your company or of the factory in it.')
   })
 
   it('the access words name the company and whom to ask, in the reader\'s language', () => {

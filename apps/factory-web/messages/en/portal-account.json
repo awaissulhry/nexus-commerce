@@ -382,7 +382,7 @@
     "passwordSentence": "Type your password once more. It confirms it’s you for the next 5 minutes.",
     "passwordMissing": "Type your password.",
     "passwordWrong": "That password is wrong.",
-    "passwordWait": "Too many wrong tries. Wait a minute or longer, then try again.",
+    "passwordWait": "Too many wrong tries. Try again in an hour.",
     "byCode": "Send me a code by e-mail instead",
     "checking": "Checking…"
   },
@@ -512,13 +512,14 @@
     "set": "Choose a password…",
     "none": "None yet: you sign in with a code by e-mail.",
     "since": "Yours since {date}.",
-    "sinceHelped": "Changed on {date} with a link from {person}.",
     "changeTitle": "Change your password",
     "setTitle": "Choose a password",
     "current": "Your password now",
     "new": "New password",
     "save": "Save the password",
     "changeWhat": "Your other devices are signed out. This one stays signed in.",
-    "setWhat": "From then on you sign in with your e-mail and this password. A code by e-mail still works."
+    "setWhat": "From then on you sign in with your e-mail and this password. A code by e-mail still works.",
+    "helpedNow": "Changed on {date} with a link from {person}.",
+    "helpedBefore": "Changed on {date}. Before that, on {before}, it was set with a link from {person}."
   }
 }

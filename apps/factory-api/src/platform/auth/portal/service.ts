@@ -18,6 +18,8 @@ export interface PortalServices {
   readonly mailer: PortalMailer
   /** The HMAC key of the stored codes (derived from the cookie secret). */
   readonly codeKey: Buffer
+  /** The HMAC key of the marks of known browsers (known-browser.ts). */
+  readonly knownKey: Buffer
   readonly answerFloorMs: number
 }
 
@@ -36,7 +38,7 @@ export function portalOf(app: FastifyInstance): PortalServices {
   const guard = abuseGuardOf(app)
   let base = byAuth.get(auth)
   if (!base) {
-    base = { auth, guard, mailer: portalMailer({ database: auth.database, clock: auth.clock }), codeKey: abuseKey(auth.secrets, 'portal-code'), answerFloorMs: ANSWER_FLOOR_MS }
+    base = { auth, guard, mailer: portalMailer({ database: auth.database, clock: auth.clock }), codeKey: abuseKey(auth.secrets, 'portal-code'), knownKey: abuseKey(auth.secrets, 'portal-known-browser'), answerFloorMs: ANSWER_FLOOR_MS }
     byAuth.set(auth, base)
   }
   return { ...base, guard, mailer: options.mailer ?? base.mailer, answerFloorMs: options.answerFloorMs ?? base.answerFloorMs }

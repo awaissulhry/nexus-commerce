@@ -69,6 +69,8 @@ export type SignInScreen =
   | { kind: 'email'; email: string }
   /** `resendAt`: when "Send a new code" opens (epoch ms). */
   | { kind: 'code'; email: string; resendAt: number | null; /** "I forgot my password": the code comes with a new one. */ reset?: boolean }
+  /** Signed in with the code, and the new password typed with it was not kept: this person never has one (a supplier's, a workshop's). */
+  | { kind: 'no-password' }
   /** Ask the factory for a new link (`sent`: asked, the same words for every address). */
   | { kind: 'ask'; email: string; sent: boolean }
   | { kind: 'link-checking' }
@@ -76,7 +78,7 @@ export type SignInScreen =
   | { kind: 'link'; company: string | null; email: string | null }
   | { kind: 'link-dead' }
   /** The first visit by the invitation's own link. `terms` null: still read, or none to say yes to (`problem` says why). */
-  | { kind: 'welcome'; name: string; organisation: string; company: string; email: string; terms: { label: string; body: string; locale: string } | null; problem: AccessProblem | null; /** The person chooses a password here. */ password: boolean; mayKeep: boolean }
+  | { kind: 'welcome'; name: string; organisation: string; company: string; email: string; terms: { noticeId: string; label: string; body: string; locale: string } | null; problem: AccessProblem | null; /** The person chooses a password here. */ password: boolean; mayKeep: boolean }
   /** The link for a new password, given by hand by the factory. */
   | { kind: 'new-password'; name: string; organisation: string; company: string; email: string; madeBy: string | null; mayKeep: boolean; problem: AccessProblem | null }
   | { kind: 'welcome-dead'; company: string | null }
@@ -153,6 +155,8 @@ export type SignInAction =
   | { type: 'code'; code: string; password?: string; keep?: boolean }
   | { type: 'resend' }
   | { type: 'other-email' }
+  /** Into the portal, after "No password was kept". */
+  | { type: 'go-on' }
   | { type: 'continue' }
   | { type: 'new-link' }
   /** Start: the yes to the portal rules shown, and the press that uses the invitation's link. */
@@ -358,6 +362,20 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
       return <EmailStep key="email" model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'code':
       return <CodeStep key="code" model={model} screen={screen} onAction={onAction} />
+    case 'no-password':
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="info"
+          icon={<MailQuestion aria-hidden />}
+          title={t('newPassword.noneTitle')}
+          body={t('newPassword.noneBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[{ label: t('newPassword.noneGoOn'), variant: 'primary', onClick: () => onAction?.({ type: 'go-on' }) }]}
+          labels={ds.endState}
+        />
+      )
     case 'link-checking':
       return (
         <Card padded className="fw-psi-card" aria-busy="true">
@@ -696,7 +714,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
   const [keep, setKeep] = useState(false)
   const [tried, setTried] = useState(false)
   const passwordInput = useRef<HTMLInputElement>(null)
-  const person = { email: screen.email }
+  const person = { email: screen.email, companies: model.brand ? [model.brand.companyName] : [] }
   const send = (value: string) => {
     if (value.length !== 6 || fieldHeld || busy) return
     if (reset) {
@@ -772,6 +790,8 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
         />
         {reset && (
           <>
+            {/* A password manager keeps the new one under this address. */}
+            <input type="email" name="email" autoComplete="username" value={screen.email} readOnly hidden />
             <NewPasswordField inputRef={passwordInput} label={t('newPassword.label')} value={password} onChange={setPassword} person={person} tried={tried} refused={model.passwordRefused} />
             {model.brand?.mayKeep && <KeepBox checked={keep} onChange={setKeep} />}
           </>

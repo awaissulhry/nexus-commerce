@@ -110,6 +110,7 @@
     "blocked": "This organisation is blocked or archived: unblock it before its people get access.",
     "officeAddress": "This address belongs to a person of the office. A portal account needs another address.",
     "otherOrganisation": "This address belongs to a person of another organisation: one address is one account.",
+    "otherOrganisationEnded": "This address was the login of a person of another organisation. That login was taken away, but the address stays with it. Use another address.",
     "alreadyIn": "This person already has access (or is suspended): change their role instead.",
     "rolesNotReady": "The portal roles are not set up yet: an administrator brings the role templates up to date (Admin › Roles & permissions).",
     "noKind": "This organisation has no portal: in its roles it is neither a customer, a brand, a supplier, a workshop nor an adviser.",

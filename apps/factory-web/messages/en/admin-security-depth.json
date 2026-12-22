@@ -167,7 +167,12 @@
     "done": {
       "shorter": "Saved: every open session follows the new lengths at its next request.",
       "wider": "Saved: new sessions last longer."
-    }
+    },
+    "stay": "The people of a customer may stay signed in for 30 days on their own device",
+    "stayOn": "They tick it when they sign in. Take the tick away to forbid it: it works at once, also for who is signed in now.",
+    "stayOff": "Forbidden: everybody signs in again after the lengths above. The tick sets them back to 30 minutes and 12 hours.",
+    "stayRead": "The people of a customer may stay signed in for 30 days on their own device.",
+    "stayReadOff": "Nobody stays signed in longer than this."
   },
   "fresh": {
     "title": "Actions that ask for a fresh code",
