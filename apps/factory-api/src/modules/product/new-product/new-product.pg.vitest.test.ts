@@ -139,9 +139,11 @@ describe('like one we make', () => {
   })
 
   it('else what is left out stays empty and stops nobody: no material, no route (it takes the normal one)', async () => {
-    await replica(`UPDATE "Style" SET "ppeCategory" = 'NOT_PPE' WHERE id = $1`, [jacket])
-    const answer = await ok('manager', 'POST', URL_NEW, like('Only the sizes', { parts: ['COLOURS'] }), 201)
-    await replica(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [jacket])
+    // The same product, for a moment a vest: no protective clothing, so no law asks its leather.
+    const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
+    await replica(`UPDATE "Style" SET "productType" = 'VEST', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
+    const answer = await ok('manager', 'POST', URL_NEW, like('Only the sizes', { parts: ['COLOURS'] }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
+    expect(answer.stops).toEqual([])
     expect(answer).toMatchObject({ released: true, copied: { materials: 0, steps: 0, label: false } })
     const row = await styleRow(answer.product.id)
     expect(row).toMatchObject({ status: 'ACTIVE', materials: 0 })

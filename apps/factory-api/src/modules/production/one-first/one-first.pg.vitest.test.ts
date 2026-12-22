@@ -159,10 +159,10 @@ describe('one piece', () => {
     expect(await workOf(id)).toHaveLength(1)
   })
 
-  it('not of a draft, not of an order that is started, not of a size it does not have', async () => {
-    const draft = await order('DRAFT')
-    const line = (await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [draft]))[0]!.id
-    expect(await paths('sales', door(draft), { salesOrderLineId: line, size: '50' })).toEqual(['refusal/NOT_CONFIRMED'])
+  it('not of an order that waits for a yes, not of a size it does not have', async () => {
+    const waits = await order('PENDING_APPROVAL')
+    const line = (await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [waits]))[0]!.id
+    expect(await paths('sales', door(waits), { salesOrderLineId: line, size: '50' })).toEqual(['refusal/NOT_CONFIRMED'])
     const id = await order()
     expect(await paths('sales', door(id), { ...(await pickOf(id)), size: 'NOPE' })).toEqual(['refusal/NOTHING_OPEN'])
     expect(await workOf(id)).toEqual([])
