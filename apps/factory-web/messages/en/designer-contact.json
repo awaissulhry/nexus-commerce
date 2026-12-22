@@ -152,9 +152,13 @@
     "says": "{customer} gets this design and says yes, or asks a change.",
     "send": "Send to {customer}",
     "alt": "The design for {customer}",
-    "open": "Open the design",
+    "openFile": "Open the file",
+    "openFirst": "This file has no picture here. Open it first, then send it.",
+    "opened": "You opened the file.",
+    "page": "Page 1 of {pages}",
     "reading": "The design is read…",
     "none": "There is no picture of the design yet.",
+    "failed": "The design could not be read. Close this and try again.",
     "link": "No e-mail went. Pass this link on to {customer}."
   },
   "people": {
