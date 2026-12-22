@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({

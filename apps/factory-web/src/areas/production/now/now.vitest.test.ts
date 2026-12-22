@@ -54,7 +54,7 @@ function draw(answer: Now, extra: Partial<NowModel> = {}, locale: 'en' | 'it' = 
 
 describe('the one piece that is made first', () => {
   const first = (step: 'WAITS' | 'YES' | 'CHANGE', note: string | null = null) =>
-    row('0120', { reason: step === 'YES' ? 'FIRST_YES' : step === 'CHANGE' ? 'FIRST_CHANGE' : 'FIRST_WAITS', act: step === 'YES' ? 'REST' : 'FIRST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step, note } })
+    row('0120', { reason: step === 'YES' ? 'FIRST_YES' : step === 'CHANGE' ? 'FIRST_CHANGE' : 'FIRST_WAITS', act: step === 'YES' ? 'REST' : 'FIRST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step, note, other: null } })
 
   it('made: Sales writes the answer with one press; the production manager asks Sales, never answers for the customer', () => {
     expect(actFor(first('WAITS'), sales)).toBe('FIRST')
@@ -74,6 +74,16 @@ describe('the one piece that is made first', () => {
     expect(change).toContain('The logo higher.')
     expect(change).toContain('È cambiato: chiedi di nuovo')
     expect(change).not.toContain('Fai il resto')
+  })
+
+  it('a yes to another version is no plain yes: which one, and what changed, in the reader’s language', () => {
+    const yes = first('YES')
+    const other = { ...yes, first: { ...yes.first!, other: { en: 'The customer said yes to version 3. This is version 4.', it: 'Il cliente ha detto di sì alla versione 3. Questa è la versione 4.' } } }
+    const text = draw(now([other]))
+    expect(text).toContain('The yes was for another version')
+    expect(text).toContain('This is version 4.')
+    expect(text).not.toContain('The customer said yes to the first piece')
+    expect(draw(now([other]), {}, 'it')).toContain('Questa è la versione 4.')
   })
 
   it('an order that is not started offers one piece first, when it is more than one', () => {

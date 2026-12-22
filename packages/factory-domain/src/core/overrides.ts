@@ -22,6 +22,8 @@ export interface CheckResult {
   readonly code: string
   /** What the person reads: the refusal's sentence as today. */
   readonly words: string
+  /** The sentence in both languages, where the act has it in both: the window says the reader's own. */
+  readonly said?: { readonly en: string; readonly it: string } | undefined
   /** false: a hard stop (a wall, money / database integrity, a right, the four eyes) — never passed. */
   readonly overridable: boolean
 }
@@ -56,6 +58,8 @@ export const OVERRIDE_CODES_MAX = 20
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
  *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
  *
+ *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
+ *
  * Before a code joins: no database guard, column or paper may read its words. The first two have no guard; the third's (the shipment
  * guard) asks only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
@@ -71,6 +75,7 @@ export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze([
   'SIZE_QUANTITY_MISSING',
   'SIZE_QUANTITIES_ALL_ZERO',
   'COLOUR_MISSING',
+  'OLD_VERSION',
 ])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
@@ -127,7 +132,7 @@ export function mergeOverridden(before: OverriddenNote | null, note: OverriddenN
 
 /** The issues of a refusal: each stop with its path (`override/<CODE>` may be passed, `check/<CODE>` may not) and its words. */
 export function overrideIssues(refused: readonly CheckResult[]): Issue[] {
-  return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words }))
+  return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words, ...(check.said ? { words: check.said } : {}) }))
 }
 
 /**

@@ -84,7 +84,10 @@
       "WORK_ORDER_SERIES": "L'azienda non ha una serie attiva per gli ordini di lavoro: un amministratore la imposta in Sistema › Documenti e numerazioni.",
       "SAME_SIZE_TWICE": "Le righe {lines} hanno lo stesso colore e la stessa taglia {size} di {style}: un ordine di lavoro ha una sola cella per colore e taglia. Crea prima un ordine di lavoro per una di loro: Crea ordini di lavoro… nel menu della riga.",
       "MAKING_SITE_INACTIVE": "La sede di produzione di {style} non è uno stabilimento attivo: scegline prima un'altra in Crea ordini di lavoro…",
-      "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla revisione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale revisione farle."
+      "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla revisione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale revisione farle.",
+      "OLD_VERSION": "Questo ordine si fa secondo una versione più vecchia del prodotto.",
+      "REST_WITHOUT_YES": "Il cliente non ha ancora detto di sì al primo pezzo.",
+      "CERTIFICATE_CHECK": "Nessuno ha ancora controllato se il certificato copre questa versione: fino ad allora l’etichetta sarà rifiutata."
     }
   },
   "held": {

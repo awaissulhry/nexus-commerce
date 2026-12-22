@@ -129,6 +129,7 @@
     "GIVEN_other": "{count} cesti sono assegnati",
     "WAITS": "Aspetta il suo turno",
     "FIRST_YES": "Il cliente ha detto di sì",
+    "FIRST_OTHER": "Il sì era per un’altra versione",
     "FIRST_CHANGE": "Il cliente vuole un cambio",
     "FIRST_WAITS": "Il primo pezzo è pronto",
     "firstYes": "Il primo pezzo va bene. Si può fare il resto",

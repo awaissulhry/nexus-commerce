@@ -115,6 +115,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   // owr-gh-s2-print-words (glitch hunt T8): each problem in this app's words by its code; the API's (English) words only for a code
   // this app does not know.
   const problemWords = (problem: PrintPreview['problems'][number]): string => {
+    if (problem.said) return problem.said[locale === 'it' ? 'it' : 'en']
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }

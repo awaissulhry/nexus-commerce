@@ -1,7 +1,7 @@
 import { DomainError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { tickPasses, TICKED_WORDS, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { FIRST_REFUSALS, firstRefusal, REST_WITHOUT_YES, restWithoutYesWords, type FirstPieceState, type FirstRefusal } from '@nexus/factory-domain/production/one-first/rules'
+import { TICKED_WORDS, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { FIRST_REFUSALS, firstRefusal, type FirstRefusal } from '@nexus/factory-domain/production/one-first/rules'
 import { PRINT_REFUSED_WORDS, printProblems } from '@nexus/factory-domain/production/print-start/checks'
 import { PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { command, type CommandCaller } from '../../../core/command'
@@ -24,7 +24,8 @@ import { livePiece } from './store'
  * is the override kit's: 409 `override/<CODE>`, then the same press with `override`.
  *
  * POST /production/orders/:orderId/make-the-rest — "Print and start the work" of what is left (its own command and answer: every line less the
- * one piece). Without the customer's yes it is a warning passed with a reason (REST_WITHOUT_YES), kept in the piece's history.
+ * one piece), its stops as the kit's own. The customer's yes is asked there, for every door (./yes.ts: REST_WITHOUT_YES, a warning passed with a
+ * reason and kept in the piece's history).
  */
 export interface OneFirstBody {
   readonly salesOrderLineId: string
@@ -60,8 +61,8 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const numbers = new Set(own.map((draft) => draft.number))
         const answer = printProblems(checks.filter((check) => check.workOrderNumber !== null && numbers.has(check.workOrderNumber)), refusals, releaseRightsOf(context, current.companyId))
         if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words })))
-        const wordsOf = (code: string): string => answer.problems.find((problem) => problem.code === code)?.words ?? code
-        const warnings: CheckResult[] = [...(answer.needsMaterialReason ? [MATERIAL] : []), ...answer.overrideCodes].map((code) => ({ code, words: wordsOf(code), overridable: true }))
+        const problemOf = (code: string) => answer.problems.find((problem) => problem.code === code)
+        const warnings: CheckResult[] = [...(answer.needsMaterialReason ? [MATERIAL] : []), ...answer.overrideCodes].map((code) => ({ code, words: problemOf(code)?.words ?? code, said: problemOf(code)?.said, overridable: true }))
         await passChecks(tools, warnings, body.override)
         const reason = body.override?.reason.trim() || TICKED_WORDS
         const draft = own[0]!
@@ -85,19 +86,4 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
   return answer
 }
 
-export async function makeTheRest(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
-  const { order } = await printOrder(caller, orderId)
-  const piece = await caller.withClient((db) => livePiece(db, order.id))
-  if (!piece || piece.state === 'SAID_YES') return printAndStart(caller, orderId, body, idempotencyKey)
-  const passed = body.override?.codes.includes(REST_WITHOUT_YES) ?? false
-  // Asked in a command of its own, before the print: what the person said about the missing yes stays in the piece's history.
-  await command(caller, { name: 'production.restWithoutYes', idempotencyKey: idempotencyKey ? `${idempotencyKey}.yes` : undefined, input: { pieceId: piece.id, override: body.override }, record: { type: 'FirstPiece', id: piece.id } }, async (tools) => {
-    await passChecks(tools, [{ code: REST_WITHOUT_YES, words: restWithoutYesWords(piece.state as FirstPieceState).en, overridable: true }], body.override)
-    tools.audit({ recordType: 'FirstPiece', recordId: piece.id, companyId: piece.companyId, siteId: piece.siteId, after: { restWithoutYes: true, state: piece.state } })
-    return null
-  })
-  const codes = (body.override?.codes ?? []).filter((code) => code !== REST_WITHOUT_YES)
-  // The one reason is for every stop that needs words; what is left for the print keeps it, or its ticks.
-  const override = passed && body.override ? (codes.length === 0 ? undefined : { reason: codes.every((code) => tickPasses(code)) ? '' : body.override.reason, codes, ...(body.override.ticked ? { ticked: body.override.ticked.filter((code) => codes.includes(code)) } : {}) }) : body.override
-  return printAndStart(caller, orderId, { ...body, override }, idempotencyKey)
-}
+export const makeTheRest = (caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) => printAndStart(caller, orderId, body, idempotencyKey, { kit: true })

@@ -29,12 +29,16 @@ import type { ReleaseCheck, ReleaseCheckCode, ReleaseChecklist } from './release
  *   MEASUREMENTS   B4   (owr-ov-bmig) also a made-to-measure unit that names no measurement profile: its     `cells/<id>/profile`
  *                       measures are in the order's files (the cell and release guards read the same code)
  *
- * Every other stop stays hard, in today's words: REVISION (the database's release guard), CERTIFICATE (B11: the compliance gate's own
+ *   OLD_VERSION         the work order's version was in use before and another one is now: an order that keeps its   `checks/REVISION/old`
+ *                       version (the customer said yes to it, or its first pieces left) is made to it. A tick is enough (the
+ *                       release guard reads the same code; a version that was never in use stays refused)
+ *
+ * Every other stop stays hard, in today's words: REVISION otherwise (the database's release guard), CERTIFICATE (B11: the compliance gate's own
  * override in force passes it — certificateOverridden), a work order with no cell, BATCH_NUMBER, HOLDS (the database), and MATERIAL,
  * which keeps its own reason (the release's materialOverride). The deposit is no check at all (owr-s2-f15dep).
  */
 
-export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL', 'LABEL_RETIRED', 'NO_WORK_CENTRE'] as const
+export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'OLD_VERSION', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL', 'LABEL_RETIRED', 'NO_WORK_CENTRE'] as const
 export type ReleaseOverrideCode = (typeof RELEASE_OVERRIDE_CODES)[number]
 
 /** What the person holds beyond the act's own right. */
@@ -50,6 +54,7 @@ export function releaseOverrideCodeOf(code: ReleaseCheckCode, issue: Pick<Issue,
   const parts = issue.path.split('/')
   if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/none') return 'NO_LABEL' // owr-ov-b2 (BLOCKS B10)
   if (code === 'REVISION' && issue.path === 'checks/REVISION/draft') return 'REVISION_DRAFT' // owr-ov-b3 (BLOCKS B9)
+  if (code === 'REVISION' && issue.path === 'checks/REVISION/old') return 'OLD_VERSION'
   if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/retired') return 'LABEL_RETIRED' // owr-ov-bmig (BLOCKS B10)
   if (code === 'WORK_CENTRES' && issue.path.startsWith('checks/WORK_CENTRES/')) return 'NO_WORK_CENTRE' // owr-ov-bmig (BLOCKS B12)
   if (parts[0] !== 'cells' || !parts[1]) return null
@@ -78,17 +83,21 @@ export interface ReleaseOverrides {
 
 /** A release checklist sorted for the override kit (see the module's head). */
 export function releaseOverrides(checklist: Pick<ReleaseChecklist, 'checks'>, rights: ReleaseOverrideRights): ReleaseOverrides {
-  const words = new Map<ReleaseOverrideCode, string[]>()
+  const found = new Map<ReleaseOverrideCode, Issue[]>()
   const hard: Issue[] = []
   for (const check of checklist.checks) {
     if (check.state !== 'BLOCKED') continue
     for (const issue of check.problems) {
       const code = passableCodeOf(check.code, issue, rights)
-      if (code) words.set(code, [...(words.get(code) ?? []), issue.message])
+      if (code) found.set(code, [...(found.get(code) ?? []), issue])
       else hard.push(issue)
     }
   }
-  const warnings = RELEASE_OVERRIDE_CODES.filter((code) => words.has(code)).map((code): CheckResult => ({ code, words: words.get(code)!.join(' '), overridable: true }))
+  const warnings = RELEASE_OVERRIDE_CODES.filter((code) => found.has(code)).map((code): CheckResult => {
+    const issues = found.get(code)!
+    const said = issues.every((issue) => issue.words) ? { en: issues.map((issue) => issue.words!.en).join(' '), it: issues.map((issue) => issue.words!.it).join(' ') } : null
+    return { code, words: issues.map((issue) => issue.message).join(' '), ...(said ? { said } : {}), overridable: true }
+  })
   return { warnings, hard }
 }
 

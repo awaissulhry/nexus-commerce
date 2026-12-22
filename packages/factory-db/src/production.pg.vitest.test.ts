@@ -353,6 +353,32 @@ describe('a work order', () => {
     await expect(run(office(), `UPDATE "WorkOrder" SET "batchNumber" = 'T-EARLY' WHERE id = $1::uuid`, early.workOrderId)).rejects.toThrow(/set exactly from RELEASED on/)
   })
 
+  it('keeps the version it was made for only by name, and only one that was in use: an order whose customer said yes to it', async () => {
+    const draft = await draftWorkOrder()
+    const back = new Error('rolled back')
+    // The revision goes out of use inside the transaction, and the whole of it is rolled back: the other tests need it as it is.
+    const releaseOld = (codes: readonly string[], used = true) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`UPDATE "StyleRevision" SET status = 'OBSOLETE' WHERE id = $1::uuid`, used ? seeded.revisionId : A.revisionJkt01)
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer said yes to it') AS ok`)
+          const id = used ? draft.workOrderId : await draftOf(tx)
+          await tx.$executeRawUnsafe(`UPDATE "WorkOrder" SET status = 'RELEASED', "labelTemplateId" = $2::uuid, "batchNumber" = $3, "releasedAt" = now() WHERE id = $1::uuid`, id, used ? seeded.labelTemplateId : null, `T-BT-${tag()}`)
+          throw back
+        }),
+      )
+    /** A draft on the product seed's jacket, whose revision never was in use. */
+    const draftOf = async (tx: Pick<FactoryClient, '$executeRawUnsafe'>): Promise<string> => {
+      const id = randomUUID()
+      await tx.$executeRawUnsafe(...insertSql('WorkOrder', { id, companyId: A.companyA, siteId: A.siteA, number: `T-WO-${tag()}`, kind: 'SIZE_GRID', styleId: A.styleJkt01, styleRevisionId: A.revisionJkt01, partyId: A.P1 }))
+      return id
+    }
+    await expect(releaseOld([])).rejects.toThrow(/is OBSOLETE; work order .* is released only with a RELEASED revision of its style/)
+    await expect(releaseOld(['LABEL_RETIRED'])).rejects.toThrow(/is OBSOLETE; work order .* is released only/)
+    await expect(releaseOld(['OLD_VERSION'])).rejects.toBe(back)
+    await expect(releaseOld(['OLD_VERSION'], false)).rejects.toThrow(/is OBSOLETE; work order .* is released only/)
+  })
+
   it('keeps its frozen specification once released: revision, label template, batch number, cells, operations and materials (MES-005)', async () => {
     const wo = seeded.workOrderId
     for (const change of [`"batchNumber" = 'T-OTHER'`, `"labelTemplateId" = NULL`, `"styleRevisionId" = NULL`, `"releasedAt" = now()`]) {

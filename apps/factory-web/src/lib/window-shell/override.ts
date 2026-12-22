@@ -17,14 +17,16 @@ import type { Locale } from '../i18n/locales'
 export interface OverrideWarning {
   readonly code: string
   readonly words: string
+  /** The sentence in both languages, where the server sent both. */
+  readonly said?: { readonly en: string; readonly it: string } | undefined
 }
 
 /** The warnings a refusal may be passed with; null: not such a refusal (a hard stop in it, another error). */
 export function overrideWarningsOf(error: unknown): OverrideWarning[] | null {
   if (!(error instanceof ApiError) || error.status !== 409 || error.issues.length === 0) return null
-  const issues = error.issues.map((issue) => ({ path: issuePath(issue), words: issue.message ?? '' }))
+  const issues = error.issues.map((issue) => ({ path: issuePath(issue), words: issue.message ?? '', said: issue.words }))
   if (!issues.every((issue) => issue.path.startsWith(OVERRIDE_ISSUE) && issue.path.length > OVERRIDE_ISSUE.length)) return null
-  return issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.words }))
+  return issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.words, ...(issue.said ? { said: issue.said } : {}) }))
 }
 
 /**
@@ -39,7 +41,7 @@ const WORDS_IN: Readonly<Record<string, (words: string, locale: Locale) => strin
 }
 
 /** A warning's words in the reader's language where the domain knows them; else as the API says them. */
-export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string => WORDS_IN[warning.code]?.(warning.words, locale) ?? warning.words
+export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string => WORDS_IN[warning.code]?.(warning.words, locale) ?? warning.said?.[locale === 'it' ? 'it' : 'en'] ?? warning.words
 
 /** The reason is long enough (3 characters, trimmed). */
 export const reasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min
@@ -61,7 +63,7 @@ export function stopsOf(warnings: readonly OverrideWarning[], locale: Locale): A
 export const needsWords = (stop: Pick<AnywayStop, 'code'>): boolean => !tickPasses(stop.code)
 
 /** The words beside a stop's tick (window-shell.json `override.…`): what going on means there; else "Go on anyway". */
-const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight', ...Object.fromEntries(NOTHING_STOPS.map((code) => [code, 'override.leaveEmpty'])) }
+const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight', OLD_VERSION: 'override.thisVersion', ...Object.fromEntries(NOTHING_STOPS.map((code) => [code, 'override.leaveEmpty'])) }
 export const tickKeyOf = (code: string): string => TICK_KEYS[code] ?? 'override.goOn'
 
 /** The person's own ticks so far, by code (absent: not touched). */

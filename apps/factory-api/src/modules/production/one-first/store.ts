@@ -8,6 +8,8 @@ import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../../sales/orders/access'
 import { basketPlacesOf } from '../baskets/board-store'
 import type { Reader as ScanReader } from '../scans/store'
+import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { seenAnotherVersion } from './yes'
 
 export type Reader = FactoryClient | CommandTx
 
@@ -44,8 +46,8 @@ export async function pieceFor(caller: CommandCaller, pieceId: string, permissio
 const MADE = ['COMPLETED', 'CLOSED']
 
 /** Where each order's first piece stands: on the floor, made and waiting for the answer, answered; an order whose rest is started has none. */
-export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]): Promise<Map<string, { readonly step: FirstStep; readonly id: string; readonly version: number; readonly note: string | null; readonly workOrderId: string }>> {
-  const out = new Map<string, { step: FirstStep; id: string; version: number; note: string | null; workOrderId: string }>()
+export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]): Promise<Map<string, { readonly step: FirstStep; readonly id: string; readonly version: number; readonly note: string | null; readonly workOrderId: string; /** The yes was for another version: which, and what changed since. */ readonly other: Words | null }>> {
+  const out = new Map<string, { step: FirstStep; id: string; version: number; note: string | null; workOrderId: string; other: Words | null }>()
   if (orderIds.length === 0) return out
   const pieces = await db.firstPiece.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: { not: 'TAKEN_BACK' } }, select: PIECE })
   if (pieces.length === 0) return out
@@ -53,7 +55,7 @@ export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]):
   const ready = await readyPieces(db, pieces)
   for (const piece of pieces) {
     const step = firstStepOf({ state: piece.state as FirstPieceState, ready: ready.has(piece.id), restStarted: started.has(piece.salesOrderId) })
-    if (step) out.set(piece.salesOrderId, { step, id: piece.id, version: piece.version, note: piece.note, workOrderId: piece.workOrderId })
+    if (step) out.set(piece.salesOrderId, { step, id: piece.id, version: piece.version, note: piece.note, workOrderId: piece.workOrderId, other: step === 'YES' ? await seenAnotherVersion(db as Reader, piece) : null })
   }
   return out
 }

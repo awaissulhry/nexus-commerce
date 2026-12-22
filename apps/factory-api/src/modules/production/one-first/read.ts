@@ -25,7 +25,8 @@ export async function readOneFirst(caller: CommandCaller, orderId: string) {
     const lines = await goodsLinesOf(db, orderId)
     const groups = await draftGroupsOf(db, current, lines)
     const piece = await livePiece(db, orderId)
-    const step = piece ? ((await firstStepsOf(db, [orderId])).get(orderId)?.step ?? null) : null
+    const stands = piece ? ((await firstStepsOf(db, [orderId])).get(orderId) ?? null) : null
+    const step = stands?.step ?? null
     const basket = piece ? await db.bundle.findFirst({ where: { workOrderId: piece.workOrderId, status: 'ACTIVE' }, select: { id: true, code: true } }) : null
     const open = groups.reduce((sum, group) => sum + group.pieces, 0)
     const refusal = firstRefusal({ status: current.status, startable: PRINT_START_ORDER_STATUSES, printed: (await printsOf(db, orderId)).some((row) => row.kind === 'FIRST'), live: piece !== null, open, openHere: 1 })
@@ -44,6 +45,7 @@ export async function readOneFirst(caller: CommandCaller, orderId: string) {
             workOrder: { id: piece.workOrderId, number: piece.workOrder.number },
             basket: basket ? { bundleId: basket.id, name: basketNameOfCode(basket.code) } : null,
             note: piece.note,
+            other: stands?.other ?? null,
             startedAt: toUtcIso(piece.createdAt),
             answeredAt: piece.answeredAt ? toUtcIso(piece.answeredAt) : null,
             mayTakeBack: piece.state === 'MAKING' && can(actor, PRODUCTION_PRINT_START, scope) && !(await workedOn(db, piece.workOrderId)),

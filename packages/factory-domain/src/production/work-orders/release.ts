@@ -63,6 +63,8 @@ export interface RevisionFacts {
   readonly revision: number
   readonly status: string
   readonly styleId: string
+  /** When it went into use; null: never (a draft, also one that was thrown away). */
+  readonly releasedAt?: Date | null | undefined
 }
 
 export function revisionCheck(styleId: string, revision: RevisionFacts | null, current: Pick<RevisionFacts, 'id' | 'revision'> | null): ReleaseCheck {
@@ -72,7 +74,17 @@ export function revisionCheck(styleId: string, revision: RevisionFacts | null, c
   if (revision.status !== 'RELEASED') {
     const message = `Revision ${revision.revision} is ${revision.status}; a work order is released only with a RELEASED revision.${hint}`
     // owr-ov-b3 (BLOCKS B9): a DRAFT has its own path — "Release revision N and start" may release it first (work-orders/release-overrides).
-    return revision.status === 'DRAFT' ? blocked('REVISION', message, [{ path: 'checks/REVISION/draft', message }]) : blocked('REVISION', message)
+    if (revision.status === 'DRAFT') return blocked('REVISION', message, [{ path: 'checks/REVISION/draft', message }])
+    // A version that was in use before: whole and never changed. An order that keeps it (the customer said yes to it, its first pieces left)
+    // is made to it with a tick (work-orders/release-overrides OLD_VERSION).
+    if (revision.releasedAt) {
+      const words = {
+        en: `This order is made to version ${revision.revision}.${current ? ` In use now is version ${current.revision}.` : ''}`,
+        it: `Questo ordine si fa secondo la versione ${revision.revision}.${current ? ` In uso ora c’è la versione ${current.revision}.` : ''}`,
+      }
+      return blocked('REVISION', message, [{ path: 'checks/REVISION/old', message: words.en, words }])
+    }
+    return blocked('REVISION', message)
   }
   return ok('REVISION', `Revision ${revision.revision} is released; the release freezes it.`)
 }

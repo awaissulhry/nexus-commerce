@@ -83,6 +83,10 @@ export const PROBLEM_WORD_CODES = [
   'SAME_SIZE_TWICE',
   'MAKING_SITE_INACTIVE', // FR-2 (R2 #16): the two rare causes, each in its own words (were WORK_ORDERS with the API's English)
   'REVISION_OBSOLETE',
+  // Said by the server in both languages (`said`); these stand in when it does not.
+  'OLD_VERSION',
+  'REST_WITHOUT_YES',
+  'CERTIFICATE_CHECK',
 ] as const
 
 const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)

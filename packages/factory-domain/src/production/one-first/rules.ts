@@ -9,7 +9,10 @@ import type { Words } from '../../sales/portal-ordering/rules'
  *   CHANGE     the customer wants something changed: the words say what
  *   TAKEN_BACK started by mistake, before anybody worked on it: its work order is cancelled
  *
- * Making the rest without the yes is a warning a person may pass with a reason (REST_WITHOUT_YES), never a stop.
+ * Making the rest without the yes is a warning a person may pass with a reason (REST_WITHOUT_YES), never a stop: by every door that starts work
+ * ("Make the rest", "Print and start the work", a work order released by hand). A yes counts for the version of the piece they saw: when the
+ * product was changed since, the same question comes with what is different (product/versions/changed; what only the factory sees takes no
+ * yes away).
  */
 export const FIRST_PIECE_STATES = ['MAKING', 'SAID_YES', 'CHANGE', 'TAKEN_BACK'] as const
 export type FirstPieceState = (typeof FIRST_PIECE_STATES)[number]
@@ -25,6 +28,19 @@ export const restWithoutYesWords = (state: FirstPieceState): Words =>
     ? { en: 'The customer wants something changed on the first piece: the rest is made as it is.', it: 'Il cliente vuole un cambio sul primo pezzo: il resto si fa com’è.' }
     : { en: 'The customer did not say yes to the first piece yet.', it: 'Il cliente non ha ancora detto di sì al primo pezzo.' }
 
+/** The changes that the question names; the rest is a count. */
+const YES_NAMES = 4
+
+/** The yes was for another version: which, and what is different on it now. */
+export function yesToAnotherVersionWords(said: number, now: number, changed: readonly Words[]): Words {
+  const named = changed.slice(0, YES_NAMES)
+  const more = changed.length - named.length
+  const list = (locale: 'en' | 'it') => named.map((one) => one[locale]).join(', ') + (more > 0 ? (locale === 'en' ? ` and ${more} more` : ` e altri ${more}`) : '')
+  return {
+    en: `The customer said yes to version ${said}. This is version ${now}. What changed: ${list('en')}.`,
+    it: `Il cliente ha detto di sì alla versione ${said}. Questa è la versione ${now}. Che cosa è cambiato: ${list('it')}.`,
+  }
+}
 /** Where an order's first piece stands, for a list: it is made, it waits for the answer, the answer is there, or everything is started. */
 export type FirstStep = 'MAKING' | 'WAITS' | 'YES' | 'CHANGE'
 export function firstStepOf(piece: { readonly state: FirstPieceState; readonly ready: boolean; readonly restStarted: boolean } | null): FirstStep | null {

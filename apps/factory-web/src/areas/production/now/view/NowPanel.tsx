@@ -236,7 +236,8 @@ function FirstPiece({ model, row, first, say, actions }: { readonly model: NowMo
   const said = words?.trim() ?? ''
   return (
     <section className="fw-pn-answer">
-      <Banner tone={first.step === 'YES' ? 'success' : first.step === 'CHANGE' ? 'warning' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
+      <Banner tone={first.other || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
+        {first.other ? <p>{first.other[say.locale === 'it' ? 'it' : 'en']}</p> : null}
         {first.note ? <p>{first.note}</p> : null}
       </Banner>
       {model.restStops.length > 0 ? (
