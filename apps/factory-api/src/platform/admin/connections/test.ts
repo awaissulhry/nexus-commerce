@@ -11,6 +11,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import type { LocalFileStore } from '../../../adapters/local-files/local'
 import { processEcb } from '../../currency/feed'
+import { processEmail } from '../../email-out/service'
 import { storageKeyFor } from '../../files/rules'
 import { processFiles } from '../../files/service'
 import { GatewayCallFailed, GatewayRefusal, gatewayAccount, ProviderError, type GatewayCall } from '../../gateway/gateway'
@@ -30,6 +31,7 @@ import { isServerFolder } from './connections'
  *                      writes a small probe file in that folder, reads it back and deletes it; a folder that cannot be
  *                      written, read or emptied fails the test in words
  *   ECB (live)         the ECB's daily rates file is read (a public file; nothing is kept by the test)
+ *   the own mailbox    signs in and leaves (mail.check): nothing is sent
  *   other live / test  held with why until the service's adapter has a harmless read (NO_PROBE): never a call that sends
  *
  * Reconnect first forgets the failures in a row of the account's circuit (the gateway's Redis state; an open circuit
@@ -98,7 +100,7 @@ async function readAccount(caller: CommandCaller, client: Client, accountId: str
 export function testHeldOf(account: Pick<AccountRow, 'status' | 'mode' | 'provider'>, reconnect: boolean): TestHeld | null {
   if (account.status === 'DISABLED') return 'DISABLED'
   if (reconnect && account.status === 'PAUSED') return 'PAUSED'
-  if (account.mode !== 'FAKE' && account.provider !== 'ECB') return 'NO_PROBE'
+  if (account.mode !== 'FAKE' && account.provider !== 'ECB' && account.provider !== 'MAILBOX') return 'NO_PROBE'
   return null
 }
 
@@ -164,6 +166,10 @@ async function testCall(caller: CommandCaller, account: AccountRow): Promise<Omi
       const outcome = await processEcb().read(caller, account.id)
       if (!outcome.ok) return { ...base, outcome: 'FAILED', reason: 'provider_error', message: String(outcome.problem ?? 'The ECB file could not be read.').slice(0, 500), httpStatus: null, durationMs: Date.now() - started }
       return { ...base, outcome: 'OK', reason: null, message: null, httpStatus: 200, durationMs: Date.now() - started }
+    }
+    if (account.provider === 'MAILBOX') {
+      await processEmail().mail.checkMailbox(caller, account.id)
+      return { ...base, outcome: 'OK', reason: null, message: null, httpStatus: null, durationMs: Date.now() - started }
     }
     await processGateway().call(gatewayAccount(caller, account.id), { name: TEST_OPERATION, idempotent: true, maxAttempts: 1, request: { test: true } }, async (call: GatewayCall) => {
       if (folder) {

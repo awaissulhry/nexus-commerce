@@ -1,0 +1,399 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
+import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
+import { mailboxAdapter } from '../../../adapters/mailbox/mailbox'
+import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
+import { headerOf, textOf } from '../../../adapters/ses/fake'
+import { callerFor, type CommandCaller } from '../../../core/command'
+import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { systemContext } from '../../outbox/system'
+import { useSecrets } from '../../secrets/service'
+import { useThreadRecords, type RecordScope } from '../../threads/records'
+import { deliverOutbound, emailSendHandler, NO_SENDER_ISSUE, threadMailBuilder } from '../outbound'
+import { runMailboxQueue } from './queue'
+
+/**
+ * The factory's own mailbox on the local stack, with the app's real routes and real sessions, a throwaway database (row-level
+ * security and the guards are real) and a MADE-UP mail server on this machine: the account is LIVE, so everything but the road
+ * outside is what a live server runs. No mail leaves this machine. `Quote` is a made-up record type with a party.
+ */
+
+type Json = Record<string, any>
+
+let h: Harness
+let server: MadeUpMailServer
+let a: TestTenant
+let b: TestTenant
+let owner: Browser
+let ownerCode: string
+let sales: Browser
+let ownerB: Browser
+let ownerBCode: string
+const partyA = newId()
+const quoteA = newId()
+const quoteB = newId()
+
+const ADDRESS = 'orders@seed-a.example'
+const KEY = 'abcdefghijklmnop'
+const NEW_KEY = 'ponmlkjihgfedcba'
+const LATER = { now: () => new Date(Date.now() + 11_000) }
+
+const rows = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+const one = async <T = Json>(sql: string, values: unknown[] = []): Promise<T> => (await rows<T>(sql, values))[0]!
+const system = (tenantId = a.id): CommandCaller => callerFor(h.database, systemContext(tenantId, newId()))
+const account = (tenantId = a.id) => one(`SELECT * FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [tenantId])
+const mailOf = (id: string) => one(`SELECT * FROM "EmailOutbound" WHERE id = $1`, [id])
+const state = async (browser = owner) => (await browser.get('/integrations/mailbox')).body as Json
+const connect = (browser: Browser, body: Json = {}) => browser.post('/integrations/mailbox/connect', { service: 'GMAIL', address: ADDRESS, password: 'abcd efgh ijkl mnop', ...body })
+const log = { info: () => undefined, warn: () => undefined, error: () => undefined }
+
+/** Sends a mail from the quote's thread, as a person does; the mail's id. */
+async function write(to: string, text = 'Hello from the thread.'): Promise<string> {
+  const answer = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: [to], subject: 'Your quote', body: text })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+  return answer.body.email.id as string
+}
+
+/** Runs the worker on the latest email.queued event of a mail. */
+async function work(id: string, clock: { now(): Date } = LATER): Promise<void> {
+  const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [id])
+  const event: EventEnvelope = { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: toUtcIso(row.occurredAt), payload: row.payload }
+  await emailSendHandler(() => h.email, { clock }).handle(event, { caller: system(row.tenantId), attempt: 1 })
+}
+
+/** Everything the database holds, as text, but the sealed value itself: a key must be in none of it. */
+async function everythingKept(): Promise<string> {
+  const tables = ['IntegrationAccount', 'IntegrationCall', 'AuditLog', 'OutboxEvent', 'IdempotencyReceipt', 'EmailIdentity', 'EmailOutbound', 'SecretValue', 'Message']
+  return (await Promise.all(tables.map((table) => rows<{ row: string }>(`SELECT to_jsonb(t)::text AS row FROM "${table}" t`)))).flat().map((entry) => entry.row).join('\n')
+}
+const hides = (text: string, key: string) => {
+  expect(text).not.toContain(key)
+  expect(text).not.toContain('abcd efgh')
+  expect(text).not.toContain(Buffer.from(key).toString('base64'))
+  expect(text).not.toContain(Buffer.from(key).toString('hex'))
+}
+
+beforeAll(async () => {
+  server = await MadeUpMailServer.start()
+  h = await startHarness('email_mailbox', { mailbox: mailboxAdapter({ road: server.road(), visitMs: 3_000 }), mailboxMode: 'LIVE' })
+  useSecrets(h.secrets)
+  a = await addTenant(h, 'box-a', 2)
+  b = await addTenant(h, 'box-b')
+  const quotes = new Map([[quoteA, { companyId: a.companies[0]!.id, partyId: partyA }], [quoteB, { companyId: b.companies[0]!.id, partyId: newId() }]])
+  useThreadRecords({
+    Quote: async (client, id): Promise<RecordScope | null> => {
+      const found = quotes.get(id)
+      if (!found || !(await client.company.findUnique({ where: { id: found.companyId }, select: { id: true } }))) return null
+      return { companyId: found.companyId, siteId: null, partyId: found.partyId }
+    },
+  })
+  const person = async (tenant: TestTenant, name: string, role: string) => {
+    const user = await addUser(h, tenant, { email: `${name}@${tenant.slug}.example.com`, role })
+    const browser = new Browser(h.app)
+    await browser.signIn(tenant.slug, user.email, user.password)
+    return { browser, code: await enrolTotp(h, browser) }
+  }
+  ;({ browser: owner, code: ownerCode } = await person(a, 'olga.owner', 'owner'))
+  ;({ browser: sales } = await person(a, 'sara.sales', 'sales'))
+  ;({ browser: ownerB, code: ownerBCode } = await person(b, 'otto.owner', 'owner'))
+}, 120_000)
+
+afterAll(async () => {
+  useThreadRecords(undefined)
+  useSecrets(undefined)
+  await h?.close()
+  await server?.stop()
+}, 60_000)
+
+describe('connecting', () => {
+  it('is for who keeps every connection, with a fresh code; before it, no mail goes and nobody says it did', async () => {
+    expect(await state()).toMatchObject({ status: 'NOT_CONNECTED', canManage: true, testOnly: false, mailbox: null, queue: null })
+    expect((await connect(sales)).status).toBe(403)
+    const refused = await connect(owner)
+    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect(server.tries).toBe(0)
+    const unsent = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['ada@customer.example'], subject: 'Your quote', body: 'Hello.' })
+    expect(unsent.status).toBe(400)
+    expect(unsent.body.error.issues.map((issue: Json) => issue.path)).toContain(NO_SENDER_ISSUE)
+  })
+
+  it('says what the mail service said to a wrong key, and keeps nothing of it', async () => {
+    await stepUp(h, owner, ownerCode)
+    server.reset({ password: 'another-key' })
+    const tried = await connect(owner)
+    expect(tried.status, JSON.stringify(tried.body)).toBe(200)
+    expect(tried.body).toMatchObject({ test: null, problem: 'WRONG_PASSWORD', state: { status: 'NOT_CONNECTED', mailbox: null } })
+    expect(await account()).toMatchObject({ status: 'DISABLED', credentialsSecretId: null })
+    expect(await rows(`SELECT id FROM "SecretValue" WHERE "tenantId" = $1 AND purpose = 'integration.credentials'`, [a.id])).toEqual([])
+    expect(await rows(`SELECT id FROM "EmailIdentity" WHERE "replyDomain" = $1`, [OWN_MAILBOX_REPLY_DOMAIN])).toEqual([])
+    server.reset({ signInRefusal: '534-5.7.9 Application-specific password required.\r\n534 5.7.9 made-up - msmtp', password: null })
+    expect((await connect(owner, { password: 'MyNormalPassword1' })).body.problem).toBe('NEEDS_APP_PASSWORD')
+    expect(await everythingKept()).not.toContain('MyNormalPassword1')
+    for (const body of [{ address: 'orders' }, { password: '   ' }, { service: 'OTHER', host: '10.0.0.5' }, { service: 'OTHER', host: 'mail.seed-a.example', port: 25 }]) expect((await connect(owner, body)).status, JSON.stringify(body)).toBe(400)
+    hides(await everythingKept(), KEY)
+  })
+
+  it('sends one test mail to the person, then keeps the key locked and gives every company its sender', async () => {
+    server.reset()
+    const done = await connect(owner)
+    expect(done.status, JSON.stringify(done.body)).toBe(200)
+    expect(done.body).toMatchObject({ test: { to: 'olga.owner@box-a.example.com' }, problem: null, gone: 0, state: { status: 'WORKS', mailbox: { service: 'GMAIL', address: ADDRESS, host: 'smtp.gmail.com', port: 465, mode: 'LIVE', problem: null }, queue: { used: 0, dailyLimit: 400, keptFrom: 340, waiting: null } } })
+    expect(JSON.stringify(done.body)).not.toContain('assword')
+    expect(server.taken).toHaveLength(1)
+    const [test] = server.taken
+    expect([test!.from, test!.to]).toEqual([ADDRESS, ['olga.owner@box-a.example.com']])
+    expect(headerOf(test!.raw, 'From')).toBe(`"Test company C1" <${ADDRESS}>`)
+    hides(await everythingKept(), KEY)
+
+    const kept = await account()
+    expect(kept).toMatchObject({ status: 'ACTIVE', companyId: null, label: ADDRESS })
+    expect(kept.credentialsSecretId).toEqual(expect.any(String))
+    const identities = await rows(`SELECT c.code, i.* FROM "EmailIdentity" i JOIN "Company" c ON c.id = i."companyId" WHERE i."accountId" = $1 ORDER BY c.code`, [kept.id])
+    expect(identities.map((row) => [row.code, row.kind, row.fromAddress, row.displayName, row.displayNamePolicy, row.isDefault, row.verificationStatus])).toEqual([
+      ['C1', 'CONVERSATION', ADDRESS, 'Test company C1', 'COMPANY', true, 'SUCCESS'],
+      ['C2', 'CONVERSATION', ADDRESS, 'Test company C2', 'COMPANY', true, 'SUCCESS'],
+    ])
+    // The sender that was there before steps back while the mailbox is connected.
+    expect(await rows(`SELECT i."isDefault" FROM "EmailIdentity" i JOIN "IntegrationAccount" k ON k.id = i."accountId" WHERE i."tenantId" = $1 AND k.provider = 'SES'`, [a.id])).toEqual([{ isDefault: false }])
+    // The connections list shows it like any other: whether a key is saved, never the key.
+    const listed = (await owner.get('/integrations/accounts')).body.accounts.find((row: Json) => row.provider === 'MAILBOX')
+    expect(listed).toMatchObject({ code: 'mailbox', credentials: { saved: true } })
+  })
+
+  it('keeps the mailbox that works when a new try does not', async () => {
+    server.reset({ password: KEY })
+    const tried = await connect(owner, { address: 'sales@seed-a.example', password: 'wrongwrongwrongw' })
+    expect(tried.body).toMatchObject({ problem: 'WRONG_PASSWORD', state: { status: 'WORKS', mailbox: { address: ADDRESS } } })
+    expect((await account()).status).toBe('ACTIVE')
+  })
+})
+
+describe('mails through the mailbox', () => {
+  it('leave with the company as the name and the mailbox as the address; an answer comes to the mailbox', async () => {
+    server.reset()
+    const id = await write('ada@customer.example', 'Here is your quote.')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'SENT', fromAddress: ADDRESS, fromName: 'Test company C1', sesMessageId: `smtp-${id}`, waitingFor: null, failureCode: null })
+    const [mail] = server.taken
+    expect(mail!.to).toEqual(['ada@customer.example'])
+    expect(headerOf(mail!.raw, 'From')).toBe(`"Test company C1" <${ADDRESS}>`)
+    expect(headerOf(mail!.raw, 'Reply-To')).toBeNull()
+    expect(textOf(mail!.raw)).toContain('Here is your quote.')
+    const call = await one(`SELECT to_jsonb(c)::text AS row FROM "IntegrationCall" c WHERE provider = 'MAILBOX' AND operation = 'mail.send'`)
+    expect(call.row).not.toMatch(/customer\.example|seed-a\.example/)
+    expect((await state()).queue.used).toBe(1)
+  })
+
+  it('carry invitations too', async () => {
+    server.reset()
+    const invited = await owner.post('/auth/invitations', { email: 'Nina.New@example.com', displayName: 'Nina New' })
+    expect(invited.status, JSON.stringify(invited.body)).toBe(200)
+    expect(server.taken.map((mail) => [mail.from, mail.to])).toEqual([[ADDRESS, ['nina.new@example.com']]])
+  })
+
+  it('that one address refuses do not go, and are sent again as they were', async () => {
+    server.reset({ refuse: { 'bea@customer.example': '550 5.1.1 The account does not exist.' } })
+    const id = await write('bea@customer.example', 'The same words.')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_REFUSED' })
+    const list = (await owner.get('/email/delivery?notGone=true')).body
+    expect(list.mails.map((mail: Json) => [mail.id, mail.code, mail.again])).toEqual([[id, 'ADDRESS_REFUSED', 'SEND']])
+    expect(list.notGone).toBe(1)
+    server.reset()
+    expect((await owner.post(`/email/delivery/${id}/again`, {})).body).toEqual({ id, from: ADDRESS })
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'SENT', failureCode: null, failedAt: null })
+    expect(textOf(server.taken[0]!.raw)).toContain('The same words.')
+    expect((await owner.post(`/email/delivery/${id}/again`, {})).status).toBe(409) // it went: never twice
+  })
+
+  it('that may have gone are not tried again by themselves, and only sent again by somebody who read it', async () => {
+    server.reset({ afterMail: null })
+    const id = await write('carla@customer.example')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_SURE' })
+    const refused = await owner.post(`/email/delivery/${id}/again`, {})
+    expect([refused.status, refused.body.error.issues[0].path]).toEqual([409, 'refusal/MAY_ARRIVE_TWICE'])
+    server.reset()
+    expect((await owner.post(`/email/delivery/${id}/again`, { twice: true })).status).toBe(200)
+    await work(id)
+    expect((await mailOf(id)).status).toBe('SENT')
+  })
+
+  it('never go to a blocked address', async () => {
+    await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, 'dario@customer.example', 'MANUAL', now())`, [newId(), a.id])
+    const answer = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['dario@customer.example'], subject: 'x', body: 'Hello.' })
+    expect(answer.status).toBe(400)
+  })
+})
+
+describe('waiting', () => {
+  it('for a paused mailbox: what was written before waits, new mail is not taken as sent; Go on lets it go', async () => {
+    server.reset()
+    const id = await write('ada@customer.example', 'Before the pause.')
+    const { id: accountId, version } = await account()
+    const paused = await owner.post(`/integrations/accounts/${accountId}/pause`, { version })
+    expect(paused.status, JSON.stringify(paused.body)).toBe(200)
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'PAUSED', attempts: 0 })
+    expect(await state()).toMatchObject({ status: 'PAUSED', queue: { waiting: { count: 1, for: 'PAUSED', nextAt: null } } })
+    expect((await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['ada@customer.example'], subject: 'x', body: 'Hello.' })).body.error.issues[0].path).toBe(NO_SENDER_ISSUE)
+    expect((await connect(owner)).status).toBe(409)
+    expect(server.taken).toEqual([])
+    expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ gone: 0, ended: 0, failed: 0 })
+    const on = await owner.post(`/integrations/accounts/${accountId}/resume`, { version: paused.body.account.version })
+    expect(on.status).toBe(200)
+    await work(id)
+    expect([(await mailOf(id)).status, server.taken.length]).toEqual(['SENT', 1])
+    expect((await state()).status).toBe('WORKS')
+  })
+
+  it('for a key the mail service no longer takes: the mailbox stops, says so, and goes on when it is connected again', async () => {
+    server.reset({ password: NEW_KEY })
+    const id = await write('ada@customer.example', 'After the key changed.')
+    const second = await write('bea@customer.example')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'SIGN_IN' })
+    await work(second)
+    expect(server.tries).toBe(1) // the second mail did not even try: a key that is refused is not hammered
+    const stopped = await state()
+    expect(stopped).toMatchObject({ status: 'STOPPED', mailbox: { problem: { code: 'WRONG_PASSWORD' } }, queue: { waiting: { count: 2, for: 'SIGN_IN' } } })
+    expect((await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['ada@customer.example'], subject: 'x', body: 'Hello.' })).body.error.issues[0].path).toBe(NO_SENDER_ISSUE)
+    // An invitation while no mail goes is not said to be sent: the office gets its link to give by hand.
+    await stepUp(h, owner, ownerCode)
+    const old = (await account()).credentialsSecretId
+    const again = await connect(owner, { password: NEW_KEY })
+    expect(again.body).toMatchObject({ problem: null, gone: 2, state: { status: 'WORKS' } })
+    expect(await rows(`SELECT id FROM "SecretValue" WHERE id = $1`, [old])).toEqual([]) // the old key is gone for good
+    await work(id)
+    await work(second)
+    expect(server.taken.slice(1).map((mail) => mail.to[0]).sort()).toEqual(['ada@customer.example', 'bea@customer.example'])
+    hides(await everythingKept(), NEW_KEY)
+  })
+
+  it("for the day's mails: normal mails wait, invitations still go, and the oldest goes when the day has room", async () => {
+    server.reset({ password: NEW_KEY })
+    const { version } = await account()
+    const used = (await state()).queue.used as number
+    const limit = Math.max(20, Math.ceil(used / 0.85))
+    expect((await owner.put('/integrations/mailbox/limit', { version, dailyLimit: limit })).status).toBe(200)
+    // Mails of earlier today, up to where the rest of the day is kept for invitations.
+    const sample = await one(`SELECT "companyId", "identityId" FROM "EmailOutbound" WHERE "fromAddress" = $1 LIMIT 1`, [ADDRESS])
+    for (let n = used; n < Math.floor(limit * 0.85); n++) {
+      const id = newId()
+      await rows(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "templateKey", locale, "fromAddress", "fromName", "to", subject, "emailMessageId", "queuedAt") VALUES ($1, $2, $3, $4, 'auth.invitation', 'en', $5, 'x', '{x@customer.example}', 'x', $6, now() - interval '2 hours')`, [id, a.id, sample.companyId, sample.identityId, ADDRESS, `<${id}@seed-a.example>`])
+      await rows(`UPDATE "EmailOutbound" SET status = 'SENDING', attempts = 1 WHERE id = $1`, [id])
+      await rows(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = now() - interval '2 hours' WHERE id = $1`, [id])
+    }
+    const id = await write('ada@customer.example', 'For tomorrow.')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT', attempts: 0 })
+    const full = await state()
+    expect(full).toMatchObject({ status: 'WORKS', queue: { waiting: { count: 1, for: 'DAILY_LIMIT' } } })
+    expect(Date.parse(full.queue.waiting.nextAt)).toBeGreaterThan(Date.now())
+    expect((await owner.post('/auth/invitations', { email: 'first@example.com', displayName: 'Fina First' })).status).toBe(200)
+    expect(server.taken.map((mail) => mail.to)).toEqual([['first@example.com']])
+
+    expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ gone: 0 })
+    const tomorrow = { now: () => new Date(Date.now() + 23 * 3_600_000) } // the mails of two hours ago are a day old then
+    expect(await runMailboxQueue({ database: h.database, log, clock: tomorrow })).toMatchObject({ gone: 1, failed: 0 })
+    await work(id, tomorrow)
+    expect((await mailOf(id)).status).toBe('SENT')
+  })
+
+  it('no longer than three days: then it did not go, and a person decides', async () => {
+    server.reset({ password: NEW_KEY })
+    const { version } = await account()
+    expect((await owner.put('/integrations/mailbox/limit', { version, dailyLimit: 2_000 })).status).toBe(200)
+    server.reset({ password: NEW_KEY, afterMail: '550-5.4.5 Daily user sending limit exceeded.\r\n550 5.4.5 made-up - msmtp' })
+    const id = await write('ada@customer.example', 'Too long.')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT' })
+    expect((await state()).status).toBe('RESTS') // the mail service's own word counts, whatever our number says
+    const later = { now: () => new Date(Date.now() + 73 * 3_600_000) }
+    expect(await runMailboxQueue({ database: h.database, log, clock: later })).toMatchObject({ ended: 1, gone: 0 })
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'WAITED_TOO_LONG', waitingFor: null })
+    server.reset({ password: NEW_KEY })
+    expect((await owner.post('/integrations/mailbox/test')).body).toMatchObject({ problem: null, state: { status: 'WORKS' } })
+  })
+})
+
+describe('the walls', () => {
+  it('keep one factory out of another one\'s mailbox', async () => {
+    const mine = await account()
+    expect(await state(ownerB)).toMatchObject({ status: 'NOT_CONNECTED', mailbox: null, queue: null })
+    for (const act of ['pause', 'resume', 'test']) expect((await ownerB.post(`/integrations/accounts/${mine.id}/${act}`, act === 'test' ? undefined : { version: mine.version })).status, act).toBe(404)
+    await stepUp(h, ownerB, ownerBCode)
+    expect((await ownerB.post('/integrations/mailbox/disconnect', { version: mine.version })).status).toBe(409)
+    expect((await ownerB.post('/email/identities', { companyId: b.companies[0]!.id, kind: 'CONVERSATION', domain: 'seed-b.example', accountId: mine.id })).status).toBe(400)
+    // Their worker finds nothing to send, and no row or key of ours is there for them.
+    server.reset({ password: NEW_KEY })
+    const id = await write('ada@customer.example')
+    expect(await deliverOutbound(h.email, system(b.id), id, { retry: true, clock: LATER, build: threadMailBuilder(h.email, system(b.id)) })).toBe('settled')
+    expect(server.taken).toEqual([])
+    const seen = await h.database.withScope({ audience: 'office', tenantId: b.id, actorId: newId() }, async (client) => ({
+      accounts: await client.integrationAccount.count({ where: { provider: 'MAILBOX' } }),
+      secrets: await client.secretValue.count({ where: { id: mine.credentialsSecretId } }),
+      senders: await client.emailIdentity.count({ where: { fromAddress: ADDRESS } }),
+    }))
+    expect(seen).toEqual({ accounts: 0, secrets: 0, senders: 0 })
+    await work(id)
+  })
+
+  it('let two factories connect their own, each with its own key', async () => {
+    server.reset({ password: KEY })
+    expect((await connect(ownerB, { address: 'office@seed-b.example' })).body).toMatchObject({ problem: null, state: { mailbox: { address: 'office@seed-b.example' } } })
+    expect((await account(b.id)).id).not.toBe((await account()).id)
+    expect((await state()).mailbox.address).toBe(ADDRESS)
+  })
+
+  it('are held by the database too: one mailbox for a factory, for no single company, and no key once it is disconnected', async () => {
+    const mine = await account()
+    await expect(rows(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode) VALUES ($1, $2, 'MAILBOX', 'mailbox-2', 'x', 'LIVE')`, [newId(), a.id])).rejects.toThrow(/IntegrationAccount_one_mailbox/)
+    await expect(rows(`UPDATE "IntegrationAccount" SET "companyId" = $2 WHERE id = $1`, [mine.id, a.companies[0]!.id])).rejects.toThrow(/every company/)
+    await expect(rows(`UPDATE "IntegrationAccount" SET status = 'DISABLED' WHERE id = $1`, [mine.id])).rejects.toThrow(/keeps no key/)
+    const sent = await one(`SELECT id FROM "EmailOutbound" WHERE status = 'SENT' AND "fromAddress" = $1 LIMIT 1`, [ADDRESS])
+    await expect(rows(`UPDATE "EmailOutbound" SET "waitingFor" = 'PAUSED', "waitingSince" = now() WHERE id = $1`, [sent.id])).rejects.toThrow(/only a mail in the queue waits/)
+    await expect(rows(`UPDATE "EmailOutbound" SET status = 'QUEUED' WHERE id = $1`, [sent.id])).rejects.toThrow(/cannot move/)
+  })
+})
+
+describe('a new company, and the end', () => {
+  it('a company made later sends from the mailbox too', async () => {
+    const made = await owner.post('/org/companies', { code: 'C3', legalName: 'Test company C3' })
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300)
+    const sender = () => rows(`SELECT i."isDefault", i."verificationStatus" FROM "EmailIdentity" i JOIN "Company" c ON c.id = i."companyId" WHERE c."tenantId" = $1 AND c.code = $2 AND i."fromAddress" = $3`, [a.id, 'C3', ADDRESS])
+    expect(await sender()).toEqual([{ isDefault: true, verificationStatus: 'SUCCESS' }])
+    // Made by another road (an import, the server): the scheduler gives it one.
+    await rows(`INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, 'C4', 'Test company C4')`, [newId(), a.id])
+    expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ made: 1 })
+    expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ made: 0 })
+  })
+
+  it('Disconnect deletes the key, ends the senders, brings back the one before, and says what did not go', async () => {
+    server.reset({ password: NEW_KEY })
+    const id = await write('ada@customer.example', 'Never sent.')
+    const before = await account()
+    const paused = await owner.post(`/integrations/accounts/${before.id}/pause`, { version: before.version })
+    await work(id)
+    await stepUp(h, owner, ownerCode)
+    const gone = await owner.post('/integrations/mailbox/disconnect', { version: paused.body.account.version })
+    expect(gone.body, JSON.stringify(gone.body)).toMatchObject({ notSent: 1, state: { status: 'NOT_CONNECTED', mailbox: null } })
+    expect(await account()).toMatchObject({ status: 'DISABLED', credentialsSecretId: null })
+    expect(await rows(`SELECT id FROM "SecretValue" WHERE id = $1`, [before.credentialsSecretId])).toEqual([])
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'DISCONNECTED' })
+    expect(await rows(`SELECT DISTINCT status, "isDefault" FROM "EmailIdentity" WHERE "accountId" = $1`, [before.id])).toEqual([{ status: 'DISABLED', isDefault: false }])
+    expect(await rows(`SELECT i."isDefault" FROM "EmailIdentity" i JOIN "IntegrationAccount" k ON k.id = i."accountId" WHERE i."tenantId" = $1 AND k.provider = 'SES'`, [a.id])).toEqual([{ isDefault: true }])
+    expect(server.taken).toEqual([])
+    // The other factory's mailbox is untouched.
+    expect((await state(ownerB)).status).toBe('WORKS')
+    // Connected again: the same mail goes from the mailbox of today.
+    expect((await connect(owner, { password: NEW_KEY, address: 'new-orders@seed-a.example' })).body.problem).toBeNull()
+    expect((await owner.post(`/email/delivery/${id}/again`, {})).body).toEqual({ id, from: 'new-orders@seed-a.example' })
+    await work(id)
+    expect(server.taken.at(-1)).toMatchObject({ from: 'new-orders@seed-a.example', to: ['ada@customer.example'] })
+    hides(await everythingKept(), NEW_KEY)
+  })
+})

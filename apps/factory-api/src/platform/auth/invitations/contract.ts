@@ -39,6 +39,12 @@ export const inviteContract = defineContract({
   },
 })
 
+export const sendInvitationAgainContract = defineContract({
+  params: input({ invitationId: id() }),
+  /** `delivery`: `sent`; `not_sent`: the mail did not go (the new link reached nobody); `already_sent`: a repeated key. */
+  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }) },
+})
+
 export const revokeInvitationContract = defineContract({
   params: input({ invitationId: id() }),
   response: { 200: output({ id: id(), revokedAt: instant() }) },

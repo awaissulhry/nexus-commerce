@@ -209,6 +209,10 @@
         "liftCatchUp": {
           "name": "Allineamento indirizzi sbloccati",
           "what": "Ogni notte: gli indirizzi sbloccati restano nella loro tabella."
+        },
+        "mailboxQueue": {
+          "name": "Email che aspettano la casella",
+          "what": "Ogni 5 minuti: le email che aspettano la tua casella partono appena il giorno ha posto. Dopo tre giorni una email non è partita."
         }
       },
       "emailIn": {

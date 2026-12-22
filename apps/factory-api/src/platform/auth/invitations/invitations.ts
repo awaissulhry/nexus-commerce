@@ -35,6 +35,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *             command and only its hash goes in: the command's result (an Idempotency-Key receipt stores it) never
  *             holds it. A repeated request with the same Idempotency-Key answers the stored invitation with
  *             `delivery: already_sent` and sends no second mail.
+ *   again     the same open invitation once more by mail, with a new link; nothing else changes.
  *   revoke    the open invitation stops; the invited user becomes DEACTIVATED (and can be invited again), and the
  *             roles it gave end.
  *   preview   what the accept page shows (tenant, address, name), for a valid link only.
@@ -135,6 +136,37 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
     request.log,
   )
   // owr-b-94 (no-stops § 2): the mailer refused it (no verified sending identity, or it failed): the answer says so.
+  return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
+}
+
+/**
+ * POST /auth/invitations/:invitationId/again — the open invitation goes out once more, with a NEW link (the one given before stops):
+ * the person, their roles and their name stay as they are (POST /auth/invitations would end the roles and ask for them again).
+ * Only by mail: while no mail can go, the answer is 409 and nothing changes (the link made then is given by hand).
+ */
+export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequest, invitationId: string, idempotencyKey?: string) {
+  const context = requireContext(request) as OfficeContext
+  requireStepUp(auth, request)
+  if (!(await auth.mailReady(context.tenantId))) throw new InvalidStateError('No mail can go now: connect your mailbox first.')
+  const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true } }))
+  if (!open || open.audience !== 'OFFICE') throw new NotFoundError('Invitation not found.')
+  const token = mintToken(context.tenantId, open.userId)
+  const outcome = await auth.command(context, { name: 'users.inviteAgain', idempotencyKey, input: { invitationId } }, async ({ tx, now, audit }) => {
+    const before = await tx.invitation.findUniqueOrThrow({ where: { id: invitationId }, select: { email: true, acceptedAt: true, revokedAt: true, user: { select: { status: true, email: true } } } })
+    if (before.acceptedAt !== null || before.revokedAt !== null || before.user.status !== 'INVITED') throw new InvalidStateError('This invitation was already accepted or stopped.')
+    const { count } = await tx.invitation.updateMany({ where: { userId: open.userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
+    const id = newId()
+    const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
+    await tx.invitation.create({ data: { id, userId: open.userId, email: before.user.email, tokenHash: tokenHash(token.value), invitedById: context.actorId, createdAt: now, expiresAt } })
+    audit({ recordType: 'Invitation', recordId: id, before: { invitationId }, after: { userId: open.userId, email: before.user.email, expiresAt, invitationsRevoked: count } })
+    return { invitation: { id, userId: open.userId, email: before.user.email, expiresAt } }
+  })
+  const { invitation } = outcome.result
+  if (outcome.replayed) return { invitation, delivery: 'already_sent' as const }
+  const handed = await auth.deliver(
+    { kind: 'invitation', tenantId: context.tenantId, userId: open.userId, to: invitation.email, link: auth.link('/accept-invitation', token.value), expiresAt: new Date(invitation.expiresAt), invitedById: context.actorId },
+    request.log,
+  )
   return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
 }
 
