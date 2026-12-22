@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 
 /**
@@ -82,6 +83,10 @@ const waitSchema = z.object({
   mine: z.boolean().optional(),
   styleId: z.string().optional(),
   papers: z.array(z.string()).optional(),
+  /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
+  pass: z.string().nullable().optional(),
+  /** Why no label can be printed. */
+  label: z.string().nullable().optional(),
 })
 export type Wait = z.infer<typeof waitSchema>
 
@@ -129,6 +134,8 @@ export interface PassBody {
   readonly steps?: readonly string[]
   readonly faults?: readonly { readonly code: string; readonly note: string }[]
   readonly notMakerStatement?: boolean
+  /** Why the garments go without a garment label. */
+  readonly override?: OverrideInput
 }
 const answerSchema = z.object({
   bundleId: z.string(),

@@ -1,6 +1,8 @@
+import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { CHECK_ITEMS, NOTE_MAX, SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
 import { notOnIt } from '@nexus/factory-domain/quality/final/tiles'
+import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
 import type { CheckBasket, Checks, PassBody, PassResult, Wait, WaitingRow } from './api'
 
 /**
@@ -210,6 +212,26 @@ export function splitOf(rows: readonly WaitingRow[], draft: Draft, ahead: Readon
   return { now: rows.filter((row) => !waits(row) && !asks(row)), second: rows.filter((row) => !waits(row) && asks(row)), waits: rows.filter(waits) }
 }
 
+/** A label nobody can print here: this reader may release the basket without it, and says why. */
+export const mayGoWithout = (wait: Pick<Wait, 'pass' | 'mine'>): boolean => Boolean(wait.pass) && wait.mine === true
+export const labelReasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min
+
+/** The waits that still stand when the reason for a missing label is written. */
+export const stillWaits = (waits: readonly Wait[], labelReason: string): readonly Wait[] => (labelReasonReady(labelReason) ? waits.filter((wait) => !mayGoWithout(wait)) : waits)
+
+/** Of the checked baskets chosen: whether each may be released by this reader, and whether one of them asks why it goes without a label. */
+export function releaseHeldBy(rows: readonly WaitingRow[], baskets: readonly CheckBasket[], labelReason: string): { readonly key: string } | null {
+  const standings = rows.map((row) => baskets.find((basket) => basket.basket.id === row.bundleId)?.check?.standing ?? null)
+  if (standings.some((standing) => standing?.mayRelease !== true)) return { key: rows.length === 1 ? 'held.waits' : 'held.waitsSome' }
+  return standings.some((standing) => stillWaits(standing!.waits, labelReason).length > 0) ? { key: 'held.labelReason' } : null
+}
+
+/** The reason said before for the orders of these baskets, when it is the same one for each of them; '' : none. */
+export function labelReasonOf(rows: readonly Pick<WaitingRow, 'workOrderId'>[], said: ReadonlyMap<string, string>): string {
+  const reasons = new Set(rows.map((row) => said.get(row.workOrderId) ?? ''))
+  return reasons.size === 1 ? [...reasons][0]! : ''
+}
+
 /** What the button of the check says: what the press will really do with the baskets chosen. */
 export function pressWords(rows: readonly WaitingRow[], split: ReturnType<typeof splitOf>): { readonly key: string; readonly params?: Readonly<Record<string, string | number>> } {
   const { now, second, waits } = split
@@ -223,8 +245,10 @@ export function pressWords(rows: readonly WaitingRow[], split: ReturnType<typeof
 }
 
 /** What the press sends for one basket: exactly the points and the steps of ITS OWN list that were ticked, and its faults. */
-export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft: Draft, clientEventId: string): PassBody {
-  if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId }
+export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft: Draft, clientEventId: string, without: { readonly reason: string; readonly waits: readonly Wait[] } = { reason: '', waits: [] }): PassBody {
+  const codes = labelReasonReady(without.reason) ? [...new Set(without.waits.flatMap((wait) => (mayGoWithout(wait) ? [wait.pass!] : [])))] : []
+  const override = codes.length > 0 ? { override: { reason: without.reason.trim(), codes } } : {}
+  if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId, ...override }
   const faults = draft.faults[row.bundleId] ?? {}
   const own = basket ? ownSteps(basket).map((step) => step.code) : []
   return {
@@ -234,6 +258,7 @@ export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft
     steps: own.filter((code) => draft.marks[`${STEP}${code}`] === 'GOOD'),
     ...(Object.keys(faults).length > 0 ? { faults: Object.entries(faults).map(([code, note]) => ({ code, note: note.trim() })) } : {}),
     ...(basket?.check?.rights?.statementNeeded && draft.statement ? { notMakerStatement: true } : {}),
+    ...override,
   }
 }
 
@@ -276,6 +301,8 @@ export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: str
 
 /** The waits the page has words for; another one is said with the API's own sentence. */
 export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
+/** The key of a wait's words: a missing label says why there is none. */
+export const waitWords = (wait: Pick<Wait, 'code' | 'label'>): string => (wait.code === 'LABELS' && (LABEL_WAITS as readonly string[]).includes(wait.label ?? '') ? `wait.${wait.label}` : `wait.${wait.code}`)
 export const knownWait = (code: string): boolean => (WAIT_CODES as readonly string[]).includes(code)
 
 // ---- not good: send back ----------------------------------------------------------------------------------------------------------

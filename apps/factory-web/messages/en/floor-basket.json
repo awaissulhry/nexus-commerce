@@ -529,6 +529,19 @@
     "where": {
       "OFFICE": "In the office",
       "SIGNED_IN": "Signed in"
-    }
+    },
+    "label": {
+      "NO_TEMPLATE": "This order was started without one.",
+      "NO_PRINTER": "There is no label printer here.",
+      "NOT_PRINTABLE": "It cannot be printed."
+    },
+    "withoutMay": "You can release it without the label, with a reason.",
+    "withoutLabel": "Release without the label…",
+    "withoutChange": "Change the reason",
+    "withoutTitle": "Without the label: why?",
+    "withoutOwn": "In your words",
+    "withoutTake": "Take this reason",
+    "withoutHeld": "Pick a reason, or write a few words.",
+    "goesWithout": "It goes without the garment label"
   }
 }

@@ -314,3 +314,8 @@ section > .fw-ck-head {
 .fw-ck-card:focus {
   outline: none;
 }
+
+/* "Release without the label…" under what is missing */
+.fw-ck-aheadact {
+  padding: 0 var(--nds-space-12) var(--nds-space-12);
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, CircleCheck, Hourglass } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Hourglass, Tag } from 'lucide-react'
 import { FloorButton, PinPad } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
@@ -25,6 +25,8 @@ export interface SignSheetModel extends Pick<SignHeld, 'act' | 'stage' | 'busy' 
   readonly secondName?: boolean
   /** Its release will wait: what is missing, in words ("Not released yet: the certificate is missing."). Null or absent: nothing is. */
   readonly missing?: string | null
+  /** Why it goes without a garment label, in the reader's language: it is part of what is signed. Null or absent: it has one. */
+  readonly without?: string | null
 }
 
 export function SignSheet({ model, onAction }: { readonly model: SignSheetModel | null; readonly onAction: (action: SignAction) => void }) {
@@ -43,6 +45,12 @@ export function SignSheet({ model, onAction }: { readonly model: SignSheetModel 
             <p className="fw-floor-dialog-line fw-ck-notyet">
               <Hourglass aria-hidden="true" />
               <b>{[model.missing, ...(model.secondName ? [tb('check.thenSecond')] : [])].join(' ')}</b>
+            </p>
+          ) : null}
+          {model.without ? (
+            <p className="fw-floor-dialog-line fw-ck-notyet">
+              <Tag aria-hidden="true" />
+              <b>{`${tb('check.goesWithout')}: ${model.without}`}</b>
             </p>
           ) : null}
           {model.stage === 'statement' ? (
