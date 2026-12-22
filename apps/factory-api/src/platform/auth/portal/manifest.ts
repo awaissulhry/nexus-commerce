@@ -10,6 +10,9 @@ export const manifest = defineManifest({
   'POST /portal/signin/code': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /portal/signin/link/preview': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /portal/signin/link': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  // The first visit by the invitation's own link: the token proves itself (welcome.ts).
+  'POST /portal/invitation/preview': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'POST /portal/invitation/accept': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /portal/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'GET /portal/me': { audiences: ['partner'], permission: SIGNED_IN, scope: 'party' },
   'POST /portal/sessions/refresh': { audiences: ['partner'], permission: SIGNED_IN, scope: 'party' },

@@ -147,6 +147,9 @@ export const PARTNER_WORDS = Object.freeze({
   ownAccess: 'You cannot change your own access; ask another admin of your organisation, or the factory.',
   notInvited: 'This person has no open invitation.',
   stillInvited: 'This person has not signed in yet: change the invitation instead (send it again).',
+  portalOffPeople: (organisation: string, people: number) =>
+    `The portal of ${organisation} is switched off. An invitation switches it on again for everybody there: ${people} ${people === 1 ? 'person comes' : 'people come'} back too.`,
+  portalOffNoRight: (organisation: string) => `The portal of ${organisation} is switched off, and you may not switch it on: ask someone who may.`,
   noPortalCompany: 'Say which company this portal is for: the organisation works with every company of the factory.',
   wrongCompany: 'This organisation belongs to another company: its portal is that company\'s.',
 })

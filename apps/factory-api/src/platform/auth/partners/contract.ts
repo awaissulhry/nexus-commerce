@@ -146,11 +146,12 @@ const choice = {
 }
 
 const invited = output({
-  invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant(), roleKeys: z.array(z.string()), accessUntil: instant().nullable() }),
+  invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant(), roleKeys: z.array(z.string()), accessUntil: instant().nullable(), version: z.number().int() }),
   /**
-   * `sent`: the mail went; `not_sent`: the mailer refused it (no mail went, glitch hunt C2); `already_sent`: a repeated
-   * Idempotency-Key, answered from its receipt (no second mail). Glitch hunt C1 (hand-link.ts), only while no mail can go:
-   * `link` with the portal sign-in link ONCE (15 minutes, one use), `link_given` for a repeat (never the link again).
+   * `sent`: the mail went; `not_sent`: the mailer refused it (no mail went, glitch hunt C2); `link`: no mail can go here;
+   * `already_sent`, `link_given`: a repeated Idempotency-Key, answered from its receipt (no second mail, never the link again).
+   * `link`: the invitation's own link, answered ONCE to the office for a first visit (it works until `invitation.expiresAt`, one
+   * person, one use), whatever became of the mail. Never in an answer to a partner's own admin.
    */
   delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
   link: z.string().optional(),
@@ -168,13 +169,15 @@ export const inviteContract = defineContract({
     accessUntil: accessUntil.optional(),
     /** The company whose portal it is; left out: the organisation's company (or the screen's, for one of every company). */
     companyId: id().optional(),
+    /** The organisation's portal is off and had people: switch it on for all of them with this invitation (else 409 `portal/off`). */
+    openPortal: z.boolean().optional(),
   }),
   response: { 200: invited },
 })
 
 export const resendContract = defineContract({
   params: personParams,
-  body: input({ companyId: id().optional() }),
+  body: input({ companyId: id().optional(), openPortal: z.boolean().optional() }),
   response: { 200: invited },
 })
 

@@ -26,12 +26,18 @@ import { emailOrThrow } from '../users/email'
 import type { ChangeBody, InviteBody, ProductionBody, SettingsBody, StatusBody } from './contract'
 import { partnerMailerOf } from './mail'
 import { HAND_LINK_PATH, handLinkToken, writeHandLink } from './hand-link' // glitch hunt C1
+import { portalOnInCommand, settingsEventFields } from './portal-switch'
 import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET, type InvitedResult, type StatusChange } from './people'
 // B-CP-011 (follow-up 15): Portal access says before the click who gives a role only the Owner gives — the commands' own rules.
 import { ownerGivesRole } from './people'
 import { holdsOwnerRole } from '../roles/assignments'
 import { heldByOf, lockParty, namedPeopleOf, partyById, peopleOf, personOf, settingsOf, urgentNowOf, type PartnerParty, type PartnerPerson, type PortalSettingsView, type HeldBy } from './store'
 import { clientAddressOf } from '../../../core/client-address'
+import { WELCOME_PATH } from '../portal/welcome-link'
+import type { PortalToken } from '@nexus/factory-domain/auth/portal/token'
+
+// The guest accountant's and the designer's commands read it from here (portal-switch.ts holds it).
+export { settingsEventFields } from './portal-switch'
 
 /**
  * The office side of partner organisations (B-W2b-162; PLT-006, PLT-021, PLT-022; design sales.customers and
@@ -63,7 +69,7 @@ async function reachParty(request: FastifyRequest, partyId: string, permission: 
 }
 
 /** The company whose portal it is: the party's own, else the one named, else the screen's, else the tenant's only one. */
-async function portalCompanyOf(client: FactoryClient, context: OfficeContext, party: PartnerParty, named: string | undefined): Promise<{ id: string; code: string; name: string }> {
+export async function portalCompanyOf(client: FactoryClient, context: OfficeContext, party: PartnerParty, named: string | undefined): Promise<{ id: string; code: string; name: string }> {
   const select = { id: true, code: true, legalName: true, tradeName: true, status: true } as const
   const view = (row: { id: string; code: string; legalName: string; tradeName: string | null }) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName })
   if (party.companyId !== null) {
@@ -247,21 +253,6 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
 
 // ── B-PR-14: a customer's production limits (the limits card; plan §3, §7.1, §7.7; lead picks L18, L21; review fixes R-46, R-66) ──
 
-/**
- * The settings event's fields after a change (partner_portal.settings_changed): the portal switch and the production limits
- * (B-PR-40: the level says what the customer sees; the old progress switch is gone) — never the supervisor, the backup or the
- * approver (PW-15).
- */
-export function settingsEventFields(settings: PortalSettingsView) {
-  return {
-    portalOn: settings.portalOn,
-    productionLevel: settings.productionLevel,
-    productionUrgencyOn: settings.productionUrgencyOn,
-    productionUrgentMax: settings.productionUrgentMax,
-    productionAskKinds: [...settings.productionAskKinds],
-  }
-}
-
 /** The preset "Production partner" (plan §3): Progress, urgency on with a quota of 3, every production ask. */
 const PRODUCTION_PARTNER = Object.freeze({ productionLevel: 'PROGRESS' as const, productionUrgencyOn: true, productionUrgentMax: URGENT_MAX.byDefault, productionAskKinds: [...PRODUCTION_ASK_KINDS] })
 
@@ -416,7 +407,7 @@ function kindFor(party: PartnerParty, asked: PartnerKind | undefined): PartnerKi
  * Sends the invitation mail after its command committed (a failure is logged: the office sends it again). Glitch hunt C2:
  * answers whether the mailer took it, so the answer says `not_sent` instead of "sent" when no mail went.
  */
-export async function mailInvitation(auth: OfficeAuth, request: FastifyRequest, input: { readonly tenantId: string; readonly companyId: string; readonly invitedBy: string; readonly result: InvitedResult; readonly roleKey: string }): Promise<boolean> {
+export async function mailInvitation(auth: OfficeAuth, request: FastifyRequest, input: { readonly tenantId: string; readonly companyId: string; readonly invitedBy: string; readonly result: InvitedResult; readonly roleKey: string; /** The first visit's own link (left out: the sign-in page). */ readonly token?: PortalToken | null | undefined }): Promise<boolean> {
   const { invitation } = input.result
   try {
     await partnerMailerOf(auth.database, auth.clock).deliver({
@@ -430,6 +421,7 @@ export async function mailInvitation(auth: OfficeAuth, request: FastifyRequest, 
       roleName: partnerTemplateOf(input.roleKey)?.name ?? input.roleKey,
       expiresAt: new Date(invitation.expiresAt),
       accessUntil: invitation.accessUntil ? new Date(invitation.accessUntil) : null,
+      ...(input.token ? { welcomeLink: auth.link(WELCOME_PATH, input.token.value) } : {}),
     })
     return true
   } catch (error) {
@@ -443,11 +435,40 @@ async function invitedByWords(auth: OfficeAuth, tenantId: string, actorId: strin
   return person ? `${person.displayName} (${companyName})` : companyName
 }
 
-/** POST /partners/:partyId/people — invite a person of the party to its portal. */
+/** A link's token, held in memory from the command to the answer (never in the command's result). */
+export interface HeldToken {
+  token: PortalToken | null
+}
+
+/**
+ * What the office reads after an invitation. The FIRST visit's link is always answered to the office person who made it, once, for
+ * them to give by hand (WhatsApp, a phone): it lives as long as the invitation, for one person, one use. With mail the same link goes
+ * by mail too. A person who used the portal before gets their link by mail alone while mail works: the office then never holds a key to
+ * an account somebody already uses. A repeated request never shows a link again.
+ */
+export async function answerInvitation(
+  auth: OfficeAuth,
+  request: FastifyRequest,
+  input: { readonly tenantId: string; readonly actorId: string; readonly company: { readonly id: string; readonly name: string }; readonly outcome: { readonly result: InvitedResult; readonly replayed: boolean }; readonly held: HeldToken; readonly roleKey: string },
+) {
+  const { result, replayed } = input.outcome
+  const { invitation } = result
+  const mails = await auth.mailReady(input.tenantId)
+  const { token } = input.held
+  if (replayed || !token) return { invitation, delivery: mails ? ('already_sent' as const) : ('link_given' as const) }
+  const link = auth.link(WELCOME_PATH, token.value)
+  if (!mails) return { invitation, delivery: 'link' as const, link }
+  const handed = await mailInvitation(auth, request, { tenantId: input.tenantId, companyId: input.company.id, invitedBy: await invitedByWords(auth, input.tenantId, input.actorId, input.company.name), result, roleKey: input.roleKey, token })
+  return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const), ...(result.hereBefore ? {} : { link }) }
+}
+
+/** POST /partners/:partyId/people — invite a person of the party to its portal; the portal of a new organisation goes on with it. */
 export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, partyId: string, body: InviteBody, idempotencyKey?: string) {
   const context = officeContextOf(request)
   const party = await reachParty(request, partyId, 'partners.invite')
   requireStepUp(auth, request)
+  // The answer holds a link: a fresh code even where a step-up could be switched off.
+  requireFreshStepUp(auth, request)
   const email = emailOrThrow(body.email)
   const kind = kindFor(party, body.kind)
   const company = await request.withClient((client) => portalCompanyOf(client, context, party, body.companyId))
@@ -458,26 +479,17 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
     capabilities: body.capabilities ?? (template?.kind === kind ? [...template.capabilities.byDefault] : []),
     accessUntil: body.accessUntil ? new Date(body.accessUntil) : null,
   }
-  // Glitch hunt C1 (hand-link.ts): no mail can go → the sign-in link is answered ONCE, after a fresh code. Read before the command.
-  const byHand = !(await auth.mailReady(context.tenantId))
-  if (byHand) requireFreshStepUp(auth, request)
-  const minted: { token: ReturnType<typeof handLinkToken> | null } = { token: null }
+  const mayManage = mayChange(actorOf(context), party, 'partners.manage')
+  const held: HeldToken = { token: null }
   const outcome = await auth.command(
     context,
-    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, accessUntil: body.accessUntil ?? null } },
+    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true } },
     async (tools) => {
-      const invited = await inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice }, { actorId: context.actorId, byPartner: false })
-      if (!byHand) return invited
-      // The person's id is known only now; the token stays in memory (never in the result the receipt stores).
-      minted.token = handLinkToken({ tenantId: context.tenantId, companyId: company.id, userId: invited.invitation.userId })
-      await writeHandLink(tools, minted.token, { companyId: company.id, userId: invited.invitation.userId, why: 'INVITE' })
-      return invited
+      await portalOnInCommand(tools, party, { actorId: context.actorId, mayManage, reopen: body.openPortal === true, why: 'an invitation' })
+      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice, onToken: (token) => (held.token = token) }, { actorId: context.actorId, byPartner: false })
     },
   )
-  if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
-  if (byHand && minted.token) return { invitation: outcome.result.invitation, delivery: 'link' as const, link: auth.link(HAND_LINK_PATH, minted.token.value) }
-  const handed = await mailInvitation(auth, request, { tenantId: context.tenantId, companyId: company.id, invitedBy: await invitedByWords(auth, context.tenantId, context.actorId, company.name), result: outcome.result, roleKey: choice.roleKey })
-  return { invitation: outcome.result.invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
+  return answerInvitation(auth, request, { tenantId: context.tenantId, actorId: context.actorId, company, outcome, held, roleKey: choice.roleKey })
 }
 
 /** The party's person, or a 404. */
@@ -487,13 +499,18 @@ async function reachPerson(auth: OfficeAuth, request: FastifyRequest, party: Par
   return person
 }
 
-/** POST /partners/:partyId/people/:userId/invitation — the invitation again (the newest one's role and end of access). */
-export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest, partyId: string, userId: string, body: { readonly companyId?: string | undefined }) {
+/**
+ * POST /partners/:partyId/people/:userId/invitation — a new link: the invitation again, with the newest one's role and end of access;
+ * the old link stops. Also for a person whose link was stopped before they ever came in (they stand DEACTIVATED).
+ */
+export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest, partyId: string, userId: string, body: { readonly companyId?: string | undefined; readonly openPortal?: boolean | undefined }) {
   const context = officeContextOf(request)
   const party = await reachParty(request, partyId, 'partners.invite')
   requireStepUp(auth, request)
+  requireFreshStepUp(auth, request)
   const person = await reachPerson(auth, request, party, userId)
-  if (person.status !== 'INVITED' || person.kind === null) throw new InvalidStateError('Only an invited person is sent the invitation again.')
+  const stopped = person.status === 'DEACTIVATED' && person.lastSignInAt === null
+  if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.')
   const latest = await request.withClient((client) =>
     client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partnerRoleKeys: true, accessUntil: true } }),
   )
@@ -502,22 +519,17 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
   const company = await request.withClient((client) => portalCompanyOf(client, context, party, body.companyId))
   const now = auth.clock.now()
   const choice: AccessChoice = { kind: person.kind, roleKey: split.roleKey, capabilities: split.capabilities, accessUntil: latest.accessUntil && latest.accessUntil > now ? latest.accessUntil : null }
-  // Glitch hunt C1: no mail can go → a new sign-in link, answered once (hand-link.ts).
-  const byHand = !(await auth.mailReady(context.tenantId))
-  if (byHand) requireFreshStepUp(auth, request)
-  const token = byHand ? handLinkToken({ tenantId: context.tenantId, companyId: company.id, userId }) : null
-  const { result } = await auth.command(
+  const mayManage = mayChange(actorOf(context), party, 'partners.manage')
+  const held: HeldToken = { token: null }
+  const outcome = await auth.command(
     context,
     { name: 'partners.invite', input: { partyId, userId, resend: true, companyId: company.id } },
     async (tools) => {
-      const invited = await inviteInCommand(tools, { partyId: party.id, companyId: company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice }, { actorId: context.actorId, byPartner: false })
-      if (token) await writeHandLink(tools, token, { companyId: company.id, userId, why: 'RESEND' })
-      return invited
+      await portalOnInCommand(tools, party, { actorId: context.actorId, mayManage, reopen: body.openPortal === true, why: 'an invitation' })
+      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (held.token = token) }, { actorId: context.actorId, byPartner: false })
     },
   )
-  if (token) return { invitation: result.invitation, delivery: 'link' as const, link: auth.link(HAND_LINK_PATH, token.value) }
-  const handed = await mailInvitation(auth, request, { tenantId: context.tenantId, companyId: company.id, invitedBy: await invitedByWords(auth, context.tenantId, context.actorId, company.name), result, roleKey: choice.roleKey })
-  return { invitation: result.invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
+  return answerInvitation(auth, request, { tenantId: context.tenantId, actorId: context.actorId, company, outcome, held, roleKey: choice.roleKey })
 }
 
 /** Glitch hunt C1: why a portal person gets no sign-in link by hand. */

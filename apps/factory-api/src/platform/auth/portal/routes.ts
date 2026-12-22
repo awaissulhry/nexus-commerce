@@ -19,11 +19,14 @@ import {
   stepUpContract,
   stepUpStartContract,
   termsContract,
+  welcomeAcceptContract,
+  welcomePreviewContract,
 } from './contract'
 import { manifest } from './manifest'
 import { changeProfile, companyData, endOtherSessions, listSessions } from './self'
 import { continueLink, previewLink, signInWithCode, signOut, startSignIn } from './sign-in'
 import { startStepUp, stepUp } from './step-up'
+import { acceptWelcome, previewWelcome } from './welcome'
 
 /**
  * Portal sign-in (B-W2b-159; PLT-050, PLT-066; design portal.signin; A1 §3.10):
@@ -33,6 +36,8 @@ import { startStepUp, stepUp } from './step-up'
  * POST /portal/signin/code           {tenant, company?, email, code}: the code → the portal session cookie
  * POST /portal/signin/link/preview   {token}: what the link landing shows; does NOT use the link (scanner-safe)
  * POST /portal/signin/link           {token}: Continue, the one press that uses the link → the portal session cookie
+ * POST /portal/invitation/preview    {token}: what the first visit's page shows; does NOT use the invitation's link
+ * POST /portal/invitation/accept     {token, terms}: Start, the one press that uses it → the portal session cookie
  * POST /portal/sign-out              ends the portal cookie's session
  * GET  /portal/me                    the person, organisation, company, session, terms, permissions
  * POST /portal/sessions/refresh      "Stay signed in" (the idle end moves now)
@@ -57,6 +62,8 @@ export default defineRoutes('auth-portal', manifest, async (app) => {
   app.post('/portal/signin/code', { schema: codeContract, config: limit(limits.signIn) }, (request, reply) => signInWithCode(app, request, reply, request.body))
   app.post('/portal/signin/link/preview', { schema: linkPreviewContract, config: limit(limits.tokenUse) }, (request, reply) => previewLink(app, request, reply, request.body))
   app.post('/portal/signin/link', { schema: linkContract, config: limit(limits.tokenUse) }, (request, reply) => continueLink(app, request, reply, request.body))
+  app.post('/portal/invitation/preview', { schema: welcomePreviewContract, config: limit(limits.tokenUse) }, (request, reply) => previewWelcome(app, request, reply, request.body))
+  app.post('/portal/invitation/accept', { schema: welcomeAcceptContract, config: limit(limits.tokenUse) }, (request, reply) => acceptWelcome(app, request, reply, request.body))
   app.post('/portal/sign-out', { schema: signOutContract }, (request, reply) => signOut(app, request, reply))
 
   app.get('/portal/me', { schema: meContract }, async (request) => me(app, request))

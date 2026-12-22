@@ -7,9 +7,10 @@ import { issueCode } from '../portal/store'
  * Glitch hunt C1 (2026-12-07): the Owner's answer A of 2026-12-05 (owr-b-95, #2824: with mail off an office person's link
  * is shown once to the administrator), here for PORTAL people. A portal person signs in with an e-mail code only (Owner
  * answer C3). While no mail can go (the tenant has no ready sending identity: an own server before its mail), nobody of a
- * customer, a tannery or a workshop could get in. Now the office makes a portal sign-in link for one person — with an
- * invitation, with "the invitation again", or on its own for a person who joined — and it is answered ONCE, only to the
- * office person who asked, after their fresh two-factor code, for them to give by hand (a phone, WhatsApp).
+ * customer, a tannery or a workshop could get in. Now the office makes a portal sign-in link for one person who joined (and
+ * for the guest accountant with the invitation, modules/accounting/guest) — and it is answered ONCE, only to the office
+ * person who asked, after their fresh two-factor code, for them to give by hand (a phone, WhatsApp). The FIRST visit of an
+ * invited person has the invitation's own link instead (portal/welcome.ts: it lives as long as the invitation).
  *
  * The link is the portal's own sign-in link: a SIGN_IN code row whose link hash is the token's; its code is a hash of
  * random bytes nobody holds, so only the link opens it. It replaces the person's earlier codes and links (issueCode), lives

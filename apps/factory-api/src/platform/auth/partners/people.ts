@@ -3,6 +3,7 @@ import { kindFits, type Capability } from '@nexus/factory-domain/auth/partners/k
 import { choiceProblems, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { mintPortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
@@ -28,8 +29,10 @@ import { lockParty, partnerRoleIds, partyById, personOf, seatsTaken, settingsOf,
  *             office is refused in words, a partner's admin is answered as for a free address (the brand wall, below).
  *             Refused in words: someone with access already, a blocked organisation, a kind its roles do not
  *             give, a role or capability outside the limits, no seat left, the portal roles not set up, and the company's
- *             portal terms not published (GATE-PRIVACY, `requirePortalTerms`). The invitation's token is never sent (the
- *             person signs in with an e-mail code): only a random hash fills the column.
+ *             portal terms not published (GATE-PRIVACY, `requirePortalTerms`). The invitation has a link of its own for the
+ *             first visit (`/p/welcome`, portal/welcome.ts): minted here, handed to the caller's `onToken` in memory, only its
+ *             hash in the row — never in the command's result (a receipt), an audit row, an event or a log.
+ *             A person somebody else's address holds gets no usable link: the row's hash is of bytes nobody holds.
  *   change    the main role, the capabilities and the end of access: an invited person's open invitation, or an active or
  *             suspended person's live PARTNER role assignments (ended and given, never edited) and User.accessUntil
  *   status    suspend (sessions end), reactivate, deactivate (sessions end, open invitations stop, every assignment ends);
@@ -51,6 +54,7 @@ export interface Changer {
 /** The address of a person who waits for one somebody else holds: it receives nothing and names nobody (guard User_asked_email_guard). */
 const heldAddress = (): string => `held.${randomBytes(16).toString('hex')}@held.invalid`
 
+/** The hash of a token nobody holds (a held address: no link of this row opens anything). */
 const placeholderTokenHash = (): string => createHash('sha256').update(randomBytes(32)).digest('hex')
 
 export interface InviteWork {
@@ -60,13 +64,20 @@ export interface InviteWork {
   readonly displayName: string
   readonly locale: 'it' | 'en'
   readonly choice: AccessChoice
+  /**
+   * Takes the link's token (in memory): for the mail, or for the office person who gives it by hand. Called at most once per try of
+   * the command; without it nobody ever holds the token. Never called for a held address.
+   */
+  readonly onToken?: ((token: PortalToken) => void) | undefined
 }
 
 export interface InvitedResult {
-  readonly invitation: { readonly id: string; readonly userId: string; readonly email: string; readonly expiresAt: string; readonly roleKeys: string[]; readonly accessUntil: string | null }
+  readonly invitation: { readonly id: string; readonly userId: string; readonly email: string; readonly expiresAt: string; readonly roleKeys: string[]; readonly accessUntil: string | null; /** The person's version now: what stopping the link sends. */ readonly version: number }
   readonly partyName: string
   /** Somebody else holds the address (asked from the portal only): no mail goes. Never part of an answer to the portal. */
   readonly held?: true
+  /** The person used the portal before (invited again): a link by hand for them only while no mail can go. */
+  readonly hereBefore?: true
 }
 
 export async function inviteInCommand({ tx, now, audit, emit, context }: CommandTools, work: InviteWork, by: Changer): Promise<InvitedResult> {
@@ -86,7 +97,7 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   const roleKeys = roleKeysOf(work.choice.roleKey, work.choice.capabilities)
   if ((await partnerRoleIds(tx, roleKeys)).size !== roleKeys.length) throw new ConflictError(PARTNER_WORDS.rolesNotReady)
 
-  const existing = await tx.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email: work.email } }, select: { id: true, status: true, audience: true, partyId: true, version: true } })
+  const existing = await tx.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email: work.email } }, select: { id: true, status: true, audience: true, partyId: true, version: true, lastSignInAt: true } })
   const refuse = (message: string): never => {
     throw new DomainError('conflict', message, [{ path: 'email', message }])
   }
@@ -97,7 +108,7 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   const heldBy = existing?.audience === 'OFFICE' ? 'OFFICE' : existing && existing.partyId !== party.id ? 'OTHER_ORGANISATION' : null
   if (heldBy && !by.byPartner) refuse(heldBy === 'OFFICE' ? PARTNER_WORDS.officeAddress : PARTNER_WORDS.otherOrganisation)
   // Asked for before while the address was held: the same person, who gets the address once it is free.
-  const waiting = await tx.user.findFirst({ where: { partyId: party.id, audience: 'PARTNER', askedEmail: work.email }, select: { id: true, status: true, version: true } })
+  const waiting = await tx.user.findFirst({ where: { partyId: party.id, audience: 'PARTNER', askedEmail: work.email }, select: { id: true, status: true, version: true, lastSignInAt: true } })
   const own = heldBy ? waiting : (existing ?? waiting)
   const address = heldBy ? { email: heldAddress(), askedEmail: work.email } : { email: work.email, askedEmail: null }
   if (own && (own.status === 'ACTIVE' || own.status === 'SUSPENDED')) refuse(PARTNER_WORDS.alreadyIn)
@@ -106,11 +117,12 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
 
   const accessUntil = work.choice.accessUntil
   const userId = own?.id ?? newId()
+  const version = own ? own.version + 1 : 1
   if (own) {
     if (own.status === 'DEACTIVATED') assertTransition(userStatus, own.status, 'INVITED', undefined)
     const { count } = await tx.user.updateMany({
       where: { id: userId, version: own.version },
-      data: { version: own.version + 1, status: 'INVITED', ...address, displayName: work.displayName, locale: work.locale, partnerKind: work.choice.kind, accessUntil },
+      data: { version, status: 'INVITED', ...address, displayName: work.displayName, locale: work.locale, partnerKind: work.choice.kind, accessUntil },
     })
     if (count !== 1) throw new StaleVersionError('User', userId, own.version + 1, own.version)
     const revoked = await tx.invitation.updateMany({ where: { userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
@@ -124,8 +136,10 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   }
   const id = newId()
   const expiresAt = new Date(now.getTime() + PARTNER_PEOPLE.invitationTtlMs)
+  const token = heldBy || !work.onToken ? null : mintPortalToken('invite', { tenantId: context.tenantId, scopeId: work.companyId, userId })
+  if (token) work.onToken?.(token)
   await tx.invitation.create({
-    data: { id, userId, email: address.email, tokenHash: placeholderTokenHash(), invitedById: by.actorId, createdAt: now, expiresAt, audience: 'PARTNER', partyId: party.id, partnerRoleKeys: roleKeys, accessUntil },
+    data: { id, userId, email: address.email, tokenHash: token ? portalTokenHash(token.value) : placeholderTokenHash(), invitedById: by.actorId, createdAt: now, expiresAt, audience: 'PARTNER', partyId: party.id, partnerRoleKeys: roleKeys, accessUntil },
     select: { id: true },
   })
   audit({ recordType: 'Invitation', recordId: id, companyId: work.companyId, after: { userId, partyId: party.id, roleKeys, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, expiresAt: toUtcIso(expiresAt), byPartner: by.byPartner } })
@@ -136,9 +150,10 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
     payload: { userId, partyId: party.id, invitationId: id, kind: work.choice.kind, roleKey: work.choice.roleKey, capabilities: [...work.choice.capabilities], byPartner: by.byPartner },
   })
   return {
-    invitation: { id, userId, email: work.email, expiresAt: toUtcIso(expiresAt), roleKeys, accessUntil: accessUntil ? toUtcIso(accessUntil) : null },
+    invitation: { id, userId, email: work.email, expiresAt: toUtcIso(expiresAt), roleKeys, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, version },
     partyName: party.name,
     ...(heldBy ? { held: true as const } : {}),
+    ...(own?.lastSignInAt ? { hereBefore: true as const } : {}),
   }
 }
 

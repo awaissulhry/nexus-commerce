@@ -70,6 +70,40 @@ export const linkContract = defineContract({
   response: { 200: signedInBody },
 })
 
+// ---- the first visit by the invitation's own link (welcome.ts) -----------------------------------------------------------------
+
+const termsShown = input({ noticeId: id(), noticeLocale: z.string().trim().regex(/^[a-z]{2}$/), sha256: z.string().regex(/^[0-9a-f]{64}$/) })
+
+export const welcomePreviewContract = defineContract({
+  body: input({ token: tokenText, locale: z.enum(LOCALES).optional(), proof: proofBody.optional() }),
+  /** Reading it does not use the link. */
+  response: {
+    200: output({
+      company: output({ id: id(), code: z.string(), name: z.string() }),
+      /** Whose people the person is one of. */
+      organisation: z.string(),
+      person: output({ displayName: z.string(), email: z.string(), locale: z.enum(LOCALES) }),
+      expiresAt: instant(),
+      /** The portal terms in force, to read before the yes (null: none published). */
+      terms: output({ noticeId: id(), label: z.string(), locale: z.string(), body: z.string(), sha256: z.string() }).nullable(),
+      /** Why Start would refuse now, in words (the link stays good until its end); null: the person may start. */
+      problem: output({ code: z.enum(['PAUSED', 'ENDED', 'INVITATION_ENDED', 'PORTAL_OFF', 'TERMS_NOT_PUBLISHED']), words: z.string() }).nullable(),
+    }),
+  },
+})
+
+export const welcomeAcceptContract = defineContract({
+  body: input({
+    token: tokenText,
+    /** The language the person read the page in: it becomes theirs. */
+    locale: z.enum(LOCALES).optional(),
+    /** The person's yes to the portal terms: the version, the language and the fingerprint of the text shown. */
+    terms: termsShown,
+    proof: proofBody.optional(),
+  }),
+  response: { 200: signedInBody },
+})
+
 export const signOutContract = defineContract({ response: { 200: output({ status: z.literal('signed_out') }) } })
 
 const termsState = output({ noticeId: id(), label: z.string(), acknowledged: z.boolean() })
