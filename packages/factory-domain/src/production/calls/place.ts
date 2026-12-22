@@ -68,7 +68,9 @@ export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: strin
  * The kinds of help that are one call per PERSON, also at one station: two people hurt at one station are two calls. Every other kind is one
  * call per station (the machine is down once, whoever says it). The database keeps the same list (HelpCall.perPerson).
  */
-export const PER_PERSON_CODES: readonly string[] = Object.freeze(['SAFETY'])
+/** A person is hurt: the call every site has, whatever its list says. */
+export const SAFETY_CODE = 'SAFETY' as const
+export const PER_PERSON_CODES: readonly string[] = Object.freeze([SAFETY_CODE])
 export const isPerPersonCode = (code: string): boolean => PER_PERSON_CODES.includes(code)
 
 /**
