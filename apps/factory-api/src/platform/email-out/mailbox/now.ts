@@ -10,7 +10,7 @@ import { mailboxOf, statusOf } from './account'
  * says the truth before the press — never "sent" where nothing can go. No secret, and nothing about a customer: our own address only.
  */
 
-export type NoMailBecause = 'NOT_CONNECTED' | 'PAUSED' | 'STOPPED'
+export type NoMailBecause = 'NOT_CONNECTED' | 'PAUSED' | 'STOPPED' | 'NO_ANSWER'
 
 export interface MailNow {
   readonly ready: boolean
@@ -37,5 +37,5 @@ export async function mailNow(client: FactoryClient | Prisma.TransactionClient, 
   const sender = identities.find((identity) => identity.kind === 'CONVERSATION' && identityReady(identity)) ?? identities.find((identity) => identityReady(identity)) ?? null
   if (sender) return { ready: true, from: sender.fromAddress, ownMailbox: isMailboxIdentity(sender), because: null, canConnect }
   const status = statusOf(mailbox, now)
-  return { ready: false, from: null, ownMailbox: false, because: status === 'PAUSED' || status === 'STOPPED' ? status : 'NOT_CONNECTED', canConnect }
+  return { ready: false, from: null, ownMailbox: false, because: status === 'PAUSED' || status === 'STOPPED' || status === 'NO_ANSWER' ? status : 'NOT_CONNECTED', canConnect }
 }

@@ -273,7 +273,11 @@
       },
       "mailbox": {
         "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
-        "full": "Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole"
+        "full": "Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole",
+        "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
+        "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
+        "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
+        "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano"
       },
       "security": {
         "drillDue": "La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}"

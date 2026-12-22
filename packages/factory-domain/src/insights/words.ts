@@ -234,6 +234,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   // The factory's own mailbox lets no mail out.
   'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
   'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
+  'MAIL_STOPPED.NO_ANSWER': 'No mail leaves from {address} now: the mail service does not answer.',
+  'MAIL_STOPPED.NO_ANSWER.blocks': 'Mails wait. The app tries again every few minutes and sends them by itself.',
   'MAIL_STOPPED.LIMIT': "Today's mails from {address} are used up.",
   'MAIL_STOPPED.LIMIT.blocks': 'New mails wait and go by themselves. You can raise the limit on Connections.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
@@ -555,10 +557,10 @@ export function designerWaitsWords(facts: { readonly what: 'MESSAGE' | 'DESIGN' 
   return { sentence: phrase(what === 'MESSAGE' ? 'DESIGNER_WAITS.MESSAGE' : what === 'DESIGN' ? 'DESIGNER_WAITS.DESIGN' : 'DESIGNER_WAITS.ASK', base), blocks: phrase('DESIGNER_WAITS.blocks') }
 }
 
-/** The factory's own mailbox lets no mail out: its service refuses the password, or the day's mails are used up. */
-export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'LIMIT'; readonly address: string }): RowWords => ({
-  sentence: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN' : 'MAIL_STOPPED.LIMIT', { address: facts.address }),
-  blocks: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN.blocks' : 'MAIL_STOPPED.LIMIT.blocks'),
+/** The factory's own mailbox lets no mail out: its service refuses the password or does not answer, or the day's mails are used up. */
+export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER' | 'LIMIT'; readonly address: string }): RowWords => ({
+  sentence: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER' : 'MAIL_STOPPED.LIMIT', { address: facts.address }),
+  blocks: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN.blocks' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER.blocks' : 'MAIL_STOPPED.LIMIT.blocks'),
 })
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */

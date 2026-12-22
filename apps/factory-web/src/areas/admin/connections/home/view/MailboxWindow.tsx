@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { CheckCircle2, HelpCircle, Mail, Unplug } from 'lucide-react'
+import { CheckCircle2, HelpCircle, Mail, Pause, Unplug } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { SelectableCardGroup } from '@nexus/ui/components/SelectableCard/index'
@@ -124,7 +124,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           options={MAILBOX_SERVICES.map((id) => ({ id, title: t(`connect.service.${id}.title`), children: t(`connect.service.${id}.line`) }))}
         />
         {draft.service === 'OUTLOOK' && <Banner tone="warning" title={t('connect.outlook.title')}>{t('connect.outlook.body')}</Banner>}
-        <Field label={t('connect.address')} error={wrong.address ? t(`connect.wrong.${wrong.address}`) : undefined}>
+        <Field label={t('connect.address')} hint={t('connect.onlyYou')} error={wrong.address ? t(`connect.wrong.${wrong.address}`) : undefined}>
           <Input type="email" inputMode="email" autoComplete="off" autoFocus={!model.problem} value={draft.address} onChange={(event) => set({ address: event.target.value })} />
         </Field>
         {draft.service === 'OTHER' && (
@@ -166,19 +166,26 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           </div>
         )}
         {model.mode !== 'LIVE' && <p className="fw-cnx-sub">{t(`connect.practice.${model.mode}`)}</p>}
-        {model.asksCode && (
-          <div className="fw-nb-code">
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
-          </div>
-        )}
+        {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
         {/* Enter in a field does the act too. */}
         <button type="submit" hidden />
       </form>
     </WindowShell>
+  )
+}
+
+/** The fresh code, asked inside the window that needs it. */
+function CodeAsked({ model, onCode }: { readonly model: { readonly code: string; readonly codeProblem: string | null; readonly busy: boolean }; readonly onCode?: ((code: string) => void) | undefined }) {
+  const t = useT(NS)
+  const ds = useDsWords()
+  return (
+    <div className="fw-nb-code">
+      <span className="fw-nb-login-words">
+        <b>{t('code.title')}</b>
+        <span>{t('code.hint')}</span>
+      </span>
+      <CodeInput value={model.code} onChange={(code) => onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
+    </div>
   )
 }
 
@@ -195,7 +202,6 @@ export interface DisconnectModel {
 /** "Disconnect…": what happens is said before the press; the key cannot come back. */
 export function DisconnectWindow({ model, actions }: { readonly model: DisconnectModel; readonly actions?: Pick<MailboxWindowActions, 'onCode' | 'onSubmit' | 'onClose'> }) {
   const t = useT(NS)
-  const ds = useDsWords()
   return (
     <WindowShell open onClose={() => actions?.onClose?.()} title={t('disconnect.title')} subtitle={model.address} icon={Unplug} tone="red" act={{ words: t('disconnect.go'), danger: true, busy: model.busy, onAct: () => actions?.onSubmit?.() }}>
       <div className="fw-cnx-window">
@@ -206,15 +212,21 @@ export function DisconnectWindow({ model, actions }: { readonly model: Disconnec
           {model.waiting > 0 && <li>{t('disconnect.waiting', { count: model.waiting })}</li>}
         </ul>
         <p className="fw-cnx-sub">{t('disconnect.back')}</p>
-        {model.asksCode && (
-          <div className="fw-nb-code">
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
-          </div>
-        )}
+        {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
+      </div>
+    </WindowShell>
+  )
+}
+
+/** "Pause", when the code is no longer fresh: no mail of the factory leaves until somebody presses "Go on". */
+export function PauseWindow({ model, actions }: { readonly model: Omit<DisconnectModel, 'waiting'>; readonly actions?: Pick<MailboxWindowActions, 'onCode' | 'onSubmit' | 'onClose'> }) {
+  const t = useT(NS)
+  return (
+    <WindowShell open onClose={() => actions?.onClose?.()} title={t('pause.title')} subtitle={model.address} icon={Pause} tone="yellow" act={{ words: t('act.pause'), busy: model.busy, onAct: () => actions?.onSubmit?.() }}>
+      <div className="fw-cnx-window">
+        {model.refused && <Banner tone="danger" title={model.refused} />}
+        <p>{t('pause.body')}</p>
+        {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
       </div>
     </WindowShell>
   )

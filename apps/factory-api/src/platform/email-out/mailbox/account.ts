@@ -12,6 +12,7 @@ import {
   mailboxDomainOf,
   MAX_DAILY_LIMIT,
   MIN_DAILY_LIMIT,
+  NO_ANSWER_REST_MS,
   OWN_MAILBOX_REPLY_DOMAIN,
   type EmailWaitReason,
 } from '@nexus/factory-domain/email/mailbox'
@@ -22,7 +23,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
  * sealed (platform/secrets), and one sending identity for each active company at the mailbox's address.
  *
  * An identity of the mailbox says in its verificationStatus and dkimStatus whether mail can go NOW: SUCCESS once its test mail went,
- * PENDING while it is paused, FAILED while the mail service does not let us in. Every module that asks "can mail go from this
+ * PENDING while it is paused, FAILED while the mail service does not let us in or does not answer. Every module that asks "can mail go from this
  * company?" reads exactly that (email/rules identityReady), so none of them ever says "sent" while nothing goes.
  */
 
@@ -47,6 +48,8 @@ const settingsSchema = z.object({
   limitHitAt: z.string().nullable(),
   /** When somebody was last told that the day is full (once a day: queue.ts sayFull). */
   fullSaidAt: z.string().nullable().default(null),
+  /** Nobody answers there: since when, the last try, what it was, and when it was said (it lasted: NO_ANSWER_SAID_MS). */
+  silence: z.object({ since: z.string(), triedAt: z.string(), problem: z.enum(MAILBOX_PROBLEMS), saidAt: z.string().nullable() }).nullable().default(null),
 })
 export type MailboxSettings = z.infer<typeof settingsSchema>
 
@@ -72,13 +75,15 @@ export async function mailboxOf(db: Db): Promise<Mailbox | null> {
  *   RESTS           the day's mails are used up, as the mail service said: mails go again by themselves
  *   PAUSED          a person paused it
  *   STOPPED         the mail service no longer lets us in: a person connects it again
+ *   NO_ANSWER       nobody has answered there for ten minutes: tried again by itself every few minutes, mails wait
  */
-export type MailboxStatus = 'NOT_CONNECTED' | 'WORKS' | 'RESTS' | 'PAUSED' | 'STOPPED'
+export type MailboxStatus = 'NOT_CONNECTED' | 'WORKS' | 'RESTS' | 'PAUSED' | 'STOPPED' | 'NO_ANSWER'
 
 export function statusOf(mailbox: Pick<Mailbox, 'status' | 'settings'> | null, now: Date): MailboxStatus {
   if (!mailbox || mailbox.status === 'DISABLED' || mailbox.settings.connectedAt === null) return 'NOT_CONNECTED'
   if (mailbox.status === 'PAUSED') return 'PAUSED'
   if (isSignInProblem(mailbox.settings.problem)) return 'STOPPED'
+  if (mailbox.settings.silence?.saidAt) return 'NO_ANSWER'
   return restsUntil(mailbox.settings, now) ? 'RESTS' : 'WORKS'
 }
 
@@ -94,7 +99,17 @@ export function stopOf(mailbox: Pick<Mailbox, 'status' | 'settings'> | null, now
   const status = statusOf(mailbox, now)
   if (status === 'PAUSED') return 'PAUSED'
   if (status === 'STOPPED') return 'SIGN_IN'
-  return status === 'RESTS' ? 'DAILY_LIMIT' : null
+  if (status === 'NO_ANSWER') return 'NO_ANSWER'
+  if (status === 'RESTS') return 'DAILY_LIMIT'
+  // Nobody answered a moment ago: the next mail would only wait for the same silence.
+  const silence = mailbox?.settings.silence
+  return status === 'WORKS' && silence && now.getTime() - Date.parse(silence.triedAt) < NO_ANSWER_REST_MS ? 'NO_ANSWER' : null
+}
+
+/** What the companies' senders say while mails wait for this (null: mail goes). A short rest or silence changes nothing. */
+export function senderStateOf(mailbox: Pick<Mailbox, 'status' | 'settings'>, now: Date): SenderState {
+  const status = statusOf(mailbox, now)
+  return status === 'PAUSED' ? 'PENDING' : status === 'STOPPED' || status === 'NO_ANSWER' ? 'FAILED' : 'SUCCESS'
 }
 
 /** Its account's settings changed in place (inside a command). */
@@ -194,6 +209,5 @@ export async function endSenders(tx: CommandTx, accountId: string): Promise<{ re
 export async function senderForCompany(tools: Pick<CommandTools, 'tx' | 'now' | 'context'>): Promise<void> {
   const mailbox = await mailboxOf(tools.tx)
   if (!mailbox || statusOf(mailbox, tools.now) === 'NOT_CONNECTED') return
-  const stop = stopOf(mailbox, tools.now)
-  await makeSenders(tools, mailbox, stop === 'PAUSED' ? 'PENDING' : stop === 'SIGN_IN' ? 'FAILED' : 'SUCCESS', false)
+  await makeSenders(tools, mailbox, senderStateOf(mailbox, tools.now), false)
 }

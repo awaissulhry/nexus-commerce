@@ -146,19 +146,19 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 // view, research A6). F-OS-104 (18-lead-settles L5): the Shipments tab's card "Delivered (from carrier)" went — each shipment row draws its delivery.
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
-export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+export function OrderRecordView({ model, actions, thread, customFields, mailState }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode; mailState?: ReactNode }) {
   // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) stand over every state of the page, so what was said
   // stays while the order is read again: the shell's one place for them, or its own where a design case draws the page with no shell.
   return (
     <OwnToasts>
       <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
+        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} mailState={mailState} />
       </WithMessages>
     </OwnToasts>
   )
 }
 
-function OrderRecord({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
+function OrderRecord({ model, actions, thread, customFields, mailState }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode; mailState?: ReactNode }) {
   const t = useT('orders')
   const withSalesWords = useFlowWords() // owr-s2-4 step 5 (O16)
   const listHref = `${model.prefix}/sales/orders`
@@ -217,10 +217,10 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
       </RecordFrame>
     )
   }
-  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} customFields={customFields} />
+  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} customFields={customFields} mailState={mailState} />
 }
 
-function ReadyRecord({ order, model, actions, thread, customFields }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
+function ReadyRecord({ order, model, actions, thread, customFields, mailState }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode; mailState?: ReactNode }) {
   const t = useT('orders')
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
@@ -693,6 +693,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
             </Banner>
           )}
+          {/* The mail with the confirmation waits, or did not go: where the confirmation is said, and on Overview. */}
+          {model.tab === 'overview' || model.tab === 'changes' ? mailState : null}
           {/* B-TH-256: the result of an Accept / Decline of a re-promise. */}
           <LinksSaid model={model.links} actions={actions?.links} />
           {model.depth && <DepthNotice model={model.depth} actions={actions?.depth} />}

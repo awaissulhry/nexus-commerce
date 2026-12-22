@@ -198,6 +198,8 @@ enum EmailWaitReason {
   PAUSED
   /// The mail service no longer takes the key: a person connects the mailbox again.
   SIGN_IN
+  /// The mail service does not answer (its port, its name, its certificate), or is too busy: tried again by itself.
+  NO_ANSWER
 }
 
 /// Where a mail is (A1 §2.3). QUEUED → SENDING → SENT → DELIVERED; SENT or DELIVERED → BOUNCED → COMPLAINED (a later

@@ -50,6 +50,7 @@
         "worksDomain": "Funziona",
         "paused": "In pausa",
         "stopped": "Non funziona",
+        "silent": "Non risponde",
         "rests": "Piena per oggi"
       },
       "what": {
@@ -58,6 +59,9 @@
         "nothingLast": "Niente. Ultima email {at}, da {address}",
         "nothingDomain": "Niente. Le email partono dal tuo indirizzo web",
         "stopped": "{service} dice: {why}. Nessuna email parte",
+        "silentNone": "{service} non risponde. Le email non possono partire",
+        "silent_one": "{service} non risponde. 1 email aspetta",
+        "silent_other": "{service} non risponde. {count} email aspettano",
         "pausedNone": "Nessuna email parte",
         "paused_one": "Nessuna email parte. 1 email aspetta",
         "paused_other": "Nessuna email parte. {count} email aspettano",
@@ -65,12 +69,15 @@
         "rests_one": "{service} non accetta altre email oggi. 1 email aspetta",
         "rests_other": "{service} non accetta altre email oggi. {count} email aspettano",
         "waits_one": "1 email aspetta: le email di oggi sono finite. Inviti e link di accesso partono ancora",
-        "waits_other": "{count} email aspettano: le email di oggi sono finite. Inviti e link di accesso partono ancora"
+        "waits_other": "{count} email aspettano: le email di oggi sono finite. Inviti e link di accesso partono ancora",
+        "waitsSoon_one": "1 email aspetta qualche minuto",
+        "waitsSoon_other": "{count} email aspettano qualche minuto"
       },
       "until": {
         "copy": "Copi ogni link e documento e li mandi tu",
         "reconnect": "Copi ogni link e documento. Ricollega la casella",
         "goOn": "Partono quando premi “Riprendi”",
+        "triesAgain": "L’app riprova ogni 5 minuti. Poi partono da sole",
         "byItself": "Partono da sole dalle {at}",
         "byItselfSoon": "Partono da sole"
       },
@@ -173,6 +180,7 @@
       "body": "Microsoft toglie le password alle app. Una casella aziendale funziona solo se il suo amministratore tiene acceso “SMTP AUTH”; un indirizzo Outlook privato non funziona."
     },
     "address": "Il tuo indirizzo email",
+    "onlyYou": "Usa una casella che apri solo tu. Chi può leggerla può entrare come le tue persone e i tuoi clienti.",
     "host": "Server per l’invio (SMTP)",
     "hostHint": "Te lo dice il tuo fornitore di posta. Esempio: smtp.example.com",
     "port": "Porta",
@@ -241,6 +249,11 @@
       "title": "{service} dice: la password è sbagliata",
       "do": "Hai scritto la password normale? Serve la password per le app: 16 lettere. Copiala di nuovo, tutta. Se la verifica in due passaggi è spenta, prima accendila.",
       "short": "la password è sbagliata"
+    },
+    "KEY_LOST": {
+      "title": "L’app ha perso la chiave della casella",
+      "do": "Scrivi di nuovo la password per le app, o creane una nuova.",
+      "short": "la chiave è persa, ricollega"
     },
     "NEEDS_APP_PASSWORD": {
       "title": "{service} dice: questa è la password normale",
@@ -317,6 +330,15 @@
     "waiting_other": "{count} email aspettano ancora. Non partiranno: le trovi in “Email non partite”.",
     "back": "Puoi ricollegarla quando vuoi, con una nuova password per le app."
   },
+  "pause": {
+    "title": "Mettere in pausa la posta?",
+    "body": "Nessuna email parte finché qualcuno non preme “Riprendi”. Una email aspetta al massimo 3 giorni."
+  },
+  "stop": {
+    "title": "Non mandare questa email?",
+    "body": "Non parte mai più. Puoi scriverne una nuova quando vuoi.",
+    "go": "Non mandare"
+  },
   "said": {
     "paused": "La posta è in pausa. Nessuna email parte.",
     "goesOn": "La posta riparte.",
@@ -324,6 +346,7 @@
     "tested": "Una email di prova è in viaggio per {to}.",
     "testBad": "{service} dice: {why}.",
     "again": "L’email è di nuovo in coda. Parte da {from}.",
+    "stopped": "Questa email non parte.",
     "newLink": "Un nuovo link è in viaggio.",
     "newLinkNot": "Il nuovo link non è partito. Guarda l’elenco.",
     "let": "Le email possono andare di nuovo a {address}.",
@@ -340,6 +363,7 @@
     "sendThem": "Mandale…",
     "heldPaused": "La posta è in pausa. Prima premi “Riprendi”.",
     "heldStopped": "Nessuna email può partire. Prima ricollega la casella.",
+    "heldSilent": "Il servizio di posta non risponde. Aspetta qualche minuto.",
     "last": "Ultima email {at}",
     "noneYet": "Nessuna email partita finora",
     "tested": "Email di prova {at}",
@@ -354,10 +378,13 @@
       "PAUSED_one": "1 email aspetta che tu prema “Riprendi”.",
       "PAUSED_other": "{count} email aspettano che tu prema “Riprendi”.",
       "SIGN_IN_one": "1 email aspetta che tu ricolleghi. Dopo 3 giorni non parte.",
-      "SIGN_IN_other": "{count} email aspettano che tu ricolleghi. Dopo 3 giorni non partono."
+      "SIGN_IN_other": "{count} email aspettano che tu ricolleghi. Dopo 3 giorni non partono.",
+      "NO_ANSWER_one": "1 email aspetta. L’app riprova ogni 5 minuti.",
+      "NO_ANSWER_other": "{count} email aspettano. L’app riprova ogni 5 minuti."
     },
     "answers": "Le risposte arrivano nella stessa casella",
-    "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge."
+    "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge.",
+    "cameBackLine": "Non vediamo le email che tornano indietro: guarda in questa casella."
   },
   "waited": {
     "title": "Fatto quando non c’era posta",
@@ -391,13 +418,14 @@
     "when": "Quando",
     "again": "Manda di nuovo",
     "againAsk": "Manda di nuovo…",
+    "stop": "Non mandare…",
     "newLink": "Manda un nuovo link",
     "blocked": "Vai agli indirizzi bloccati",
     "open": "Apri",
     "more": "Mostra altre",
     "waits": "Aspetta",
     "empty": "Tutte le email sono partite",
-    "emptyLine": "Una email che non parte appare qui, con il motivo."
+    "emptyLine": "Una email che non parte appare qui, con il motivo. Non vediamo le email che tornano indietro: guarda nella tua casella."
   },
   "why": {
     "cameBack": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
@@ -406,14 +434,16 @@
     "waits": {
       "DAILY_LIMIT": "Le email di oggi sono finite. Parte da sola.",
       "PAUSED": "La posta è in pausa.",
-      "SIGN_IN": "La casella va ricollegata."
+      "SIGN_IN": "La casella va ricollegata.",
+      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova."
     },
     "code": {
       "WRONG_PASSWORD": "Il servizio di posta non ha accettato la password.",
+      "KEY_LOST": "La chiave della casella era persa.",
       "NEEDS_APP_PASSWORD": "Il servizio di posta vuole una password per le app.",
       "SIGN_IN_BLOCKED": "Il servizio di posta ha fermato l’accesso.",
       "PASSWORDS_OFF": "Il servizio di posta non fa entrare app con una password.",
-      "TOO_MANY_TRIES": "Il servizio di posta era occupato, cinque volte.",
+      "TOO_MANY_TRIES": "Il servizio di posta era occupato.",
       "DAILY_LIMIT": "Le email di oggi erano finite.",
       "NO_SUCH_SERVER": "Il server di posta non è stato trovato.",
       "NOT_REACHED": "Il servizio di posta non ha risposto.",
@@ -427,7 +457,13 @@
       "NO_MAILBOX": "Nessuna casella era collegata.",
       "DISCONNECTED": "La casella è stata scollegata.",
       "PAUSED": "La posta era in pausa.",
-      "WAITED_TOO_LONG": "Ha aspettato tre giorni."
+      "WAITED_TOO_LONG": "Ha aspettato tre giorni.",
+      "TOO_MANY_CODES": "Questa persona ha chiesto troppi codici oggi.",
+      "CONTACT_GONE": "Questa persona non è più un contatto del cliente.",
+      "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente.",
+      "NOT_DUE": "Intanto è stato pagato, o si deve meno.",
+      "OLD_PAPER": "È stata fatta una versione più nuova del documento.",
+      "RECORD_OVER": "Intanto l’ordine è stato annullato."
     }
   },
   "twice": {
@@ -441,7 +477,7 @@
     "since": "Dal",
     "let": "Riapri…",
     "empty": "Nessun indirizzo è bloccato",
-    "emptyLine": "Un indirizzo da cui una email è tornata indietro appare qui: non ci va posta finché non lo dici tu.",
+    "emptyLine": "A un indirizzo che appare qui non parte posta. Non vediamo le email che tornano indietro: guarda nella tua casella.",
     "reason": {
       "BOUNCE": "Una email è tornata indietro: l’indirizzo non funzionava",
       "COMPLAINT": "La persona ha segnato la nostra email come spam",
@@ -491,11 +527,27 @@
     "BLOCKED_ADDRESS": "A questo indirizzo non parte nessuna email: è bloccato. Prima sbloccalo in “Indirizzi bloccati”.",
     "MAY_ARRIVE_TWICE": "Questa email forse è arrivata. Rimandala solo se non è arrivata.",
     "WENT_ALREADY": "Questa email intanto è partita. Non viene mandata due volte.",
+    "TOO_OLD": "Questa email ha più di 30 giorni. Scrivine una nuova.",
+    "NOT_WAITING": "Questa email non aspetta più. Riguarda la lista.",
+    "CONTACT_GONE": "Questa persona non è più un contatto del cliente. Scrivi a un’altra persona.",
+    "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente. Non è partito nulla.",
+    "NOT_DUE": "Intanto è stato pagato, o si deve meno. Guarda prima le fatture.",
+    "OLD_PAPER": "È stata fatta una versione più nuova del documento. Manda quella dalla sua pagina.",
+    "RECORD_OVER": "Intanto l’ordine è stato annullato. Non è partito nulla.",
     "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato."
   },
   "refused": "Non ha funzionato: {why}",
   "failed": "Non ha funzionato. Riprova.",
   "changed": "Qualcuno l’ha cambiato intanto. Guarda di nuovo.",
   "noRight": "Non puoi farlo. Chiedi al titolare.",
-  "back": "Collegamenti"
+  "back": "Collegamenti",
+  "paper": {
+    "WAITS": "L’email con questo documento aspetta",
+    "NOT_GONE": "L’email con questo documento non è partita",
+    "NOT_SURE": "L’email con questo documento forse non è arrivata",
+    "CAME_BACK": "L’email con questo documento è tornata indietro",
+    "STOPPED": "L’email con questo documento è stata fermata",
+    "stoppedWhy": "Uno di noi ha premuto “Non mandare”.",
+    "look": "Email non partite"
+  }
 }

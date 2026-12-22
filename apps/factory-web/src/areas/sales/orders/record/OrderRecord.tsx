@@ -8,6 +8,7 @@ import { readOnceMore, spreadLater } from '../../../../lib/api/read-once-more' /
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PaperMailState } from '../../../../record-panels/PaperMailState'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
 import { readStyle } from '../../inquiries/api'
@@ -1088,6 +1089,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     >
     <OrderRecordView
       model={model}
+      mailState={value ? <PaperMailState record={{ type: 'SalesOrder', id: value.id }} onChange={() => depth.actions.onRetry?.('confirmation')} /> : null}
       // B-TH-214: the docked thread (Head with Activity's doors, files line, Files view, feed, box). owr-s2-25 (the Owner 2026-11-30; research
       // owr-b-print-research.md A6): no print address — the design's chat has no "Print or save as PDF" (P/chat.js:150-170), no print view.
       // F-SA-262: the dock's pick — This order · <Customer> (general) · Projects ▾ · Work orders ▾ (office only) · All of <Customer>.

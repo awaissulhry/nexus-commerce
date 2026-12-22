@@ -7,31 +7,37 @@ import { openNoticesOn } from '../../notifications/store'
 import { mailboxOf } from './account'
 
 /**
- * The factory's own mailbox stopped, said at once (the bell): its mail service no longer lets us in, or the day's mails are used up.
+ * The factory's own mailbox stopped, said at once (the bell): its mail service no longer lets us in or has not answered for ten minutes, or the
+ * day's mails are used up.
  * To every ACTIVE office person who manages the connections of the whole factory (integrations.manage) and reaches Home — the people
  * who can repair it; it opens Connections. When mail goes again, or the mailbox was disconnected, what the bell still said is done.
- * What a person did themselves (pause, disconnect) tells nobody. Today says the same while it lasts (insights/sources/mail-stopped.ts).
+ * What a person did (connected, paused, disconnected) is told to the OTHERS who manage the connections, by name: a mailbox changed by
+ * somebody who should not have is seen the same minute. Today says the same while it lasts (insights/sources/mail-stopped.ts).
  */
 
 const changed = emailEvents.find((event) => event.type === 'email.mailbox_changed')!
-const KEYS = { STOPPED: 'notifications.mailbox.stopped', LIMIT: 'notifications.mailbox.full' } as const
-type Payload = { readonly accountId: string; readonly change: string }
+const KEYS = { STOPPED: 'notifications.mailbox.stopped', NO_ANSWER: 'notifications.mailbox.silent', LIMIT: 'notifications.mailbox.full' } as const
+const DONE_BY = { CONNECTED: 'notifications.mailbox.connected', PAUSED: 'notifications.mailbox.paused', DISCONNECTED: 'notifications.mailbox.disconnected' } as const
+type Payload = { readonly accountId: string; readonly change: string; readonly byId?: string | undefined }
+const keyOf = (change: string, byId: string | undefined) => (change in KEYS ? KEYS[change as keyof typeof KEYS] : byId && change in DONE_BY ? DONE_BY[change as keyof typeof DONE_BY] : null)
 
 export const MAILBOX_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'email.mailboxStopped',
     events: [changed.type],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const { accountId, change } = changed.payload.parse(raw) as Payload
-      if (change !== 'STOPPED' && change !== 'LIMIT') return []
-      const mailbox = await mailboxOf(context.tx)
-      if (!mailbox || mailbox.id !== accountId || mailbox.status !== 'ACTIVE') return []
+      const { accountId, change, byId } = changed.payload.parse(raw) as Payload
+      const messageKey = keyOf(change, byId)
+      const mailbox = messageKey ? await mailboxOf(context.tx) : null
+      if (!messageKey || !mailbox || mailbox.id !== accountId) return []
+      // A stop that is over before the bell rings is not told; what a person did always is.
+      if (change in KEYS && mailbox.status !== 'ACTIVE') return []
       const { address } = mailbox.settings
       const drafts: Draft[] = []
       for (const userId of await context.people()) {
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, INTEGRATIONS_MANAGE, {})) continue
-        drafts.push({ userId, category: 'ALERT', record: { type: 'Mailbox', id: accountId, label: address }, companyId: null, anchor: null, messageKey: KEYS[change], params: { title: address }, actorId: null })
+        drafts.push({ userId, category: 'ALERT', record: { type: 'Mailbox', id: accountId, label: address }, companyId: null, anchor: null, messageKey, params: { title: address, ...(byId ? { actor: byId } : {}) }, actorId: byId ?? null })
       }
       return drafts
     },

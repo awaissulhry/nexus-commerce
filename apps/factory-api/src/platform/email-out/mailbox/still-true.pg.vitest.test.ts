@@ -1,0 +1,133 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedEmail } from '../../../../../../packages/factory-db/seed/email'
+import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seed as seedReceivables, type ReceivablesSeed } from '../../../../../../packages/factory-db/seed/receivables'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { mailboxAdapter } from '../../../adapters/mailbox/mailbox'
+import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
+import { callerFor } from '../../../core/command'
+import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
+import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../auth/sessions/testing/harness'
+import { systemContext } from '../../outbox/system'
+import { useSecrets } from '../../secrets/service'
+import { emailSendHandler } from '../outbound'
+import { runMailboxQueue } from './queue'
+await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
+
+/**
+ * A mail that waited for the mailbox, or that is sent again, is asked whether it is still true: with the seeds' customer, contact,
+ * invoice and payment reminder (made-up data), a real database, the app's routes and a made-up mail server. Nothing leaves this machine.
+ */
+
+type Json = Record<string, any>
+const NS = 'still-true'
+const key = (name: string) => seedUuid(NS, name)
+const ADDRESS = 'orders@seed-a.example'
+const CONTACT = 'accounts.p1@example.com'
+const log = { info: () => undefined, warn: () => undefined, error: () => undefined }
+const TOMORROW = { now: () => new Date(Date.now() + 25 * 3_600_000) }
+
+let h: Harness
+let server: MadeUpMailServer
+let seeded: ReceivablesSeed
+let owner: Browser
+const rows = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+const mailOf = async (id: string) => (await rows(`SELECT * FROM "EmailOutbound" WHERE id = $1`, [id]))[0]!
+const shown = async (id: string) => (await owner.get('/email/delivery?notGone=true')).body.mails.find((mail: Json) => mail.id === id)
+
+async function work(id: string, clock: { now(): Date }): Promise<void> {
+  const [row] = await rows(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [id])
+  await emailSendHandler(() => h.email, { clock }).handle({ eventId: row!.id, type: row!.type, version: row!.version, context: row!.context, tenantId: row!.tenantId, companyId: row!.companyId, siteId: row!.siteId, subject: row!.subject, correlationId: row!.correlationId, causationId: row!.causationId, source: row!.source, occurredAt: toUtcIso(row!.occurredAt), payload: row!.payload }, { caller: callerFor(h.database, systemContext(row!.tenantId, newId())), attempt: 1 })
+}
+
+/** Written on the record while the day is full: it waits. */
+async function waits(record: { type: string; id: string }, to: string, more: Json = {}): Promise<string> {
+  await rows(`UPDATE "IntegrationAccount" SET settings = settings || jsonb_build_object('limitHitAt', $2::text) WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [key('tenant'), new Date().toISOString()])
+  const answer = await owner.post(`/threads/${record.type}/${record.id}/emails`, { to: [to], subject: 'About your account', body: 'Please look at this.', ...more })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+  await work(answer.body.email.id, { now: () => new Date(Date.now() + 11_000) })
+  expect(await mailOf(answer.body.email.id)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT' })
+  return answer.body.email.id as string
+}
+
+/** The day opens: what waited leaves, if it is still true. */
+async function dayOpens(id: string): Promise<Json> {
+  server.reset()
+  expect(await runMailboxQueue({ database: h.database, log, clock: TOMORROW })).toMatchObject({ gone: 1, failed: 0 })
+  await work(id, TOMORROW)
+  return mailOf(id)
+}
+/** An order of the customer P1. */
+const order = async () => ({ type: 'SalesOrder', id: (await rows(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND status <> 'CANCELLED' ORDER BY id LIMIT 1`, [key('tenant'), key('party:P1')]))[0]!.id as string })
+const again = async (id: string) => {
+  const answer = await owner.post(`/email/delivery/${id}/again`, {})
+  return [answer.status, answer.body.error?.issues[0].path ?? null]
+}
+
+beforeAll(async () => {
+  server = await MadeUpMailServer.start()
+  h = await startHarness('email_still_true', { mailbox: mailboxAdapter({ road: server.road(), visitMs: 3_000 }), mailboxMode: 'LIVE' })
+  useSecrets(h.secrets)
+  for (const seed of [seedCore, seedNumbering, seedReasons, seedFiles, seedEmail]) await seed({ db: h.database, namespace: NS })
+  seeded = await seedReceivables({ db: h.database, namespace: NS })
+  const tenant = { id: key('tenant'), slug: NS, companies: [{ id: key('company:A'), code: 'A' }, { id: key('company:B'), code: 'B' }] }
+  await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }))
+  const user = await addUser(h, tenant, { email: 'olga.owner@still-true.example.com', role: 'owner' })
+  owner = new Browser(h.app)
+  await owner.signIn(tenant.slug, user.email, user.password)
+  await stepUp(h, owner, await enrolTotp(h, owner))
+  const connected = await owner.post('/integrations/mailbox/connect', { service: 'GMAIL', address: ADDRESS, password: 'abcdefghijklmnop' })
+  expect(connected.body, JSON.stringify(connected.body)).toMatchObject({ problem: null })
+}, 300_000)
+
+afterAll(async () => {
+  useSecrets(undefined)
+  await h?.close()
+  await server?.stop()
+}, 60_000)
+
+describe('a mail that waited', () => {
+  it('leaves the next day when nothing changed', async () => {
+    const [reminder] = await rows(`SELECT id FROM "PaymentReminder" WHERE "tenantId" = $1`, [key('tenant')])
+    const id = await waits({ type: 'PaymentReminder', id: reminder!.id }, CONTACT)
+    expect(await dayOpens(id)).toMatchObject({ status: 'SENT' })
+    expect(server.taken.map((mail) => mail.to)).toEqual([[CONTACT]])
+  })
+
+  it('asks for no money that was paid meanwhile, and not on "Send again" either', async () => {
+    const [reminder] = await rows(`SELECT id, "partyId", "companyId" FROM "PaymentReminder" WHERE "tenantId" = $1`, [key('tenant')])
+    const id = await waits({ type: 'PaymentReminder', id: reminder!.id }, CONTACT)
+    const paymentId = newId()
+    await rows(`INSERT INTO "Payment" (id, "tenantId", "companyId", "partyId", amount, currency, "receivedOn", "externalRef") VALUES ($1, $2, $3, $4, 41000, 'EUR', '2026-12-09', 'MADE-UP-PAID')`, [paymentId, key('tenant'), reminder!.companyId, reminder!.partyId])
+    await rows(`INSERT INTO "PaymentAllocation" (id, "tenantId", "companyId", "partyId", "paymentId", "invoiceId", amount, "createdAt") VALUES ($1, $2, $3, $4, $5, $6, 41000, '2026-12-09T09:00:00Z')`, [newId(), key('tenant'), reminder!.companyId, reminder!.partyId, paymentId, seeded.money.sampleInvoiceId])
+    expect(await dayOpens(id)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_DUE', waitingFor: null })
+    expect(server.taken).toEqual([])
+    expect(await shown(id)).toMatchObject({ code: 'NOT_DUE', again: null, mayStop: false })
+    expect(await again(id)).toEqual([409, 'refusal/NOT_DUE'])
+    expect(server.taken).toEqual([])
+  })
+
+  it('does not reach a person who is no contact of the customer any more', async () => {
+    const id = await waits(await order(), CONTACT)
+    await rows(`UPDATE "PartyContact" SET status = 'ARCHIVED' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
+    expect(await dayOpens(id)).toMatchObject({ status: 'FAILED', failureCode: 'CONTACT_GONE' })
+    expect(await again(id)).toEqual([409, 'refusal/CONTACT_GONE'])
+    expect(server.taken).toEqual([])
+    await rows(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
+  })
+
+  it('never goes to an address that is another customer\'s now, unless a person had allowed exactly that', async () => {
+    const id = await waits(await order(), 'moved@example.com')
+    await rows(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email) VALUES ($1, $2, $3, 'Mo Moved', 'moved@example.com')`, [newId(), key('tenant'), key('party:P2')])
+    expect(await dayOpens(id)).toMatchObject({ status: 'FAILED', failureCode: 'OTHER_CUSTOMER' })
+    expect(await again(id)).toEqual([409, 'refusal/OTHER_CUSTOMER'])
+    expect(server.taken).toEqual([])
+    const allowed = await waits(await order(), 'moved@example.com', { sendOutside: true })
+    expect(await dayOpens(allowed)).toMatchObject({ status: 'SENT' })
+  })
+})

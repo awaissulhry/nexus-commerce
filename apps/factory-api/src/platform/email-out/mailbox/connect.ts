@@ -10,7 +10,6 @@ import { messageIdFor } from '@nexus/factory-domain/email/headers'
 import {
   isSignInProblem,
   MAILBOX_CODE,
-  MAILBOX_PROBLEMS,
   mailboxAddressOf,
   mailboxDomainOf,
   mailboxPasswordOf,
@@ -37,9 +36,10 @@ import type { SecretsService } from '../../secrets/envelope'
 import { SECRET_PURPOSES, storeSecret } from '../../secrets/store'
 import type { MailboxKey, OutgoingMail } from '../port'
 import type { EmailRuntime } from '../service'
-import { endSenders, leadSenders, mailboxOf, makeSenders, markSenders, statusOf, stopOf, writeSettings, type Mailbox, type MailboxSettings } from './account'
+import { endSenders, leadSenders, mailboxOf, makeSenders, markSenders, senderStateOf, statusOf, writeSettings, type Mailbox, type MailboxSettings } from './account'
 import type { MailboxView } from './contract'
 import { endWaiting, letWaitingGo, queueView, recordStop } from './queue'
+import { saidOf } from './said'
 
 /**
  * Connecting the factory's own mailbox from the page Connections:
@@ -60,6 +60,9 @@ import { endWaiting, letWaitingGo, queueView, recordStop } from './queue'
 
 type Db = FactoryClient | Prisma.TransactionClient
 const [, , , changed] = emailEvents
+
+/** The person who does it, for the bell of the others. */
+const byOf = ({ context }: Pick<CommandTools, 'context'>): { byId?: string } => (context.audience === 'office' ? { byId: context.actorId } : {})
 
 function officeOf(caller: CommandCaller): { readonly context: OfficeContext; readonly actor: Actor } {
   const context = caller.factoryContext
@@ -113,7 +116,7 @@ async function viewIn(client: Db, runtime: Pick<EmailRuntime, 'mailboxMode'>, ac
       connectedAt: settings.connectedAt!,
       testedAt: settings.testedAt,
       lastSentAt: last?.sentAt ? toUtcIso(last.sentAt) : null,
-      problem: isSignInProblem(settings.problem) ? { code: settings.problem!, since: settings.problemAt ?? settings.connectedAt! } : null,
+      problem: isSignInProblem(settings.problem) ? { code: settings.problem!, since: settings.problemAt ?? settings.connectedAt! } : settings.silence ? { code: settings.silence.problem, since: settings.silence.since } : null,
     },
     queue: {
       used: queue.used,
@@ -190,12 +193,11 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
       throw new InvalidStateError(error.message)
     }
     if (!(error instanceof GatewayCallFailed)) throw error
-    if (error.kind === 'timeout') return 'NOT_REACHED'
-    return (MAILBOX_PROBLEMS as readonly string[]).includes(error.problem ?? '') ? (error.problem as MailboxProblem) : 'OTHER'
+    return saidOf(error)
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'silence'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, silence: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -252,7 +254,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
       before: { address: current.settings.connectedAt ? current.settings.address : null, key: current.credentialsSecretId ? 'sealed' : null },
       after: { service: body.service, address, host: server.host, port, mode: runtime.mailboxMode, key: current.credentialsSecretId ? 'replaced' : 'sealed', senders, gone },
     })
-    tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null } }))
+    tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null, ...byOf(tools) } }))
     return { at: toUtcIso(now), gone }
   })
   return { test: { to: mail.to[0]!, at: result.at }, problem: null, gone: result.gone, state: await readMailbox(runtime, caller) }
@@ -302,15 +304,15 @@ export async function testMailboxAgain(runtime: EmailRuntime, caller: CommandCal
   const problem = await tryMailbox(runtime, caller, mailbox.id, mail, null)
   const { result } = await command(caller, { name: 'email.testMailbox', input: { accountId: mailbox.id } }, async (tools) => {
     if (problem) {
-      await recordStop(tools, mailbox.id, problem)
+      await recordStop(tools, mailbox.id, problem, mailbox.credentialsSecretId)
       return { at: toUtcIso(tools.now), gone: 0 }
     }
     const current = connected(await mailboxOf(tools.tx))
-    const settings = await writeSettings(tools.tx, current, { testedAt: toUtcIso(tools.now), problem: null, problemAt: null, limitHitAt: null })
+    const settings = await writeSettings(tools.tx, current, { testedAt: toUtcIso(tools.now), problem: null, problemAt: null, limitHitAt: null, silence: null })
     if (current.status === 'ACTIVE') await markSenders(tools.tx, current.id, 'SUCCESS', tools.now)
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { problem: current.settings.problem }, after: { tested: true, problem: null, gone } })
-    if (current.settings.problem) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'RESUMED', problem: null } }))
+    if (current.settings.problem || current.settings.silence?.saidAt) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'RESUMED', problem: null } }))
     return { at: toUtcIso(tools.now), gone }
   })
   return { test: problem ? null : { to: mail.to[0]!, at: result.at }, problem, gone: result.gone, state: await readMailbox(runtime, caller) }
@@ -327,7 +329,7 @@ export async function disconnectMailbox(runtime: EmailRuntime, caller: CommandCa
     await tools.tx.integrationAccount.update({ where: { id: current.id }, data: { status: 'DISABLED', credentialsSecretId: null, settings: { ...current.settings, ...EMPTY } }, select: { id: true } })
     if (current.credentialsSecretId) await tools.tx.secretValue.delete({ where: { id: current.credentialsSecretId }, select: { id: true } })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { status: current.status, address: current.settings.address, key: 'sealed' }, after: { status: 'DISABLED', key: 'deleted', sendersEnded: ended, sendersBack: back, notSent } })
-    tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'DISCONNECTED', problem: null } }))
+    tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'DISCONNECTED', problem: null, ...byOf(tools) } }))
     return { notSent }
   })
   return { notSent: result.notSent, state: await readMailbox(runtime, caller) }
@@ -353,9 +355,8 @@ export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller
 export async function mailboxPaused(tools: CommandTools, accountId: string, paused: boolean): Promise<void> {
   const mailbox = await mailboxOf(tools.tx)
   if (!mailbox || mailbox.id !== accountId) return
-  const stop = stopOf(mailbox, tools.now)
-  await markSenders(tools.tx, accountId, paused ? 'PENDING' : stop === 'SIGN_IN' ? 'FAILED' : 'SUCCESS', tools.now)
+  await markSenders(tools.tx, accountId, senderStateOf(mailbox, tools.now), tools.now)
   if (!paused) await letWaitingGo(tools, mailbox)
-  tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: paused ? 'PAUSED' : 'RESUMED', problem: null } }))
+  tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: paused ? 'PAUSED' : 'RESUMED', problem: null, ...byOf(tools) } }))
 }
 

@@ -31,6 +31,7 @@ export interface NotSentModel {
 export interface NotSentActions {
   readonly onAgain?: (mail: NotGoneMail) => void
   readonly onNewLink?: (mail: NotGoneMail) => void
+  readonly onStop?: (mail: NotGoneMail) => void
   readonly onMore?: () => void
   readonly onRetry?: () => void
 }
@@ -68,7 +69,11 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
               </span>,
               timeOf(mail.at, model.now, locale),
               <span key="acts" className="fw-cnx-acts">
-                {mail.again === 'SEND' ? (
+                {mail.mayStop ? (
+                  <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onStop?.(mail)}>
+                    {t('notSent.stop')}
+                  </Button>
+                ) : mail.again === 'SEND' ? (
                   <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onAgain?.(mail)}>
                     {t(mayArriveTwice(mail) ? 'notSent.againAsk' : 'notSent.again')}
                   </Button>
@@ -101,6 +106,19 @@ export function TwiceWindow({ mail, busy, onGo, onClose }: { readonly mail: NotG
   return (
     <WindowShell open onClose={() => onClose?.()} title={t('twice.title')} subtitle={mail.to.join(', ')} act={{ words: t('twice.go'), busy, onAct: () => onGo?.() }}>
       <p>{t('twice.body')}</p>
+    </WindowShell>
+  )
+}
+
+/** "Do not send…": a mail that waits for the mailbox never leaves; said before the press, since it cannot come back. */
+export function StopWindow({ mail, busy, refused, onGo, onClose }: { readonly mail: NotGoneMail; readonly busy: boolean; readonly refused: string | null; readonly onGo?: () => void; readonly onClose?: () => void }) {
+  const t = useT(NS)
+  return (
+    <WindowShell open onClose={() => onClose?.()} title={t('stop.title')} subtitle={mail.to.join(', ')} act={{ words: t('stop.go'), danger: true, busy, onAct: () => onGo?.() }}>
+      <div className="fw-cnx-window">
+        {refused && <Banner tone="danger" title={refused} />}
+        <p>{t('stop.body')}</p>
+      </div>
     </WindowShell>
   )
 }

@@ -11,7 +11,7 @@ export interface MailNow {
   readonly ready: boolean
   readonly from: string | null
   readonly ownMailbox: boolean
-  readonly because: 'NOT_CONNECTED' | 'PAUSED' | 'STOPPED' | null
+  readonly because: 'NOT_CONNECTED' | 'PAUSED' | 'STOPPED' | 'NO_ANSWER' | null
   readonly canConnect: boolean
   /** Where a mailbox is connected (`/w/<company>/admin/connections`). */
   readonly href: string

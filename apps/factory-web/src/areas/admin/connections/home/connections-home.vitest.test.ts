@@ -10,9 +10,9 @@ import type { IntegrationAccount } from '../api'
 import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper } from './api'
 import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
-import { MailboxWindow, type MailboxWindowModel } from './view/MailboxWindow'
+import { MailboxWindow, PauseWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
-import { NotSentList } from './view/MailLists'
+import { NotSentList, StopWindow } from './view/MailLists'
 import { WaitedWindow } from './view/WaitedWindow'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -50,6 +50,11 @@ describe('the lines', () => {
     expect(mailLine({ ...BOX, status: 'STOPPED', mailbox: { ...BOX.mailbox!, problem: { code: 'WRONG_PASSWORD', since: NOW } }, queue: waiting(4, 'SIGN_IN') })).toMatchObject({ tone: 'danger', act: 'reconnect', problem: 'WRONG_PASSWORD', count: 4 })
     expect(mailLine({ ...BOX, queue: waiting(3, 'DAILY_LIMIT', NOW) })).toMatchObject({ state: 'works', tone: 'warning', what: 'waits', until: 'byItself', count: 3 })
     expect(mailLine({ ...BOX, status: 'RESTS', queue: waiting(3, 'DAILY_LIMIT') })).toMatchObject({ state: 'rests', what: 'rests', at: null })
+    // Nobody answers: said once it lasted; before that some mails wait for minutes, and nothing says that the day is used up.
+    const silent = { ...BOX, status: 'NO_ANSWER' as const, mailbox: { ...BOX.mailbox!, problem: { code: 'NOT_REACHED' as const, since: NOW } } }
+    expect(mailLine({ ...silent, queue: waiting(2, 'NO_ANSWER') })).toMatchObject({ tone: 'danger', state: 'silent', what: 'silent', until: 'triesAgain', act: 'reconnect', count: 2 })
+    expect(mailLine(silent)).toMatchObject({ what: 'silentNone' })
+    expect(mailLine({ ...BOX, queue: waiting(1, 'NO_ANSWER') })).toMatchObject({ state: 'works', what: 'waitsSoon', until: 'byItself' })
     // Nothing waits: no "0 mails wait".
     expect(mailLine({ ...BOX, status: 'PAUSED' })).toMatchObject({ what: 'pausedNone' })
     expect(mailLine({ ...BOX, status: 'RESTS' })).toMatchObject({ what: 'restsNone' })
@@ -110,6 +115,7 @@ describe('the window', () => {
     expect(gmail.match(/<input(?![^>]*hidden)/g)).toHaveLength(2)
     expect(gmail).toContain('type="password"')
     expect(gmail).not.toContain('Mail server')
+    expect(gmail).toContain('Use a mailbox that only you open. Who can read it can sign in as your people and customers.')
     expect(window({ draft: { ...model.draft, service: 'OTHER' } })).toContain('Mail server for sending')
   })
 
@@ -135,6 +141,19 @@ describe('the window', () => {
     const done = window({ done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 1, state: BOX }, waited: 3 })
     for (const words of ['Mail works', 'olga@seed-a.example', '1 mail waited. It leaves now.', 'Look at the 3…', 'Answers come to the same mailbox']) expect(done, words).toContain(words)
     expect(done).not.toContain('abcd efgh')
+  })
+})
+
+describe('a mail that waits, and pausing', () => {
+  const words = (view: ReactNode) => (['en', 'it'] as const).map((locale) => draw(view, locale))
+  it('says before the press that a stopped mail never leaves, and that nothing leaves while mail is paused', () => {
+    const mail = { id: 'x1', to: ['ada@customer.example'] } as unknown as NotGoneMail
+    const [stop, ferma] = words(createElement(StopWindow, { mail, busy: false, refused: null }))
+    for (const said of ['Do not send this mail?', 'It never leaves.', 'ada@customer.example']) expect(stop, said).toContain(said)
+    expect(ferma).toContain('Non mandare questa email?')
+    const [pause, pausa] = words(createElement(PauseWindow, { model: { address: 'orders@seed-a.example', asksCode: true, code: '', codeProblem: null, refused: null, busy: false } }))
+    for (const said of ['Pause mail?', 'at most 3 days', '6-digit code']) expect(pause, said).toContain(said)
+    expect(pausa).toContain('Mettere in pausa la posta?')
   })
 })
 

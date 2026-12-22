@@ -50,6 +50,7 @@
         "worksDomain": "Works",
         "paused": "Paused",
         "stopped": "Does not work",
+        "silent": "Does not answer",
         "rests": "Full for today"
       },
       "what": {
@@ -58,6 +59,9 @@
         "nothingLast": "Nothing. Last mail {at}, from {address}",
         "nothingDomain": "Nothing. Mails leave from your own web address",
         "stopped": "{service} says: {why}. No mail leaves",
+        "silentNone": "{service} does not answer. Mails cannot leave",
+        "silent_one": "{service} does not answer. 1 mail waits",
+        "silent_other": "{service} does not answer. {count} mails wait",
         "pausedNone": "No mail leaves",
         "paused_one": "No mail leaves. 1 mail waits",
         "paused_other": "No mail leaves. {count} mails wait",
@@ -65,12 +69,15 @@
         "rests_one": "{service} takes no more mails today. 1 mail waits",
         "rests_other": "{service} takes no more mails today. {count} mails wait",
         "waits_one": "1 mail waits: today’s mails are used up. Invitations and sign-in links still go",
-        "waits_other": "{count} mails wait: today’s mails are used up. Invitations and sign-in links still go"
+        "waits_other": "{count} mails wait: today’s mails are used up. Invitations and sign-in links still go",
+        "waitsSoon_one": "1 mail waits for some minutes",
+        "waitsSoon_other": "{count} mails wait for some minutes"
       },
       "until": {
         "copy": "You copy each link and paper, and send it yourself",
         "reconnect": "You copy each link and paper. Connect the mailbox again",
         "goOn": "They leave when you press “Go on”",
+        "triesAgain": "The app tries again every 5 minutes. Then they go by themselves",
         "byItself": "They go by themselves from {at}",
         "byItselfSoon": "They go by themselves"
       },
@@ -173,6 +180,7 @@
       "body": "Microsoft stops passwords for apps. A company mailbox works only while its administrator keeps “SMTP AUTH” on; a private Outlook address does not work."
     },
     "address": "Your mail address",
+    "onlyYou": "Use a mailbox that only you open. Who can read it can sign in as your people and customers.",
     "host": "Mail server for sending (SMTP)",
     "hostHint": "Your mail provider tells you. Example: smtp.example.com",
     "port": "Port",
@@ -241,6 +249,11 @@
       "title": "{service} says: the password is wrong",
       "do": "Did you type your normal password? You need the app password: 16 letters. Copy it again, all of it. If 2-Step Verification is off, switch it on first.",
       "short": "the password is wrong"
+    },
+    "KEY_LOST": {
+      "title": "The app lost the key of the mailbox",
+      "do": "Type the app password again, or make a new one.",
+      "short": "the key is lost, connect again"
     },
     "NEEDS_APP_PASSWORD": {
       "title": "{service} says: this is your normal password",
@@ -317,6 +330,15 @@
     "waiting_other": "{count} mails still wait. They will not go: you find them under “Mails that did not go”.",
     "back": "You can connect again at any time, with a new app password."
   },
+  "pause": {
+    "title": "Pause mail?",
+    "body": "No mail leaves until somebody presses “Go on”. A mail waits at most 3 days."
+  },
+  "stop": {
+    "title": "Do not send this mail?",
+    "body": "It never leaves. You can write a new one at any time.",
+    "go": "Do not send"
+  },
   "said": {
     "paused": "Mail is paused. No mail leaves.",
     "goesOn": "Mail goes again.",
@@ -324,6 +346,7 @@
     "tested": "A test mail is on its way to {to}.",
     "testBad": "{service} says: {why}.",
     "again": "The mail is in the queue again. It leaves from {from}.",
+    "stopped": "This mail does not go.",
     "newLink": "A new link is on its way.",
     "newLinkNot": "The new link did not go. Look at the list.",
     "let": "Mail may go to {address} again.",
@@ -340,6 +363,7 @@
     "sendThem": "Send them…",
     "heldPaused": "Mail is paused. Press “Go on” first.",
     "heldStopped": "No mail can go. Connect the mailbox again first.",
+    "heldSilent": "The mail service does not answer. Wait some minutes.",
     "last": "Last mail {at}",
     "noneYet": "No mail left yet",
     "tested": "Test mail {at}",
@@ -354,10 +378,13 @@
       "PAUSED_one": "1 mail waits until you press “Go on”.",
       "PAUSED_other": "{count} mails wait until you press “Go on”.",
       "SIGN_IN_one": "1 mail waits until you connect again. After 3 days it does not go.",
-      "SIGN_IN_other": "{count} mails wait until you connect again. After 3 days they do not go."
+      "SIGN_IN_other": "{count} mails wait until you connect again. After 3 days they do not go.",
+      "NO_ANSWER_one": "1 mail waits. The app tries again every 5 minutes.",
+      "NO_ANSWER_other": "{count} mails wait. The app tries again every 5 minutes."
     },
     "answers": "Answers come to the same mailbox",
-    "answersLine": "A customer who answers writes to {address}. Read it there: the app does not read it."
+    "answersLine": "A customer who answers writes to {address}. Read it there: the app does not read it.",
+    "cameBackLine": "We cannot see mails that come back; look into this mailbox."
   },
   "waited": {
     "title": "Made while there was no mail",
@@ -391,13 +418,14 @@
     "when": "When",
     "again": "Send again",
     "againAsk": "Send again…",
+    "stop": "Do not send…",
     "newLink": "Send a new link",
     "blocked": "See blocked addresses",
     "open": "Open",
     "more": "Show more",
     "waits": "Waits",
     "empty": "Every mail left",
-    "emptyLine": "A mail that does not go stands here, with the reason."
+    "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox."
   },
   "why": {
     "cameBack": "It came back: the address does not work. It is blocked now.",
@@ -406,14 +434,16 @@
     "waits": {
       "DAILY_LIMIT": "Today’s mails are used up. It goes by itself.",
       "PAUSED": "Mail is paused.",
-      "SIGN_IN": "The mailbox must be connected again."
+      "SIGN_IN": "The mailbox must be connected again.",
+      "NO_ANSWER": "The mail service does not answer. The app tries again."
     },
     "code": {
       "WRONG_PASSWORD": "The mail service did not take the password.",
+      "KEY_LOST": "The key of the mailbox was lost.",
       "NEEDS_APP_PASSWORD": "The mail service wants an app password.",
       "SIGN_IN_BLOCKED": "The mail service stopped the sign-in.",
       "PASSWORDS_OFF": "The mail service lets no app in with a password.",
-      "TOO_MANY_TRIES": "The mail service was busy, five times.",
+      "TOO_MANY_TRIES": "The mail service was busy.",
       "DAILY_LIMIT": "Today’s mails were used up.",
       "NO_SUCH_SERVER": "The mail server was not found.",
       "NOT_REACHED": "The mail service did not answer.",
@@ -427,7 +457,13 @@
       "NO_MAILBOX": "No mailbox was connected.",
       "DISCONNECTED": "The mailbox was disconnected.",
       "PAUSED": "Mail was paused.",
-      "WAITED_TOO_LONG": "It waited three days."
+      "WAITED_TOO_LONG": "It waited three days.",
+      "TOO_MANY_CODES": "This person asked for too many codes today.",
+      "CONTACT_GONE": "This person is no contact of the customer any more.",
+      "OTHER_CUSTOMER": "This address belongs to another customer now.",
+      "NOT_DUE": "It was paid meanwhile, or less is due.",
+      "OLD_PAPER": "A newer version of the paper was made.",
+      "RECORD_OVER": "The order was cancelled meanwhile."
     }
   },
   "twice": {
@@ -441,7 +477,7 @@
     "since": "Since",
     "let": "Let mail go…",
     "empty": "No address is blocked",
-    "emptyLine": "An address where a mail came back stands here: no mail goes there until you say so.",
+    "emptyLine": "No mail goes to an address that stands here. We cannot see mails that come back; look into your mailbox.",
     "reason": {
       "BOUNCE": "A mail came back: the address did not work",
       "COMPLAINT": "The person said our mail is spam",
@@ -491,11 +527,27 @@
     "BLOCKED_ADDRESS": "No mail goes to this address: it is blocked. Let it go first, under “Blocked addresses”.",
     "MAY_ARRIVE_TWICE": "This mail may have arrived. Send it again only if it did not.",
     "WENT_ALREADY": "This mail went meanwhile. It is not sent twice.",
+    "TOO_OLD": "This mail is older than 30 days. Write a new one.",
+    "NOT_WAITING": "This mail does not wait any more. Look at the list again.",
+    "CONTACT_GONE": "This person is no contact of the customer any more. Write to somebody else.",
+    "OTHER_CUSTOMER": "This address belongs to another customer now. Nothing was sent.",
+    "NOT_DUE": "It was paid meanwhile, or less is due. Look at the invoices first.",
+    "OLD_PAPER": "A newer version of the paper was made. Send that one from its own page.",
+    "RECORD_OVER": "The order was cancelled meanwhile. Nothing was sent.",
     "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped."
   },
   "refused": "This did not work: {why}",
   "failed": "This did not work. Try again.",
   "changed": "Somebody changed it meanwhile. Look again.",
   "noRight": "You may not do this. Ask the Owner.",
-  "back": "Connections"
+  "back": "Connections",
+  "paper": {
+    "WAITS": "The mail with it waits",
+    "NOT_GONE": "The mail with it did not go",
+    "NOT_SURE": "The mail with it may not have arrived",
+    "CAME_BACK": "The mail with it came back",
+    "STOPPED": "The mail with it was stopped",
+    "stoppedWhy": "Somebody of us pressed “Do not send”.",
+    "look": "Mails that did not go"
+  }
 }

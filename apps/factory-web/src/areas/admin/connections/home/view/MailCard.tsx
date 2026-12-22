@@ -50,13 +50,13 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
               <b>{t('card.waited', { count: waited })}</b>
               <span className="fw-cnx-sub">{first.rest > 0 ? t('card.namesMore', { names: first.shown, count: first.rest }) : first.shown}</span>
             </span>
-            <Button size="sm" variant={status === 'WORKS' ? 'primary' : 'secondary'} heldReason={status === 'PAUSED' ? t('card.heldPaused') : status === 'STOPPED' ? t('card.heldStopped') : null} onClick={() => actions?.onWaited?.()}>
+            <Button size="sm" variant={status === 'WORKS' ? 'primary' : 'secondary'} heldReason={status === 'PAUSED' ? t('card.heldPaused') : status === 'STOPPED' ? t('card.heldStopped') : status === 'NO_ANSWER' ? t('card.heldSilent') : null} onClick={() => actions?.onWaited?.()}>
               {t('card.sendThem')}
             </Button>
           </div>
         )}
         <div className="fw-cnx-row">
-          <CheckCircle2 size={18} aria-hidden data-tone={status === 'STOPPED' ? undefined : 'success'} />
+          <CheckCircle2 size={18} aria-hidden data-tone={status === 'STOPPED' || status === 'NO_ANSWER' ? undefined : 'success'} />
           <span className="fw-cnx-cell">
             <b>{mailbox.lastSentAt ? t('card.last', { at: time(mailbox.lastSentAt) }) : t('card.noneYet')}</b>
             <span className="fw-cnx-sub">{mailbox.testedAt ? t('card.tested', { at: time(mailbox.testedAt) }) : t('card.notTested')}</span>
@@ -87,6 +87,7 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
           <span className="fw-cnx-cell">
             <b>{t('card.answers')}</b>
             <span className="fw-cnx-sub">{t('card.answersLine', { address: mailbox.address })}</span>
+            <span className="fw-cnx-sub">{t('card.cameBackLine')}</span>
           </span>
         </div>
         <Disclosure summary={t('technician.title')}>

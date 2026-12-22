@@ -101,6 +101,11 @@ export const MESSAGE_TEMPLATES = {
   // The factory's own mailbox lets no mail out ({title}: its address): to who manages the connections (platform/email-out/mailbox/notices.ts).
   'notifications.mailbox.stopped': { en: 'No mail leaves from {title} any more: connect the mailbox again', it: 'Da {title} non parte più nessuna email: ricollega la casella' },
   'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: new ones wait and go by themselves', it: 'Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole' },
+  'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
+  // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
+  'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
+  'notifications.mailbox.disconnected': { en: '{actor} disconnected the mailbox {title}: no mail leaves from it any more', it: '{actor} ha scollegato la casella {title}: da lì non parte più nessuna email' },
+  'notifications.mailbox.paused': { en: '{actor} paused the mailbox {title}: mails wait', it: '{actor} ha messo in pausa la casella {title}: le email aspettano' },
   // B-W2b-35 (modules/production/calls): a station called for help, told to the type's responder team ({record}: the station; {title}: the type and the line).
   'notifications.calls.raised': { en: 'Help call from station {record}: {title}', it: 'Chiamata di aiuto dalla postazione {record}: {title}' },
   // The same from somebody who stands at no station: the place they said ({record}), the basket or the team it is about, or that nobody

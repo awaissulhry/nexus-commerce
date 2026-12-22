@@ -6,14 +6,14 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { mailboxAdapter } from '../../../adapters/mailbox/mailbox'
 import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
 import { headerOf, textOf } from '../../../adapters/ses/fake'
-import { callerFor, type CommandCaller } from '../../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
 import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
 import { useThreadRecords, type RecordScope } from '../../threads/records'
 import { deliverOutbound, emailSendHandler, NO_SENDER_ISSUE, threadMailBuilder } from '../outbound'
-import { runMailboxQueue } from './queue'
+import { recordStop, runMailboxQueue } from './queue'
 
 /**
  * The factory's own mailbox on the local stack, with the app's real routes and real sessions, a throwaway database (row-level
@@ -383,6 +383,118 @@ describe('waiting', () => {
     expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'WAITED_TOO_LONG', waitingFor: null })
     server.reset({ password: NEW_KEY })
     expect((await owner.post('/integrations/mailbox/test')).body).toMatchObject({ problem: null, state: { status: 'WORKS' } })
+  })
+})
+
+describe('a mail service that does not answer', () => {
+  const at = (minutes: number) => ({ now: () => new Date(Date.now() + minutes * 60_000) })
+  const pass = (minutes: number) => runMailboxQueue({ database: h.database, log, clock: at(minutes) })
+  const says = async () => {
+    const answer = await sales.get('/shell/notices')
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    return answer.body.mail.because
+  }
+
+  it('makes mails wait, not fail; said after ten minutes; and everything goes by itself when it answers again', async () => {
+    server.reset({ password: NEW_KEY, closed: [465, 587] })
+    const id = await write('ada@customer.example', 'Is somebody there?')
+    await work(id)
+    expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'NO_ANSWER', failureCode: null })
+    // A hiccup: it is not said yet, and the next mail does not wait for the same silence.
+    expect(await state()).toMatchObject({ status: 'WORKS', queue: { waiting: { count: 1, for: 'NO_ANSWER' } } })
+    const calls = () => rows(`SELECT id FROM "IntegrationCall" WHERE "tenantId" = $1`, [a.id])
+    const before = (await calls()).length
+    const second = await write('bea@customer.example', 'And me?')
+    await work(second)
+    expect([(await mailOf(second)).waitingFor, (await calls()).length]).toEqual(['NO_ANSWER', before])
+    expect(await pass(6)).toMatchObject({ gone: 0, failed: 0 })
+    expect([(await state()).status, await says()]).toEqual(['WORKS', null])
+    expect(await pass(12)).toMatchObject({ gone: 0, failed: 0 })
+    expect(await state()).toMatchObject({ status: 'NO_ANSWER', mailbox: { problem: { code: 'NOT_REACHED' } }, queue: { waiting: { count: 2, for: 'NO_ANSWER' } } })
+    expect(await says()).toBe('NO_ANSWER') // no window says "sent" any more
+    expect((await ring('NO_ANSWER')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.silent', false])
+    expect((await owner.get('/home/today?kind=MAIL_STOPPED')).body.items).toMatchObject([{ state: 'NO_ANSWER', severity: 'HIGH' }])
+    expect(await pass(18)).toMatchObject({ gone: 0 })
+    expect(await rows(`SELECT id FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'NO_ANSWER'`)).toHaveLength(1) // once
+
+    server.reset({ password: NEW_KEY })
+    expect(await pass(24)).toMatchObject({ gone: 2, failed: 0 })
+    expect([(await state()).status, await says(), server.taken.length]).toEqual(['WORKS', null, 0]) // asked by a sign-in: no mail was needed for it
+    expect((await ring('RESUMED')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.silent', true])
+    await work(id)
+    await work(second)
+    expect(server.taken.map((mail) => mail.to[0]).sort()).toEqual(['ada@customer.example', 'bea@customer.example'])
+  })
+
+  it('says nothing about a mailbox connected again, when the answer was to the key of before', async () => {
+    const { id, credentialsSecretId } = await account()
+    const said = (keyId: string | null) => runCommand(system(), { name: 'email.mailboxStopped', input: null }, async (tools) => {
+      await recordStop(tools, id, 'WRONG_PASSWORD', keyId)
+      return null
+    }, COMMAND_SETTINGS)
+    await said(newId())
+    expect((await state()).status).toBe('WORKS')
+    expect(credentialsSecretId).toEqual(expect.any(String))
+  })
+
+  it('has one mail to many people wait alone: those behind it go', async () => {
+    server.reset({ password: NEW_KEY })
+    const { version, id: accountId } = await account()
+    const used = (await state()).queue.used as number
+    const limit = Math.max(40, Math.ceil((used + 5) / 0.85))
+    expect((await owner.put('/integrations/mailbox/limit', { version, dailyLimit: limit })).status).toBe(200)
+    const everybody = Array.from({ length: 45 }, (_, n) => `person${n}@customer.example`)
+    const answer = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: everybody, subject: 'To all', body: 'Hello all.' })
+    const [many, one_] = [answer.body.email.id as string, await write('ada@customer.example', 'Only you.')]
+    await work(many)
+    expect((await mailOf(many)).waitingFor).toBe('DAILY_LIMIT')
+    await rows(`UPDATE "EmailOutbound" SET "waitingFor" = 'PAUSED', "waitingSince" = now() WHERE id = $1`, [one_])
+    expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ gone: 1 })
+    expect([(await mailOf(many)).waitingFor, (await mailOf(one_)).waitingFor]).toEqual(['DAILY_LIMIT', null])
+    await work(one_)
+    expect((await mailOf(one_)).status).toBe('SENT')
+    // "Do not send" ends it for good, by name, whoever wrote it; the other factory sees nothing of it.
+    expect((await ownerB.post(`/email/delivery/${many}/stop`, {})).status).toBe(404)
+    const row = (await owner.get('/email/delivery?notGone=true')).body.mails.find((mail: Json) => mail.id === many)
+    expect(row).toMatchObject({ mayStop: true, again: null })
+    expect((await owner.post(`/email/delivery/${many}/stop`, {})).body).toEqual({ id: many })
+    expect(await mailOf(many)).toMatchObject({ status: 'WITHDRAWN', waitingFor: null, withdrawnById: expect.any(String) })
+    await work(many)
+    expect(server.taken.map((mail) => mail.to)).toEqual([['ada@customer.example']])
+    const refused = await owner.post(`/email/delivery/${one_}/stop`, {})
+    expect([refused.status, refused.body.error.issues[0].path]).toEqual([409, 'refusal/NOT_WAITING'])
+    expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: 2_000 })).status, accountId).toBe(200)
+  })
+
+  it('gives one person at most ten codes in a day', async () => {
+    server.reset({ password: NEW_KEY })
+    await rows(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE provider = 'MAILBOX'`) // our own calls in a minute are another test's
+    const sample = await one(`SELECT "companyId", "identityId" FROM "EmailOutbound" WHERE "fromAddress" = $1 AND "tenantId" = $2 LIMIT 1`, [ADDRESS, a.id])
+    const code = async (to: string) => {
+      const id = newId()
+      await rows(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "templateKey", locale, "fromAddress", "fromName", "to", subject, "emailMessageId", "queuedAt") VALUES ($1, $2, $3, $4, 'auth.portal_sign_in', 'en', $5, 'x', $6, 'x', $7, now())`, [id, a.id, sample.companyId, sample.identityId, ADDRESS, [to], `<${id}@seed-a.example>`])
+      return deliverOutbound(h.email, system(), id, { retry: false, build: async () => 'Subject: made up\r\n\r\nA code.' }).then(async (outcome) => [outcome, (await mailOf(id)).failureCode])
+    }
+    for (let n = 0; n < 10; n++) expect(await code('nosy@customer.example')).toEqual(['sent', null])
+    expect(await code('nosy@customer.example')).toEqual(['failed', 'TOO_MANY_CODES'])
+    expect(await code('calm@customer.example')).toEqual(['sent', null])
+  })
+
+  it('is paused only with a fresh code, and the others who keep the connections hear who did it', async () => {
+    const second = await addUser(h, a, { email: 'oscar.owner@box-a.example.com', role: 'owner' })
+    const other = new Browser(h.app)
+    await other.signIn('box-a', second.email, second.password)
+    const otherCode = await enrolTotp(h, other)
+    const { id, version } = await account()
+    const refused = await other.post(`/integrations/accounts/${id}/pause`, { version })
+    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect((await state()).status).toBe('WORKS')
+    await stepUp(h, other, otherCode)
+    const paused = await other.post(`/integrations/accounts/${id}/pause`, { version })
+    expect(paused.status, JSON.stringify(paused.body)).toBe(200)
+    expect((await ring('PAUSED')).filter(([, key]) => key === 'notifications.mailbox.paused')).toEqual([['olga.owner', 'notifications.mailbox.paused', false]]) // never who did it
+    expect((await owner.post(`/integrations/accounts/${id}/resume`, { version: paused.body.account.version })).status).toBe(200) // going on needs no code
+    await rows(`UPDATE "User" SET status = 'DEACTIVATED' WHERE id = $1`, [second.id])
   })
 })
 

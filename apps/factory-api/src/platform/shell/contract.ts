@@ -32,7 +32,7 @@ export const shellNoticesContract = defineContract({
         from: z.string().nullable(),
         /** The factory's own mailbox: answers come to it. */
         ownMailbox: z.boolean(),
-        because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED']).nullable(),
+        because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED', 'NO_ANSWER']).nullable(),
         canConnect: z.boolean(),
       }),
     }),

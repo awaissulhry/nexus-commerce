@@ -134,7 +134,8 @@
     "row": {
       "mail": {
         "SIGN_IN": "Connect again…",
-        "LIMIT": "Look at it"
+        "LIMIT": "Look at it",
+        "NO_ANSWER": "Look at it"
       },
       "openRecord": "Open {record} (⌘-click: a new tab)",
       "ageToday": "Waiting since today",
@@ -683,6 +684,8 @@
       "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
       "MAIL_STOPPED.SIGN_IN": "No mail leaves from {address} any more: the mail service does not let the app in.",
       "MAIL_STOPPED.SIGN_IN.blocks": "Links for new people do not go, answers to customers wait. Connect the mailbox again.",
+      "MAIL_STOPPED.NO_ANSWER": "No mail leaves from {address} now: the mail service does not answer.",
+      "MAIL_STOPPED.NO_ANSWER.blocks": "Mails wait. The app tries again every few minutes and sends them by itself.",
       "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
       "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
       "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory."

@@ -8,7 +8,7 @@ import { deliveryMailSchema } from '../delivery/api'
  * for it, the mails that did not go. The app password goes out in one body and comes back in no answer.
  */
 
-export const MAILBOX_STATUSES = ['NOT_CONNECTED', 'WORKS', 'RESTS', 'PAUSED', 'STOPPED'] as const
+export const MAILBOX_STATUSES = ['NOT_CONNECTED', 'WORKS', 'RESTS', 'PAUSED', 'STOPPED', 'NO_ANSWER'] as const
 export type MailboxStatus = (typeof MAILBOX_STATUSES)[number]
 
 export const mailboxSchema = z.object({
@@ -101,13 +101,15 @@ export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> 
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------
 
-const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable() })
+const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean() })
 export type NotGoneMail = z.infer<typeof notGoneMail>
 const notGonePage = z.object({ mails: z.array(notGoneMail), nextBefore: z.string().nullable(), notGone: z.number(), blocked: z.number() })
 export type NotGonePage = z.infer<typeof notGonePage>
 
 export const readNotGone = (api: ApiClient, before: string | null = null): Promise<NotGonePage> => api.get('/email/delivery', { query: { notGone: 'true', before: before ?? undefined, limit: 30 }, schema: notGonePage })
 export const sendAgain = (api: ApiClient, mailId: string, twice: boolean) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/again`, { body: twice ? { twice } : {}, schema: z.object({ id: z.string(), from: z.string() }), idempotencyKey: newIdempotencyKey() })
+/** "Do not send": a mail that waits never leaves. */
+export const stopMail = (api: ApiClient, mailId: string) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/stop`, { body: {}, schema: z.object({ id: z.string() }), idempotencyKey: newIdempotencyKey() })
 
 /** One harmless look at a connection: it answers or it does not (POST …/test; nothing is sent). */
 export const checkAccount = (api: ApiClient, accountId: string): Promise<boolean> => api.post(`/integrations/accounts/${encodeURIComponent(accountId)}/test`, { body: {}, schema: z.object({ test: z.object({ outcome: z.string() }) }) }).then((answer) => answer.test.outcome === 'OK')
