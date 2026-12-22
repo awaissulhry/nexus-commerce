@@ -19,6 +19,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { readDocuments, readLabel, STYLE_SELECT, styleFactsOf } from '../../product/compliance/read'
 import { readCells, readSerials, readStyle, type CellRow, type LabelHeader } from '../../production/serials/store'
 import type { Signer } from './access'
+import { outdatedCheckOf } from './basket-check'
 import {
   fourEyesRows,
   labelsOfCell,
@@ -203,7 +204,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt } : null,
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, outdated: await outdatedCheckOf(db, inspection) } : null,
     cell: { label: cellText(cell), pieces: cell.quantity, netReleased },
     quantity: input.quantity,
     tracking,

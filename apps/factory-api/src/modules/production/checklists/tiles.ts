@@ -1,6 +1,7 @@
 import type { MarkedStep } from '@nexus/factory-domain/production/instructions/rules'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
-import { CHECK_TILES, freshTicks, PACKING_TILES, passStepOf, sentBackAt, withTiles, type PointTile, type TileStep } from '@nexus/factory-domain/quality/final/tiles'
+import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
+import { CHECK_TILES, checkedBasketOf, freshTicks, PACKING_TILES, passStepOf, sentBackAt, withTiles, type PointTile, type TileStep } from '@nexus/factory-domain/quality/final/tiles'
 import { checkWayOf, lotLeavesPackaging, standingChecksOf, type CheckWay } from '../../quality/final/basket-check'
 import type { OperationRow, Reader } from '../scans/store'
 import { stepsOfOperation, type TickRow } from './store'
@@ -21,7 +22,8 @@ export type BasketStep = MarkedStep & TileStep
 
 export interface BasketStepsPlace {
   readonly workOrder: { readonly id: string; readonly styleId: string; readonly companyId: string }
-  readonly operations: readonly OperationRow[]
+  /** The basket's OWN route (production/baskets/route): the work order's steps with its route edits. */
+  readonly route: readonly (OperationRow & RouteMarks)[]
   readonly operationId: string
   readonly bundleId: string
   readonly moves: readonly MoveFact[]
@@ -37,15 +39,15 @@ export interface BasketSteps {
 }
 
 async function tilesAt(db: Reader, place: BasketStepsPlace): Promise<Pick<BasketSteps, 'tiles' | 'way'>> {
-  const operation = place.operations.find((entry) => entry.id === place.operationId)
-  if (operation && operation.id === passStepOf(place.operations)?.id) {
+  const operation = place.route.find((entry) => entry.id === place.operationId)
+  if (operation && operation.id === passStepOf(place.route)?.id) {
     // A basket of cut parts is no garment yet: its Done stays a Done.
     const part = (await db.bundle.findUnique({ where: { id: place.bundleId }, select: { part: true } }))?.part ?? null
-    const way: CheckWay = part ? { way: 'PAGE', why: 'PART', inspectionId: null } : await checkWayOf(db, place.workOrder)
+    const way: CheckWay = part ? { way: 'PAGE', why: 'PART', inspectionId: null } : await checkWayOf(db, place.workOrder, place.bundleId)
     return { tiles: way.way === 'TILES' ? CHECK_TILES : [], way }
   }
   if (operation?.workCentreKind === 'PACKING') {
-    const check = (await standingChecksOf(db, [{ bundleId: place.bundleId, sentBackAt: sentBackAt(place.moves, passStepOf(place.operations)?.id) }])).get(place.bundleId)
+    const check = (await standingChecksOf(db, [checkedBasketOf(place.bundleId, place.route, place.moves)])).get(place.bundleId)
     return { tiles: (check ? !check.answersPackaging : await lotLeavesPackaging(db, place.workOrder.id)) ? PACKING_TILES : [], way: null }
   }
   return { tiles: [], way: null }
@@ -54,7 +56,7 @@ async function tilesAt(db: Reader, place: BasketStepsPlace): Promise<Pick<Basket
 export async function basketStepsAt(db: Reader, place: BasketStepsPlace, language?: string | null): Promise<BasketSteps> {
   const own = await stepsOfOperation(db, place.operationId, language)
   const { tiles, way } = await tilesAt(db, place)
-  return { steps: withTiles(own, tiles, language).map((step) => ({ icon: null, critical: false, ...step })), tiles, way, since: sentBackAt(place.moves, place.operationId) }
+  return { steps: withTiles(own, tiles, language).map((step) => ({ icon: null, critical: false, ...step })), tiles, way, since: sentBackAt(place.moves, place.route, place.operationId) }
 }
 
 /** The ticks that count at a step with tiles: those made since the basket was last sent back. A step with none: every tick, as before. */

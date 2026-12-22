@@ -31,6 +31,7 @@ import {
   type InspectionResult,
   type SamplingPlan,
 } from '@nexus/factory-domain/quality/final/rules'
+import { finalOperationOf, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { answersPackaging, lotAsksPackaging, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-97: the final inspection by plan (QHS-014, QHS-023, QHS-049, QHS-052, QHS-053, QHS-054).
@@ -59,14 +60,14 @@ import { passChecks } from '../../../platform/overrides/overrides'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { scanProgressOf } from '../../production/scans/progress'
-import { readOperations } from '../../production/scans/store'
+import { readOperations, SCAN_COLUMNS } from '../../production/scans/store'
 import { aqlPlanFor, customersOf } from '../aql/chain'
 import { holdOnInspection } from '../holds/checks'
 import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
 import { identityOf, MakerRefusedError, makerCheck, type Identity } from './facts'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, releasedPerCell, type DefectRow, type InspectionRow, type Reader } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Reader } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -187,16 +188,21 @@ async function finishedOf(db: Reader, header: LabelHeader): Promise<number | nul
 
 /**
  * Whether this decision must answer the packaging's three points too (quality/final/tiles lotAsksPackaging): never for a basket's own
- * check (they are ticked where it is packed); for a lot, once its garments are packed already.
+ * check (they are ticked where it is packed); for a lot, once a garment of it is packed already.
  */
 export async function asksPackaging(db: Reader, inspection: Pick<InspectionRow, 'bundleId' | 'lotSize'>, header: LabelHeader): Promise<boolean> {
   if (inspection.bundleId !== null) return false
-  const checkedBeforePacking = passStepOf(await readOperations(db, header.id)) !== null
+  const operations = await readOperations(db, header.id)
+  const checkedBeforePacking = passStepOf(operations) !== null
   if (!checkedBeforePacking) return true
-  const progress = await scanProgressOf(db, header)
-  const packed = [...progress.values()].reduce((sum, cell) => sum + (cell.finished ?? 0), 0)
-  const released = [...(await releasedPerCell(db, [...progress.keys()])).values()].reduce((sum, counts) => sum + counts.released - counts.reversed, 0)
-  return lotAsksPackaging({ checkedBeforePacking, packedNotReleased: packed - released, lotSize: inspection.lotSize })
+  // Garments packed already that no release names: of the baskets without a release of their own, less what the lots released of them.
+  const last = finalOperationOf(operations)
+  const reports = last ? await db.operationScan.findMany({ where: { workOrderId: header.id, workOrderOperationId: last.id, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] }) : []
+  const releases = await db.qualityRelease.findMany({ where: { workOrderId: header.id }, select: { bundleId: true, quantity: true, reversals: { select: { quantity: true } } } })
+  const own = new Set(releases.map((release) => release.bundleId))
+  const packed = [...standingScans(reports as unknown as ScanFact[]).values()].reduce((sum, report) => sum + (own.has(report.bundleId) ? 0 : report.goodQuantity), 0)
+  const released = releases.reduce((sum, release) => sum + (release.bundleId === null ? release.quantity - release.reversals.reduce((back, reversal) => back + reversal.quantity, 0) : 0), 0)
+  return lotAsksPackaging({ checkedBeforePacking, packedNotReleased: packed - released })
 }
 
 const piecesOf = async (db: Reader, workOrderId: string) => (await readCells(db, workOrderId)).reduce((sum, cell) => sum + cell.quantity, 0)

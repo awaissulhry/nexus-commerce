@@ -119,7 +119,9 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 /** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. owr-s5-15: `access` (the locked
  *  basket's one-tap "Ask the team leader"; null on an open basket). */
 // owr-s5-c15-fold (pin moved; C12, C13, C19): + `passes` (the passes given for the basket here, and what the reader may pass).
-const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
+// `check` (how the final check is done here, this reader's rights in it, the check that stands) is answered to who reads inspections only;
+// `sentBack` (what Quality said is wrong) to whoever may open the basket and mends it.
+const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'sentBack', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip); owr-s5-43 step 1: `onHold` (F5, the held basket's head chip).
 const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
@@ -169,6 +171,8 @@ describe('GET /production/baskets/:bundleId — the contract', () => {
     for (const step of read.route.steps) if (step.department) expect(Object.keys(step.department).sort()).toEqual(['icon', 'id', 'name', 'nameI18n', 'number', 'shortName', 'tone'])
     expect(read.can).toEqual(expect.objectContaining({ give: false, flag: false, late: false }))
     expect(read.designPageHref).toBe('/floor/instructions')
+    // A worker without the right to read inspections is told nothing of the final check; nothing was sent back here.
+    expect([read.check, read.sentBack]).toEqual([null, null])
   })
 
   it('by its id too (a board or a list links it); `scanned` false without ?via=scan', async () => {
@@ -276,8 +280,11 @@ describe('POST /floor/session/department and the home', () => {
     expect(home.department).toMatchObject({ number: 4 })
     for (const row of [...home.here, ...home.comingNext]) {
       // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips);
-      // S5 N25 (#3259): `givenToYou`, the basket the office or the team leader gave to this device's own worker.
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'state', 'step', 'worker'])
+      // S5 N25 (#3259): `givenToYou`, the basket the office or the team leader gave to this device's own worker. `size`: the chip on the
+      // card; `check`: what waits for the final check, for who reads inspections only (a worker: null).
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'size', 'state', 'step', 'worker'])
+      expect(row.check).toBeNull()
+      expect(typeof row.size).toBe('string')
       expect(typeof row.givenToYou).toBe('boolean')
       expect(typeof row.restricted).toBe('boolean')
       expect(typeof row.onHold).toBe('boolean')
@@ -333,8 +340,9 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
       ticks: { required: 1, done: 0 },
       photos: { required: 1, done: 0 },
       steps: [
-        { code: 'SEAMS', words: 'Check the seams', icon: null, required: true, photo: false, done: false },
-        { code: 'PHOTO_FRONT', words: 'Photo of the front', icon: null, required: true, photo: true, done: false },
+        // `ticked`: a tick stands on it, whoever's; `points`: what its tick answers of the final check (none: the routing's own plain steps).
+        { code: 'SEAMS', words: 'Check the seams', icon: null, required: true, photo: false, done: false, ticked: false, points: [] },
+        { code: 'PHOTO_FRONT', words: 'Photo of the front', icon: null, required: true, photo: true, done: false, ticked: false, points: [] },
       ],
     })
     // A plain tick on the photo step, DONE or NOT_APPLICABLE: refused in words (409), nothing written.

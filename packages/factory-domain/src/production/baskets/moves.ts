@@ -1,6 +1,6 @@
 import type { CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
-import { standingKey, type ScanFact } from '../scans/rules'
+import { NOT_MAKING_KINDS, standingKey, type ScanFact } from '../scans/rules'
 import { effectiveMoves, type BasketPlace, type MoveFact } from './place'
 import { scannedSteps, type RouteMarks, type RouteOperation } from './route'
 
@@ -170,13 +170,23 @@ export function routeEditDecision(kind: RouteEditKind, basket: RouteBasketFacts,
   return step.scanRequired ? { ok: false, code: 'ALREADY_ON_ROUTE' } : { ok: true }
 }
 
-export const ROUTE_EDIT_WORDS: Readonly<Record<Exclude<RouteEditDecision, { ok: true }>['code'], string>> = Object.freeze({
+export const ROUTE_EDIT_WORDS: Readonly<Record<Exclude<RouteEditDecision, { ok: true }>['code'] | 'RELEASED' | 'CHECKED', string>> = Object.freeze({
+  RELEASED: '{code} is released: its garments passed their final check. Take the release back first, then change its steps.',
+  CHECKED: '{code}: its final check is signed. Send the basket back first, then change its steps.',
   LAST_STAYS: '{code}: the last step stays (it is where the basket is finished).',
   DONE_STAYS: '{code}: this step is done already; what is done stays.',
   NOT_SKIPPED: '{code}: this step is not skipped.',
   NOT_ON_ROUTE: '{code}: this step is not on its route.',
   ALREADY_ON_ROUTE: '{code}: this step is on its route already.',
 })
+
+/**
+ * Whether a route edit brings back work ON the garment (a step that is neither looking nor packing): never behind a final check that
+ * stands — the release is taken back, or the basket sent back, first.
+ */
+export function bringsWork(kind: RouteEditKind, step: { readonly workCentreKind?: WorkCentreKind | undefined } | undefined): boolean {
+  return kind !== 'SKIP' && step !== undefined && !(step.workCentreKind !== undefined && NOT_MAKING_KINDS.includes(step.workCentreKind))
+}
 
 /** A warning (not a stop): the basket's route after the change has no quality step (no INSPECTION step is scanned). */
 export function noQualityLeft(route: readonly (RouteOperation & { readonly workCentreKind?: WorkCentreKind | undefined })[]): boolean {

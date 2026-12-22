@@ -435,6 +435,16 @@ export const reversibleSerials = (release: Pick<Release, 'serials'>) => release.
 /** A serial-tracked release (its serials are named). */
 export const isSerialRelease = (release: Pick<Release, 'serials'>): boolean => release.serials.length > 0
 
+/** A release of ONE basket is taken back whole: nothing to count or to pick (what a shipment holds stays with it). */
+export const isBasketRelease = (release: Pick<Release, 'bundleId'>): boolean => Boolean(release.bundleId)
+
+/** What the press takes back: how many garments, and of a serial release which. */
+export function takenBack(draft: Pick<ReverseDraft, 'quantity' | 'serialIds'>, detail: Pick<ReleaseDetail, 'release' | 'reverseImpact'>): { readonly quantity: number; readonly serialIds: readonly string[] } {
+  const serial = isSerialRelease(detail.release)
+  if (isBasketRelease(detail.release)) return { quantity: detail.reverseImpact.reversible, serialIds: serial ? reversibleSerials(detail.release).map((entry) => entry.id) : [] }
+  return serial ? { quantity: draft.serialIds.length, serialIds: draft.serialIds } : { quantity: /^\d+$/.test(draft.quantity.trim()) ? Number(draft.quantity) : 0, serialIds: [] }
+}
+
 /** What a reversal does now, in our words from the API's numbers (the API's `words` are English). */
 export function impactLines(impact: ReverseImpact): { key: string; params: Record<string, number> }[] {
   const lines = [{ key: 'reverse.impact.house', params: { count: impact.reversible } }]
@@ -454,8 +464,8 @@ export function reverseHeld(detail: Pick<ReleaseDetail, 'reverseImpact'> | null,
 export function reverseProblems(draft: ReverseDraft, detail: Pick<ReleaseDetail, 'release' | 'reverseImpact'>): string[] {
   const problems: string[] = []
   const serial = isSerialRelease(detail.release)
-  const quantity = serial ? draft.serialIds.length : Number(draft.quantity)
-  if (serial ? draft.serialIds.length === 0 : !/^\d+$/.test(draft.quantity.trim()) || quantity < 1) problems.push('reverse.problem.quantity')
+  const { quantity } = takenBack(draft, detail)
+  if (quantity < 1) problems.push('reverse.problem.quantity')
   else if (quantity > detail.reverseImpact.reversible) problems.push('reverse.problem.tooMany')
   if (serial && !draft.serialsTo) problems.push('reverse.problem.serialsTo')
   if (!draft.reasonCode) problems.push('reverse.problem.reasonCode')

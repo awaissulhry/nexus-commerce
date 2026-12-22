@@ -2,6 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { openSteps, standingTicks, type ChecklistOutcome, type ChecklistStep } from '@nexus/factory-domain/production/checklists/rules'
 // B-W2b-214: a step of a work instruction carries its icon and critical point (WI1:02).
 import type { MarkedStep } from '@nexus/factory-domain/production/instructions/rules'
@@ -10,7 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { floorOf, scanWorkOrder } from '../scans/access'
-import { readMoves } from '../baskets/store'
+import { readEdits, readMoves } from '../baskets/store'
 import { deviceStationOf, readHeader, readOperations, readStations, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { bundleState } from '../terminal/views'
@@ -55,7 +56,8 @@ export const floorViewerOf = async (db: Reader, context: { readonly actorId: str
 export async function basketChecklist(db: Reader, input: { readonly bundleId: string; readonly operationId: string; readonly viewer: Viewer; readonly lead: boolean; readonly locale?: string | null | undefined; readonly check?: boolean | undefined }): Promise<ChecklistView> {
   const { workOrderId } = (await db.bundle.findUnique({ where: { id: input.bundleId }, select: { workOrderId: true } }))!
   const moves = (await readMoves(db, [input.bundleId])).get(input.bundleId) ?? []
-  const at = await basketStepsAt(db, { workOrder: (await readHeader(db, workOrderId))!, operations: await readOperations(db, workOrderId), operationId: input.operationId, bundleId: input.bundleId, moves }, input.locale)
+  const route = basketRoute(await readOperations(db, workOrderId), (await readEdits(db, [input.bundleId])).get(input.bundleId) ?? [])
+  const at = await basketStepsAt(db, { workOrder: (await readHeader(db, workOrderId))!, route, operationId: input.operationId, bundleId: input.bundleId, moves }, input.locale)
   const steps = at.way === null || input.check ? at.steps : at.steps.filter((step) => !step.tile)
   const ticks = ticksThatCount(at, await readTicks(db, input.bundleId, input.operationId))
   return checklistView(steps, ticks, input.viewer, await tickNames(db, ticks, input.viewer, input.lead))

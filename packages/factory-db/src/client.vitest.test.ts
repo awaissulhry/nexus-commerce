@@ -43,6 +43,9 @@ const office = (tenantId: string, actorId: string): FactoryScope => ({ audience:
 /** The override kit's settings: transaction-local, set only by factory_override_allow (owr-b-61), never a scope's. */
 const TRANSACTION_LOCAL = new Set(['factory.override_codes', 'factory.override_reason'])
 
+/** PostgreSQL's own name for the session's runtime role (read inside a SECURITY DEFINER function): the role is part of the client key ("is the role and its settings"). */
+const SESSION_ROLE = 'role'
+
 describe('the cache key', () => {
   it('holds every setting the migrations read, and nothing reads a setting by a computed name', () => {
     const keyed = new Set<string>(Object.values(SCOPE_DEFINITIONS).flatMap((definition) => Object.values<{ setting: string }>(definition.settings).map((entry) => entry.setting)))
@@ -60,6 +63,7 @@ describe('the cache key', () => {
     }
     for (const { folder, sql } of readMigrations(MIGRATIONS_DIR)) {
       for (const match of sql.matchAll(/current_setting\s*\(\s*([^,)]*)/gi)) {
+        if (match[1]!.trim() === `'${SESSION_ROLE}'`) continue
         const literal = /^'([a-z_]+\.[a-z_]+)'(?:::text)?$/.exec(match[1]!.trim())
         if (!literal) {
           problems.push(`${folder}: current_setting(${match[1]!.trim()}…) is not a literal setting name`)

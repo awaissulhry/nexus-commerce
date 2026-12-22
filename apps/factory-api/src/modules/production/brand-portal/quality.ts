@@ -129,15 +129,19 @@ async function readOwnWork(db: FactoryClient, level: ProductionShareLevel, party
   return { cells, workOrderIds, alone, own: new Set(workOrders.filter((workOrder) => workOrder.partyId === partyId).map((workOrder) => workOrder.id)) }
 }
 
-/** Released and reversed pieces of each of its cells. */
+/**
+ * Released and reversed pieces of each of its cells. A release its own inspector took back at once (the quick undo: a slip of the finger)
+ * never happened for the customer: neither released nor taken back.
+ */
 async function readCellCounts(db: FactoryClient, cells: readonly OwnCell[]): Promise<CellCount[]> {
   const cellIds = cells.map((cell) => cell.id)
   if (cellIds.length === 0) return []
   const released = await db.qualityRelease.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds } }, _sum: { quantity: true } })
   const reversed = await db.qualityReleaseReversal.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds } }, _sum: { quantity: true } })
+  const slips = new Map((await db.qualityReleaseReversal.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds }, quiet: true }, _sum: { quantity: true } })).map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
   const releasedOf = new Map(released.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
   const reversedOf = new Map(reversed.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
-  return cells.map((cell) => ({ lineId: cell.lineId, size: cell.size, released: releasedOf.get(cell.id) ?? 0, reversed: reversedOf.get(cell.id) ?? 0 }))
+  return cells.map((cell) => ({ lineId: cell.lineId, size: cell.size, released: (releasedOf.get(cell.id) ?? 0) - (slips.get(cell.id) ?? 0), reversed: (reversedOf.get(cell.id) ?? 0) - (slips.get(cell.id) ?? 0) }))
 }
 
 /** The final inspections of its single-customer work orders (a cancelled one never), with their defects and issued reports. */

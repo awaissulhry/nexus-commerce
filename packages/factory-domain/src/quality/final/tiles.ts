@@ -86,12 +86,20 @@ export interface TileTick {
   readonly serverTime: Date
 }
 
+/** A step as its place on the basket's own route (production/baskets/route basketRoute). */
+type RouteStep = Pick<ScanOperation, 'id' | 'seq'>
+
 /**
- * Since when the ticks at a step count: the last time the basket was sent back (null: it never was). `stepId`: put back to that very step
- * by mistake (a release taken back at once) changes nothing of the garment: what was looked at there still counts.
+ * Since when what was looked at a step counts: the last time the basket was somewhere before it (null: never by hand). Every move that
+ * counts says so, whatever its kind — sent back, taken at an earlier department ("Take it here"), or gone on from there — and one sent
+ * back to this very step to be looked at again. Put back to it by mistake (a release taken back at once) changes nothing of the garment:
+ * what was looked at there still counts.
  */
-export function sentBackAt(moves: readonly MoveFact[], stepId?: string): Date | null {
-  const back = effectiveMoves(moves).filter((move) => move.kind === 'BACK' && !(stepId !== undefined && move.toOperationId === stepId && move.reason === 'MISTAKE'))
+export function sentBackAt(moves: readonly MoveFact[], route: readonly RouteStep[], stepId: string): Date | null {
+  const seq = new Map(route.map((step) => [step.id, step.seq]))
+  const here = seq.get(stepId) ?? Number.POSITIVE_INFINITY
+  const before = (id: string | null) => id !== null && (seq.get(id) ?? Number.POSITIVE_INFINITY) < here
+  const back = effectiveMoves(moves).filter((move) => before(move.toOperationId) || before(move.fromOperationId) || (move.kind === 'BACK' && move.toOperationId === stepId && move.reason !== 'MISTAKE'))
   return back.at(-1)?.serverTime ?? null
 }
 
@@ -179,8 +187,12 @@ export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): 
 /** The check says something about the packaging already (one signed with all twelve answers): packing asks nothing again. */
 export const answersPackaging = (checklist: readonly { readonly code: string }[]): boolean => checklist.some((answer) => PACKING_ITEMS.some((item) => item.code === answer.code))
 
+/** The check looked at the garment and left the packaging to packing (a check without any answer, made before the points were asked, left nothing). */
+export const leavesPackaging = (checklist: readonly { readonly code: string }[]): boolean => !answersPackaging(checklist) && checklist.some((answer) => CHECK_ITEMS.some((item) => item.code === answer.code))
+
 /**
- * The quality step at which a basket is passed AND released in one act: the checked step, when it is an inspection step and the
+ * The quality step at which a basket is passed AND released in one act, on its OWN route (the work order's steps with the basket's route
+ * edits: production/baskets/route): the checked step, when it is an inspection step and the
  * garments are packed at a later one (there the packaging points are ticked). Null on any other routing: its garments are checked and
  * released on the inspection's own page.
  */
@@ -190,10 +202,49 @@ export function passStepOf<Op extends ScanOperation>(operations: readonly Op[]):
   return scannedOperations(operations).some((operation) => operation.seq > checked.seq && operation.workCentreKind === 'PACKING') ? checked : null
 }
 
+/** A basket as its signed check is judged: does that check still speak of these garments? (API quality/final/basket-check standingChecksOf.) */
+export interface CheckedBasket {
+  readonly bundleId: string
+  /** The quality step of its OWN route; null: none now (a step of making stands after it, or the step is skipped), and no check stands. */
+  readonly passStepId: string | null
+  /** That step and the ones before it: a report of one of them taken back after the check says that the garments are open again. */
+  readonly upTo: readonly string[]
+  /** The garments were somewhere before the quality step at this moment: a check signed before it is of what they were then. */
+  readonly since: Date | null
+}
+
+/** One basket, its own route and its moves, as its check is judged. EVERY reader and writer of a basket's check asks with this. */
+export function checkedBasketOf(bundleId: string, route: readonly ScanOperation[], moves: readonly MoveFact[]): CheckedBasket {
+  const step = passStepOf(route)
+  if (!step) return { bundleId, passStepId: null, upTo: [], since: null }
+  return { bundleId, passStepId: step.id, upTo: route.filter((entry) => entry.seq <= step.seq).map((entry) => entry.id), since: sentBackAt(moves, route, step.id) }
+}
+
 /**
  * Whether a decision on a LOT (a check that names no basket) must answer the packaging too. The three points are left to packing only
- * while the lot's garments are still to be packed; garments packed already are looked at whole, as before.
+ * while EVERY garment that waits is still to be packed; when one of them is packed already, nobody asks it at packing again: the lot is
+ * looked at whole, as before.
  */
-export function lotAsksPackaging(input: { readonly checkedBeforePacking: boolean; readonly packedNotReleased: number; readonly lotSize: number }): boolean {
-  return !input.checkedBeforePacking || input.packedNotReleased >= input.lotSize
+export function lotAsksPackaging(input: { readonly checkedBeforePacking: boolean; readonly packedNotReleased: number }): boolean {
+  return !input.checkedBeforePacking || input.packedNotReleased > 0
 }
+
+/** A cell's garments as the packaging of a shipment is asked (API quality/final/packaging-open). */
+export interface PackagingCell {
+  /** Released less taken back. */
+  readonly netReleased: number
+  /** Of those, released from a check that left the packaging to packing, and nobody answered it there. */
+  readonly open: number
+  /** On shipments that are not cancelled, the one that leaves among them. */
+  readonly onShipments: number
+}
+
+/** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first. */
+export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.open, cell.onShipments - (cell.netReleased - cell.open)))
+
+/** The warning when they leave: passed with a reason, on the record of the shipment. */
+export const packagingLeavesCheck = (cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult => ({
+  code: PACK_POINTS_NOT_TICKED,
+  words: `Nobody ticked the ${PACKING_ITEMS.map((item) => item.words.toLowerCase()).join(', ')} of ${cells.map((cell) => `${cell.garments} × ${cell.label}`).join(', ')}. Look at them (Packing ticks them on the phone), or say why they leave without.`,
+  overridable: true,
+})

@@ -6,7 +6,7 @@ import { departmentOfStep, stepStates, type DepartmentLook } from '@nexus/factor
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
-import { passStepOf, sentBackAt } from '@nexus/factory-domain/quality/final/tiles'
+import { checkedBasketOf } from '@nexus/factory-domain/quality/final/tiles'
 import { standingChecksOf } from '../../quality/final/basket-check'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
@@ -297,7 +297,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const words = await basketWordsFor(db, bundles, reads)
   const materials = await basketMaterialsFor(db, bundles)
   const changed = await designChangedOf(db, workOrderIds, now)
-  const checks = await standingChecksOf(db, bundles.map((bundle) => ({ bundleId: bundle.id, sentBackAt: sentBackAt((moves.get(bundle.id) ?? []) as BoardMove[], passStepOf(operationsOf.get(bundle.workOrderId) ?? [])?.id) })))
+  const checks = await standingChecksOf(db, bundles.map((bundle) => checkedBasketOf(bundle.id, basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[]), (moves.get(bundle.id) ?? []) as BoardMove[])))
 
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []

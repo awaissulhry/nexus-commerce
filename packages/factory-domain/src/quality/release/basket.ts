@@ -46,16 +46,20 @@ const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanR
 
 export const notAtTheCheckRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} is not at the quality check now.`, 'Open the basket again: it shows the step it is at.')
 
+/** Something happened to the basket between the look and the signature: what was looked at is not what would be signed. */
+export const changedMeanwhileRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} changed a moment ago: somebody moved it, counted it or checked it.`, 'Open the basket again: it shows what stands now.')
+
 /** Why the garments are checked on the check's own page and not on the basket's. */
-export const PAGE_WHYS = ['PLAN', 'OPEN_CHECK', 'PASSED_CHECK', 'PART'] as const
+export const PAGE_WHYS = ['PLAN', 'OPEN_CHECK', 'PASSED_CHECK', 'OLD_RELEASE', 'PART'] as const
 export type PageWhy = (typeof PAGE_WHYS)[number]
 const PAGE_WORDS: Readonly<Record<PageWhy, string>> = {
   PLAN: 'its garments are checked on a sampling plan',
   OPEN_CHECK: 'a check of the whole order is open',
   PASSED_CHECK: 'a check of the whole order passed, and garments of it wait for their release',
+  OLD_RELEASE: 'it was released with a check of the whole order, and that release still counts its garments',
   PART: 'it holds parts, not whole garments',
 }
-export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', `Basket ${basket}: ${PAGE_WORDS[why]}.`, why === 'PART' ? 'Press Done: the garment is checked when it is whole.' : 'Finish it on the page of the check.')
+export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', `Basket ${basket}: ${PAGE_WORDS[why]}.`, why === 'PART' ? 'Press Done: the garment is checked when it is whole.' : why === 'OLD_RELEASE' ? 'Take the old release back first (Quality check › Released in the office), then check it here.' : 'Finish it on the page of the check.')
 
 export const pointsOpenRefusal = (basket: string, message: string, fix: string): ScanRefusal => refused('CHECK_POINTS', `Basket ${basket}: ${message}`, fix)
 
@@ -66,6 +70,12 @@ export const releasedAlreadyRefusal = (basket: string): ScanRefusal => refused('
 
 /** A basket whose release stands is not sent back: the record would say released of garments that are being changed. */
 export const releasedBasketRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is released: its garments passed their final check.`, 'Take the release back first (Undo, or Quality check › Released in the office). Then send the basket back.')
+
+/** A signed check that waits for its release speaks of every garment of the basket: they are not scrapped, sent to rework or split off behind it. */
+export const checkSignedRefusal = (basket: string): ScanRefusal => refused('CHECK_SIGNED', `Basket ${basket}: its final check is signed for all its garments.`, 'The team leader sends the basket back first; then say what is wrong. It is checked again after that.')
+
+/** "Undo my report" of the quality step while the release of the same basket stands: the release has its own Undo, which takes both back. */
+export const undoReleaseInsteadRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is released: its report stays while its release stands.`, 'Undo the release (Released today on the phone, or Quality check › Released in the office): it takes the report back too.')
 
 export interface QuietUndoFacts {
   readonly basket: string

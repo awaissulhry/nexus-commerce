@@ -666,6 +666,8 @@
     "quantity": "Garments to take back",
     "quantityHint_one": "At most {count} now.",
     "quantityHint_other": "At most {count} now.",
+    "whole_one": "The whole basket is taken back: {count} garment. It is checked again before a new release.",
+    "whole_other": "The whole basket is taken back: {count} garments. They are checked together again before a new release.",
     "serials": "Serials to take back",
     "noSerials": "No serial of this release can be taken back now.",
     "serialsTo": "Where the garments go",

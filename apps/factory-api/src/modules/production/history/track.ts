@@ -21,6 +21,7 @@ import type { Reader } from '../scans/store'
  *   dispatch/moves.ts         the office board's drag (who gained or lost a basket: GIVEN / PASSED_ON / REMOVED)
  *   baskets/help-take.ts      a worker takes a basket to help (HELP_TAKEN)
  *   baskets/moves.ts          a basket moved on or taken here (MOVED), sent back (SENT_BACK), a move undone (MOVE_UNDONE)
+ *   baskets/check-undo.ts     the quick undo of a release puts the basket back at its quality step (SENT_BACK, or MOVE_UNDONE)
  *   terminal/timing.ts        the team leader takes paused or running work over (TAKEN_OVER)
  *   order-teams/write.ts, structures/handlers.ts, structures/replan.ts, people/units/merge.ts
  *                             an order given to a team or taken off it (TEAM_GIVEN / TEAM_TAKEN_OFF), by hand or by rule

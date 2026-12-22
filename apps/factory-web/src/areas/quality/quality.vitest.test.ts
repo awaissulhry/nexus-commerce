@@ -31,6 +31,7 @@ import {
   releaseHeld,
   releaseProblems,
   REVERSE_DRAFT,
+  takenBack,
   reverseHeld,
   reverseProblems,
   ruleDraftOf,
@@ -158,6 +159,10 @@ describe('the record: held reasons before the click, the sign and release drafts
     expect(reverseHeld(RELEASE_DETAIL, VIEWER)).toBe('held.noReverse')
     expect(reverseProblems(REVERSE_DRAFT, RELEASE_DETAIL)).toEqual(['reverse.problem.quantity', 'reverse.problem.reasonCode', 'reverse.problem.reason'])
     expect(reverseProblems({ ...REVERSE_DRAFT, quantity: '7', reasonCode: 'RECALL', reason: 'Recall' }, RELEASE_DETAIL)).toEqual(['reverse.problem.tooMany'])
+    // The release of ONE basket is taken back whole: nothing to count.
+    const basket = { ...RELEASE_DETAIL, release: { ...RELEASE_DETAIL.release, bundleId: 'bnd-1' } }
+    expect(takenBack(REVERSE_DRAFT, basket)).toEqual({ quantity: basket.reverseImpact.reversible, serialIds: [] })
+    expect(reverseProblems({ ...REVERSE_DRAFT, reasonCode: 'RECALL', reason: 'Recall' }, basket)).toEqual([])
     expect(reverseProblems({ ...REVERSE_DRAFT, serialIds: [SERIAL_DETAIL.release.serials[0]!.id], reasonCode: 'RECALL', reason: 'Recall' }, SERIAL_DETAIL)).toEqual(['reverse.problem.serialsTo'])
   })
 })

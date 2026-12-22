@@ -666,6 +666,8 @@
     "quantity": "Capi da revocare",
     "quantityHint_one": "Al massimo {count} ora.",
     "quantityHint_other": "Al massimo {count} ora.",
+    "whole_one": "Si riprende tutto il cesto: {count} capo. Si controlla di nuovo prima di un nuovo rilascio.",
+    "whole_other": "Si riprende tutto il cesto: {count} capi. Si controllano di nuovo insieme prima di un nuovo rilascio.",
     "serials": "Numeri di serie da revocare",
     "noSerials": "Ora non si può revocare nessun numero di serie di questo rilascio.",
     "serialsTo": "Dove vanno i capi",
