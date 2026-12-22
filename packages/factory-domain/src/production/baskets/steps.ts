@@ -1,5 +1,5 @@
 import type { WorkCentreKind } from '../../product/routing/operations'
-import { departmentOfKind } from '../departments/kinds'
+import { departmentForKind } from '../departments/kinds'
 import { scannedOperations, type ScanOperation } from '../scans/rules'
 import type { BasketPlace } from './place'
 import type { RouteMarks } from './route'
@@ -10,8 +10,11 @@ import type { RouteMarks } from './route'
  * ./route.ts, the place from ./place.ts, each step's department) and the web draws the answer.
  *
  *   departmentOfStep   a step's department: its route step's (RoutingOperation.departmentId, frozen with its revision), else its
- *                      library operation's (Operation.departmentId), else the default department of its work centre's kind
- *                      (departments/kinds departmentOfKind; a subcontracted step: none)
+ *                      library operation's (Operation.departmentId), else the department its work centre's kind is done in
+ *                      (departments/kinds departmentForKind; a subcontracted step: none)
+ *   hereDepartmentOf   where the device stands, for one basket: the department picked on it; on a device that picked none its station's.
+ *                      A station knows its kind of work only, and a factory may check in more than one department: at a quality
+ *                      station the quality step's own department is "here", whichever it is
  *   stepStates         every scanned step of the route and every step skipped for the basket, in route order: DONE before
  *                      the place (passed: reported, or moved past by hand), HERE, NEXT (the scanned step after it), TODO, and
  *                      SKIPPED; Ready to ship: every scanned step DONE
@@ -29,6 +32,8 @@ export interface DepartmentLook {
   readonly tone: string
   readonly icon: string
   readonly nameI18n: Readonly<Record<string, string>>
+  /** The kind of work centre its work runs at, where the reader knows it (it is not sent to a screen). */
+  readonly workCentreKind?: string
 }
 
 /** What decides a step's department. */
@@ -44,9 +49,20 @@ export interface StepDepartmentFacts {
 export function departmentOfStep(step: StepDepartmentFacts, departments: readonly DepartmentLook[]): DepartmentLook | null {
   const byId = (id: string | null): DepartmentLook | null => (id === null ? null : (departments.find((department) => department.id === id) ?? null))
   const named = byId(step.routingDepartmentId) ?? byId(step.operationDepartmentId)
-  if (named) return named
-  const number = departmentOfKind(step.workCentreKind)
-  return typeof number === 'number' ? (departments.find((department) => department.number === number) ?? null) : null
+  return named ?? departmentForKind(step.workCentreKind, departments)
+}
+
+/** Where a device stands: the department picked on it, else its station's kind of work and the department that stands for it. */
+export interface DevicePlace {
+  readonly departmentId: string | null
+  readonly picked: boolean
+  readonly stationKind: string | null
+}
+
+/** The device's department for a basket at a step (see the file's head). */
+export function hereDepartmentOf(device: DevicePlace, step: { readonly departmentId: string | null; readonly workCentreKind: string } | null): string | null {
+  const checksHere = !device.picked && device.stationKind === 'INSPECTION' && step?.workCentreKind === 'INSPECTION'
+  return checksHere ? (step.departmentId ?? device.departmentId) : device.departmentId
 }
 
 export const STEP_STATES = ['DONE', 'HERE', 'NEXT', 'TODO', 'SKIPPED'] as const

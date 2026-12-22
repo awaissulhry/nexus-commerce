@@ -8,14 +8,17 @@ import { GARMENT_ZONES } from '../defects/rules'
  * design quality.inspections, floor.final): pure rules, figures by hand in final.vitest.test.ts. The database holds the
  * same rules (…_quality_shipping_guards, …_quality_final_release_guards); the API answers with these words first.
  *
- *   the lot and sample   an inspection judges a lot of the work order's FINISHED garments (good at the final operation),
+ *   the lot and sample   an inspection judges a lot of the work order's FINISHED garments (good at the checked operation: the
+ *                        quality step when only packing comes after it, else the last one; production/scans checkedOperationOf),
  *                        from 1 up to the work order's pieces (a lot above the garments scanned as finished is a warning
  *                        passed with a reason: lotFinishedCheck); it examines a sample from 1 up to the lot (the lot itself: a 100 %
  *                        inspection) under a sampling plan as the inspector states it in W1 (inspection level, the AQL of
  *                        the major and minor classes, and their acceptance numbers; ISO 2859-1 tables arrive in W2b)
  *   the checklist        the garment and label checks of QHS-050 in four groups (labels, garment, armour, packaging and
  *                        documents), each passed (ok true), failed (ok false, with a note) or not applicable (ok null);
- *                        a decision names every item
+ *                        a decision names every item a garment shows BEFORE it is packed (CHECK_ITEMS, the first three
+ *                        groups). The three of the packaging are looked at where they are put on, at packing (PACKING_ITEMS:
+ *                        its ticked steps); a check that answers them too stays valid, and an answer nobody gave is never written
  *   the defects          per class and code, the garments of the sample with it (from 1, each class at most the sample)
  *   the computed result  FAIL with any critical defect, more major or minor defective garments than the acceptance
  *                        numbers, or a checklist item not ok; else PASS (QHS-013: the database writes it too)
@@ -61,6 +64,12 @@ export const CHECKLIST_ITEMS = Object.freeze([
   { code: 'PACKAGING', group: 'PACKAGING', words: 'Packaging' },
 ] as const satisfies readonly { readonly code: string; readonly group: ChecklistGroup; readonly words: string }[])
 export const CHECKLIST_CODES = CHECKLIST_ITEMS.map((item) => item.code)
+/** The points a garment shows before it is packed: a signed check answers each of them. */
+export const CHECK_ITEMS = Object.freeze(CHECKLIST_ITEMS.filter((item) => item.group !== 'PACKAGING'))
+/** The points that exist only once a garment is packed (hang tag, user information, bag): ticked at packing. */
+export const PACKING_ITEMS = Object.freeze(CHECKLIST_ITEMS.filter((item) => item.group === 'PACKAGING'))
+/** The kit's code of a packing report by the office over packing points nobody ticked: a warning, passed with a reason. */
+export const PACK_POINTS_NOT_TICKED = 'PACK_POINTS_NOT_TICKED'
 
 /**
  * owr-ov-d (BLOCKS D8; the lead 2026-12-04): the checklist items a PASS may be signed over with a written reason — none of the
@@ -162,7 +171,7 @@ export const LOT_OVER_FINISHED = 'INSPECTION_LOT_OVER_FINISHED'
 
 /**
  * owr-ov-d1 (BLOCKS D1 + D2; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"). The lot
- * against the garments scanned as good at the final operation (`finished`):
+ * against the garments scanned as good at the checked operation (`finished`):
  *
  *   above them        a WARNING (core/overrides CheckResult): garments made but not scanned as finished are inspected
  *                     anyway with the inspector's reason, never above the work order's pieces (planProblems)
@@ -173,7 +182,7 @@ export function lotFinishedCheck(lotSize: number, finished: number | null): Chec
   if (finished === null || !isWhole(lotSize, 1) || lotSize <= finished) return null
   return {
     code: LOT_OVER_FINISHED,
-    words: `The lot of ${lotSize} is more than the ${finished} garment(s) scanned as finished at the final operation: ${lotSize - finished} made but not scanned as finished.`,
+    words: `The lot of ${lotSize} is more than the ${finished} garment(s) scanned as finished: ${lotSize - finished} made but not scanned as finished.`,
     overridable: true,
   }
 }
@@ -183,9 +192,10 @@ export const aqlText = (value: string): string => new Dec(value.trim()).toFixed(
 
 /**
  * The checklist, every problem at once: known codes, each once, a note of at most 500 characters, a note on every failed
- * item; for a decision, every item answered (passed, failed or not applicable).
+ * item; for a decision, every item of CHECK_ITEMS answered (passed, failed or not applicable), and with `packaging` (the garments
+ * are packed already) the packaging's too.
  */
-export function checklistProblems(answers: readonly ChecklistAnswer[], options: { readonly forDecision: boolean }): Issue[] {
+export function checklistProblems(answers: readonly ChecklistAnswer[], options: { readonly forDecision: boolean; readonly packaging?: boolean | undefined }): Issue[] {
   const problems: Issue[] = []
   const seen = new Set<string>()
   answers.forEach((answer, index) => {
@@ -197,7 +207,7 @@ export function checklistProblems(answers: readonly ChecklistAnswer[], options: 
     if (answer.ok === false && note === '') problems.push(issue(`checklist/${index}/note`, 'A failed check says what is wrong.'))
   })
   if (options.forDecision) {
-    const missing = CHECKLIST_ITEMS.filter((item) => !seen.has(item.code))
+    const missing = (options.packaging === true ? CHECKLIST_ITEMS : CHECK_ITEMS).filter((item) => !seen.has(item.code))
     if (missing.length > 0) problems.push(issue('checklist', `Answer every check before signing (pass, fail or not applicable): ${missing.map((item) => item.words).join(', ')}.`))
   }
   return problems

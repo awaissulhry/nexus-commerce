@@ -115,6 +115,10 @@
       "message": "This step is no longer part of the operation.",
       "fix": "Scan the bundle again."
     },
+    "CHECKLIST_POINTS": {
+      "message": "This check has points to look at first.",
+      "fix": "Open the basket on the phone, look at the points of this word, then tick it."
+    },
     "ALREADY_REPORTED": {
       "message": "This bundle is already reported here.",
       "fix": "Take it to its next operation."

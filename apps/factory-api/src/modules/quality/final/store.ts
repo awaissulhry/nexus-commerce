@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { NOT_MAKING_KINDS } from '@nexus/factory-domain/production/scans/rules'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -42,6 +43,8 @@ export const INSPECTION_COLUMNS = {
   // entry before the column) and the rule that opened it (null: a person did).
   inspectedCount: true,
   openedByTriggerId: true,
+  /** The basket it judges (passed on the basket's own page); null: a lot of the work order. */
+  bundleId: true,
   notMakerStatement: true,
   decidedAt: true,
   signatureSha256: true,
@@ -66,6 +69,8 @@ export const RELEASE_COLUMNS = {
   workOrderId: true,
   workOrderSizeId: true,
   inspectionId: true,
+  /** The one basket the check judged and this act released (production/baskets/check-once.ts); null: garments of the lot. */
+  bundleId: true,
   quantity: true,
   certificateIds: true,
   releasedById: true,
@@ -89,7 +94,10 @@ export const REVERSAL_COLUMNS = {
   serialsTo: true,
   reasonCode: true,
   reason: true,
+  /** The releaser's own Undo right after the press: no kind of reason, no register entry. */
+  quiet: true,
   reversedById: true,
+  reversedByWorkerId: true,
   reversedAt: true,
 } as const satisfies Prisma.QualityReleaseReversalSelect
 export type ReversalRow = Prisma.QualityReleaseReversalGetPayload<{ select: typeof REVERSAL_COLUMNS }>
@@ -123,19 +131,24 @@ export async function readReversals(db: Reader, where: Prisma.QualityReleaseReve
 // ---- who made the garments (four eyes) --------------------------------------------------------------------------------------
 
 export interface Makers {
-  /** Workers named by a cut log (not a reversal), a REPORT or CORRECTION scan, or a bundle made on a device. */
+  /** Workers named by a cut log (not a reversal), a REPORT or CORRECTION scan of a step that works on the garment, or a bundle made on a device. */
   readonly workerIds: ReadonlySet<string>
-  /** Office users who made a bundle in the office. */
+  /** Office users who made a bundle in the office by hand (not the printer of the order: Bundle.madeAtPrint). */
   readonly userIds: ReadonlySet<string>
   /** A cut log, scan or device bundle names nobody (the site records the station, MES-278): the records cannot tell. */
   readonly unnamed: boolean
 }
 
-/** The makers of a work order's garments, from the floor's records (the database's factory_quality_worker_made). */
+/**
+ * The makers of a work order's garments, from the floor's records (the database's factory_quality_worker_made, _makers_unnamed and
+ * _check_not_maker hold the same). A scan at an inspection or packing work centre (scans/rules NOT_MAKING_KINDS) is looking or
+ * packing, not making; the baskets made when an order was printed make nobody a maker. Who cut, sewed or finished stays one.
+ */
 export async function makersOf(db: Reader, workOrderId: string): Promise<Makers> {
   const cuts = await db.cutLog.findMany({ where: { workOrderId, reversalOfId: null }, select: { workerId: true } })
-  const scans = await db.operationScan.findMany({ where: { workOrderId, kind: { in: ['REPORT', 'CORRECTION'] } }, select: { workerId: true } })
-  const bundles = await db.bundle.findMany({ where: { workOrderId, status: { not: 'VOID' } }, select: { createdById: true, deviceId: true } })
+  const notMaking = await db.workOrderOperation.findMany({ where: { workOrderId, workCentre: { kind: { in: [...NOT_MAKING_KINDS] } } }, select: { id: true } })
+  const scans = await db.operationScan.findMany({ where: { workOrderId, kind: { in: ['REPORT', 'CORRECTION'] }, workOrderOperationId: { notIn: notMaking.map((operation) => operation.id) } }, select: { workerId: true } })
+  const bundles = await db.bundle.findMany({ where: { workOrderId, status: { not: 'VOID' }, madeAtPrint: false }, select: { createdById: true, deviceId: true } })
   const workerIds = new Set<string>()
   const userIds = new Set<string>()
   let unnamed = false

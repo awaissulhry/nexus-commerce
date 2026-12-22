@@ -47,6 +47,8 @@ export const basketRow = output({
   salesOrderId: id().nullable(),
   /** owb-fl-lm8 (G6): what the basket is — the product's name and the part it carries (factory-domain baskets/label); null: none. */
   label: z.string().nullable(),
+  /** The size of its garments. */
+  size: z.string(),
   /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
   pieces: z.number().int().nullable(),
   /**
@@ -113,8 +115,15 @@ export const basketCard = basketRow.extend({
   next: departmentLook.nullable(),
   /** owr-a-f8s (W6 "since dd/mm"): when it came to the step it is at (the hand move or the report that put it there); null: nothing moved it yet. */
   since: instant().nullable(),
-  /** owr-a-f8s (W16 "Quality check: n of m passed."): its route's quality step (INSPECTION) passed: true; not yet: false; null: its route has none. */
+  /**
+   * owr-a-f8s (W16 "Quality check: n of m passed."): its route's quality step (INSPECTION) was reported and it is past it: true; not yet, or
+   * taken past it by hand: false; null: its route has none.
+   */
   qualityDone: z.boolean().nullable(),
+  /** It was taken past its quality step by hand, with no check there. `by`: the office person who did (the OFFICE reader only); null: not named. */
+  qualitySkipped: output({ by: z.string().nullable() }).nullable(),
+  /** Its check is signed and its release waits (a paper, a second person). */
+  waitsRelease: z.boolean(),
 })
 
 export const boardContract = defineContract({

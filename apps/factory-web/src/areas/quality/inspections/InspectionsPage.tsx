@@ -149,7 +149,7 @@ function InspectionsContainer() {
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [dialogLines, setDialogLines] = useState<readonly string[]>([])
-  const [newDraft, setNewDraft] = useState<NewDraft>(NEW_DRAFT)
+  const [newDraft, setNewDraft] = useState<NewDraft>(() => (params?.get('kind') === 'delivery' ? { ...NEW_DRAFT, kind: 'LOT' } : NEW_DRAFT)) // Quality check's "Check a delivery…"
   const [workOrders, setWorkOrders] = useState<Read<readonly WorkOrderPick[]>>(reading())
   const [cells, setCells] = useState<Read<WorkOrderCells> | null>(null)
   const [ruleDraft, setRuleDraft] = useState<RuleDraft | undefined>(undefined)

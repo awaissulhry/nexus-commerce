@@ -121,6 +121,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
     <>
       <b>{stops > 0 ? f('owr.holds.stops', { count: stops }) : f('owr.holds.nothing')}</b> {floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : questions > 0 ? f('owr.holds.questions', { count: questions }) : f('owr.holds.noQuestion')}
       {quality ? ` ${f('owr.holds.quality', { done: quality.done, n: quality.of })}` : ''}
+      {quality?.skipped ? ` ${quality.skipped.by.length > 0 ? f('owr.holds.skippedBy', { count: quality.skipped.count, name: quality.skipped.by.join(', ') }) : f('owr.holds.skipped', { count: quality.skipped.count })}` : ''}
     </>
   )
   // owr-s2-27 (look round 3 M-46): only for who holds work, and only while it can hold something (holdHeadOf) — never a pale door.

@@ -110,7 +110,10 @@ const reversalSchema = z.object({
   reason: z.string(),
   serialIds: z.array(z.string()),
   serialsTo: z.enum(['MADE', 'RELEASED', 'SHIPPED', 'VOID']).nullable(),
-  reversedById: z.string(),
+  /** A quick undo: the releaser's own, before the next step (no reason kind, no register entry). */
+  quiet: z.boolean().optional(),
+  reversedById: z.string().nullable(),
+  reversedByWorkerId: z.string().nullable().optional(),
   reversedAt: z.string(),
   onHold: z.boolean(),
 })
@@ -322,6 +325,8 @@ export const inspectionReadSchema = z.object({
   statementNeeded: z.boolean(),
   /** The viewer is the inspector who opened it. */
   yours: z.boolean(),
+  /** The packaging's three points are asked in this check (else they are ticked where it is packed). */
+  packagingAsked: z.boolean().optional(),
 })
 export type InspectionRead = z.infer<typeof inspectionReadSchema>
 

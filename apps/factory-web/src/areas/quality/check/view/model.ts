@@ -1,0 +1,57 @@
+import type { Read } from '../../_shared/model'
+import type { LiveState, Notice } from '../../_shared/model'
+import type { CheckBasket, Checks, ReleasedRow, WaitingRow } from '../api'
+import type { CheckTab, Draft, GroupId, Outcome, Show } from '../model'
+
+/** What the Quality check page draws, and what a person can do on it. */
+
+/** "Not good…" on a group of points: which basket and which point. */
+export interface NotGoodState {
+  readonly group: GroupId
+  readonly bundleId: string | null
+  readonly key: string | null
+}
+/** "Not good: send back…": which baskets, the word (one of the fixed ones, or their own), and the step. */
+export interface BackState {
+  readonly bundleIds: readonly string[]
+  readonly word: string | null
+  readonly note: string
+  readonly step: string | null
+}
+
+export interface QualityCheckModel {
+  readonly prefix: string
+  readonly tab: CheckTab
+  readonly checks: Read<Checks>
+  readonly live: LiveState
+  readonly now: Date
+  readonly show: Show
+  readonly chosen: readonly string[]
+  /** The baskets read for the choice (to check: one of each work order; to release: each); null while they are read. */
+  readonly baskets: Read<readonly CheckBasket[]>
+  readonly draft: Draft
+  readonly notGood: NotGoodState | null
+  readonly back: BackState | null
+  readonly busy: boolean
+  readonly outcome: Outcome | null
+  readonly notice: Notice | null
+  /** Who signs. */
+  readonly signer: string
+  readonly can: { readonly orders: boolean; readonly workOrders: boolean; readonly bundles: boolean; readonly record: boolean; readonly reverse: boolean }
+}
+
+export type QualityCheckAction =
+  | { readonly type: 'tab'; readonly tab: CheckTab }
+  | { readonly type: 'show'; readonly show: Show }
+  | { readonly type: 'choose'; readonly bundleId: string }
+  | { readonly type: 'toggle'; readonly row: WaitingRow }
+  | { readonly type: 'chooseAll'; readonly on: boolean }
+  | { readonly type: 'draft'; readonly draft: Draft }
+  | { readonly type: 'notGood'; readonly state: NotGoodState | null }
+  | { readonly type: 'back'; readonly state: BackState | null }
+  | { readonly type: 'sendBack' }
+  | { readonly type: 'press' }
+  | { readonly type: 'undo'; readonly row: ReleasedRow }
+  | { readonly type: 'dismiss' }
+  | { readonly type: 'retry' }
+export type OnAction = (action: QualityCheckAction) => void

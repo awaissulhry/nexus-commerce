@@ -60,6 +60,14 @@ export const FLOOR_REFUSALS = [
   'CHECKLIST_OPEN',
   'CHECKLIST_REPORTED',
   'CHECKLIST_STEP_UNKNOWN',
+  // the final check on the basket's page: a tile's points, a tick taken off that does not stand, "Passed and release" and its quick undo
+  'CHECKLIST_POINTS',
+  'CHECKLIST_NOT_TICKED',
+  'CHECK_NOT_HERE',
+  'CHECK_ON_ITS_PAGE',
+  'CHECK_POINTS',
+  'BASKET_RELEASED',
+  'RELEASE_UNDO_LATE',
 ] as const
 export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]
 

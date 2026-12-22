@@ -1,3 +1,4 @@
+import type { FastifyRequest } from 'fastify'
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { manifest } from './manifest'
@@ -34,6 +35,15 @@ import { readBasketDesign } from './design'
 import { passBasket } from './pass'
 import { passContract } from './pass-contract'
 // ---- end owr-s5-20 imports ----
+// The final check of one basket in one press, and its quick undo.
+import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
+import { requireStepUp } from '../../../platform/auth/office/account'
+import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
+import { passAndRelease, passMany } from './check-once'
+import { passAndReleaseContract, passManyContract, undoReleaseContract } from './check-once-contract'
+import { undoRelease } from './check-undo'
+import { basketChecks } from './check-list'
+import { checksContract } from './check-list-contract'
 // S5 N25 (owner round 2026-12-17): who has what, for the office.
 import { officeHands } from './hands'
 import { handsContract } from './hands-contract'
@@ -46,6 +56,9 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- server A (owb-fl1/fl2): the basket read, the home, the department pick, the quality photo ----
   // The home first: a static path, never read as a basket's code.
   app.get('/production/baskets/home', { schema: homeContract }, async (request) => basketHome(request))
+
+  // The office's Quality check: static too, before the basket's own read.
+  app.get('/production/baskets/checks', { schema: checksContract }, async (request) => basketChecks(request))
 
   app.get('/production/baskets/:bundleId', { schema: basketContract }, async (request) => readBasket(request, request.params.bundleId, request.query))
 
@@ -148,6 +161,18 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
     return reply.code(replayed ? 200 : 201).send(answer)
   })
   // ---- end owr-s5-c15-fold ----
+
+  // The final check in one press (201 a new act, 200 a resend): the PIN on the floor, the app's code in the office, asked once.
+  const sign = (request: FastifyRequest) => () => (request.factoryContext?.audience === 'floor' ? requireFloorStepUp(officeAuthOf(app), request) : requireStepUp(officeAuthOf(app), request))
+  app.post('/production/baskets/pass-and-release', { schema: passManyContract }, async (request) => passMany(request, request.body, { sign: sign(request) }))
+  app.post('/production/baskets/:bundleId/pass-and-release', { schema: passAndReleaseContract }, async (request, reply) => {
+    const answer = await passAndRelease(request, request.params.bundleId, request.body, { sign: sign(request) })
+    return reply.code(answer.replayed ? 200 : 201).send(answer)
+  })
+  app.post('/production/baskets/:bundleId/release/undo', { schema: undoReleaseContract }, async (request, reply) => {
+    const answer = await undoRelease(request, request.params.bundleId, request.body)
+    return reply.code(answer.replayed ? 200 : 201).send(answer)
+  })
 
   // S5 N25: who has what, for the office (a static path: never read as a basket's code).
   app.get('/production/baskets/hands', { schema: handsContract }, async (request) => officeHands(request, request.query))

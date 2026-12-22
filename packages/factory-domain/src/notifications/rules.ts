@@ -93,6 +93,10 @@ export const MESSAGE_TEMPLATES = {
   // B-W2b-GB29 (G221): a pre-production gate marked done, or started before, to its owner ({record}: the order's number).
   'notifications.planning.gatePassed': { en: 'A gate you own on order {record} was marked done', it: 'Un gate di cui sei responsabile sull’ordine {record} è stato segnato come fatto' },
   'notifications.planning.gateStartedBefore': { en: '{actor} started order {record} before a gate you own', it: '{actor} ha avviato l’ordine {record} prima di un gate di cui sei responsabile' },
+  // A basket passed its final check and waits for its release (modules/quality/final/notices.ts): to who keeps the paper that is
+  // missing, or to who may release it as the second person ({record}: the basket's code).
+  'notifications.quality.releasePaper': { en: 'Basket {record} passed its check. A paper is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto' },
+  'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },

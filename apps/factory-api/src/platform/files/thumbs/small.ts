@@ -103,3 +103,25 @@ export async function smallPreviewAddress(
   )
   return { ...presignedView(request), method: 'GET' as const }
 }
+
+/**
+ * A presigned GET of a picture as it was uploaded (60 seconds, inline), for a caller the route has already checked: where a file has no
+ * small preview (its copy is not made yet, or cannot be made), a screen that needs the picture shows this one. Its stripped copy, when there
+ * is one, else the file.
+ */
+export async function wholePictureAddress(
+  runtime: FilesRuntime,
+  caller: CommandCaller,
+  file: { readonly storeAccountId: string; readonly storageKey: string; readonly thumbnailKey: string | null; readonly contentType: string; readonly originalName: string },
+) {
+  const request = await storeCall(() =>
+    runtime.storage.presignDownload(caller, file.storeAccountId, {
+      key: file.thumbnailKey ?? file.storageKey,
+      contentType: file.contentType,
+      disposition: dispositionOf('inline', file.originalName),
+      expiresInSeconds: PREVIEW_URL_SECONDS,
+      now: runtime.clock.now(),
+    }),
+  )
+  return { ...presignedView(request), method: 'GET' as const }
+}

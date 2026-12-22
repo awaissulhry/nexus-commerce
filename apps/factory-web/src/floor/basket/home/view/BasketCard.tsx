@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronLeft, ChevronRight, Hand, Image as ImageIcon } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Hand, Hourglass, Image as ImageIcon, Users } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import type { BasketRow } from '../../api'
@@ -9,6 +9,7 @@ import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 import { HELP2_NAMESPACE } from '../../help/words'
+import { SizeChip } from '../../check/SizeChip'
 import './home.css'
 
 /**
@@ -21,6 +22,8 @@ import './home.css'
  * owr-s5-6 (F5): "On hold" in the place of the state; "Restricted" after Late.
  * owr-s5-17 (look row W-82 (4)): the number is the basket's NAME ("B-0001J1", model basketNameOf), never its card code.
  * owr-s5-40 step 2 (P/floor.js fbRow `FW(…)`): on an Urdu floor every chip's word is the Urdu word above its small English word.
+ * The size of its garments stands big at the end of the row, in the place of the round "›". For who checks: "2nd person" on a checked
+ * basket that a second person must release, "Release waits" on one whose release waits for something else (a paper).
  * Fix round 21 Dec (FR-5, R3 #12): `savedHere` — this person's own act on the basket still kept on the phone: "Saved here" after the state.
  */
 export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly savedHere?: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
@@ -46,7 +49,19 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
             </ToneFlag>
           ) : null}
           {/* owr-s5-6 (F5; P/floor.js fState → fHold): an order on hold — ONE chip in the place of the state. */}
-          {row.onHold ? <HoldFlag /> : <StateFlag state={row.state} />}
+          {row.onHold ? (
+            <HoldFlag />
+          ) : row.check?.state === 'SECOND_PERSON' ? (
+            <ToneFlag tone="violet" icon={<Users />}>
+              {fw('check.chipSecond')}
+            </ToneFlag>
+          ) : row.check?.state === 'RELEASE' ? (
+            <ToneFlag tone="yellow" icon={<Hourglass />}>
+              {fw('check.chipRelease')}
+            </ToneFlag>
+          ) : (
+            <StateFlag state={row.state} />
+          )}
           {/* Fix round 21 Dec (FR-5, R3 #12): this person's Start, Pause or Done still kept on the phone — My record's one tick and words. */}
           {savedHere ? (
             <ToneFlag tone="slate" icon={<Check />}>
@@ -65,9 +80,13 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
           {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}
         </span>
       </span>
-      <span className="fw-bkc-go" aria-hidden="true">
-        {rtl ? <ChevronLeft /> : <ChevronRight />}
-      </span>
+      {row.size ? (
+        <SizeChip size={row.size} stacked />
+      ) : (
+        <span className="fw-bkc-go" aria-hidden="true">
+          {rtl ? <ChevronLeft /> : <ChevronRight />}
+        </span>
+      )}
     </button>
   )
 }

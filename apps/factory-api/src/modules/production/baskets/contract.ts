@@ -12,6 +12,7 @@ import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall2
+import { checkRights, checkStanding, checkWay } from './check-state-contract'
 
 /**
  * The basket on a phone (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1" is the contract, the web builders write
@@ -202,8 +203,19 @@ export const basketView = output({
     atQuality: z.boolean(),
     ticks: output({ required: z.number().int(), done: z.number().int() }),
     photos: output({ required: z.number().int(), done: z.number().int() }),
-    steps: z.array(output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean() })),
+    steps: z.array(
+      output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean(),
+        /** A tick stands on it, whoever's (the final check counts only the signer's own: `done`). */
+        ticked: z.boolean(),
+        /** The points of the final check its tick answers (none: a plain step); `soft`: may be passed over with words. */
+        points: z.array(output({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable(), soft: z.boolean() })),
+      }),
+    ),
   }).nullable(),
+  /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
+  check: output({ way: checkWay.nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
+  /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
+  sentBack: output({ note: z.string(), at: instant() }).nullable(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),
@@ -249,6 +261,14 @@ export const homeRowView = output({
   onHold: z.boolean(),
   /** S5 N25 (G1): the team leader gave it to this worker today ("Given to you"). */
   givenToYou: z.boolean(),
+  /** The size of its garments. */
+  size: z.string(),
+  /**
+   * For who checks (quality.inspections.view): TO_CHECK it stands at the quality step, not checked yet; SECOND_PERSON its check is signed
+   * and a second person must release it (`mine`: this reader signed it, so another person releases); RELEASE its check is signed and
+   * its release waits for something else (a paper). Null: anything else, and for every other reader.
+   */
+  check: output({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']), mine: z.boolean() }).nullable(),
 })
 
 export const homeView = output({
@@ -265,6 +285,14 @@ export const homeView = output({
   given: z.array(homeRowView),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
+  /**
+   * For who checks: `waits` — the baskets whose signed check waits for its release, wherever they stand; `released` — the releases this
+   * person made today and that stand, newest first (`undo`: the quick undo is still open). Null for every other reader.
+   */
+  checks: output({
+    waits: z.array(homeRowView),
+    released: z.array(output({ releaseId: id(), bundleId: id(), code: z.string(), size: z.string(), garments: z.number().int(), releasedAt: instant(), undo: z.boolean() })),
+  }).nullable(),
   /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
   otherTeam: z.number().int().nonnegative(),
 })

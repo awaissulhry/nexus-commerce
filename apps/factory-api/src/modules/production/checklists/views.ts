@@ -10,11 +10,13 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { floorOf, scanWorkOrder } from '../scans/access'
-import { deviceStationOf, readOperations, readStations, workerNames, type Reader } from '../scans/store'
+import { readMoves } from '../baskets/store'
+import { deviceStationOf, readHeader, readOperations, readStations, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { bundleState } from '../terminal/views'
 import type { BundleRef } from '../terminal/timing'
 import { readBundleTicks, readTicks, stepsOfOperation, type TickRow } from './store'
+import { basketStepsAt, ticksThatCount, tileOfCode } from './tiles'
 
 /**
  * The steps of a bundle at an operation (B-W2b-47; MES-102: "each with who and when"). The tablet: the steps, what stands
@@ -46,6 +48,19 @@ export const floorViewerOf = async (db: Reader, context: { readonly actorId: str
   return { scanSubject, workerId: scanSubject === 'WORKER' ? context.actorId : null, stationId: await deviceStationOf(db, context.deviceId) }
 }
 
+/**
+ * One basket's steps at an operation as a tablet shows them: the operation's own, and packing's tiles of the final check, which hold its
+ * Finish. The nine points of the check itself are answered on the basket's page only (`check`), by the person who signs it.
+ */
+export async function basketChecklist(db: Reader, input: { readonly bundleId: string; readonly operationId: string; readonly viewer: Viewer; readonly lead: boolean; readonly locale?: string | null | undefined; readonly check?: boolean | undefined }): Promise<ChecklistView> {
+  const { workOrderId } = (await db.bundle.findUnique({ where: { id: input.bundleId }, select: { workOrderId: true } }))!
+  const moves = (await readMoves(db, [input.bundleId])).get(input.bundleId) ?? []
+  const at = await basketStepsAt(db, { workOrder: (await readHeader(db, workOrderId))!, operations: await readOperations(db, workOrderId), operationId: input.operationId, bundleId: input.bundleId, moves }, input.locale)
+  const steps = at.way === null || input.check ? at.steps : at.steps.filter((step) => !step.tile)
+  const ticks = ticksThatCount(at, await readTicks(db, input.bundleId, input.operationId))
+  return checklistView(steps, ticks, input.viewer, await tickNames(db, ticks, input.viewer, input.lead))
+}
+
 /** GET /production/checklists/state: the operation as the operation screen decides it (terminal's state), and its steps. */
 export async function checklistState(caller: CommandCaller, query: BundleRef) {
   const context = floorOf(caller)
@@ -53,10 +68,8 @@ export async function checklistState(caller: CommandCaller, query: BundleRef) {
   return caller.withClient(async (db) => {
     const viewer = await floorViewerOf(db, context)
     // B-W2b-214: the steps in the signed-in worker's language (MES-120).
-    const steps = await stepsOfOperation(db, state.operation.id, (await db.worker.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null)
-    const ticks = await readTicks(db, state.bundle.id, state.operation.id)
-    const names = await tickNames(db, ticks, viewer, holds(actorOf(context), 'floor.lead'))
-    return { bundle: { id: state.bundle.id, code: state.bundle.code }, operation: state.operation, ...checklistView(steps, ticks, viewer, names) }
+    const locale = (await db.worker.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null
+    return { bundle: { id: state.bundle.id, code: state.bundle.code }, operation: state.operation, ...(await basketChecklist(db, { bundleId: state.bundle.id, operationId: state.operation.id, viewer, lead: holds(actorOf(context), 'floor.lead'), locale })) }
   })
 }
 
@@ -77,9 +90,13 @@ export async function workOrderChecklists(caller: CommandCaller, workOrderId: st
       if (steps.length === 0 && own.length === 0) continue
       operations.push({
         operation: { id: operation.id, seq: operation.seq, code: operation.code, name: operation.name },
-        steps: steps.map((step) => ({ code: step.code, words: step.words, required: step.required })),
+        // A tick on a tile of the final check is no step of the routing: its word goes beside them.
+        steps: [
+          ...steps.map((step) => ({ code: step.code, words: step.words, required: step.required })),
+          ...[...new Set(own.map((tick) => tick.stepCode))].flatMap((code) => (steps.some((step) => step.code === code) ? [] : [{ code, words: tileOfCode(code)?.words.en ?? code, required: false }])),
+        ],
         open: openSteps(steps, own).length,
-        ticks: own.map((tick) => ({ id: tick.id, stepCode: tick.stepCode, outcome: tick.outcome as ChecklistOutcome, at: toUtcIso(tick.serverTime), deviceTime: tick.deviceTime ? toUtcIso(tick.deviceTime) : null, by: who.name(tick.workerId, names), byHidden: who.hidden(tick.workerId), station: tick.stationId ? (stations.get(tick.stationId)?.code ?? null) : null })),
+        ticks: own.map((tick) => ({ id: tick.id, stepCode: tick.stepCode, outcome: tick.outcome as ChecklistOutcome, points: [...tick.points], at: toUtcIso(tick.serverTime), deviceTime: tick.deviceTime ? toUtcIso(tick.deviceTime) : null, by: who.name(tick.workerId, names), byHidden: who.hidden(tick.workerId), station: tick.stationId ? (stations.get(tick.stationId)?.code ?? null) : null })),
       })
     }
     return { bundle, operations }

@@ -272,7 +272,10 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
   const progress = [...(await scanProgressOf(tx, order)).values()].map((cell) => cell.finished)
   const finished = progress.length === 0 ? 0 : progress.some((value) => value === null) ? null : progress.reduce<number>((sum, value) => sum + (value ?? 0), 0)
   const released = [...(await releasedPerCell(tx, cells.map((cell) => cell.id))).values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)
-  const inOpen = (await tx.inspection.findMany({ where: { workOrderId: order.id, status: 'OPEN' }, select: { lotSize: true } })).reduce((sum, row) => sum + row.lotSize, 0)
+  // Garments judged already wait for no inspection: those of an open one, and a basket passed whose release waits (a paper, a second person).
+  const inOpen = (
+    await tx.inspection.findMany({ where: { workOrderId: order.id, OR: [{ status: 'OPEN' }, { status: 'PASSED', bundleId: { not: null }, releases: { none: {} } }] }, select: { lotSize: true } })
+  ).reduce((sum, row) => sum + row.lotSize, 0)
   const waiting = garmentsToInspect({ finished, released, inOpenInspections: inOpen })
   if (waiting < 1) return skip(tools, opening, subject, 'NOTHING_WAITING')
   const version = await versionNow(tx, opening.plan)

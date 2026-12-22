@@ -14,6 +14,7 @@ import { scannedSteps, type RouteMarks, type RouteOperation } from './route'
  *               standing report (settle 7: "Pack it first")
  *   TAKEN_HERE  "Take it here": to a scanned step of its route (the phone's department, settle 8); not to the step it is at
  *   BACK        to an earlier scanned step of its route, with a reason (the team leader: production.baskets.route)
+ *               — not a basket whose release stands (goesBehindItsRelease)
  *   undo        a move that counts (not an UNDO, not undone); the mover's own while nobody moved the basket since needs only
  *               production.baskets.move, else production.baskets.route
  *   route       SKIP a scanned step that is not the last and has no standing report (what is done stays); PUT_BACK a
@@ -36,7 +37,7 @@ export const MAX_BASKETS_PER_ACT = 50
 export const MOVE_NOTE_MAX = 500
 
 /** Why a basket stays where it is, as a code (the API says it in words: STAY_WORDS). */
-export const STAY_CODES = ['NOT_ON_ROUTE', 'ALREADY_THERE', 'NOT_LATER', 'NOT_EARLIER', 'PACK_FIRST', 'NOT_A_BASKET', 'HELD'] as const
+export const STAY_CODES = ['NOT_ON_ROUTE', 'ALREADY_THERE', 'NOT_LATER', 'NOT_EARLIER', 'PACK_FIRST', 'NOT_A_BASKET', 'HELD', 'RELEASED'] as const
 export type StayCode = (typeof STAY_CODES)[number]
 
 /** The words a phone shows for a basket that stays (the codes; `{code}` is the basket's, `{step}` the step's name). */
@@ -48,6 +49,7 @@ export const STAY_WORDS: Readonly<Record<StayCode, string>> = Object.freeze({
   PACK_FIRST: '{code}: pack it first. Packed at Packing makes it ready to ship.',
   NOT_A_BASKET: 'Not a basket of this site.',
   HELD: '{code} is on hold: ask your team leader.',
+  RELEASED: '{code} is released: its garments passed their final check. Take the release back first, then move it back.',
 })
 
 export const stayWords = (code: StayCode, basketCode: string): string => STAY_WORDS[code].replace('{code}', basketCode)
@@ -76,6 +78,16 @@ export const QUALITY_SEND_BACK_REASON: MoveReason = 'REDO'
 /** C41: whether this move back is the quality inspector's send back (the reason REDO, the basket at a quality step). */
 export function isQualitySendBack(move: { readonly kind: MoveKind; readonly reason?: MoveReason | null | undefined }, atStep: { readonly workCentreKind?: WorkCentreKind | undefined } | null): boolean {
   return move.kind === 'BACK' && move.reason === QUALITY_SEND_BACK_REASON && atStep?.workCentreKind === 'INSPECTION'
+}
+
+/**
+ * A basket whose release stands does not go back to its quality step or before it, by nobody's hand: the record would say "released" of
+ * garments that are being changed. The release is taken back first (the releaser's quick undo, or the office with its reason).
+ */
+export function goesBehindItsRelease(route: readonly { readonly id: string; readonly seq: number }[], to: string | null, checkedStepId: string | null): boolean {
+  const at = route.find((step) => step.id === to)
+  const checked = route.find((step) => step.id === checkedStepId)
+  return at !== undefined && checked !== undefined && at.seq <= checked.seq
 }
 
 /** One basket as the move rule reads it. */

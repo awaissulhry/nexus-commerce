@@ -50,7 +50,7 @@ describe('the sampling plan', () => {
     expect(planProblems({ ...plan, lotSize: 11 }, { pieces: 12 })).toEqual([])
     expect(lotFinishedCheck(11, 10)).toEqual({
       code: LOT_OVER_FINISHED,
-      words: 'The lot of 11 is more than the 10 garment(s) scanned as finished at the final operation: 1 made but not scanned as finished.',
+      words: 'The lot of 11 is more than the 10 garment(s) scanned as finished: 1 made but not scanned as finished.',
       overridable: true,
     })
     expect(lotFinishedCheck(10, 10)).toBeNull()

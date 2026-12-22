@@ -1,5 +1,5 @@
 import { bundleFlow, type Flow as BundleFlow, type FlowRework } from '../bundles/split'
-import { finalOperationOf, previousStep, sewnOperationOf, standingKey, standingScans, totalOf, type ScanFact, type ScanOperation } from './rules'
+import { checkedOperationOf, finalOperationOf, previousStep, sewnOperationOf, standingKey, standingScans, stepsFromChecked, totalOf, type ScanFact, type ScanOperation } from './rules'
 
 /**
  * Work in progress from the floor's scans (B-W1-42; MES-167 WIP by operation, MES-079 the operation bulletin; design
@@ -17,6 +17,9 @@ import { finalOperationOf, previousStep, sewnOperationOf, standingKey, standingS
  *   cells     per colourway × size: the same figures, and the size grid's progress: sewn = the good of the sewn
  *             operation (rules.ts sewnOperationOf; null when the routing sews nowhere), finished = the good of the final
  *             operation (the last scanned one).
+ *   checked   per cell, the good garments of the CHECKED step (rules.ts checkedOperationOf: the quality step before packing, else
+ *             the final operation), each basket at the latest step from there on that it was reported at: a garment lost at packing
+ *             is not counted, one still waiting there is. Garment labels and the final check count these.
  *   lines     per operation, the good its reports passed per line of the reporting station (F2: output per line only).
  * An unplanned operation (B-W2b-82, rules.ts) stands outside the flow: only what was reported there arrived there and it is
  * neither final nor sewn; `unplanned` says so to the screens. B-W2b-GB29 (G215): with a planned quantity, what of it has not
@@ -123,6 +126,9 @@ export interface Wip {
   readonly cells: readonly WipCellProgress[]
   readonly finalOperationId: string | null
   readonly sewnOperationId: string | null
+  /** The checked step (rules.ts checkedOperationOf), and each cell's garments good there (see the head: checked). */
+  readonly checkedOperationId: string | null
+  readonly checked: readonly { readonly workOrderSizeId: string; readonly good: number }[]
   /** Every cell's finished garments reach its quantity: the office may complete the work order. */
   readonly allFinished: boolean
 }
@@ -189,6 +195,10 @@ export function wipOf(input: {
     return Math.min(...previous.map((candidate) => flow.standing.get(standingKey(bundle.id, candidate.id))?.goodQuantity ?? 0))
   }
 
+  // The latest step from the checked one on at which each basket was reported (or is held for rework), and its good garments there.
+  const checkedSteps = new Set(stepsFromChecked(operations).map((operation) => operation.id))
+  const checkedAt = new Map<string, { operationId: string; good: number }>()
+
   const rows: WipOperation[] = operations.map((operation) => {
     const total = emptyFlow()
     const perCell = new Map(input.cells.map((cell) => [cell.id, emptyFlow()]))
@@ -236,6 +246,7 @@ export function wipOf(input: {
           counts.waiting += Math.max(0, arrived - scrapped)
         }
       }
+      if (checkedSteps.has(operation.id) && (own || passed || heldHere)) checkedAt.set(bundle.id, { operationId: operation.id, good })
       const stationId = own?.stationId ?? (passed && !heldHere && doneHere.length === 0 ? passed.stationId : null)
       const lineId = stationId ? input.lineOf(stationId) : null
       if (good > 0 && lineId) lines.set(lineId, (lines.get(lineId) ?? 0) + good)
@@ -278,6 +289,17 @@ export function wipOf(input: {
     if (!operationId) return null
     return rows.find((row) => row.operationId === operationId)!.cells.find((cell) => cell.workOrderSizeId === cellId)!.good
   }
+  // A basket's good garments at its latest step from the checked one on; what a DONE rework gave back there counts while the basket was
+  // not reported at a later step (its report there counts them).
+  const checkedIn = (cellId: string): number =>
+    active.filter((bundle) => bundle.part === null && bundle.workOrderSizeId === cellId).reduce((sum, bundle) => sum + (checkedAt.get(bundle.id)?.good ?? 0), 0) +
+    reworks
+      .filter((rework) => {
+        if (rework.status !== 'DONE' || rework.workOrderSizeId !== cellId || !onRow(rework) || !checkedSteps.has(rework.foundAtOperationId!)) return false
+        if ((input.bundles.find((bundle) => bundle.id === rework.bundleId)?.part ?? null) !== null) return false
+        return (checkedAt.get(rework.bundleId!)?.operationId ?? rework.foundAtOperationId) === rework.foundAtOperationId
+      })
+      .reduce((sum, rework) => sum + rework.goodQuantity, 0)
   const offRow = reworks.filter((rework) => !onRow(rework))
   const cells = input.cells.map((cell) => {
     const whole = active.filter((bundle) => bundle.part === null && bundle.workOrderSizeId === cell.id)
@@ -298,6 +320,8 @@ export function wipOf(input: {
     cells,
     finalOperationId: final?.id ?? null,
     sewnOperationId: sewn?.id ?? null,
+    checkedOperationId: checkedOperationOf(operations)?.id ?? null,
+    checked: input.cells.map((cell) => ({ workOrderSizeId: cell.id, good: checkedIn(cell.id) })),
     allFinished: final !== null && cells.length > 0 && cells.every((cell) => (cell.finished ?? 0) >= cell.quantity),
   }
 }

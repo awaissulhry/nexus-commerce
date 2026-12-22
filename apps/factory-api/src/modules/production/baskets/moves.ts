@@ -5,7 +5,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
+import { goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
@@ -13,10 +13,12 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
 import { officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
+import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
+import { releasedBaskets } from '../../quality/final/basket-check'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
 import { declarePasses } from './pass-declare'
 import { lockBundleForScan } from '../bundles/store'
@@ -96,7 +98,7 @@ export function auditUnchanged(tools: CommandTools, action: string, baskets: rea
 }
 
 /** The baskets named, read as the caller (a floor device: its own site), and their work orders reached with the right. */
-async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE | typeof PRODUCTION_SCAN_BEHALF, words: string = NOT_A_BASKET_WORDS) {
+async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE | typeof PRODUCTION_SCAN_BEHALF | typeof QUALITY_INSPECTIONS_RECORD, words: string = NOT_A_BASKET_WORDS) {
   const unique = [...new Set(bundleIds)]
   const rows = await caller.withClient((db: Reader) => db.bundle.findMany({ where: { id: { in: unique } }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
   if (rows.length !== unique.length) throw new NotFoundError(words)
@@ -117,7 +119,7 @@ async function ordersOf(caller: CommandCaller, cellIds: readonly string[]): Prom
 }
 
 /** Who a move names: the worker where the site names workers (and their employee), else the station; the office user. */
-async function moverOf(tools: CommandTools, context: FloorContext | OfficeContext, siteId: string) {
+export async function moverOf(tools: CommandTools, context: FloorContext | OfficeContext, siteId: string) {
   if (context.audience === 'office') return { workerId: null, employeeId: null, userId: context.actorId, deviceId: null }
   const stationId = await deviceStationOf(tools.tx, context.deviceId)
   const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId })
@@ -140,9 +142,10 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
   const actor = actorOf(context)
   const leads = holds(actor, PRODUCTION_BASKETS_ROUTE)
   // owr-s5-ov-c4 (C41): the quality inspector's send back (REDO) — each basket at a quality step, checked in the command.
-  const byQuality = input.kind === 'BACK' && !leads && input.reason === QUALITY_SEND_BACK_REASON && holds(actor, PRODUCTION_BASKETS_MOVE) && holds(actor, QUALITY_INSPECTIONS_RECORD)
+  const byQuality = input.kind === 'BACK' && !leads && input.reason === QUALITY_SEND_BACK_REASON && holds(actor, QUALITY_INSPECTIONS_RECORD)
   const backWords = 'Moving a basket back is the team leader’s.'
-  const right = input.kind === 'BACK' && !byQuality ? PRODUCTION_BASKETS_ROUTE : PRODUCTION_BASKETS_MOVE
+  // "Not good" is a result of the check, not a move of their own choice: the right to record the check is the right to send back.
+  const right = byQuality ? QUALITY_INSPECTIONS_RECORD : input.kind === 'BACK' ? PRODUCTION_BASKETS_ROUTE : PRODUCTION_BASKETS_MOVE
   if (!holds(actor, right)) throw new ForbiddenError(input.kind === 'BACK' ? backWords : 'Moving a basket by hand needs the right to move baskets.')
   if (input.kind === 'BACK' && !input.reason) throw new ValidationError('Say why the basket goes back.', [{ path: 'body/reason', message: 'A move back gives its reason: REDO, MISTAKE or OTHER.' }])
   const note = input.note?.trim() || null
@@ -168,6 +171,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
       operationsOf.set(workOrderId, await readOperations(tools.tx, workOrderId))
     }
+    const released = await releasedBaskets(tools.tx, rows.map((row) => row.id))
     for (const row of [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const locked = await lockBundleForScan(tools.tx, row.id)
       if (!locked || locked.bundle.status !== 'ACTIVE') {
@@ -193,6 +197,10 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       }
       if (!decision.ok) {
         stays.push(stayWords(decision.stay, row.code))
+        continue
+      }
+      if (released.has(row.id) && goesBehindItsRelease(now.route, decision.to, passStepOf(operationsOf.get(row.workOrderId)!)?.id ?? null)) {
+        stays.push(stayWords('RELEASED', row.code))
         continue
       }
       // owr-s5-c15-fold (C12, C13): every hold of the basket is passed (factory-db HoldPass): it moves, and the act declares the passes.

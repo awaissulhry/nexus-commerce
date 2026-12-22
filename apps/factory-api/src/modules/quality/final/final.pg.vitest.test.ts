@@ -1047,13 +1047,13 @@ describe('inspections every day (B-W2a-67; design qi-assign, ins-defects, qi-met
 describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as finished', () => {
   it('D2: above the garments scanned as finished is a warning — "Inspect anyway" with a reason, kept in the audit; never above the pieces', async () => {
     await addLot('UNSCANNED', ['H06'])
-    // Two garments cut, bundled and scanned up to quality control: none scanned at the final operation (packing).
-    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 30)
+    // Two garments cut, bundled and sewn: none reported at quality control, where a garment counts as finished.
+    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 20)
     const code = 'INSPECTION_LOT_OVER_FINISHED'
     const body = { workOrderId: WO.unscanned.id, lotSize: 2, sampleSize: 2, ...PLAN }
     const warned = await inspector2.browser.post('/quality/inspections', body)
     expect(warned.status, JSON.stringify(warned.body)).toBe(409)
-    expect(warned.body.error.issues).toEqual([{ path: `override/${code}`, message: 'The lot of 2 is more than the 0 garment(s) scanned as finished at the final operation: 2 made but not scanned as finished.' }])
+    expect(warned.body.error.issues).toEqual([{ path: `override/${code}`, message: 'The lot of 2 is more than the 0 garment(s) scanned as finished: 2 made but not scanned as finished.' }])
     // A reason under three characters is no reason (the kit's contract: 400).
     const short = await inspector2.browser.post('/quality/inspections', { ...body, override: { reason: 'ok', codes: [code] } })
     expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])

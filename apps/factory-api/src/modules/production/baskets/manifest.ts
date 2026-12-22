@@ -70,6 +70,13 @@ export const manifest = defineManifest({
   // 403 for a reader who may pass nothing that stands); the basket through the basket page's wall (./pass.ts) ----
   'POST /production/baskets/:bundleId/pass': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   // ---- end owr-s5-c15-fold ----
+  // ---- the final check of one basket in one press, and its quick undo: who may release garments, over the work order (its customer
+  // too: the brand wall); a basket not checked yet also asks the right to record a check (the handler). No right to move baskets: the
+  // press is the step's own Done. ./check-once.ts, ./check-undo.ts ----
+  'GET /production/baskets/checks': { audiences: ['office'], permission: 'quality.inspections.view', scope: 'company' },
+  'POST /production/baskets/pass-and-release': { audiences: ['office'], permission: 'quality.garments.release', scope: 'record' },
+  'POST /production/baskets/:bundleId/pass-and-release': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
+  'POST /production/baskets/:bundleId/release/undo': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   // ---- S5 N25 (owner round 2026-12-17): who has what, for the office's person window (Teams) and basket window: the dispatch board's own
   // right; the handler holds the brand wall and names people only where the site does (./hands.ts) ----
   'GET /production/baskets/hands': { audiences: ['office'], permission: 'production.dispatch.view', scope: 'record' },

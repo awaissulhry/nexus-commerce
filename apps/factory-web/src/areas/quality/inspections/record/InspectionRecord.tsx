@@ -147,7 +147,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
     try {
       const answerRead = await getInspection(api, inspectionId)
       setRead(ready(answerRead))
-      setChecklist(checklistRows(answerRead.inspection))
+      setChecklist(checklistRows(answerRead.inspection, answerRead.packagingAsked))
       setDefects((current) => ({ ...current, lines: defectLinesOf(answerRead.inspection), saving: current.saving === 'saving' ? 'saving' : 'idle' }))
       version.current = answerRead.inspection.version
       setAsOf(new Date().toISOString())

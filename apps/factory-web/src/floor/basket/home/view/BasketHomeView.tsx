@@ -9,7 +9,8 @@ import type { HomeChain } from '../../../chains/model'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
-import type { BasketRow, ForYouItem } from '../../api'
+import { ReleasedTodayPart } from '../../check/ReleasedToday'
+import type { BasketRow, ForYouItem, ReleasedToday } from '../../api'
 import { basketNameOf, deptOf, type DoneFlash, type HomeLists } from '../../model'
 import { BASKET_NS, BasketPic, StepName } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
@@ -31,6 +32,7 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
  *   For you        ONE list, a line = one tap → its basket (what this device opened before is hidden: settle 12)
  *   Scan           a phone: the big "Scan a basket" button in the department's colour (→ the phone's Scan page); a tablet keeps the
  *                  scan field (its scanner reads anywhere; owr-s5-4: in the phone's frame too, `scanField`)
+ *   To check       for who checks: the baskets at the quality step and the checked ones whose release waits, then "Released today"
  *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"; under them ONE neutral line when
  *                  baskets of another team wait here for hands: how many and "Help: take it", never which ones, whose or for whom. A tap
  *                  opens Scan: the card of the basket the worker sees opens it, and "Help: take it" stands there
@@ -78,6 +80,8 @@ export type BasketHomeAction =
   | { readonly type: 'chains' }
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
   | { readonly type: 'retry' }
+  /** Undo of a basket this person released today (the floor app's one Undo runs it). */
+  | { readonly type: 'undoRelease'; readonly row: ReleasedToday }
   | DepartmentPickAction
 
 export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly model: BasketHomeViewModel; readonly onAction: (action: BasketHomeAction) => void; readonly onFrame?: (action: FrameAction) => void; readonly camera?: CameraScanner }) {
@@ -90,7 +94,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
   const rtl = model.frame.locale === 'ur'
   const piecesWord = usePiecesWord()
   // The baskets the page knows, for a For you line's picture and a card's "New design".
-  const known = new Map<string, BasketRow>([...(lists?.given ?? []), ...(lists?.here ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
+  const known = new Map<string, BasketRow>([...(lists?.given ?? []), ...(lists?.here ?? []), ...(lists?.toCheck?.rows ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
   const changed = new Set((lists?.forYou ?? []).filter((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId).map((item) => item.bundleId!))
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
@@ -140,10 +144,19 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             <BasketCards label={tb('flag.givenToYou')} rows={lists.given} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}
-        <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
-          <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
-          {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={phone && !model.scanField && !model.scanHeld ? () => onAction({ type: 'scanPage' }) : null} /> : null}
-        </HomeSection>
+        {/* For who checks: the baskets to check as ONE list, a checked one whose release waits among them; the rest of the department under it. */}
+        {lists?.toCheck ? (
+          <HomeSection id="fw-bk-check" words={fw('check.toCheck')} count={lists.toCheck.rows.length} tone={department?.tone ?? null}>
+            <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
+          </HomeSection>
+        ) : null}
+        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam ? (
+          <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
+            <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
+            {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={phone && !model.scanField && !model.scanHeld ? () => onAction({ type: 'scanPage' }) : null} /> : null}
+          </HomeSection>
+        ) : null}
+        {lists?.released ? <ReleasedTodayPart released={lists.released} online={model.frame.online} rtl={rtl} onUndo={(row) => onAction({ type: 'undoRelease', row })} /> : null}
         {lists && lists.next.length > 0 ? (
           <HomeSection id="fw-bk-next" words={fw('homePage.next')} count={lists.next.length} tone={deptOf(lists.next[0]!.step.department, model.locale)?.tone ?? null}>
             <ul className="fw-next" aria-label={tb('homePage.next')}>

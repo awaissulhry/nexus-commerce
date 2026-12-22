@@ -48,8 +48,10 @@ describe('owr-s5-ov-c4-web (C41) — the inspector\'s basket at Quality', () => 
 
   it('the page sends a move BACK with REDO (the API takes it as the quality send back), online first as every move', async () => {
     const page = read('./page/BasketPage.tsx')
-    expect(page).toContain("case 'sendBack':\n        return back ? void move('BACK', back.operationId) : undefined")
-    expect(page).toContain("...(kind === 'BACK' ? { reason: 'REDO' as const } : {})")
+    // One word first ("Not good: what is wrong?"), then the move with that word as its note.
+    expect(page).toContain("case 'sendBack':\n        return back ? setNotGood('words') : undefined")
+    expect(page).toContain("case 'notGood':\n        return back ? void move('BACK', back.operationId, action.note) : undefined")
+    expect(page).toContain("...(kind === 'BACK' ? { reason: 'REDO' as const, ...(faultNote ? { note: faultNote } : {}) } : {})")
     const writes: { path: string; body: unknown }[] = []
     const request = async <T,>(method: HttpMethod, path: string, options: RequestOptions<T> = {}): Promise<T> => {
       if (method === 'GET') return {} as T // the CSRF read before a write

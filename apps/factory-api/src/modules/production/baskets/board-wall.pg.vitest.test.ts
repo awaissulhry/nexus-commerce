@@ -650,8 +650,8 @@ describe('owr-s5-f3 — an order\'s read shows the baskets of its finished work;
       expect(ready, 'bundle 1 stands at Ready to ship on its order').toBeDefined()
       expect(ready!.progress.done).toBe(ready!.progress.total)
       expect(ready!.worker ?? null).toBeNull()
-      // owr-a-f8s: finished work stands at Ready to ship by the finished work — set by no hand, no department next, its quality step passed.
-      expect(ready).toMatchObject({ hand: null, next: null, qualityDone: true })
+      // owr-a-f8s: finished work stands at Ready to ship by the finished work — set by no hand, no department next; its quality step says passed only when it was reported.
+      expect(ready).toMatchObject({ hand: null, next: null, qualityDone: false, qualitySkipped: null })
       expect(cardsOf(order).filter((card) => card.bundleId === A.bundle1)).toHaveLength(1)
 
       expect(cardsOf(await ok('everyCustomer', 'GET', '/production/baskets/board')).some((card) => card.bundleId === A.bundle1)).toBe(false)
@@ -679,9 +679,13 @@ describe('owr-a-f8s — every card says hand, next, since and qualityDone; the f
       const cards = cardsOf(board)
       expect(cards.length, who).toBeGreaterThan(0)
       for (const card of cards) {
-        expect(Object.keys(card), card.bundleId).toEqual(expect.arrayContaining(['hand', 'next', 'since', 'qualityDone']))
+        expect(Object.keys(card), card.bundleId).toEqual(expect.arrayContaining(['hand', 'next', 'since', 'qualityDone', 'qualitySkipped', 'waitsRelease', 'size']))
         expect(card.qualityDone === null || typeof card.qualityDone === 'boolean').toBe(true)
-        if (who === 'lead') expect(card.hand, card.bundleId).toBeNull()
+        if (who === 'lead') {
+          expect(card.hand, card.bundleId).toBeNull()
+          // who took it past the check: a person's name never reaches the floor
+          expect(card.qualitySkipped?.by ?? null, card.bundleId).toBeNull()
+        }
       }
       expect(pathsOf(board).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!) && !STEP_COUNT.test(path))).toEqual([])
     }

@@ -27,6 +27,7 @@ import '../../basket.css'
  * (`RotateCcw`, P `rotate-ccw`, the Steps window's Back). owr-s5-10 step 2 (P/core.js:575 done() → remember(b), fsteps.js:113
  * fundoBar): a worker's Done has the same bar as a move — the basket, from → to, Undo — until its Undo time is over; then only the cross.
  * View only: the floor app runs the Undo.
+ * A basket passed and released: "B-0008D1 is released · Undo", until the next step has it (undo/release.ts).
  * owr-s5-17 (look rows W-92 (2), W-14 (2); P/fsteps.js:159 move → toast "B-0405 → Quality", P/app.js:194 done → toast "B-0405 →
  * Stitching", P/fplus.js:229 give → toast "B-0405 → Tilde"): with each new change, the short floating line at the top says it for 2.6 s
  * (frame/view/FloatLine) — the basket's name → where it went (the department's short name, Ready to ship, or who has it now); kept on
@@ -73,6 +74,7 @@ export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
   if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
   if (entry.kind === 'takeBack') return tb('undo.float.takenBack', { code: name, name: firstNameOf(entry.from) })
+  if (entry.kind === 'release') return tb('undo.float.released', { code: name })
   if (entry.kind === 'startFor') return entry.kept ? tb('homePage.flash.saved', { code: name }) : tb('undo.float.startedFor', { code: name, name: firstNameOf(entry.to) })
   if (entry.kind === 'move' ? (entry.kept?.length ?? 0) > 0 : Boolean(entry.kept)) return tb('homePage.flash.saved', { code: name })
   if (entry.kind === 'done' && entry.forPerson) return tb('undo.float.doneFor', { code: name, name: firstNameOf(entry.forPerson) })
@@ -109,6 +111,7 @@ export function UndoBar({ model, onUndo, onClose, onAnyway, onAnywayClose }: { r
             </span>
           </span>
         ) : null}
+        {entry?.kind === 'release' && entry.labelProblem && !model.said ? <span className="fw-bk-undo-said">{tb('undo.labelNotPrinted')}</span> : null}
         {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
         <span className="fw-bk-undo-acts">
           {canUndo ? (
@@ -145,6 +148,8 @@ function UndoWay({ entry }: { readonly entry: UndoEntry }) {
           <span>{tb('undo.way.takenBack')}</span>
         </>
       )
+    case 'release':
+      return <span>{tb('undo.way.released')}</span>
     case 'startFor':
       return (
         <>

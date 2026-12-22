@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
-import { ShieldCheck } from 'lucide-react'
+import { Eye, ShieldCheck } from 'lucide-react'
 import { movedNoteOf } from './basket/api'
 import { qcPointIcon } from './basket/dock/QcCard'
 import { basketHome, route } from './basket/fixtures'
@@ -335,7 +335,9 @@ describe('step 8 — P\'s shield WITH its check, and Will be late\'s info icon 3
       expect(view, file).not.toMatch(/[ {]Shield[,} ]/)
     }
     expect(src('./leader/handover.ts')).toContain("QUALITY: 'shield',")
-    expect(qcPointIcon({ code: 'CLEAN', icon: null, photo: false })).toBe(ShieldCheck)
+    // The shield is Armour's in the quality card; "Clean" has the eye.
+    expect(qcPointIcon({ code: 'ARMOUR', icon: null, photo: false })).toBe(ShieldCheck)
+    expect(qcPointIcon({ code: 'CLEAN', icon: null, photo: false })).toBe(Eye)
     expect(src('./basket/dock/QcCard.tsx')).not.toMatch(/[ {]Shield[,} ]/)
   })
 

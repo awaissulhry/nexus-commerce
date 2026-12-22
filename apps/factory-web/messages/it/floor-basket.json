@@ -144,7 +144,10 @@
     "needsNetwork": "Serve la rete. Riprova quando torna.",
     "operation": "Operazione",
     "pass": "Lavora comunque questo cesto…",
-    "runOn": "Vai avanti, primo pezzo in attesa…"
+    "runOn": "Vai avanti, primo pezzo in attesa…",
+    "notGood": "Non va bene",
+    "release": "Superato e rilascia",
+    "nextBasket": "Prossimo cesto"
   },
   "elsewhere": {
     "title": "Questo cesto è in un altro reparto.",
@@ -161,7 +164,9 @@
     "photoFailed": "La foto non è partita. Riprova.",
     "photoOffline": "Una foto ha bisogno della rete.",
     "ticked": "fatto",
-    "noPhoto": "Foto impossibile: {step}…"
+    "noPhoto": "Foto impossibile: {step}…",
+    "countOf": "{done} di {total}",
+    "packingTitle": "Prima dell'imballo"
   },
   "steps": {
     "title": "Fasi · {code}",
@@ -241,13 +246,17 @@
     "way": {
       "takenBack": "Ripreso",
       "startedFor": "Iniziato per",
-      "doneFor": "Fatto per"
+      "doneFor": "Fatto per",
+      "released": "è rilasciato"
     },
     "float": {
       "takenBack": "{code}: ripreso da {name}",
       "startedFor": "{code}: iniziato per {name}",
-      "doneFor": "{code}: fatto per {name}"
-    }
+      "doneFor": "{code}: fatto per {name}",
+      "released": "{code} è superato e rilasciato"
+    },
+    "releaseLate": "Troppo tardi per annullare qui. La qualità riprende il rilascio in ufficio.",
+    "labelNotPrinted": "L'etichetta del capo non è stata stampata. Ristampala da Etichette."
   },
   "give": {
     "whom": "A chi lo dai?",
@@ -402,7 +411,14 @@
     "BEHALF_NOTE_MISSING": "Scrivi il motivo in poche parole.",
     "CHECKLIST_OPEN": "Un punto del controllo qualità non è ancora spuntato. Spunta ogni punto e scatta ogni foto, poi tocca di nuovo.",
     "CHECKLIST_REPORTED": "Questa fase è già fatta: i suoi punti di controllo sono chiusi. Se qualcosa non va, chiedi al capo squadra.",
-    "CHECKLIST_STEP_UNKNOWN": "Questo punto non fa più parte di questa fase. Apri di nuovo il cesto."
+    "CHECKLIST_STEP_UNKNOWN": "Questo punto non fa più parte di questa fase. Apri di nuovo il cesto.",
+    "CHECKLIST_POINTS": "Apri la parola, guarda i suoi punti, poi spunta.",
+    "CHECKLIST_NOT_TICKED": "Questo punto non ha una spunta da togliere. Apri di nuovo il cesto.",
+    "CHECK_NOT_HERE": "Questo cesto ora non è al controllo qualità. Aprilo di nuovo.",
+    "CHECK_ON_ITS_PAGE": "Questo cesto si controlla nel Collaudo finale, non qui.",
+    "CHECK_POINTS": "Un punto non è ancora stato guardato. Apri le parole senza la tua spunta.",
+    "BASKET_RELEASED": "Questo cesto è già rilasciato. Prima riprendi il rilascio.",
+    "RELEASE_UNDO_LATE": "Troppo tardi per annullare qui. La qualità riprende il rilascio in ufficio."
   },
   "anyway": {
     "QUALITY_HOLD": "Questo cesto è in blocco qualità.",
@@ -431,5 +447,70 @@
     "pinTitle": "Lo firma il tuo PIN",
     "pinMeaning": "Nessuna foto per “{step}” sul cesto {code}. Il tuo PIN lo firma come capo squadra.",
     "cancel": "Annulla"
+  },
+  "check": {
+    "size": "Taglia",
+    "sizeWords": "taglia {size}",
+    "back": "Indietro",
+    "allGood": "Tutto bene",
+    "takeOff": "Togli la spunta",
+    "pointsLook": "Guarda ogni punto sul capo. Poi spunta.",
+    "pointsOther": "Ha spuntato qualcun altro. Firmi tu: guarda ogni punto di persona.",
+    "pointsDone": "Hai guardato questi punti.",
+    "notOnIt": "Non su questo capo",
+    "notOnItShort": "Non c'è",
+    "notOnItFor": "{point}: non su questo capo",
+    "onItsPage": "Questo cesto si controlla nel Collaudo finale.",
+    "openPage": "Apri il Collaudo finale",
+    "needsNetwork": "Niente rete. Le tue spunte sono salvate su questo telefono. Tocca di nuovo quando torna la rete.",
+    "signTitle": "Firma con il tuo PIN",
+    "signPass": "{what}: superato e rilasciato da {name}",
+    "signPassSecond": "{what}: superato da {name}. Lo rilascia una seconda persona.",
+    "signRelease": "{what}: rilasciato da {name}",
+    "statementTitle": "L'hai fatto tu?",
+    "statementWhy": "Qui i registri non nominano chi lavora. Solo chi non ha fatto questo capo può rilasciarlo.",
+    "statement": "Non ho fatto io questi capi",
+    "notGoodTitle": "Non va bene: che cosa?",
+    "notGoodLine": "Un tocco rimanda {code} a {dept}. Lì leggono la tua parola sul cesto.",
+    "showFirst": "Prima mostralo, se vuoi",
+    "photo": "Foto",
+    "sentBack": "L'ha rimandato la qualità",
+    "passed": "Controllo qualità superato",
+    "passedByYou": "Superato da te, {time}",
+    "passedAt": "Superato alle {time}",
+    "adds": "Lo aggiunge {name}.",
+    "officeAdds": "Lo aggiunge l'ufficio.",
+    "officeClears": "Lo risolve l'ufficio.",
+    "toldAt": "Avvisato alle {time}.",
+    "keptYours": "Il tuo controllo resta",
+    "kept": "Il controllo resta",
+    "keptAdds": "{name} aggiunge il documento e lo rilascia. Fino ad allora attende il rilascio.",
+    "keptOffice": "L'ufficio lo risolve e lo rilascia. Fino ad allora attende il rilascio.",
+    "second": "Deve rilasciarlo una seconda persona",
+    "secondFault": "È passato con un piccolo difetto: {words}",
+    "secondRule": "Lo chiede la regola di questo cliente o dell'azienda.",
+    "whoNow": "Chi può farlo ora?",
+    "anInspector": "Un ispettore",
+    "release": "Rilascia",
+    "toCheck": "Da controllare",
+    "chipSecond": "2ª persona",
+    "chipRelease": "Attende il rilascio",
+    "releasedToday": "Rilasciati oggi: {count}",
+    "releasedSee": "Guardali, o riprendine uno",
+    "releasedTitle": "Rilasciati oggi",
+    "undoFor": "Annulla il rilascio di {code}",
+    "undoOffice": "È andato avanti. Lo riprende l'ufficio.",
+    "wait": {
+      "DOCUMENTS": "Manca la dichiarazione UE o il foglio per l'utilizzatore",
+      "CERTIFICATE": "Manca il certificato",
+      "COMPLIANCE": "Manca un documento di sicurezza",
+      "LOTS": "Un materiale attende il suo rilascio",
+      "LABELS": "Manca l'etichetta del capo",
+      "other": "Qualcosa è ancora aperto"
+    },
+    "where": {
+      "OFFICE": "In ufficio",
+      "SIGNED_IN": "Collegato"
+    }
   }
 }

@@ -28,7 +28,7 @@ import { customerStatusOf, type LeftShipments } from './portal-orders/status'
 export const ORDER_LIFE = ['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'WITHDRAWN'] as const
 export type OrderLife = (typeof ORDER_LIFE)[number]
 
-export const LIFE_NOTE_KINDS = ['PARTLY_SHIPPED', 'CANCELLED', 'REFUSED', 'QUOTE', 'WAITS_FOR_APPROVAL', 'WAITS_FOR_PRINT', 'PRINTED'] as const
+export const LIFE_NOTE_KINDS = ['PARTLY_SHIPPED', 'CANCELLED', 'REFUSED', 'QUOTE', 'WAITS_FOR_APPROVAL', 'WAITS_FOR_PRINT', 'PRINTED', 'BEING_PACKED', 'WAITS_FOR_RELEASE'] as const
 export type LifeNoteKind = (typeof LIFE_NOTE_KINDS)[number]
 
 export type LifeNote = { readonly kind: 'PARTLY_SHIPPED'; readonly shipped: number; readonly total: number } | { readonly kind: Exclude<LifeNoteKind, 'PARTLY_SHIPPED'> }
@@ -59,6 +59,13 @@ export interface OrderStatusFacts {
   readonly shipments?: LeftShipments | null
   /** A warehouse leg of one of its shipments arrived at our warehouse and was not sent on yet (ShipmentWarehouseLeg). */
   readonly atOurWarehouse?: boolean | null
+  /**
+   * Quality released every piece (READY) and a basket of the order still waits at a step after it: "Checked, being packed", not yet "Ready
+   * to ship". Left out or null: not read, the word alone.
+   */
+  readonly beingPacked?: boolean | null
+  /** Every basket is past its last step and the order is not READY: a release is missing. Left out or null: not read. */
+  readonly waitsForRelease?: boolean | null
   /**
    * N16 (owner round 2026-12-17, step by hand): the step the office set by hand while it stands (sales/orders/step-set stepStands; a
    * customer's door passes it only when the office showed it). Given: the life is that step's own word, with no note — never the
@@ -108,9 +115,9 @@ function orderLife(order: OrderStatusFacts): OrderLifeAnswer {
     case 'CONFIRMED':
       return answer('CONFIRMED', order.printed === true ? { kind: 'PRINTED' } : order.printed === false ? { kind: 'WAITS_FOR_PRINT' } : null)
     case 'IN_PRODUCTION':
-      return answer('IN_PRODUCTION')
+      return answer('IN_PRODUCTION', order.waitsForRelease === true ? { kind: 'WAITS_FOR_RELEASE' } : null)
     case 'READY':
-      return answer('READY_TO_SHIP')
+      return answer('READY_TO_SHIP', order.beingPacked === true ? { kind: 'BEING_PACKED' } : null)
     case 'PARTLY_SHIPPED':
       return answer('SHIPPED', { kind: 'PARTLY_SHIPPED', shipped: order.pieces?.shipped ?? 0, total: order.pieces?.total ?? 0 })
     case 'SHIPPED':

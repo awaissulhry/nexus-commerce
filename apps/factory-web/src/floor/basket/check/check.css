@@ -1,0 +1,282 @@
+/* The final check on the phone: the tiles in rows, the points sheet, "Not good", what a checked basket waits for, the size chip.
+   Sizes from the floor tier's tokens, colours from the semantic roles (light and dark from the same names). */
+
+/* ── a tile as a row: its icon, its word, the green tick at the end ── */
+.fw-bk-qc-tile.is-row.nds-floor-btn {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--nds-space-10);
+  min-height: 3.5rem;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  text-align: start;
+}
+.fw-bk-qc-tile.is-row .nds-floor-icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.fw-bk-qc-tile.is-row .nds-floor-btn-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-bk-qc-tick {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--nds-success);
+}
+
+/* packing: a point on its own row, "Not on it" beside it */
+.fw-ck-packrow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--nds-space-8);
+  align-items: stretch;
+}
+.fw-ck-packrow > .fw-bk-qc-tile[data-done='true'] {
+  grid-column: 1 / -1;
+}
+
+/* ── the points behind a tile ── */
+.fw-ck-points,
+.fw-ck-people,
+.fw-ck-list {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-ck-point {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+  min-height: var(--nds-density-control-h);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ck-point[data-absent='true'] > .fw-ck-point-words > bdi {
+  color: var(--nds-text-2);
+  text-decoration: line-through;
+}
+.fw-ck-point-words {
+  display: grid;
+  min-width: 0;
+}
+.fw-ck-point > .nds-floor-btn {
+  flex: none;
+}
+.fw-ck-point-sub,
+.fw-ck-sub {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-normal);
+}
+
+/* ── "Not good: what is wrong?" ── */
+.fw-ck-faults {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-ck-fault.nds-floor-btn {
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  width: 100%;
+  min-height: 4.5rem;
+}
+.fw-ck-head {
+  margin: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+}
+section > .fw-ck-head {
+  margin-block-end: var(--nds-space-8);
+}
+
+/* ── a checked basket that waits ── */
+.fw-ck-card.fw-bk-card {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+.fw-ck-line {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-12);
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+}
+.fw-ck-line + .fw-ck-line {
+  border-block-start: 1px solid var(--nds-border);
+}
+.fw-ck-line > span:last-child {
+  min-width: 0;
+}
+.fw-ck-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--nds-radius-full);
+}
+.fw-ck-dot[data-tone='success'] {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+.fw-ck-dot[data-tone='warning'] {
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.fw-ck-dot > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-ck-kept {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: flex-start;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-inline-start: 6px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+}
+.fw-ck-kept > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block-start: 0.125rem;
+}
+.fw-ck-kept > span {
+  display: grid;
+  min-width: 0;
+}
+.fw-ck-people.fw-bk-card {
+  gap: 0;
+  padding: 0;
+}
+.fw-ck-person {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-12);
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+}
+.fw-ck-person + .fw-ck-person {
+  border-block-start: 1px solid var(--nds-border);
+}
+
+/* ── "Released today" on the home, and its list ── */
+.fw-ck-released {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--nds-space-12);
+  align-items: center;
+  width: 100%;
+  min-height: var(--nds-density-control-h);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-density-font-label);
+  text-align: start;
+  cursor: pointer;
+}
+.fw-ck-released:focus-visible {
+  outline: var(--nds-density-focus-w, 3px) solid var(--nds-primary);
+  outline-offset: var(--nds-density-focus-offset, 2px);
+}
+.fw-ck-released > svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.fw-ck-row {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--nds-space-8);
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+}
+.fw-ck-row + .fw-ck-row {
+  border-block-start: 1px solid var(--nds-border);
+}
+.fw-ck-row > .nds-floor-btn {
+  flex: none;
+}
+
+/* ── the size chip: beside the number, or stacked at the end of a row ── */
+.fw-ck-size {
+  display: inline-flex;
+  flex: none;
+  gap: var(--nds-space-6);
+  align-items: baseline;
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border: 2px solid var(--nds-text);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.1;
+}
+.fw-ck-size > bdi {
+  font-size: 1.5rem;
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.fw-ck-size[data-stacked='true'] {
+  flex-direction: column;
+  gap: 0;
+  align-items: center;
+  max-width: 6rem;
+  padding: var(--nds-space-6) var(--nds-space-10);
+}
+.fw-ck-size[data-stacked='true'] > bdi {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 1.25rem;
+  text-overflow: ellipsis;
+}
+.fw-ck-sizeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10);
+  align-items: center;
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+}
+/* "Passed and release" is long: beside Pause and Not good it gives way in size, never in words */
+.fw-bk-dock-row > .fw-bk-dock-release.nds-floor-btn {
+  padding-inline: var(--nds-space-8);
+  font-size: clamp(1rem, 4.6cqi, 1.25rem);
+  line-height: 1.15;
+}
+.fw-bk-dock-row.is-four {
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+}

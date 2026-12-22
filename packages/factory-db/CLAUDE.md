@@ -846,7 +846,14 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_packing_box_labels_guards` (box labels, 2026-12-22: a mark template's rows a list of at most 36, a right logo only beside a
    left one, its NEW `factory_shipping_mark_logo_guard` (a logo is an available PNG or JPEG of the template's company or of its own
    customer, never another customer's), a shipment's typed label values an object; it redefines the packing wave's
-   `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field)):
+   `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field),
+   `…_quality_check_once_guards` (one check at the quality step, 2026-12-22, after its generated `…_quality_check_once_schema`: NEW
+   `factory_quality_scan_is_making` (a scan at an INSPECTION or PACKING step is no making), `factory_production_office_check` (the
+   office's own check of a basket names no worker), `factory_quality_basket_check` (an inspection and a release of one basket) and the
+   SECURITY DEFINER `factory_quality_release_quiet_undo` (the releaser's own release of a basket, whole, before the next step: the one
+   way a floor session takes a release back); it redefines the final release's `factory_quality_worker_made`,
+   `factory_quality_makers_unnamed`, `factory_quality_check_not_maker` and `factory_quality_release_reversal_check` and the floor
+   overrides' `factory_operation_scan_check` and `factory_operation_checklist_result_check`)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

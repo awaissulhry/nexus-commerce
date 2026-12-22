@@ -277,7 +277,7 @@ export function LifeSteps({ life, stage, hand = null }: { readonly life: OrderLi
  * (an empty circle). From the order's life (and its printed work orders); a draft or sent order draws none.
  */
 export const SHIP_STEPS = ['CONFIRMED', 'PRINTED', 'IN_PRODUCTION', 'QUALITY', 'PACKED', 'SHIPPED'] as const
-export function shipStepsOf(life: OrderLife, printed: boolean): { readonly id: (typeof SHIP_STEPS)[number]; readonly done: boolean }[] {
+export function shipStepsOf(life: OrderLife, printed: boolean, packing = false): { readonly id: (typeof SHIP_STEPS)[number]; readonly done: boolean }[] {
   if (life === 'DRAFT' || life === 'SENT' || life === 'WITHDRAWN') return []
   const after = (lives: readonly OrderLife[]) => lives.includes(life)
   const made = after(['READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED'])
@@ -286,14 +286,14 @@ export function shipStepsOf(life: OrderLife, printed: boolean): { readonly id: (
     PRINTED: printed || after(['IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
     IN_PRODUCTION: after(['IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
     QUALITY: made,
-    PACKED: made,
+    PACKED: made && !packing,
     SHIPPED: after(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
   }
   return SHIP_STEPS.map((id) => ({ id, done: done[id] }))
 }
-export function ShipSteps({ life, printed }: { readonly life: OrderLife; readonly printed: boolean }) {
+export function ShipSteps({ life, printed, packing = false }: { readonly life: OrderLife; readonly printed: boolean; /** Quality released it and a basket is still being packed: "Packed" is not done. */ readonly packing?: boolean }) {
   const f = useFlowWords()
-  const steps = shipStepsOf(life, printed)
+  const steps = shipStepsOf(life, printed, packing)
   if (steps.length === 0) return null
   return (
     <ol className="fw-flow-steps2" aria-label={f('owr.steps.list')}>

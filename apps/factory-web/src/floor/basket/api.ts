@@ -95,6 +95,10 @@ const qualityStepSchema = z.object({
   /** The step is proved by a photo (QC photo route), not by a tick. */
   photo: z.boolean(),
   done: z.boolean(),
+  /** A tick stands on it, whoever's (the final check counts only the signer's own: `done`). Optional: an older server sends none. */
+  ticked: z.boolean().optional(),
+  /** The points of the final check its tick answers (none: a plain step). They stand on the screen before the tick, which carries them. */
+  points: z.array(z.object({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable(), soft: z.boolean() })).optional(),
 })
 export type QualityStep = z.infer<typeof qualityStepSchema>
 
@@ -142,6 +146,30 @@ const basketSchema = z.object({
    */
   onHold: z.boolean().optional(),
 })
+
+const clearerSchema = z.object({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
+/** What the release of a checked basket waits for, and who can clear it. */
+const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable() })
+export type ReleaseWaitRead = z.infer<typeof releaseWaitSchema>
+
+/** The final check of the basket, for who may read inspections: how it is done here, what this reader may do, the check that stands. */
+const checkSchema = z.object({
+  way: z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable() }).nullable(),
+  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional() }).nullable(),
+  standing: z
+    .object({
+      passedAt: z.string(),
+      mine: z.boolean(),
+      faults: z.string().nullable(),
+      release: z.object({ id: z.string() }).nullable(),
+      waits: z.array(releaseWaitSchema),
+      secondPerson: z.object({ people: z.array(clearerSchema), toldAt: z.string().nullable() }).nullable(),
+      mayRelease: z.boolean(),
+    })
+    .nullable(),
+})
+export type BasketCheck = z.infer<typeof checkSchema>
+export type StandingCheck = NonNullable<BasketCheck['standing']>
 
 /** `GET /production/baskets/:code` (floor: production.scan at the device's site). A refusal comes with no basket. */
 export const basketReadSchema = z.object({
@@ -192,6 +220,10 @@ export const basketReadSchema = z.object({
     .nullable()
     .optional()
     .default(null),
+  /** Optional (no default): an older server, or a reader who may not read inspections. */
+  check: checkSchema.nullable().optional(),
+  /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
+  sentBack: z.object({ note: z.string(), at: z.string() }).nullable().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),
@@ -249,8 +281,19 @@ const rowSchema = z.object({
   onHold: z.boolean().optional(),
   /** S5 N25: given to the reader today (the home's "Given to you" chip). Optional (no default), as `worker`. */
   givenToYou: z.boolean().optional(),
+  /** The size of its garments (the row's size chip). Optional (no default), as `worker`. */
+  size: z.string().nullable().optional(),
+  /**
+   * For who checks: TO_CHECK at the quality step, not checked yet; SECOND_PERSON its check is signed and a second person releases it;
+   * RELEASE its release waits for something else (a paper). Optional (no default), as `worker`.
+   */
+  check: z.object({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']), mine: z.boolean() }).nullable().optional(),
 })
 export type BasketRow = z.infer<typeof rowSchema>
+
+const releasedSchema = z.object({ releaseId: z.string(), bundleId: z.string(), code: z.string(), size: z.string(), garments: z.number().int(), releasedAt: z.string(), undo: z.boolean() })
+/** A basket this person released today; `undo`: they may still take it back at once. */
+export type ReleasedToday = z.infer<typeof releasedSchema>
 
 /** `GET /production/baskets/home` (floor): the session's department, For you, the baskets here, the ones that come next. */
 export const basketHomeSchema = z.object({
@@ -260,6 +303,8 @@ export const basketHomeSchema = z.object({
   given: z.array(rowSchema).optional(),
   here: z.array(rowSchema),
   comingNext: z.array(rowSchema),
+  /** For who checks: the checked baskets whose release waits, and what this person released today. Optional (no default), as `given`. */
+  checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
   /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
   otherTeam: z.number().int().optional(),
 })
@@ -577,9 +622,43 @@ export function tellLate(api: ApiClient, queue: KeepsActions, online: boolean, b
   })
 }
 
-/** A tick of the quality check: today's checklist tick, kept on the phone first (floor-sync `production.checklist.tick`). */
-export function tickQuality(queue: KeepsActions, body: { readonly code: string; readonly workOrderOperationId: string; readonly stepCode: string }) {
+/**
+ * A tick of the quality check: today's checklist tick, kept on the phone first (floor-sync `production.checklist.tick`). `points`: the
+ * points of the final check that stood on the screen, each good or (`NA_` before it) not on this garment. TAKEN_OFF: a tick by mistake,
+ * off again, until the basket is passed.
+ */
+export function tickQuality(queue: KeepsActions, body: { readonly code: string; readonly workOrderOperationId: string; readonly stepCode: string; readonly points?: readonly string[]; readonly outcome?: 'TAKEN_OFF' }) {
   return queue.enqueue('production.checklist.tick', body)
+}
+
+const passAnswer = z.object({
+  bundleId: z.string(),
+  code: z.string(),
+  released: z.boolean(),
+  release: z.object({ id: z.string() }).nullable(),
+  labels: z.object({ printed: z.number().int(), problem: z.string().nullable() }),
+})
+export type PassAnswer = z.infer<typeof passAnswer>
+
+/** The body of one press of "Passed and release" (or of a second person's "Release"): one client id for every try of it. */
+export interface PassBody {
+  readonly clientEventId: string
+  readonly workOrderOperationId?: string
+  readonly notMakerStatement?: true
+}
+
+/**
+ * Passed and released in one press (`POST /production/baskets/:bundleId/pass-and-release`): the step's report, the signed check from the
+ * person's own ticks, the garment labels, the release. ONLINE only, never kept on the phone: it is a signature. The API asks the person's
+ * PIN (403 `stepUp`), then the same body goes again.
+ */
+export function passAndRelease(api: ApiClient, bundleId: string, body: PassBody): Promise<TaskOutcome<PassAnswer>> {
+  return floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/pass-and-release`, { body, schema: passAnswer, idempotencyKey: body.clientEventId })
+}
+
+/** The quick undo of the own release, before the next step is reported: online only (the office alone knows if it is still in time). */
+export function undoRelease(api: ApiClient, bundleId: string, body: { readonly clientEventId: string; readonly releaseId: string }): Promise<TaskOutcome<unknown>> {
+  return floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/release/undo`, { body, schema: z.unknown(), idempotencyKey: body.clientEventId })
 }
 
 /**

@@ -35,7 +35,7 @@ import { STEPS_READY } from './steps'
 
 // fl8's help parts read the floor app (its queue, its person): a render of the page alone draws their places empty (the page's own
 // rule — no tile row while HELP_READY is false — is what is held here; fl8 holds its parts in its own tests).
-vi.mock('./help', () => ({ HELP_READY: false, ProblemTile: () => null, AskTile: () => null, PhotoTile: () => null, NotesTile: () => null, AskWindow: () => null, ProblemCard: () => null, AskCard: () => null }))
+vi.mock('./help', () => ({ HELP_READY: false, ProblemTile: () => null, AskTile: () => null, PhotoTile: () => null, PhotoWindow: () => null, NotesTile: () => null, AskWindow: () => null, ProblemCard: () => null, AskCard: () => null }))
 
 const view = (read = basketRead()): BasketView => viewOf(read)!
 const input = (read = basketRead(), extra: Partial<DockInput> = {}): DockInput => {
@@ -398,14 +398,16 @@ describe('the basket page at 390 px', () => {
     expect(html).not.toContain('aria-disabled="true"')
   })
 
-  it('the head: Working in cyan (as the leader rows), no Problem chip; the facts: no size and no colour chip (owb-fl-lm6 rows 1, 4, 12)', () => {
+  it('the head: Working in cyan (as the leader rows), no Problem chip; its size big with its pieces; the facts: no size and no colour chip (owb-fl-lm6 rows 1, 4, 12)', () => {
     const read = basketRead({ work: { state: 'WORKING', mine: true }, flags: { ...basketRead().flags!, problem: { callId: 'c1', typeCode: 'MATERIAL', state: 'SENT', minutes: 4, escalated: false, withCustomer: false } } })
     const html = draw(createElement(BasketPageView, { model: pageModel(read), onAction: () => undefined }), 'en')
     expect(html).toMatch(/class="fw-bk-flag fw-bk-flag-tone fw-dept-tone-cyan"><span aria-hidden="true"><svg[^]*?<\/span>Working<\/span>/)
     expect(html).not.toContain('>Problem<')
     expect(html).toContain('Suit · No. 19')
     expect(html).toContain('Kangaroo')
-    expect(html).not.toContain('>52<')
+    // The size stands once, in the head (the size chip), and not among the facts.
+    expect(html.match(/>52</g)).toHaveLength(1)
+    expect(html).toMatch(/class="fw-ck-size"[^>]*><span>Size<\/span><bdi>52<\/bdi><\/span>/)
     expect(html).not.toContain('Red and black')
   })
 
@@ -505,6 +507,12 @@ describe('the basket home at 390 px', () => {
     const empty = basketHome({ here: [], comingNext: [] })
     expect(otherTeam(1, {}, empty)).not.toContain('No basket here now')
     expect(otherTeam(0, {}, empty)).toContain('No basket here now')
+    // Who checks has every basket here in "To check": the line still stands, in its own section, and without it the section is not drawn.
+    const checks = { waits: [{ ...basketHome().here[0]!, check: { state: 'RELEASE' as const, mine: false } }], released: [] }
+    const checker = otherTeam(1, {}, { ...empty, checks })
+    expect(checker).toContain('fw-bk-check')
+    expect(checker).toContain('1 basket of another team waits here')
+    expect(otherTeam(0, {}, { ...empty, checks })).not.toContain('fw-bk-here')
   })
 
   it('owb-fl-lm7: a Chains part with no step of this device says how many steps are done of how many', () => {

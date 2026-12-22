@@ -22,14 +22,14 @@ import { handEntry, type HandEntryInput } from './entry'
  * history (scans/hooks/onbehalf.ts). Its twin for a start is ./start.ts.
  */
 
-export interface OnBehalfInput extends Omit<ReportInput, 'onBehalf' | 'override' | 'ownTeam'>, HandEntryInput {}
+export interface OnBehalfInput extends Omit<ReportInput, 'onBehalf' | 'override' | 'ownTeam' | 'handOverride'>, HandEntryInput {}
 
 export async function reportOnBehalf(caller: CommandCaller, input: OnBehalfInput, options: { readonly override?: VerifiedOverride | undefined; /** From the offline queue (./entry.ts). */ readonly queued?: boolean | undefined } = {}) {
   const entry = await handEntry(caller, input, { queued: options.queued })
   const { stationId: _station, workerId: _worker, reasonCode: _reason, note: _note, override: _kit, ...report } = input
   const ownTeam = entry.checks.length > 0 ? { checks: entry.checks, override: entry.override } : undefined
-  if (entry.officeSiteId) return reportFromOffice(caller, entry.officeSiteId, { ...report, onBehalf: entry.onBehalf })
-  return reportScan(caller, { ...report, onBehalf: entry.onBehalf, ownTeam, override: options.override })
+  if (entry.officeSiteId) return reportFromOffice(caller, entry.officeSiteId, { ...report, onBehalf: entry.onBehalf, handOverride: entry.override })
+  return reportScan(caller, { ...report, onBehalf: entry.onBehalf, ownTeam, handOverride: entry.override, override: options.override })
 }
 
 /** GET /production/on-behalf/options: the stations, the people who may be named, the reason tiles (S5 N25: the office names the site). */

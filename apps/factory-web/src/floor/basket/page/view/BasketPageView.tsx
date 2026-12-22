@@ -16,7 +16,7 @@ import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
 import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
-import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, ProblemCard, ProblemTile } from '../../help'
+import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard, ProblemTile } from '../../help'
 import { AskedLine } from '../../help/view/AskedLine'
 import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
@@ -41,6 +41,14 @@ import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { FloorDoItAnyway } from '../../../tasks/shared/view/FloorDoItAnyway'
 import { anywayActWords, type AnywayAct } from '../../anyway'
 import type { PinProblem } from '../../../tasks/shared/view/TaskParts' // owr-a-ns5: the PIN step's problems
+// The final check on this page: the points of a tile, "Not good", the signature, what a checked basket waits for.
+import { CheckCard } from '../../check/CheckCard'
+import { waitingCheckOf } from '../../check/model'
+import { NotGoodSheet, type NotGoodAction, type NotGoodModel } from '../../check/NotGoodSheet'
+import { PointSheet, type PointSheetAction } from '../../check/PointSheet'
+import { SignSheet, type SignAction, type SignSheetModel } from '../../check/SignSheet'
+import { SizeChip } from '../../check/SizeChip'
+import type { QualityStep } from '../../api'
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -137,6 +145,16 @@ export interface BasketPageViewModel {
   readonly accessAsked?: boolean
   /** owr-s5-19 step 11 (look row W-21 (2)): when that ask went (ms) — the short floating line "Asked. …"; null or absent: none. */
   readonly accessAskedAt?: number | null
+  /** The tile whose points stand on the screen (Labels, Armour …); null or absent: closed. */
+  readonly points?: QualityStep | null
+  /** "Not good: what is wrong?"; null or absent: closed. */
+  readonly notGood?: NotGoodModel | null
+  /** The basket's photo window opened from "Not good" (a photo first). */
+  readonly notGoodPhoto?: boolean
+  /** The signature of the press (the statement, then the PIN); null or absent: closed. */
+  readonly sign?: SignSheetModel | null
+  /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
+  readonly sentBack?: string | null
 }
 
 export type BasketPageAction =
@@ -168,6 +186,12 @@ export type BasketPageAction =
   | { readonly type: 'noPhotoSign'; readonly override: OverrideInput }
   | { readonly type: 'noPhotoPin'; readonly pin: string }
   | { readonly type: 'noPhotoClose' }
+  // The final check: a tile's points, "Not good" with its word, the signature, a second person's Release.
+  | PointSheetAction
+  | NotGoodAction
+  | { readonly type: 'notGoodPhotoClose' }
+  | SignAction
+  | { readonly type: 'releaseChecked' }
 
 export function BasketPageView({
   model,
@@ -188,7 +212,7 @@ export function BasketPageView({
   // owr-s5-f4 (look18 N5; P floor.js:50-53 `other = !lock && b.stage === UI.dept`): another team's basket gets that card too while it stands
   // in ANOTHER department ("This basket is in another department · ‹its department› · Take it here"); the other-team card ("Help: take
   // it") only when it is in mine. A restricted basket keeps its lock.
-  const elsewhere = ready && model.view && model.read && model.read.restricted !== 'RESTRICTED' && model.elsewhere && !model.leader ? model.view : null
+  const elsewhere = ready && model.view && model.read && model.read.restricted !== 'RESTRICTED' && model.elsewhere && !model.leader && !waitingCheckOf(model.view.check) ? model.view : null
   const actions = !elsewhere && dockDraws(model.dock) ? <BasketDock model={model.dock} onAction={(action) => onAction({ type: 'dock', action })} /> : undefined
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions}>
@@ -222,6 +246,9 @@ export function BasketPageView({
         warnings={model.noPhoto?.warnings ?? []}
         act={{ words: tb('anyway.act.noPhoto'), icon: <CameraOff />, busy: model.noPhoto?.busy ?? false, run: (override) => onAction({ type: 'noPhotoSign', override }) }}
       />
+      <PointSheet step={model.points ?? null} onAction={onAction} />
+      <NotGoodSheet model={model.notGood ?? null} onAction={onAction} />
+      <SignSheet model={model.sign ?? null} onAction={onAction} />
       <NoPhotoPin model={model.noPhoto?.stage === 'stepUp' ? model.noPhoto : null} onAction={onAction} />
     </FloorFrameView>
   )
@@ -244,6 +271,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const designWord = tb('page.designPage')
   // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
   // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
+  const waiting = waitingCheckOf(view.check)
   const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
@@ -262,6 +290,12 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
               <ReadAloudButton text={readText} lang={model.speechLang} size="md" showVoice={false} labels={ds.readAloud} />
             </span>
           </div>
+          {view.basket.words.size ? (
+            <span className="fw-ck-sizeline">
+              <SizeChip size={view.basket.words.size} />
+              <span>{tb('facts.pieces', { count: view.basket.quantity })}</span>
+            </span>
+          ) : null}
           <span className="fw-bk-flags fw-bk-head-flags">
             <RowFlags first={view.flags.first} />
             {view.basket.restricted ? <RestrictedFlag /> : null}
@@ -331,8 +365,18 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
             </span>
           </div>
         ) : null}
+        {model.sentBack ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <RotateCcw aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw('check.sentBack')}</span>
+              <bdi>{model.sentBack}</bdi>
+            </div>
+          </div>
+        ) : null}
         <AskCard read={view} onChanged={changed} />
         <ProblemCard read={view} onChanged={changed} />
+        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} onRelease={() => onAction({ type: 'releaseChecked' })} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
         {model.helpReady ? (
           <div className="fw-bk-tiles">
@@ -350,6 +394,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           "See the design" and "Design page" open the design as the floor's window over this page. owr-s5-20 step 7 (W-82 (3) c;
           P/ui.js:297 designSheetHTML): its body is the DESIGN SHEET (Front · Back, Measurements (cm), Details), no longer the instructions. */}
       {model.design ? <DesignWindow code={model.design.code} title={designTitle} onClose={() => onAction({ type: 'closeDesign' })} /> : null}
+      {/* "Not good", a photo first: the basket's own photo window; closed, the words stand again */}
+      {model.notGoodPhoto ? <PhotoWindow open onClose={() => onAction({ type: 'notGoodPhotoClose' })} read={view} onChanged={() => undefined} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>

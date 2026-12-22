@@ -4,8 +4,8 @@ import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-pr
 import { basketMaterialOf, basketWordsOf, type BasketWords } from '@nexus/factory-domain/production/baskets/label'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
-import { departmentOfStep, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
-import { departmentOfKind } from '@nexus/factory-domain/production/departments/kinds'
+import { departmentOfStep, type DepartmentLook, type DevicePlace } from '@nexus/factory-domain/production/baskets/steps'
+import { departmentForKind } from '@nexus/factory-domain/production/departments/kinds'
 import { floorOrderPicture } from '../../sales/orders/floor-picture'
 import { FLOOR_MESSAGES } from '../dispatch/mywork-messages'
 import { customerCodesOf } from '../dispatch/world'
@@ -35,7 +35,7 @@ export async function asUnknownBasket<T>(words: string, work: () => Promise<T>):
  * checks (scans/access systemView), as dispatch reads the customer codes; it answers the customer's CODE only, never a name.
  */
 
-const DEPARTMENT_LOOK = { id: true, number: true, name: true, shortName: true, tone: true, icon: true, nameI18n: true } as const satisfies Prisma.DepartmentSelect
+const DEPARTMENT_LOOK = { id: true, number: true, name: true, shortName: true, tone: true, icon: true, nameI18n: true, workCentreKind: true } as const satisfies Prisma.DepartmentSelect
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).flatMap(([key, word]) => (typeof word === 'string' ? [[key, word]] : []))) : {}
@@ -88,6 +88,8 @@ export async function operationsOf(db: Reader, workOrderIds: readonly string[]):
 
 /** A hand move as the readers read it (factory-domain baskets/place MoveFact), with who and where. */
 export interface MoveRow extends MoveFact {
+  /** The words it was moved with (a send back's "what is wrong"). */
+  readonly note: string | null
   readonly workerId: string | null
   readonly userId: string | null
   readonly deviceId: string | null
@@ -101,7 +103,7 @@ export interface EditRow extends RouteEditFact {
 }
 
 // owr-s5-13: the reason too (a BACK's REDO opens its steps for a new round: factory-domain baskets/place redoMoveOf).
-const MOVE = { id: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true, workerId: true, userId: true, deviceId: true, reason: true } as const satisfies Prisma.BasketMoveSelect
+const MOVE = { id: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true, workerId: true, userId: true, deviceId: true, reason: true, note: true } as const satisfies Prisma.BasketMoveSelect
 const EDIT = { kind: true, operationId: true, serverTime: true, workerId: true, userId: true, deviceId: true } as const satisfies Prisma.BasketRouteEditSelect
 
 /** The basket's hand moves, oldest first. */
@@ -175,17 +177,18 @@ export async function smallPartsOf(db: Reader, styleId: string, reads: SmallPart
   return isSmallPartsType(style?.productType ?? null, reads.profiles ? (await smallPartStyles(db, [styleId])).has(styleId) : null)
 }
 
-/** The department the phone picked in its open session (and the station it took), else the device's station's kind's. */
-export async function hereOfDevice(db: Reader, deviceId: string, departments: readonly DepartmentLook[]): Promise<{ readonly departmentId: string | null; readonly stationId: string | null; readonly picked: boolean }> {
+/**
+ * The department the phone picked in its open session (and the station it took), else the one its station's kind of work is done in; for
+ * one basket at a quality station, baskets/steps hereDepartmentOf.
+ */
+export async function hereOfDevice(db: Reader, deviceId: string, departments: readonly DepartmentLook[]): Promise<DevicePlace & { readonly stationId: string | null }> {
   const device = await db.device.findUnique({ where: { id: deviceId }, select: { currentSessionId: true, stationId: true } })
   const session = device?.currentSessionId ? await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { departmentId: true, stationId: true, endedAt: true } }) : null
-  if (session && session.endedAt === null && session.departmentId) return { departmentId: session.departmentId, stationId: session.stationId, picked: true }
-  if (!device?.stationId) return { departmentId: null, stationId: null, picked: false }
+  if (session && session.endedAt === null && session.departmentId) return { departmentId: session.departmentId, stationId: session.stationId, picked: true, stationKind: null }
+  if (!device?.stationId) return { departmentId: null, stationId: null, picked: false, stationKind: null }
   const station = await db.station.findUnique({ where: { id: device.stationId }, select: { workCentreId: true } })
   const centre = station ? await db.workCentre.findUnique({ where: { id: station.workCentreId }, select: { kind: true } }) : null
-  const number = centre ? departmentOfKind(centre.kind) : null
-  const department = typeof number === 'number' ? departments.find((entry) => entry.number === number) : undefined
-  return { departmentId: department?.id ?? null, stationId: device.stationId, picked: false }
+  return { departmentId: centre ? (departmentForKind(centre.kind, departments)?.id ?? null) : null, stationId: device.stationId, picked: false, stationKind: centre?.kind ?? null }
 }
 
 /** The order facts of a basket the floor role may not read (see the file's head). */

@@ -31,6 +31,7 @@ import {
   type InspectionResult,
   type SamplingPlan,
 } from '@nexus/factory-domain/quality/final/rules'
+import { answersPackaging, lotAsksPackaging, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-97: the final inspection by plan (QHS-014, QHS-023, QHS-049, QHS-052, QHS-053, QHS-054).
 import { recordedClassProblem } from '@nexus/factory-domain/quality/defects/severity'
@@ -58,13 +59,14 @@ import { passChecks } from '../../../platform/overrides/overrides'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { scanProgressOf } from '../../production/scans/progress'
+import { readOperations } from '../../production/scans/store'
 import { aqlPlanFor, customersOf } from '../aql/chain'
 import { holdOnInspection } from '../holds/checks'
-import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type Inspector } from './access'
+import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
 import { identityOf, MakerRefusedError, makerCheck, type Identity } from './facts'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Reader } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, releasedPerCell, type DefectRow, type InspectionRow, type Reader } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -74,7 +76,7 @@ import { makersOf, readDefects, readInspection, readWorkOrderInspections, type D
  * quality/final; the …_quality_final_release_guards triggers are the last word (they write the computed result).
  *
  *   open      quality.inspections.record over the work order: released, in progress or completed; a lot of its FINISHED
- *             garments (B-W1-42's scans at the final operation); the opener is the inspector (an office user, or the
+ *             garments (B-W1-42's scans at the checked operation); the opener is the inspector (an office user, or the
  *             floor's signed-in worker) and made none of the garments (cut log, bundles, scans). The floor first needs
  *             the site's floor to be ready (B-W1-36/37).
  *   record    PATCH (plan, checklist, note, the signed statement) and PUT …/defects (the whole list; lines matched by
@@ -175,12 +177,26 @@ export async function callerIdentity(caller: CommandCaller): Promise<Identity> {
   return reader.withClient((client) => identityOf(client, signerOf(context)))
 }
 
-/** The finished garments of the work order (good at the final operation; null: no scanned operation). */
+/** The finished garments of the work order (good at the checked operation, scans/rules checkedOperationOf; null: no scanned operation). */
 async function finishedOf(db: Reader, header: LabelHeader): Promise<number | null> {
   const progress = await scanProgressOf(db, header)
-  const values = [...progress.values()].map((cell) => cell.finished)
+  const values = [...progress.values()].map((cell) => cell.checked)
   if (values.length === 0 || values.some((value) => value === null)) return values.length === 0 ? 0 : null
   return values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+}
+
+/**
+ * Whether this decision must answer the packaging's three points too (quality/final/tiles lotAsksPackaging): never for a basket's own
+ * check (they are ticked where it is packed); for a lot, once its garments are packed already.
+ */
+export async function asksPackaging(db: Reader, inspection: Pick<InspectionRow, 'bundleId' | 'lotSize'>, header: LabelHeader): Promise<boolean> {
+  if (inspection.bundleId !== null) return false
+  const checkedBeforePacking = passStepOf(await readOperations(db, header.id)) !== null
+  if (!checkedBeforePacking) return true
+  const progress = await scanProgressOf(db, header)
+  const packed = [...progress.values()].reduce((sum, cell) => sum + (cell.finished ?? 0), 0)
+  const released = [...(await releasedPerCell(db, [...progress.keys()])).values()].reduce((sum, counts) => sum + counts.released - counts.reversed, 0)
+  return lotAsksPackaging({ checkedBeforePacking, packedNotReleased: packed - released, lotSize: inspection.lotSize })
 }
 
 const piecesOf = async (db: Reader, workOrderId: string) => (await readCells(db, workOrderId)).reduce((sum, cell) => sum + cell.quantity, 0)
@@ -379,104 +395,121 @@ export async function openInspection(caller: CommandCaller, body: OpenBody, idem
   const dueAt = body.dueAt ? new Date(body.dueAt) : null
   if (dueAt && context.audience !== 'office') throw new ForbiddenError('The office sets by when an inspection is due; the floor does not.')
   if (!body.planId && body.planReason?.trim()) throw invalid('A reason goes with a plan that is not the one that applies.', [{ path: 'planReason', message: 'No plan is named: no reason is needed.' }])
+  const { result } = await command(caller, { name: 'quality.inspection.open', idempotencyKey, input: body }, (tools) => openInCommand(tools, { context, header, identity, assignee, dueAt }, body))
+  return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
+}
+
+export interface OpenWork {
+  readonly context: Inspector
+  readonly header: FinalHeader
+  /** The opener as people (four eyes: none of them made the garments). */
+  readonly identity: Identity
+  readonly assignee: Assignee
+  readonly dueAt: Date | null
+  /** The basket it judges (its lot is the basket's garments); left out: a lot of the work order. */
+  readonly bundleId?: string | undefined
+}
+
+/** One inspection opened, inside the caller's command: every rule of the opening, its row, audit and event. */
+export async function openInCommand(tools: CommandTools, work: OpenWork, body: OpenBody): Promise<{ readonly id: string }> {
+  const { context, header, identity, assignee, dueAt } = work
   const { override, ...opened } = body
-  const { result } = await command(caller, { name: 'quality.inspection.open', idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
-    if (isAssigned(assignee) && context.audience === 'office') await assertAssignable(tx, context, assignee, header, now)
-    const due = dueProblem(dueAt, now)
-    if (due) throw invalid(due.message, [due])
-    // B-W2a-F1 hook (quality/holds checks.ts): a work order ON_HOLD, in its hold's words (wave 5's Inspection_awaits_hold).
-    const held = await holdOnInspection(tx, tools.context, { workOrderId: header.id })
-    if (held) throw new InvalidStateError(held)
-    const current = (await tx.workOrder.findUnique({ where: { id: header.id }, select: { status: true } }))?.status ?? header.status
-    if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`)
-    // B-W2b-97: the plan it runs on (the one that applies, or another with the reason kept), frozen at the opening.
-    const named = body.planId ? await namedPlan(tx, header.companyId, body.planId) : null
-    let planWords: string | null = null
-    if (named) {
-      const fit = applicablePlans(await finalPlans(tx, header.companyId), (await workOrderFacts(tx, header)).facts)
-      if (fit.suggestedId !== named.plan.id) {
-        const reason = reasonProblem(body.planReason, 'planReason')
-        const suggested = fit.plans.find((plan) => plan.id === fit.suggestedId)
-        if (reason) {
-          const words = `${named.plan.code} is not the plan that applies to this work order (${suggested ? `${suggested.code} does` : 'none does'}): say why${body.planReason?.trim() ? ` (${reason.message.toLowerCase().replace(/\.$/, '')})` : ''}.`
-          throw invalid(words, [{ ...reason, message: words }])
-        }
-        planWords = `${named.plan.code} v${named.version.number} named instead of ${suggested ? `${suggested.code} v${suggested.approved?.number}` : 'no plan'}`
-      } else if (body.planReason?.trim()) {
-        throw invalid('This is the plan that applies: no reason is needed.', [{ path: 'planReason', message: 'This is the plan that applies: no reason is needed.' }])
-      } else planWords = `${named.plan.code} v${named.version.number} applies`
-    }
-    const sampling = await samplingAtOpening(tx, header, body, named?.version ?? null)
-    const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
-    if (problems.length > 0) throw invalid('The sampling plan is not valid.', problems)
-    const maker = makerCheck(identity, await makersOf(tx, header.id), header.number)
-    if (maker.made) throw new MakerRefusedError(maker.words)
-    // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
-    // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
-    const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
-    await passChecks(tools, lotCheck ? [lotCheck] : [], override)
-    const signer = signerOf(context)
-    const id = newId()
-    const number = await qualityNumber(tools, 'INSPECTION', header.companyId, { type: 'Inspection', id })
-    const plan = sampling.plan
-    const row = await tx.inspection.create({
-      data: {
-        id,
-        companyId: header.companyId,
-        siteId: header.siteId,
-        workOrderId: header.id,
-        number,
-        lotSize: plan.lotSize,
-        sampleSize: plan.sampleSize,
-        inspectionLevel: plan.inspectionLevel.trim(),
-        aqlMajor: aqlText(plan.aqlMajor),
-        aqlMinor: aqlText(plan.aqlMinor),
-        acceptMajor: plan.acceptMajor,
-        acceptMinor: plan.acceptMinor,
-        // B-W2b-97: the plan version (frozen), the profile and code letter its sample came from; B-W2b-213: the counter
-        // (Inspection.inspectedCount) at 0.
-        planVersionId: named?.version.id ?? null,
-        aqlProfileId: sampling.aqlProfileId,
-        codeLetter: sampling.codeLetter,
-        ...(named ? { inspectedCount: 0 } : {}),
-        inspectorWorkerId: signer.workerId,
-        inspectorUserId: signer.userId,
-        assignedInspectorId: assignee.userId,
-        assignedInspectorWorkerId: assignee.workerId,
-        dueAt,
-        note: body.note?.trim() || null,
-        createdAt: now,
-        updatedAt: now,
-        createdById: context.actorId,
-      },
-      select: { id: true, version: true },
-    })
-    const reasons = [named && planWords?.includes('instead') ? body.planReason?.trim() : null, sampling.named ? body.profileReason?.trim() : null].filter((reason): reason is string => Boolean(reason))
-    tools.audit({
-      recordType: 'Inspection',
-      recordId: id,
+  const { tx, now } = tools
+  if (isAssigned(assignee) && context.audience === 'office') await assertAssignable(tx, context, assignee, header, now)
+  const due = dueProblem(dueAt, now)
+  if (due) throw invalid(due.message, [due])
+  // B-W2a-F1 hook (quality/holds checks.ts): a work order ON_HOLD, in its hold's words (wave 5's Inspection_awaits_hold).
+  const held = await holdOnInspection(tx, tools.context, { workOrderId: header.id })
+  if (held) throw new InvalidStateError(held)
+  const current = (await tx.workOrder.findUnique({ where: { id: header.id }, select: { status: true } }))?.status ?? header.status
+  if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`)
+  // B-W2b-97: the plan it runs on (the one that applies, or another with the reason kept), frozen at the opening.
+  const named = body.planId ? await namedPlan(tx, header.companyId, body.planId) : null
+  let planWords: string | null = null
+  if (named) {
+    const fit = applicablePlans(await finalPlans(tx, header.companyId), (await workOrderFacts(tx, header)).facts)
+    if (fit.suggestedId !== named.plan.id) {
+      const reason = reasonProblem(body.planReason, 'planReason')
+      const suggested = fit.plans.find((plan) => plan.id === fit.suggestedId)
+      if (reason) {
+        const words = `${named.plan.code} is not the plan that applies to this work order (${suggested ? `${suggested.code} does` : 'none does'}): say why${body.planReason?.trim() ? ` (${reason.message.toLowerCase().replace(/\.$/, '')})` : ''}.`
+        throw invalid(words, [{ ...reason, message: words }])
+      }
+      planWords = `${named.plan.code} v${named.version.number} named instead of ${suggested ? `${suggested.code} v${suggested.approved?.number}` : 'no plan'}`
+    } else if (body.planReason?.trim()) {
+      throw invalid('This is the plan that applies: no reason is needed.', [{ path: 'planReason', message: 'This is the plan that applies: no reason is needed.' }])
+    } else planWords = `${named.plan.code} v${named.version.number} applies`
+  }
+  const sampling = await samplingAtOpening(tx, header, body, named?.version ?? null)
+  const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
+  if (problems.length > 0) throw invalid('The sampling plan is not valid.', problems)
+  const maker = makerCheck(identity, await makersOf(tx, header.id), header.number)
+  if (maker.made) throw new MakerRefusedError(maker.words)
+  // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
+  // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
+  const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
+  await passChecks(tools, lotCheck ? [lotCheck] : [], override)
+  const signer = signerOf(context)
+  const id = newId()
+  const number = await qualityNumber(tools, 'INSPECTION', header.companyId, { type: 'Inspection', id })
+  const plan = sampling.plan
+  const row = await tx.inspection.create({
+    data: {
+      id,
       companyId: header.companyId,
       siteId: header.siteId,
-      after: {
-        ...opened,
-        ...plan,
-        number,
-        workOrderId: header.id,
-        status: 'OPEN',
-        inspector: postedBy(context),
-        ...(isAssigned(assignee) ? { assigned: assignee } : {}),
-        ...(named ? { plan: planWords, planVersionId: named.version.id } : {}),
-        sampling: sampling.source,
-        ...(sampling.profileCode ? { profileCode: sampling.profileCode, codeLetter: sampling.codeLetter } : {}),
-      },
-      // The reasons for another plan or another profile than the ones that apply (no column keeps them: B-W2b-76's gap).
-      ...(reasons.length ? { reason: reasons.join(' · ') } : {}),
-    })
-    tools.emit({ type: 'quality.inspection_opened', subject: id, companyId: header.companyId, siteId: header.siteId, payload: { inspectionId: id, inspectionNumber: number, workOrderId: header.id, number: header.number, partyId: header.partyId /* B-PR-09 */, lotSize: body.lotSize, postedBy: postedBy(context) } })
-    return { id: row.id }
+      workOrderId: header.id,
+      number,
+      lotSize: plan.lotSize,
+      sampleSize: plan.sampleSize,
+      inspectionLevel: plan.inspectionLevel.trim(),
+      aqlMajor: aqlText(plan.aqlMajor),
+      aqlMinor: aqlText(plan.aqlMinor),
+      acceptMajor: plan.acceptMajor,
+      acceptMinor: plan.acceptMinor,
+      // B-W2b-97: the plan version (frozen), the profile and code letter its sample came from; B-W2b-213: the counter
+      // (Inspection.inspectedCount) at 0.
+      planVersionId: named?.version.id ?? null,
+      aqlProfileId: sampling.aqlProfileId,
+      codeLetter: sampling.codeLetter,
+      ...(named ? { inspectedCount: 0 } : {}),
+      inspectorWorkerId: signer.workerId,
+      inspectorUserId: signer.userId,
+      assignedInspectorId: assignee.userId,
+      assignedInspectorWorkerId: assignee.workerId,
+      dueAt,
+      bundleId: work.bundleId ?? null,
+      note: body.note?.trim() || null,
+      createdAt: now,
+      updatedAt: now,
+      createdById: context.actorId,
+    },
+    select: { id: true, version: true },
   })
-  return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
+  const reasons = [named && planWords?.includes('instead') ? body.planReason?.trim() : null, sampling.named ? body.profileReason?.trim() : null].filter((reason): reason is string => Boolean(reason))
+  tools.audit({
+    recordType: 'Inspection',
+    recordId: id,
+    companyId: header.companyId,
+    siteId: header.siteId,
+    after: {
+      ...opened,
+      ...plan,
+      number,
+      workOrderId: header.id,
+      ...(work.bundleId ? { bundleId: work.bundleId } : {}),
+      status: 'OPEN',
+      inspector: postedBy(context),
+      ...(isAssigned(assignee) ? { assigned: assignee } : {}),
+      ...(named ? { plan: planWords, planVersionId: named.version.id } : {}),
+      sampling: sampling.source,
+      ...(sampling.profileCode ? { profileCode: sampling.profileCode, codeLetter: sampling.codeLetter } : {}),
+    },
+    // The reasons for another plan or another profile than the ones that apply (no column keeps them: B-W2b-76's gap).
+    ...(reasons.length ? { reason: reasons.join(' · ') } : {}),
+  })
+  tools.emit({ type: 'quality.inspection_opened', subject: id, companyId: header.companyId, siteId: header.siteId, payload: { inspectionId: id, inspectionNumber: number, workOrderId: header.id, number: header.number, partyId: header.partyId /* B-PR-09 */, lotSize: body.lotSize, postedBy: postedBy(context) } })
+  return { id: row.id }
 }
 
 // ---- record ------------------------------------------------------------------------------------------------------------------------
@@ -701,7 +734,7 @@ export async function decideInspection(caller: CommandCaller, inspectionId: stri
     ? await factsReader(caller).withClient(async (client) => new Map([...(await photosOf(client, (await resultsOf(client, inspection.id)).map((result) => result.id))).entries()].map(([id, files]) => [id, files.filter((file) => file.status === 'AVAILABLE').length])))
     : new Map<string, number>()
   if (!binding) {
-    const checklistIssues = checklistProblems(asked, { forDecision: true })
+    const checklistIssues = checklistProblems(asked, { forDecision: true, packaging: await caller.withClient((db) => asksPackaging(db, inspection, header)) })
     if (checklistIssues.length > 0) throw invalid('Answer the checklist before signing.', checklistIssues)
   }
   const planned = binding ? await caller.withClient((db) => planDecision(db, inspection, header, binding, body.result, photoCounts, context.tenantId)) : null
@@ -713,53 +746,70 @@ export async function decideInspection(caller: CommandCaller, inspectionId: stri
   if (decisionIssues.length > 0) throw invalid(decisionIssues.length === 1 ? decisionIssues[0]!.message : 'The decision is not valid.', decisionIssues)
   const identity = await callerIdentity(caller)
   await options.sign()
-  const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
-    const current = await lockInspection(tx, inspection.id, body.version)
-    const counts = defectCounts(await readDefects(tx, [current.id]))
-    const plannedNow = binding ? await planDecision(tx, current, header, binding, body.result, photoCounts, context.tenantId) : null
-    const again = computedResult({ counts, plan: planOf(current), checklist: plannedNow ? plannedNow.checklist : asked, onPlan: binding !== null })
-    const problems = [...decisionProblems(body.result, again, body.overrideReason, may), ...(plannedNow?.problems ?? [])]
-    if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`)
-    // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
-    const softChecks = checklistOverride(body.result, again)
-    if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
-    const makers = await makersOf(tx, current.workOrderId)
-    const maker = makerCheck(identity, makers, header.number)
-    if (maker.made) throw new MakerRefusedError(maker.words)
-    const statement = body.notMakerStatement ?? current.notMakerStatement
-    if (makers.unnamed && !statement) {
-      throw new MakerRefusedError("This site records the station, not the worker, so the floor's records cannot tell who made the garments: sign the statement 'I did not make these garments' (notMakerStatement).")
-    }
-    const checklist = plannedNow ? plannedNow.checklist.map((entry) => ({ ...entry })) : checklistOf(asked)
-    const overrideReason = isOverride(body.result, again) ? body.overrideReason!.trim() : null
-    const status = body.result === 'PASS' ? 'PASSED' : 'FAILED'
-    const signature = signatureOf({ inspectionId: current.id, workOrderId: current.workOrderId, status, computed: again.result, counts, plan: planOf(current), checklist, overrideReason, notMakerStatement: statement, signer: signerOf(context), at: toUtcIso(now), ...(plannedNow ? { onPlan: plannedNow.digest } : {}) })
-    const decided = await tx.inspection.update({
-      where: { id: current.id },
-      data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
-      select: { computedResult: true },
-    })
-    if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.')
-    tools.audit({
-      recordType: 'Inspection',
-      recordId: current.id,
-      companyId: header.companyId,
-      siteId: header.siteId,
-      before: { status: 'OPEN' },
-      after: { status, computedResult: again.result, counts, checklist, overrideReason, notMakerStatement: statement, signatureSha256: signature, signedBy: postedBy(context), ...(plannedNow ? { planVersionId: plannedNow.digest.planVersionId, inspected: plannedNow.inspected, identity: plannedNow.digest.identity } : {}) },
-      ...(overrideReason ? { reason: overrideReason } : {}),
-    })
-    tools.emit({
-      type: 'quality.inspection_decided',
-      subject: current.id,
-      companyId: header.companyId,
-      siteId: header.siteId,
-      payload: { inspectionId: current.id, workOrderId: header.id, number: header.number, partyId: header.partyId /* B-PR-09 */, status, computedResult: again.result, overridden: overrideReason !== null, postedBy: postedBy(context) },
-    })
-    return { id: current.id }
-  })
+  const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, (tools) => decideInCommand(tools, { context, header, inspectionId: inspection.id, binding, photoCounts, identity, may }, body))
   return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
+}
+
+export interface DecideWork {
+  readonly context: Inspector
+  readonly header: FinalHeader
+  readonly inspectionId: string
+  /** The plan it runs on (null: W1's checklist), and the photos per result, counted before the command. */
+  readonly binding: Binding | null
+  readonly photoCounts: ReadonlyMap<string, number>
+  /** The signer as people. */
+  readonly identity: Identity
+  readonly may: { readonly softChecks: boolean }
+}
+
+/** One inspection signed, inside the caller's command (the caller proved the signature before it): every rule, the row, audit and event. */
+export async function decideInCommand(tools: CommandTools, work: DecideWork, body: DecideBody): Promise<{ readonly id: string }> {
+  const { context, header, binding, photoCounts, identity, may } = work
+  const asked = body.checklist ?? []
+  const { tx, now } = tools
+  const current = await lockInspection(tx, work.inspectionId, body.version)
+  const counts = defectCounts(await readDefects(tx, [current.id]))
+  const plannedNow = binding ? await planDecision(tx, current, header, binding, body.result, photoCounts, context.tenantId) : null
+  const again = computedResult({ counts, plan: planOf(current), checklist: plannedNow ? plannedNow.checklist : asked, onPlan: binding !== null })
+  const problems = [...decisionProblems(body.result, again, body.overrideReason, may), ...(plannedNow?.problems ?? [])]
+  if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`)
+  // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
+  const softChecks = checklistOverride(body.result, again)
+  if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
+  const makers = await makersOf(tx, current.workOrderId)
+  const maker = makerCheck(identity, makers, header.number)
+  if (maker.made) throw new MakerRefusedError(maker.words)
+  const statement = body.notMakerStatement ?? current.notMakerStatement
+  if (makers.unnamed && !statement) {
+    throw new MakerRefusedError("This site records the station, not the worker, so the floor's records cannot tell who made the garments: sign the statement 'I did not make these garments' (notMakerStatement).")
+  }
+  const checklist = plannedNow ? plannedNow.checklist.map((entry) => ({ ...entry })) : checklistOf(asked)
+  const overrideReason = isOverride(body.result, again) ? body.overrideReason!.trim() : null
+  const status = body.result === 'PASS' ? 'PASSED' : 'FAILED'
+  const signature = signatureOf({ inspectionId: current.id, workOrderId: current.workOrderId, status, computed: again.result, counts, plan: planOf(current), checklist, overrideReason, notMakerStatement: statement, signer: signerOf(context), at: toUtcIso(now), ...(plannedNow ? { onPlan: plannedNow.digest } : {}) })
+  const decided = await tx.inspection.update({
+    where: { id: current.id },
+    data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
+    select: { computedResult: true },
+  })
+  if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.')
+  tools.audit({
+    recordType: 'Inspection',
+    recordId: current.id,
+    companyId: header.companyId,
+    siteId: header.siteId,
+    before: { status: 'OPEN' },
+    after: { status, computedResult: again.result, counts, checklist, overrideReason, notMakerStatement: statement, signatureSha256: signature, signedBy: postedBy(context), ...(plannedNow ? { planVersionId: plannedNow.digest.planVersionId, inspected: plannedNow.inspected, identity: plannedNow.digest.identity } : {}) },
+    ...(overrideReason ? { reason: overrideReason } : {}),
+  })
+  tools.emit({
+    type: 'quality.inspection_decided',
+    subject: current.id,
+    companyId: header.companyId,
+    siteId: header.siteId,
+    payload: { inspectionId: current.id, workOrderId: header.id, number: header.number, partyId: header.partyId /* B-PR-09 */, status, computedResult: again.result, overridden: overrideReason !== null, postedBy: postedBy(context) },
+  })
+  return { id: current.id }
 }
 
 export async function cancelInspection(caller: CommandCaller, inspectionId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey: string | undefined) {
@@ -796,6 +846,8 @@ export async function getInspection(caller: CommandCaller, inspectionId: string)
       statementNeeded: makers.unnamed,
       /** The viewer is its inspector: they record and sign it. */
       yours: isOwn(context, inspection),
+      /** Hang tag, user information and packaging are asked in this check (else they are ticked where it is packed); a signed one says what it holds. */
+      packagingAsked: inspection.planVersionId !== null || (inspection.status === 'OPEN' ? await asksPackaging(db, inspection, header) : answersPackaging(checklistAnswers(inspection.checklist))),
     }
   })
 }

@@ -193,6 +193,21 @@ export const events = [
     live: { permission: 'quality.inspections.view', floor: 'quality.inspections.view', fields: ['releaseId', 'releaseNumber', 'workOrderId', 'number', 'workOrderSizeId'] },
   }),
   defineEvent({
+    type: 'quality.release_waits',
+    context: 'quality',
+    description: 'A basket passed its final check and could not be released in the same act: a paper or a label is missing, or a second person must release it. Who can clear it is told.',
+    payload: z.strictObject({
+      inspectionId: z.uuid(),
+      workOrderId: z.uuid(),
+      number: z.string(),
+      partyId: livePartyId(),
+      bundleId: z.uuid(),
+      code: z.string(),
+      waits: z.array(z.string().min(1).max(40)).min(1),
+    }),
+    live: { permission: 'quality.inspections.view', floor: 'quality.inspections.view', fields: ['inspectionId', 'workOrderId', 'bundleId'] },
+  }),
+  defineEvent({
     type: 'quality.release_reversed',
     context: 'quality',
     description: 'Released garments were taken back before they shipped (corrective action, Reg. 2016/425 art. 8(8)); serials back to rework or scrapped; the PPE register entry it opened.',
@@ -204,7 +219,9 @@ export const events = [
       partyId: livePartyId(), // B-PR-09
       workOrderSizeId: z.uuid(),
       quantity: z.number().int(),
-      reasonCode: z.enum(REVERSAL_REASONS),
+      /** Null for a quick undo (`quiet`): the releaser's own, before the next step; it names no reason and opens no register entry. */
+      reasonCode: z.enum(REVERSAL_REASONS).nullable(),
+      quiet: z.boolean().optional(),
       serialIds: z.array(z.uuid()),
       serialsTo: z.enum(SERIALS_TO).nullable(),
       registerEntryId: z.uuid().nullable(),

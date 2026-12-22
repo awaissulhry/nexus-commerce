@@ -109,7 +109,11 @@ const reversalOut = output({
   reason: z.string(),
   serialIds: z.array(id()),
   serialsTo: z.enum(['MADE', 'RELEASED', 'SHIPPED', 'VOID']).nullable(),
-  reversedById: id(),
+  /** A quick undo: the releaser's own, before the next step was reported. It names no reason kind and opens no register entry. */
+  quiet: z.boolean(),
+  /** Who took it back: the office person, or (a quick undo from the floor) the worker. */
+  reversedById: id().nullable(),
+  reversedByWorkerId: id().nullable(),
   reversedAt: instant(),
   /** On hold until an inspection of the work order passes after it (Q3 (a)). */
   onHold: z.boolean(),
@@ -292,7 +296,7 @@ export const openInspectionContract = defineContract({
 
 export const getInspectionContract = defineContract({
   params: inspectionParams,
-  response: { 200: output({ inspection: inspectionOut, workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }), maker: makerOut, statementNeeded: z.boolean(), yours: z.boolean() }) },
+  response: { 200: output({ inspection: inspectionOut, workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }), maker: makerOut, statementNeeded: z.boolean(), yours: z.boolean(), packagingAsked: z.boolean() }) },
 })
 
 export const updateInspectionContract = defineContract({

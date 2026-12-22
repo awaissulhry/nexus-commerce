@@ -800,6 +800,9 @@ model Bundle {
   holdPasses              HoldPass[]         @relation("HoldPassBundle")
   // S5 N26 baskets.prisma (owner round 2026-12-17): who had it.
   basketTracks            BasketTrack[]      @relation("BasketTrackBundle")
+  // quality.prisma: the checks of this basket and its releases ("Passed and release").
+  inspections             Inspection[]       @relation("InspectionBundle")
+  qualityReleases         QualityRelease[]   @relation("QualityReleaseBundle")
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientEventId])

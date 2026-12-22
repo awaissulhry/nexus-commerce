@@ -119,11 +119,23 @@ export type UndoEntry =
       readonly expired?: boolean
     }
 
+  | {
+      /** A basket this person passed and released: their quick undo, until the next step is reported (the server keeps the rule). */
+      readonly kind: 'release'
+      readonly releaseId: string
+      readonly bundleId: string
+      readonly code: string
+      /** The garment label is made but did not print: the bar says so (it is printed again from the labels). */
+      readonly labelProblem?: boolean
+      readonly pic?: UndoPicture | null
+    }
+
 /** owr-s5-10: the Done entry. */
 export type DoneEntry = Extract<UndoEntry, { readonly kind: 'done' }>
 /** S5 N25: the hand acts' entries. */
 export type GiveEntry = Extract<UndoEntry, { readonly kind: 'give' }>
 export type TakeBackEntry = Extract<UndoEntry, { readonly kind: 'takeBack' }>
+export type ReleaseEntry = Extract<UndoEntry, { readonly kind: 'release' }>
 export type StartForEntry = Extract<UndoEntry, { readonly kind: 'startFor' }>
 
 /** The acts a scan wrote: their Undo has an end (SCAN_UNDO_MS); the others stay until something changed them. */
@@ -151,13 +163,13 @@ export interface UndoState {
   readonly asks: readonly string[] | null
 }
 
-export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor'
+export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor' | 'releaseLate'
 export type UndoResult = 'undone' | UndoSaid
 
 const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0, asks: null })
 
 /** What leaves nothing to undo: the bar goes and says it (owr-s5-10: a Done too late). */
-const GONE: readonly UndoResult[] = ['moved', 'kept', 'doneLate', 'lateFor']
+const GONE: readonly UndoResult[] = ['moved', 'kept', 'doneLate', 'lateFor', 'releaseLate']
 
 export class UndoStore {
   private state: UndoState = EMPTY

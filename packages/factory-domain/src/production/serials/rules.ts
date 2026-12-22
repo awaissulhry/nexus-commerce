@@ -3,7 +3,7 @@ import { MAX_LABEL_COPIES } from '../../labels/zpl'
 import { formatScanId } from '../../numbering/scan-id'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { cellLabel } from '../cutting/rules'
-import { finalOperationOf, standingKey, standingScans, type ScanFact, type ScanOperation } from '../scans/rules'
+import { standingKey, standingScans, stepsFromChecked, type ScanFact, type ScanOperation } from '../scans/rules'
 import type { WorkOrderStatus } from '../work-orders/machine'
 
 /**
@@ -11,9 +11,10 @@ import type { WorkOrderStatus } from '../work-orders/machine'
  * PRD-348, QHS-051, PRD-331; PLAN §4.7 stage 13a-labels; Q31; A2 SCR-096 floor.labels): pure rules, figures by hand in
  * serials.vitest.test.ts.
  *
- *   what is finished   the good garments of a cell at the work order's final operation (the last scanned one, B-W1-42's
- *                      finalOperationOf), from whole-garment ACTIVE bundles: per bundle here (finishedBundles: a
- *                      serial's bundle), per cell by the scans module (scanProgressOf)
+ *   what is finished   the good garments of a cell at the work order's CHECKED operation (production/scans checkedOperationOf:
+ *                      the quality step when only packing comes after it, else the last scanned operation), a garment lost at
+ *                      packing taken off again; from whole-garment ACTIVE bundles: per bundle here (finishedBundles: a serial's
+ *                      bundle), per cell by the scans module (scanProgressOf `checked`)
  *   what is labelled   a BATCH style (Q31 (a), the default): the labels printed for the cell, reprints not counted; a
  *                      SERIAL style (Q31 (b)): the cell's live (not VOID) serials, one label each
  *   to label           finished − labelled, never below 0; more labels than finished garments are never printed
@@ -102,7 +103,7 @@ export interface LabelWorkOrder {
   readonly batchNumber: string | null
   /** The label template frozen at release (WorkOrder.labelTemplateId). */
   readonly labelTemplateId: string | null
-  /** The final operation's words ("Op 40 SEED-PACK"); null: no scanned operation. */
+  /** The words of the operation whose report finishes a garment for its label ("Op 30 SEED-FQC"); null: no scanned operation. */
   readonly finalOperation: string | null
 }
 
@@ -112,7 +113,7 @@ export interface LabelCell {
   readonly size: string
   /** The cell's pieces. */
   readonly quantity: number
-  /** Good garments at the final operation; null: the routing has no scanned operation. */
+  /** Good garments at the checked operation; null: the routing has no scanned operation. */
   readonly finished: number | null
   /** BATCH: labels printed (first prints; reprints not counted). SERIAL: live (not VOID) serials. */
   readonly labelled: number
@@ -323,25 +324,26 @@ export function serialText(tenantTag: string, ref: number): string {
 export interface FinishedBundle {
   readonly bundleId: string
   readonly cellId: string
-  /** Its good garments at the final operation (its standing report there). */
+  /** Its good garments at the latest step from the checked operation on that it was reported at. */
   readonly finished: number
 }
 
 /**
- * Each ACTIVE whole-garment bundle's good garments at the final operation, in the order given (oldest first): the same
- * standing reports the scans module sums per cell (wipOf's finished), so the bundles of a cell add up to it.
+ * Each ACTIVE whole-garment bundle's good garments from the checked operation on (its latest standing report there), in the
+ * order given (oldest first): the same reports the scans module sums per cell (wipOf's checked), so the bundles of a cell add up to it.
  */
 export function finishedBundles(input: {
   readonly operations: readonly ScanOperation[]
   readonly bundles: readonly { readonly id: string; readonly workOrderSizeId: string; readonly part: string | null; readonly status: string }[]
   readonly scans: readonly ScanFact[]
 }): FinishedBundle[] {
-  const final = finalOperationOf(input.operations)
-  if (!final) return []
+  const steps = stepsFromChecked(input.operations)
+  if (steps.length === 0) return []
   const standing = standingScans(input.scans)
+  const goodOf = (bundleId: string): number => steps.map((step) => standing.get(standingKey(bundleId, step.id))).filter((scan) => scan !== undefined).at(-1)?.goodQuantity ?? 0
   return input.bundles
     .filter((bundle) => bundle.status === 'ACTIVE' && bundle.part === null)
-    .map((bundle) => ({ bundleId: bundle.id, cellId: bundle.workOrderSizeId, finished: standing.get(standingKey(bundle.id, final.id))?.goodQuantity ?? 0 }))
+    .map((bundle) => ({ bundleId: bundle.id, cellId: bundle.workOrderSizeId, finished: goodOf(bundle.id) }))
 }
 
 /**

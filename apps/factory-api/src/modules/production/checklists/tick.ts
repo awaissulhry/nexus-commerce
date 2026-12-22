@@ -3,12 +3,14 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { noPhotoCheck, openSteps, photoNeededRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
+import { noPhotoCheck, nothingTickedRefusal, openSteps, photoNeededRefusal, pointsRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
+import { sentBackAt, tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
 import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
+import { readMoves } from '../baskets/store'
 import { lockBundleForScan, readBundleByCode } from '../bundles/store'
 import { floorOf, refuse as refuseScan } from '../scans/access'
 import { refuseIfHeld } from '../scans/scans'
@@ -17,7 +19,8 @@ import { floorRecordSubjectFor, hasAcknowledgedNotice } from '../settings/subjec
 import { employeesOf } from '../terminal/store'
 import { resolveBundle, type BundleRef } from '../terminal/timing'
 import { readTickByClient, readTicks, stepsOfOperation, TICK, type TickRow } from './store'
-import { checklistView, floorViewerOf, tickNames, type ChecklistView } from './views'
+import { basketStepsAt, ticksThatCount, type BasketStep } from './tiles'
+import { basketChecklist, floorViewerOf, type ChecklistView } from './views'
 
 /**
  * A step ticked inside an operation (B-W2b-47; MES-102): ONE command on the floor (production.scan, its own site), keyed
@@ -32,6 +35,10 @@ import { checklistView, floorViewerOf, tickNames, type ChecklistView } from './v
  * `override/NO_PHOTO` asks the reason first; with it, the PIN (the route's floor step-up, asked only then: the PIN never reaches this
  * module), then ONE NOT_APPLICABLE tick with no photo, which meets the step (checklists/rules stepMet), its audit row `overridden`. A
  * queued tick (the offline queue: no PIN) never passes it.
+ *
+ * A tile of the final check (./tiles.ts): its tick carries the points that stood on the screen, each good or not on this garment; the
+ * check a person signs counts their own ticks, so another person's tick is no "same outcome". A tick by mistake is taken off again
+ * (TAKEN_OFF: a row more; the step is open) until the step is reported.
  */
 
 export interface TickInput extends BundleRef {
@@ -39,6 +46,8 @@ export interface TickInput extends BundleRef {
   readonly clientEventId: string
   readonly stepCode: string
   readonly outcome?: ChecklistOutcome | undefined
+  /** A tile of the final check: its points as they stood on the screen (quality/final/tiles: good, or `NA_` not on this garment). */
+  readonly points?: readonly string[] | undefined
   readonly occurredAt?: string | undefined
   /** owr-ov-c5 (C33): "No photo possible" — `{ reason, codes: ['NO_PHOTO'] }`, the team leader's, signed with the PIN. */
   readonly override?: OverrideInput | undefined
@@ -76,8 +85,7 @@ async function answerOf(caller: CommandCaller, context: FloorContext, row: Ticke
   const { bundleId, workOrderOperationId, ...tick } = row
   return caller.withClient(async (db) => {
     const viewer = await floorViewerOf(db, context)
-    const ticks = await readTicks(db, bundleId, workOrderOperationId)
-    return { tick, checklist: checklistView(await stepsOfOperation(db, workOrderOperationId), ticks, viewer, await tickNames(db, ticks, viewer, holds(actorOf(context), 'floor.lead'))) }
+    return { tick, checklist: await basketChecklist(db, { bundleId, operationId: workOrderOperationId, viewer, lead: holds(actorOf(context), 'floor.lead'), check: true }) }
   })
 }
 
@@ -128,6 +136,19 @@ async function noPhotoSigned(caller: CommandCaller, input: TickInput, stepUp: ()
   return true
 }
 
+/**
+ * The points a tick answers. A tile that is no step of the routing always names them; the routing's own step may be ticked plainly (it
+ * then says its own word only). At packing each tile IS one point, its word on the button: a plain tick answers it.
+ */
+function pointsOf(step: BasketStep, input: TickInput, packing: boolean): { readonly marks: readonly string[]; readonly problem: string | null } {
+  const outcome = input.outcome ?? 'DONE'
+  const sent = input.points ?? []
+  if (outcome !== 'DONE') return { marks: [], problem: sent.length > 0 ? `${step.words}: only a tick answers points.` : null }
+  const marks = sent.length === 0 && packing && step.points?.length === 1 ? [...step.points] : sent
+  if (marks.length === 0 && !step.tile) return { marks, problem: null }
+  return { marks, problem: tilePointsProblem(step, marks) }
+}
+
 interface NoPhotoPass {
   /** The caller may sign "No photo possible" (production.scan.override at the site, online). */
   readonly signer: boolean
@@ -143,25 +164,37 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   await refuseIfHeld(tools, locked.bundle.id, workOrderId)
   const workOrder = (await readHeader(tx, workOrderId))!
-  const operation = (await readOperations(tx, workOrder.id)).find((entry) => entry.id === input.workOrderOperationId)
+  const operations = await readOperations(tx, workOrder.id)
+  const operation = operations.find((entry) => entry.id === input.workOrderOperationId)
   if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the bundle again and pick one of its operations.', final: true })
-  const steps = await stepsOfOperation(tx, operation!.id)
+  const moves = (await readMoves(tx, [locked.bundle.id])).get(locked.bundle.id) ?? []
+  const at = await basketStepsAt(tx, { workOrder, operations, operationId: operation!.id, bundleId: locked.bundle.id, moves })
+  const steps = at.steps
   const step = steps.find((entry) => entry.code === input.stepCode)
   if (!step) refuseScan(stepUnknownRefusal(input.stepCode))
-  if (standingScans(await readBundleScans(tx, locked.bundle.id)).has(standingKey(locked.bundle.id, operation!.id))) refuseScan(stepsClosedRefusal(locked.bundle.code))
+  const off = input.outcome === 'TAKEN_OFF'
+  const points = pointsOf(step!, input, at.way === null)
+  if (points.problem) refuseScan(pointsRefusal(points.problem))
+  // Reported: its steps are closed — unless the basket was sent back since, where the final check asks a new round of ticks.
+  const reported = standingScans(await readBundleScans(tx, locked.bundle.id)).get(standingKey(locked.bundle.id, operation!.id))
+  const back = sentBackAt(moves)
+  if (reported && !(at.tiles.length > 0 && back !== null && back.getTime() > reported.serverTime.getTime())) refuseScan(stepsClosedRefusal(locked.bundle.code))
   // owb-fl-f1a: a step proved by a photo takes no plain tick (DONE nor NOT_APPLICABLE): its photo comes through the basket's QC
   // photo route (baskets/photo.ts), which writes the tick with it.
   // owr-ov-c5 (C33): the team leader's "No photo possible" passes it with the reason and the PIN: a NOT_APPLICABLE tick, no photo.
-  if (step!.photo && !noPhoto.signer) refuseScan(photoNeededRefusal(step!))
-  const noPhotoPassed = step!.photo === true && (await passChecks(tools, [noPhotoCheck(step!)], noPhoto.override)).length > 0
+  if (step!.photo && !off && !noPhoto.signer) refuseScan(photoNeededRefusal(step!))
+  const noPhotoPassed = step!.photo === true && !off && (await passChecks(tools, [noPhotoCheck(step!)], noPhoto.override)).length > 0
   const viewer = await floorViewerOf(tx, context)
   const acknowledged = viewer.scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, workOrder.siteId, context.actorId) : false
   const notNamed = subjectRefusal({ scanSubject: viewer.scanSubject, workerId: context.actorId, acknowledged, stationId: viewer.stationId })
   if (notNamed) refuseScan(notNamed)
-  const ticks = await readTicks(tx, locked.bundle.id, operation!.id)
+  const ticks = ticksThatCount(at, await readTicks(tx, locked.bundle.id, operation!.id))
   const outcome: ChecklistOutcome = noPhotoPassed ? 'NOT_APPLICABLE' : (input.outcome ?? 'DONE')
   const stands = standingTicks(ticks).get(input.stepCode)
-  if (stands?.outcome === outcome) throw new SameOutcome(plain(stands))
+  if (off && !stands) refuseScan(nothingTickedRefusal(step!))
+  // On a tile the tick is one person's answer: the same one again only when it is theirs, with the same points.
+  const theirs = !step!.points || stands?.workerId === null || (viewer.scanSubject === 'WORKER' && stands?.workerId === context.actorId)
+  if (stands?.outcome === outcome && theirs && [...stands.points].sort().join() === [...points.marks].sort().join()) throw new SameOutcome(plain(stands))
   const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: viewer.stationId })
   const employees = subject.workerId ? await employeesOf(tx, [subject.workerId]) : new Map<string, string | null>()
   const row = await tx.operationChecklistResult.create({
@@ -173,6 +206,7 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
       bundleId: locked.bundle.id,
       stepCode: input.stepCode,
       outcome,
+      points: [...points.marks],
       workerId: subject.workerId,
       employeeId: subject.workerId ? (employees.get(subject.workerId) ?? null) : null,
       stationId: subject.stationId,

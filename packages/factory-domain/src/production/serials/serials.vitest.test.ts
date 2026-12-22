@@ -195,6 +195,22 @@ describe('serials and their bundles (MES-076)', () => {
     expect(finishedBundles({ operations: ops.map((op) => ({ ...op, scanRequired: false })), bundles, scans })).toEqual([])
   })
 
+  it('counts a garment at the quality step when only packing follows it; one lost at packing is taken off again', () => {
+    const route: ScanOperation[] = [ops[0]!, ops[1]!, { id: 'op30', seq: 30, code: 'QC', name: 'Final check', scanRequired: true, workCentreKind: 'INSPECTION' }, ops[2]!]
+    const atQuality = [scan('b1', 'op30', 5), scan('b2', 'op30', 5)]
+    const goods = (list: ScanFact[], operations = route) => finishedBundles({ operations, bundles, scans: list }).map((bundle) => bundle.finished)
+    expect(goods(atQuality)).toEqual([5, 5])
+    expect(goods([...atQuality, scan('b2', 'op40', 4)])).toEqual([5, 4])
+    const wip = wipOf({ operations: route, cells: [{ id: 'c50', quantity: 12 }], bundles: bundles.filter((bundle) => bundle.status === 'ACTIVE'), scans: [...atQuality, scan('b2', 'op40', 4)], lineOf: () => null })
+    expect(wip.checkedOperationId).toBe('op30')
+    expect(wip.checked).toEqual([{ workOrderSizeId: 'c50', good: 9 }])
+    // the work order itself is finished at its last step, as before
+    expect(wip.cells[0]!.finished).toBe(4)
+    // work on the garment after the quality step: the garment is not finished there
+    const sewnAfter: ScanOperation[] = [ops[0]!, { ...route[2]!, seq: 15 }, ops[1]!, ops[2]!]
+    expect(goods(atQuality, sewnAfter)).toEqual([0, 0])
+  })
+
   it('gives each new serial the next bundle with room: finished less the live serials it holds', () => {
     const finished = finishedBundles({ operations: ops, bundles, scans })
     expect(assignBundles(finished, new Map(), 5)).toEqual(['b1', 'b1', 'b1', 'b1', 'b2'])

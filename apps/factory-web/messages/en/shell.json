@@ -181,6 +181,7 @@
     "quality": {
       "area": "Quality",
       "main": "Main",
+      "check": "Quality check",
       "inspections": "Inspections",
       "holds": "Holds",
       "settings": "Settings",

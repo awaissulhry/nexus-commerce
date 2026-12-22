@@ -47,6 +47,10 @@ describe('orderLifeOf: the order\'s life in nine words', () => {
     expect(orderLifeOf({ order: { status: 'CONFIRMED', printed: true } })).toEqual({ life: 'CONFIRMED', note: { kind: 'PRINTED' } })
     expect(orderLifeOf({ order: { status: 'CONFIRMED', printed: null } }).note).toBeNull()
     for (const status of ['IN_PRODUCTION', 'READY', 'SHIPPED', 'CLOSED', 'DELIVERED'] as const) expect(orderLifeOf({ order: { status } }).note, status).toBeNull()
+    // released by quality with a basket still at a step: being packed; every basket past its last step with no release: it waits for one
+    expect(orderLifeOf({ order: { status: 'READY', beingPacked: true } })).toEqual({ life: 'READY_TO_SHIP', note: { kind: 'BEING_PACKED' } })
+    expect(orderLifeOf({ order: { status: 'READY', beingPacked: false } })).toEqual({ life: 'READY_TO_SHIP', note: null })
+    expect(orderLifeOf({ order: { status: 'IN_PRODUCTION', waitsForRelease: true } })).toEqual({ life: 'IN_PRODUCTION', note: { kind: 'WAITS_FOR_RELEASE' } })
   })
 
   it('Shipped and Closed: at our warehouse while the leg arrived and was not sent on; Delivered once every shipment that left arrived (as customerStatusOf)', () => {

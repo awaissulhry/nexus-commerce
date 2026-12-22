@@ -19,7 +19,7 @@ import {
   secondPersonText,
   type SecondPersonReason,
 } from '@nexus/factory-domain/quality/release/rules'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
@@ -29,7 +29,7 @@ import { readCells, type LabelHeader } from '../../production/serials/store'
 import { holdOnRelease } from '../holds/checks'
 import { releaseBar } from '../inspections-bar' // N33
 import { benchHolds } from './bench-hold'
-import { finalWorkOrder, inspectorOf, mayOn, officeOf, postedBy, signerOf } from './access'
+import { finalWorkOrder, inspectorOf, mayOn, officeOf, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 // B-PR-06: the brand wall (a release per cell follows its cell's work order).
 import { viaCell } from '../../production/work-orders/scope'
 import { cellGate, cellText, documentBlockers, identityOf, inspectorSigner, makerCheck, ReleaseRefusedError, ruleInForce, type Identity } from './facts'
@@ -73,13 +73,13 @@ import {
 const today = () => businessDate(serverClock.now())
 
 /** The floor's system-view reads (the office reads them in the transaction): the documents and the people. */
-interface PreRead {
+export interface PreRead {
   readonly documents: Awaited<ReturnType<typeof documentBlockers>> | null
   readonly releaser: Identity
   readonly inspector: Identity | null
 }
 
-async function preRead(caller: CommandCaller, header: LabelHeader, inspectorRow: { inspectorWorkerId: string | null; inspectorUserId: string | null } | null): Promise<PreRead> {
+export async function preRead(caller: CommandCaller, header: LabelHeader, inspectorRow: { inspectorWorkerId: string | null; inspectorUserId: string | null } | null): Promise<PreRead> {
   const context = inspectorOf(caller)
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
@@ -138,7 +138,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // and overs above the cell's pieces within the lot (quality.garments.overs.override).
   const mayUnpassed = mayOn(context, QUALITY_GARMENTS_RELEASE_OVERRIDE, header)
   const mayOverCell = mayOn(context, QUALITY_GARMENTS_OVERS_OVERRIDE, header)
-  const may = (tracking: string) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH', unpassed: mayUnpassed, overCell: mayOverCell })
+  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH', unpassed: mayUnpassed, overCell: mayOverCell })
   const split = releaseStops(before.checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)
@@ -152,80 +152,101 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   }
   await options.sign()
 
-  const { result } = await command(caller, { name: 'quality.garments.release', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
-    await lockRelease(tx, context.tenantId, header.id)
-    if (serialIds.length > 0) await lockSerials(tx, serialIds)
-    // B-W2a-F1 hook (quality/holds checks.ts): a hold of the work order or of a serial named, or the work order ON_HOLD, in
-    // words (the database's QualityRelease_ and GarmentSerial_awaits_quality_hold, and wave 5's QualityRelease_awaits_hold).
-    const held = await holdOnRelease(tx, tools.context, { workOrderId: header.id, serialIds })
-    if (held) throw new ReleaseRefusedError([{ code: held.subjectType === 'GarmentSerial' ? 'SERIALS' : 'WORK_ORDER', state: 'OPEN', message: held.message, fix: 'Quality releases the hold in the office (Quality › Holds); then release the garments.' }])
-    const current = (await readInspection(tx, inspection.id))!
-    const gate = await cellGate(tx, {
-      tenantId: context.tenantId,
-      header,
-      cellId: body.workOrderSizeId,
-      inspection: current,
-      quantity: body.quantity,
-      serialIds,
-      releaser: pre.releaser,
-      inspector: pre.inspector,
-      documents: pre.documents ?? (await documentBlockers(tx, header)),
-      today: businessDate(now),
-    })
-    const inside = releaseStops(gate.checks, may(gate.facts.tracking))
-    if (inside.stops.length > 0) throw new ReleaseRefusedError(gate.checks)
-    // owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D13): every audit row of the release carries the warnings passed and the reason.
-    await passChecks(tools, inside.warnings, body.override)
-    const id = newId()
-    const signer = signerOf(context)
-    const certificateIds = gate.certificate.outcome === 'covered' && gate.certificate.certificate ? [gate.certificate.certificate.id] : []
-    const number = await qualityNumber(tools, 'RELEASE', header.companyId, { type: 'QualityRelease', id })
-    const signature = signatureOf({ releaseId: id, number, inspectionId: current.id, workOrderSizeId: body.workOrderSizeId, quantity: body.quantity, serialIds, certificateIds, signer, at: toUtcIso(now) })
-    const row = await tx.qualityRelease.create({
-      data: {
-        id,
-        number,
-        companyId: header.companyId,
-        siteId: header.siteId,
-        workOrderId: header.id,
-        workOrderSizeId: body.workOrderSizeId,
-        inspectionId: current.id,
-        quantity: body.quantity,
-        certificateIds,
-        releasedById: signer.userId,
-        releasedByWorkerId: signer.workerId,
-        releasedAt: now,
-        signatureSha256: signature,
-        note: body.note?.trim() || null,
-        createdAt: now,
-        createdById: context.actorId,
-      },
-      select: { id: true, secondPersonReasons: true },
-    })
-    for (const serialId of serialIds) {
-      await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    }
-    const reasons = (row.secondPersonReasons ?? []) as SecondPersonReason[]
-    tools.audit({
-      recordType: 'QualityRelease',
-      recordId: id,
-      companyId: header.companyId,
-      siteId: header.siteId,
-      after: { number, inspectionId: current.id, workOrderSizeId: body.workOrderSizeId, quantity: body.quantity, serialIds, certificateIds, secondPersonReasons: reasons, signatureSha256: signature, releasedBy: postedBy(context), checks: gate.checks.map((check) => ({ code: check.code, state: check.state, message: check.message })) },
-    })
-    for (const serialId of serialIds) tools.audit({ recordType: 'GarmentSerial', recordId: serialId, companyId: header.companyId, siteId: header.siteId, before: { status: 'MADE' }, after: { status: 'RELEASED', releaseId: id } })
-    tools.emit({
-      type: 'quality.garments_released',
-      subject: id,
-      companyId: header.companyId,
-      siteId: header.siteId,
-      payload: { releaseId: id, releaseNumber: number, inspectionId: current.id, workOrderId: header.id, number: header.number, partyId: header.partyId /* B-PR-09 */, workOrderSizeId: body.workOrderSizeId, quantity: body.quantity, serialIds, secondPersonReasons: reasons, postedBy: postedBy(context) },
-    })
-    return { id, number, cell: cellText(gate.cell) }
-  })
+  const { result } = await command(caller, { name: 'quality.garments.release', idempotencyKey: options.idempotencyKey, input: body }, (tools) => releaseInCommand(tools, { context, header, pre, may }, body))
   const release = await caller.withClient((db) => readRelease(db, result.id))
   return { release: await caller.withClient((db) => releaseView(db, release!, header.number)), words: `Released ${body.quantity} garment(s) of ${result.cell} (${result.number}): packing allowed.` }
+}
+
+/** Which open checks this person may pass with a reason, by how the style traces its garments (quality/release releaseStops). */
+export type ReleaseMay = (tracking: string) => { readonly papers: boolean; readonly labelsOutside: boolean; readonly unpassed: boolean; readonly overCell: boolean }
+
+export interface ReleaseWork {
+  readonly context: Inspector
+  readonly header: FinalHeader
+  readonly pre: PreRead
+  readonly may: ReleaseMay
+}
+
+/**
+ * One release, inside the caller's command (the caller proved the signature before it): the locks, the holds, the gate read again, the
+ * row, its serials, audits and event. A release from the check of ONE basket carries that basket and is of its colour and size.
+ */
+export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, body: ReleaseBody): Promise<{ readonly id: string; readonly number: string; readonly cell: string }> {
+  const { context, header, pre, may } = work
+  const serialIds = [...new Set(body.serialIds ?? [])]
+  const { tx, now } = tools
+  await lockRelease(tx, context.tenantId, header.id)
+  if (serialIds.length > 0) await lockSerials(tx, serialIds)
+  // B-W2a-F1 hook (quality/holds checks.ts): a hold of the work order or of a serial named, or the work order ON_HOLD, in
+  // words (the database's QualityRelease_ and GarmentSerial_awaits_quality_hold, and wave 5's QualityRelease_awaits_hold).
+  const held = await holdOnRelease(tx, tools.context, { workOrderId: header.id, serialIds })
+  if (held) throw new ReleaseRefusedError([{ code: held.subjectType === 'GarmentSerial' ? 'SERIALS' : 'WORK_ORDER', state: 'OPEN', message: held.message, fix: 'Quality releases the hold in the office (Quality › Holds); then release the garments.' }])
+  const current = (await readInspection(tx, body.inspectionId))!
+  const basket = current.bundleId ? await tx.bundle.findUnique({ where: { id: current.bundleId }, select: { code: true, workOrderSizeId: true } }) : null
+  if (basket && basket.workOrderSizeId !== body.workOrderSizeId) throw new ValidationError(`This check judged basket ${basket.code}: release its own colour and size.`, [{ path: 'body/workOrderSizeId', message: `Basket ${basket.code} is of another colour and size.` }])
+  const gate = await cellGate(tx, {
+    tenantId: context.tenantId,
+    header,
+    cellId: body.workOrderSizeId,
+    inspection: current,
+    quantity: body.quantity,
+    serialIds,
+    releaser: pre.releaser,
+    inspector: pre.inspector,
+    documents: pre.documents ?? (await documentBlockers(tx, header)),
+    today: businessDate(now),
+  })
+  const inside = releaseStops(gate.checks, may(gate.facts.tracking))
+  if (inside.stops.length > 0) throw new ReleaseRefusedError(gate.checks)
+  // owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D13): every audit row of the release carries the warnings passed and the reason.
+  await passChecks(tools, inside.warnings, body.override)
+  const id = newId()
+  const signer = signerOf(context)
+  const certificateIds = gate.certificate.outcome === 'covered' && gate.certificate.certificate ? [gate.certificate.certificate.id] : []
+  const number = await qualityNumber(tools, 'RELEASE', header.companyId, { type: 'QualityRelease', id })
+  const signature = signatureOf({ releaseId: id, number, inspectionId: current.id, workOrderSizeId: body.workOrderSizeId, quantity: body.quantity, serialIds, certificateIds, signer, at: toUtcIso(now) })
+  const row = await tx.qualityRelease.create({
+    data: {
+      id,
+      number,
+      companyId: header.companyId,
+      siteId: header.siteId,
+      workOrderId: header.id,
+      workOrderSizeId: body.workOrderSizeId,
+      inspectionId: current.id,
+      bundleId: current.bundleId,
+      quantity: body.quantity,
+      certificateIds,
+      releasedById: signer.userId,
+      releasedByWorkerId: signer.workerId,
+      releasedAt: now,
+      signatureSha256: signature,
+      note: body.note?.trim() || null,
+      createdAt: now,
+      createdById: context.actorId,
+    },
+    select: { id: true, secondPersonReasons: true },
+  })
+  for (const serialId of serialIds) {
+    await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  }
+  const reasons = (row.secondPersonReasons ?? []) as SecondPersonReason[]
+  tools.audit({
+    recordType: 'QualityRelease',
+    recordId: id,
+    companyId: header.companyId,
+    siteId: header.siteId,
+    after: { number, inspectionId: current.id, ...(current.bundleId ? { bundleId: current.bundleId } : {}), workOrderSizeId: body.workOrderSizeId, quantity: body.quantity, serialIds, certificateIds, secondPersonReasons: reasons, signatureSha256: signature, releasedBy: postedBy(context), checks: gate.checks.map((check) => ({ code: check.code, state: check.state, message: check.message })) },
+  })
+  for (const serialId of serialIds) tools.audit({ recordType: 'GarmentSerial', recordId: serialId, companyId: header.companyId, siteId: header.siteId, before: { status: 'MADE' }, after: { status: 'RELEASED', releaseId: id } })
+  tools.emit({
+    type: 'quality.garments_released',
+    subject: id,
+    companyId: header.companyId,
+    siteId: header.siteId,
+    payload: { releaseId: id, releaseNumber: number, inspectionId: current.id, workOrderId: header.id, number: header.number, partyId: header.partyId /* B-PR-09 */, workOrderSizeId: body.workOrderSizeId, quantity: body.quantity, serialIds, secondPersonReasons: reasons, postedBy: postedBy(context) },
+  })
+  return { id, number, cell: cellText(gate.cell) }
 }
 
 // ---- the views --------------------------------------------------------------------------------------------------------------
@@ -266,7 +287,10 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
       reason: entry.reason,
       serialIds: entry.serialIds,
       serialsTo: entry.serialsTo,
+      /** A quick undo: the releaser's own, before the next step was reported (no reason, no register entry). */
+      quiet: entry.quiet,
       reversedById: entry.reversedById,
+      reversedByWorkerId: entry.reversedByWorkerId,
       reversedAt: toUtcIso(entry.reversedAt),
       onHold: reversalHolds(entry.reversedAt, passedAfter),
     })),
