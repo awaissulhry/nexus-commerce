@@ -126,15 +126,18 @@ async function pricesByColour(db: Reader, record: PriceRecord, day: string, chai
   const rows = await db.colourway.findMany({ where: { styleId: { in: [...new Set(open.map((line) => line.styleId))] }, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: record.partyId }] }, select: { id: true, styleId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
   const colours = new Map(open.map((line) => [line.styleId, rows.filter((row) => row.styleId === line.styleId).map((row) => row.id)]))
   const askOf = ({ row, styleId, colourwayId }: NamedRow) => ({ id: row.id, styleId, colourwayId, materialValueId: row.materialValueId, sizes: [{ quantity: piecesOf(row) }] })
-  const found = new Map<string, ({ readonly price: string; readonly from: 'AGREED' | 'LIST' } | null)[]>(open.map((line) => [line.row.id, []]))
+  const found = new Map<string, ({ readonly price: string; readonly from: 'AGREED' | 'OFFER' | 'LIST' } | null)[]>(open.map((line) => [line.row.id, []]))
   for (let place = 0; place < Math.max(...[...colours.values()].map((ids) => ids.length)); place++) {
     const now = open.flatMap((line) => { const ids = colours.get(line.styleId)!; return ids.length === 0 ? [] : [{ ...line, colourwayId: ids[Math.min(place, ids.length - 1)]!, asks: place < ids.length }] })
     const prices = await requestLineUnitPricesOf(db, record, day as Parameters<typeof requestLineUnitPricesOf>[2], chain, [...named, ...now].map(askOf))
-    for (const line of now) if (line.asks) { const price = prices.get(line.row.id) ?? null; found.get(line.row.id)!.push(price === null ? null : { price: price.unitPrice, from: price.source === 'LIST' ? 'LIST' : 'AGREED' }) }
+    for (const line of now) if (line.asks) { const price = prices.get(line.row.id) ?? null; found.get(line.row.id)!.push(price === null ? null : { price: price.unitPrice, from: ofYearOrList(price.source) }) }
   }
   for (const [id, prices] of found) out.set(id, priceOfColours(prices))
   return out
 }
+
+/** Where a price nobody typed comes from: agreed for the year, our offer that waits for their yes, or the list. */
+const ofYearOrList = (source: string): 'AGREED' | 'OFFER' | 'LIST' => (source === 'LIST' || source === 'OFFER' ? source : 'AGREED')
 
 async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Promise<PriceLine[]> {
   const rows = await readLines(db, [record.id])
@@ -168,7 +171,7 @@ async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Pr
       pieces: piecesOf(row),
       price: byHand ?? text(known ?? open?.price),
       agreed: byHand === null && known !== null && found!.source === 'AGREED',
-      from: byHand !== null ? 'HAND' : known !== null ? (found!.source === 'LIST' ? 'LIST' : 'AGREED') : (open?.from ?? 'NONE'),
+      from: byHand !== null ? 'HAND' : known !== null ? ofYearOrList(found!.source) : (open?.from ?? 'NONE'),
       behind: byHand === null ? null : text(known ?? open?.price),
       byHand,
     }
@@ -397,8 +400,18 @@ export async function askedLinesOf(db: Reader, record: PriceRecord, askIds: read
 const recordIdsOf = (record: PriceRecord): string[] => [...new Set([record.id, ...record.requestIds])]
 
 /** Its asks of a price, newest first, before and after its Confirm; those of the order it was split from speak of its lines too. */
-/** The customer's asks about these prices, newest first; of an order it was split from only those asked before the split: a later one is about the lines that stayed. */
-const asksOf = (db: Reader, record: PriceRecord, sources: readonly SplitSource[]) => db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, partyId: record.partyId, OR: [{ recordId: { in: recordIdsOf(record) } }, ...sources.map((source) => ({ recordId: { in: recordIdsOf(source.record) }, createdAt: { lte: source.until } }))] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
+/**
+ * The customer's asks about these prices, newest first; of an order it was split from only those asked before the split: a later one is about the
+ * lines that stayed. So is an answer given after it: they saw only those lines, and said nothing of the ones that had left.
+ */
+async function asksOf(db: Reader, record: PriceRecord, sources: readonly SplitSource[]) {
+  const rows = await db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, partyId: record.partyId, OR: [{ recordId: { in: recordIdsOf(record) } }, ...sources.map((source) => ({ recordId: { in: recordIdsOf(source.record) }, createdAt: { lte: source.until } }))] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, status: true, answer: true, createdAt: true, answeredAt: true } })
+  const own = recordIdsOf(record)
+  return rows.map((row) => {
+    const source = own.includes(row.recordId) ? undefined : sources.find((one) => recordIdsOf(one.record).includes(row.recordId))
+    return source && row.answeredAt !== null && row.answeredAt > source.until ? { ...row, status: 'WITHDRAWN' as const, answer: null, answeredAt: null } : row
+  })
+}
 
 /** "They said yes elsewhere": the newest one that was not taken back; an answer the customer gave after it wins. */
 async function agreedElsewhereOf(db: Reader, record: PriceRecord, answeredAt: Date | null, sources: readonly SplitSource[]): Promise<AgreedElsewhere | null> {

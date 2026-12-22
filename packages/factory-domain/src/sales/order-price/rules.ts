@@ -27,19 +27,20 @@ export const PRICE_TO_DO: readonly OrderPriceState[] = Object.freeze(['MISSING',
  * the deposit all ask it; no page works it out again.
  *
  *   AGREED   from the prices of the year with this customer
+ *   OFFER    our offer for the year, and the customer has not said yes to it yet: a price of ours, never an agreed one
  *   LIST     from our price list
  *   HAND     typed for this order
  *   COLOUR   every colour of the product has a price of its own: it comes with the colour that is picked
  *   NONE     nobody knows it yet: who sets prices does
  */
-export const PRICE_FROM = ['AGREED', 'LIST', 'HAND', 'COLOUR', 'NONE'] as const
+export const PRICE_FROM = ['AGREED', 'OFFER', 'LIST', 'HAND', 'COLOUR', 'NONE'] as const
 export type PriceFrom = (typeof PRICE_FROM)[number]
 
 /** A line whose colour is not picked yet, from the price of each colour it may have: one price for all is its price; else it comes with the colour. */
-export function priceOfColours(prices: readonly ({ readonly price: string; readonly from: 'AGREED' | 'LIST' } | null)[]): { readonly price: string | null; readonly from: PriceFrom } {
+export function priceOfColours(prices: readonly ({ readonly price: string; readonly from: 'AGREED' | 'OFFER' | 'LIST' } | null)[]): { readonly price: string | null; readonly from: PriceFrom } {
   const known = prices.filter((entry) => entry !== null)
   if (known.length === 0 || known.length < prices.length) return { price: null, from: 'NONE' }
-  return known.every((entry) => samePrice(entry.price, known[0]!.price)) ? { price: known[0]!.price, from: known.every((entry) => entry.from === 'AGREED') ? 'AGREED' : 'LIST' } : { price: null, from: 'COLOUR' }
+  return known.every((entry) => samePrice(entry.price, known[0]!.price)) ? { price: known[0]!.price, from: (['LIST', 'OFFER'] as const).find((from) => known.some((entry) => entry.from === from)) ?? 'AGREED' } : { price: null, from: 'COLOUR' }
 }
 
 /** The whole order in one word: where all its prices come from, or MIXED; null: it has no line. */

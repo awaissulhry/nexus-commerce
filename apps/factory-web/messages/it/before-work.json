@@ -66,7 +66,9 @@
     "again": "Indica un nuovo prezzo…",
     "change": "Cambia…",
     "remind": "Ricorda",
-    "lines": "Vedi le righe"
+    "lines": "Vedi le righe",
+    "OFFER": "Prezzo: la nostra offerta, non hanno ancora detto sì",
+    "OFFER_sub": "Non hanno ancora risposto all’offerta: con la conferma leggono questo prezzo."
   },
   "pieces": {
     "ready_one": "Pezzi e taglie: {count} pezzo",

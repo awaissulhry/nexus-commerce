@@ -96,6 +96,8 @@ describe('where a price comes from: one answer for every page', () => {
   it('a line without its colour: one price for every colour is its price; two prices come with the colour; a colour without one leaves it open', () => {
     expect(priceOfColours([list('420'), list('420.00')])).toEqual({ price: '420', from: 'LIST' })
     expect(priceOfColours([list('420'), list('450')])).toEqual({ price: null, from: 'COLOUR' })
+    // An offer the customer has not said yes to is no agreed price, also beside one that is.
+    expect(priceOfColours([{ price: '420', from: 'AGREED' }, { price: '420', from: 'OFFER' }])).toEqual({ price: '420', from: 'OFFER' })
     expect(priceOfColours([list('420'), null])).toEqual({ price: null, from: 'NONE' })
     expect(priceOfColours([])).toEqual({ price: null, from: 'NONE' })
     expect(priceOfColours([{ price: '400', from: 'AGREED' }, { price: '400', from: 'AGREED' }])).toEqual({ price: '400', from: 'AGREED' })

@@ -12,7 +12,7 @@ const stateSchema = z.object({
   state: z.enum(['MISSING', 'AGREED', 'SET', 'WAITS', 'YES', 'TOO_HIGH']),
   missing: z.number().int(),
   /** Where its prices come from, in one word; absent: an older read. */
-  from: z.enum(['AGREED', 'LIST', 'HAND', 'COLOUR', 'NONE', 'MIXED']).nullable().optional(),
+  from: z.enum(['AGREED', 'OFFER', 'LIST', 'HAND', 'COLOUR', 'NONE', 'MIXED']).nullable().optional(),
   who: z.array(z.string()),
   mine: z.boolean(),
   /** A second person of ours is asked about this price first: no answer yet, or a no; absent: an older read. */
@@ -43,7 +43,7 @@ const viewSchema = z.object({
       open: z.boolean(),
       listed: z.string().nullable(),
       agreed: z.boolean(),
-      from: z.enum(['AGREED', 'LIST', 'HAND', 'COLOUR', 'NONE']).optional(),
+      from: z.enum(['AGREED', 'OFFER', 'LIST', 'HAND', 'COLOUR', 'NONE']).optional(),
       keepable: z.boolean(),
       styleId: z.string().nullable(),
       materialValueId: z.string().nullable(),

@@ -89,6 +89,9 @@ async function answer(askId: string, decision: 'APPROVED' | 'REFUSED', words?: s
   return as(buyer, 'POST', `/portal/approvals/${askId}/answer`, { decision, typedName: 'Seed Portal Buyer', version: page.request.version, ...(words ? { answer: words } : {}) })
 }
 
+/** The portal's clock of this test runs ahead of the office's: an answer given before a split is put back on the office's time. */
+const answeredByNow = () => force(`UPDATE "ApprovalRequest" SET "answeredAt" = now() WHERE "answeredAt" > now()`)
+
 const G = {} as { style: string; black: string }
 
 beforeAll(async () => {
@@ -478,6 +481,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // The first line's price is still to come (made up past the rules: the database lets it only be written so).
     await toFollow([before[0]!.id])
     expect(await holdsOf(before.map((line) => line.id))).toEqual({ [before[0]!.id]: 'TO_FOLLOW', [before[1]!.id]: 'TOO_HIGH', [before[2]!.id]: 'TOO_HIGH' })
+    await answeredByNow()
     const split = await as(owner, 'POST', `/sales/orders/${orderId}/split`, { version: await orderVersion(orderId), parts: [{ lines: [{ lineId: before[0]!.id }, { lineId: before[1]!.id }] }] }, 201)
     const partId = split.orders[0].id as string
     const part = await linesNow(partId)
@@ -713,6 +717,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await toFollow(before.map((line) => line.id))
     await priced(orderId, ['600', '620'], true)
     await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: too high.')
+    await answeredByNow()
     const split = await as(owner, 'POST', `/sales/orders/${orderId}/split`, { version: await orderVersion(orderId), parts: [{ lines: [{ lineId: before[0]!.id }] }] }, 201)
     const partId = split.orders[0].id as string
     const stateOf = async (id: string) => (await as(sales, 'GET', `${priceUrl('ORDER', id)}/state`)).state as string
@@ -721,6 +726,21 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect([await waits(orderId), await waits(partId)]).toEqual([1, 1])
     await priced(orderId, ['580'], true)
     expect([await stateOf(orderId), await stateOf(partId)]).toEqual(['WAITS', 'TOO_HIGH'])
+  })
+
+  it('the customer answers after the split: they saw the lines that stayed, their yes frees only those', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, split while they think', 2))
+    const before = await linesNow(orderId)
+    await toFollow(before.map((line) => line.id))
+    await priced(orderId, ['600', '620'], true)
+    await answeredByNow()
+    const split = await as(owner, 'POST', `/sales/orders/${orderId}/split`, { version: await orderVersion(orderId), parts: [{ lines: [{ lineId: before[1]!.id }] }] }, 201)
+    const partId = split.orders[0].id as string
+    const [part] = await linesNow(partId)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'APPROVED')
+    expect(await holdsOf([before[0]!.id, part!.id])).toEqual({ [part!.id]: 'NO_ANSWER' })
+    const state = async (id: string) => (await as(sales, 'GET', `${priceUrl('ORDER', id)}/state`)).state as string
+    expect([await state(orderId), await state(partId)]).toEqual(['YES', 'SET'])
   })
 
   it('the same pieces in another colour: a price to come stays to come, a price the customer refused stays refused', async () => {
