@@ -235,7 +235,7 @@ export function FloorMe() {
           // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
           // Report an incident are. owr-s5-4 (R6 D8): a production station's tablet has its station's tiles here, Clock in & out among
           // them (its old Home had it; the phone never did), Call for help and Report an incident first, right under the card.
-          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me)) : tabletMeJobsOf(me),
+          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me), me.permissions) : tabletMeJobsOf(me),
           jobsFirst: me.device.mode !== 'PHONE',
           day,
         }}

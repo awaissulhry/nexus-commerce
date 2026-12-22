@@ -33,7 +33,7 @@ import '../../floor.css'
  * frame.help, signin.language); nothing else covers the job.
  *
  * owb-fl-lm1 (look match; P/floor.js floorApp): on a PHONE page of the basket world (`phone`), the head is the prototype's ONE bar in
- * the department's colour (Back · the department pill · the person's letters and team · the language), the PC tab row sits under it
+ * the department's colour (Back · the department pill · Help · the person's letters and team), the PC tab row sits under it
  * and the bottom bar under the screen's own actions (frame/phone-nav.ts says which pages). A tablet keeps the header above.
  */
 
@@ -252,10 +252,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             person={frame.operator!.name}
             team={head.team}
             locale={locale}
-            locales={locales}
             onBack={() => send({ type: 'back' })}
             onDepartment={() => phoneHead.openPick()}
-            onLanguage={(next) => (next ? send({ type: 'locale', locale: next }) : send({ type: 'language', open: true }))}
+            onHelp={() => send({ type: 'help', open: true })}
           />
         ) : (
           <FloorHeader

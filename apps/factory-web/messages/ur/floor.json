@@ -659,8 +659,6 @@
     "chat": "چیٹ",
     "me": "میں",
     "back": "واپس",
-    "language": "زبان: {name}",
-    "switchTo": "{name} پر جائیں",
     "problems_one": "{count} کھلا مسئلہ",
     "problems_other": "{count} کھلے مسائل"
   },

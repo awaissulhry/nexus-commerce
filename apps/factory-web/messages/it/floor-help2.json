@@ -108,7 +108,8 @@
       "photo": "Foto inviata all'ufficio.",
       "voice": "Messaggio vocale inviato all'ufficio.",
       "spot": "Il punto è mostrato."
-    }
+    },
+    "mistake": "Per errore"
   },
   "spot": {
     "title": "Mostra il punto · {code}",
@@ -273,5 +274,8 @@
     },
     "voiceShort": "Voce",
     "few": "Poche parole"
+  },
+  "told": {
+    "title": "{what}: la chiamata è partita"
   }
 }

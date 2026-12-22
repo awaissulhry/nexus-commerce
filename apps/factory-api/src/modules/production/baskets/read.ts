@@ -148,9 +148,9 @@ export async function codeOf(caller: CommandCaller, value: string, siteId: strin
 }
 
 /** The newest open call of a group (PROBLEM, ASK), as the page shows it. owr-s5-14: the shape is ./ask-flag.ts flagOf. */
-function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date) {
+function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date, deviceId: string | null) {
   const call = calls.find((row) => (IN_CALLS as readonly string[]).includes(row.status) && floorGroupOf(row.typeCode) === group)
-  return call ? flagOf(call, now) : null
+  return call ? flagOf(call, now, deviceId) : null
 }
 
 /**
@@ -464,8 +464,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     flags: {
       first: facts.first,
       late: facts.late ? { days: facts.late.days, reason: facts.late.reason } : null,
-      problem: callOf(facts.calls, 'PROBLEM', now),
-      ask: askOf(facts.calls, now),
+      problem: callOf(facts.calls, 'PROBLEM', now, floor?.deviceId ?? null),
+      ask: askOf(facts.calls, now, floor?.deviceId ?? null),
       answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
     },
     restricted,

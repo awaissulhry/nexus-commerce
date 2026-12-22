@@ -12,7 +12,10 @@ import { useT } from '../../../../lib/i18n/provider'
 import { CaptureStep } from '../../../tasks/machine/view/MediaParts'
 import type { TaskProblem } from '../../../tasks/shared/task-api'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
-import type { CallGroup } from '../api'
+import type { HelpGroup } from '../api'
+import type { CallType } from '../../../tasks/help/api'
+import type { CallOffer, HelpOffer, PictureTile } from '../../../tasks/help/six'
+import { SixPictures } from '../../../tasks/help/view/SixPictures'
 import { askIcon, askToIcon, problemIcon } from '../icons'
 // owr-s5-19 step 2 (look row W-6; P/floor.js floorModal 'problem' "Problem · B-0405"): the window names the basket by its NAME.
 import { basketNameOf } from '../../model'
@@ -62,11 +65,13 @@ export type WindowAction =
   | { readonly type: 'media'; readonly media: 'AUDIO' | 'PHOTO'; readonly code: string; readonly typeId: string }
   /** Whom the Ask window lists the asks of. */
   | { readonly type: 'whom'; readonly to: AskTo }
+  | { readonly type: 'hurt' }
+  | { readonly type: 'picture'; readonly tile: PictureTile<CallOffer> }
   | { readonly type: 'again' }
   | { readonly type: 'close' }
 
 export interface HelpWindowModel {
-  readonly group: CallGroup
+  readonly group: HelpGroup
   readonly open: boolean
   readonly step: WindowStep
   readonly basket: { readonly code: string; readonly picture: string | null }
@@ -77,6 +82,8 @@ export interface HelpWindowModel {
   readonly none: string | null
   readonly departments: readonly Department[]
   readonly online: boolean
+  /** The one help window over a basket: its pictures, the calls' names, what is open on this basket already, and its size. */
+  readonly all?: { readonly offer: HelpOffer<CallType>; readonly names: Readonly<Record<string, string>>; readonly open: readonly string[]; readonly size: string | null }
 }
 
 /**
@@ -103,18 +110,19 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   const fw = useFloorWords('floor-help2')
   const tb = useT(BASKET_NS)
   const machine = useT('floor-machine')
+  const help = useT('floor-help')
   // owr-s5-39 step 7 (look S5-8): the Problem's photo speaks the floor's language too (photo/words.ts)
   const photoWords = useFloorPhotoWords()
   // owr-s5-n1 (look17b L17b-2 (2)): the Problem / Ask window's x says the floor's Close in Urdu
   const labels = useFloorWindowLabels()
   const { group, step } = model
   const ask = group === 'ASK'
-  const wordOf = (code: string) => t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
+  const wordOf = (code: string) => model.all?.names[code] ?? t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
   // owr-s5-40: a tile's word as the floor's two lines (Urdu above its small English word); `wordOf` stays the one word of a title or a line
   const tileWordOf = (code: string) => fw(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
   // owr-s5-19 step 2: the basket's name ("B-0001J2"), never its card code — the title, the line beside the picture, "Already told for …".
   const name = basketNameOf(model.basket.code)
-  const title = t(ask ? 'ask.title' : 'problem.title', { code: name })
+  const title = model.all ? help('six.title') : t(ask ? 'ask.title' : 'problem.title', { code: name })
   const offline = mediaHeld(model.online) ? t('media.offline') : null
   const whom = model.whom ?? 'DESIGNER'
   // owr-s5-15 (W-19 (2); P help window): ALL five needs under both people; the ask goes to the one picked (`whom`).
@@ -183,6 +191,34 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       )
       break
     case 'tiles':
+      if (model.all) {
+        const { offer, names, open } = model.all
+        const stateOf = (typeId: string): string | null => {
+          const type = [...offer.six.flatMap((tile) => (tile.type ? [tile.type] : [])), ...offer.more].find((entry) => entry.id === typeId)
+          return type && open.includes(type.code) ? t('card.state.TOLD') : null
+        }
+        body = (
+          <>
+            <SixPictures
+              six={offer.six}
+              more={offer.more.map((type) => ({ typeId: type.id, name: names[type.code] ?? type.code, icon: isAskCode(type.code) ? askIcon(type.code) : problemIcon(type.code), state: stateOf(type.id) }))}
+              stateOf={stateOf}
+              onHurt={() => onAction({ type: 'hurt' })}
+              onPicture={(tile) => onAction({ type: 'picture', tile })}
+              onMore={(typeId) => {
+                const type = offer.more.find((entry) => entry.id === typeId)
+                if (type) onAction({ type: 'tile', code: type.code, typeId })
+              }}
+            />
+            {!model.online ? (
+              <TaskLine tone="warning" icon={<WifiOff />}>
+                {t('window.offlineSaved')}
+              </TaskLine>
+            ) : null}
+          </>
+        )
+        break
+      }
       body = (
         <>
           {ask ? (
@@ -290,7 +326,12 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           <span className="fw-h2-basket-pic" aria-hidden>
             {model.basket.picture ? <StoreImage src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}
           </span>
-          {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{fw(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
+          {model.all ? (
+            <p className="fw-h2-lead">
+              <bdi className="fw-h2-code">{name}</bdi>
+              {model.all.size ? ` · ${help('six.size', { size: model.all.size })}` : null}
+            </p>
+          ) : step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{fw(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
         </div>
         {body}
       </div>

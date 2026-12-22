@@ -6,7 +6,14 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { helpDoor } from '../../frame/help-door'
 import { useFloorKeys } from '../../keys'
+import { useT } from '../../../lib/i18n/provider'
+import { uploadCallFile } from '../../basket/help/api'
+import { measureVoice } from '../../basket/help/media'
+import { mediaName } from '../../basket/help/model'
+import { readStation, stepOrKeep, type StationMachine } from '../machine/api'
+import { EMPTY_DRAFT, reportPayload } from '../machine/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
@@ -14,6 +21,7 @@ import type { TaskProblem } from '../shared/task-api'
 import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { keepHelp, keptHelp } from './kept'
+import { asksVoice, helpOffer } from './six'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
 /**
@@ -38,6 +46,7 @@ export function FloorHelp() {
   const { frame, onFrame } = store.frame('tile.help', { showHome: true })
   const { api, me, online, sessionEnded, queue, queueSnapshot } = store
   const deviceId = store.device?.device.id ?? null
+  const words = useT('floor-help')
   const { departments } = useDepartments(api, { locale: store.floorLocale })
   const [station, setStation] = useState<{ readonly value: HelpStation; readonly asOf: string | null } | null>(null)
   const [step, setStep] = useState<HelpStep>({ kind: 'loading' })
@@ -119,7 +128,10 @@ export function FloorHelp() {
       const now = current.current
       if (now.kind !== 'queued' || now.clientEventId !== shown.clientEventId) return
       const call = callOfPress(value?.open ?? [], view.item.result, shown.typeId)
-      if (call) setStep({ kind: 'call', callId: call.id })
+      if (!call) return
+      if (!sayNext.current) return setStep({ kind: 'call', callId: call.id })
+      sayNext.current = false
+      openMedia(call.id, 'AUDIO')
     })
   }, [queueSnapshot, read])
 
@@ -139,6 +151,81 @@ export function FloorHelp() {
   }, [station])
   const shownStation = useMemo(() => (station ? { ...station.value, tiles: station.value.tiles.map((tile) => ({ ...tile, open: heldBy(tile, now) })) } : null), [station, now])
   const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
+
+  // The machines of the station this person stands at: only who may report one, read once when the page opens (no answer: the picture calls).
+  const [machines, setMachines] = useState<readonly StationMachine[]>([])
+  const reports = me?.permissions.includes('plant.report') ?? false
+  useEffect(() => {
+    if (!reports || !online) return
+    let on = true
+    void readStation(api).then((answer) => {
+      if (on && answer.ok) setMachines(answer.value.machines)
+    })
+    return () => {
+      on = false
+    }
+  }, [api, online, reports])
+
+  // The machine's report: its ticks, and the request the office made of it ("It works again" names it).
+  useEffect(() => {
+    const shown = current.current
+    if (shown.kind !== 'machine') return
+    const view = queuedView(queueSnapshot, shown.clientEventId)
+    if (!view) return
+    const result = view.ticks === 'recorded' ? view.item?.result : null
+    const requestId = result?.type === 'MaintenanceRequest' ? result.id : shown.requestId
+    if (view.ticks !== shown.ticks || requestId !== shown.requestId) setStep({ ...shown, ticks: view.ticks, requestId, refusal: view.refusal ? { code: view.refusal.code, message: view.refusal.message } : null })
+  }, [queueSnapshot])
+
+  /** "Other: say it": the call is out; its card opens on the voice note. */
+  const sayNext = useRef(false)
+
+  const reportStopped = async (machineId: string) => {
+    const machine = machines.find((entry) => entry.id === machineId)
+    if (!machine) return
+    try {
+      const item = await queue.enqueue('plant.report', reportPayload(machine, { ...EMPTY_DRAFT, words: words('six.machine') }, true))
+      feedback('success')
+      setStep({ kind: 'machine', name: machine.assetNumber, clientEventId: item.clientEventId, ticks: 'saved', refusal: null, requestId: null })
+    } catch {
+      feedback('error')
+      setStep({ kind: 'problem', problem: { kind: 'unavailable' } })
+    }
+  }
+
+  const worksAgain = async () => {
+    const shown = current.current
+    if (shown.kind !== 'machine' || !shown.requestId || shown.works === 'busy') return
+    setStep({ ...shown, works: 'busy' })
+    const { kept, answer } = await stepOrKeep(api, queue, online, deviceId, shown.requestId, 'WORKS_AGAIN')
+    if (answer && !answer.ok && answer.problem.kind === 'signedOut') return void sessionEnded()
+    const done = kept !== null || Boolean(answer?.ok)
+    feedback(done ? 'success' : 'error')
+    setStep({ ...shown, works: done ? 'done' : 'failed' })
+  }
+
+  /** A photo or a voice note put on the open call. */
+  const capturedAt = useRef(0)
+  const sendMedia = async (blob: Blob) => {
+    const shown = current.current
+    if (shown.kind !== 'media' || shown.busy) return
+    const { callId, media } = shown
+    setStep({ kind: 'media', callId, media, busy: true })
+    const seconds = media === 'AUDIO' ? await measureVoice(blob, capturedAt.current) : undefined
+    const sent = await uploadCallFile(api, callId, blob, mediaName('help', media === 'PHOTO' ? 'photo' : 'voice', new Date(), blob.type), seconds)
+    if (!sent.ok) {
+      if (sent.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setStep({ kind: 'media', callId, media, failed: true })
+    }
+    feedback('success')
+    await read()
+    setStep({ kind: 'call', callId, done: 'media' })
+  }
+  const openMedia = (callId: string, media: 'PHOTO' | 'AUDIO') => {
+    capturedAt.current = Date.now()
+    setStep({ kind: 'media', callId, media })
+  }
 
   const press = async (typeId: string) => {
     const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)
@@ -218,7 +305,10 @@ export function FloorHelp() {
         if (ask?.stage === 'quantity' && ask.reason !== null) return setStep({ ...shown, ask: { ...ask, stage: 'reason' } })
         return setStep({ kind: 'call', callId: shown.callId })
       }
+      case 'media':
+        return setStep({ kind: 'call', callId: shown.callId })
       default:
+        sayNext.current = false
         setStep({ kind: 'tiles' })
         return void read()
     }
@@ -229,6 +319,27 @@ export function FloorHelp() {
     switch (action.type) {
       case 'tile':
         return void press(action.typeId)
+      case 'hurt':
+        return router.push(TASK_ROUTES.incident)
+      case 'picture':
+        if (action.tile.picture === 'machine' && machines.length > 0) return setStep({ kind: 'machines' })
+        // With no network a voice note cannot go: the call goes all the same.
+        sayNext.current = asksVoice(action.tile.picture) && online
+        return action.tile.type ? void press(action.tile.type.id) : undefined
+      case 'stopped':
+        return void reportStopped(action.machineId)
+      case 'scanTag':
+        return router.push(TASK_ROUTES.machine)
+      case 'noMachine': {
+        const type = helpOffer((station?.value.tiles ?? []).map((tile) => tile.type), { onBasket: false }).six.find((tile) => tile.picture === 'machine')?.type
+        return type ? void press(type.id) : undefined
+      }
+      case 'worksAgain':
+        return void worksAgain()
+      case 'media':
+        return shown.kind === 'call' ? openMedia(shown.callId, action.media) : undefined
+      case 'captured':
+        return void sendMedia(action.blob)
       case 'call':
         return setStep({ kind: 'call', callId: action.callId })
       case 'back':
@@ -278,8 +389,18 @@ export function FloorHelp() {
     }
   }
 
+  // Help pressed on this page: back to the pictures.
+  useEffect(
+    () =>
+      helpDoor.stand(() => {
+        sayNext.current = false
+        setStep((now) => (now.kind === 'loading' || now.kind === 'problem' ? now : { kind: 'tiles' }))
+      }),
+    [],
+  )
+
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onFrame} />
 }

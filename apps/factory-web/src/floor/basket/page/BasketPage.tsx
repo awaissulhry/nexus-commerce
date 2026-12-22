@@ -58,6 +58,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type OtherKindAnyway, type PageAnyway } from '../anyway'
 import { kindReasonOf } from '../../tasks/shared/anyway'
 // owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
+import { helpDoor } from '../../frame/help-door'
 import { usePhoneHead, workingPersonOf } from '../../frame/phone-head'
 import type { Translate } from '../../../lib/i18n/messages'
 
@@ -236,6 +237,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   // once the team leader's Answered gave it). A hint only: nothing is replayed; after a break in the stream it reads again.
   const accessWaits = load.state === 'ready' && lockFootOf(load.read, accessAsked) === 'asked'
   useLiveChanges({ onChange: (change) => (accessReadsAgainOn(change.type) ? void read(scanned) : undefined), onReconnect: () => void read(scanned) }, accessWaits && online)
+  // The red Help of the head opens "What is wrong?" with this basket known; with no basket open (locked, not found) the page Help opens.
+  const helpHere = HELP_READY && view !== null
+  useEffect(() => (helpHere ? helpDoor.stand(() => setAskOpen(true)) : undefined), [helpHere])
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')

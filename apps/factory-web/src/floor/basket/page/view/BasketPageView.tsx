@@ -16,7 +16,7 @@ import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
 import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
-import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard, ProblemTile } from '../../help'
+import { AskCard, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard } from '../../help'
 import { AskedLine } from '../../help/view/AskedLine'
 import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
@@ -376,12 +376,11 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         ) : null}
         <AskCard read={view} onChanged={changed} />
         <ProblemCard read={view} onChanged={changed} />
+        {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
         {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} onRelease={() => onAction({ type: 'releaseChecked' })} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
         {model.helpReady ? (
           <div className="fw-bk-tiles">
-            <ProblemTile read={view} onChanged={changed} />
-            <AskTile read={view} onChanged={changed} />
             <PhotoTile read={view} onChanged={changed} />
             {chatOn ? <ChatTile basketId={view.basket.id} /> : <NotesTile read={view} onChanged={changed} />}
           </div>
@@ -389,7 +388,6 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {model.leader ? <LeaderRow view={view} leader={model.leader} onChanged={changed} /> : null}
       </div>
       {model.stepsReady && model.stepsOpen ? <StepsWindow open onClose={() => onAction({ type: 'closeSteps' })} view={view} leader={model.leader} onChanged={changed} /> : null}
-      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       {/* owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`, P/office.js:172 "Design page · …" + Close):
           "See the design" and "Design page" open the design as the floor's window over this page. owr-s5-20 step 7 (W-82 (3) c;
           P/ui.js:297 designSheetHTML): its body is the DESIGN SHEET (Front · Back, Measurements (cm), Details), no longer the instructions. */}
@@ -476,7 +474,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           {model.dock.problem}
         </p>
       ) : null}
-      {foot === 'window' && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {foot === 'window' && model.helpReady && help ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
       {/* owr-s5-19 step 11 (W-21 (2); P/app.js:220 fask): after the one-tap ask, the short floating line "Asked. You see here when it is done." */}
       <AskedLine at={model.accessAskedAt ?? null} />
     </section>
@@ -524,7 +522,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
           {model.dock.problem}
         </p>
       ) : null}
-      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
     </section>
   )
 }

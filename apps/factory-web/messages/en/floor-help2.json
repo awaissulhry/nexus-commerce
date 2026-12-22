@@ -108,7 +108,8 @@
       "photo": "Photo sent to the office.",
       "voice": "Voice note sent to the office.",
       "spot": "The place is shown."
-    }
+    },
+    "mistake": "By mistake"
   },
   "spot": {
     "title": "Show the place · {code}",
@@ -273,5 +274,8 @@
     },
     "voiceShort": "Voice",
     "few": "A few words"
+  },
+  "told": {
+    "title": "{what}: it is on its way"
   }
 }

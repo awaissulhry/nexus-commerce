@@ -43,6 +43,7 @@ import { runDoneUndo } from './basket/undo/done'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
+import { helpDoor } from './frame/help-door'
 import { forgetAllDepartments } from './frame/all-departments'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
@@ -678,7 +679,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return setUi((current) => ({ ...current, menu: action.open }))
           case 'help':
             // B-W2b-70 (design floor.help: two taps from any screen): signed in, Help is Call for help; before a sign-in, the words.
-            if (me && action.open) return router.push(HELP)
+            // The open page may answer it (a basket opens the same window with the basket known: frame/help-door.ts).
+            if (me && action.open) return helpDoor.open() ? undefined : router.push(HELP)
             return setUi((current) => ({ ...current, help: action.open }))
           case 'language':
             return setUi((current) => ({ ...current, language: action.open }))

@@ -897,8 +897,6 @@
     "chat": "Chat",
     "me": "Me",
     "back": "Back",
-    "language": "Language: {name}",
-    "switchTo": "Switch to {name}",
     "problems_one": "{count} open problem",
     "problems_other": "{count} open problems"
   }

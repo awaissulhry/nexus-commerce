@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
+import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
@@ -33,6 +34,8 @@ export type HelpButton =
 export interface EmergencyModel {
   /** 112: factory-domain's, so it shows before any read and with no network. */
   readonly number: string
+  /** This device can call it: a phone. A tablet shows the number only. */
+  readonly dials?: boolean
   /** The site's first aiders in force; null: never read on this tablet (offline since it started). */
   readonly firstAiders: readonly FirstAider[] | null
   /** Read earlier, shown from this tablet's memory. */
@@ -63,6 +66,11 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
             {model.number}
           </strong>
         </p>
+        {model.dials ? (
+          <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={emergencyLink(model.number)}>
+            {t('emergency.callNow')}
+          </FloorButton>
+        ) : null}
         {aiders === null ? (
           <p className="fw-in-emergency-line">{t('emergency.aidersUnknown')}</p>
         ) : aiders.length === 0 ? (

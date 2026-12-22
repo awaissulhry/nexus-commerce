@@ -838,6 +838,13 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
   with the route builder's own calls and words, `WorkSelect` = "What happens here?");
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
+  One door for trouble: the red Help stands in the head of every page (`frame/view/PhoneBars.tsx`, `FloorFrameView.tsx`). `frame/help-door.ts`
+  says who answers it: a basket page opens the window with the basket known (`basket/help` `AskWindow` → `HelpWindow group="ALL"`), any
+  other page `/floor/help`. Both draw `tasks/help/view/SixPictures.tsx` ("Someone is hurt" → `/floor/incident`, then six pictures) from
+  `tasks/help/six.ts`, which maps each picture to one HELP_CALL code; a new code gets a row under "More" by itself. "Machine is broken"
+  offers the station's machines (`GET /plant/floor/machines`: on a phone the station picked for today) and reports one in one press.
+  "By mistake" takes a call back in one press while nobody has seen it. The language is chosen on Me, not in the head. Me has no tile
+  for what stands behind Help (`me/model.ts` `behindHelp`).
   B-W2b-70: `floor/tasks/help/` (SCR-172, `/floor/help`, catalogue `floor-help`; the frame's Help button opens it once someone is
   signed in: one tap queues `andon.call.send` on every device, no department asked before; the call's card asks "Where are you?" after it,
   and `kept.ts` keeps who can be called on the device for a start with no network; the open call with who is coming, `andon.call.answer` closes it) and

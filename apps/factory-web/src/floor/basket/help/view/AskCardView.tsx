@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CheckCheck, Hourglass, MessageSquareText, Play, Send, UserCheck } from 'lucide-react'
+import { Check, CheckCheck, Hourglass, MessageSquareText, Play, Send, UserCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
@@ -9,9 +9,9 @@ import { useT } from '../../../../lib/i18n/provider'
 import { floorDateTime } from '../../../format'
 import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
-import type { CallFlag } from '../api'
+import type { AnswerStep, CallFlag } from '../api'
 import { askIcon, askToIcon } from '../icons'
-import { askStateKey, askTakesIt, askTo, isAskCode, leaderButtons } from '../model'
+import { askStateKey, askTakesIt, canTakeBack, askTo, isAskCode, leaderButtons } from '../model'
 import '../help2.css'
 
 /**
@@ -42,7 +42,7 @@ export interface AskCardModel {
   readonly timeZone?: string
 }
 
-export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer: (step: 'ON_THE_WAY' | 'SOLVED') => void }) {
+export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer: (step: AnswerStep) => void }) {
   const t = useT('floor-help2')
   const fw = useFloorWords('floor-help2')
   const ds = useDsWords()
@@ -87,16 +87,23 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
               {fw(stateKey)}
             </span>
           </div>
-          {buttons.length > 0 ? (
+          {buttons.length > 0 || canTakeBack(ask) ? (
             <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>
+              {canTakeBack(ask) ? (
+                <FloorButton variant="secondary" icon={<X />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAnswer('CANCELLED')}>
+                  {fw('card.mistake')}
+                </FloorButton>
+              ) : null}
               {buttons.includes('ON_THE_WAY') ? (
                 <FloorButton variant="primary" icon={<UserCheck />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAnswer('ON_THE_WAY')}>
                   {fw('card.onMyWay')}
                 </FloorButton>
               ) : null}
-              <FloorButton variant="success" icon={<Check />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAnswer('SOLVED')}>
-                {fw('ask.answered')}
-              </FloorButton>
+              {buttons.includes('SOLVED') ? (
+                <FloorButton variant="success" icon={<Check />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAnswer('SOLVED')}>
+                  {fw('ask.answered')}
+                </FloorButton>
+              ) : null}
             </div>
           ) : null}
           {model.pending ? (

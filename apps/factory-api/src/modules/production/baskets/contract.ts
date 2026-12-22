@@ -60,6 +60,8 @@ const callView = output({
   to: z.enum(ASK_TO_KINDS).nullable(),
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed the ask to the customer (HelpCall.customerAskedAt); never who did. */
   withCustomer: z.boolean(),
+  /** Sent from the device that reads it: "By mistake" takes it back. */
+  mine: z.boolean().optional(),
 })
 
 /**
