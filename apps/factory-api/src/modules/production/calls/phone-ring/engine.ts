@@ -1,6 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { isUnanswered, nextRingAt, RING, rangOf, ringKindOf, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
-import { hereSince, hurtNow } from '@nexus/factory-domain/production/calls/ring'
+import { hereSince, hurtNow, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
 import type { Prisma } from '@nexus/factory-db'
 import type { PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
@@ -88,7 +88,7 @@ const tenantOf = (caller: CommandCaller): string => (caller.factoryContext as { 
 const AT_ONCE = 20
 
 /** The call as the rule of the phones reads it (factory-domain calls/phone-ring). Of a person hurt who comes is in its rows, of every other kind in the call. */
-function factsOf(call: RingCall): RingCallFacts {
+function factsOf(call: RingCall, now: Date): RingCallFacts {
   const { calledAt } = hurtNow(call, call.comers)
   return {
     code: call.type.code,
@@ -99,14 +99,15 @@ function factsOf(call: RingCall): RingCallFacts {
     rungAt: call.rungAt,
     comers: call.perPerson ? call.comers.map((comer) => ({ comingAt: comer.comingAt, hereAt: hereSince(call, comer) })) : call.status === 'ON_THE_WAY' && call.onTheWayAt ? [{ comingAt: call.onTheWayAt, hereAt: null }] : [],
     replaced: call.lapsedAt !== null,
+    old: call.perPerson && isOldCall(call, call.comers, now),
   }
 }
 /** Who said the newest word that makes the phones quiet: they are told nothing. */
-function saidBy(call: RingCall): string | null {
+function saidBy(call: RingCall, now: Date): string | null {
   if (call.status === 'SOLVED') return call.solvedById
   if (call.status === 'CANCELLED') return call.cancelledById
   if (!call.perPerson) return call.onTheWayById
-  const { quiet } = ringState(factsOf(call))
+  const { quiet } = ringState(factsOf(call, now))
   const at = (comer: RingCall['comers'][number]) => (quiet === 'HERE' ? (hereSince(call, comer)?.getTime() ?? 0) : comer.comingAt.getTime())
   return [...call.comers].sort((one, two) => at(two) - at(one))[0]?.personId ?? null
 }
@@ -119,7 +120,7 @@ export async function tendAlarm(caller: CommandCaller, callId: string, settings:
   const alarm = await readAlarm(caller, call)
   const now = (settings.clock ?? serverClock).now()
   const retry = (settings.attempt ?? 1) > 1
-  const facts = factsOf(call)
+  const facts = factsOf(call, now)
   const state = ringState(facts)
   // A team leader's ask to the office is the office's alone: it rings there after its bell (ringOffice), never on the floor.
   const rings = !isTeamAskCode(call.type.code) && (ringsNow(facts, alarm, now) || (retry && state.quiet === null && alarm !== null && alarm.rounds > 0 && !(await tookSince(caller, alarm))))
@@ -161,7 +162,7 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
     return floorTargets(db, call.siteId, call.id, await ringingPhones(db, call.siteId, now, heard.workerIds))
   })
   // It starts: the first ring, or one after a silence, or a new press. The rings after it are the clock's own: without a history row.
-  const facts = factsOf(call)
+  const facts = factsOf(call, now)
   const { quiet } = ringState(facts)
   const starts = known === null || known.rounds === 0 || known.endedAt !== null || (known.lastRoundAt !== null && known.lastRoundAt.getTime() < facts.pressedAt.getTime())
   const repeats = !starts && known.nextRoundAt !== null && known.nextRoundAt.getTime() <= now.getTime()
@@ -171,7 +172,7 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
   const targets = [...floor, ...office]
   const startedAt = starts ? now : known.startedAt
   // Somebody is on the way and everybody is called anew: one ring, and quiet again (../ring.ts says when the next one is due).
-  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, ...(quiet === null ? { nextRoundAt: nextRingAt(kind, startedAt, facts.pressedAt, now), endedAt: null, endReason: null } : { nextRoundAt: null, endedAt: now, endReason: 'COMING' as const }), updatedAt: now })
+  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, ...(quiet === null ? { nextRoundAt: nextRingAt(kind, startedAt, facts, now), endedAt: null, endReason: null } : { nextRoundAt: null, endedAt: now, endReason: 'COMING' as const }), updatedAt: now })
   let claimed: { readonly alarmId: string; readonly ids: Map<string, string> }
   if (repeats) {
     const { count } = await caller.withClient((db) => db.callAlarm.updateMany({ where: { id: known.id, rounds: known.rounds, endedAt: null }, data: data(known.rounds) }))
@@ -202,7 +203,7 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
     // Somebody said "I am coming" while it went out: their silence may have been faster than this ring.
     const after = await readCall(caller, call.id)
     const alarm = after ? await readAlarm(caller, call) : null
-    const then = after ? ringState(factsOf(after)) : null
+    const then = after ? ringState(factsOf(after, now)) : null
     if (after && alarm && then?.quiet && (quiet === null || then.since === null || then.since.getTime() > now.getTime())) await silence(caller, after, alarm, then.quiet, runtime, settings, true)
   }
   if (settings.later) settings.later(goOut())
@@ -247,7 +248,7 @@ export async function ringOffice(caller: CommandCaller, callId: string, userIds:
   const call = await readCall(caller, callId)
   if (!call) return null
   // Somebody comes: the bell rings there only because everybody is called anew.
-  const facts = factsOf(call)
+  const facts = factsOf(call, now)
   const { quiet, since } = ringState(facts)
   if (quiet !== null && (since === null || facts.rungAt === null || facts.rungAt.getTime() < since.getTime())) return null
   const told = (await officeAwake(caller, call, runtime, now, true)).filter((target) => userIds.includes(target.personId))
@@ -298,7 +299,7 @@ async function silence(caller: CommandCaller, call: RingCall, alarm: Alarm, quie
     return { floor, devices: new Set(rang.flatMap((ring) => ring.pushSubscriptionId ?? [])) }
   })
   const office = targets.devices.size === 0 ? [] : (await officeTargets(caller, { id: call.id, companyId: call.station.companyId }, now)).filter((target) => targets.devices.has(target.pushSubscriptionId!))
-  const by = saidBy(call)
+  const by = saidBy(call, now)
   const others = [...targets.floor, ...office].filter((target) => target.personId !== by)
   await send(caller, call, quiet, alarm.id, others, null, runtime, settings)
 }
@@ -313,7 +314,7 @@ interface Sent {
 const SAME_RING_MS = RING.fastEveryMs
 
 interface Line {
-  /** What stands on the lock screen is one line for one person hurt: the new call of who went to another place takes over the line of the one before. */
+  /** What stands on the lock screen is one line for one person hurt: their new call takes over the line of the one before, so no old place stands beside it. */
   readonly tag: string
   /** The phones that rang for the call before a moment ago. */
   readonly rangJustNow: ReadonlySet<string>

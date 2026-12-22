@@ -45,7 +45,12 @@ export async function ringAgain(options: RingAgainOptions): Promise<{ readonly r
     const callIds = await caller.withClient(async (db) => {
       const due = await db.callAlarm.findMany({ where: { nextRoundAt: { lte: now } }, orderBy: { nextRoundAt: 'asc' }, take: 50, select: { callId: true } })
       const missed = await db.helpCall.findMany({ where: { perPerson: true, status: { in: ['SENT', 'SEEN'] }, createdAt: { gte: new Date(now.getTime() - MISSED_MS) }, OR: [{ alarm: null }, { alarm: { rounds: 0 } }] }, orderBy: { createdAt: 'asc' }, take: 50, select: { id: true } })
-      return [...new Set([...due.map((row) => row.callId), ...missed.map((row) => row.id)])]
+      // Somebody is on the way and everybody was called anew (../ring.ts): the worker rings the phones then, and if it is down, this does.
+      const anew = await db.$queryRaw<{ callId: string }[]>`
+        SELECT a."callId"::text AS "callId" FROM "CallAlarm" a JOIN "HelpCall" c ON c."tenantId" = a."tenantId" AND c."siteId" = a."siteId" AND c."id" = a."callId"
+         WHERE c."perPerson" AND c."status" IN ('SENT', 'SEEN') AND c."rungAt" > a."lastRoundAt" AND c."rungAt" > ${new Date(now.getTime() - MISSED_MS)}
+         ORDER BY c."rungAt" LIMIT 50`
+      return [...new Set([...due.map((row) => row.callId), ...anew.map((row) => row.callId), ...missed.map((row) => row.id)])]
     })
     // Side by side: one call with many phones never keeps another person waiting.
     const done = await Promise.allSettled(callIds.map((callId) => tendAlarm(caller, callId, { runtime, clock, log: options.log, ...(later ? { later } : {}) })))

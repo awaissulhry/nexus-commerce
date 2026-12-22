@@ -180,7 +180,10 @@ describe('a touched notice where nobody is signed in', () => {
     expect(coming).toContain('They read: you are coming.')
     expect(coming).toContain('I am here')
     expect(coming).not.toContain('Yes, I am with them')
-    expect(card({ status: 'ON_THE_WAY', mine: true, here: true })).not.toContain('<button')
+    // Who said it may take it back at any time, also when they are there.
+    expect(first).not.toContain('I cannot come')
+    for (const here of [false, true]) expect(card({ status: 'ON_THE_WAY', mine: true, here })).toContain('I cannot come')
+    expect(card({ status: 'ON_THE_WAY', mine: true, here: true })).not.toContain('I am here')
     expect(card({ place: { told: 'UNKNOWN', name: null, maybe: null } })).toContain('Place not said yet')
     // Two places: each on its own line, never cut.
     const both = card({ place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })

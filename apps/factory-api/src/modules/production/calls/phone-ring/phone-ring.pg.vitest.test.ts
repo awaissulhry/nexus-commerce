@@ -498,8 +498,8 @@ describe('a call for help rings', () => {
     expect(fresh.id).not.toBe(old.id)
     await work()
     const lines = gotOf('red').map((one) => one.message)
-    expect(lines.find((one) => one.tag === `call:${fresh.id}`)).toMatchObject({ title: 'Someone is hurt', again: true })
-    expect(lines).toHaveLength(1)
+    // The same line of the lock screen: the old place must not stand beside the new one.
+    expect(lines).toMatchObject([{ title: 'Someone is hurt', again: true, tag: `call:${old.id}`, url: `/floor?call=${fresh.id}` }])
     expect(await ok('red', 'GET', `/production/calls/phone/opened/${old.id}`)).toMatchObject({ call: { status: 'CANCELLED', replaced: true } })
   })
 
@@ -519,6 +519,23 @@ describe('a call for help rings', () => {
     await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
     await work()
     expect(rangSince()).toEqual({ line: ['Someone is coming'], aider: ['Someone is coming'], inspector: ['Someone is coming'] })
+  })
+
+  it('somebody is on the way, everybody is called anew, and the worker is down: the clock rings the phones', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    await older(sent.id, 125)
+    rangSince()
+    await tick(0)
+    expect(rangSince()).toEqual({})
+    // The clock of the calls writes down that it rang anew; no worker takes the event.
+    await runCallEscalation({ database: h.database, log: silent })
+    await tick(0)
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    await tick(1)
+    expect(rangSince()).toEqual({})
   })
 
   it('one moment is one ring: the worker and the clock together, a job that comes twice; a job that broke after its claim rings all the same', async () => {
@@ -770,14 +787,14 @@ describe('the office, and a server without keys', () => {
       rangSince()
       await tick(0)
       expect(Object.keys(rangSince())).toContain('red')
-      // And again two minutes later at the latest.
-      await tick(125)
+      // And again two minutes later at the latest; after half an hour without a sign of life ten.
+      await tick(minutes === 30 ? 605 : 125)
       expect(Object.keys(rangSince())).toContain('red')
       await replica(`UPDATE "CallAlarm" SET "lastRoundAt" = now(), "nextRoundAt" = LEAST("nextRoundAt", now() + interval '2 minutes') WHERE "callId" = $1`, [sent.id])
     }
   })
 
-  it('nobody closes it: from the second hour it rings every ten minutes, eight hours after the press no more; a new press begins anew', async () => {
+  it('nobody closes it: after half an hour without a sign of life it rings every ten minutes, a shift after the press no more; a new press begins anew', async () => {
     const sent = await send('caller', SAFETY_CODE)
     await work()
     const aged = async (minutes: number) => {
@@ -786,13 +803,13 @@ describe('the office, and a server without keys', () => {
       await tick(1)
       return Object.keys(rangSince()).length > 0
     }
-    expect(await aged(61)).toBe(true)
+    expect(await aged(31)).toBe(true)
     const next = async () => (await admin<{ minutes: number | null }>(`SELECT EXTRACT(EPOCH FROM ("nextRoundAt" - "lastRoundAt")) / 60 AS minutes FROM "CallAlarm" WHERE "callId" = $1`, [sent.id]))[0]!.minutes
     expect(Math.round(Number(await next()))).toBe(10)
     expect(await aged(5)).toBe(false)
     expect(await aged(6)).toBe(true)
     // The last one: after it there is no next ring.
-    expect(await aged(7 * 60)).toBe(true)
+    expect(await aged(7 * 60 + 15)).toBe(true)
     expect(await next()).toBeNull()
     expect(await aged(60)).toBe(false)
     // The office still has it in its list.

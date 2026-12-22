@@ -55,11 +55,11 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
   // Its own count, so signing in never uses it up, nor it signing in; one for each device: all tablets of a factory may share one address, and a
   // button somebody plays with must not stop the call of another tablet.
-  const counted = async (request: FastifyRequest) => `floor-hurt:${await requireDevice(officeAuthOf(app), request).then(({ device }) => device.id, () => clientAddressOf(request))}`
-  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: counted } }
+  const counted = (what: string) => async (request: FastifyRequest) => `${what}:${await requireDevice(officeAuthOf(app), request).then(({ device }) => device.id, () => clientAddressOf(request))}`
+  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: counted('floor-hurt') } }
   app.get('/production/calls/device/hurt', { schema: deviceHurtContract, config: alone }, async (request) => deviceHurt(officeAuthOf(app), request))
   // Its own count too: whoever runs to a person hurt never waits because of somebody else's taps.
-  const opened = { rateLimit: { ...alone.rateLimit, keyGenerator: (request: FastifyRequest) => `floor-come:${clientAddressOf(request)}` } }
+  const opened = { rateLimit: { ...alone.rateLimit, keyGenerator: counted('floor-come') } }
   app.get('/production/calls/phone/alone/:callId', { schema: phoneAloneContract, config: opened }, async (request) => callAlone(officeAuthOf(app), request, request.params.callId))
   app.post('/production/calls/phone/alone/:callId', { schema: phoneComeContract, config: opened }, async (request) => comeAlone(officeAuthOf(app), request, request.params.callId, request.body.move, idempotencyKeyFrom(request)))
   app.post('/production/calls/device/hurt', { schema: deviceHurtSendContract, config: alone }, async (request, reply) => {

@@ -100,6 +100,33 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     expect(JSON.stringify([read.body, came.body])).not.toMatch(/Worker|Lead|Operator/)
   })
 
+  it('"I cannot come" takes it back, before the PIN too: nobody comes any more, and everybody is called anew', async () => {
+    await session(phones.own, leader, 'IDLE')
+    const id = await rang(alarms.own)
+    const phone = await browserOf('own')
+    // Nothing to take back yet.
+    expect((await phone.post(url(id), { move: 'NOT_COMING' })).body.call).toMatchObject({ mine: false, status: 'SENT', comers: [] })
+    await phone.post(url(id), { move: 'ON_THE_WAY' })
+    expect((await phone.post(url(id), { move: 'NOT_COMING' })).body.call).toMatchObject({ mine: false, here: false })
+    expect(await admin(`SELECT ended::text AS ended FROM "HelpCallComer" WHERE "callId" = $1`, [id])).toEqual([{ ended: 'WITHDREW' }])
+    expect(await admin(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1`, [id])).toEqual([{ cause: 'WITHDREW' }])
+  })
+
+  it('all phones of a factory share one address: what one of them asks never stops "I am coming" of another', async () => {
+    await session(phones.own, leader, 'IDLE')
+    const id = await rang(alarms.own)
+    const app = await h.app2({ floorSignIn: { max: 3, timeWindowMs: 60_000 } })
+    const [phone, else_] = (['own', 'others'] as const).map((name) => {
+      const browser = new Browser(app)
+      browser.cookies.set(DEVICE_COOKIE, tokens[name]!)
+      return browser
+    })
+    const seen: number[] = []
+    for (let asked = 0; asked < 7; asked += 1) seen.push((await else_!.get(url(id))).status)
+    expect(seen).toEqual([200, 200, 200, 200, 200, 200, 429])
+    expect((await phone!.get(url(id))).body.call).toMatchObject({ id })
+  })
+
   it('only while they are at work on their own phone, and only a call that rang on it', async () => {
     const id = await rang(alarms.own)
     const phone = await browserOf('own')
@@ -125,7 +152,7 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     const phone = await browserOf('own')
     expect((await new Browser(h.app).get(url(id))).status).toBe(401)
     expect((await phone.post(url(id), { move: 'ON_THE_WAY' }, { csrf: false })).status).toBe(403)
-    for (const body of [{ move: 'SOLVED' }, { move: 'NOT_COMING' }, { move: 'HERE', personId: other }]) expect((await phone.post(url(id), body)).status, JSON.stringify(body)).toBe(400)
+    for (const body of [{ move: 'SOLVED' }, { move: 'CANCELLED' }, { move: 'HERE', personId: other }]) expect((await phone.post(url(id), body)).status, JSON.stringify(body)).toBe(400)
     expect((await phone.get('/production/calls/for-me')).status).toBe(401)
     const material = await rang(alarms.own, false)
     expect((await phone.get(url(material))).body.call).toMatchObject({ hurt: false, place: { told: 'NEAR', name: 'Seed hall', maybe: null } })

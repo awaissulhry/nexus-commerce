@@ -41,7 +41,7 @@ const aloneOut = output({
 })
 /** A touched notice while its person is signed out by the idle minutes (./come.ts). */
 export const phoneAloneContract = defineContract({ params: input({ callId: id() }), response: { 200: aloneOut } })
-export const phoneComeContract = defineContract({ params: input({ callId: id() }), body: input({ move: z.enum(['ON_THE_WAY', 'HERE']) }), response: { 200: aloneOut } })
+export const phoneComeContract = defineContract({ params: input({ callId: id() }), body: input({ move: z.enum(['ON_THE_WAY', 'HERE', 'NOT_COMING']) }), response: { 200: aloneOut } })
 export const phoneShownContract = defineContract({ body: input({ shown: z.string().min(1).max(300) }), response: { 200: output({ thanks: z.literal(true) }) } })
 
 export const phonesContract = defineContract({

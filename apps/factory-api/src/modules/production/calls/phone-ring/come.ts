@@ -23,7 +23,7 @@ import { ringingPhones } from './phones'
  * between them and "I am coming".
  *
  *   GET  /production/calls/phone/alone/:callId        the kind and the place of the call, and how it stands: no name of anybody
- *   POST /production/calls/phone/alone/:callId        for a person hurt only: "I am coming", then "I am here"
+ *   POST /production/calls/phone/alone/:callId        for a person hurt only: "I am coming", then "I am here"; "I cannot come" takes it back
  *
  * Public, for the token of the enrolled phone (and the CSRF double submit), and only for a call that rang on THIS phone, while it is the own phone
  * of one person who is at work in this shift and did not sign out (./phones.ts: the same question the ring asks). It is done as that person, with
@@ -76,7 +76,7 @@ export async function callAlone(auth: OfficeAuth, request: FastifyRequest, callI
   }
 }
 
-export async function comeAlone(auth: OfficeAuth, request: FastifyRequest, callId: string, move: Extract<ComerMove, 'ON_THE_WAY' | 'HERE'>, key?: string) {
+export async function comeAlone(auth: OfficeAuth, request: FastifyRequest, callId: string, move: ComerMove, key?: string) {
   assertCsrf(request)
   const here = await rangHere(auth, request, callId)
   if (!here || !here.call.perPerson) throw new ConflictError('Sign in to answer this call.')

@@ -9,8 +9,8 @@ import { isOpenCall, type CallKind } from './rules'
  * here either: that is calls/ring, and each time it rings, the phones ring once. Here: how it rings while nobody comes at all, when it is
  * quiet, and what the lock screen says. Pure.
  *
- *   HURT   a person is hurt: at once, then again and again while nobody says that they come: every 10 seconds for ten minutes, every two
- *          minutes for the first hour, then every ten, at most a shift long; a new press begins anew. Whoever comes, it rings once more each time calls/ring rings
+ *   HURT   a person is hurt: at once, then again and again while nobody says that they come: every 10 seconds for ten minutes, then in
+ *          the rhythm of the screens (calls/ring), at most a shift long; a new press begins anew. Whoever comes, it rings once more each time calls/ring rings
  *   ONCE   any other call for help: once; and once more when nobody came in its minutes
  *   QUIET  a question about a basket: it waits on the screen; it rings once only when nobody took it in its minutes
  *
@@ -25,17 +25,9 @@ export const ringKindOf = (code: string): RingKind => (isPerPersonCode(code) ? '
 const SECOND = 1_000
 
 export const RING = Object.freeze({
-  /**
-   * A person hurt, while nobody comes: quickly for ten minutes, every two minutes for the first hour, then every ten minutes, until eight hours
-   * after they pressed. A phone that rings all night for a call somebody forgot to close is switched off for ever; the office's list keeps the
-   * call, and a new press begins anew.
-   */
+  /** A person hurt, while nobody comes: quickly at first. After that as every screen rings (./ring.ts). */
   fastEveryMs: 10 * SECOND,
   fastForMs: 600 * SECOND,
-  slowEveryMs: 120 * SECOND,
-  slowForMs: 3_600 * SECOND,
-  laterEveryMs: RING_LATER_MS,
-  endsAfterMs: SHIFT_MS,
   /** A call that is older than this when its alarm would ring the first time (the server got its keys only now) stays on the screens. */
   startsWithinMs: 600 * SECOND,
   /**
@@ -64,6 +56,8 @@ export interface RingCallFacts {
   readonly comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[]
   /** It gave way to a newer call of the same person. */
   readonly replaced: boolean
+  /** No sign of life for a while (./ring.ts isOldCall): it rings less often. */
+  readonly old: boolean
 }
 
 /** Why the phones are quiet: somebody comes, somebody is there, it is solved, it was taken back (perhaps by mistake), or a newer call stands in its place. */
@@ -138,14 +132,16 @@ export function tellsQuiet(state: RingState, alarm: AlarmFacts | null): boolean 
 
 /**
  * When a call that rang now rings again; null: never by itself. Half a beat of the clock early: it looks every 5 seconds, and a ring takes a
- * moment, so a ring that is due in exactly 10 seconds would be missed by a hair each time and come after 15.
+ * moment, so a ring that is due in exactly 10 seconds would be missed by a hair each time and come after 15. After the first minutes phones and
+ * screens have one rhythm (./ring.ts), and one end: a shift after the person called last the office's list alone has it. A phone that rings all
+ * night for a call somebody forgot to close is switched off for ever.
  */
-export function nextRingAt(kind: RingKind, startedAt: Date, pressedAt: Date, now: Date): Date | null {
+export function nextRingAt(kind: RingKind, startedAt: Date, call: Pick<RingCallFacts, 'pressedAt' | 'old'>, now: Date): Date | null {
   if (kind !== 'HURT') return null
   const since = now.getTime() - startedAt.getTime()
-  const every = since < RING.fastForMs ? RING.fastEveryMs : since < RING.slowForMs ? RING.slowEveryMs : RING.laterEveryMs
+  const every = since < RING.fastForMs ? RING.fastEveryMs : call.old ? RING_LATER_MS : RING_EVERY_MS
   const next = now.getTime() + every - (RING.tickSeconds * SECOND) / 2
-  return next - pressedAt.getTime() <= RING.endsAfterMs ? new Date(next) : null
+  return next - call.pressedAt.getTime() <= SHIFT_MS ? new Date(next) : null
 }
 
 export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeatedTtlSeconds : RING.singleTtlSeconds)

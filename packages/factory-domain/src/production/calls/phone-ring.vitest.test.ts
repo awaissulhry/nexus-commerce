@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { lockPlaceOf, lockWordsOf, isUnanswered, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
+import { isOldCall, LIFE_MS, RING_EVERY_MS, RING_LATER_MS, SHIFT_MS } from './ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
 
 const T = Date.parse('2026-12-22T10:00:00.000Z')
 const at = (seconds: number) => new Date(T + seconds * 1000)
-const call = (code: string, over: Partial<RingCallFacts> = {}): RingCallFacts => ({ code, status: 'SENT', pressedAt: at(0), arrivedAt: at(0), escalatedAt: null, rungAt: null, comers: [], replaced: false, ...over })
+const call = (code: string, over: Partial<RingCallFacts> = {}): RingCallFacts => ({ code, status: 'SENT', pressedAt: at(0), arrivedAt: at(0), escalatedAt: null, rungAt: null, comers: [], replaced: false, old: false, ...over })
 const comes = (coming: number, here: number | null = null) => ({ comingAt: at(coming), hereAt: here === null ? null : at(here) })
 const rang = (over: Partial<AlarmFacts> = {}): AlarmFacts => ({ rounds: 1, lastRoundAt: at(1), nextRoundAt: at(11), endedAt: null, ...over })
 
@@ -70,31 +71,33 @@ describe('the phones may be quiet', () => {
   })
 })
 
-it('a person hurt: every ten seconds for ten minutes, every two minutes for the first hour, every ten minutes until eight hours after the press; then only the list has it', () => {
-  const HOUR = 3_600
-  // As it runs: the clock looks every 5 seconds, and each ring takes a moment.
+it('a person hurt: every ten seconds for ten minutes, then as every screen (calls/ring): every two minutes, an old call every ten, until a shift after the press', () => {
+  // As it runs: the clock looks every 5 seconds, and each ring takes a moment. Nobody comes and nobody sees it: old after half an hour.
   const ringsOf = (pressed: number): number[] => {
+    const hurt = { status: 'SENT', sentAt: at(pressed), createdAt: at(pressed), seenAt: null, pressedAgainAt: null, rungAt: null }
+    const next = (now: Date) => nextRingAt('HURT', at(0), { pressedAt: at(pressed), old: isOldCall(hurt, [], now) }, now)
     const rings = [0]
-    let next = nextRingAt('HURT', at(0), at(pressed), at(0.4))
-    for (let look = 5; look <= 24 * HOUR; look += RING.tickSeconds) {
+    let due = next(at(0.4))
+    for (let look = 5; look <= 24 * 3_600; look += RING.tickSeconds) {
       const now = at(look + 0.1)
-      if (next === null || next.getTime() > now.getTime()) continue
+      if (due === null || due.getTime() > now.getTime()) continue
       rings.push(look)
-      next = nextRingAt('HURT', at(0), at(pressed), now)
+      due = next(now)
     }
     return rings
   }
   const rings = ringsOf(0)
   const gaps = rings.slice(1).map((ring, index) => ({ from: rings[index]!, gap: ring - rings[index]! }))
   const between = (from: number, to: number) => [...new Set(gaps.filter((one) => one.from >= from && one.from < to).map((one) => one.gap))]
+  const [old, shift] = [LIFE_MS / 1_000, SHIFT_MS / 1_000]
   expect(between(0, 600)).toEqual([10])
-  expect(between(600, HOUR)).toEqual([120])
-  expect(between(HOUR, 24 * HOUR)).toEqual([600])
-  expect(rings.at(-1)!).toBeLessThanOrEqual(8 * HOUR)
-  expect(rings.at(-1)!).toBeGreaterThan(8 * HOUR - 600)
-  // It began anew (who came cannot come) five hours after the press: quickly again, and it ends all the same eight hours after the press.
-  expect(ringsOf(-5 * HOUR).at(-1)!).toBeLessThanOrEqual(3 * HOUR)
-  expect(nextRingAt('ONCE', at(0), at(0), at(0))).toBeNull()
+  expect(between(600, old)).toEqual([RING_EVERY_MS / 1_000])
+  expect(between(old + 1, 24 * 3_600)).toEqual([RING_LATER_MS / 1_000])
+  expect(rings.at(-1)!).toBeLessThanOrEqual(shift)
+  expect(rings.at(-1)!).toBeGreaterThan(shift - RING_LATER_MS / 1_000)
+  // It began anew (who came cannot come) five hours after the press: quickly again, and it ends all the same a shift after the press.
+  expect(ringsOf(-5 * 3_600).at(-1)!).toBeLessThanOrEqual(shift - 5 * 3_600)
+  expect(nextRingAt('ONCE', at(0), { pressedAt: at(0), old: false }, at(0))).toBeNull()
 })
 
 it('nobody answered a person hurt: after half a minute, or when who said it is not there two minutes later; then it stays so', () => {
