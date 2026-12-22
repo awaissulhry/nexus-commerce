@@ -5,7 +5,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { ADMINISTRATOR, designScreen, DRAFT, FACTS, MADE, START } from './fixtures'
+import { ADMINISTRATOR, designScreen, DRAFT, FACTS, MADE, START, WHO } from './fixtures'
 import { awayHeld, blankDraft, bodyOf, cityOf, draftProblems, NS, pressProblem, standingHref, startRows, workedOut } from './model'
 
 // A window is drawn into the page itself here (react-dom/server has no document to put it in).
@@ -59,6 +59,16 @@ describe('after the press', () => {
     expect(startRows({ ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'TEST', letter: null, portalTerms: null, workers: null }, every)).toEqual([])
     const rows = startRows({ ...START, bank: { set: false, may: false }, papers: { missing: ['address'], may: false } }, () => false)
     expect(rows.filter((row) => ['tax', 'bank', 'mail', 'people'].includes(row.id)).every((row) => row.action === undefined)).toBe(true)
+  })
+
+  it('who can do it is named only where the person cannot do it themself; one press puts it on their Today, and takes it back', () => {
+    const start = { ...START, takesOrders: false, numbers: { missing: 18, may: false }, who: WHO }
+    const rows = startRows(start, every, { ...MADE, left: ['numbers', 'places'] })
+    expect(rows.filter((row) => row.who).map((row) => [row.id, row.who!.map((person) => person.name)])).toEqual([['numbers', ['Otto Demo']], ['places', ['Otto Demo', 'Wanda Esempio']]])
+    expect(rows.filter((row) => row.action && row.who)).toEqual([])
+    const { model } = designScreen.cases.find((entry) => entry.id === 'ready-asked')!
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view as never, { model }))).replace(/<!-- -->/g, '')
+    for (const words of ['It is on Otto Demo’s Today', 'Take it back', 'Otto Demo or Wanda Esempio can do this', 'Put it on Otto Demo’s Today']) expect(html, words).toContain(words)
   })
 
   it('the Administrator reads who makes the numbers; in Italy the data of the first invoice are named', () => {

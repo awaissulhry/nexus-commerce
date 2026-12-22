@@ -123,7 +123,8 @@
     "smallestGroup": "Quante persone deve contenere un dato per essere mostrato?",
     "standardPercent": "Di quanto può essere sbagliato il tempo di una fase?",
     "standardBundles": "Dopo quanti cesti lo si guarda?",
-    "leatherReport": "Quale rapporto sul cromo serve per la pelle?"
+    "leatherReport": "Quale rapporto sul cromo serve per la pelle?",
+    "parts": "Parti che usiamo"
   },
   "words": {
     "companies": "società azienda ditta impresa ragione sociale",
@@ -253,7 +254,8 @@
     "smallestGroup": "minimum group privacy figures gruppo minimo dati",
     "standardPercent": "standard review percent tempo standard revisione",
     "standardBundles": "standard review bundles cesti revisione",
-    "leatherReport": "chromium cr vi report leather cromo rapporto pelle"
+    "leatherReport": "chromium cr vi report leather cromo rapporto pelle",
+    "parts": "parti moduli accendere spegnere linee taglio paga a pezzo timbratura campioni menu"
   },
   "act": {
     "newOrder": "Nuovo ordine…",

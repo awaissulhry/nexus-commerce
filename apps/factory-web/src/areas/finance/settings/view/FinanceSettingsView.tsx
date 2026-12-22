@@ -153,8 +153,9 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
       <div className="fw-fin-cards fw-fin-cards--fill">
         <CompanyCard company={company} model={model} />
         <BankCard model={model} actions={actions} />
-        <SdiCard company={company} model={model} />
-        <ArchiveCard company={company} />
+        {/* The tax office's e-invoice and its archive are Italy's: a company abroad reads nothing of them. */}
+        {!abroad(company) && <SdiCard company={company} model={model} />}
+        {!abroad(company) && <ArchiveCard company={company} />}
         <SeriesCard company={company} model={model} />
         {model.terms ? null : <PaymentCard />}
       </div>
@@ -196,6 +197,9 @@ const missingKey = (path: string): string => {
   if (path.endsWith('address')) return 'settings.missing.address'
   return 'settings.missing.other'
 }
+
+/** Its address says another country than Italy (no address yet: not known, so the cards stay). */
+const abroad = (company: CompanySettings): boolean => (company.identity?.address?.country ?? 'IT') !== 'IT'
 
 function CompanyCard({ company, model }: { company: CompanySettings; model: FinanceSettingsModel }) {
   const t = useT('finance')

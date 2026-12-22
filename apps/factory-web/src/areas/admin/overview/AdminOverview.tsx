@@ -8,7 +8,7 @@ import type { DepartmentAnswer } from '../../../lib/department/model'
 import { resetDepartments } from '../../../lib/department/use-departments'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
-import { companyPrefix } from '../../../lib/session/session'
+import { companyPrefix, usesPart } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { actsFor, GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
@@ -29,6 +29,7 @@ import { fillIn, readSetup, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
 import { POINT_READ, READ_RIGHTS, readyLists, type OverviewViewModel, type Read, type ReadName, type SetupNotice } from './model'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
+import { PartsWindow } from '../parts/PartsWindow'
 import { readRules } from '../rules/api'
 import { changedBySetting } from '../rules/cards'
 import { AdminOverviewView } from './view/AdminOverviewView'
@@ -157,7 +158,7 @@ export function AdminOverview() {
   const seesLogins = shown.has('logins') && held.has('partners.view')
   const cards = [...shown].flatMap((id) => (id === 'logins' ? (seesLogins && logins ? [logins.card] : []) : [makers[id]()])).filter((card) => card.rows.length > 0)
   // "Find a setting…" also finds what is started here: a company, a person, a login, a tablet.
-  const find = useMemo(() => [...settingsFor(context.can, session.company?.id ?? null), ...actsFor(context.can).filter((act) => STARTED_HERE.has(act.id))], [context, session.company?.id])
+  const find = useMemo(() => [...settingsFor(context.can, session.company?.id ?? null, (part) => usesPart(session, part)), ...actsFor(context.can).filter((act) => STARTED_HERE.has(act.id))], [context, session])
   // A page with a card stands on the card; a person without the card finds the page in the list.
   const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) }))].filter((group) => group.entries.length > 0)
   const rest = find.filter((entry) => entry.listed && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
@@ -253,7 +254,7 @@ export function AdminOverview() {
       model={{
         prefix,
         now: readAt.toISOString(),
-        lists: readyLists(facts, plan?.departments.length ?? 0, prefix, OFFICE_PAGES),
+        lists: readyLists(facts, plan?.departments.length ?? 0, prefix, OFFICE_PAGES, locale),
         points: held.has('companies.view'),
         showPoints: points,
         plan,
@@ -296,6 +297,7 @@ export function AdminOverview() {
     >
       {seesLogins && <LoginsCard context={context} onReady={setLogins} />}
       {held.has('parties.manage') && <NewBrand open={brand} onClose={() => setBrand(false)} onChanged={() => logins?.again()} />}
+      {params?.get('show') === 'parts' && held.has('companies.view') && <PartsWindow onClose={() => router.replace(`${prefix}/admin`)} />}
       {held.has('companies.manage') && (
         <NewCompany
           open={company || params?.get('new') === 'company'}

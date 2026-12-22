@@ -19,6 +19,8 @@
     "need": {
       "confirm": "Confirm the order",
       "print": "Print and start the work",
+      "designChange": "The customer wants another design",
+      "designWaits": "The design waits for the customer",
       "problem_one": "A problem on the floor",
       "problem_other": "{count} problems on the floor",
       "ship": "Choose how to ship",

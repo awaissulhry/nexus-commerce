@@ -1,4 +1,5 @@
-import { RULE_IDS } from '@nexus/factory-domain/org/rules'
+import type { Part } from '@nexus/factory-domain/org/parts'
+import { FACTORY_RULES, type FactoryRule, type RuleId } from '@nexus/factory-domain/org/rules'
 import { cardOf } from '../../areas/admin/rules/cards'
 import { navPages, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
 
@@ -27,6 +28,8 @@ export interface FindSetting {
   readonly href?: string
   /** A right it needs besides the page's own. */
   readonly needs?: string
+  /** Not shown while the company does not use this part (its page still opens by its address). */
+  readonly part?: Part
   /** False: only the search finds it (it stands on a page that is listed already). */
   readonly listed?: false
 }
@@ -69,7 +72,7 @@ export const SETTINGS: readonly FindSetting[] = Object.freeze([
   { id: 'helpCalls', place: 'making', page: '/production/settings', href: '/production/settings?tab=calls', needs: 'production.calls.view', listed: false },
   { id: 'qualityRules', place: 'making', page: '/quality/settings' },
   { id: 'faults', place: 'making', page: '/quality/defects' },
-  { id: 'inspectionPlans', place: 'making', page: '/quality/plans' },
+  { id: 'inspectionPlans', place: 'making', page: '/quality/plans', part: 'fullQuality' },
   { id: 'certificateRules', place: 'making', page: '/compliance/settings' },
   { id: 'machineRules', place: 'making', page: '/plant/settings' },
   { id: 'productRules', place: 'making', page: '/products/settings' },
@@ -81,13 +84,14 @@ export const SETTINGS: readonly FindSetting[] = Object.freeze([
   { id: 'peopleRules', place: 'team', page: '/people/settings' },
   { id: 'security', place: 'team', page: '/admin/security' },
   { id: 'privacy', place: 'team', page: '/admin/privacy' },
+  { id: 'parts', place: 'app', page: '/admin', href: '/admin?show=parts', needs: 'companies.view' },
   { id: 'approvals', place: 'app', page: '/admin/automation' },
   { id: 'fields', place: 'app', page: '/admin/fields' },
   { id: 'import', place: 'app', page: '/admin/import' },
   { id: 'audit', place: 'app', page: '/admin/audit' },
   // ---- every rule by its question: its window on the page Rules, only with the right its own page asks to read it
   { id: 'rules', place: 'rules', page: '/admin/rules', listed: false },
-  ...RULE_IDS.map((id): FindSetting => ({ id, place: 'rules', page: '/admin/rules', href: `/admin/rules?rule=${id}`, needs: cardOf(id).needs, listed: false })),
+  ...FACTORY_RULES.map(({ id, part }: FactoryRule & { readonly id: RuleId }): FindSetting => ({ id, place: 'rules', page: '/admin/rules', href: `/admin/rules?rule=${id}`, needs: cardOf(id).needs, ...(part ? { part } : {}), listed: false })),
 ])
 
 // ---- acts ---------------------------------------------------------------------------------------------------------------------------
@@ -144,10 +148,13 @@ export interface Findable {
   readonly listed: boolean
 }
 
-/** The settings this person may open. `companyId`: the reader's company (without it an entry of one company opens the list). */
-export function settingsFor(can: (right: string) => boolean, companyId: string | null): Findable[] {
+/**
+ * The settings this person may open. `companyId`: the reader's company (without it an entry of one company opens the list). `uses`: the parts
+ * the company uses; a setting of another part is not shown.
+ */
+export function settingsFor(can: (right: string) => boolean, companyId: string | null, uses: (part: Part) => boolean = () => true): Findable[] {
   const open = openPages(can)
-  return SETTINGS.filter((entry) => open.has(entry.page) && (!entry.needs || can(entry.needs))).map((entry) => {
+  return SETTINGS.filter((entry) => open.has(entry.page) && (!entry.needs || can(entry.needs)) && (!entry.part || uses(entry.part))).map((entry) => {
     const href = entry.href ?? entry.page
     return { id: entry.id, kind: 'setting' as const, place: entry.place, href: href.includes(':company') ? (companyId ? href.replace(':company', companyId) : entry.page) : href, listed: entry.listed !== false }
   })

@@ -126,7 +126,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
         </Card>
       )}
       {open && (
-        <div className="fw-setup" data-one={model.departments === null || undefined}>
+        <div className="fw-setup">
           <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} />
           {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
         </div>

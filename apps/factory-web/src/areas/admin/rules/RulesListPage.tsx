@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { RULE_TABS, type RuleId, type RuleTab } from '@nexus/factory-domain/org/rules'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { companyPrefix, permissionCheck } from '../../../lib/session/session'
+import { companyPrefix, permissionCheck, usesPart } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
 import { navPages, officeNavFor } from '../../../shell/nav/office-nav'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -79,7 +79,7 @@ export function RulesListPage() {
   }, [siteId])
 
   const maySettings = useMemo(() => navPages(officeNavFor(permissionCheck(session.permissions))).some((page) => page.href === '/admin'), [session.permissions])
-  const rows = useMemo(() => rowsOf(facts ?? []), [facts])
+  const rows = useMemo(() => rowsOf(facts ?? [], (part) => usesPart(session, part)), [facts, session])
   const row = open ? (rows.find((entry) => entry.id === open) ?? null) : null
   return (
     <WithMessages namespaces={[NS, 'find']}>

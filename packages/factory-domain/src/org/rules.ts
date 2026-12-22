@@ -1,3 +1,5 @@
+import type { Part } from './parts'
+
 /**
  * The rules of a factory as one list of questions, each with the answer that holds now and the usual one. This is only the list: what a
  * rule means and what it may be stays with its own part (its rules file, its settings page), and no right comes from here. A rule that
@@ -17,12 +19,15 @@ export interface FactoryRule {
   readonly site?: true
   /** Few people ever ask it: it stands folded under "For a technician". */
   readonly technical?: true
+  /** It says something only while the company uses this part (./parts); a part that is off does not show it, unless somebody changed it. */
+  readonly part?: Part
 }
 
-const rules = <const Id extends string>(tab: RuleTab, group: string, ids: readonly Id[], kind: Pick<FactoryRule, 'site' | 'technical'> = {}): (FactoryRule & { readonly id: Id })[] => ids.map((id) => ({ id, tab, group, ...kind }))
+const rules = <const Id extends string>(tab: RuleTab, group: string, ids: readonly Id[], kind: Pick<FactoryRule, 'site' | 'technical' | 'part'> = {}): (FactoryRule & { readonly id: Id })[] => ids.map((id) => ({ id, tab, group, ...kind }))
 
 export const FACTORY_RULES = Object.freeze([
-  ...rules('selling', 'quotes', ['quoteDiscount', 'quoteMargin', 'quoteDays', 'quoteDeposit', 'quoteReminders', 'fittingReminders']),
+  ...rules('selling', 'quotes', ['quoteDiscount', 'quoteMargin', 'quoteDays', 'quoteDeposit', 'quoteReminders']),
+  ...rules('selling', 'quotes', ['fittingReminders'], { part: 'riders' }),
   ...rules('selling', 'returns', ['returnDays', 'returnGoodsDays', 'returnFreight', 'returnFee']),
   ...rules('selling', 'buying', ['supplierReminders', 'supplierAnswerHours', 'supplierReminderDays']),
   ...rules('selling', 'money', ['paymentMail', 'moneyInMail']),
@@ -37,8 +42,9 @@ export const FACTORY_RULES = Object.freeze([
   ...rules('stock', 'sending', ['cutOff', 'carriedBy'], { site: true }),
   ...rules('stock', 'planning', ['morningRun'], { site: true }),
   ...rules('stock', 'planning', ['planWeeks', 'planDays', 'planWeekly', 'planEfficiency', 'sizeRuns'], { site: true, technical: true }),
-  ...rules('people', 'hours', ['earlyIn', 'lateMinutes', 'overtimeSteps', 'roundTimes', 'closeOpenClock', 'fixedBreaks']),
-  ...rules('people', 'figures', ['smallestGroup', 'standardPercent', 'standardBundles']),
+  ...rules('people', 'hours', ['earlyIn', 'lateMinutes', 'overtimeSteps', 'roundTimes', 'closeOpenClock', 'fixedBreaks'], { part: 'clock' }),
+  ...rules('people', 'figures', ['smallestGroup']),
+  ...rules('people', 'figures', ['standardPercent', 'standardBundles'], { part: 'clock' }),
   ...rules('papers', 'leather', ['leatherReport']),
 ])
 export type RuleId = (typeof FACTORY_RULES)[number]['id']

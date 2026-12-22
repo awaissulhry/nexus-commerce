@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { ArrowRight, Check, Factory, TriangleAlert, Undo2, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { CompanyStart, MadeCompany } from '../api'
 import { NS, type StartRow } from '../model'
@@ -21,8 +21,15 @@ export interface CompanyReadyModel {
   readonly failed: boolean
   readonly undoing: boolean
   readonly problem: string | null
+  /** The person may give a task: "Put it on Otto’s Today". */
+  readonly mayAsk?: boolean
+  /** What was put on somebody's Today from this window. */
+  readonly asked?: ReadonlySet<StartRow['id']>
+  readonly asking?: boolean
 }
 export interface CompanyReadyActions {
+  readonly onAsk?: (row: StartRow) => void
+  readonly onTakeBack?: (row: StartRow) => void
   readonly onClose?: () => void
   readonly onGo?: () => void
   readonly onUndo?: () => void
@@ -33,6 +40,7 @@ const ICON = { ok: Check, warn: TriangleAlert, people: Users } as const
 
 export function CompanyReadyView({ model, actions }: { readonly model: CompanyReadyModel; readonly actions?: CompanyReadyActions }) {
   const t = useT(NS)
+  const locale = useLocale()
   const { made, start, rows } = model
   const { name } = made.company
   const list = [
@@ -82,6 +90,7 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
           {rows.map((row) => {
             const Icon = ICON[row.state]
             const title = t(`row.${row.id}.title`)
+            const asked = model.asked?.has(row.id) ?? false
             const label = row.action ? (
               <>
                 {t(row.action.key)}
@@ -94,7 +103,14 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
                 <span className="fw-set-row-body">
                   <span className="fw-set-row-name">{title}</span>
                   <span className="fw-set-row-detail">{t(row.detail, { name, fields: (row.fields ?? []).map((field) => t(`missing.${field}`)).join(', ') })}</span>
+                  {row.who && <span className="fw-set-row-detail">{t(asked ? 'who.asked' : 'who.can', { name: row.who[0]!.name, names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(row.who.map((person) => person.name)) })}</span>}
                 </span>
+                {row.who && model.mayAsk && (
+                  <Button size="sm" variant={asked ? 'quiet' : undefined} heldReason={model.asking ? t('ready.reading') : null} onClick={() => (asked ? actions?.onTakeBack?.(row) : actions?.onAsk?.(row))}>
+                    {t(asked ? 'act.takeBack' : 'act.ask', { name: row.who[0]!.name })}
+                    <span className="nds-vh"> {title}</span>
+                  </Button>
+                )}
                 {row.action &&
                   ('href' in row.action ? (
                     <Button size="sm" asChild>

@@ -71,7 +71,8 @@
     "again": "Un’altra persona ha creato qualcosa nello stesso momento. Premi di nuovo.",
     "right": "Non puoi creare una società. Chiedi al Titolare.",
     "unavailable": "Il server non ha risposto. Premi di nuovo: non la crea mai due volte.",
-    "other": "Non ha funzionato. Premi di nuovo: non la crea mai due volte."
+    "other": "Non ha funzionato. Premi di nuovo: non la crea mai due volte.",
+    "ask": "Non è stato possibile metterlo nella sua pagina Oggi. Riprova."
   },
   "ready": {
     "title": "{name} è pronta",
@@ -150,7 +151,9 @@
     "look": "Guarda…",
     "open": "Apri…",
     "read": "Leggi…",
-    "people": "Aggiungi persone…"
+    "people": "Aggiungi persone…",
+    "ask": "Mettilo nella pagina Oggi di {name}",
+    "takeBack": "Riprendilo"
   },
   "away": {
     "title": "Mettere via {name}?",
@@ -200,5 +203,17 @@
     "title": "Conto bancario di {name}",
     "saved": "Il conto di {name} è impostato.",
     "taken": "Il conto di {name} è tolto."
+  },
+  "who": {
+    "can": "Può farlo {names}",
+    "asked": "È nella pagina Oggi di {name}"
+  },
+  "task": {
+    "numbers": "{company}: inserire i numeri dei suoi documenti",
+    "places": "{company}: creare i posti abituali in magazzino",
+    "looks": "{company}: scegliere l’aspetto dei suoi documenti",
+    "bank": "{company}: aggiungere il conto bancario per le fatture",
+    "letter": "{company}: pubblicare la lettera ai lavoratori",
+    "portal": "{company}: pubblicare le regole del portale"
   }
 }

@@ -56,8 +56,8 @@ export const MESSAGE_LANGUAGE_WORDS = Object.freeze({
 
 /** The words of a drafted text not read yet (the office's tick, and the 409 without it). `{language}` is the language's name. */
 export const UNREAD_WORDS = Object.freeze({
-  it: 'Questo testo in {language} è stato scritto da Claude e non è ancora stato letto dal titolare o da un contatto fidato del cliente: spunta «Invia comunque» per usarlo, oppure scrivi in inglese.',
-  en: 'This {language} text was drafted by Claude and has not yet been read by the Owner or a trusted customer contact: tick "Send it anyway" to use it, or write in English.',
+  it: 'Questo testo in {language} è stato scritto da una macchina e non è ancora stato letto dal titolare o da un contatto fidato del cliente: spunta «Invia comunque» per usarlo, oppure scrivi in inglese.',
+  en: 'This {language} text was written by a machine and has not yet been read by the Owner or a trusted customer contact: tick "Send it anyway" to use it, or write in English.',
 })
 
 /** The unread words for a language, in the reader's language. */

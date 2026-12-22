@@ -1,0 +1,56 @@
+{
+  "title": "Parts we use",
+  "of": "Parts {name} uses",
+  "body": "A part that is off is not shown in the settings and the rules. Nothing is deleted, and every page still opens by its address.",
+  "reading": "The parts are read…",
+  "failed": "The parts could not be read.",
+  "retry": "Try again",
+  "look": "Only somebody who may change the company can switch a part.",
+  "why": {
+    "inUse": "On, because you have records of it",
+    "unused": "Off. You have no record of it",
+    "on": "{name} switched it on · {day}",
+    "off": "{name} switched it off · {day}",
+    "onPlain": "Switched on",
+    "offPlain": "Switched off",
+    "stillHas": "its records are kept"
+  },
+  "said": {
+    "on": "“{part}” is on.",
+    "off": "“{part}” is off.",
+    "back": "“{part}” is as before."
+  },
+  "close": "Done",
+  "wrong": {
+    "changed": "Somebody else changed this part a moment ago. It is read again.",
+    "other": "It was not saved. Try again."
+  },
+  "part": {
+    "chains": "Production lines",
+    "cuttingRoom": "Cutting room",
+    "outsideWork": "Other workshops",
+    "piecePay": "Pay for each piece",
+    "clock": "Clock, shifts and skills",
+    "workPapers": "Italian work papers",
+    "bookkeeper": "Files for the bookkeeper",
+    "fullQuality": "Full quality",
+    "planAhead": "Plan weeks ahead",
+    "riders": "Rider files",
+    "giveOut": "Give-out lists and a second site",
+    "samples": "Samples and projects"
+  },
+  "does": {
+    "chains": "You make on lines. It shows who works where today, the plan of each line, and their figures.",
+    "cuttingRoom": "You cut many layers at once. It shows cut orders, lays and the cut plan.",
+    "outsideWork": "You give steps to other workshops. It shows the orders to them and what comes back.",
+    "piecePay": "You pay workers for each piece. It shows the price of each step and the sheets.",
+    "clock": "Workers clock in, work in shifts, or need a skill for a step.",
+    "workPapers": "The papers of the Italian work law: risks, gloves and boots, the doctor, chemicals, the file for the pay office.",
+    "bookkeeper": "It makes the file of your invoices and payments for the bookkeeper.",
+    "fullQuality": "Plans for the checks, corrective actions, work instructions, formal changes and technical files.",
+    "planAhead": "It promises a date from the plan, and looks months ahead at what you will need.",
+    "riders": "You make suits to measure. It keeps the measures and the fittings of each rider.",
+    "giveOut": "Lists to give out the material of an order, and moves between two sites.",
+    "samples": "You make a sample first, or work on a project for months."
+  }
+}

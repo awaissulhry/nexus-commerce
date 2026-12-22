@@ -80,6 +80,8 @@ export type NewCompanyFacts = z.infer<typeof newCompanyFacts>
 export const newCompanyFactsContract = defineContract({ response: { 200: newCompanyFacts } })
 
 const said = output({ set: z.boolean(), may: z.boolean() })
+const people = z.array(output({ id: id(), name: z.string() }))
+
 export const companyStartView = output({
   company: output({ id: id(), code: z.string(), name: z.string(), country: z.string(), status: z.enum(MASTER_STATUSES), version: z.number().int() }),
   sites: z.array(output({ id: id(), name: z.string(), kind: z.enum(SITE_KINDS), status: z.enum(MASTER_STATUSES) })),
@@ -95,6 +97,11 @@ export const companyStartView = output({
   /** The letter to the workers in force; null: no floor there, or not this person's to know. */
   letter: said.nullable(),
   portalTerms: said.nullable(),
+  /**
+   * Who may finish what this person may not, by name (at most three of each; [] where they may do it themself, or nobody can): asked by who
+   * may change the company.
+   */
+  who: output({ numbers: people, places: people, looks: people, bank: people, notices: people }),
   /** Who works there: the workers of its sites. */
   workers: count().nullable(),
   /** The way back: what still stands there, with the names this person may read. */

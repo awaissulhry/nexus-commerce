@@ -297,6 +297,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   company; it gives no right).
 - `platform/admin/rules` (`GET /admin/rules?companyId&siteId`, `SIGNED_IN`): every rule with the answer that holds and the usual one, each from its own
   module's read (`sources.ts`: that read asks the right and hides the money; refused: the rule is not in the answer), who changed it from the audit trail.
+- `platform/admin/parts` (factory-domain `org/parts`): which parts of the app a company uses (`CompanyPart`). `partsOn(db, companyId)` is THE read for every module that asks;
+  `GET /auth/office/me` answers it as `partsOn`. Nobody chose: on exactly while the company has a record of the part. It says what is SHOWN, never what somebody may do.
+- `platform/auth/roles/who.ts` `whoMay(db, rights, companyId, now)`: the names of who may do a thing, for "Otto can do this"; it gives no right.
 - Sessions: `GET /auth/sessions`, `POST /auth/sessions/:sessionId/end`, `POST /auth/sessions/end-others` (any office session;
   ENDED_BY_USER; never the current one); `GET /auth/users/:userId/sessions`, `POST …/sessions/end` (users.sessions.manage;
   ENDED_BY_ADMIN; never one's own). The portal's end-others writes ENDED_BY_USER too.

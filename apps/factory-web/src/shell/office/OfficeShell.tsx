@@ -11,7 +11,7 @@ import { LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { useLocale } from '../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../lib/session/context'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
-import { companyPrefix, permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
+import { companyPrefix, permissionCheck, splitOfficePath, usesPart, type OfficeSession } from '../../lib/session/session'
 import { recordAddress } from '../../lib/records/record-links'
 import { ToastPlace } from '../../lib/undo/place'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
@@ -173,8 +173,8 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   // What the search finds by plain words: what this person may start, and the settings they may open.
   const finds = useMemo(() => {
     const can = permissionCheck(session.permissions)
-    return [...actsFor(can), ...settingsFor(can, session.company?.id ?? null)]
-  }, [session.permissions, session.company?.id])
+    return [...actsFor(can), ...settingsFor(can, session.company?.id ?? null, (part) => usesPart(session, part))]
+  }, [session])
   const ownWork = useMemo(() => ownWorkOf(permissionCheck(session.permissions)), [session.permissions])
   const [actWindow, setActWindow] = useState<ActWindow | null>(null)
   const ActWindowOf = actWindow ? ACT_WINDOWS[actWindow] : null

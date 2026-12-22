@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LOCALES } from '@nexus/factory-domain/email/rules'
+import { PARTS } from '@nexus/factory-domain/org/parts'
 
 /**
  * The office sign-in routes' contracts (features PLT-047, PLT-048, PLT-063, PLT-070). Secrets go in bodies, never in a
@@ -76,6 +77,8 @@ export const meContract = defineContract({
       staffNotice: output({ noticeId: id(), label: z.string(), acknowledged: z.boolean() }).nullable(),
       /** The page this person begins with, inside their company ("Start with this page"); null: Today. */
       startPage: z.string().nullable(),
+      /** The parts of the app the screen's company uses (factory-domain org/parts): what is shown, never what somebody may do; [] without a company. */
+      partsOn: z.array(z.enum(PARTS)),
       /** What the session's grants allow (the web hides what is not listed). */
       permissions: z.array(z.string()),
     }),

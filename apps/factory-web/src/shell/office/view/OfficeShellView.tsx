@@ -52,7 +52,7 @@ import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-
  * SCR-003 — the Office shell (PLT-160, PLT-173; A2 §1, §2.1). Composed from design-system parts only:
  *  - top bar: the brand, the company and site switcher (SCR-002), the search field that opens the palette (SCR-004,
  *    also ⌘K / Ctrl K), then — owr-b-3 (plan § 1 group 2, R2 A1–A6; prototype ui.js `officeShell`) — Chat with its word and a red
- *    count (S1's panel and count: shell/office/chat/), a PLAIN bell (no number; its name keeps the unread count in words; opens the
+ *    count (S1's panel and count: shell/office/chat/), the bell with how many are not read (its name says it in words too; opens the
  *    small list of what is new, shell/office/bell/), and the person = the letters avatar + the name, whose menu holds profile, the
  *    local mailbox, Language, "Start with this page", Light or dark (the theme left the top bar) and sign out. On a phone: F · Chat · bell · letters; the switcher and the search are the person
  *    menu's first rows;
@@ -464,15 +464,26 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
             <OfficeChatButton />
             {bell && bellList && (
-              // The same plain bell; it opens what is new here, and the person keeps their page.
-              <DetailPopover trigger={<Bell size={16} aria-hidden />} triggerLabel={t(bell.key, { count: bell.count })} triggerClassName="nds-tbtn fw-bell-button" panelClassName="nds-detailpop-scroll fw-bell-pop" label={t('bell.title')} hoverDelay={0}>
+              // The bell with how many are not read; it opens what is new here, and the person keeps their page.
+              <DetailPopover
+                trigger={
+                  <>
+                    <Bell size={16} aria-hidden />
+                    {bell.badge ? (
+                      <span className="nds-tbtn-badge" aria-hidden="true">
+                        {bell.badge > 99 ? '99+' : bell.badge}
+                      </span>
+                    ) : null}
+                  </>
+                }
+                triggerLabel={t(bell.key, { count: bell.count })} triggerClassName="nds-tbtn fw-bell-button" panelClassName="nds-detailpop-scroll fw-bell-pop" label={t('bell.title')} hoverDelay={0}>
                 {({ close }) => bellList(() => close())}
               </DetailPopover>
             )}
             {bell && !bellList && (
-              // owr-b-3 (A2): a PLAIN bell — no number on it (the red count is Chat's); its name still says the unread count in words.
               <ToolbarButton
                 icon={<Bell size={16} />}
+                badge={bell.badge ?? undefined}
                 label={t(bell.key, { count: bell.count })}
                 description={t('topbar.bell.open')}
                 onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}

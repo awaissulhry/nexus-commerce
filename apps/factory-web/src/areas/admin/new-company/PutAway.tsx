@@ -55,7 +55,11 @@ function Window({ company, onClose, onChanged }: { readonly company: Company; re
       key.current ??= newIdempotencyKey()
       const answer: AwayAnswer = await putCompanyAway(api, start.company, key.current)
       onClose()
-      if (other) return router.push(`${companyPrefix(other.code)}/admin/companies`)
+      if (other) {
+        // The way back goes along: the page Companies of the other company shows it (`useAwayFromHere`).
+        keepAway({ id: answer.company.id, version: answer.company.version, name: company.name })
+        return router.push(`${companyPrefix(other.code)}/admin/companies`)
+      }
       onChanged()
       router.refresh()
       doneWithUndo({
@@ -78,6 +82,60 @@ function Window({ company, onClose, onChanged }: { readonly company: Company; re
   }
 
   return <PutAwayView model={{ name: company.name, start, failed, busy, problem, leaveTo: other?.name ?? null, may: (right) => held.has(right) }} onClose={onClose} onGo={() => void go()} />
+}
+
+// ---- the way back of the company one stood in --------------------------------------------------------------------------------------------
+
+const AWAY = 'factory:company-put-away'
+/** As long as every other Undo stands. */
+const AWAY_MS = 10 * 60_000
+interface Away {
+  readonly id: string
+  readonly version: number
+  readonly name: string
+}
+
+/** For the next page of this browser tab only; a browser that keeps nothing loses the message, never the company ("Open it again" stays). */
+function keepAway(away: Away): void {
+  try {
+    window.sessionStorage.setItem(AWAY, JSON.stringify({ ...away, at: Date.now() }))
+  } catch {}
+}
+export function takeAway(now = Date.now()): Away | null {
+  try {
+    const text = window.sessionStorage.getItem(AWAY)
+    window.sessionStorage.removeItem(AWAY)
+    const kept = text ? (JSON.parse(text) as Partial<Away> & { readonly at?: unknown }) : null
+    if (!kept || typeof kept.id !== 'string' || typeof kept.version !== 'number' || typeof kept.name !== 'string' || typeof kept.at !== 'number' || now - kept.at > AWAY_MS) return null
+    return { id: kept.id, version: kept.version, name: kept.name }
+  } catch {
+    return null
+  }
+}
+
+/** The page the person was taken to after they put away the company they worked in: the same message with the same Undo, once. */
+export function useAwayFromHere(onChanged: () => void) {
+  const api = useOfficeApi()
+  const router = useRouter()
+  const locale = useLocale()
+  const { doneWithUndo } = useUndo()
+  const latest = useRef({ api, router, doneWithUndo, onChanged })
+  latest.current = { api, router, doneWithUndo, onChanged }
+  useEffect(() => {
+    const away = takeAway()
+    if (!away) return
+    const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
+    latest.current.doneWithUndo({
+      message: t('away.said', { name: away.name }),
+      undo: async (key) => void (await openCompanyAgain(latest.current.api, away, key)),
+      undone: t('away.openedPlain', { name: away.name }),
+      onAnswer: () => {
+        latest.current.onChanged()
+        latest.current.router.refresh()
+      },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
+  }, [])
 }
 
 /** "Open it again": the company and the sites put away with it are back; answers the words of what went wrong (catalogue `admin`), or null. */

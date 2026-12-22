@@ -30,6 +30,7 @@ const madeSchema = z.object({
 export type MadeCompany = z.infer<typeof madeSchema>
 
 const said = z.object({ set: z.boolean(), may: z.boolean() }).nullable()
+const people = z.array(z.object({ id: z.string(), name: z.string() }))
 const startSchema = z.object({
   company: z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string(), status, version: count }),
   sites: z.array(z.object({ id: z.string(), name: z.string(), kind: z.enum(SITE_KINDS), status })),
@@ -41,6 +42,7 @@ const startSchema = z.object({
   mail: z.enum(['WORKS', 'TEST', 'PAUSED', 'NONE']).nullable(),
   letter: said,
   portalTerms: said,
+  who: z.object({ numbers: people, places: people, looks: people, bank: people, notices: people }).optional(),
   workers: count.nullable(),
   putAway: z.object({ may: z.boolean(), last: z.boolean(), standing: z.array(z.object({ what: z.enum(COMPANY_STANDING), count, names: z.array(z.string()) })) }),
 })

@@ -123,7 +123,8 @@
     "smallestGroup": "How many people must a figure hold, before it shows?",
     "standardPercent": "How wrong may the time of a step be?",
     "standardBundles": "After how many baskets is that looked at?",
-    "leatherReport": "Which chromium report does leather need?"
+    "leatherReport": "Which chromium report does leather need?",
+    "parts": "Parts we use"
   },
   "words": {
     "companies": "company legal entity firm business own companies",
@@ -253,7 +254,8 @@
     "smallestGroup": "minimum group privacy figures gruppo minimo dati",
     "standardPercent": "standard review percent tempo standard revisione",
     "standardBundles": "standard review bundles cesti revisione",
-    "leatherReport": "chromium cr vi report leather cromo rapporto pelle"
+    "leatherReport": "chromium cr vi report leather cromo rapporto pelle",
+    "parts": "parts modules switch on off chains lines cutting piece pay clock samples hide menu"
   },
   "act": {
     "newOrder": "New order…",

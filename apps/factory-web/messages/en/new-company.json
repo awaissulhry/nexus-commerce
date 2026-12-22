@@ -71,7 +71,8 @@
     "again": "Somebody else made something at the same time. Press again.",
     "right": "You may not make a company. Ask the Owner.",
     "unavailable": "The server did not answer. Press again: it is never made twice.",
-    "other": "It did not work. Press again: it is never made twice."
+    "other": "It did not work. Press again: it is never made twice.",
+    "ask": "It could not be put on their Today. Try again."
   },
   "ready": {
     "title": "{name} is ready",
@@ -150,7 +151,9 @@
     "look": "Look…",
     "open": "Open…",
     "read": "Read…",
-    "people": "Add people…"
+    "people": "Add people…",
+    "ask": "Put it on {name}’s Today",
+    "takeBack": "Take it back"
   },
   "away": {
     "title": "Put {name} away?",
@@ -200,5 +203,17 @@
     "title": "Bank account of {name}",
     "saved": "The account of {name} is set.",
     "taken": "The account of {name} is taken off."
+  },
+  "who": {
+    "can": "{names} can do this",
+    "asked": "It is on {name}’s Today"
+  },
+  "task": {
+    "numbers": "{company}: fill in the numbers of its papers",
+    "places": "{company}: make the usual places in the warehouse",
+    "looks": "{company}: choose how its papers look",
+    "bank": "{company}: add the bank account for its invoices",
+    "letter": "{company}: publish the letter to the workers",
+    "portal": "{company}: publish the rules of the portal"
   }
 }

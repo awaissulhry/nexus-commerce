@@ -1,4 +1,5 @@
-import { FACTORY_RULES, RULE_TABS, type RuleAnswer, type RuleId, type RuleTab } from '@nexus/factory-domain/org/rules'
+import type { Part } from '@nexus/factory-domain/org/parts'
+import { FACTORY_RULES, RULE_TABS, type FactoryRule, type RuleAnswer, type RuleId, type RuleTab } from '@nexus/factory-domain/org/rules'
 import { currencyPlaces, formatDate, formatMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -69,11 +70,12 @@ export interface RuleGroup {
   readonly rows: readonly RuleRow[]
 }
 
-const PLACE = new Map(FACTORY_RULES.map((rule) => [rule.id as string, rule]))
-export const rowsOf = (facts: readonly RuleFact[]): RuleRow[] =>
+const PLACE = new Map<string, FactoryRule>(FACTORY_RULES.map((rule) => [rule.id, rule]))
+/** The rules to show: not those of a part this company does not use, unless somebody changed one. */
+export const rowsOf = (facts: readonly RuleFact[], uses: (part: Part) => boolean = () => true): RuleRow[] =>
   facts.flatMap((fact) => {
     const place = PLACE.get(fact.id)
-    return place ? [{ ...fact, tab: place.tab, technical: place.technical === true }] : []
+    return place && (fact.changed || !place.part || uses(place.part)) ? [{ ...fact, tab: place.tab, technical: place.technical === true }] : []
   })
 
 /** The tabs with something in them for this person, with how many rules each has. */

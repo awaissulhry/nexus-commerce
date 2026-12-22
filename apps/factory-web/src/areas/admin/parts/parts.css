@@ -1,0 +1,10 @@
+/* "Parts we use": one row for each part, its switch at the end. */
+.fw-parts { display: grid; gap: var(--nds-space-12); }
+.fw-parts-body { margin: 0; color: var(--nds-text-2); }
+.fw-parts-wait { display: grid; gap: var(--nds-space-8); }
+.fw-parts-list { display: grid; margin: 0; padding: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); list-style: none; }
+.fw-parts-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-16); padding: var(--nds-space-10) var(--nds-space-14); }
+.fw-parts-list li + li { border-top: 1px solid var(--nds-border); }
+.fw-parts-words { display: grid; gap: var(--nds-space-2); min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
+.fw-parts-words strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-parts-words small { font-size: var(--nds-font-size-sm); }

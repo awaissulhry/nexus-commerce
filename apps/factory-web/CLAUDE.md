@@ -848,7 +848,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   its answer now and the usual one, read by ONE `GET /admin/rules`. "Change…" shows the card of today alone in a window: `cards.ts` names the
   settings page and the card, `lib/one-card` (`RuleCard`, `PageOnly`) marks them in that page's view; the page's own container saves. A new
   rule adds its line in factory-domain `org/rules`, the API's `platform/admin/rules/sources.ts`, `cards.ts`, `model.ts` and the words; a
-  settings page never reads its prefix from the pathname (it also runs on this page). Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
+  settings page never reads its prefix from the pathname (it also runs on this page). Parts we use (`src/areas/admin/parts/`, `/admin?show=parts`, catalogue `company-parts`):
+  `usesPart(session, part)` (`lib/session/session.ts`) hides what belongs to a part that is off (a rule names its `part` in `org/rules`, a setting in `find-list.ts`);
+  what is not known hides nothing, and a page always opens by its address. Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
   lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
   with the route builder's own calls and words, `WorkSelect` = "What happens here?". `areas/admin/new-company/` (catalogue

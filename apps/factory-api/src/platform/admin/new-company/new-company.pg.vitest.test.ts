@@ -195,6 +195,18 @@ describe('the Administrator, who does not keep the numbers', () => {
     away = await ok('admin', 'POST', '/org/new-company', { ...NEW, name: 'Seed Warehouse Works', kind: 'WAREHOUSE', city: 'Lahore' }, 201)
     expect(away).toMatchObject({ company: { code: 'SWW' }, made: { numbers: 0, places: 0, workCentres: 0, departments: 0, looks: 1 }, left: ['numbers', 'places'] })
     expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: false, numbers: { missing: START_KINDS.length, may: false } })
+    // Who can finish it is named, by their live roles: who keeps numbers at this company, never one of another company or one who left.
+    const role = newId()
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'number-keeper', 'Number keeper (test)', $3, false)`, [role, T, ['numbering.manage']])
+    const given = (who: string, all: boolean, companies: string[], ended = false) =>
+      admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom", "endedAt") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day', $7)`, [newId(), T, actor[who], role, all, companies, ended ? new Date() : null])
+    await given('finance', true, [])
+    await given('firstOnly', false, [FIRST])
+    await given('reader', true, [], true)
+    const whoOf = async (as: string) => (await ok(as, 'GET', `/org/companies/${away.company.id}/start`)).who
+    expect((await whoOf('admin')).numbers).toEqual([{ id: actor.finance, name: 'Seed finance' }])
+    expect(await whoOf('owner')).toEqual({ numbers: [], places: [], looks: [], bank: [], notices: [] })
+    expect((await whoOf('reader')).numbers).toEqual([])
     await ok('owner', 'POST', '/admin/setup/fill', { numbers: [{ companyId: away.company.id, starts: [{ kind: 'INVOICE', startValue: 1 }, { kind: 'DDT', startValue: 1 }] }] })
     expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: true })
   })

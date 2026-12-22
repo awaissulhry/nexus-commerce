@@ -13,7 +13,6 @@ import { companyStart, companyTaxNumber, freeCompanyCode, freeSiteCode, siteName
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { usualPlacesInCommand } from '../../../modules/inventory/locations/usual'
-import { usualCallsOf } from '../../../modules/production/calls/usual'
 import { ensureWorkCentres } from '../../../modules/production/departments/make'
 import { designOf, LOOK_VERSION, lookVersionOf } from '../../documents/looks/in-use'
 import { insertLook, putIntoUse } from '../../documents/looks/looks'
@@ -136,7 +135,7 @@ export async function makeCompany(caller: CommandCaller, body: NewCompanyBody, i
     return {
       company: { id, code: company.code, name: nameOf(company), version: company.version },
       site: { id: site.id, code: site.code, name: site.name, kind: site.kind },
-      made: { numbers, places, helpCalls: (await usualCallsOf(tx, [site.id])).get(site.id)?.codes.length ?? 0, workCentres, departments: kinds.length, looks },
+      made: { numbers, places, helpCalls: await tx.helpCallType.count({ where: { siteId: site.id, active: true } }), workCentres, departments: kinds.length, looks },
       looksOf: looks > 0 ? nameOf(beside!) : null,
       left,
     }

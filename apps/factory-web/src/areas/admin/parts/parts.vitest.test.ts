@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest'
+import { isPartOn, PARTS } from '@nexus/factory-domain/org/parts'
+import { FACTORY_RULES } from '@nexus/factory-domain/org/rules'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { CATALOGUE } from '../../../lib/i18n/messages'
+import { usesPart } from '../../../lib/session/session'
+import { settingsFor } from '../../../shell/palette/find-list'
+import { takeAway } from '../new-company/PutAway'
+import { demoFacts } from '../rules/fixtures'
+import { rowsOf } from '../rules/model'
+
+describe('the parts of the app', () => {
+  it('each has its name and one sentence, in both languages, and no word for builders', () => {
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale]['company-parts']!
+      for (const part of PARTS) for (const key of [`part.${part}`, `does.${part}`]) expect(words[key]?.trim(), `${locale} ${key}`).toBeTruthy()
+      expect(Object.values(words).join(' ')).not.toMatch(/module|switchboard|flag|later/i)
+    }
+  })
+
+  it('a choice wins; while nobody chose the records decide; what is not known hides nothing', () => {
+    expect([isPartOn(null, true), isPartOn(null, false), isPartOn(false, true), isPartOn(true, false), isPartOn(undefined, true)]).toEqual([true, false, false, true, true])
+    expect([usesPart({ partsOn: ['clock'] }, 'clock'), usesPart({ partsOn: ['clock'] }, 'chains'), usesPart({ partsOn: null }, 'chains'), usesPart({}, 'chains')]).toEqual([true, false, true, true])
+  })
+})
+
+describe('a part that is off is not shown', () => {
+  const none = () => false
+  it('in the rules: its rules go, unless somebody changed one; every other rule stays', () => {
+    const facts = demoFacts(true, { lateMinutes: { now: 5, by: null, at: null } })
+    const shown = rowsOf(facts, none).map((row) => row.id)
+    expect(FACTORY_RULES.filter((rule) => 'part' in rule && rule.part).map((rule) => rule.id).filter((id) => shown.includes(id))).toEqual(['lateMinutes'])
+    expect(shown.length).toBe(FACTORY_RULES.filter((rule) => !('part' in rule && rule.part)).length + 1)
+    expect(rowsOf(facts).length).toBe(FACTORY_RULES.length)
+  })
+
+  it('in the settings and the search; "Parts we use" itself is always found', () => {
+    const all = settingsFor(() => true, null).map((entry) => entry.id)
+    const few = settingsFor(() => true, null, none).map((entry) => entry.id)
+    expect(all.filter((id) => !few.includes(id))).toEqual(expect.arrayContaining(['inspectionPlans', 'fixedBreaks']))
+    expect(few).toContain('parts')
+  })
+})
+
+describe('the way back after the company one worked in was put away', () => {
+  const store = new Map<string, string>()
+  const session = { getItem: (key: string) => store.get(key) ?? null, removeItem: (key: string) => void store.delete(key), setItem: (key: string, value: string) => void store.set(key, value) }
+  const keep = (value: unknown) => store.set('factory:company-put-away', typeof value === 'string' ? value : JSON.stringify(value))
+
+  it('comes along once, for ten minutes, and never from something that is not it', () => {
+    vi.stubGlobal('window', { sessionStorage: session })
+    const away = { id: 'c1', version: 4, name: 'Seed B' }
+    keep({ ...away, at: 1000 })
+    expect(takeAway(2000)).toEqual(away)
+    expect(takeAway(2000)).toBeNull()
+    keep({ ...away, at: 1000 })
+    expect(takeAway(1000 + 10 * 60_000 + 1)).toBeNull()
+    for (const wrong of ['{', { id: 'c1' }, { ...away, version: '4', at: 1 }]) {
+      keep(wrong)
+      expect(takeAway(2)).toBeNull()
+    }
+    vi.stubGlobal('window', { get sessionStorage(): never { throw new Error('blocked') } })
+    expect(takeAway()).toBeNull()
+    vi.unstubAllGlobals()
+  })
+})

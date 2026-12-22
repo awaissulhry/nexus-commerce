@@ -35,6 +35,11 @@ export const USUAL_PLACES = [
   { does: ['FINISHED_GOODS'], kind: 'FINISHED_GOODS', code: 'FINISHED', name: { en: 'Finished goods', it: 'Prodotti finiti' }, defaults: [{ purpose: 'PUT_AWAY', itemKind: 'FINISHED' }] },
 ] as const satisfies readonly UsualPlace[]
 
+/** The name of a usual place in the reader's language: a site is given it in the language of its company, a list is read in one's own. */
+export function usualPlaceName(name: string, locale: 'en' | 'it'): string {
+  return (USUAL_PLACES as readonly UsualPlace[]).find((place) => place.name.en === name || place.name.it === name)?.name[locale] ?? name
+}
+
 /** The usual places a site lacks, in this order. An archived place takes no goods, so it does not count. */
 export function missingPlaces(places: readonly { readonly kind: LocationKind; readonly status: LocationStatus }[]): readonly UsualPlace[] {
   const has = new Set(places.filter((place) => place.status === 'ACTIVE').map((place) => place.kind))
