@@ -147,7 +147,7 @@
     "cancel": "Torna al cartone",
     "overweight": "Più pesante di quanto regge questo imballo (fino a {weight} kg): controlla il peso, o scegline uno più grande.",
     "held": {
-      "noPackaging": "Nessun imballo impostato: l'ufficio aggiunge i cartoni nelle impostazioni di spedizione.",
+      "noPackaging": "Nessun imballo impostato: l'ufficio aggiunge i cartoni in “Corrieri e spedizioni”.",
       "packaging": "Scegli in cosa è imballato",
       "weight": "Scrivi il peso"
     }
