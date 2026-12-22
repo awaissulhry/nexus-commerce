@@ -1,46 +1,64 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import type { DepartmentWork } from '@nexus/factory-domain/production/departments/ready'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import type { DepartmentAnswer } from '../../../lib/department/model'
 import { resetDepartments } from '../../../lib/department/use-departments'
+import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
+import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
+import { GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
+import { NewBrand } from '../../sales/customers/new-brand/NewBrand'
+import { BankWindow, type BankOf } from '../new-company/BankWindow'
+import { NewCompany } from '../new-company/NewCompany'
 import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '../../products/styles/routing/builder/departments-api'
 import { refusalOf } from '../../products/styles/routing/builder/model'
 import { listAccounts } from '../connections/api'
-import { readAttention, type Attention } from '../security/api'
-import type { Read as SecurityRead } from '../security/model'
+import { readAttention, type Attention, type AttentionItem } from '../security/api'
+import { attentionWords } from '../security/view/AttentionSection'
+import { readSettingsFacts } from '../settings/api'
+import { cardsFor, companiesCard, connectionsCard, floorCard, papersCard, peopleCard, type CardAct, type CardContext, type CardFacts, type CardModel } from '../settings/cards'
+import { LoginsCard, type LoginsHandle } from '../settings/LoginsCard'
 import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
 import { fillIn, readSetup, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
-import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type Read, type ReadName, type SetupNotice } from './model'
+import { POINT_READ, READ_RIGHTS, readyLists, type Read, type ReadName, type SetupNotice } from './model'
 import { AdminOverviewView } from './view/AdminOverviewView'
 import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } from './view/DepartmentWindow'
 import { FillWindow } from './view/FillWindow'
 
 const CHECKING: Read<never> = { state: 'checking' }
+/** What this page keeps of its reads: the points' facts and the cards' (the same reads, once). */
+type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>> }
+type FactName = ReadName | 'more'
+const RIGHTS: Readonly<Record<FactName, string | null>> = { ...READ_RIGHTS, more: null }
+const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, more: CHECKING }
+/** What went wrong and stands on a card already is not said a second time. */
+const ON_A_CARD: Readonly<Partial<Record<AttentionItem['kind'], CardId>>> = { integrationFailing: 'connections', mailDomain: 'connections', tabletUnseen: 'floor' }
 
 /**
- * `/w/<company>/admin` — All settings: "Get the factory ready". Reads what each point rests on, only where the person holds the right (a
- * read they may not make says so instead of failing), and reads it again when the tab comes back into view and after a press here.
+ * `/w/<company>/admin` — Settings: the points to get ready, six cards and every other setting. Reads each fact only where the person holds
+ * the right (a read they may not make says so instead of failing), and again when the tab comes back into view and after a press here.
  * "Fill in the usual things" shows its list first (FillWindow), then makes it in one command; the departments card ticks, opens, closes
- * and adds one at a time with the departments' own commands.
+ * and adds one at a time with the departments' own commands. "New brand…", "New link…" and "Invite…" open the windows of Customers here.
+ * "New company…" and the bank account have their windows here too. `?show=points` opens the points, `?new=company` the new company.
  */
 export function AdminOverview() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const locale = useLocale()
+  const params = useSearchParams()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const [facts, setFacts] = useState<OverviewFacts>({ companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING })
-  // B-W2a-36: Needs attention (any office session; each kind only where the person may read it).
-  const [attention, setAttention] = useState<SecurityRead<Attention>>({ state: 'loading' })
+  const [facts, setFacts] = useState<Facts>(NOTHING_READ)
+  const [readAt, setReadAt] = useState(() => new Date())
+  // B-W2a-36: what went wrong since (any office session; each kind only where the person may read it).
+  const [attention, setAttention] = useState<Attention | null>(null)
   const [ticks, setTicks] = useState<readonly number[] | null>(null)
   const [notice, setNotice] = useState<SetupNotice | null>(null)
   const [filling, setFilling] = useState(false)
@@ -48,32 +66,35 @@ export function AdminOverview() {
   const [busy, setBusy] = useState(false)
   const [fillProblem, setFillProblem] = useState<string | null>(null)
   const [departmentProblem, setDepartmentProblem] = useState<DepartmentWindowProps['problem']>(null)
+  const [points, setPoints] = useState<boolean | undefined>(params?.get('show') === 'points' ? true : undefined)
+  const [brand, setBrand] = useState(false)
+  const [company, setCompany] = useState(false)
+  const [bank, setBank] = useState<BankOf | null>(null)
+  const [logins, setLogins] = useState<LoginsHandle | null>(null)
   const router = useRouter()
   const readAttentionList = useCallback(() => {
-    readAttention(api).then(
-      (value) => setAttention({ state: 'ok', value }),
-      (error: unknown) => setAttention({ state: 'failed', problem: problemKey(error) }),
-    )
+    readAttention(api).then(setAttention, () => undefined)
   }, [api])
 
   /** `quiet`: a read again behind what is shown (no "Checking…" flicker). */
   const readOne = useCallback(
-    async (name: ReadName, quiet = false) => {
-      const right = READ_RIGHTS[name]
+    async (name: FactName, quiet = false) => {
+      const right = RIGHTS[name]
       if (right && !held.has(right)) {
         setFacts((current) => ({ ...current, [name]: { state: 'no-right', need: right } }))
         return
       }
       if (!quiet) setFacts((current) => ({ ...current, [name]: CHECKING }))
-      const work: Record<ReadName, () => Promise<unknown>> = {
+      const work: Record<FactName, () => Promise<unknown>> = {
         companies: () => listCompanies(api),
         setup: () => readSetup(api),
         identities: () => listIdentities(api),
         devices: () => listDevices(api),
         printers: () => listPrinters(api),
         privacy: () => privacyOverview(api),
-        accounts: () => listAccounts(api, { provider: 'SDI' }),
+        accounts: () => listAccounts(api),
         workers: () => listWorkers(api),
+        more: () => readSettingsFacts(api),
       }
       try {
         const value = await work[name]()
@@ -87,8 +108,9 @@ export function AdminOverview() {
 
   useEffect(() => {
     const readAll = (quiet: boolean) => {
+      setReadAt(new Date())
       readAttentionList()
-      for (const name of Object.keys(READ_RIGHTS) as ReadName[]) void readOne(name, quiet)
+      for (const name of Object.keys(RIGHTS) as FactName[]) void readOne(name, quiet)
     }
     readAll(false)
     const onVisible = () => {
@@ -97,6 +119,43 @@ export function AdminOverview() {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [readOne, readAttentionList])
+
+  // ---- the cards: which this person may change something on, each from the facts
+  const context = useMemo<CardContext>(() => {
+    const can = (right: string) => held.has(right)
+    return { can, prefix, opens: new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href)), locale, now: readAt }
+  }, [held, prefix, locale, readAt])
+  const shown = useMemo(() => new Set(cardsFor(context.can)), [context])
+  const makers: Readonly<Record<Exclude<CardId, 'logins'>, () => CardModel>> = {
+    companies: () => companiesCard(facts, context),
+    people: () => peopleCard(facts, context),
+    connections: () => connectionsCard(facts, context),
+    papers: () => papersCard(facts, context),
+    floor: () => floorCard(facts, context),
+  }
+  const seesLogins = shown.has('logins') && held.has('partners.view')
+  const cards = [...shown].flatMap((id) => (id === 'logins' ? (seesLogins && logins ? [logins.card] : []) : [makers[id]()])).filter((card) => card.rows.length > 0)
+  const find = useMemo(() => settingsFor(context.can, session.company?.id ?? null), [context, session.company?.id])
+  // A page with a card stands on the card; a person without the card finds the page in the list.
+  const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) }))].filter((group) => group.entries.length > 0)
+  const rest = find.filter((entry) => entry.listed && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
+  if (rest.length > 0) {
+    const app = others.find((group) => group.id === 'app')
+    if (app) app.entries = [...rest, ...app.entries]
+    else others.push({ id: 'app', entries: rest })
+  }
+  const wrong = attention?.items.filter((item) => !(ON_A_CARD[item.kind] && shown.has(ON_A_CARD[item.kind]!))) ?? []
+  const securityWords = createTranslator(locale, CATALOGUE[locale]['admin-security'] ?? {})
+
+  const act = (press: CardAct) => {
+    if (press.kind === 'login') logins?.act(press)
+    else if (press.kind === 'fill') openFill()
+    else if (press.kind === 'bank') setBank({ id: press.companyId, name: press.name })
+    else {
+      setPoints(true)
+      requestAnimationFrame(() => document.getElementById('departments')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    }
+  }
 
   const setup = facts.setup.state === 'ok' ? facts.setup.value : null
   const own = setup?.departments ?? null
@@ -171,25 +230,62 @@ export function AdminOverview() {
     <AdminOverviewView
       model={{
         prefix,
+        now: readAt.toISOString(),
         lists: readyLists(facts, plan?.departments.length ?? 0, prefix, OFFICE_PAGES),
-        showAll: false,
+        points: held.has('companies.view'),
+        showPoints: points,
         plan,
         departments: own ? { rows: departmentTicks(rows, chosen, locale), may: own.may, busy } : null,
+        cards,
+        others,
+        find,
+        newBrand: held.has('parties.manage'),
         notice,
-        attention,
-        logins: { mayMake: held.has('parties.manage'), maySee: held.has('partners.view') },
+        attention:
+          wrong.length > 0
+            ? {
+                count: wrong.length,
+                critical: wrong.some((item) => item.severity === 'critical'),
+                first: attentionWords(wrong[0]!, securityWords, locale),
+                href: wrong.length > 1 && context.opens.has('/admin/security') ? `${prefix}/admin/security#attention` : `${prefix}${wrong[0]!.href}`,
+              }
+            : null,
       }}
       actions={{
-        onAttentionRetry: readAttentionList,
-        onOpen: (href) => router.push(href),
         onRetry: (point) => void readOne(POINT_READ[point.id]),
         onFill: openFill,
         onTick: tick,
         onSay: (entry) => openDialog({ kind: 'work', tick: entry }),
         onAnother: () => openDialog({ kind: 'new' }),
         onDismissNotice: () => setNotice(null),
+        onPoints: setPoints,
+        onOpen: (href) => router.push(href),
+        onNewBrand: () => setBrand(true),
+        cards: {
+          onAct: act,
+          onAdd: (card) => {
+            if (card !== 'companies') return false
+            setCompany(true)
+            return true
+          },
+        },
       }}
     >
+      {seesLogins && <LoginsCard context={context} onReady={setLogins} />}
+      {held.has('parties.manage') && <NewBrand open={brand} onClose={() => setBrand(false)} onChanged={() => logins?.again()} />}
+      {held.has('companies.manage') && (
+        <NewCompany
+          open={company || params?.get('new') === 'company'}
+          onClose={() => {
+            setCompany(false)
+            if (params?.get('new') === 'company') router.replace(`${prefix}/admin`)
+          }}
+          onChanged={() => {
+            for (const name of ['companies', 'setup', 'more'] as const) void readOne(name, true)
+          }}
+        />
+      )}
+      {bank && <BankWindow company={bank} undo onClose={() => setBank(null)} onSaved={() => void readOne('more', true)} />}
       {filling && plan && <FillWindow plan={plan} busy={busy} problem={fillProblem} onClose={() => setFilling(false)} onFill={(body) => void fill(body)} />}
       {dialog && (
         <DepartmentWindow

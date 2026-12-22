@@ -837,10 +837,16 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (SCR-201 + record: stock, trace both ways, moves; release/block/reject stay in Compliance › Tests & substances, linked),
   `locations/` (SCR-065 + record); `areas/production/settings/` (SCR-074: who floor records name, its legal basis, step-up
   when widening); `areas/admin/privacy/` (SCR-086: duties, notices, DPIA, register; sample texts said on screen);
-  `areas/admin/overview/` (SCR-165 Admin › All settings, catalogue `factory-setup`, CSS `fw-setup-`: "Get the factory ready" = two
+  `areas/admin/overview/` (SCR-165 Admin › Settings: one page for everything a factory sets up) with `areas/admin/settings/` (`cards.ts`: six cards
+  from facts, each row its true state and the ONE button that repairs it, only for who may change something, `CARD_RIGHTS`; facts no other read
+  gives come from `GET /admin/settings`; a connection is called working only when a mail, an invoice or a label really leaves; catalogue
+  `settings-page`) and `shell/palette/find-list.ts` (every setting by plain words of both languages, catalogue `find`: a new settings page adds
+  its line there; who may open the page's row of the menu finds it). Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
   lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
-  with the route builder's own calls and words, `WorkSelect` = "What happens here?");
+  with the route builder's own calls and words, `WorkSelect` = "What happens here?". `areas/admin/new-company/` (catalogue
+  `new-company`): "New company…" = one window (`NewCompany`; the line "The app makes" from factory-domain `org/start`), then what is still
+  missing, each with its button (`startRows`); `BankWindow` for one company's account from anywhere; `PutAway` and `useOpenAgain`;
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
   B-W2b-70: `floor/tasks/help/` (SCR-172, `/floor/help`, catalogue `floor-help`; the frame's Help button opens it once someone is
   signed in: one tap queues `andon.call.send` on every device, no department asked before; the call's card asks "Where are you?" after it,

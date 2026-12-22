@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag, PartyPopper } from 'lucide-react'
-import { Banner, ProgressBar } from '@nexus/ui/components'
+import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag } from 'lucide-react'
+import { ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Section } from '../../../../lib/record-sections/Kit'
@@ -12,15 +12,14 @@ import { doneCount, type Point, type PointState, type ReadyLists } from '../mode
 /**
  * "Get the factory ready" (Admin › All settings): the progress, "Fill in the usual things" while something can be made, and two short
  * lists of points. A point's state is a real check, said by its icon and in words for a reader of the page; its name opens the page
- * where it lives. When every point is done the two lists fold to one line. Draws its model; fetches nothing.
+ * where it lives. Draws its model; fetches nothing.
  */
 
 const ICON: Readonly<Record<PointState, typeof Check>> = { done: Check, open: ChevronRight, waiting: Clock, blocked: CircleAlert, unknown: CircleDashed, failed: CircleAlert, checking: CircleDashed }
 
-export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { lists: ReadyLists; plan: FillPlan | null; open: boolean; onShow: (open: boolean) => void; onFill?: () => void; onRetry?: (point: Point) => void }) {
+export function ReadyCard({ lists, plan, onFill, onRetry }: { lists: ReadyLists; plan: FillPlan | null; onFill?: () => void; onRetry?: (point: Point) => void }) {
   const t = useT('factory-setup')
   const { done, total } = doneCount(lists)
-  const allDone = done === total
   return (
     <Section id="ready" title={t('title')} icon={<Flag size={16} aria-hidden />} tone="blue" more={<span className="fw-setup-count">{t('count', { done, total })}</span>}>
       <ProgressBar ariaLabel={t('progress')} value={(done / total) * 100} />
@@ -37,24 +36,10 @@ export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { list
           </Button>
         </div>
       )}
-      {allDone && (
-        <Banner
-          tone="success"
-          icon={<PartyPopper size={16} aria-hidden />}
-          title={t('ready')}
-          action={
-            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => onShow(!open)}>
-              {t(open ? 'hide' : 'show')}
-            </Button>
-          }
-        />
-      )}
-      {(open || !allDone) && (
-        <div className="fw-setup-lists">
-          <PointList id="order" title={t('lists.order')} points={lists.order} onRetry={onRetry} />
-          <PointList id="floor" title={t('lists.floor')} points={lists.floor} onRetry={onRetry} />
-        </div>
-      )}
+      <div className="fw-setup-lists">
+        <PointList id="order" title={t('lists.order')} points={lists.order} onRetry={onRetry} />
+        <PointList id="floor" title={t('lists.floor')} points={lists.floor} onRetry={onRetry} />
+      </div>
     </Section>
   )
 }

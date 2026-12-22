@@ -145,7 +145,6 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             align="right"
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
-              { id: 'monthly', label: t('band.monthly'), disabled: true, description: t('band.monthlyHeld') },
               ...REPORT_SECTIONS.map((panel) => ({ id: `csv-${panel}`, label: t(`band.csv.${panel}`), onSelect: exports[panel], ...(ready[panel] ? {} : { disabled: true, description: t('band.csvHeld') }) })),
               { id: 'dashboard', label: td('pin.menu'), onSelect: () => actions?.onSaveAsDashboard?.() },
               { id: 'keys', label: t('band.keys'), onSelect: () => setKeys(true) },

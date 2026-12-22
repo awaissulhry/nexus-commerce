@@ -752,7 +752,7 @@
       "dates": "The dates that count for this order.",
       "linked": "The records that belong to this order.",
       "facts": "The fixed facts of the order.",
-      "custom": "Your own extra fields for an order. They come later.",
+      "custom": "An order has no extra fields of your own.",
       "progress": "One row for each line: where its pieces are."
     },
     "steps": {

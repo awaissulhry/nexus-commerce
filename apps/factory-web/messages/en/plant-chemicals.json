@@ -18,9 +18,7 @@
     "add": "Add chemical",
     "more": "More actions",
     "export": "Export register",
-    "exportHint": "From Export ▾ in the register's toolbar: the rows you see, as CSV or Excel.",
-    "requests": "SDS requests",
-    "requestsLater": "Later: asking suppliers for a newer sheet comes in a later wave."
+    "exportHint": "From Export ▾ in the register's toolbar: the rows you see, as CSV or Excel."
   },
   "tile": {
     "title": "What to update",
@@ -59,7 +57,6 @@
       "ARCHIVED": "Archived",
       "all": "In use and archived"
     },
-    "wasteLater": "Waste registers come later.",
     "noSupplier": "Supplier not named",
     "col": {
       "name": "Product · supplier",

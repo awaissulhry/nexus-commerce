@@ -48,7 +48,7 @@ describe('the two lists', () => {
     const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) })
     const state = Object.fromEntries([...none.order, ...none.floor].map((each) => [each.id, each.state]))
     expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', letter: 'blocked', workData: 'blocked', device: 'open', printer: 'open', people: 'open' })
-    expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin/companies?new=company` })
+    expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin?new=company` })
     expect(doneCount(none).done).toBe(0)
   })
 
@@ -62,7 +62,7 @@ describe('the two lists', () => {
 
   it('the e-invoice is done only when every company in Italy sends for real', () => {
     const account = (mode: string, status: string) => ({ accounts: ok([{ provider: 'SDI', companyId: company.id, mode, status }]) })
-    expect(point('einvoice')).toMatchObject({ state: 'open', action: { label: 'setUp' } })
+    expect(point('einvoice')).toMatchObject({ state: 'open', action: { label: 'open' } })
     expect(point('einvoice', account('FAKE', 'ACTIVE'))).toMatchObject({ state: 'waiting', detail: { key: 'detail.einvoice.test' } })
     expect(point('einvoice', account('LIVE', 'PAUSED'))).toMatchObject({ state: 'open', detail: { key: 'detail.einvoice.paused' } })
     expect(point('einvoice', account('LIVE', 'ACTIVE')).state).toBe('done')
@@ -236,7 +236,7 @@ describe('the words', () => {
     const built = [
       ...POINT_IDS.map((id) => `point.${id}`),
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking'].map((state) => `state.${state}`),
-      ...['setUp', 'connect', 'add', 'open'].map((label) => `act.${label}`),
+      ...['connect', 'add', 'open'].map((label) => `act.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
       ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'].map((part) => `made.${part}`),
       ...['none', 'noSafety', 'safetyOff', 'some'].flatMap((state) => [`detail.helpCalls.${state}.fill`, `detail.helpCalls.${state}.notMine`]),

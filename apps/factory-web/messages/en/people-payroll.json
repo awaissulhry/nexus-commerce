@@ -445,7 +445,7 @@
     "LAYOUTS": "Open the format",
     "PIECE_RATES": "Open Piece rates",
     "PRODUCTION_LABOUR": "Open Labour & corrections",
-    "notBuilt": "{place}: this page is not here yet."
+    "notBuilt": "{place}: there is no page to open."
   },
   "preview": {
     "changedPeople": "People changed",

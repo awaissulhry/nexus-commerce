@@ -84,7 +84,6 @@
     },
     "facts": "Una regola può guardare: {facts}.",
     "firstDecides": "Per un ordine possono valere più regole: decide la prima il cui approvatore non è chi chiede.",
-    "comesLater": "In arrivo: l’approvazione da un link nell’e-mail e due approvatori uno dopo l’altro.",
     "inbox": "Gli ordini che aspettano un sì sono in",
     "inboxLink": "Home › Approvazioni",
     "failed": "Impossibile caricare l’approvazione degli ordini"

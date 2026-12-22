@@ -224,7 +224,6 @@
     "no": "Non permesso"
   },
   "overview": {
-    "later": "La ricerca tra tutte le impostazioni, gli interruttori delle funzioni e la cronologia delle impostazioni arriveranno più avanti."
   },
   "status": {
     "ACTIVE": "Attivo",
@@ -260,8 +259,6 @@
   "org": {
     "intro": "Le società del gruppo con i loro dati fiscali e di fatturazione elettronica, e i loro reparti produttivi, magazzini e uffici. Apri uno stabilimento per costruirne linee e postazioni.",
     "newCompany": "Nuova società",
-    "newCompanyHint": "Bastano ragione sociale e partita IVA per iniziare; il resto è in Dati legali e fiscali.",
-    "createCompany": "Crea la società",
     "newSite": "Nuovo stabilimento",
     "newSiteHint": "Un reparto produttivo, un magazzino o un ufficio di una società.",
     "createSite": "Crea lo stabilimento",
@@ -291,7 +288,6 @@
       "title": "Aggiungi la prima società",
       "body": "Bastano ragione sociale e partita IVA per iniziare."
     },
-    "viesLater": "La verifica della partita IVA su VIES per una società arriva con Collegamenti; per clienti e fornitori è nella loro scheda.",
     "col": {
       "name": "Nome",
       "code": "Codice",
@@ -318,9 +314,7 @@
     "field": {
       "legalName": "Ragione sociale",
       "vatNumber": "Partita IVA",
-      "vatHint": "Con il prefisso del paese: IT e 11 cifre.",
       "code": "Codice",
-      "codeHint": "Breve; usato nell'indirizzo dell'Ufficio e nei numeri dei documenti. Non si può cambiare dopo.",
       "siteCodeHint": "Breve; usato nei numeri e sulle etichette. Non si può cambiare dopo.",
       "country": "Paese",
       "company": "Società",
@@ -404,18 +398,6 @@
     "notReady_one": "Non può ancora emettere fatture: manca 1 dato",
     "notReady_other": "Non può ancora emettere fatture: mancano {count} dati",
     "saved": "Salvato.",
-    "archived": "La società è archiviata.",
-    "archive": {
-      "title": "Archivia questa società",
-      "body": "Solo quando nessuno dei suoi stabilimenti è attivo. Documenti e cronologia restano.",
-      "action": "Archivia la società",
-      "confirmTitle": "Archiviare {name}?",
-      "confirmBody": "Non si potrà creare nulla di nuovo per lei; documenti, numeri e cronologia restano. I dati archiviati si conservano, non si cancellano.",
-      "held_one": "Uno stabilimento è ancora attivo: prima archivialo o spostalo.",
-      "held_other": "{count} stabilimenti sono ancora attivi: prima archiviali.",
-      "inUse_one": "Ancora in uso: 1 stabilimento attivo.",
-      "inUse_other": "Ancora in uso: {count} stabilimenti attivi."
-    },
     "sites": {
       "empty": "Ancora nessuno stabilimento",
       "label": "Stabilimenti di {name}",
@@ -727,7 +709,6 @@
       "floor": "Aggiungi gli operatori di reparto",
       "floorBody": "Nessuna e-mail: nome, stabilimento, badge e PIN."
     },
-    "later": "Gli agenti IA, dare un ruolo a più persone, stampare i badge e reinviare gli inviti in una volta arrivano più avanti.",
     "hrData": "I dati del personale (squadra, linea, contratto, uscita) sono in Persone › Dipendenti: questa pagina tiene l'accesso.",
     "hrDataLink": "Apri Persone › Dipendenti",
     "worker": {
@@ -858,7 +839,7 @@
       "action": "Disattiva",
       "confirm": "Disattivare {name}?",
       "consequence": "Chiude ogni sessione, blocca l'accesso e cancella le credenziali; il nome resta nella cronologia.",
-      "handover": "Il loro lavoro aperto (attività, approvazioni, record di cui sono responsabili) si passa ad altri in un passo successivo; controllalo prima."
+      "handover": "Le loro attività, approvazioni e i loro record aperti restano a loro nome. Assegnali prima a qualcun altro."
     },
     "held": {
       "self": "Non sul tuo account.",
@@ -1230,7 +1211,7 @@
       "failedPrinters": "Stampanti con lavori falliti"
     },
     "tileHint": {
-      "failedPrinters": "Un elenco dei lavori non riusciti non è ancora disponibile qui."
+      "failedPrinters": "Almeno una stampa non è uscita."
     },
     "mode": {
       "label": "Elenco",
@@ -1278,7 +1259,6 @@
       "title": "Ancora nessun tablet",
       "body": "Registrane uno: basta un minuto con il codice QR."
     },
-    "later": "Un elenco di ogni etichetta inviata a una stampante, con i tentativi e Riprova, non è ancora disponibile qui.",
     "step": {
       "where": "Dove lavorerà?",
       "scan": "Inquadra sul tablet",
@@ -1404,8 +1384,7 @@
       "height": "Altezza etichetta",
       "dpi": "Scegli 203, 300 o 600 dpi.",
       "dpiLabel": "Risoluzione",
-      "statusHint": "In pausa: i lavori attendono. Archiviata: per sempre.",
-      "testLater": "\"Stampa un'etichetta di prova\" non è ancora disponibile."
+      "statusHint": "In pausa: i lavori attendono. Archiviata: per sempre."
     },
     "done": {
       "added": "Stampante aggiunta.",

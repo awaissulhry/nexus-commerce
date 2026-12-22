@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { FileSearch, MoreHorizontal, SlidersHorizontal, X } from 'lucide-react'
 import { Banner, EmptyState, Menu } from '@nexus/ui/components'
 import { SectionLayout } from '@nexus/ui/patterns'
-import { Button, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -124,15 +124,6 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
       {model.notice ? <Banner tone="success" title={t(model.notice.key, model.notice.params)} onDismiss={() => actions?.onDismissNotice?.()} /> : null}
 
       <div className="fw-cs-scope" role="group" aria-label={t('scope.label')}>
-        <Select size="sm" aria-label={t('scope.rows')} value="styles" onChange={() => undefined}>
-          <option value="styles">{t('scope.rowsStyles')}</option>
-          <option value="orders" disabled>
-            {t('scope.rowsOrders')}
-          </option>
-          <option value="lots" disabled>
-            {t('scope.rowsLots')}
-          </option>
-        </Select>
         {model.address.crVi ? (
           <span className="fw-cs-chip-filter">
             <Tag tone="info">{t('scope.gapChip', { gap: t('gap.crVi') })}</Tag>

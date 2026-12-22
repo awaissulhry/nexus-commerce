@@ -94,7 +94,7 @@
     "crViLotsNone": "No lot that needs a Cr VI test was issued in the period",
     "crViTarget": "Should be 100 %",
     "held": {
-      "board": "The list of refusals comes with the status board's page",
+      "board": "You find the list on the status board",
       "noList": "Its list is not in your role"
     }
   },
@@ -121,7 +121,7 @@
     "markets": "Markets",
     "blocking": "Block a gate",
     "requirements": "Requirements",
-    "boardHint": "Each bar opens the page where the gap is fixed; the status board, with every style and market filtered, comes with its own page.",
+    "boardHint": "Each bar opens the page where the gap is fixed.",
     "boardOpen": "Each bar opens the status board filtered by its type."
   },
   "gap": {

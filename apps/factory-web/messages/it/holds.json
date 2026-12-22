@@ -208,7 +208,6 @@
     "evidenceKind": "Le prove di conformità sono per i capi: un ordine di lavoro con il suo lotto di produzione, o la matricola di un capo.",
     "evidenceNoBatch": "L’ordine di lavoro non ha ancora un numero di lotto di produzione: le prove di conformità partono da lì.",
     "evidenceOpen": "Apri il blocco: lì si legge il lotto di produzione del suo ordine di lavoro.",
-    "later": "Arriva più avanti",
     "noNcr": "Non apri non conformità.",
     "noPlace": "Non metti né modifichi blocchi: lo fa un ispettore qualità, un responsabile di produzione o un capo reparto.",
     "noRelease": "Solo la qualità sblocca un blocco: chiedi a un ispettore qualità.",
@@ -269,7 +268,6 @@
   },
   "move": {
     "asked": "Chiesto il",
-    "later": "Il compito di spostamento per il reparto e la sua conferma arrivano più avanti: fino ad allora il magazzino sposta la merce e lo dice qui.",
     "movedAt": "Spostato il {at}",
     "noPlace": "Nessun posto di quarantena indicato",
     "notConfirmed": "Non ancora confermato",
@@ -277,7 +275,7 @@
     "title": "Spostamento in quarantena",
     "to": "Verso",
     "trigger": "Spostamento in quarantena: {state}",
-    "office": "Finché non arriva la scansione da tablet, l'ufficio conferma lo spostamento con il codice del posto.",
+    "office": "L’ufficio conferma lo spostamento con il codice del posto.",
     "confirm": "Conferma lo spostamento…",
     "otherPlace": "Chiedi un altro posto…"
   },
@@ -828,7 +826,7 @@
     "askTitle": "Chiedi lo spostamento in quarantena",
     "askGo": "Chiedi lo spostamento",
     "askHint": "Il posto di quarantena della sede del blocco in cui va la merce.",
-    "askAfter": "Lo spostamento attende la conferma: l'ufficio digita o scansiona il codice del posto quando la merce è lì (la scansione da tablet arriva più avanti).",
+    "askAfter": "Lo spostamento attende la conferma: l’ufficio digita o scansiona il codice del posto quando la merce è lì.",
     "confirmTitle": "Conferma lo spostamento in quarantena",
     "confirmGo": "Conferma lo spostamento",
     "askedTo": "Chiesto verso {code} · {name}.",

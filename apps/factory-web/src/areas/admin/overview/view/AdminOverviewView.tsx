@@ -1,17 +1,22 @@
 'use client'
 
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { Banner } from '@nexus/ui/components'
+import { Fragment, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { Check, CircleDashed, Flag } from 'lucide-react'
+import { Banner, Card } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
-import { AttentionSection } from '../../security/view/AttentionSection'
+import { PageBand } from '../../../people/structure/parts/PageBand'
+import { FindSetting } from '../../settings/view/FindSetting'
+import { NewBrandButton, OtherSettings, SettingsCard, type CardsActions } from '../../settings/view/SettingsCards'
 import { madeCallsWords, type DepartmentTick } from '../fill'
 import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
-import { LoginsDoor } from '../../../sales/customers/new-brand/view/LoginsDoor'
 import { ReadyCard } from './ReadyCard'
 import '../setup.css'
+import '../../settings/settings.css'
 
 export type { OverviewViewModel } from '../model'
 
@@ -23,18 +28,23 @@ export interface OverviewActions {
   onSay?: (tick: DepartmentTick) => void
   onAnother?: () => void
   onDismissNotice?: () => void
-  /** B-W2a-36: Needs attention read again; Enter on a row opens its page. */
-  onAttentionRetry?: () => void
+  /** The points shown or folded away. */
+  onPoints?: (open: boolean) => void
+  /** The buttons of the cards that do something here. */
+  cards?: CardsActions
+  /** "New brand…": its window over this page. */
+  onNewBrand?: () => void
+  /** A move to a page found with "Find a setting…". */
   onOpen?: (href: string) => void
 }
 
 /** The words of this page: Admin's, its own (`factory-setup`), the departments window's (`products-route`) and the papers' (`admin-documents`). */
-export const SETUP_NAMESPACES = ['factory-setup', 'products-route', 'admin-documents'] as const
+export const SETUP_NAMESPACES = ['factory-setup', 'settings-page', 'find', 'products-route', 'admin-documents'] as const
 
 /**
- * SCR-165 — Admin › All settings: "Get the factory ready" for a non-technical owner, two short lists with their real state and
- * "Fill in the usual things", beside it "Which departments do you have?", and under them what needs attention. It draws ONE view model
- * and fetches nothing (AdminOverview.tsx reads the API and holds the windows).
+ * SCR-165 — Admin › Settings: one place for everything a factory sets up. On top "Find a setting…" and "New brand…"; then the points to
+ * get ready, folded to one line once they are done; six cards, each one question with its true state and the button that repairs it; and
+ * every other setting in one list. It draws ONE view model and fetches nothing (AdminOverview.tsx reads the API and holds the windows).
  */
 export function AdminOverviewView({ model, actions, children }: { model: OverviewViewModel; actions?: OverviewActions; children?: ReactNode }) {
   return (
@@ -48,22 +58,79 @@ export function AdminOverviewView({ model, actions, children }: { model: Overvie
 }
 
 function Overview({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
-  const t = useT('admin')
-  const { done, total } = doneCount(model.lists)
-  const allDone = done === total
-  const [open, setOpen] = useState(model.showAll || !allDone)
-  useEffect(() => setOpen(model.showAll || !allDone), [model.showAll, allDone])
-
+  const t = useT('settings-page')
   return (
     <div className="fw-adm">
+      <PageBand
+        title={t('title')}
+        inPage
+        actions={
+          <>
+            <FindSetting entries={model.find} prefix={model.prefix} onOpen={actions?.onOpen} startWith={model.findStart} />
+            {model.newBrand && <NewBrandButton href={`${model.prefix}/sales/customers?new=1`} onOpen={actions?.onNewBrand} />}
+          </>
+        }
+      />
       {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />}
-      <div className="fw-setup" data-one={model.departments === null || undefined}>
-        <ReadyCard lists={model.lists} plan={model.plan} open={open} onShow={setOpen} onFill={actions?.onFill} onRetry={actions?.onRetry} />
-        {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
-      </div>
-      {model.logins && <LoginsDoor prefix={model.prefix} mayMake={model.logins.mayMake} maySee={model.logins.maySee} />}
-      {model.attention && <AttentionSection attention={model.attention} prefix={model.prefix} onRetry={actions?.onAttentionRetry} onOpen={actions?.onOpen} />}
-      <p className="fw-adm-hint">{t('overview.later')}</p>
+      {model.points && <Points model={model} actions={actions} />}
+      {model.cards.length > 0 && (
+        <div className="fw-set-cards">
+          {model.cards.map((card) => (
+            <SettingsCard key={card.id} card={card} now={model.now} actions={actions?.cards} />
+          ))}
+        </div>
+      )}
+      {model.attention && model.attention.count > 0 && (
+        <Banner
+          tone={model.attention.critical ? 'danger' : 'warning'}
+          title={t('attention.title', { count: model.attention.count, first: model.attention.first })}
+          action={
+            <Button size="sm" asChild>
+              <Link href={model.attention.href}>{t('attention.go')}</Link>
+            </Button>
+          }
+        />
+      )}
+      <OtherSettings groups={model.others} prefix={model.prefix} />
+    </div>
+  )
+}
+
+/** The points to get ready: their one line, and under it (until all are done, or when asked) the two lists and the departments. */
+function Points({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
+  const t = useT('settings-page')
+  const { done, total } = doneCount(model.lists)
+  const allDone = done === total
+  const reading = [...model.lists.order, ...model.lists.floor].some((point) => point.state === 'checking')
+  const [own, setOwn] = useState<boolean | null>(null)
+  // Folded while the points are read (no list that opens and shuts by itself), open while something is missing.
+  const open = model.showPoints ?? own ?? (!allDone && !reading)
+  const show = (next: boolean) => {
+    setOwn(next)
+    actions?.onPoints?.(next)
+  }
+  const Icon = allDone ? Check : reading ? CircleDashed : Flag
+  return (
+    <div id="points" className="fw-adm">
+      {(allDone || !open) && (
+        <Card padded>
+          <div className={`fw-set-line${allDone ? ' is-done' : ''}`}>
+            <Icon size={18} aria-hidden />
+            <span className="fw-set-line-text">
+              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : 'ready.notYet')}</strong> {reading ? null : t('ready.count', { done, total })}
+            </span>
+            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
+              {t(open ? 'ready.hide' : 'ready.show')}
+            </Button>
+          </div>
+        </Card>
+      )}
+      {open && (
+        <div className="fw-setup" data-one={model.departments === null || undefined}>
+          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} />
+          {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
+        </div>
+      )}
     </div>
   )
 }

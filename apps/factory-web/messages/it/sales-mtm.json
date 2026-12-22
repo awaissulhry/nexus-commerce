@@ -403,7 +403,7 @@
   },
   "range": {
     "title": "Controllo intervallo certificato",
-    "sub": "Se un capo su misura di questo pilota resta nel modello base certificato (PRD-288).",
+    "sub": "Se un capo su misura di questo pilota resta nel modello base certificato.",
     "style": "Modello",
     "stylePick_one": "Scegli un modello su misura ({count})",
     "stylePick_other": "Scegli un modello su misura ({count})",

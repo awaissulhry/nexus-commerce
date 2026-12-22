@@ -104,7 +104,7 @@
       "kept": "Registrato qui",
       "label": "Il consulente del lavoro ha concordato schema, integrazione e prospetto",
       "later": "L’accordo è datato {day}, dopo oggi.",
-      "law": "GATE-PIECE-PAY",
+      "law": "Consulente del lavoro",
       "met": "{name} ha concordato il {day}.",
       "none": "Registra chi ha concordato, e il giorno.",
       "plain": "Il sì di una persona esterna: Nexus lo registra soltanto."
@@ -121,7 +121,7 @@
     "EARNING_CODES": {
       "kept": "Registrati in Persone › Esportazione paghe",
       "label": "I codici di guadagno sono mappati per l’esportazione paghe",
-      "law": "GATE-PAYROLL",
+      "law": "File paghe",
       "met": "Ogni codice di guadagno ({count}) è mappato.",
       "none": "La società non ha ancora codici di guadagno per l’esportazione paghe.",
       "plain": "Il file paghe richiede il codice di ogni voce.",
@@ -177,7 +177,7 @@
     "heldRight": "Per avviare il cottimo serve il permesso «{right}».",
     "hint": "Il cottimo parte solo quando i suoi presupposti legali sono registrati.",
     "honest": "Cosa fa Nexus qui",
-    "honestBody": "Registra i presupposti del cottimo, non li giudica. Se il tuo CCNL ammette il cottimo, la comunicazione scritta delle tariffe e il sì del consulente del lavoro su integrazione e prospetto spettano a te (GATE-PIECE-PAY). Finché non sono registrati l’interruttore resta spento.",
+    "honestBody": "Registra i presupposti del cottimo, non li giudica. Se il tuo CCNL ammette il cottimo, la comunicazione scritta delle tariffe e il sì del consulente del lavoro su integrazione e prospetto spettano a te. Finché non sono registrati l’interruttore resta spento.",
     "law": "La legge",
     "lawName": "artt. 2100–2101 c.c.",
     "lawPlain": "Il cottimo deve garantire una paga equa, le tariffe si comunicano ai lavoratori prima che valgano, e ogni lavoratore riceve i dati del lavoro svolto.",

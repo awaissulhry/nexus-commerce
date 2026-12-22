@@ -120,8 +120,6 @@ const oneSite = z.object({ site: siteSchema })
 export const listCompanies = (api: ApiClient, includeArchived = false) =>
   api.get('/org/companies', { query: { includeArchived: includeArchived || undefined }, schema: companiesAnswer }).then((answer) => answer.companies)
 export const getCompany = (api: ApiClient, companyId: string) => api.get(`/org/companies/${encodeURIComponent(companyId)}`, { schema: companyAnswer })
-export const createCompany = (api: ApiClient, body: { code: string; legalName: string; vatNumber?: string | null; country?: string }) =>
-  api.post('/org/companies', { body, schema: oneCompany, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.company)
 export const editCompany = (api: ApiClient, companyId: string, body: Record<string, unknown> & { version: number }) =>
   api.request('PATCH', `/org/companies/${encodeURIComponent(companyId)}`, { body, schema: oneCompany }).then((answer) => answer.company)
 export const getSite = (api: ApiClient, siteId: string) => api.get(`/org/sites/${encodeURIComponent(siteId)}`, { schema: siteAnswer })

@@ -250,7 +250,7 @@
     "minutesAll": "Minuti standard, tutti i pezzi",
     "minutes": "{minutes} min",
     "override": "Rilasciato con materiale mancante: {reason}",
-    "frozenHint": "Una specifica diversa è un nuovo ordine (la richiesta di modifica arriverà più avanti).",
+    "frozenHint": "Una specifica diversa è un nuovo ordine.",
     "facts": "Dati dell'ordine",
     "edit": "Modifica",
     "style": "Modello",

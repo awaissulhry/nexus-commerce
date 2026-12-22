@@ -5,7 +5,7 @@ import { matches, type Loaded, type Notice } from '../shared/model'
 /**
  * SCR-008 Companies & sites (design 02 admin.org): ONE page — a tree of the legal companies and their sites, with what
  * each is missing — and the Company record (Legal & tax · Sites · Defaults · Calendars, the thread docked beside them — B-TH-269). Pure: the rows of the tree, the
- * readiness banner, the code a new company gets, the form checks and the Company record's form drafts.
+ * readiness banner, the form checks and the Company record's form drafts.
  */
 
 export interface OrgAbilities {
@@ -21,7 +21,7 @@ export interface OrgAbilities {
   manageCalendars?: boolean
 }
 
-export type OrgDialog = 'new-company' | 'new-site'
+export type OrgDialog = 'new-site'
 
 export interface CompaniesViewModel {
   prefix: string
@@ -35,7 +35,7 @@ export interface CompaniesViewModel {
   /** Pages of 50 rows shown ("Show 50 more" adds one). */
   pages: number
   notice?: Notice | null
-  /** A dialog open at first (design fixtures; `?new=company`). */
+  /** A dialog open at first (design fixtures; `?new=site`). */
   dialog?: OrgDialog | null
   /** The company a new site starts in. */
   dialogCompanyId?: string | null
@@ -87,29 +87,6 @@ export function readiness(companies: readonly CompanyWithSites[]): Readiness {
   return null
 }
 
-const LEGAL_SUFFIX = /\b(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?n\.?c\.?|s\.?a\.?s\.?|soc\.?|societ[aà]|unipersonale)\b/gi
-
-/** A company code from its name (letters and digits, up to 8), not one already used. */
-export function suggestCode(name: string, taken: readonly string[]): string {
-  const plain = name.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(LEGAL_SUFFIX, ' ')
-  const words = plain.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
-  const base = (words[0] ?? '').slice(0, 8) || 'CO'
-  const used = new Set(taken.map((code) => code.toUpperCase()))
-  if (!used.has(base)) return base
-  for (let n = 2; n < 100; n++) {
-    const next = `${base.slice(0, 7)}${n}`
-    if (!used.has(next)) return next
-  }
-  return base
-}
-
-export interface NewCompanyDraft {
-  legalName: string
-  code: string
-  vatNumber: string
-  country: string
-}
-
 export interface NewSiteDraft {
   companyId: string
   name: string
@@ -123,17 +100,6 @@ export interface NewSiteDraft {
 }
 
 /** Field → message key of what is wrong (empty: ready). */
-export function newCompanyProblems(draft: NewCompanyDraft, taken: readonly string[]): Record<string, string> {
-  const out: Record<string, string> = {}
-  if (draft.legalName.trim() === '') out.legalName = 'form.required'
-  const code = draft.code.trim().toUpperCase()
-  if (!ORG_CODE.test(code)) out.code = 'form.code'
-  else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
-  if (draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
-  if (!/^[A-Z]{2}$/i.test(draft.country.trim())) out.country = 'form.country'
-  return out
-}
-
 export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {}
   if (!draft.companyId) out.companyId = 'form.required'
@@ -310,8 +276,6 @@ export interface CompanyRecordModel {
   busy?: boolean
   notice?: Notice | null
   fieldProblems?: Partial<Record<keyof CompanyDraft, string>>
-  /** The archive confirm is open. */
-  archiving?: boolean
   /** B-TH-269: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   personId?: string | null
 }

@@ -390,7 +390,6 @@ export function PrinterModal({
             </Field>
           )}
         </div>
-        <p className="fw-adm-hint">{t('printers.form.testLater')}</p>
       </form>
     </Modal>
   )

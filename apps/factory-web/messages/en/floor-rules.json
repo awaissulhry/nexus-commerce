@@ -259,13 +259,13 @@
         "baskets": "Baskets made when I print: {state}"
       },
       "same": {
-        "title": "The same at every site, for now",
+        "title": "The same at every site",
         "undo": "Undo on the tablet: {seconds} seconds after a report, or until the next scan.",
         "idle": "Sign-out after {minutes} minutes without use (the tablets' settings of this site).",
         "clock": "A tablet clock off by more than {minutes} minutes is shown; beyond {hours} hours it is flagged on the record.",
         "offlineNone": "Offline: a tablet keeps every action until the network is back; receipts, inspections, releases and garment labels need the network. No limit in hours or actions yet.",
         "offline": "Offline: at most {hours} hours or {actions} actions wait on a tablet.",
-        "where": "Idle sign-out is changed on the site's Calendars tab (Admin › Companies & sites); the other rules come per site with a later version."
+        "where": "Idle sign-out is changed on the site’s Calendars tab (Admin › Companies & sites). The others are fixed."
       }
     },
     "coupons": {
@@ -430,7 +430,7 @@
       "title": "Help-call routing",
       "titleAt": "Help-call routing · {site}",
       "intro": "Each type of help call goes to a group of the site: their bells and tablets hear it at once. The waiting can book to an off-standard code, so it never counts against the worker.",
-      "hint": "Escalation minutes are kept now; the timed escalation comes with a later version.",
+      "hint": "When nobody comes within these minutes, the app tells the office by itself.",
       "noAccess": {
         "title": "Your role may not see the help-call routing",
         "body": "Your role cannot read the help-call routing."

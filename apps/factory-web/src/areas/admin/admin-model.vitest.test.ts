@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { companyDraft, companyPatch, companyProblems, newCompanyProblems, newSiteProblems, readiness, siteAddress, suggestCode, treeRows } from './companies/model'
+import { companyDraft, companyPatch, companyProblems, newSiteProblems, readiness, siteAddress, treeRows } from './companies/model'
 import { bindingBody, bindingOf, bindingProblem, deviceRows, deviceTileMatch, enrolBody, enrolProblems, printerBody, printerDraft, printerProblems } from './devices/model'
 import { heldAreas, holdersOf, roleRows, templateGap } from './roles/model'
 import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf, usesOf } from './shared/model'
@@ -68,14 +68,6 @@ describe('SCR-008 Companies & sites', () => {
     expect(readiness(COMPANIES)).toMatchObject({ kind: 'invoicing', company: { code: 'ESEMPIO' } })
     const ready = COMPANIES.map((company) => ({ ...company, invoicing: { ready: true, issues: [] } }))
     expect(readiness(ready)).toMatchObject({ kind: 'no-station', site: { code: 'EP1' } })
-  })
-
-  it('a new company: a code from its name (legal suffix dropped, never one taken), and its checks', () => {
-    expect(suggestCode('Officina Demo S.r.l.', [])).toBe('OFFICINA')
-    expect(suggestCode('Pellétteria Esempio S.p.A.', ['PELLETTE'])).toBe('PELLETT2')
-    expect(newCompanyProblems({ legalName: '', code: 'a b', vatNumber: '123', country: 'ITA' }, [])).toEqual({ legalName: 'form.required', code: 'form.code', vatNumber: 'form.vat', country: 'form.country' })
-    expect(newCompanyProblems({ legalName: 'X', code: 'DEMO', vatNumber: '', country: 'IT' }, ['DEMO'])).toEqual({ code: 'form.codeTaken' })
-    expect(newCompanyProblems({ legalName: 'X', code: 'NEW-1', vatNumber: 'IT00000000000', country: 'IT' }, ['DEMO'])).toEqual({})
   })
 
   it('a new site: an address is all or nothing', () => {

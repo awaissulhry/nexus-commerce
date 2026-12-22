@@ -1,0 +1,95 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../../lib/api/errors'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { ADMINISTRATOR, designScreen, DRAFT, FACTS, MADE, START } from './fixtures'
+import { awayHeld, blankDraft, bodyOf, cityOf, draftProblems, NS, pressProblem, standingHref, startRows, workedOut } from './model'
+
+// A window is drawn into the page itself here (react-dom/server has no document to put it in).
+vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
+vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
+vi.stubGlobal('document', { body: null, activeElement: null })
+
+/** "New company": what the app works out, what is wrong, what goes to the server, what is said after the press, and the way back. */
+
+const every = () => true
+const ids = (rows: ReturnType<typeof startRows>) => rows.map((row) => row.id)
+
+describe('before the press', () => {
+  it('works out the code, the money, the clock, the language and the name of the site; the person’s own choice wins', () => {
+    expect(workedOut(DRAFT, FACTS)).toEqual({ code: 'SB', siteName: 'Seed B, Sialkot', currency: 'EUR', timezone: 'Asia/Karachi', locale: 'en' })
+    expect(workedOut({ ...DRAFT, name: 'Seed Atelier', country: 'IT' }, { ...FACTS, companyCodes: ['SA', 'SA2'] })).toMatchObject({ code: 'SA3', timezone: 'Europe/Rome', locale: 'it' })
+    expect(workedOut({ ...DRAFT, code: 'mine', currency: 'PKR' }, null)).toMatchObject({ code: 'MINE', currency: 'PKR' })
+    expect([cityOf('Asia/Karachi', 'it'), cityOf('Europe/Rome', 'it'), cityOf('Asia/Ho_Chi_Minh', 'en')]).toEqual(['Karachi', 'Roma', 'Ho Chi Minh'])
+  })
+
+  it('says what is wrong at its field; a tax number may come later, a wrong one never', () => {
+    expect(draftProblems(DRAFT, FACTS)).toEqual({})
+    expect(Object.keys(draftProblems(blankDraft(), FACTS)).sort()).toEqual(['city', 'name', 'postalCode', 'street'])
+    expect(draftProblems({ ...DRAFT, country: 'IT', taxNumber: '123' }, FACTS)).toEqual({ taxNumber: 'wrong.taxIt' })
+    expect(draftProblems({ ...DRAFT, invoice: '0', ddt: 'x' }, FACTS)).toEqual({ invoice: 'wrong.start', ddt: 'wrong.start' })
+    expect(draftProblems({ ...DRAFT, invoice: '' }, ADMINISTRATOR), 'numbers that are not theirs are not asked').toEqual({})
+    expect(draftProblems({ ...DRAFT, code: 'sa' }, FACTS)).toEqual({ code: 'wrong.codeTaken' })
+  })
+
+  it('sends only what the person chose; the server works out the rest the same way', () => {
+    expect(bodyOf({ ...DRAFT, invoice: ' 12 ' }, FACTS)).toEqual({ name: 'Seed B', country: 'PK', kind: 'PLANT', street: '12 Mill Road', postalCode: '51310', city: 'Sialkot', starts: [{ kind: 'INVOICE', startValue: 12 }, { kind: 'DDT', startValue: 1 }] })
+    expect(bodyOf({ ...DRAFT, code: 'sbx', currency: 'PKR', province: 'MI' }, ADMINISTRATOR)).toEqual({ name: 'Seed B', country: 'PK', kind: 'PLANT', street: '12 Mill Road', postalCode: '51310', city: 'Sialkot', code: 'SBX', currency: 'PKR' })
+  })
+
+  it('a refusal stands at its field, or says what to do', () => {
+    const refusal = (code: string, kind: string, issues: { path: string; message: string }[] = []) => Object.assign(Object.create(ApiError.prototype) as ApiError, { code, kind, issues })
+    expect(pressProblem(refusal('conflict', 'conflict', [{ path: 'body/code', message: 'taken' }]))).toEqual({ field: 'code', key: 'wrong.codeTaken' })
+    expect(pressProblem(refusal('conflict', 'conflict'))).toEqual({ field: null, key: 'wrong.again' })
+    expect(pressProblem(new Error('lost'))).toEqual({ field: null, key: 'wrong.other' })
+  })
+})
+
+describe('after the press', () => {
+  it('names what is missing in the order it is needed, each with the button of the new company’s own page', () => {
+    const rows = startRows(START, every, MADE)
+    expect(ids(rows)).toEqual(['tax', 'bank', 'mail', 'letter', 'portal', 'people'])
+    expect(rows.map((row) => row.action && ('href' in row.action ? row.action.href : 'here'))).toEqual([`/w/SB/admin/companies/${START.company.id}?tab=legal`, 'here', '/w/SB/admin/connections#mail', `/w/SB/admin/privacy?company=${START.company.id}&view=notices`, `/w/SB/admin/privacy?company=${START.company.id}&view=notices`, '/w/SB/admin/users?new=worker'])
+  })
+
+  it('what is there is not said; what somebody may not repair has no button; what they may not know is not there', () => {
+    expect(startRows({ ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'TEST', letter: null, portalTerms: null, workers: null }, every)).toEqual([])
+    const rows = startRows({ ...START, bank: { set: false, may: false }, papers: { missing: ['address'], may: false } }, () => false)
+    expect(rows.filter((row) => ['tax', 'bank', 'mail', 'people'].includes(row.id)).every((row) => row.action === undefined)).toBe(true)
+  })
+
+  it('the Administrator reads who makes the numbers; in Italy the data of the first invoice are named', () => {
+    const start = { ...START, takesOrders: false, numbers: { missing: 18, may: false } }
+    expect(startRows(start, every, { ...MADE, left: ['numbers', 'places'] }).slice(0, 2)).toEqual([{ id: 'numbers', state: 'warn', detail: 'row.numbers.notYours' }, { id: 'places', state: 'warn', detail: 'row.places.notYours' }])
+    const italian = startRows({ ...START, papers: { missing: [], may: true }, invoices: { missing: ['pec', 'regimeFiscale'] } }, every)[0]
+    expect(italian).toMatchObject({ id: 'tax', detail: 'row.tax.invoices', fields: ['regimeFiscale', 'pec'] })
+  })
+})
+
+describe('the way back', () => {
+  it('is held with why: no right, the last company, something still stands', () => {
+    const start = (putAway: Partial<typeof START.putAway>) => ({ ...START, putAway: { ...START.putAway, ...putAway } })
+    expect(awayHeld(START)).toBeNull()
+    expect(awayHeld(start({ may: false }))).toBe('right')
+    expect(awayHeld(start({ last: true }))).toBe('last')
+    expect(awayHeld(start({ standing: [{ what: 'orders', count: 1, names: [] }] }))).toBe('standing')
+    expect([standingHref('orders', 'SB', every), standingHref('orders', 'SB', () => false)]).toEqual(['/w/SB/sales/orders', null])
+  })
+})
+
+describe('the windows in both languages', () => {
+  it('every case is drawn with words, never a key', () => {
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
+      for (const { id, model } of designScreen.cases) {
+        const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'ds-words']) }, createElement(designScreen.view as never, { model })))
+        expect(html, id).toContain('role="dialog"')
+        expect(html, `${locale} ${id}`).not.toMatch(/>(?:field|kind|makes|own|wrong|ready|made|row|missing|act|away|standing|bank)\.[a-zA-Z._]+</)
+      }
+      expect(t('makes.sitePLANT_with', { count: 6 })).toContain('6')
+    }
+  })
+})

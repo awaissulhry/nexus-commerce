@@ -1,0 +1,131 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import { useT } from '../../../lib/i18n/provider'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { companyPrefix } from '../../../lib/session/session'
+import { useToast } from '@nexus/ui/components'
+import { WithMessages } from '../../../record-panels/i18n'
+import { makeCompany, putCompanyAway, readCompanyStart, readNewCompanyFacts, type CompanyStart, type MadeCompany, type NewCompanyFacts } from './api'
+import { BankWindow } from './BankWindow'
+import { blankDraft, bodyOf, draftProblems, NS, pressProblem, startRows, type NewCompanyDraft } from './model'
+import { CompanyReadyView } from './view/CompanyReadyView'
+import { NewCompanyView } from './view/NewCompanyView'
+
+/**
+ * The container of "New company": reads what the app works out by itself, makes the company in ONE press, then shows what was made and
+ * what is still missing (read again when the person comes back to the tab or saves the bank account). Undo puts it away again. One
+ * Idempotency-Key for one body: a press again after a lost answer never makes a second company.
+ */
+export interface NewCompanyProps {
+  readonly open: boolean
+  readonly onClose: () => void
+  /** Something was made or put away: the page reads again. */
+  readonly onChanged?: () => void
+}
+
+export function NewCompany(props: NewCompanyProps) {
+  return <WithMessages namespaces={[NS, 'parties', 'settings-page']}>{props.open && <Window {...props} />}</WithMessages>
+}
+
+function Window({ onClose, onChanged }: NewCompanyProps) {
+  const t = useT(NS)
+  const api = useOfficeApi()
+  const router = useRouter()
+  const session = useOfficeSession()
+  const { toast } = useToast()
+  const held = useMemo(() => new Set(session.permissions), [session.permissions])
+  const [draft, setDraft] = useState<NewCompanyDraft>(blankDraft)
+  const [facts, setFacts] = useState<NewCompanyFacts | null>(null)
+  const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState<ReturnType<typeof pressProblem> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<MadeCompany | null>(null)
+  const [start, setStart] = useState<CompanyStart | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [undoProblem, setUndoProblem] = useState<string | null>(null)
+  const [bank, setBank] = useState(false)
+  const key = useRef<string | null>(null)
+  const undoKey = useRef<string | null>(null)
+
+  useEffect(() => {
+    // Without these facts the window still works: the server works out the same.
+    readNewCompanyFacts(api).then(setFacts, () => undefined)
+  }, [api])
+
+  const madeId = made?.company.id ?? null
+  const readStart = useCallback(async () => {
+    if (madeId === null) return
+    try {
+      setStart(await readCompanyStart(api, madeId))
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }, [api, madeId])
+  useEffect(() => {
+    void readStart()
+    const onVisible = () => (document.visibilityState === 'visible' ? void readStart() : undefined)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [readStart])
+
+  const problems = useMemo(() => draftProblems(draft, facts), [draft, facts])
+  const change = (next: NewCompanyDraft) => {
+    setDraft(next)
+    setRefused(null)
+    key.current = null
+  }
+
+  const submit = async () => {
+    setTried(true)
+    setRefused(null)
+    if (busy || Object.keys(problems).length > 0) return
+    setBusy(true)
+    try {
+      key.current ??= newIdempotencyKey()
+      setMade(await makeCompany(api, bodyOf(draft, facts), key.current))
+      onChanged?.()
+      // The company is in the switcher at once.
+      router.refresh()
+    } catch (error) {
+      setRefused(pressProblem(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const undo = async () => {
+    if (!made || busy) return
+    setBusy(true)
+    setUndoProblem(null)
+    try {
+      undoKey.current ??= newIdempotencyKey()
+      // The bank account or an address may have been written since: the company's own version now.
+      const { company } = await readCompanyStart(api, made.company.id)
+      await putCompanyAway(api, company, undoKey.current)
+      onClose()
+      onChanged?.()
+      router.refresh()
+      toast(t('ready.undone', { name: made.company.name }), 'success')
+    } catch {
+      undoKey.current = null
+      setUndoProblem('away.refused')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!made) return <NewCompanyView model={{ open: true, draft, facts, problems, tried, refused, busy }} actions={{ onDraft: change, onSubmit: () => void submit(), onClose }} />
+  return (
+    <>
+      <CompanyReadyView
+        model={{ open: true, made, start, rows: start ? startRows(start, (right) => held.has(right), made) : [], failed, undoing: busy, problem: undoProblem }}
+        actions={{ onClose, onGo: () => router.push(`${companyPrefix(made.company.code)}/home`), onUndo: () => void undo(), onBank: () => setBank(true) }}
+      />
+      {bank && <BankWindow company={made.company} onClose={() => setBank(false)} onSaved={() => void readStart()} />}
+    </>
+  )
+}

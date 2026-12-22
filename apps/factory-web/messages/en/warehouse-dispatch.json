@@ -666,7 +666,7 @@
       "NO_SETTINGS": "The site has no shipping settings yet: set them above first.",
       "ALREADY_LIVE": "The site buys live labels already.",
       "ALREADY_TEST": "The site is in test mode already.",
-      "NO_CARRIER_ACCOUNT": "The company has no usable carrier connection yet (Nexus support connects one): nothing could be bought. Until then, book a carrier yourself and type its tracking number (How it travels)."
+      "NO_CARRIER_ACCOUNT": "The company has no courier account that works: nothing can be bought. Book a carrier yourself and type its tracking number (How it travels)."
     },
     "held": {
       "noRight": "Your role cannot change the shipping settings.",

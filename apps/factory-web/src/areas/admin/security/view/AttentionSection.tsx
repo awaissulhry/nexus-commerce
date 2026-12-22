@@ -70,7 +70,7 @@ export function attentionColumns(ctx: { t: Translate; locale: Locale; prefix: st
 }
 
 /**
- * All settings › Needs attention (design admin.overview sec:attention, W2a; B-W2a-36): set-up facts that went wrong
+ * Security › Needs attention (design admin.overview sec:attention, W2a; B-W2a-36; Settings says the first in one line): set-up facts that went wrong
  * since, in one place, each → the page that fixes it (GET /admin/security/attention: each kind only where the person
  * may read it; the kinds left out are said so). Enter on a row opens its page.
  */

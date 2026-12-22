@@ -5,7 +5,7 @@
   "search": "Cerca codice o parole",
   "new": "Nuova causale",
   "count": "{active} attive · {inactive} non attive",
-  "wordsOnly": "Le causali di scarto e rilavorazione hanno le parole solo in italiano e in inglese: icone, colori, altre lingue del reparto e \"chiede una nota\" arriveranno più avanti per questi due elenchi.",
+  "wordsOnly": "Le causali di scarto e rilavorazione hanno parole solo in italiano e in inglese: niente icona, colore o altra lingua del reparto, e non chiedono mai una nota.",
   "list": {
     "PAUSE": "Pause",
     "DOWNTIME": "Fermi",

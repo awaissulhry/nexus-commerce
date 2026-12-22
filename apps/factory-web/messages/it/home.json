@@ -17,7 +17,7 @@
     },
     "new": {
       "menu": "Nuovo",
-      "notBuilt": "La sua pagina non è ancora pronta.",
+      "notBuilt": "Non c’è una pagina per questo.",
       "quote": "Nuovo preventivo",
       "purchaseOrder": "Nuovo ordine d'acquisto",
       "workOrder": "Nuovo ordine di lavoro",
@@ -200,7 +200,7 @@
       "title": "I miei elenchi",
       "seeAll": "Vedi tutti i {count}",
       "seeAllMore": "Vedi tutti",
-      "moreNoList": "Altri nell'elenco (la sua pagina non è ancora pronta)",
+      "moreNoList": "Ce ne sono altri. Non hanno un elenco proprio.",
       "allShown": "{count} in tutto",
       "quotesToApprove": {
         "title": "Quali preventivi aspettano un'approvazione?",
@@ -284,7 +284,7 @@
       "openRecord": "Apri {record}",
       "openReview": "Apri la sua revisione",
       "ownReview": "Si decide nella sua revisione.",
-      "ownPage": "La sua revisione arriva con le schermate della sua area: apri il record.",
+      "ownPage": "Apri il record per guardarlo.",
       "approve": "Approva",
       "approved": "Approvato. Il preventivo può essere inviato.",
       "rejected": "Respinto. Il preventivo torna in bozza; chi lo ha chiesto vede il motivo.",
@@ -809,7 +809,7 @@
       "doneReminder": "Fatto: il promemoria su {record}. Esce da Oggi."
     },
     "ruleAlert": {
-      "handled": "Una regola di eccezione ha sollevato questo avviso: prendine visione, assegnalo o risolvilo nell’avviso stesso (la sua pagina arriva con le schermate degli avvisi).",
+      "handled": "Una regola ha creato questo avviso. Di’ che l’hai visto, assegnalo a qualcuno o chiudilo qui.",
       "reading": "Sto leggendo dov’è il suo record…"
     },
     "coming": {

@@ -34,10 +34,6 @@
     "marketsAll": "Mercati attivi",
     "allBrands": "Tutti i marchi",
     "thisBrand": "Questo marchio",
-    "rows": "Righe",
-    "rowsStyles": "Righe: modelli",
-    "rowsOrders": "Ordini in produzione (in arrivo)",
-    "rowsLots": "Lotti di materiale (in arrivo)",
     "gapChip": "Lacuna: {gap}",
     "gapClear": "Togli il filtro lacuna",
     "every": "Ogni azienda raggiunta dal tuo ruolo (i suoi modelli e quelli comuni a tutte le aziende)"
@@ -71,7 +67,7 @@
     },
     "notInRole": "Non nel tuo ruolo",
     "held": {
-      "noList": "La sua lista non è ancora pronta",
+      "noList": "Questo numero non ha un elenco che puoi aprire",
       "role": "La sua lista non è nel tuo ruolo"
     }
   },
@@ -97,8 +93,8 @@
   },
   "fix": {
     "held": {
-      "declarations": "Dichiarazioni e istruzioni arrivano con il loro passo.",
-      "settings": "Regole e mercati arrivano con il loro passo.",
+      "declarations": "Non puoi aprire Dichiarazioni e istruzioni.",
+      "settings": "Non puoi aprire Regole e mercati.",
       "role": "Quella pagina non è nel tuo ruolo."
     }
   },

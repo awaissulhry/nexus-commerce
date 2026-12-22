@@ -124,7 +124,6 @@ function Ready({ view, model, actions, typed, routings }: { view: OperationMinut
             />
             {!sameText(view.inForce.standardMinutes, current.standardMinutes) && <p className="fw-opd-hint fw-opd-warn">{t('minutes.notYetMoved', { minutes: minutesText(current.standardMinutes, locale) })}</p>}
             {typedHeld === null ? typed : <p className="fw-opd-hint">{t(typedHeld)}</p>}
-            <p className="fw-opd-hint">{t('minutes.suggestedLater')}</p>
           </div>
         </Card>
         <Card header={t('versions.title', { count: view.versions.length })} description={t('versions.intro')}>

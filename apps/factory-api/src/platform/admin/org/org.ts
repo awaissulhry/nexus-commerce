@@ -9,7 +9,7 @@ import { sellerOf } from '@nexus/factory-domain/invoicing/document'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
 import { usualCallsInCommand } from '../../../modules/production/calls/usual'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import type {
@@ -45,7 +45,7 @@ function contextOf(caller: CommandCaller): RequestContext {
   return caller.factoryContext
 }
 const actor = (caller: CommandCaller) => actorOf(contextOf(caller))
-const createdBy = (context: RequestContext) => (context.audience === 'office' ? context.actorId : null)
+export const createdBy = (context: RequestContext) => (context.audience === 'office' ? context.actorId : null)
 
 function mayDo(caller: CommandCaller, permission: string, scope: { companyId: string; siteId?: string }): void {
   if (!can(actor(caller), permission as never, scope)) throw new ForbiddenError()
@@ -59,7 +59,7 @@ function inUse(what: string, uses: Readonly<Record<string, number>>): never {
   throw new DomainError('conflict', `${what} is still in use: archive or move what uses it first.`, issues)
 }
 
-const COMPANY = {
+export const COMPANY = {
   id: true,
   code: true,
   legalName: true,
@@ -86,10 +86,10 @@ const COMPANY = {
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.CompanySelect
-type CompanyRow = Prisma.CompanyGetPayload<{ select: typeof COMPANY }>
+export type CompanyRow = Prisma.CompanyGetPayload<{ select: typeof COMPANY }>
 
-const SITE = { id: true, companyId: true, code: true, name: true, kind: true, address: true, timezone: true, status: true, version: true, createdAt: true, updatedAt: true } as const satisfies Prisma.SiteSelect
-type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE }>
+export const SITE = { id: true, companyId: true, code: true, name: true, kind: true, address: true, timezone: true, status: true, version: true, createdAt: true, updatedAt: true } as const satisfies Prisma.SiteSelect
+export type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE }>
 const LINE = { id: true, companyId: true, siteId: true, code: true, name: true, status: true, version: true } as const satisfies Prisma.LineSelect
 const CENTRE = { id: true, companyId: true, siteId: true, code: true, name: true, kind: true, status: true, version: true } as const satisfies Prisma.WorkCentreSelect
 const STATION = { id: true, companyId: true, siteId: true, lineId: true, workCentreId: true, code: true, name: true, status: true, version: true } as const satisfies Prisma.StationSelect
@@ -149,7 +149,7 @@ type SiteCounts = SiteView['counts']
 const NO_COUNTS: SiteCounts = { lines: 0, stations: 0, workCentres: 0, devices: 0, printers: 0 }
 
 /** The active rows on each site (archived lines, centres and stations, revoked devices and archived printers left out). */
-async function siteCounts(client: Client, siteIds: readonly string[]): Promise<Map<string, SiteCounts>> {
+export async function siteCounts(client: Client, siteIds: readonly string[]): Promise<Map<string, SiteCounts>> {
   const out = new Map<string, SiteCounts>(siteIds.map((id) => [id, { ...NO_COUNTS }]))
   if (siteIds.length === 0) return out
   const where = { siteId: { in: [...siteIds] } }
@@ -174,7 +174,7 @@ async function siteCounts(client: Client, siteIds: readonly string[]): Promise<M
   return out
 }
 
-function siteView(row: SiteRow, counts: SiteCounts = NO_COUNTS): SiteView {
+export function siteView(row: SiteRow, counts: SiteCounts = NO_COUNTS): SiteView {
   return {
     id: row.id,
     companyId: row.companyId,
@@ -294,7 +294,7 @@ export async function getSite(caller: CommandCaller, siteId: string) {
 
 // ---- companies --------------------------------------------------------------------------------------------------------
 
-const auditedCompany = (row: CompanyRow) => {
+export const auditedCompany = (row: CompanyRow) => {
   const { id: _id, version: _version, createdAt: _created, updatedAt: _updated, ...fields } = row
   return { ...fields, shareCapital: row.shareCapital === null ? null : row.shareCapital.toFixed(2) }
 }
@@ -347,10 +347,9 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
 
 // ---- sites ------------------------------------------------------------------------------------------------------------
 
-const auditedSite = (row: SiteRow) => ({ companyId: row.companyId, code: row.code, name: row.name, kind: row.kind, address: row.address, timezone: row.timezone, status: row.status })
+export const auditedSite = (row: SiteRow) => ({ companyId: row.companyId, code: row.code, name: row.name, kind: row.kind, address: row.address, timezone: row.timezone, status: row.status })
 
-/** org.createSite: a plant, warehouse or office of a company the caller manages sites of, with its floor rules (baskets at print on), its help calls
- *  (not an office) and the plan of every morning (a plant). */
+/** org.createSite: a plant, warehouse or office of a company the caller manages sites of. */
 export async function createSite(caller: CommandCaller, input: CreateSiteBody, idempotencyKey?: string): Promise<SiteView> {
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: input.companyId }, select: { id: true, status: true, timezone: true } }))
   if (!company || !can(actor(caller), COMPANIES_VIEW, { companyId: company.id })) throw new NotFoundError('Company not found.')
@@ -358,34 +357,40 @@ export async function createSite(caller: CommandCaller, input: CreateSiteBody, i
   if (company.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The company is archived.', [{ path: 'body/companyId', message: 'archived' }])
   const taken = await caller.withClient((client) => client.site.findFirst({ where: { code: input.code }, select: { id: true } }))
   if (taken) throw new ConflictError(`The tenant already has a site ${input.code}.`)
-  const { result } = await command(caller, { name: 'org.createSite', idempotencyKey, input }, async (tools) => {
-    const { tx, audit, now, context } = tools
-    const id = newId()
-    const row = await tx.site.create({
-      data: {
-        id,
-        companyId: company.id,
-        code: input.code,
-        name: input.name,
-        kind: input.kind,
-        timezone: input.timezone ?? company.timezone,
-        ...(input.address ? { address: input.address } : {}),
-        createdAt: now,
-        updatedAt: now,
-        createdById: createdBy(context),
-      },
-      select: SITE,
-    })
-    audit({ recordType: 'Site', recordId: id, companyId: row.companyId, siteId: id, after: auditedSite(row) })
-    // A new site starts with its floor rules on record: the defaults, and the print makes the baskets. Sites made before keep theirs.
-    await tx.productionSettings.create({ data: { id, companyId: row.companyId, siteId: id, ...NEW_SITE_FLOOR_CHECKS, createdById: createdBy(context) }, select: { id: true } })
-    audit({ recordType: 'ProductionSettings', recordId: id, companyId: row.companyId, siteId: id, after: { ...NEW_SITE_FLOOR_CHECKS } })
-    // Its floor can call for help from the first day, and a plant works out what to buy every morning. Both may be changed or switched off.
-    if (row.kind !== 'OFFICE') await usualCallsInCommand(tools, { id, companyId: row.companyId })
-    if (row.kind === 'PLANT') await morningRunOnInCommand(tools, { id, companyId: row.companyId })
-    return siteView(row)
-  })
+  const { result } = await command(caller, { name: 'org.createSite', idempotencyKey, input }, async (tools) => siteView(await siteInCommand(tools, company, input)))
   return result
+}
+
+/**
+ * A site made inside a command (org.createSite; a new company from one window, platform/admin/new-company), whose caller has asked
+ * sites.manage for the company. It starts with its floor rules on record (the defaults, and the print makes the baskets; sites made
+ * before keep theirs); its floor can call for help from the first day and a plant works out what to buy every morning. All of it may be
+ * changed or switched off.
+ */
+export async function siteInCommand(tools: CommandTools, company: { readonly id: string; readonly timezone: string }, input: Omit<CreateSiteBody, 'companyId'>): Promise<SiteRow> {
+  const { tx, audit, now, context } = tools
+  const id = newId()
+  const row = await tx.site.create({
+    data: {
+      id,
+      companyId: company.id,
+      code: input.code,
+      name: input.name,
+      kind: input.kind,
+      timezone: input.timezone ?? company.timezone,
+      ...(input.address ? { address: input.address } : {}),
+      createdAt: now,
+      updatedAt: now,
+      createdById: createdBy(context),
+    },
+    select: SITE,
+  })
+  audit({ action: 'org.createSite', recordType: 'Site', recordId: id, companyId: row.companyId, siteId: id, after: auditedSite(row) })
+  await tx.productionSettings.create({ data: { id, companyId: row.companyId, siteId: id, ...NEW_SITE_FLOOR_CHECKS, createdById: createdBy(context) }, select: { id: true } })
+  audit({ action: 'org.createSite', recordType: 'ProductionSettings', recordId: id, companyId: row.companyId, siteId: id, after: { ...NEW_SITE_FLOOR_CHECKS } })
+  if (row.kind !== 'OFFICE') await usualCallsInCommand(tools, { id, companyId: row.companyId })
+  if (row.kind === 'PLANT') await morningRunOnInCommand(tools, { id, companyId: row.companyId })
+  return row
 }
 
 /** org.editSite: name, kind, time zone, address, or archived (only while no active line, station, device or printer is on it). */

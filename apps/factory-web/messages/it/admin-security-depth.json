@@ -95,7 +95,6 @@
     },
     "done_one": "1 sessione di {name} terminata.",
     "done_other": "{count} sessioni di {name} terminate.",
-    "historyLater": "Lo storico degli accessi (ora, paese, dispositivo, metodo, esito per 90 giorni) arriverà in un'ondata successiva.",
     "selfTitle": "Le tue sessioni",
     "toProfile": "Apri il mio profilo"
   },

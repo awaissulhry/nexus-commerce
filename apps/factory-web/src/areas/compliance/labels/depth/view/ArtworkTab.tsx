@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ExternalLink, FileUp, Send } from 'lucide-react'
+import { ExternalLink, FileUp } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { SignOffPanel, type SignOffStep } from '@nexus/ui/components/SignOffPanel/index'
@@ -53,9 +53,6 @@ function Proofs({ detail, artwork, depth, prefix, workOrders, actions }: { detai
             <span className="fw-q-actions">
               <Button size="sm" variant="primary" heldReason={add ? d(add) : null} onClick={() => actions?.onDialog?.({ kind: 'addProof', note: '' })}>
                 <FileUp size={13} aria-hidden /> {d('artwork.add')}
-              </Button>
-              <Button size="sm" heldReason={d('held.brandLater')}>
-                <Send size={13} aria-hidden /> {d('artwork.send')}
               </Button>
             </span>
           </div>

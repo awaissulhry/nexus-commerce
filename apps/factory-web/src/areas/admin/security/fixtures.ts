@@ -4,9 +4,10 @@ import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { rolePermissions } from '../../../shell/design-data'
 import { STEP_UP_CLOSED, type StepUpModel } from '../shared/model'
 import { inShell, PREFIX } from '../shared/fixtures'
-import type { Drill, DrillStatus, FingerprintAnswer, SecurityFacts, TwoFactorList, TwoFactorPreview, TwoFactorRole } from './api'
+import type { Attention, Drill, DrillStatus, FingerprintAnswer, SecurityFacts, TwoFactorList, TwoFactorPreview, TwoFactorRole } from './api'
 import type { PriceHolders, PriceHolderRole } from './api' // F-CP-145
 import { emptyDrillForm, LOADING, NO_DIALOG, type Dialog, type Read, type SecurityViewModel } from './model'
+import { AttentionSection } from './view/AttentionSection'
 import { SecurityView } from './view/SecurityView'
 import { DEMO_EVENTS, DEMO_SETTINGS } from './sessions/fixtures'
 import type { SecurityDepthModel } from './sessions/view/SecurityDepth'
@@ -212,13 +213,26 @@ export const PRICE_HOLDERS: PriceHolders = {
 const prices = (read: Read<PriceHolders>, canMakeRole = true): Partial<SecurityViewModel> => ({ priceHolders: read, canMakeRole })
 // ---- end F-CP-145
 
-type Case = { model: SecurityViewModel; permissions?: readonly string[]; stepUp?: StepUpModel }
+// B-W2a-36: Needs attention, made-up facts (a connection, a domain, a tablet, the drill, two people without two-factor).
+const ATTENTION: Attention = {
+  asOf: '2026-10-29T09:42:00.000Z',
+  items: [
+    { kind: 'integrationFailing', subject: 'SDI Officina Demo', state: null, since: '2026-10-29T08:12:00.000Z', count: null, days: null, href: '/admin/connections/0190f0e2-6060-7000-8000-000000000001', severity: 'critical' },
+    { kind: 'mailDomain', subject: 'officina-demo.example.com', state: 'PENDING', since: null, count: null, days: null, href: '/admin/connections#mail', severity: 'warning' },
+    { kind: 'tabletUnseen', subject: 'Taglio 2', state: null, since: '2026-10-26T15:40:00.000Z', count: null, days: 3, href: '/admin/devices/0190f0e2-6161-7000-8000-000000000002', severity: 'warning' },
+    { kind: 'drill', subject: null, state: 'due_soon', since: '2026-08-09', count: null, days: 8, href: '/admin/security#backups', severity: 'warning' },
+    { kind: 'twoFactorMissing', subject: null, state: null, since: null, count: 2, days: null, href: '/admin/security#sign-in', severity: 'warning' },
+  ],
+  unread: [],
+}
+
+type Case = { model: SecurityViewModel; permissions?: readonly string[]; stepUp?: StepUpModel; attention?: Read<Attention> }
 
 const OWNER = rolePermissions('owner')
 const READER = rolePermissions('read_only')
 
 function SecurityDesign({ model: c }: { model: Case }) {
-  return inShell('/admin/security', createElement(SecurityView, { model: c.model, stepUp: c.stepUp ?? STEP_UP_CLOSED }), c.permissions ?? OWNER)
+  return inShell('/admin/security', createElement(SecurityView, { model: c.model, stepUp: c.stepUp ?? STEP_UP_CLOSED, attention: createElement(AttentionSection, { attention: c.attention ?? ok({ ...ATTENTION, items: [] }), prefix: PREFIX }) }), c.permissions ?? OWNER)
 }
 
 export const designScreen = defineDesignScreen<Case>({
@@ -227,6 +241,10 @@ export const designScreen = defineDesignScreen<Case>({
   view: SecurityDesign,
   cases: [
     { id: 'normal', label: 'Every part read; restore drill due in 8 days', model: { model: model() }, note: 'Scheduled jobs and backups say "Not watched yet": never shown as working. Two-factor per role in the list frame.' },
+    { id: 'attention', label: 'What went wrong since', model: { model: model(), attention: ok(ATTENTION) }, note: 'Each row opens the page that repairs it.' },
+    { id: 'attention-partial', label: 'Some facts are not the reader’s', model: { model: model(), attention: ok({ ...ATTENTION, items: ATTENTION.items.slice(3), unread: ['integrationFailing', 'mailDomain', 'tabletUnseen'] }) } },
+    { id: 'attention-loading', label: 'What went wrong: loading', model: { model: model(), attention: LOADING } },
+    { id: 'attention-error', label: 'What went wrong: could not be read', model: { model: model(), attention: { state: 'failed', problem: 'problem.unavailable' } } },
     { id: 'drill-ok', label: 'Drill done 3 days ago', model: { model: model({ facts: ok({ ...facts(OK, [drill(4, { drilledOn: '2026-10-27', result: 'PASSED' }), PASSED_AUG]) }) }) } },
     { id: 'drill-failed', label: 'The last drill failed', model: { model: model({ facts: ok(facts(FAILED, [FAILED_OCT, PASSED_AUG, PASSED_MAY])) }) }, note: 'Invoices differed; the due date stays the last pass’s.' },
     { id: 'drill-overdue', label: 'Drill overdue', model: { model: model({ facts: ok(facts(OVERDUE, [PASSED_MAY])) }) } },

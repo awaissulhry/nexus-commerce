@@ -174,15 +174,12 @@
     "show": "Show"
   },
   "documents": {
-    "later": "Appointment letters, training certificates, PPE receipts and rate publications come with their pages.",
     "leaving": "Leaver steps",
     "noPayslips": "No payslips: the payroll provider keeps them.",
     "none": "No documents.",
     "notice": "Notice acknowledged ({label})",
     "privacy": "Admin › Privacy & notices",
     "title": "Documents",
-    "upload": "Upload",
-    "uploadHeld": "Upload comes with a file space for HR only: today the generic files are readable by many roles.",
     "what": "Document",
     "when": "When · site",
     "where": "Where",
@@ -288,8 +285,8 @@
     "defaultShift": "Default shift",
     "noLines": "No line read for this site.",
     "noShift": "None (Planning › Planning settings)",
-    "roleHint": "Changing the role: what it changes (courses, PPE, a visit) comes with the role risk sheets.",
-    "roleSheetLater": "The role's risk sheet comes with the plant's risk assessment.",
+    "roleHint": "A new role can need other courses, PPE and a visit: look at its risk sheet.",
+    "roleSheetLater": "Its risk sheet stands in the plant’s risk assessment.",
     "teamSince": "since {day}",
     "title": "Job",
     "why": "Role, team and contract that drive shifts, training, PPE and visits."

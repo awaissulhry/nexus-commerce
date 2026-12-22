@@ -51,7 +51,7 @@
   },
   "lines": {
     "invoice": "Fattura del fornitore",
-    "invoiceWhere": "Abbinata a questo ricevimento in Amministrazione, nella pagina delle fatture fornitori (arriva con le schermate delle fatture fornitori).",
+    "invoiceWhere": "Abbinata a questo ricevimento in Amministrazione › Fatture fornitori.",
     "discrepancies": "Difformità",
     "discrepanciesValue": "{count} registrate · {open} non chiuse",
     "rowMenu": "Azioni per la riga {seq}",

@@ -195,7 +195,7 @@
     "noPeople": "La ricerca per nome richiede il permesso di vedere i dipendenti.",
     "sheetReason": "Indica perché apri la giornata di questa persona.",
     "pickPerson": "Scegli prima una persona.",
-    "noPayroll": "Persone › Esportazione paghe non è ancora disponibile."
+    "noPayroll": "Non c’è una pagina paghe da aprire."
   },
   "select": {
     "oneByOne": "Si decide da solo: aprilo.",

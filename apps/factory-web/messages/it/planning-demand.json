@@ -50,7 +50,7 @@
     "hint": "{sources} · {late} in ritardo · {after} oltre l’orizzonte",
     "later": {
       "BRANDS": "Non ancora nota: la domanda dei marchi arriva con i marchi di Nexus Commerce",
-      "FORECAST": "Non ancora nota: la previsione arriva più avanti"
+      "FORECAST": "Non c’è una previsione"
     }
   },
   "tile": {
@@ -77,7 +77,7 @@
     "quotesNote": "I preventivi non sono ancora vinti: mai acquistati e mai nel totale fermo.",
     "held": {
       "BRANDS": "La domanda dei marchi non è ancora nota: arriva con i marchi di Nexus Commerce.",
-      "FORECAST": "La previsione non è ancora nota: arriva più avanti."
+      "FORECAST": "Non c’è una previsione."
     }
   },
   "layerCount": {

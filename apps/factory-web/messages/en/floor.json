@@ -425,7 +425,7 @@
     },
     "held": {
       "notice": "Read the notice first",
-      "coming": "Coming soon"
+      "coming": "This page does not open here"
     },
     "machine": "Machine problem",
     "clock": "Clock in & out",
@@ -470,7 +470,6 @@
     "action": {
       "cut": "Cut this hide",
       "workOrder": "Open at cutting",
-      "move": "Move here",
       "report": "Report a problem"
     },
     "hide": {

@@ -234,7 +234,7 @@
     "close": "Chiudi senza intervento",
     "makeJob": "Crea intervento",
     "lockedTitle": "{machine} è bloccata perché non sicura",
-    "lockedBody": "Prima un tecnico la controlla e la firma sicura; fino ad allora la richiesta non si unisce né si chiude (risposta H1).",
+    "lockedBody": "Prima un tecnico la controlla e la firma sicura; fino ad allora la richiesta non si unisce né si chiude.",
     "problem": "Problema",
     "noWords": "Nessuna descrizione scritta.",
     "reportedBy": "Segnalata da",
@@ -316,7 +316,7 @@
       "RUNNING": "La postazione può usarla subito.",
       "UNDER_MAINTENANCE": "Il tecnico continua a lavorarci."
     },
-    "law": "Solo un tecnico firma di nuovo sicura una macchina (D.Lgs. 81/2008 art. 71; risposta H1)."
+    "law": "Solo un tecnico firma di nuovo sicura una macchina (D.Lgs. 81/2008 art. 71)."
   },
   "report": {
     "title": "Segnala un problema",
@@ -485,8 +485,6 @@
     "requestsGone": "Le sue richieste non sono più aperte.",
     "noRequests": "Creato a mano: nessuna richiesta all’origine.",
     "openRequest": "Apri",
-    "criticality": "Criticità",
-    "criticalityLater": "Arriva con i piani preventivi",
     "side": "Stato e prossimo passo",
     "noDue": "Nessuna scadenza",
     "made": "Creato",
@@ -631,7 +629,7 @@
     "newJob": "Nuovo intervento",
     "retire": "Dismetti la macchina",
     "nextCheck": "Prossima verifica",
-    "nextCheckLater": "Arriva con le verifiche preventive e di legge",
+    "nextCheckLater": "Qui non puoi vedere le sue verifiche",
     "operators": "Operatori autorizzati",
     "operatorsLater": "Arrivano con Persone › Competenze e formazione",
     "openRequests_one": "Richiesta aperta ({count})",
@@ -642,7 +640,7 @@
     "date": "Data",
     "time": "Tempo",
     "failureCode": "Codice guasto",
-    "historyFoot": "Tutti gli interventi della macchina, dal più recente (al massimo 100). Codici guasto e costo arrivano più avanti."
+    "historyFoot": "Tutti gli interventi della macchina, dal più recente (al massimo 100)."
   },
   "print": {
     "button": "Stampa",
@@ -1056,7 +1054,7 @@
     "by": "Confermato da",
     "at": "Quando",
     "reporters": "Chi l’ha segnalata, e cosa vede",
-    "firstPiece": "Sono state toccate le regolazioni del punto: un controllo del primo pezzo dopo la riparazione arriva con una versione successiva (Qualità › Ispezioni).",
+    "firstPiece": "Sono state toccate le regolazioni del punto: controlla il primo pezzo dopo la riparazione (Qualità › Ispezioni).",
     "held": {
       "done": "Già confermato.",
       "noRight": "Lo conferma una persona che smista le richieste.",

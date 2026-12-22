@@ -46,7 +46,7 @@
     "chipHere": "In {place}",
     "inPackage": "in {name}",
     "packing": "The factory is packing it already",
-    "whole": "It goes on whole. Single pieces out of a box come later.",
+    "whole": "It goes on whole: a single piece cannot leave the box alone.",
     "partOther": "It holds pieces of other orders too, and goes on whole. Show all pieces to pick it.",
     "tick": "Put {name} in the package",
     "noneTitle": "Nothing is ready now",

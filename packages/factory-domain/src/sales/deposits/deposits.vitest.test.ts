@@ -85,19 +85,22 @@ describe('how to pay it (Q12: bank transfer)', () => {
 })
 
 describe("the company's bank account (Q12; stored with a step-up)", () => {
-  it('normalises and accepts an IBAN of a SEPA country with its length and check digits', () => {
+  it('normalises and accepts an IBAN with the length and check digits of its country, outside the SEPA countries too', () => {
     expect(bankDetailsOf({ accountHolder: ' Conceria Finta S.r.l. ', iban: 'it60 x054 2811 1010 0000 0123 456', bic: 'exmpitmm', bankName: null })).toEqual({
       value: { accountHolder: 'Conceria Finta S.r.l.', iban: 'IT60X0542811101000000123456', bic: 'EXMPITMM', bankName: null },
     })
+    // The registry's own examples for Pakistan and Turkey: a company there gives its customers its account as well.
+    expect(bankDetailsOf({ accountHolder: 'Seed B', iban: 'PK36 SCBL 0000 0011 2345 6702', bic: null, bankName: null })).toMatchObject({ value: { iban: 'PK36SCBL0000001123456702' } })
+    expect(bankDetailsOf({ accountHolder: 'Seed B', iban: 'TR33 0006 1005 1978 6457 8413 26', bic: null, bankName: null })).toMatchObject({ value: { iban: 'TR330006100519786457841326' } })
     expect(maskIban('IT60X0542811101000000123456')).toBe('IT60…3456')
     expect(normaliseIban(' de89 3704 0044 0532 0130 00 ')).toBe('DE89370400440532013000')
   })
 
-  it('refuses a wrong check digit, a wrong length, a country outside SEPA, a missing holder, a bad BIC', () => {
+  it('refuses a wrong check digit, a wrong length, a country without IBANs, a missing holder, a bad BIC', () => {
     const issues = (input: Parameters<typeof bankDetailsOf>[0]) => ('issues' in bankDetailsOf(input) ? (bankDetailsOf(input) as { issues: { path: string; message: string }[] }).issues : [])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT61X0542811101000000123456', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'The IBAN check digits do not match: check it again.' }])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT60X054281110100000012345', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'An IBAN of IT has 27 characters.' }])
-    expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('Not an IBAN of a SEPA country.')
+    expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('Not an IBAN of a country that has IBANs.')
     expect(issues({ accountHolder: null, iban: 'IT60X0542811101000000123456', bic: 'EXMP', bankName: null }).map((issue) => issue.path)).toEqual(['body/accountHolder', 'body/bic'])
   })
 

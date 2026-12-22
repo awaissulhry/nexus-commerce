@@ -453,11 +453,11 @@
       "FINAL": "Finale",
       "FINALHint": "I capi finiti di un ordine di lavoro.",
       "INLINE": "In linea",
-      "INLINEHint": "Durante la produzione; arriva con un'ondata successiva.",
+      "INLINEHint": "Durante la produzione.",
       "RETURN": "Reso",
       "RETURNHint": "Capi resi da un cliente: classifica ciascuno.",
       "held": {
-        "inline": "Le ispezioni in linea arrivano più avanti.",
+        "inline": "Non puoi avviare un’ispezione in linea.",
         "return": "Ispezionare i resi richiede i permessi di vedere i resi dei clienti e di valutarli.",
         "lot": "I lotti richiedono il permesso di vedere la scheda qualità di un lotto."
       },
@@ -981,7 +981,7 @@
     "subjectBatch": "Lotto di produzione {batch}",
     "subjectSerial": "Capo {serial}",
     "print": "Stampa",
-    "noMoney": "Sola lettura. Costi, prezzi e paghe non compaiono mai qui. Il fascicolo PDF e il link per le autorità arriveranno più avanti.",
+    "noMoney": "Sola lettura. Costi, prezzi e paghe non compaiono mai qui.",
     "loading": "Lettura delle prove…",
     "failed": "Non è stato possibile leggere le prove",
     "notFound": {

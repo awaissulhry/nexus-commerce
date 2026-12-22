@@ -125,7 +125,7 @@ export function looksLikeLabel(query: string): boolean {
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-/** Pages whose name, area or other words match every word of the query; names that start with it first. Empty query: all pages. */
+/** Pages whose name, area or other words match every word of the query; the page with exactly this name first, then names that start with it. Empty query: all pages. */
 export function matchPages(pages: readonly PalettePage[], query: string): PalettePage[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return [...pages]
@@ -133,7 +133,8 @@ export function matchPages(pages: readonly PalettePage[], query: string): Palett
     const label = fold(page.label)
     const haystack = `${label} ${fold(page.area)} ${fold(page.words ?? '')}`
     if (!words.every((word) => haystack.includes(word))) return []
-    const score = label.startsWith(words.join(' ')) ? 0 : words.every((word) => label.includes(word)) ? 1 : 2
+    const typed = words.join(' ')
+    const score = label === typed ? -1 : label.startsWith(typed) ? 0 : words.every((word) => label.includes(word)) ? 1 : 2
     return [{ page, score }]
   })
   return scored.sort((a, b) => a.score - b.score).map((entry) => entry.page)

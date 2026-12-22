@@ -83,7 +83,7 @@
     "DEBIT_NOTE_OFF": "Le note di debito attendono il commercialista: il loro interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "DEBIT_NOTE_TARGET": "La fattura a cui si aggiunge questa nota di debito non può averne una.",
     "SELF_INVOICE_OFF": "Le autofatture attendono il commercialista: il loro interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
-    "SELF_INVOICE_KIND": "Questo tipo di autofattura non è ancora disponibile.",
+    "SELF_INVOICE_KIND": "L’app non può fare questo tipo di autofattura.",
     "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero."
   },
   "checks": {
@@ -629,7 +629,7 @@
     "copyReference": "Copia il riferimento",
     "left": "Da collocare",
     "loading": "Caricamento dell’incasso…",
-    "noBankLine": "Nessuna riga bancaria collegata: l’importazione dalla banca arriverà dopo.",
+    "noBankLine": "Nessuna riga bancaria collegata.",
     "nothing": {
       "body": "Collocalo su acconti e fatture del cliente.",
       "title": "Non ancora collocato",
@@ -736,7 +736,7 @@
       "reference": "Questo riferimento bancario è già registrato: un bonifico conta una volta sola.",
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "state": "Il suo stato ora non lo consente: viene riletto.",
-      "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
+      "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
       "unavailable": "Il server non ha risposto: riprova tra poco."
@@ -1052,7 +1052,7 @@
       },
       "explain": "Le fatture arrivano allo SDI tramite un intermediario accreditato, un collegamento per azienda.",
       "intermediary": "L’intermediario è ancora da scegliere con il commercialista; fino ad allora le risposte sono simulate.",
-      "intermediaryNone": "Ancora nessun collegamento SDI: l’intermediario è da scegliere con il commercialista e lo collega l’assistenza Nexus. Fino ad allora niente va allo SDI e niente è simulato; le fatture si emettono con numero e PDF.",
+      "intermediaryNone": "Lo SDI non è collegato. Niente va allo SDI e niente è simulato. Le fatture hanno numero e PDF; le fatture elettroniche le invia il tuo commercialista.",
       "mode": {
         "FAKE": "Simulata (nulla esce)",
         "LIVE": "Reale",

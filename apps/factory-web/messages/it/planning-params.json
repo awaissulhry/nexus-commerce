@@ -315,7 +315,6 @@
       "weeksTo_other": "{count} settimane fino a {to}",
       "months_one": "{count} mese fino a {to}",
       "months_other": "{count} mesi fino a {to}",
-      "fencesLater": "Le barriere temporali (congelata, di conferma, previsionale, di capacità) arrivano in una versione successiva.",
       "fixFirst_one": "Correggi prima {count} campo.",
       "fixFirst_other": "Correggi prima {count} campi.",
       "failed": "Impossibile caricare orizzonte e barriere",

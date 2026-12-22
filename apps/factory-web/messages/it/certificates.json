@@ -617,7 +617,7 @@
       "OPEN": "La finestra di rinnovo è aperta: chiedere all'organismo notificato entro il {closes} (aperta dal {opens}; il certificato scade il {date}).",
       "CLOSED": "La finestra di rinnovo si è chiusa il {closes}: il certificato scade il {date}. Se una domanda tardiva è ancora accolta lo decide l'organismo notificato.",
       "ENDED": "Il certificato è scaduto il {date}: un rinnovo è un nuovo certificato dell'organismo notificato.",
-      "law": "Da 12 a 6 mesi prima della fine, come PRD-283 legge il Reg. (UE) 2016/425 Allegato V; valgono le date del vostro organismo notificato."
+      "law": "Da 12 a 6 mesi prima della fine, come Nexus legge il Reg. (UE) 2016/425 Allegato V; valgono le date del vostro organismo notificato."
     },
     "stages": {
       "title": "Avvisi di scadenza",

@@ -17,7 +17,7 @@
     },
     "new": {
       "menu": "New",
-      "notBuilt": "Its page is not built yet.",
+      "notBuilt": "There is no page for it.",
       "quote": "New quote",
       "purchaseOrder": "New purchase order",
       "workOrder": "New work order",
@@ -200,7 +200,7 @@
       "title": "My lists",
       "seeAll": "See all {count}",
       "seeAllMore": "See all",
-      "moreNoList": "More in the list (its page is not built yet)",
+      "moreNoList": "There are more. They have no list of their own.",
       "allShown": "{count} in all",
       "quotesToApprove": {
         "title": "Which quotes wait for an approval?",
@@ -284,7 +284,7 @@
       "openRecord": "Open {record}",
       "openReview": "Open its review",
       "ownReview": "It is decided in its own review.",
-      "ownPage": "Its review comes with its area's screens: open the record.",
+      "ownPage": "Open the record to look at it.",
       "approve": "Approve",
       "approved": "Approved. The quote can be sent.",
       "rejected": "Rejected. The quote is a draft again; the requester sees why.",
@@ -809,7 +809,7 @@
       "doneReminder": "Done: the reminder on {record}. It leaves Today."
     },
     "ruleAlert": {
-      "handled": "An exception rule raised this alert: acknowledge, assign or resolve it in the alert itself (its own page comes with the alerts screens).",
+      "handled": "A rule made this alert. Say that you saw it, give it to somebody, or close it here.",
       "reading": "Reading where its record is…"
     },
     "coming": {

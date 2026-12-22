@@ -128,7 +128,7 @@
     "admin": {
       "area": "Admin",
       "main": "Main",
-      "overview": "All settings",
+      "overview": "Settings",
       "organisation": "Organisation",
       "companies": "Companies & sites",
       "devices": "Devices & printers",

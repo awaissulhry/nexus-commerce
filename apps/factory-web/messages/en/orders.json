@@ -1038,7 +1038,7 @@
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
       "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
-      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "issue": {
         "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents & numbering). Nothing was recorded.",
@@ -3885,7 +3885,7 @@
         "freightCounted": "Freight from the shipments is counted (in the order's currency only).",
         "freightNone": "No freight cost is on the order's shipments yet: before a shipment, set an estimate by hand.",
         "hand": "A cost set by hand is added to the computed cost; Put back removes it. A margin is never typed.",
-        "bankCharges": "Bank charges written off on payments are not in the margin yet (a later job)."
+        "bankCharges": "Bank charges written off on payments are not in the margin."
       },
       "setCost": {
         "door": "Set a cost by hand…",
@@ -3893,7 +3893,7 @@
         "go": "Set the cost",
         "sub": "Margin now {pct}",
         "kind": "Part",
-        "kindHint": "A line added to the computed cost; replacing a computed part comes later.",
+        "kindHint": "A line added to the computed cost. A computed part cannot be replaced.",
         "amount": "Amount ({currency})",
         "problem": "Type an amount above 0, for example 320.00.",
         "happens": {

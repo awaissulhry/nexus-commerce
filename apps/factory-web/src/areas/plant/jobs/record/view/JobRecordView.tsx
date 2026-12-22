@@ -314,7 +314,6 @@ function ProblemTab({ model, value, actions, can, t, place }: TabProps) {
                   { label: t('detail.place'), value: [card.machine.siteCode, card.machine.line?.code, card.machine.station ? `${card.machine.station.code} · ${card.machine.station.name}` : null, card.machine.workCentre?.code].filter(Boolean).join(' · ') || '—' },
                   { label: t('detail.statusSince'), value: formatDateTime(card.machine.statusSince, place) },
                   { label: t('detail.requests30'), value: String(card.requestsIn30Days) },
-                  { label: t('record.criticality'), value: t('record.criticalityLater') },
                 ]}
               />
               <p className="fw-pl-h3">{t('detail.lastJobs')}</p>

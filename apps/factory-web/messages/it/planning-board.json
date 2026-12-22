@@ -274,7 +274,7 @@
     "lane": "Corsia",
     "when": "Quando",
     "startsLate": "Inizia in ritardo",
-    "gates": "I controlli di campione e qualità sul tabellone arrivano più avanti; li mostra l'ordine di lavoro."
+    "gates": "L’ordine di lavoro mostra i suoi controlli di campione e qualità."
   },
   "drop": {
     "title": "{lane} sarebbe al {pct}% {when}",

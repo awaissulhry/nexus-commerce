@@ -74,7 +74,7 @@
   "dueOn": "Scade il {date}",
   "plans": {
     "title": "Piani",
-    "note": "Ogni verifica periodica (la manutenzione programmata a tempo o a utilizzo arriverà più avanti).",
+    "note": "Ogni verifica periodica.",
     "label": "Piani di verifica",
     "status": "Quali piani",
     "active": "Attivi",
@@ -324,7 +324,7 @@
   "lock": {
     "title": "Blocca {machine} come non sicura",
     "reach": "La macchina diventa da non usare: sulla sua postazione, sul tablet e in ogni elenco; non le si assegna lavoro.",
-    "reversal": "Solo un tecnico la dichiara di nuovo sicura (risposta del titolare H1).",
+    "reversal": "Solo un tecnico la dichiara di nuovo sicura.",
     "joins": "Il blocco si unisce all’intervento aperto di questa verifica, se c’è.",
     "law": "Le attrezzature di lavoro si mantengono sicure; una macchina trovata non sicura non si usa finché non è rimessa a posto.",
     "note": "Nota per il tecnico",

@@ -926,7 +926,7 @@
     "droppedTitle_one": "{count} parte è stata lasciata fuori",
     "droppedTitle_other": "{count} parti sono state lasciate fuori",
     "dropped": {
-      "mtm": "Riga {line}: il su misura arriva più avanti, il capo non è copiato.",
+      "mtm": "Riga {line}: il capo su misura non è copiato.",
       "size": "Riga {line}: la taglia {size} non è più offerta in quella variante.",
       "noSizes": "Riga {line}: nessuna delle sue taglie è più offerta.",
       "other": "Riga {line}: il modello o la variante non è più offerto."
