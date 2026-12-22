@@ -530,7 +530,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
   const messages = useMemo<PortalThreadMessage[]>(() => {
     const all = [...(read?.messages ?? []), ...older]
     // The API pages newest first; a conversation reads down, oldest first.
-    return [...all.slice().reverse().map((message) => portalMessageOf(message, locale)), ...waits.map((item) => waitingMessageOf(item, locale))]
+    return [...all.slice().reverse().map((message) => portalMessageOf(message, locale)), ...waits.map((item) => waitingMessageOf(item, locale, all))]
   }, [read, older, locale, waits])
 
   // B-TH-222

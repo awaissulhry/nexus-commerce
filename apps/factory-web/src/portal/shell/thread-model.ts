@@ -149,10 +149,24 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
   }
 }
 
-/** The person's own message that has not gone yet, as the chat draws it at its end. */
-export function waitingMessageOf(item: PartnerWaiting, locale: string): PortalThreadMessage {
+/** The person's own message that has not gone yet, as the chat draws it at its end: with the message it answers, where the page has that one. */
+export function waitingMessageOf(item: PartnerWaiting, locale: string, loaded: readonly PartnerMessageRead[] = []): PortalThreadMessage {
+  const answers = item.replyToMessageId ? loaded.find((message) => message.id === item.replyToMessageId && !message.erased && !message.deleted) : undefined
   return {
     id: waitingCardId(item.id),
+    ...(answers
+      ? {
+          replyTo: {
+            id: answers.id,
+            authorName: answers.author.name,
+            authorKind: answers.side === 'company' ? ('USER' as const) : ('PARTY' as const),
+            excerpt: answers.body.trim().slice(0, 200),
+            at: answers.at,
+            ...(answers.author.mine ? { mine: true } : {}),
+            fileCount: answers.attachments.length,
+          },
+        }
+      : {}),
     side: 'partner',
     channel: 'portal',
     author: { name: null, mine: true },

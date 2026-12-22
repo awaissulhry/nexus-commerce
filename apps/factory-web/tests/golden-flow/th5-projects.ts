@@ -206,7 +206,7 @@ export default defineStage({
     await flow.step('sales writes an office note and a message to Brand Alpha in the portal, in the project’s thread', async () => {
       const { page } = sales
       await sales.go(`/products/projects/${run.id}`)
-      // tw- T.3 (W2.3): the audience chip — ONE menu of radio rows.
+      // Who reads it: the tabs on the box.
       await seen(audienceChip(page), 60_000)
       await chooseAudience(page, page, 'note')
       await page.getByRole('combobox', { name: BOX('mode.note'), exact: true }).fill(NOTE)

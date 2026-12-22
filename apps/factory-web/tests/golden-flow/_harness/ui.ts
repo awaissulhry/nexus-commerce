@@ -193,30 +193,30 @@ export async function routerActivity(page: Page, ms: number, action: () => Promi
   return seen
 }
 
-// ---- tw- T.3 → owr-s1-5 (5.5, moved to the new truth): the composer's three audience chips — "Customer sees it" · "Office note" ·
-// "For the floor" (an order chat) — above the writing row, pressed = in use. "Customer sees it" carries the two ways (Reply to X by email ·
-// In X's portal) as a small menu when both are offered; its name says the way in use ("Who reads what you write: Customer sees it · …").
+// ---- the writing box: the reader's tabs stand on it (the customer by its name · "Office only" · "Floor" on an order's chat), pressed = who reads
+// what is written. The customer's two ways (by email · in their portal) are rows of the "+" menu; the box's `data-mode` says the way in use.
 const COMPOSER = words('record-thread-composer')
-/** The Office note chip (a press) — kept under its old name for the stages that call it (th5-projects, th6-records). */
-export const audienceChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-auds').getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('aud.office'))}`) })
-/** The "Customer sees it" chip: a menu of its two ways when both are offered, else a press. */
-export const customerChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-auds').getByRole('button', { name: new RegExp(`(^${escapeText(COMPOSER('aud.customer'))}|${escapeText(COMPOSER('modeLabel'))}: ${escapeText(COMPOSER('aud.customer'))})`) })
+const ATTACH = words('record-thread-attach')
+/** The tab "Office only". */
+export const audienceChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-tabs').getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('aud.office'))}`) })
+/** The customer's tab: the first one, in the customer's colour, by the customer's own name. */
+export const customerChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-tabs button.is-emerald')
+/** The "+" of the box: files, saved replies, a name, an amount, and the customer's two ways. */
+export const plusMenu = (scope: Page | Locator): Locator => scope.locator('.fw-rt-composer').getByRole('button', { name: ATTACH('clip.label'), exact: true })
 /**
- * A row of the Customer chip's menu: `reply` (by email) or `portal`, whatever the party's name. tw- fx1: the DS draws the row in use with
+ * A row of the "+" menu: `reply` (by email) or `portal`, whatever the party's name. tw- fx1: the DS draws the row in use with
  * a "✓" before its words (part of its accessible name) — the row may start with it.
  */
 const TICK = '(?:✓\\s*)?'
 export const audienceRow = (way: 'reply' | 'portal'): RegExp => new RegExp(`^${TICK}${escapeText(COMPOSER(way === 'reply' ? 'modeMenu.reply' : 'modeMenu.portal', { party: '@@' })).replace('@@', '.+')}$`)
 export async function chooseAudience(page: Page, scope: Page | Locator, way: 'note' | 'reply' | 'portal'): Promise<void> {
-  if (way === 'note') {
-    await audienceChip(scope).first().click()
-    await expect(audienceChip(scope).first()).toHaveAttribute('aria-pressed', 'true')
-    return
-  }
-  const chip = customerChip(scope).first()
-  if ((await chip.getAttribute('aria-haspopup')) === 'menu') await chooseFromMenu(chip, page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
-  else await chip.click()
-  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  const tab = way === 'note' ? audienceChip(scope).first() : customerChip(scope).first()
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-pressed', 'true')
+  if (way === 'note') return
+  const box = scope.locator('.fw-rt-composer').first()
+  if ((await box.getAttribute('data-mode')) !== way) await chooseFromMenu(plusMenu(scope).first(), page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
+  await expect(box).toHaveAttribute('data-mode', way)
 }
 // ---- end tw- T.3
 
