@@ -102,9 +102,11 @@ const sees = (caller: CommandCaller, grain: Grain): boolean => !!caller.factoryC
 const quotes: CompanyRead = async (caller, companyId) => {
   const { settings } = await getSalesSettings(caller, { companyId })
   const { inForce, defaults, reminders, company: own } = settings
-  const ownFloor = own?.marginFloorPct as unknown as string | null | undefined
+  // The save sends the floor back as it is: only for who sees it, as on its page.
+  const ownFloor = sees(caller, 'margin') ? (own?.marginFloorPct as unknown as string | null | undefined) : null
   const may = reminders.canManage
-  const nowPct = inForce.marginFloorPct as unknown as string | null | undefined
+  // A read marks the money, the answer leaves it out later: who may not see margins is asked here, so the rule is not there at all for them.
+  const nowPct = sees(caller, 'margin') ? (inForce.marginFloorPct as unknown as string | null | undefined) : null
   const usualPct = defaults.marginFloorPct as unknown as string
   return [
     ...rows('SalesSettings', may, {

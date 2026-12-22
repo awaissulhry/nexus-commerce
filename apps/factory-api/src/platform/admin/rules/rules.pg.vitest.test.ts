@@ -148,7 +148,18 @@ describe('who finds what', () => {
     expect(none).toBeGreaterThan(20)
   }, 240_000)
 
-  it('no amount for somebody who may not see that money: the rule is not there at all', async () => {
+  it('no rule about money for somebody who may not see that money: not its name, not its amount, not that or by whom it was changed', async () => {
+    // Each of the money rules has another answer than the usual one, given by the owner.
+    await ok('owner', 'PUT', '/sales/settings', { companyId: A, marginFloorPct: '31', discountLimitPct: '15', defaultValidityDays: 30, defaultDepositPct: null })
+    await admin(`UPDATE "SalesSettings" SET "marginFloorPct" = 32 WHERE id = $1`, [A])
+    const MONEY = { quoteMargin: 'margin', adjustYes: 'cost', costKeeper: 'cost', smallRest: 'price' } as const
+    for (const role of officeRoles) {
+      const answer = await list(role.key)
+      const held = new Set<string>(role.grains)
+      for (const [id, grain] of Object.entries(MONEY)) if (!held.has(grain)) expect(rule(answer, id), `${role.key} ${id}`).toBeUndefined()
+      expect(answer.changed, `${role.key}: the count says no more than the rows`).toBe(answer.rules.filter((entry: Json) => entry.changed).length)
+    }
+    expect(rule(await list('owner'), 'quoteMargin')).toMatchObject({ changed: true, margin: { nowPct: '32' } })
     for (const role of officeRoles) {
       const text = JSON.stringify(await list(role.key))
       const grains = new Set<string>(role.grains)
