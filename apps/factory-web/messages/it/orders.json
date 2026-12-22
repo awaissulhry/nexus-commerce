@@ -1305,7 +1305,7 @@
     "SHIPPED": "La merce è partita con {refs}: un ordine spedito non si annulla (per tornare indietro c'è il reso).",
     "INVOICE_DRAFT_one": "Prima l'amministrazione toglie una fattura in bozza dell'ordine.",
     "INVOICE_DRAFT_other": "Prima l'amministrazione toglie {count} fatture in bozza dell'ordine.",
-    "INVOICE_ISSUED": "Sono state emesse fatture dell'ordine ({refs}): un documento fiscale non si cancella mai; prima l'amministrazione emette una nota di credito.",
+    "INVOICE_ISSUED": "Sono state emesse fatture dell'ordine ({refs}): un documento fiscale non si cancella mai; prima l'amministrazione le storna per intero con una nota di credito.",
     "DEPOSITS_CANCELLED_one": "L'acconto non ancora pagato si annulla con l'ordine: al cliente non viene più chiesto.",
     "DEPOSITS_CANCELLED_other": "{count} acconti non ancora pagati si annullano con l'ordine: al cliente non vengono più chiesti.",
     "PAYMENT_STEPS_CANCELLED_one": "Si annulla {count} scadenza aperta del piano di pagamento.",

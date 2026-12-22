@@ -190,7 +190,8 @@ export interface CancelFacts {
   /** The work orders of its lines (repairs left out), with the leather cut for them (hides, area in the base unit). */
   readonly workOrders: readonly { readonly id: string; readonly number: string; readonly status: string; readonly cutHides: number; readonly cutArea: string | null }[]
   readonly shipments: readonly { readonly id: string; readonly number: string; readonly status: string }[]
-  readonly invoices: readonly { readonly id: string; readonly number: string | null; readonly docType: string; readonly status: string }[]
+  /** `creditedInFull`: issued credit notes took all of its gross off (absent or false: part of it, or nothing). */
+  readonly invoices: readonly { readonly id: string; readonly number: string | null; readonly docType: string; readonly status: string; readonly creditedInFull?: boolean | undefined }[]
   /** B-W2a-F2: `stepKind` BEFORE_SHIPPING for a before-shipping step's own request (the balance), else the deposit. */
   // gh-s1-cancel-money: `paid` = what its allocations placed on it (reversals counted); absent or 0: nothing paid on it.
   readonly deposits: readonly { readonly id: string; readonly status: string; readonly amount: MinorUnits; readonly stepKind?: string | null | undefined; readonly paid?: MinorUnits | undefined }[]
@@ -246,11 +247,13 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   if (preparing.length > 0) blocks.push(item('SHIPMENT_IN_PREPARATION', `Shipments being packed for it are cancelled first in the warehouse (${numbers(preparing)}).`, preparing))
   const left = facts.shipments.filter((row) => LEFT.has(row.status)).map((row) => ({ type: 'Shipment', id: row.id, number: row.number }))
   if (left.length > 0 && CANCEL_STATUSES.includes(facts.status)) blocks.push(item('SHIPPED', `Goods left with ${numbers(left)}: a shipped order is not cancelled (a return is the way back).`, left))
-  const goodsInvoices = facts.invoices.filter((row) => row.docType !== 'TD02')
+  // A deposit invoice bills the deposit (named below), and a credit note is what takes an invoice back: neither asks for money for
+  // the goods. An invoice credited in full asks for nothing any more, so it holds the cancel no longer; one credited in part does.
+  const goodsInvoices = facts.invoices.filter((row) => row.docType !== 'TD02' && row.docType !== 'TD04' && !row.creditedInFull)
   const draftInvoices = goodsInvoices.filter((row) => row.status === 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
   if (draftInvoices.length > 0) blocks.push(item('INVOICE_DRAFT', `Draft invoices of the order are removed first in Finance (${draftInvoices.length}).`, draftInvoices))
   const issued = goodsInvoices.filter((row) => row.status !== 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
-  if (issued.length > 0) blocks.push(item('INVOICE_ISSUED', `Invoices of the order were issued (${numbers(issued)}): a fiscal document is never deleted; Finance issues a credit note first.`, issued))
+  if (issued.length > 0) blocks.push(item('INVOICE_ISSUED', `Invoices of the order were issued (${numbers(issued)}): a fiscal document is never deleted; Finance credits each in full first.`, issued))
 
   // gh-s1-cancel-money (glitch hunt P0): only a request with nothing paid on it is "not paid yet"; one paid in part is named below.
   const openDeposits = facts.deposits.filter((row) => row.status === 'OPEN' && !((row.paid ?? 0) > 0))

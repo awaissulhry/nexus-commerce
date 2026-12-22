@@ -1305,7 +1305,7 @@
     "SHIPPED": "Goods left with {refs}: a shipped order is not cancelled (a return is the way back).",
     "INVOICE_DRAFT_one": "A draft invoice of the order is removed first in Finance.",
     "INVOICE_DRAFT_other": "{count} draft invoices of the order are removed first in Finance.",
-    "INVOICE_ISSUED": "Invoices of the order were issued ({refs}): a fiscal document is never deleted; Finance issues a credit note first.",
+    "INVOICE_ISSUED": "Invoices of the order were issued ({refs}): a fiscal document is never deleted; Finance credits each in full first.",
     "DEPOSITS_CANCELLED_one": "The deposit not paid yet is cancelled with the order: the customer is no longer asked for it.",
     "DEPOSITS_CANCELLED_other": "{count} deposits not paid yet are cancelled with the order: the customer is no longer asked for them.",
     "PAYMENT_STEPS_CANCELLED_one": "{count} open step of the payment schedule is cancelled.",

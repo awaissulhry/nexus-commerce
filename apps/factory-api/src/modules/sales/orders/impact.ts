@@ -47,6 +47,14 @@ export async function readCancelFacts(db: Reader, order: Pick<OrderRow, 'id' | '
   const purchaseOrders = poLines.length > 0 ? await db.purchaseOrder.findMany({ where: { id: { in: [...new Set(poLines.map((row) => row.purchaseOrderId))] }, status: { in: [...OPEN_PO] } }, select: { id: true, number: true }, orderBy: { number: 'asc' } }) : []
   // gh-s1-cancel-words (F8): the customer's change requests still waiting on it (named in what the cancel leaves behind).
   const changeRequests = await db.orderChangeRequest.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'COUNTERED'] } }, select: { id: true }, orderBy: { createdAt: 'asc' } })
+  // What issued credit notes took off each issued invoice (a draft credit note took nothing yet), as Finance's invoice page counts it.
+  const issued = facts.invoices.filter((row) => row.docType !== 'TD04' && row.status !== 'DRAFT').map((row) => row.id)
+  const credits = issued.length > 0 ? await db.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: issued } }, select: { creditOfId: true, grossTotal: true } }) : []
+  const grossOf = new Map(credits.length > 0 ? (await db.invoice.findMany({ where: { id: { in: issued } }, select: { id: true, grossTotal: true } })).map((row) => [row.id, row.grossTotal]) : [])
+  const creditedInFull = (invoiceId: string): boolean => {
+    const own = credits.filter((credit) => credit.creditOfId === invoiceId)
+    return own.length > 0 && own.reduce((sum, credit) => sum + credit.grossTotal, 0) >= (grossOf.get(invoiceId) ?? Number.POSITIVE_INFINITY)
+  }
   return {
     status: order.status,
     workOrders: facts.workOrders.map((row) => {
@@ -55,7 +63,7 @@ export async function readCancelFacts(db: Reader, order: Pick<OrderRow, 'id' | '
       return { id: row.id, number: row.number, status: row.status, cutHides: new Set(own.map((cut) => cut.hideId)).size, cutArea: own.length > 0 ? decimalText(area) : null }
     }),
     shipments: facts.shipments.map((row) => ({ id: row.id, number: row.number, status: row.status })),
-    invoices: facts.invoices.map((row) => ({ id: row.id, number: row.number, docType: row.docType, status: row.status })),
+    invoices: facts.invoices.map((row) => ({ id: row.id, number: row.number, docType: row.docType, status: row.status, creditedInFull: creditedInFull(row.id) })),
     deposits,
     milestones,
     reservations,
