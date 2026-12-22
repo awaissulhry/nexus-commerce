@@ -306,15 +306,16 @@ export function skippedWords(answer: DraftAnswer, rows: readonly SuggestionRow[]
   })
 }
 
-/** The mail to the supplier: subject and body with the PO lines (sent by the person's own mail app; Nexus sends nothing). */
-export function supplierMail(poNumber: string, supplierName: string, lines: readonly DraftLine[], pdfUrl: string): { subject: string; body: string } {
+/**
+ * The mail to the supplier: subject and body with the PO lines (sent by the person's own mail app; Nexus sends nothing).
+ * No link to the factory PDF: it needs a Nexus sign-in, and a mail app cannot be handed a file. The person attaches it.
+ */
+export function supplierMail(poNumber: string, supplierName: string, lines: readonly DraftLine[]): { subject: string; body: string } {
   const body = [
     `Hello ${supplierName},`,
     '',
     `Please find our purchase order ${poNumber}:`,
     ...lines.map(l => `- ${l.row.sku} · ${l.row.name}: ${l.qty} units`),
-    '',
-    `PDF: ${pdfUrl}`,
     '',
     'Please confirm the quantities and the delivery date.',
   ].join('\n')

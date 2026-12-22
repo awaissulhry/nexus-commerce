@@ -234,7 +234,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
 function mailOf(m: ResultRow, groups: readonly DraftGroup[], answer: DraftAnswer | null): { subject: string; body: string } {
   const supplierId = answer?.createdPos.find(p => p.id === m.id)?.supplierId ?? null
   const g = groups.find(x => x.kind === 'supplier' && x.supplierId === supplierId)
-  return supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? [], pdfUrl(m.id))
+  return supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? [])
 }
 
 function mailText(m: ResultRow, mail: { subject: string; body: string }): string {
@@ -261,7 +261,7 @@ function MailPreview({ row, done, suppliers, onClose, onCopied }: {
       size="lg"
       onClose={onClose}
       title={`E-mail ${row.forWhom}`}
-      subtitle="Opens your mail app with this text; Nexus does not send it. The PO stays a draft until you mark it sent."
+      subtitle="Opens your mail app with this text; Nexus does not send it. Download the PDF and add it there. The PO stays a draft until you mark it sent."
       footer={(
         <div className={s.footRow}>
           <Button onClick={() => { void navigator.clipboard?.writeText(mailText({ ...row, email }, mail)).then(onCopied) }}><Copy size={13} aria-hidden /> Copy e-mail</Button>

@@ -106,7 +106,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
           widths={['22%', '30%', '14%', undefined]}
           rows={made.map(m => {
             const g = groups.find(x => x.supplierId && m.kind === 'po' && answer.createdPos.find(p => p.id === m.id)?.supplierId === x.supplierId)
-            const mail = m.kind === 'po' ? supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? [], pdfUrl(m.id)) : null
+            const mail = m.kind === 'po' ? supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? []) : null
             return {
               id: m.id,
               cells: [
@@ -135,7 +135,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
           })}
         />
         {skipped.length > 0 && <Banner tone="info" title="Left out by the server">{skipped.join(' · ')}</Banner>}
-        <p className={s.groupMeta}>E-mail supplier opens your mail app with the PDF link and the lines; nothing is sent by Nexus. Send the PO from Purchase orders.</p>
+        <p className={s.groupMeta}>E-mail supplier opens your mail app with the lines; add the Factory PDF there yourself. Nothing is sent by Nexus. Send the PO from Purchase orders.</p>
       </Modal>
     )
   }
