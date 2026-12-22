@@ -166,7 +166,7 @@ describe('step 5 — after a Problem, the short floating line "The team leader a
 
   it('the Problem window says it when its problem went (and closes, as before); an ask keeps its own line', () => {
     const window = src('./basket/help/HelpWindow.tsx')
-    expect(window).toContain("if (group === 'PROBLEM') setToldAt(Date.now())")
+    expect(window).toContain("if (group === 'PROBLEM' || (group === 'ALL' && isProblemCode(code))) setToldAt(Date.now())")
     expect(window).toContain("{group === 'PROBLEM' ? <ToldLine at={toldAt} leader={leader} /> : null}")
     expect(window).toContain("const leader = me?.permissions.includes('floor.lead') ?? false")
     expect(window).toContain("{group === 'ASK' ? <AskedLine at={askedAt} /> : null}")
