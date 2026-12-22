@@ -206,8 +206,8 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
     expect(piecesOfOrder(orderRecord({}, { pieces: { ordered: 46, shipped: 18, open: 28, closedShort: 0 } }))).toBe(46)
   })
 
-  it('an order made without tax details: the total says it is without VAT and that VAT is added later; invoiced, the plain total', () => {
-    for (const [locale, label, hint] of [['en', 'Total without VAT', 'VAT is added later'], ['it', 'Totale senza IVA', 'L’IVA sarà aggiunta in seguito']] as const) {
+  it('an order made without tax details: the total says it is without VAT and that VAT comes with the invoice; invoiced, the plain total', () => {
+    for (const [locale, label, hint] of [['en', 'Total without VAT', 'VAT comes with the invoice'], ['it', 'Totale senza IVA', 'L’IVA arriva con la fattura']] as const) {
       const total = (over: Parameters<typeof orderRecord>[0]) => payOf(inputOf(orderRecord({ status: 'IN_PRODUCTION', ...over }), {}, locale))!.rows.find((row) => row.id === 'total')!
       expect(total({ netAmount: 40000, vatAmount: 0, grossAmount: 40000, stillToPay: 40000, vatLater: true }), locale).toMatchObject({ label, hint })
       const invoiced = total({ netAmount: 40000, vatAmount: 8800, grossAmount: 48800, stillToPay: 48800, vatLater: false })

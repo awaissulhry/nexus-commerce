@@ -99,7 +99,7 @@
     "net": "Net",
     "gross": "Total",
     "vat": "VAT",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "margin": "Margin",
     "marginValue": "{pct} (floor {floor})",
     "discountLimit": "Discount limit",

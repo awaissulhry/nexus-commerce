@@ -136,7 +136,7 @@ export const designScreen = defineDesignScreen<QuoteAcceptViewModel>({
   cases: [
     { id: 'open', label: 'Open · a business', model: model(), note: 'The offer first, the lines, the exact PDF with its document code, the terms, then the SignBlock and Decline.' },
     { id: 'consumer', label: 'Open · a consumer (VAT included, no withdrawal)', model: model({ quote: consumer }), note: 'Total VAT included first (art. 49), the no-withdrawal tick (art. 59(c)), the email asked, a firm offer.' },
-    { id: 'no-tax', label: 'Open · a customer without tax details (VAT is added later)', model: model({ quote: noTax }), note: 'The total is without VAT and says so beside it, in the lines and above the signature; never 0 % or exempt.' },
+    { id: 'no-tax', label: 'Open · a customer without tax details (VAT comes with the invoice)', model: model({ quote: noTax }), note: 'The total is without VAT and says so beside it, in the lines and above the signature; never 0 % or exempt.' },
     { id: 'busy', label: 'Recording the acceptance', model: model({ answer: 'busy' }) },
     { id: 'refused', label: 'Refused: the quote changed meanwhile', model: model({ problem: 'problem.changed' }) },
     { id: 'accepted', label: 'Accepted · deposit by bank transfer', model: model({ quote: ACCEPTED, answer: 'done' }), note: 'What happens next, the receipt, and each bank field with Copy; card or SEPA held with the reason (B-W2b-199).' },

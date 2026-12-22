@@ -157,7 +157,7 @@
   "money": {
     "totals": "Totals",
     "order": "Order total",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "invoiced": "Invoiced",
     "paid": "Paid",
     "stillToPay": "Still to pay",

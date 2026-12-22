@@ -158,7 +158,7 @@ export function priceLines(basis: PriceBasis, currency: string, treatment: VatTr
  * (./style-search.ts). `styleIds`: the styles asked (none: every style of the lists).
  */
 export async function orderPriceChain(db: Reader, order: Pick<OrderRow, 'companyId' | 'partyId' | 'currency' | 'quoteVersionId'>, now: Date, styleIds?: readonly string[]): Promise<{ party: QuoteParty; chain: PriceChain }> {
-  const party = await quotePartyOf(db, order.partyId, businessDate(now), now)
+  const party = await quotePartyOf(db, order.partyId, businessDate(now), now, order.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   const pinned = order.quoteVersionId ? ((await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { priceListVersionId: true } }))?.priceListVersionId ?? null) : null
   return { party, chain: await chainForQuote(db, order, { currency: order.currency, priceListVersionId: pinned }, party, now, styleIds) }

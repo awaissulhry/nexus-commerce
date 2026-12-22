@@ -613,17 +613,17 @@ describe('a customer without tax details: sent, accepted and frozen without VAT'
     for (const style of styles) await admin('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [style.id, style.brandPartyId])
   })
 
-  it('is sent: the mail, the PDF text and the link page say that VAT is added later', async () => {
+  it('is sent: the mail, the PDF text and the link page say that VAT comes with the invoice', async () => {
     const party = (await as(sales, 'POST', '/parties', { code: 'T-NICK', legalName: 'Nick', roles: ['CUSTOMER'], language: 'en', addresses: [{ kinds: ['BILL_TO', 'SHIP_TO'], line1: 'Via Finta 1', postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT' }], contacts: [{ name: 'Nick', email: NICK, roles: ['ORDERS'] }] }, 201)).party
     quote = await newQuote({ partyId: party.id })
     expect((await as(owner, 'GET', quoteUrl(quote.id))).quote.current).toMatchObject({ taxMode: null, netAmount: 624000, vatAmount: 0, grossAmount: 624000 })
     const check = await as(sales, 'GET', `${quoteUrl(quote.id)}/send-check`)
     expect(check).toMatchObject({ ready: true, checks: [expect.objectContaining({ code: 'VAT_UNDECIDED', severity: 'WARNING' })] })
-    expect(check.message).toContain('The prices are without VAT: VAT is added later.')
+    expect(check.message).toContain('The prices are without VAT: VAT comes with the invoice.')
     ;({ answer, token } = await send(quote, { message: 'Hi Nick, as agreed.' }))
     tokens.push(token)
     expect(answer.delivery).toBe('sent')
-    expect(textOf(h.ses.mails.find((entry) => entry.outboundId === answer.sent.emailId)!.raw)).toContain('The prices are without VAT: VAT is added later.')
+    expect(textOf(h.ses.mails.find((entry) => entry.outboundId === answer.sent.emailId)!.raw)).toContain('The prices are without VAT: VAT comes with the invoice.')
     // Frozen as it is: no tax mode and no tax ids, never a guessed one.
     const [version] = await versionsOf(quote.id)
     expect(version!.billTo).toMatchObject({ legalName: 'Nick', taxMode: null, country: 'IT' })
@@ -631,7 +631,7 @@ describe('a customer without tax details: sent, accepted and frozen without VAT'
     const view = (await link(token, 'GET', '/link/quote')).body
     expect(view).toMatchObject({ state: 'OPEN', quote: { priceBasis: 'NET', totals: { net: 624000, vat: [], gross: 624000 } } })
     expect(view.quote.lines.map((line: Json) => [line.vatRatePct, line.vatNature])).toEqual([[null, null], [null, null]])
-    expect(JSON.stringify(view.quote.terms)).toContain('VAT is added later')
+    expect(JSON.stringify(view.quote.terms)).toContain('VAT comes with the invoice')
   })
 
   it('tax details added after the send change nothing of what was sent; it is accepted as sent', async () => {

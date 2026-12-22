@@ -20,7 +20,7 @@ import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/perm
 import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions' // owr-s4-ov6a (A33)
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov4a
-import { versionTaxModeOf, type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
+import { type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { billToSnapshot, reviseProblem, revisedValidUntil, sendChecks, shipToSnapshot, type AddressFacts, type BillToSnapshot, type SendCheck, type ShipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -42,7 +42,7 @@ import { deliverLinkMail, queueLinkMail } from './mail'
 import { refreshVersion } from './pricing'
 import { detailInCommand, onQuote } from './quotes'
 import { quoteRulesFor } from './rules'
-import { grainsOf, officeContextOf, officeQuote, readCurrentVersion, readQuote, storedVat, treatmentFor, treatmentOfStored, type QuoteParty, type QuoteRow } from './store'
+import { grainsOf, officeContextOf, officeQuote, readCurrentVersion, readQuote, saleTaxModeOf, storedVat, treatmentFor, treatmentOfStored, type QuoteParty, type QuoteRow } from './store'
 import { forCaller, readFacts, type QuoteDetail } from './views'
 // B-W2b-165 (SAL-199): the proofs go with the version: a proof not ready blocks the send, the send freezes them.
 import { freezeProofsInCommand, proofSendChecks } from '../quote-proofs/freeze'
@@ -150,12 +150,13 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
 
   // The VAT as decided today against the VAT the lines were priced with (a VIES proof that lapsed or arrived since).
   // No tax details then and now: nothing changed, the VAT stays undecided.
-  let vatChanged = party !== null && !party.identity && version.taxMode !== null
-  if (party?.profile && party.identity) {
+  const taxMode = saleTaxModeOf(party)
+  let vatChanged = party !== null && taxMode === null && version.taxMode !== null
+  if (party?.profile && taxMode !== null) {
     const decided = treatmentFor(party.profile)
     const first = facts.lines[0]
     vatChanged =
-      versionTaxModeOf(party.identity.taxMode, party.viesValid) !== version.taxMode ||
+      taxMode !== version.taxMode ||
       'problem' in decided ||
       (first !== undefined && JSON.stringify(storedVat(decided)) !== JSON.stringify(storedVat(treatmentOfStored(first))))
   }

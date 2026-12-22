@@ -73,6 +73,7 @@ const MONEY: Permission[] = ['invoices.view', 'invoices.manage', 'invoices.issue
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
 const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants })
 const SESSIONS: Record<string, () => SessionContext> = {
+  sales: () => office([grant(['quotes.view', 'quotes.manage', 'orders.view', 'orders.manage', 'parties.view', 'money.price'])]),
   warehouse: () => office([grant(SHIPPING)]),
   quality: () => office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   noPrice: () => office([grant(['invoices.view', 'invoices.manage'])]),
@@ -199,6 +200,39 @@ const today = async (session?: string): Promise<Json[]> => (session ? (await wal
 /** The next number of the company's own series, as the look before the press says it. */
 let next = ''
 
+describe('the quote and the order count no Italian VAT', () => {
+  const QUOTE = '/sales/quotes'
+  /** Two pieces at 100.00 each, as a quote of today and as a new order. */
+  async function priced(): Promise<{ quote: Json; order: Json }> {
+    const [sku] = await admin(`SELECT k."styleId", k."colourwayId", k.size FROM "Variant" k JOIN "Style" s ON s.id = k."styleId" WHERE k."tenantId" = $1 AND k.status = 'ACTIVE' AND s.status = 'ACTIVE' ORDER BY k.id LIMIT 1`, [A.tenant])
+    const goods = { styleId: sku!.styleId, colourwayId: sku!.colourwayId, sizes: [{ size: sku!.size, quantity: 2 }], unitPrice: '100' }
+    const { quote } = (await wall('sales', 'POST', QUOTE, { companyId: A.companyA, partyId: A.brand }, 201)).body
+    const added = (await wall('sales', 'POST', `${QUOTE}/${quote.id}/lines`, { version: quote.version, ...goods }, 201)).body
+    const order = (await wall('sales', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.brand, lines: [goods] }, 200)).body
+    return { quote: { ...added.quote.current, issues: added.quote.current.issues ?? added.quote.issues }, order: order.order }
+  }
+
+  it('to another country the tax comes with the invoice: the sum is the sum without tax, on both', async () => {
+    const { quote, order } = await priced()
+    expect(quote).toMatchObject({ taxMode: null, netAmount: 20_000, vatAmount: 0, grossAmount: 20_000 })
+    expect(quote.issues.map((issue: Json) => issue.code)).not.toContain('VIES_NOT_PROVEN')
+    expect(quote.issues.map((issue: Json) => issue.code)).not.toContain('VAT_UNDECIDED')
+    expect(order).toMatchObject({ taxMode: null, netAmount: 20_000, vatAmount: 0, grossAmount: 20_000 })
+  })
+
+  it('inside its own country they count the rate the company typed, and none before it is typed', async () => {
+    const [was] = await admin(`SELECT country FROM "Party" WHERE id = $1`, [A.brand])
+    await force(`UPDATE "Party" SET country = 'PK' WHERE id = $1`, [A.brand])
+    expect((await priced()).order).toMatchObject({ taxMode: null, vatAmount: 0, grossAmount: 20_000 })
+    await admin(`UPDATE "Company" SET "homeTaxRatePct" = 18 WHERE id = $1`, [A.companyA])
+    const { quote, order } = await priced()
+    expect(quote).toMatchObject({ netAmount: 20_000, vatAmount: 3_600, grossAmount: 23_600 })
+    expect(order).toMatchObject({ netAmount: 20_000, vatAmount: 3_600, grossAmount: 23_600 })
+    await admin(`UPDATE "Company" SET "homeTaxRatePct" = NULL WHERE id = $1`, [A.companyA])
+    await force(`UPDATE "Party" SET country = $2 WHERE id = $1`, [A.brand, was!.country])
+  })
+})
+
 describe('before the invoice', () => {
   it('Today says the order and its sum to who may issue it and sees prices, and to nobody else', async () => {
     const row = (await today()).find((entry) => entry.pick === `ddt|${ddt.id}`)
@@ -319,6 +353,7 @@ describe('one press', () => {
     expect([sent.status, JSON.stringify(sent.body)]).toEqual([409, expect.stringContaining('outside Italy')])
     const kinds = ((await as('GET', '/home/today')).items as Json[]).filter((item) => item.kind === 'INVOICE_SDI' && item.record.id === issued.id)
     expect(kinds).toEqual([])
+    expect((await as('GET', '/invoicing/e-invoicing/settings')).companies).toEqual([])
   })
 
   it('is credited by a paper that is no Italian document either', async () => {

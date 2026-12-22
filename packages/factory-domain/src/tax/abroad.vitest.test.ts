@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abroadReasonWords, decideAbroad, goodsStartProblem, importVatIn, isAbroadCompany, saleAbroad, taxNumberName } from './abroad'
+import { abroadReasonWords, decideAbroad, goodsStartProblem, importVatIn, taxIsCounted, isAbroadCompany, saleAbroad, taxNumberName } from './abroad'
 import { TaxRuleError } from './rules'
 import { decideVatTreatment, treatmentKey, type CustomerTaxProfile, type VatTreatment } from './vat-treatment'
 import { computeInvoiceTotals, storedVatOf, treatmentOf } from '../invoicing/invoices'
@@ -89,5 +89,14 @@ describe('an export into the EU', () => {
     expect(importVatIn([reason], 'IT')).toBe('IT')
     expect(importVatIn([reason], 'US')).toBeNull()
     expect(importVatIn(['Sales tax', null], 'IT')).toBeNull()
+  })
+})
+
+describe('what an order and a quote count', () => {
+  const sale = (goodsTo: string, homeTaxRatePct: string | null) => saleAbroad({ country: 'PK', homeTaxRatePct }, { country: goodsTo, business: true })
+  it('counts a sale at home once its rate is typed; the rest comes with the invoice', () => {
+    expect(taxIsCounted(sale('PK', '18'))).toBe(true)
+    expect(taxIsCounted(sale('PK', null))).toBe(false)
+    expect(taxIsCounted(sale('IT', '18'))).toBe(false)
   })
 })

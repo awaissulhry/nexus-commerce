@@ -4,7 +4,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import type { StartQuoteBody } from '@nexus/factory-domain/sales/quote-templates/contracts'
 import { planStart, templateServes, type LeftOut, type TemplateLineInput } from '@nexus/factory-domain/sales/quote-templates/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
-import { addDays, isIssueList, piecesOf, priceBasisOf, priceText, sizeGrid, versionTaxModeOf, type DepositKind, type SalesFeeKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { addDays, isIssueList, piecesOf, priceBasisOf, priceText, sizeGrid, type DepositKind, type SalesFeeKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -15,7 +15,7 @@ import { chainForQuote, listPriceOf } from '../quotes/list-price'
 import { decideTreatment, refreshVersion } from '../quotes/pricing'
 import { assertQuotable, detailInCommand } from '../quotes/quotes'
 import { quoteRulesFor } from '../quotes/rules'
-import { assertMay, dayValue, grainsOf, quotePartyOf, readCurrentVersion, readQuote } from '../quotes/store'
+import { assertMay, dayValue, grainsOf, quotePartyOf, saleTaxModeOf, readCurrentVersion, readQuote } from '../quotes/store'
 import { forCaller, type QuoteDetail } from '../quotes/views'
 import { usableTerms } from '../terms/store'
 import { officeTemplate, readTemplate, sizesOf, TEMPLATE_LINE_COLUMNS } from './store'
@@ -57,12 +57,12 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
     if (!company) throw new NotFoundError('Company not found.')
     if (current.currency !== company.currency) throw new DomainError('conflict', `The template is in ${current.currency}; the company sells in ${company.currency}: start from a template in ${company.currency}.`, [{ path: 'template/currency', message: 'Another currency.' }])
     // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
-    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, today, now), company.id)
+    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, today, now, company.id), company.id)
     if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     assertQuotable(party)
     decideTreatment(party)
     const rules = await quoteRulesFor(tx, company.id)
-    const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
+    const taxMode = saleTaxModeOf(party)
 
     // The contact (the one named, else the customer's ORDERS contact with an email) and the default addresses, as W1.
     let contactId: string | null

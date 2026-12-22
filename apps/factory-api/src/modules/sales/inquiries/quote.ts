@@ -10,11 +10,11 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 // B-TH-261: the style a request's draft is (GET /sales/inquiries/source?styleId=).
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { QUOTES_MANAGE, QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
-import { priceBasisOf, versionTaxModeOf } from '@nexus/factory-domain/sales/quotes/quotes'
+import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { duplicateInto } from '../quotes/duplicate'
-import { quotePartyOf } from '../quotes/store'
+import { quotePartyOf, saleTaxModeOf } from '../quotes/store'
 import { emitClosed, lockForChange, viewInCommand, writeInquiry } from './inquiries'
 import { databaseRefusal, dayOrNull, factsOf, INQUIRY_COLUMNS, LINE_COLUMNS, may, officeInquiry, officeOf, refuse } from './store'
 import type { Reader } from './store' // B-PT-013
@@ -50,7 +50,7 @@ export async function quoteInquiry(caller: CommandCaller, inquiryId: string, bod
     const lines = await tx.inquiryLine.findMany({ where: { inquiryId: row.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const { copy, leftOut } = quotableLines(lines.map((line) => ({ seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, sizes: sizesOf(line.sizes) })))
     const party = await tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { language: true, paymentTermsId: true, paymentTerms: true, defaultDepositPct: true } })
-    const taxed = await quotePartyOf(tx, partyId, businessDate(now), now)
+    const taxed = await quotePartyOf(tx, partyId, businessDate(now), now, row.companyId)
     const wanted = dayOrNull(row.wantedDate)
     const made = await duplicateInto(
       tools,
@@ -60,7 +60,7 @@ export async function quoteInquiry(caller: CommandCaller, inquiryId: string, bod
         action: 'quotes.fromInquiry',
         companyId: row.companyId,
         partyId,
-        basis: taxed?.identity ? priceBasisOf(versionTaxModeOf(taxed.identity.taxMode, taxed.viesValid)) : 'NET',
+        basis: priceBasisOf(saleTaxModeOf(taxed)),
         contactId: row.contactId,
         language: party.language,
         billToAddressId: null,

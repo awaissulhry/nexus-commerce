@@ -95,6 +95,19 @@ export function taxNumberName(country: string, field: TaxNumberField, value: str
   return language === 'it' ? 'Codice fiscale estero' : 'Tax number'
 }
 
+/**
+ * Whether an order and a quote count the tax already: only a sale inside the company's own country at the rate it typed. An export's place is
+ * known when its goods leave, and a rate nobody typed is not guessed: there the tax comes with the invoice.
+ */
+export function taxIsCounted(sale: SaleAbroad): boolean {
+  try {
+    return isTaxName(decideAbroad(sale).reason)
+  } catch (error) {
+    if (error instanceof TaxRuleError) return false
+    throw error
+  }
+}
+
 // ---- where the goods start ---------------------------------------------------------------------------------------------
 
 export const GOODS_START_PATH = 'shipment/site'

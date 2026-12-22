@@ -36,7 +36,7 @@
     "vat": "IVA",
     "vatRate": "IVA {rate}",
     "vatNature": "IVA non applicata ({nature})",
-    "vatLater": "L’IVA sarà aggiunta in seguito"
+    "vatLater": "L’IVA arriva con la fattura"
   },
   "pdf": {
     "title": "Il documento del preventivo",
@@ -83,7 +83,7 @@
     "title": "Accettate il preventivo {number} versione {revision}",
     "summary": "Accettate il preventivo {number} versione {revision}: {total}.",
     "summaryDeposit": "Accettate il preventivo {number} versione {revision}: {total}, con un acconto di {deposit}.",
-    "vatLater": "Questo totale è senza IVA: l’IVA sarà aggiunta in seguito, in fattura.",
+    "vatLater": "Questo totale è senza IVA: l’IVA arriva con la fattura.",
     "legal": "Scrivendo il vostro nome accettate questo preventivo di {seller} e le sue condizioni (versione {version}).",
     "retention": "Conserviamo il vostro nome, l'ora, il codice del documento e la versione delle condizioni come prova dell'accettazione.",
     "ackTerms": "Ho letto e accetto le condizioni di vendita (versione {version}).",
