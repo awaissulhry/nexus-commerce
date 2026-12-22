@@ -367,6 +367,7 @@ export default defineStage({
       // list (orders, General, groups — prototype chat.js:11), so the head says the quote page's own label (owr-b-3 #2260); the band beside
       // it names the quote.
       await expect(dock.locator('.fw-cp-head .fw-cp-htitle').first()).toHaveText(SALES('record.dockLabel'), { timeout: 60_000 })
+      const party = BRAND_ALPHA.legalName
       // The tab names this quote's customer, and the "+" offers its ways (the reply by mail to this customer only); then an office note.
       await seen(audienceChip(dock), 60_000)
       expect(await customerChip(dock).first().innerText(), 'the tab names the quote’s customer').toContain(party)
