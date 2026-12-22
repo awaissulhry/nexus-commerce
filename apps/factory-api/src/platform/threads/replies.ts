@@ -1,5 +1,6 @@
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
 import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/threads/rules'
@@ -10,6 +11,7 @@ import type { MessageView, ThreadView } from './contract'
 import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
 import { assertTellsCustomer } from './designer-wall' // the designer's wall
+import { hideFiles, showFiles } from './designer/show-files'
 import { orderWallHolds } from './order-wall'
 import { attachmentProblems, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
 // B-TH-050: a reply names the shared message it answers, or corrects a portal reply of ours.
@@ -160,6 +162,21 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
   const mentions = await chatMentionProblems(caller, record, input.mentions)
   // ---- end owr-s1-3
 
+  // The designer's wall: a designer who may write shows their own pictures with the message (they hold no right over sharing); not sent, they are
+  // the office's again.
+  const own = designerStepOf(actor, record.type, scope) === 'WRITE' && draft.attachments.length > 0 && scope.partyId ? { shownFor: newId(), record, partyId: scope.partyId, fileIds: draft.attachments } : null
+  if (own) await showFiles(caller, context, own, (file) => file.createdById === context.actorId)
+  const notSent = async (error: unknown): Promise<never> => {
+    if (own) {
+      await command(caller, { name: 'threads.designerPass.hideAgain', input: { shownFor: own.shownFor } }, async (tools) => {
+        await hideFiles(tools, { ...own, companyId: scope.companyId ?? null })
+        tools.audit({ recordType: record.type, recordId: record.id, companyId: scope.companyId ?? null, after: { shownFor: own.shownFor, notSent: true } })
+        return null
+      })
+    }
+    throw error
+  }
+
   const { result } = await command(
     caller,
     { name: 'threads.postReply', idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true, /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
@@ -209,6 +226,6 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       const view = messageViewOf(message, attachments, true, linked)
       return { thread: threadViewOf(current), message: plan.written.length === 0 ? view : { ...view, mentions: plan.written } } // owr-s1-3: whom it named
     },
-  )
+  ).catch(notSent)
   return result
 }

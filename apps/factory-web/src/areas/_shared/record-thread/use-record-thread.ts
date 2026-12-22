@@ -659,6 +659,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
+    ...(isDesigner(session.permissions) && server.contact === 'WRITE' ? { sharesOwn: true } : {}),
   }
   const feed: FeedModel = {
     state: server.status,

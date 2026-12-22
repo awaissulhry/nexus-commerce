@@ -10,7 +10,7 @@ import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
-import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
+import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
 
 /**
  * The three steps of a factory designer's contact with a customer, through the real app, the real sign-ins and row-level security
@@ -279,8 +279,16 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('may write: the designer writes in the order\'s chat by name, the general chat stays closed, and the office reads along', async () => {
     await ok(onThis('WRITE'))
     const words = 'Made-up: here is the third version'
-    await ok(designer.post(`/threads/SalesOrder/${R.order}/replies`, { body: words }, key()), 201)
-    expect((await customerReads()).find((message) => message.body === words)!.author.name).toBeTruthy()
+    // Their own picture goes with it, shown to this customer by the message itself; another office file does not.
+    const own = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'PHOTO', name: 'Made-up version 3.jpg' })
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdById" = $2 WHERE id = $1`, values: [own, designerId] }])
+    const office = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'DOCUMENT', name: 'Made-up internal.pdf' })
+    expect((await designer.post(`/threads/SalesOrder/${R.order}/replies`, { body: words, attachments: [own, office] }, key())).status).toBe(400)
+    expect((await admin(`SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[own, office]])).map((row) => row.visibility)).toEqual([['OFFICE'], ['OFFICE']])
+    await ok(designer.post(`/threads/SalesOrder/${R.order}/replies`, { body: words, attachments: [own] }, key()), 201)
+    const theirs = (await customerReads()).find((message) => message.body === words)!
+    expect(theirs.author.name).toBeTruthy()
+    expect(theirs.attachments.map((file: Json) => file.id)).toEqual([own])
     expect((await designer.get(`/threads/Party/${world.p1}`)).status).toBe(404)
     expect(text((await ok(sales.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages)).toContain(words)
     // Their design goes to the customer's portal at once — never by mail to an address they type, never with a link in their hands — and the office reads it.

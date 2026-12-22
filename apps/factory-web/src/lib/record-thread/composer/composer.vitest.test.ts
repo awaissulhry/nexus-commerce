@@ -1010,6 +1010,8 @@ describe('the designer\'s wall — "You pass it on": the box for the customer sa
   it('its files are the office\'s until the office sends them: the tray asks for no share', () => {
     expect(trayModeOf(PASSES, 'portal')).toBe('note')
     expect(trayModeOf(ORDER, 'portal')).toBe('portal')
+    // One who may write: the message itself shows their files.
+    expect(trayModeOf({ sharesOwn: true }, 'portal')).toBe('note')
     expect(trayModeOf(PASSES, 'note')).toBe('note')
   })
 })

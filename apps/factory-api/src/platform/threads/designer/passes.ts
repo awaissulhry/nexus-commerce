@@ -9,9 +9,6 @@ import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/thread
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { readOfficeReached, withRecordParty, type OfficeRow } from '../../files/files'
-import { fileLivePartyId } from '../../files/record-scope'
-import { normaliseVisibility } from '../../files/rules'
 import { designersAmong } from '../chat/known-people'
 import { onlyOffice } from '../designer-wall'
 import { orderWallHolds } from '../order-wall'
@@ -20,6 +17,7 @@ import { postPortalReply } from '../replies'
 import { attachmentProblems, contextOf, ensureThread, visibleAttachments, writeMessage } from '../threads'
 import type { PassView } from './contract'
 import { mayContact, orderPlaceOf, type OrderType } from './office-contacts'
+import { hideFiles, showFiles } from './show-files'
 
 /** The audit action of an answer's settle (../../approvals-out/settle.ts), which names the message it became. */
 const SETTLE_ACTION = 'approvalsOut.settle'
@@ -267,41 +265,22 @@ async function moveIn(tools: CommandTools, row: Pick<Row, 'id' | 'version' | 'ki
   tools.emit({ type: 'thread.designer_answered', subject: row.recordId, companyId, payload: { passId: row.id, kind: row.kind as DesignerPassKind, state: move.state, recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
 }
 
-/** Shows these pictures of the order to its customer (the send's own share: those files, that customer), each audited as every share. */
-async function shareFiles(caller: CommandCaller, context: OfficeContext, row: Row): Promise<void> {
-  const share: { readonly file: OfficeRow; readonly visibility: string[]; readonly partyId: string }[] = []
-  for (const [index, fileId] of row.attachmentFileIds.entries()) {
-    const file = await readOfficeReached(caller, fileId)
-    if (file.recordType !== row.recordType || file.recordId !== row.recordId || file.status !== 'AVAILABLE') throw new ValidationError('A picture is no longer a file of this order.', [{ path: `body/attachments/${index}`, message: 'This picture is no longer a file of this order.' }])
-    if (file.visibility.includes('PARTNER') && file.partyId === row.partyId) continue
-    const sharing = await withRecordParty(caller, file, { visibility: normaliseVisibility([...file.visibility, 'PARTNER']), companyId: file.companyId, floorSiteId: file.floorSiteId, partyId: row.partyId }, 'body')
-    if (sharing.partyId !== row.partyId) throw new ValidationError('A picture is not this customer’s.', [{ path: `body/attachments/${index}`, message: 'This picture is not of this customer.' }])
-    share.push({ file, visibility: [...sharing.visibility], partyId: row.partyId })
-  }
-  if (share.length === 0) return
-  await command(caller, { name: 'threads.designerPass.share', input: { passId: row.id, fileIds: share.map(({ file }) => file.id) } }, async (tools) => {
-    for (const { file, visibility, partyId } of share) {
-      const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE' }, data: { visibility: visibility as OfficeRow['visibility'], partyId, version: { increment: 1 }, updatedAt: tools.now } })
-      if (moved.count === 0) throw new ConflictError('A picture changed meanwhile. Read it again.')
-      tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility, partyId, forPassId: row.id } })
-      tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: visibility, partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
-    }
-    return null
-  })
-}
+/** The pictures of a thing, as its send shows them to the customer (./show-files.ts). */
+const shownBy = (row: Row) => ({ shownFor: row.id, record: { type: row.recordType, id: row.recordId }, partyId: row.partyId, fileIds: row.attachmentFileIds })
 
 /** POST /designer-passes/:passId/send */
 export async function sendPass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly body?: string | undefined; readonly namesNoOtherCustomer?: boolean | undefined; readonly pricesInWordsOk?: boolean | undefined }): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
   const { row, place } = await passFor(caller, passId, body.version, 'OFFICE')
   if (row.kind !== 'MESSAGE' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
-  await shareFiles(caller, context, row)
+  const shown = shownBy(row)
+  await showFiles(caller, context, shown)
   // The office's own message, by its one way to the customer (every check of it: the mis-send text, a price in words, the portal's readers). The
   // key is the thing's own: pressed twice, or again after a lost answer, the customer reads it once.
   const sent = await postPortalReply(caller, place.at, { body: body.body ?? row.bodyText, attachments: row.attachmentFileIds, namesNoOtherCustomer: body.namesNoOtherCustomer, pricesInWordsOk: body.pricesInWordsOk, keepDraft: true }, `designer-pass:${row.id}:${row.version}`).catch(async (error: unknown) => {
     // Not sent (a warning first, the chat closed meanwhile): its pictures are the office's again.
-    await command(caller, { name: 'threads.designerPass.unshare', input: { passId: row.id } }, async (tools) => {
-      await unshare(tools, row, place)
+    await command(caller, { name: 'threads.designerPass.hideAgain', input: { passId: row.id } }, async (tools) => {
+      await hideFiles(tools, { ...shown, companyId: place.companyId })
       tools.audit({ action: 'orders.designer.pass', recordType: row.recordType, recordId: row.recordId, companyId: place.companyId, after: { passId: row.id, kind: row.kind, state: 'WAITS', notSent: true } })
       return null
     })
@@ -365,24 +344,7 @@ async function unsend(tools: CommandTools, context: OfficeContext, row: Row, pla
     tools.audit({ action: 'threads.messageDeleted', recordType: 'Message', recordId: message.id, companyId: place.companyId, after: { for: 'EVERYONE', threadId: message.threadId, forPassId: row.id } })
     tools.emit({ type: 'thread.message_deleted', subject: row.recordId, companyId: place.companyId, payload: { threadId: message.threadId, messageId: message.id, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId } })
   }
-  await unshare(tools, row, place)
-}
-
-/** The pictures the press of this thing showed to the customer are the office's again — but for one attached to another shared message since. */
-async function unshare(tools: CommandTools, row: Row, place: Opened): Promise<void> {
-  const { tx } = tools
-  if (row.attachmentFileIds.length === 0) return
-  const shares = await tx.auditLog.findMany({ where: { action: 'files.setVisibility', recordType: 'StoredFile', recordId: { in: row.attachmentFileIds }, after: { path: ['forPassId'], equals: row.id } }, orderBy: { at: 'desc' }, select: { recordId: true, before: true } })
-  const done = new Set<string>()
-  for (const share of shares) {
-    const before = (share.before ?? {}) as { visibility?: OfficeRow['visibility']; partyId?: string | null }
-    const fileId = share.recordId
-    if (!fileId || !before.visibility || done.has(fileId)) continue
-    done.add(fileId)
-    if (await tx.message.findFirst({ where: { audience: 'PARTNER', attachmentFileIds: { has: fileId }, ...(row.sentMessageId ? { id: { not: row.sentMessageId } } : {}) }, select: { id: true } })) continue
-    const hidden = await tx.storedFile.updateMany({ where: { id: fileId, partyId: row.partyId, visibility: { has: 'PARTNER' } }, data: { visibility: before.visibility, partyId: before.partyId ?? null, version: { increment: 1 }, updatedAt: tools.now } })
-    if (hidden.count > 0) tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: fileId, companyId: place.companyId, after: { visibility: before.visibility, partyId: before.partyId ?? null, undoneForPassId: row.id } })
-  }
+  await hideFiles(tools, { ...shownBy(row), companyId: place.companyId, exceptMessageId: row.sentMessageId })
 }
 
 /** POST /threads/:recordType/:recordId/designer-passes/show */
