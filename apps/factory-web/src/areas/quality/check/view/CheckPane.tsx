@@ -69,7 +69,7 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
   const { draft } = model
   const faults = faultsOf(draft)
   const ahead = aheadOf(rows, baskets ?? [])
-  const toCome = labelsToCome(ahead, model.labelReason)
+  const toCome = labelsToCome(baskets ?? [], model.labelReason)
   const held = pressHeld({ rows, baskets, points, draft, toCome })
   // No piece chosen has its label: its points are not shown as something to look at.
   const noLabel = rows.length > 0 && rows.every((row) => toCome.has(row.bundleId))

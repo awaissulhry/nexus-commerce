@@ -18,13 +18,13 @@ import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/h
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { aheadOf, allOf, asksSaid, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, orderWaitingFor, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, asksSaid, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, orderWaitingFor, outcomeOf, passBody, SHOW_ALL, stillThere, tabOf, toggled, withoutPapersOf, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
 /**
  * The Quality check container (`/w/<company>/quality/check`): reads the three lists, and for the baskets chosen their step's list and this
- * reader's rights (one read a work order) or what their signed check still waits for (each). One press sends the baskets with one code; the
+ * reader's rights, or what their signed check still waits for (each). One press sends the baskets with one code; the
  * released ones stand in the toast with their Undo, what still waits or was refused is said on the page. A live change reads the lists
  * again; the choice and its ticks stay while the baskets are there.
  */
@@ -126,7 +126,8 @@ function QualityCheckContainer() {
   const rows = useMemo(() => (checks.value?.waiting ?? []).filter((row) => chosen.includes(row.bundleId)), [checks.value, chosen])
   const kind = rows[0] ? kindOf(rows[0]) : null
   const labelNow = labelReason ?? labelReasonOf(rows, labelSaid.current)
-  const wanted = kind === 'CHECK' ? readsFor(rows) : kind === 'RELEASE' ? rows.map((row) => row.bundleId) : []
+  // Each one: two baskets of one size may differ, one with its labels and one without.
+  const wanted = kind === 'CHECK' || kind === 'RELEASE' ? rows.map((row) => row.bundleId) : []
   const wantedKey = wanted.join(',')
   const readFor = useRef('')
   useEffect(() => {
@@ -166,7 +167,7 @@ function QualityCheckContainer() {
     const bodies = rows.map((row) => {
       const id = pressIds.current.get(row.bundleId) ?? newIdempotencyKey()
       pressIds.current.set(row.bundleId, id)
-      const basket = baskets.value!.find((one) => (kindOf(row) === 'RELEASE' ? one.basket.id === row.bundleId : one.basket.workOrderId === row.workOrderId))
+      const basket = baskets.value!.find((one) => one.basket.id === row.bundleId)
       const waits = kindOf(row) === 'RELEASE' ? (basket?.check?.standing?.waits ?? []) : (ahead.get(row.bundleId) ?? [])
       const body = passBody(row, basket, draft, id, { reason: labelNow, waits })
       if (body.override) labelSaid.current.set(row.workOrderId, body.override.reason)
@@ -312,7 +313,7 @@ function QualityCheckContainer() {
               styleId={styleId}
               workOrderId={orderWaitingFor(styleId, rows, baskets.value ?? [], outcome, checks.value?.waiting ?? [])}
               onAdded={(all) => {
-                if (all) setOutcome(null)
+                if (all) setOutcome((said) => withoutPapersOf(said, styleId))
                 void load()
               }}
             />

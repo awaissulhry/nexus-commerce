@@ -437,8 +437,10 @@ describe('test labels and the garment label at the final operation', () => {
     const ready = await label()
     expect(ready.problems.map((problem) => problem.path).filter((path) => path.startsWith('person'))).toEqual([])
     expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'chest 102.5 cm, height 179 cm, waist 88 cm'])
-    expect(JSON.stringify(labelView(ready))).not.toMatch(/102\.5|179|Seed Rider/)
-    expect(JSON.stringify(ready)).not.toMatch(/Seed Rider|64|110/)
+    // What is read, on the paper and on a screen (the ids beside it may hold any digits).
+    const read = (of: { readonly blocks: readonly { readonly value: string | null; readonly lines: readonly { readonly text: string }[] }[] }) => of.blocks.flatMap((block) => [block.value ?? '', ...block.lines.map((line) => line.text)]).join('\n')
+    expect(read(labelView(ready))).not.toMatch(/102\.5|179|Seed Rider/)
+    expect(read(ready)).not.toMatch(/Seed Rider|\b64\b|110/)
   })
 })
 

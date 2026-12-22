@@ -87,7 +87,7 @@ export function withoutLabel(waits: readonly Pick<ReleaseWaitRead, 'pass' | 'min
  * the garment already, it is looked at like every other one.
  */
 export const withoutItsLabel = (steps: readonly QualityStep[], check: BasketRead['check'], labelReason: string | null | undefined): readonly QualityStep[] =>
-  asksNoLabelPoints(waitsAheadOf(check), labelReason)
+  asksNoLabelPoints(passesHere(check) && check?.rights?.labelToCome, labelReason)
     ? steps.map((step) => (pointsOf(step).length > 0 && pointsOf(step).every(({ code }) => (LABEL_POINTS as readonly string[]).includes(code)) ? { ...step, done: true, toCome: true, points: pointsOf(step).map(({ code }) => ({ code, answer: 'NOT_ON_IT' as const })) } : step))
     : steps
 

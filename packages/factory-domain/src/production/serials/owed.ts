@@ -238,8 +238,8 @@ export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]
 /** The reason that says the label is on the garment already: those garments need none. Every other reason leaves it owed. */
 export const saysItIsOnIt = (reason: string | null | undefined): boolean => LABEL_REASONS.find(({ code }) => code === 'ON_IT')!.words.en === reason?.trim()
 
-/** The check asks nothing of a label that is not there: none can be printed now, and nobody said that it is on the garment already. */
-export const asksNoLabelPoints = (waits: readonly { readonly toCome?: boolean | undefined }[], reason: string | null | undefined): boolean => waits.some((wait) => wait.toCome === true) && !saysItIsOnIt(reason)
+/** The check asks nothing of a label that is not there (quality/release labelStillToPrint), unless somebody says that it is on the garment already. */
+export const asksNoLabelPoints = (toCome: boolean | undefined, reason: string | null | undefined): boolean => toCome === true && !saysItIsOnIt(reason)
 
 /** The words one tap gives for "it has one from elsewhere" (or a person's own). The record keeps the English ones; a screen shows its reader's. */
 export const ELSEWHERE_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([

@@ -103,8 +103,6 @@ const waitSchema = z.object({
   lacks: z.array(z.object({ paper: z.string(), languages: z.array(z.string()) })).optional(),
   /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
   pass: z.string().nullable().optional(),
-  /** The garments have no label now: its points are asked when it is there. */
-  toCome: z.boolean().optional(),
   /** Why no label can be printed. */
   label: z.string().nullable().optional(),
   labelWhy: labelWhySchema.nullable().optional(),
@@ -135,7 +133,7 @@ export const checkBasketSchema = z.object({
     .optional(),
   check: z
     .object({
-      rights: z.object({ mayPass: z.boolean(), mayOverFault: z.boolean(), statementNeeded: z.boolean(), /** What the release would wait for if the check were signed now. */ waits: z.array(waitSchema).optional() }).nullable(),
+      rights: z.object({ mayPass: z.boolean(), mayOverFault: z.boolean(), statementNeeded: z.boolean(), /** The garments have no label now: its points are asked when it is there. */ labelToCome: z.boolean().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(waitSchema).optional() }).nullable(),
       standing: standingSchema.nullable(),
     })
     .nullable()

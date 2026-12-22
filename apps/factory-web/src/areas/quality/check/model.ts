@@ -169,7 +169,7 @@ export const faultsOf = (draft: Draft): Fault[] => Object.entries(draft.faults).
 
 const NONE: ReadonlySet<string> = new Set()
 /** The baskets whose garments have no label now: the check asks nothing of it. */
-export const labelsToCome = (ahead: ReadonlyMap<string, readonly Wait[]>, labelReason: string): ReadonlySet<string> => new Set([...ahead].filter(([, waits]) => asksNoLabelPoints(waits, labelReason)).map(([bundleId]) => bundleId))
+export const labelsToCome = (baskets: readonly CheckBasket[], labelReason: string): ReadonlySet<string> => new Set(baskets.filter((basket) => asksNoLabelPoints(basket.check?.rights?.labelToCome, labelReason)).map((basket) => basket.basket.id))
 /** The points nobody answered yet for a basket: not ticked, and not said to be faulty. */
 const openFor = (points: readonly Point[], draft: Draft, bundleId: string, toCome: ReadonlySet<string>): Point[] =>
   points.filter((point) => !(point.group === 'LABELS' && toCome.has(bundleId)) && point.required && draft.marks[point.key] === undefined && draft.faults[bundleId]?.[point.key] === undefined)
@@ -193,11 +193,8 @@ export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonl
   return null
 }
 
-/** What the release of each basket chosen would wait for if its check were signed now: read of one basket of its size and colour. */
-export function aheadOf(rows: readonly WaitingRow[], baskets: readonly CheckBasket[]): ReadonlyMap<string, readonly Wait[]> {
-  const readOf = readMap(rows)
-  return new Map(rows.map((row) => [row.bundleId, baskets.find((basket) => basket.basket.id === readOf.get(readKey(row)))?.check?.rights?.waits ?? []]))
-}
+/** What the release of each basket chosen would wait for if its check were signed now. */
+export const aheadOf = (rows: readonly WaitingRow[], baskets: readonly CheckBasket[]): ReadonlyMap<string, readonly Wait[]> => new Map(rows.map((row) => [row.bundleId, baskets.find((basket) => basket.basket.id === row.bundleId)?.check?.rights?.waits ?? []]))
 
 /** The same waits said once for the baskets that share them, with the sizes they are for (null: for every basket chosen). */
 export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<string, readonly Wait[]>): readonly { readonly wait: Wait; readonly sizes: string | null }[] {
@@ -260,7 +257,7 @@ export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft
   const faults = draft.faults[row.bundleId] ?? {}
   const own = basket ? ownSteps(basket).map((step) => step.code) : []
   // Of a label that is still to come nothing is said: the server writes that it is not on the garment.
-  const noLabel = asksNoLabelPoints(without.waits, without.reason)
+  const noLabel = asksNoLabelPoints(basket?.check?.rights?.labelToCome, without.reason)
   return {
     bundleId: row.bundleId,
     clientEventId,
@@ -357,6 +354,13 @@ export function orderWaitingFor(styleId: string, rows: readonly Pick<WaitingRow,
   return waiting.find((row) => row.bundleId === left?.bundleId)?.workOrderId ?? null
 }
 
+/** The papers of a product are in: what the last press said of them is over; what it said of anything else stands. */
+export function withoutPapersOf(outcome: Outcome | null, styleId: string): Outcome | null {
+  if (!outcome) return null
+  const waits = outcome.waits.map((row) => ({ ...row, waits: row.waits.filter((wait) => !(wait.code === 'DOCUMENTS' && wait.styleId === styleId)) })).filter((row) => row.waits.length > 0)
+  return waits.length + outcome.problems.length + outcome.labels.length > 0 ? { ...outcome, waits } : null
+}
+
 /** What the press did, basket by basket. */
 export interface Outcome {
   readonly released: readonly { readonly bundleId: string; readonly code: string; readonly releaseId: string }[]
@@ -425,11 +429,6 @@ export function backMoves(rows: readonly WaitingRow[], baskets: readonly CheckBa
     return to && bundleIds.length > 0 ? [{ toOperationId: to.operationId, bundleIds }] : []
   })
 }
-
-/** One basket of each size and colour of a work order: they share the step's list, the rights, the route, and the papers that are missing. */
-const readKey = (row: Pick<WaitingRow, 'workOrderId' | 'workOrderSizeId' | 'size'>): string => `${row.workOrderId}:${row.workOrderSizeId ?? row.size}`
-const readMap = (rows: readonly WaitingRow[]): ReadonlyMap<string, string> => new Map(rows.map((row) => [readKey(row), row.bundleId]))
-export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...readMap(rows).values()]
 
 /** The page's live events: a check, a release, a scan or a move may change a list. */
 export const CHECK_EVENTS = ['quality.', 'production.'] as const

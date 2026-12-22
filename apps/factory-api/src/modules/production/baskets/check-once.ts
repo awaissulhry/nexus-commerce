@@ -12,26 +12,7 @@ import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rule
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
 import { checkAnswers, checkedBasketOf, labelStillToCome, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
-import {
-  changedMeanwhileRefusal,
-  garmentsAtCheck,
-  goesWithoutLabel,
-  isPaperWait,
-  labelsMissing,
-  labelMayWait,
-  labelWaitOf,
-  notAtTheCheckRefusal,
-  nothingToCheckRefusal,
-  onItsPageRefusal,
-  pointsOpenRefusal,
-  releasedAlreadyRefusal,
-  releasedBasketRefusal,
-  releaseWaits,
-  statementRefusal,
-  waitPassedBy,
-  type LabelWait,
-  type ReleaseWait,
-} from '@nexus/factory-domain/quality/release/basket'
+import { changedMeanwhileRefusal, garmentsAtCheck, goesWithoutLabel, isPaperWait, labelsMissing, labelMayWait, labelWaitOf, notAtTheCheckRefusal, nothingToCheckRefusal, onItsPageRefusal, pointsOpenRefusal, releasedAlreadyRefusal, releasedBasketRefusal, releaseWaits, statementRefusal, waitPassedBy, type LabelWait, type ReleaseWait, labelStillToPrint, releaseWaitsAhead } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -56,7 +37,8 @@ import { assertFloorReady, forWhomOf, pressPrinter } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
-import { clearsIt, labelToCome, lacksOf, paperLanguagesOf, papersOf } from './check-state'
+import { needSecondPerson } from './check-list-store'
+import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 
@@ -217,8 +199,10 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
   const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
   const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, forWhom, gate: labels, certificateSaid: !gate.certificate.allowed })
-  // No label is there to look at: its points say so by themselves, and are asked when it is (production/serials/owed).
-  const stage = stageOf(labelStop !== null && gate.facts.tracking === 'BATCH' && labelsMissing(gate.facts, garments) && !saysItIsOnIt(body.override?.reason))
+  // Whether this press prints the label: it does when it releases too, and nothing holds that. Else nobody can look at it now (labelStillToPrint).
+  const second = (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: bundle.id, workOrderId: header.id, workOrderSizeId: bundle.workOrderSizeId, overridden: (body.faults ?? []).length > 0 }]))).size > 0
+  const printsNow = labelStop === null && wait === null && !second && releaseWaitsAhead(gate.facts, garments).length === 0
+  const stage = stageOf(labelStillToPrint(gate.facts, garments, printsNow) && !saysItIsOnIt(body.override?.reason))
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
   if (stage.kind === 'RELEASE') {
     const open = releaseWaits(gate.checks)
@@ -242,7 +226,7 @@ interface Passed {
   readonly resumed: boolean
   readonly inspection: { readonly id: string; readonly number: string | null }
   readonly release: { readonly id: string; readonly number: string | null; readonly releasedAt: string } | null
-  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly lacks?: readonly { readonly paper: Paper; readonly languages: readonly string[] }[]; readonly toCome?: boolean; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
+  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly lacks?: readonly { readonly paper: Paper; readonly languages: readonly string[] }[]; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
   readonly scanId: string | null
   readonly printerId: string | null
   readonly printed: PrintedLine[]
@@ -379,7 +363,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     resumed: stage.kind === 'RELEASE',
     inspection: { id: inspectionId, number: inspection.number },
     release,
-    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), lacks: lacksOf(code, gate), toCome: labelToCome(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
+    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), lacks: lacksOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
     scanId,
     printerId: seen.printer.printer?.id ?? null,
     printed,
@@ -416,7 +400,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), toCome: wait.toCome ?? false, pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
+      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem },
     replayed,

@@ -167,13 +167,13 @@ const labelWhySchema = z.object({
   printer: z.object({ code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
   label: z.object({ widthMm: z.string(), heightMm: z.string() }).nullable(),
 })
-const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable(), /** This reader's own role clears it. */ mine: z.boolean().optional(), /** The override code a reason passes it with (a label nobody can print here). */ pass: z.string().nullable().optional(), /** The garment has no label now: its points are asked when it is there. */ toCome: z.boolean().optional(), /** Why no label can be printed, and the facts behind it. */ label: z.string().nullable().optional(), labelWhy: labelWhySchema.nullable().optional() })
+const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable(), /** This reader's own role clears it. */ mine: z.boolean().optional(), /** The override code a reason passes it with (a label nobody can print here). */ pass: z.string().nullable().optional(), /** Why no label can be printed, and the facts behind it. */ label: z.string().nullable().optional(), labelWhy: labelWhySchema.nullable().optional() })
 export type ReleaseWaitRead = z.infer<typeof releaseWaitSchema>
 
 /** The final check of the basket, for who may read inspections: how it is done here, what this reader may do, the check that stands. */
 const checkSchema = z.object({
   way: z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable() }).nullable(),
-  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(releaseWaitSchema).optional() }).nullable(),
+  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The garment has no label now: its points are asked when it is there. */ labelToCome: z.boolean().optional(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(releaseWaitSchema).optional() }).nullable(),
   standing: z
     .object({
       passedAt: z.string(),

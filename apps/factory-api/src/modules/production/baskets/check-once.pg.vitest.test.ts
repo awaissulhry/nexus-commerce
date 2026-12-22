@@ -280,6 +280,12 @@ const owedOf = async (on: Json): Promise<Json> => as(inspector1.browser, 'GET', 
 /** The baskets that the first prints of an order's first size are for. */
 const printedFor = async (name: Orders): Promise<string[]> => (await admin<{ b: string }>(`SELECT "bundleId"::text AS b FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'PRINT'`, [cellOf(name)])).map((entry) => entry.b).sort()
 
+/** What the newest check of a basket says of its label, each answer once: good, or not on the garment. */
+const labelPointsOf = async (basket: Json): Promise<unknown[]> => {
+  const [check] = await admin<{ checklist: Json[] }>('SELECT checklist FROM "Inspection" WHERE "bundleId" = $1 ORDER BY "createdAt" DESC LIMIT 1', [basket.id])
+  return [...new Set(check!.checklist.filter((answer) => ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'].includes(answer.code)).map((answer) => answer.ok))]
+}
+
 /** As the upgrade leaves the sizes it finds: labels are counted from this moment on. */
 const countedFromNow = async (name: Orders) => {
   await new Promise((resolve) => setTimeout(resolve, 5))
@@ -408,6 +414,9 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(await inspectionsOf(basket)).toEqual([expect.objectContaining({ status: 'PASSED', worker: benchWorker, user: null, lotSize: 1 })])
     expect(await releasesOf(basket)).toEqual([])
     expect(await labelsOf('papers')).toBe(0)
+    // The printer is there, but nothing prints before the paper is in: nobody could look at the label, whatever was ticked.
+    expect(before.labelToCome).toBe(true)
+    expect(await labelPointsOf(basket)).toEqual([null])
     // Told once, to the people of the office who can clear it.
     expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.release_waits' AND subject = $1`, [answer.inspection.id])).length).toBe(1)
     // It stands at Packing, and says what it waits for.
@@ -470,6 +479,8 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(await inspectionsOf(basket)).toHaveLength(1)
     expect(await reportsOf(basket, 'papers')).toBe(1)
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ worker: benchWorker, quantity: 1, reasons: [] })])
+    // The label came with the release: it is to be looked at now.
+    expect((await owedOf({ workOrderId: WO.papers.id })).lines).toEqual([expect.objectContaining({ owed: 0, toLook: 1 })])
   })
 })
 

@@ -197,9 +197,9 @@ describe('labels to look at', () => {
   })
 
   it('the check asks nothing of a label that is still to come, unless somebody says that it is on the garment already', () => {
-    expect(asksNoLabelPoints([{ toCome: true }], '')).toBe(true)
-    expect(asksNoLabelPoints([{ toCome: true }], 'The label goes on before it leaves.')).toBe(true)
-    expect(asksNoLabelPoints([{ toCome: true }], 'The label is on the garment already.')).toBe(false)
-    expect(asksNoLabelPoints([{ toCome: false }, {}], null)).toBe(false)
+    expect(asksNoLabelPoints(true, '')).toBe(true)
+    expect(asksNoLabelPoints(true, 'The label goes on before it leaves.')).toBe(true)
+    expect(asksNoLabelPoints(true, 'The label is on the garment already.')).toBe(false)
+    expect([asksNoLabelPoints(false, null), asksNoLabelPoints(undefined, null)]).toEqual([false, false])
   })
 })

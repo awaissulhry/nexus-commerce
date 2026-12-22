@@ -79,8 +79,6 @@ export const waitOut = output({
   /** The style whose paper it is, and (DOCUMENTS) which of its papers are not on file. */
   styleId: id(),
   papers: z.array(z.enum(PAPERS)),
-  /** LABELS: the garments have none now, so the check asks nothing of it; its points are asked when it is there. */
-  toCome: z.boolean(),
   /** DOCUMENTS: the languages those papers are not on file in; empty: there is no such paper at all. */
   languages: z.array(z.string()),
   /** DOCUMENTS: each of those papers with its own languages, so that a screen says each missing paper once, with its button. */

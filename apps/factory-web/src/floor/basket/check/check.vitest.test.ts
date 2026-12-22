@@ -224,7 +224,7 @@ describe('"Passed and release"', () => {
 describe('the tiles while the garment has no label', () => {
   const tile = (code: string, points: readonly string[], done = false) => ({ code, words: code, required: true, photo: false, done, points: points.map((point) => ({ code: point, answer: done ? ('GOOD' as const) : null })) })
   const steps = [tile('ZIPS', ['ZIPS', 'REFLECTIVES'], true), tile('LABELS', ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'])]
-  const check: BasketCheck = { ...TILES, rights: { mayPass: true, statementNeeded: false, secondName: false, waits: [{ code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_PRINTER', toCome: true }] } }
+  const check: BasketCheck = { ...TILES, rights: { mayPass: true, statementNeeded: false, secondName: false, waits: [{ code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_PRINTER' }], labelToCome: true } }
 
   it('the label asks nothing and holds nothing: its label is still to come', () => {
     const shown = withoutItsLabel(steps, check, null)
@@ -236,7 +236,9 @@ describe('the tiles while the garment has no label', () => {
 
   it('on the garment already, or with a label that prints, it is looked at like every other tile', () => {
     expect(withoutItsLabel(steps, check, 'The label is on the garment already.')).toBe(steps)
-    expect(withoutItsLabel(steps, { ...check, rights: { ...check.rights!, waits: [] } }, null)).toBe(steps)
+    expect(withoutItsLabel(steps, { ...check, rights: { ...check.rights!, labelToCome: false } }, null)).toBe(steps)
+    // A paper is missing, so the press prints no label yet: nobody can look at it, and no reason is asked for that.
+    expect(withoutItsLabel(steps, { ...check, rights: { ...check.rights!, waits: [] } }, null)[1]).toMatchObject({ toCome: true })
   })
 })
 
