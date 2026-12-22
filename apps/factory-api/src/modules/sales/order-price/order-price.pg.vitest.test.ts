@@ -323,6 +323,48 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(back.view.lines[0].price).toMatch(/^620/)
   })
 
+  it('a price that comes later brings the deposit and the second person the order would have asked, on the real sum; the order goes on', async () => {
+    const order = await sentOrder('Made-up suits, big and priced later')
+    const orderId = await confirmed(order)
+    await force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE "orderId" = $1`, [orderId])
+    await force(`UPDATE "SalesOrder" SET "netAmount" = 0, "vatAmount" = 0, "grossAmount" = 0 WHERE id = $1`, [orderId])
+    await force(`DELETE FROM "SalesOrderMilestone" WHERE "orderId" = $1`, [orderId])
+    await force(`DELETE FROM "DepositRequest" WHERE "orderId" = $1`, [orderId])
+    const before = await one<{ pct: string | null }>('SELECT "defaultDepositPct"::text AS pct FROM "Party" WHERE id = $1', [world.p1])
+    const rule = newId()
+    await force('UPDATE "Party" SET "defaultDepositPct" = 30 WHERE id = $1', [world.p1])
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, 'SALES_ORDER', 'Made-up: from 1,000 euro', $4, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u.email = $5`, [rule, world.tenantId, world.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gte', value: '1000' }] }), `sam.sales.${NS}@seed-a.example.com`])
+    try {
+      const window = await as(owner, 'GET', priceUrl('ORDER', orderId))
+      await as(owner, 'PUT', priceUrl('ORDER', orderId), { lines: [{ lineId: window.lines[0].lineId, version: window.lines[0].version, price: '620' }], ask: false })
+      const now = await one<{ status: string; net: number; gross: number }>('SELECT status::text AS status, "netAmount"::int AS net, "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1', [orderId])
+      expect(now).toMatchObject({ status: 'CONFIRMED', net: 124000 })
+      expect(await admin(`SELECT status::text AS status, amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1`, [orderId])).toEqual([{ status: 'OPEN', amount: Math.round(now.gross * 0.3) }])
+      // It is no change of the order: nothing to accept again, no amendment in its history.
+      expect(await admin(`SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1`, [orderId])).toEqual([])
+      const task = await one<{ id: string; status: string; version: number }>(`SELECT id, status::text AS status, version FROM "ApprovalTask" WHERE kind = 'SALES_ORDER' AND "recordId" = $1`, [orderId])
+      expect(task.status).toBe('PENDING')
+      // The no stands in the history and is told; the work goes on.
+      await as(sales, 'POST', `/approvals/tasks/${task.id}/reject`, { version: task.version, reasonCode: 'OTHER', reason: 'Made-up: too little for this work.' })
+      expect(await one('SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [orderId])).toEqual({ status: 'CONFIRMED' })
+      expect((await admin(`SELECT id FROM "AuditLog" WHERE action = 'orders.priceApprovalNo' AND "recordId" = $1`, [orderId])).length).toBe(1)
+    } finally {
+      await force('UPDATE "Party" SET "defaultDepositPct" = $2::numeric WHERE id = $1', [world.p1, before.pct])
+      await force('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [rule])
+    }
+  })
+
+  it('while a confirm that was taken back waits, its price can be typed; a price of 0 asks why', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, taken back for the price'))
+    await as(sales, 'POST', `/sales/orders/${orderId}/confirm/take-back`, {})
+    const window = await as(owner, 'GET', priceUrl('ORDER', orderId))
+    expect(window.open).toBe(true)
+    const type = (price: string, more: Json = {}, status = 200) => as(owner, 'PUT', priceUrl('ORDER', orderId), { lines: [{ lineId: window.lines[0].lineId, version: window.lines[0].version, price }], ask: false, ...more }, status)
+    expect((await type('0', {}, 400)).error.issues[0].path).toBe('body/freeReason')
+    expect((await type('0', { freeReason: 'Made-up: a gift for the new season.' })).view.lines[0].price).toMatch(/^0/)
+    expect(await one('SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [orderId])).toEqual({ status: 'PENDING_APPROVAL' })
+  })
+
   it('the database itself refuses a question about another customer’s order', async () => {
     const order = await sentOrder('Made-up suits behind the wall')
     const row = (partyId: string, recordType: string) => admin(`INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 'ORDER_PRICE', 'Made-up?', now() + interval '5 days', now())`, [newId(), world.tenantId, world.companyA, recordType, order.id, partyId])

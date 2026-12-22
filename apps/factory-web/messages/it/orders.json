@@ -223,6 +223,7 @@
     "yes": "Aspetta un sì",
     "credit": "Aspetta il fido",
     "review": "Aspetta il controllo della fabbrica",
+    "moreMeasures": "Attende il cliente: altre misure",
     "row": {
       "customerHold": "Il cliente è in sospeso: guarda il blocco prima di confermare",
       "noProduct": "Una riga non ha ancora un prodotto: leggi il testo e sceglilo",

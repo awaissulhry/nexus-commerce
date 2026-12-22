@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
+import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { PriceLine, PriceView } from './api'
-import { askStartsOn, bodyOf, fieldOf, heldOf, keepable, lineTotal, priceStays, setsPrices, sumOf } from './model'
+import { askStartsOn, bodyOf, fieldOf, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, setsPrices, sumOf } from './model'
 import { PRICE_NS, priceWordsFor } from './words'
 
-const line = (over: Partial<PriceLine> = {}): PriceLine => ({ lineId: 'l-1', version: 2, what: 'Seed Jacket', material: 'Seed Leather', pieces: 3, price: null, listed: null, agreed: false, keepable: true, styleId: 's-1', materialValueId: 'm-1', ...over })
+const line = (over: Partial<PriceLine> = {}): PriceLine => ({ lineId: 'l-1', version: 2, what: 'Seed Jacket', material: 'Seed Leather', pieces: 3, price: null, bySize: null, open: true, listed: null, agreed: false, keepable: true, styleId: 's-1', materialValueId: 'm-1', ...over })
 const view = (over: Partial<PriceView> = {}): PriceView => ({
   kind: 'REQUEST',
   recordId: 'r-1',
@@ -19,6 +21,8 @@ const view = (over: Partial<PriceView> = {}): PriceView => ({
   state: { state: 'MISSING', missing: 1, who: ['Seed Owner'], mine: true, at: null },
   heard: true,
   open: true,
+  invoiceWaits: null,
+  agreedElsewhere: null,
   ...over,
 })
 
@@ -72,6 +76,37 @@ describe('"Set the price" of one order', () => {
     expect(priceStays(view())).toBe(false)
     expect(priceStays(view({ kind: 'ORDER' }))).toBe(true)
     expect(priceStays(view({ kind: 'ORDER', lines: [line({ price: '620' })] }))).toBe(false)
+  })
+
+  it('counts each size at its own price until another price is typed, as the invoice does', () => {
+    const sized = view({ lines: [line({ price: '100', bySize: [{ size: 'M', pieces: 2, price: '100' }, { size: 'XL', pieces: 1, price: '120' }] })] })
+    expect(sumOf(sized, {})).toBe(320)
+    expect(sumOf(sized, { 'l-1': '110' })).toBe(330)
+  })
+
+  it('asks why before a price of 0 goes', () => {
+    const now = view({ lines: [line()] })
+    expect(heldOf(now, { 'l-1': '0' }, false, false)?.key).toBe('held.free')
+    expect(heldOf(now, { 'l-1': '0' }, false, false, 'a gift')).toBeNull()
+    expect(bodyOf(now, { 'l-1': '0' }, false, ' a gift ').freeReason).toBe('a gift')
+    expect(bodyOf(now, { 'l-1': '9' }, false, 'a gift').freeReason).toBeUndefined()
+  })
+
+  it('"they said yes elsewhere" is offered while the invoice waits for the customer, for the prices that stand', () => {
+    const priced = { lines: [line({ price: '620' })] }
+    expect(mayAgree(view(priced), {})).toBe(false)
+    expect(mayAgree(view({ ...priced, invoiceWaits: 'TOO_HIGH' }), {})).toBe(true)
+    expect(mayAgree(view({ ...priced, invoiceWaits: 'TOO_HIGH' }), { 'l-1': '620,00' })).toBe(true)
+    expect(mayAgree(view({ ...priced, invoiceWaits: 'TOO_HIGH' }), { 'l-1': '590' })).toBe(false)
+    expect(mayAgree(view({ invoiceWaits: 'TO_FOLLOW' }), {})).toBe(false)
+  })
+
+  it('says the server’s own reason, and "changed" only when somebody changed it', () => {
+    const refused = (message: string, path = '') => new ApiError('conflict', 409, 'conflict', message, null, path ? [{ path, message }] : [])
+    expect(problemOf(refused('x', 'version'), 'en')).toEqual({ key: 'problem.changed' })
+    expect(problemOf(refused(PRICES_WRITE_WORDS.frozenLine.en), 'en')).toEqual({ words: PRICES_WRITE_WORDS.frozenLine.en })
+    expect(problemOf(refused(PRICES_WRITE_WORDS.frozenLine.en), 'it')).toEqual({ words: PRICES_WRITE_WORDS.frozenLine.it })
+    expect(problemOf(new Error('x'), 'en')).toEqual({ key: 'problem.failed' })
   })
 
   it('has every word it says, in both languages', () => {

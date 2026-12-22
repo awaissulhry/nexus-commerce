@@ -587,7 +587,7 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
   it('the container mounts every tab acts hook, with the one write, and hands the view what they return', () => {
     const container = source('./OrderRecord.tsx')
     for (const hook of HOOKS) expect(container, hook).toContain(`from './${hook}'`)
-    expect(container).toContain('const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }')
+    expect(container).toContain('const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }')
     for (const spread of ['...band.model', '...overview.model', '...lines.model', '...productionActs.model', '...money.model', '...band.actions', '...overview.actions', '...lines.actions', '...productionActs.actions', '...money.actions']) expect(container, spread).toContain(spread)
     // F-OS-104 (L5): the Deliveries card went — no `delivered` view prop; the tab's reads come with `...shipments.model`.
     expect(container).not.toContain('delivered={shipments.delivered')

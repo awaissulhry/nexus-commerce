@@ -1,7 +1,7 @@
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { CONFIRM_AGAIN_ACTION, CONFIRM_ASKED_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { ORDER_STOP_WORDS, orderStopCheck } from '@nexus/factory-domain/sales/orders/order-stops'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller } from '../../../core/command'
@@ -20,6 +20,7 @@ import { dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from '../
 import { usualDayFor } from '../orders/usual-day'
 import { portalHears } from '../portal-ordering/office'
 import { questionsOf } from './look'
+import { willWaitFor } from './will-wait'
 
 /**
  * THE SECOND YES — an order that waits for our yes again (its confirm was taken back), or that no rule holds any more, is confirmed by the
@@ -49,16 +50,21 @@ export async function lookAtWaiting(caller: CommandCaller, orderId: string) {
   return caller.withClient(async (client) => {
     const { questions } = questionsOf(await customerChecksOf(client, context, order))
     const held = await otherWaitWordsOf(client, order.id)
-    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], questions, notes: [], held, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
+    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], questions, notes: await waitNotesOf(client, context, order), held, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
   })
 }
 
-/** A wait somebody else ends (credit, a second person's yes, the measures): the office's own yes does not jump over it. */
+/** A wait somebody else ends (credit, a second person's yes): the office's own yes does not jump over it. Open measures hold no yes: the order then waits for them alone. */
 async function otherWaitWordsOf(db: Reader, orderId: string): Promise<string | null> {
   if (await creditHoldOf(db, orderId)) return "It waits for a yes on the customer's credit."
   if ((await db.approvalTask.count({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId, status: 'PENDING' } })) > 0) return 'A second person has to say yes first: it is asked.'
-  if (await waitsForMeasures(db, orderId)) return 'The measures of a made-to-measure piece are not checked yet.'
   return null
+}
+
+/** For whom it will still wait after the office's yes, said before the press (./will-wait). */
+async function waitNotesOf(db: Reader, context: OfficeContext, order: OrderRow) {
+  const { priorityLevel } = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { priorityLevel: true } })
+  return willWaitFor(db, { companyId: order.companyId, partyId: order.partyId, gross: order.grossAmount, shape: await orderShapeOf(db, { ...order, priorityLevel }), orderId: order.id, measuresOpen: await waitsForMeasures(db, order.id) }, context, serverClock.now())
 }
 
 export interface ConfirmWaitingBody {
@@ -90,10 +96,10 @@ export async function confirmWaiting(caller: CommandCaller, orderId: string, bod
     await recordOrderCredit(tools, credit.plan, order.id)
     const { priorityLevel } = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { priorityLevel: true } })
     const approval = await planOrderApproval(tools, { companyId: order.companyId, shape: await orderShapeOf(tx, { ...order, priorityLevel }) })
-    const held = credit.status === 'PENDING_APPROVAL' ? ('CREDIT' as const) : approval.waits ? ('YES' as const) : null
+    const held = credit.status === 'PENDING_APPROVAL' ? ('CREDIT' as const) : approval.waits ? ('YES' as const) : (await waitsForMeasures(tx, order.id)) ? ('MEASUREMENTS' as const) : null
     if (approval.waits) await askOrderApproval(tools, order.id, approval)
     if (held) {
-      tools.audit({ action: 'orders.confirmAsked', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { status: 'PENDING_APPROVAL', stillWaitsFor: held } })
+      tools.audit({ action: CONFIRM_ASKED_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { status: 'PENDING_APPROVAL', stillWaitsFor: held } })
       return { orderId: order.id, number: order.number, confirmed: false, waitsFor: held }
     }
     await confirmedAgainInCommand(tools, order, { action: CONFIRM_AGAIN_ACTION, after: { promiseDate: promise ?? dayOrNull(order.promiseDate) } })

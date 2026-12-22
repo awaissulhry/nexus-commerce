@@ -650,7 +650,7 @@ function OfficeDraftContainer() {
     onDone: (made) => {
       if (made.as === 'ORDER' && made.salesOrderId !== null) {
         // The order's own page, with the message and its Undo at its foot; only what the order made has to say is read here first.
-        confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told })
+        confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told, confirmed: made.confirmed, waitsFor: made.waitsFor })
         if (made.warnings.length + made.dropped.length === 0) return router.replace(`${prefix}/sales/orders/${encodeURIComponent(made.salesOrderId)}`)
       }
       setDone(made)

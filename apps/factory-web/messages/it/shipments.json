@@ -954,7 +954,7 @@
       "NO_SETTINGS": "Il sito non ha impostazioni di spedizione, quindi nessuna regola: scrivi il trasporto a mano.",
       "CUSTOMER_COLLECTS": "Il cliente ritira la merce: nessun trasporto addebitato.",
       "BUYER_INCOTERM": "Le condizioni del cliente lasciano il trasporto al cliente: nessun trasporto addebitato.",
-      "NO_PRICE": "Nulla nell'ordine ha un prezzo (un ordine di sostituzione): nessun trasporto addebitato.",
+      "NO_PRICE": "L’ordine non ha un prezzo (deve ancora arrivare, o è un ordine di sostituzione): la regola non addebita il trasporto.",
       "OTHER_CURRENCY": "L'ordine è in un'altra valuta rispetto alla regola del sito: scrivi il trasporto a mano.",
       "RULE_NONE": "Il sito non addebita il trasporto di base.",
       "FREE_FROM": "L'ordine raggiunge il valore di porto franco del sito: il trasporto è gratuito.",

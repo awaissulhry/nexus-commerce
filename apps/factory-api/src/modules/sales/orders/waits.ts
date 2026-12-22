@@ -21,6 +21,7 @@ import { mayOn, officeContextOf, type OrderScope } from './access'
 import { orderDesignRecords } from './design-records'
 import type { Reader } from './store'
 import { priceFactsOf, priceRecordOf } from '../order-price/facts'
+import { waitingForMeasuresOnly } from '../orders-depth/approval'
 
 /**
  * N14 (owner round 2026-12-17, Session 3 PR 2): what waits on each order, and for whom — the ONE read behind both order lists, both
@@ -284,7 +285,8 @@ export async function waitingForTheYesWhere(db: Reader, base: Prisma.SalesOrderW
   const asks = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment' }, select: { recordId: true } })
   const revisions = asks.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { id: { in: [...new Set(asks.map((ask) => ask.recordId))] } }, select: { orderId: true } })
   const orders = revisions.length === 0 ? [] : await db.salesOrder.findMany({ where: { AND: [base, { id: { in: [...new Set(revisions.map((row) => row.orderId))] } }] }, select: { id: true, partyId: true, status: true } })
-  return { id: { in: [...(await waitingForTheYes(db, orders))] } }
+  // And the orders not confirmed yet that wait for more of the customer's measures.
+  return { id: { in: [...(await waitingForTheYes(db, orders)), ...(await waitingForMeasuresOnly(db, base))] } }
 }
 
 // ---- end B4, B5, B6 ------------------------------------------------------------------------------------------------------------

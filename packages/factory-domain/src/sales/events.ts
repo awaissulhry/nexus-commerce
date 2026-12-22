@@ -316,6 +316,13 @@ export const events = [
     live: { ...orderLive, fields: ['orderId', 'number', 'revision', 'reacceptanceNeeded'] },
   }),
   defineEvent({
+    type: 'sales_order.priced',
+    context: 'sales',
+    description: 'Lines of an order that were saved with their price to follow got their first price (never an amount here): no change of the order, its lines and pieces stand.',
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), lineIds: z.array(z.uuid()), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number'] },
+  }),
+  defineEvent({
     type: 'sales_order.lines_closed',
     context: 'sales',
     description: "Lines of a sales order were closed short (what is left of them will not be made or shipped), or reopened.",

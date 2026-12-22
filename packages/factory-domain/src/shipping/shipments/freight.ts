@@ -68,7 +68,7 @@ export function freightByRule(facts: FreightFacts): FreightByRule {
   if (facts.transportBy === 'RECIPIENT') return result(0, 'CUSTOMER_COLLECTS', 'The customer collects the goods: no freight is charged.')
   const incoterm = facts.incoterm?.trim().toUpperCase() ?? ''
   if (BUYER_CARRIAGE_INCOTERMS.includes(incoterm)) return result(0, 'BUYER_INCOTERM', `The customer's terms are ${incoterm}: it pays the carriage, so no freight is charged.`)
-  if (facts.orderNet <= 0) return result(0, 'NO_PRICE', 'Nothing on the order carries a price (a replacement order): no freight is charged.')
+  if (facts.orderNet <= 0) return result(0, 'NO_PRICE', 'The order has no price (it is still to come, or it is a replacement order): no freight is charged.')
   const settings = facts.settings
   if (!settings) return result(null, 'NO_SETTINGS', 'The site has no shipping settings, so no freight rule: type the freight charged by hand.')
   if (settings.rule === 'NONE') return result(0, 'RULE_NONE', 'The site charges no freight by default.')

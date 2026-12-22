@@ -24,6 +24,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
@@ -88,6 +89,8 @@ import { PriceCards } from './PriceCards'
 import { PriceKpis } from './PriceKpis'
 import { IdentityCell, ValueCell, actColumnOf, type GridRow, type PricesContext } from './PriceCells'
 import '../prices-sheet.css'
+
+const NONE_SHUT: ReadonlySet<string> = new Set()
 
 /**
  * owr-s4-4 step 4.1 — THE PRICES SHEET (design § 5c; prototype sheet.js `pricesPage` + `sheetHTML` prices): ONE part for the customer's
@@ -225,14 +228,16 @@ function Sheet(props: PricesSheetProps) {
   const totals = useMemo(() => totalsOf(orders, selectedSet), [orders, selectedSet])
   const pickedOrders = useMemo(() => orders.filter((order) => selectedSet.has(orderKey(order))), [orders, selectedSet])
 
-  // A selected order that left the read leaves the selection too; a new read starts the typed values again.
+  // A selected order that left the read leaves the selection too.
   useEffect(() => {
     const keys = new Set(orders.map((order) => orderKey(order)))
     setSelected((current) => (current.every((key) => keys.has(key)) ? current : current.filter((key) => keys.has(key))))
-    typedRef.current.clear()
+    // A refused price stays typed over a new read; it goes with its line.
+    const lines = new Set(sheetRowsOf(orders, NONE_SHUT).map((row) => row.key))
+    for (const cell of [...typedRef.current.keys()]) if (!lines.has(cell.slice(0, cell.lastIndexOf('|')))) typedRef.current.delete(cell)
   }, [orders])
 
-  const say = useCallback((words: Toast | null) => words && toast(t(words.key, words.params), words.tone), [t, toast])
+  const say = useCallback((words: Toast | null) => words && toast(words.words ? priceRefusalWords(words.words, locale) : t(words.key, words.params), words.tone), [locale, t, toast])
 
   /** One act through the door: its toast; true when it was done. */
   const run = useCallback(
@@ -325,10 +330,11 @@ function Sheet(props: PricesSheetProps) {
       }
       const answer = await run(act)
       if (answer.ok) typedRef.current.delete(cell)
-      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big') {
+      else {
+        // Refused for any reason: what was typed stays in the cell (Esc lets it go), it never falls back to the old price by itself.
         typedRef.current.set(cell, raw)
         reopen(row.key, column)
-      } else typedRef.current.delete(cell)
+      }
     },
     [numberWords, reopen, run, say, toast],
   )

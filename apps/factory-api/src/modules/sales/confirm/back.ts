@@ -1,6 +1,9 @@
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { refuseWhatStands, StandsOnItError } from '@nexus/factory-domain/core/take-back'
 import { confirmBackHeld, confirmBackStops, CONFIRM_BACK_ACTION, printGoesToo, TAKE_BACK_CONFIRM, type ConfirmBackFacts } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { TAKE_BACK_PRINT } from '@nexus/factory-domain/production/print-start/take-back'
+import { salesOrderMachine } from '@nexus/factory-domain/sales/orders/orders'
+import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -40,10 +43,21 @@ export async function confirmBackFactsOf(db: Reader, order: Pick<OrderRow, 'id' 
     printStands: stands,
     workOrders: print ? [] : facts.workOrders.filter((row) => row.releasedAt !== null && row.status !== 'CANCELLED').map((row) => ({ id: row.id, number: row.number })),
     paid: requests.filter((row) => row.status === 'PAID' || (paidOn.get(row.id) ?? 0) !== 0).map((row) => ({ id: row.id, label: PAID_LABEL })),
-    invoices: facts.invoices.map((row) => ({ id: row.id, number: row.number })),
+    invoices: await standingInvoicesOf(db, facts.invoices),
     shipments: facts.shipments.filter((row) => row.status !== 'CANCELLED').map((row) => ({ id: row.id, number: row.number })),
   }
 }
+
+/** Its invoices that still ask for money: a credit note never stands, nor an invoice that credit notes brought to nothing. */
+async function standingInvoicesOf(db: Reader, invoices: readonly { readonly id: string; readonly number: string | null; readonly docType: string }[]) {
+  const billed = invoices.filter((row) => row.docType !== CREDIT_NOTE)
+  if (billed.length === 0) return []
+  const totals = new Map((await db.invoice.findMany({ where: { id: { in: billed.map((row) => row.id) } }, select: { id: true, grossTotal: true } })).map((row) => [row.id, row.grossTotal]))
+  const credits = await db.invoice.groupBy({ by: ['creditOfId'], where: { creditOfId: { in: billed.map((row) => row.id) }, docType: CREDIT_NOTE, status: { not: 'DRAFT' } }, _sum: { grossTotal: true } })
+  const credited = new Map(credits.map((row) => [row.creditOfId, row._sum.grossTotal ?? 0]))
+  return billed.filter((row) => !credited.has(row.id) || credited.get(row.id)! < (totals.get(row.id) ?? 0)).map((row) => ({ id: row.id, number: row.number }))
+}
+const CREDIT_NOTE = 'TD04'
 
 /** Whether somebody outside heard the yes: the portal's notice, or the order's confirmation by mail since the last yes; and to whom the mail went. */
 export async function toldOfConfirm(db: Reader, orderId: string): Promise<{ readonly portal: boolean; readonly mailedTo: readonly string[] }> {
@@ -84,6 +98,12 @@ async function takeConfirmBackInCommand(tools: CommandTools, context: OfficeCont
 
   const printTakenBack = printGoesToo(facts)
   if (printTakenBack) await takePrintBackInCommand(tools, context, order.id, { reason, withConfirm: true })
+  // Its work orders were released by hand and cancelled since: nothing of the work stands, so the start of the work goes back too.
+  else if (order.status === 'IN_PRODUCTION') {
+    assertTransition(salesOrderMachine, 'IN_PRODUCTION', 'CONFIRMED', { printTakenBack: true })
+    await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${TAKE_BACK_PRINT}]::text[], ${reason && reason.length >= 3 ? reason : 'The confirm was taken back.'}) AS ok`
+    await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', updatedAt: now }, select: { id: true } })
+  }
 
   await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${TAKE_BACK_CONFIRM}]::text[], ${reason && reason.length >= 3 ? reason : 'The confirm was taken back.'}) AS ok`
   await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'PENDING_APPROVAL', updatedAt: now, version: { increment: 1 } }, select: { id: true } })

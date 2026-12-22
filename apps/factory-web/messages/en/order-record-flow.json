@@ -223,6 +223,13 @@
       "CREDIT": "{number} waits: the customer’s credit needs a yes. It is asked.",
       "YES": "{number} waits: a second person has to say yes. They are asked.",
       "MEASUREMENTS": "{number} waits: the measures are not checked yet."
+    },
+    "willWait": {
+      "WAITS_CREDIT": "This order will wait: the customer is over their credit limit",
+      "WAITS_YES": "This order will wait: a second person has to say yes",
+      "WAITS_MEASURES": "This order will wait: the measures are not checked yet",
+      "who": "It is made, not confirmed. {who} is asked. The customer hears “confirmed” only after that.",
+      "nobody": "It is made, not confirmed. The customer hears “confirmed” only after that."
     }
   },
   "cr": {

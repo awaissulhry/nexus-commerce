@@ -223,6 +223,7 @@
     "yes": "Waits for a yes",
     "credit": "Waits for credit",
     "review": "Waits for the factory review",
+    "moreMeasures": "Waits for the customer: more measures",
     "row": {
       "customerHold": "The customer is on hold: look at the hold before you confirm",
       "noProduct": "A line has no product yet: read the text and pick it",

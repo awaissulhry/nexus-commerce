@@ -22,7 +22,8 @@ const question = output({
 const sizeQuestion = output({ lineId: id(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })
 
 /** What the window says and never asks. */
-const note = output({ code: z.enum(['PRICE_LATER']), who: z.array(z.string()) })
+/** PRICE_LATER: the price is set later, by whom · WAITS_…: the order is made and waits, for whom (nobody named: not known yet). */
+const note = output({ code: z.enum(['PRICE_LATER', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })
 
 const look = output({
   usualDay: usualDay.nullable(),

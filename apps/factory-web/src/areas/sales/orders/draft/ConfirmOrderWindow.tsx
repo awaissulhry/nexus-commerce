@@ -90,7 +90,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed, onUndone }: Co
     onConfirmed?.(answer)
     onClose()
     // After the window is gone: an open window makes the message under it dead.
-    if (answer.as === 'ORDER' && answer.salesOrderId !== null) confirmed({ orderId: answer.salesOrderId, number: answer.number, told: answer.told })
+    if (answer.as === 'ORDER' && answer.salesOrderId !== null) confirmed({ orderId: answer.salesOrderId, number: answer.number, told: answer.told, confirmed: answer.confirmed, waitsFor: answer.waitsFor })
   }
   const confirm = useConfirmOrder({
     api,

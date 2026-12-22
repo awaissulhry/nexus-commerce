@@ -21,8 +21,9 @@ import { orderTermsSource } from '../terms'
 import { draftPlanOf, vatFor } from './draft'
 import { changeFeeLinesFor } from './fees'
 import { lockInvoicing } from './locks'
-import { depositInvoicesOf, orderPrices, /* B-OP-033 */ presetsOf, refusePriceToFollow /* owr-s4-ov4c */ } from './store'
+import { depositInvoicesOf, orderPrices, /* B-OP-033 */ presetsOf } from './store'
 // B-W2b-330 (SAL-181): the orders' fees, invoiced once.
+import { priceHoldsInvoice, refusePriceHolds } from '../../sales/order-price/may-invoice'
 import { feeLinesFor } from '../../sales/price-waterfall/fee-invoicing'
 // B-OP-045 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, ordersOfShipment } from '../../shipping/shipments/orders-of'
@@ -296,7 +297,8 @@ async function draftInCommand(tools: CommandTools, body: FromShipmentInput, scop
   }
   // The goods lines, priced from the order and taxed for the customer today (the DDT draft's builder, no DDT named).
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
-  refusePriceToFollow(prices) // owr-s4-ov4c (A19): a line whose price is to follow waits for its price
+  // A line without a price waits for it, and a price the customer did not say yes to waits for that (sales/order-price may-invoice).
+  refusePriceHolds(await priceHoldsInvoice(tx, [...prices.keys()], tools.now))
   const date = paper?.date ?? shipment!.shippedOn ?? businessDate(tools.now)
   const goods = draftGoodsLines(left.map((row) => ({ ddtId: shipment!.id, ddtNumber: paper?.number ?? shipment!.number, ddtDate: date, salesOrderLineId: row.salesOrderLineId, size: row.size, quantity: row.toInvoice })), prices, vatFor(plan.profile))
   if (goods.problems.length > 0) throw new ConflictError(words(goods.problems, 'The goods cannot be priced from their order.'))

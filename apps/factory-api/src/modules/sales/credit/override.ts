@@ -83,8 +83,7 @@ export async function confirmWaitingOrder(tools: CommandTools, orderId: string, 
     tools.audit({ action: 'credit.orderGoesOn', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { status: 'PENDING_APPROVAL', stillWaitsFor: 'MEASUREMENTS' }, reason: words })
     return false
   }
-  await confirmedAgainInCommand(tools, order, { action: 'credit.orderGoesOn', by: tools.context.audience === 'office' ? 'person' : 'system', reason: words })
-  return true
+  return confirmedAgainInCommand(tools, order, { action: 'credit.orderGoesOn', by: tools.context.audience === 'office' ? 'person' : 'system', reason: words })
 }
 
 /** CREDIT_OVERRIDE's yes (platform/approvals/kinds/credit-override.ts onApproved), in the approver's command. */

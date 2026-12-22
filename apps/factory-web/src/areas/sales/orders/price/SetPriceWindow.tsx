@@ -2,19 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Send, Tag as TagIcon } from 'lucide-react'
-import { Banner, SummaryTable, useToast } from '@nexus/ui/components'
-import { CheckboxCard, Input, Skeleton } from '@nexus/ui/primitives'
+import { Banner, Field, SummaryTable, useToast } from '@nexus/ui/components'
+import { Button, CheckboxCard, Input, Skeleton } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
-import { formatMoney } from '../../../../lib/i18n/format'
+import { formatDate, formatMoney } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { readAgreed } from '../../../finance/agreed-prices/api'
 import { keepAgreedPrices } from '../keep-agreed'
-import { readPrice, setPrice, takePriceBack, type PriceOf, type PriceView } from './api'
-import { askStartsOn, bodyOf, fieldOf, heldOf, keepable, lineTotal, priceStays, sumOf, type TypedPrices } from './model'
+import { agreePrice, readPrice, setPrice, takeAgreedBack, takePriceBack, type PriceOf, type PriceView } from './api'
+import { askStartsOn, bodyOf, fieldOf, goesFree, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
 import { usePriceWords } from './words'
 import './set-price.css'
 
@@ -35,7 +35,9 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
   const [ask, setAsk] = useState<boolean | null>(null)
   const [keep, setKeep] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [why, setWhy] = useState('')
+  const [how, setHow] = useState('')
   // One key while the body is the same: a press after a lost answer never sets it twice.
   const key = useRef<{ body: string; key: string } | null>(null)
   const { kind, recordId } = of
@@ -43,12 +45,12 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
 
   useEffect(() => {
     const abort = new AbortController()
-    readPrice(api, record, abort.signal).then(setView, () => (abort.signal.aborted ? undefined : setProblem('problem.read')))
+    readPrice(api, record, abort.signal).then(setView, () => (abort.signal.aborted ? undefined : setProblem({ key: 'problem.read' })))
     return () => abort.abort()
   }, [api, record])
 
   const asks = ask ?? (view ? askStartsOn(view) : false)
-  const held = heldOf(view, typed, asks, busy)
+  const held = heldOf(view, typed, asks, busy, why)
   const kept = view ? keepable(view, typed) : []
   const mayKeep = session.permissions.includes('pricelists.manage') && view?.currency === 'EUR' && kept.length > 0
   const year = new Date().getFullYear()
@@ -57,7 +59,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
 
   const send = () => {
     if (!view || held) return
-    const body = bodyOf(view, typed, asks)
+    const body = bodyOf(view, typed, asks, why)
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
@@ -81,9 +83,30 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
       },
       (error: unknown) => {
         setBusy(false)
-        const changed = isApiError(error) && error.kind === 'conflict'
-        if (changed) void readPrice(api, record).then(setView, () => undefined)
-        setProblem(changed ? 'problem.changed' : isApiError(error) && error.kind === 'forbidden' ? 'problem.forbidden' : 'problem.failed')
+        // Read again, for the next press; what was typed stays in its field.
+        if (isApiError(error) && error.kind === 'conflict') void readPrice(api, record).then(setView, () => undefined)
+        setProblem(problemOf(error, locale))
+      },
+    )
+  }
+
+  /** "They said yes elsewhere": the words stand on the order, its invoice waits no more. */
+  const agree = () => {
+    if (!view || busy || how.trim().length < REASON_MIN) return
+    const text = `agreed:${how.trim()}`
+    if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
+    setBusy(true)
+    setProblem(null)
+    agreePrice(api, record, how.trim(), key.current.key).then(
+      ({ agreedId }) => {
+        onClose()
+        onDone()
+        doneWithUndo({ message: p('agree.done', { number }), undo: async (undoKey) => void (await takeAgreedBack(api, record, agreedId, undoKey)), undone: p('agree.undone', { number }), refusal: () => null, onAnswer: onDone })
+      },
+      (error: unknown) => {
+        setBusy(false)
+        if (isApiError(error) && error.kind === 'conflict') void readPrice(api, record).then(setView, () => undefined)
+        setProblem(problemOf(error, locale))
       },
     )
   }
@@ -113,7 +136,8 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
       act={{ words: p(asks ? 'send' : 'save'), icon: asks ? <Send aria-hidden /> : undefined, held: held ? p(held.key, held.count === undefined ? undefined : { count: held.count }) : null, busy, onAct: send }}
     >
       <div className="fw-sp">
-        {problem ? <Banner tone="danger" title={p(problem)} /> : null}
+        {problem ? <Banner tone="danger" title={problem.words ?? p(problem.key ?? 'problem.failed')} /> : null}
+        {view && someFixed(view) ? <Banner tone="info" title={p('left')} /> : null}
         {view?.state.state === 'TOO_HIGH' ? (
           <Banner tone="warning" title={p('tooHigh', { customer: view.customer })}>
             {view.state.words ? `“${view.state.words}”` : null}
@@ -137,16 +161,33 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
                   cells: [
                     <span key="what">
                       <b>{line.what}</b>
-                      <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null].filter(Boolean).join(' · ')}</span>
+                      <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null, line.bySize && typed[line.lineId] === undefined ? p('bySize', { sizes: line.bySize.map((size) => `${size.size} ${money(Number(size.price))}`).join(', ') }) : null].filter(Boolean).join(' · ')}</span>
                     </span>,
                     String(line.pieces),
-                    <Input key="each" className="fw-sp-field" inputMode="decimal" autoFocus={index === 0} disabled={!view.open} value={fieldOf(line, typed)} aria-label={p('field', { what: line.what })} onChange={(event) => setTyped((now) => ({ ...now, [line.lineId]: event.target.value }))} />,
+                    <Input key="each" className="fw-sp-field" inputMode="decimal" autoFocus={index === 0} disabled={!line.open} value={fieldOf(line, typed)} aria-label={p('field', { what: line.what })} onChange={(event) => setTyped((now) => ({ ...now, [line.lineId]: event.target.value }))} />,
                     money(lineTotal(line, typed)),
                   ],
                 })),
                 ...(view.lines.length > 1 ? [{ id: 'sum', tone: 'total' as const, cells: [p('sum'), '', '', money(sumOf(view, typed))] }] : []),
               ]}
             />
+            {view.agreedElsewhere ? <Banner tone="info" title={p('agreedElsewhere', { by: view.agreedElsewhere.by ?? '—', on: formatDate(view.agreedElsewhere.at, { locale }) })}>{`“${view.agreedElsewhere.words}”`}</Banner> : null}
+            {mayAgree(view, typed) ? (
+              <div className="fw-sp-agree">
+                <Banner tone="warning" title={p(`waitsFor.${view.invoiceWaits}`, { customer: view.customer })} />
+                <Field label={p('agree.title')}>
+                  <Input value={how} maxLength={300} placeholder={p('agree.example')} onChange={(event) => setHow(event.target.value)} />
+                </Field>
+                <Button size="sm" heldReason={busy ? p('held.busy') : how.trim().length < REASON_MIN ? p('agree.held') : null} onClick={agree}>
+                  {p('agree.press')}
+                </Button>
+              </div>
+            ) : null}
+            {view && goesFree(view, typed) ? (
+              <Field label={p('free.title')} required>
+                <Input value={why} maxLength={300} placeholder={p('free.example')} onChange={(event) => setWhy(event.target.value)} />
+              </Field>
+            ) : null}
             <div className="fw-sp-ticks">
               <CheckboxCard title={p('ask.title', { customer: view.customer })} description={p(view.heard ? 'ask.words' : 'ask.nobody', { customer: view.customer })} checked={asks} selected={asks} disabled={!view.heard || !view.open} onChange={(event) => setAsk(event.target.checked)} />
               {mayKeep ? <CheckboxCard title={p('keep.title', { year })} description={p('keep.words', { customer: view.customer, count: kept.length })} checked={keep} selected={keep} onChange={(event) => setKeep(event.target.checked)} /> : null}

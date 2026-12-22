@@ -1,6 +1,7 @@
 import type { ApprovalStatus } from '../../approvals-out/kinds'
 import type { Words } from '../change-requests/rules'
 import { samePrice } from '../../pricing/agreed'
+import { Dec } from '../../tax/decimal'
 
 /**
  * THE PRICE OF ONE ORDER, from the customer's request to the confirmed order. The person who sees prices sets it; the customer may be asked for
@@ -26,18 +27,38 @@ export interface PricedLine {
   /** The price of one piece, as a decimal string; null: none yet. */
   readonly price: string | null
   readonly agreed: boolean
+  /** Its sizes, when some of them has a price of its own. */
+  readonly bySize?: readonly SizePrice[] | null
+}
+export interface SizePrice {
+  readonly size: string
+  readonly pieces: number
+  readonly price: string
+}
+/** What the customer pays for the line, as the invoice counts it: each size at its own price, else every piece at the line's. */
+export const lineSumOf = (line: { readonly price: string; readonly pieces: number; readonly bySize?: readonly SizePrice[] | null }): string =>
+  (line.bySize ? line.bySize.reduce((sum, size) => sum.plus(new Dec(size.price).times(size.pieces)), new Dec(0)) : new Dec(line.price).times(line.pieces)).toFixed()
+export interface AskedLine {
+  readonly lineId: string
+  readonly price: string
+  readonly bySize?: readonly SizePrice[] | null
 }
 export interface PriceAsked {
   readonly status: ApprovalStatus
-  /** The prices the customer was shown. */
-  readonly prices: readonly string[]
+  /** The prices the customer was shown, each at its line of today. */
+  readonly lines: readonly AskedLine[]
 }
 
-/** Every price of today was among those asked: the answer speaks of them. */
-export const askSpeaksOf = (lines: readonly PricedLine[], asked: Pick<PriceAsked, 'prices'>): boolean => lines.every((line) => line.price !== null && asked.prices.some((price) => samePrice(price, line.price)))
+/** Every line has today the very price it was asked at, line by line: the answer speaks of them. A line taken out since changes nothing. */
+export const askSpeaksOf = (lines: readonly PricedLine[], asked: Pick<PriceAsked, 'lines'>): boolean =>
+  lines.every((line) => line.price !== null && asked.lines.some((shown) => shown.lineId === line.lineId && samePrice(shown.price, line.price) && sameSizes(shown.bySize ?? null, line.bySize ?? null)))
+const sameSizes = (a: readonly SizePrice[] | null, b: readonly SizePrice[] | null): boolean =>
+  a === null || b === null ? a === b : a.length === b.length && a.every((size) => b.some((other) => other.size === size.size && samePrice(other.price, size.price)))
 
-export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAsked | null): OrderPriceState {
+/** `byHand`: the prices the customer said yes to elsewhere (by phone, by mail), as somebody of the factory wrote down after its last answer. */
+export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAsked | null, byHand: readonly AskedLine[] | null = null): OrderPriceState {
   if (lines.some((line) => line.price === null)) return 'MISSING'
+  if (byHand && askSpeaksOf(lines, { lines: byHand })) return 'YES'
   if (asked && askSpeaksOf(lines, asked)) {
     if (asked.status === 'OPEN') return 'WAITS'
     if (asked.status === 'APPROVED' || asked.status === 'APPROVED_WITH_CHANGES') return 'YES'
@@ -45,6 +66,57 @@ export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAske
   }
   return lines.length > 0 && lines.every((line) => line.agreed) ? 'AGREED' : 'SET'
 }
+
+/**
+ * MAY THIS LINE BE INVOICED, as far as its price goes; null: yes. Asked by the invoice, and shown on the order before.
+ *
+ *   TO_FOLLOW    it has no price yet: never invoiced before it has one
+ *   TOO_HIGH     the customer called this price (or a lower one) too high
+ *   NO_ANSWER    the customer was asked about this price (or a lower one) and has not answered
+ *   WENT_UP      the price went up on the order and the customer was not asked
+ *
+ * The last three end with the customer's yes, a new price it says yes to, or the words of who sets prices that they agreed elsewhere. A price
+ * the customer simply never spoke about (the price list's, the first one) is invoiced as ever.
+ */
+export const PRICE_HOLDS = ['TO_FOLLOW', 'TOO_HIGH', 'NO_ANSWER', 'WENT_UP'] as const
+export type PriceHold = (typeof PRICE_HOLDS)[number]
+
+/** One price given for the line in the past, newest first; one that was taken back is left out. */
+export interface GivenOnce {
+  readonly before: string | null
+  readonly price: string
+  readonly said: 'NOT_ASKED' | 'NO_ANSWER' | 'YES' | 'NO'
+}
+
+export function priceHoldOf(line: PricedLine, given: readonly GivenOnce[], byHand: AskedLine | null): PriceHold | null {
+  if (line.price === null) return 'TO_FOLLOW'
+  if (line.agreed || (byHand && askSpeaksOf([line], { lines: [byHand] }))) return null
+  const now = new Dec(line.price)
+  /** The most the customer is known to accept: its last yes, else the price before the first change. */
+  let known: string | null = null
+  for (const row of given) {
+    if (row.said === 'YES') {
+      known = row.price
+      break
+    }
+    if (row.said !== 'NOT_ASKED' && now.greaterThanOrEqualTo(row.price)) return row.said === 'NO' ? 'TOO_HIGH' : 'NO_ANSWER'
+    known = row.before
+  }
+  // Typed elsewhere since: that page asks the customer itself.
+  return given[0] && samePrice(given[0].price, line.price) && known !== null && now.greaterThan(known) ? 'WENT_UP' : null
+}
+
+/** Why the invoice waits, said with the customer's name. */
+export const priceHoldWords = (hold: PriceHold, customer: string): Words =>
+  hold === 'TO_FOLLOW'
+    ? { en: 'It has no price yet.', it: 'Non ha ancora un prezzo.' }
+    : hold === 'WENT_UP'
+      ? { en: `The price went up and ${customer} was not asked.`, it: `Il prezzo è salito e ${customer} non è stato sentito.` }
+      : { en: `${customer} did not say yes to this price.`, it: `${customer} non ha detto sì a questo prezzo.` }
+
+/** The audit row "the customer said yes elsewhere": who, when, the words and the prices they speak of; and the one that takes it back. */
+export const PRICE_AGREED_ACTION = 'orders.priceAgreed'
+export const PRICE_AGREED_BACK_ACTION = 'orders.priceAgreedBack'
 
 /** The audit row of a price given for an order: each line's price before and now, and the ask that went with it (none: null). */
 export const PRICE_GIVEN_ACTION = 'orders.priceGiven'

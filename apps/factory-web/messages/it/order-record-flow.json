@@ -223,6 +223,13 @@
       "CREDIT": "{number} aspetta: serve un sì per il credito del cliente. È stato chiesto.",
       "YES": "{number} aspetta: deve dire sì una seconda persona. È stata avvisata.",
       "MEASUREMENTS": "{number} aspetta: le misure non sono ancora controllate."
+    },
+    "willWait": {
+      "WAITS_CREDIT": "Questo ordine aspetterà: il cliente è oltre il suo fido",
+      "WAITS_YES": "Questo ordine aspetterà: una seconda persona deve dire sì",
+      "WAITS_MEASURES": "Questo ordine aspetterà: le misure non sono ancora controllate",
+      "who": "È creato, non confermato. Lo chiediamo a {who}. Il cliente legge “confermato” solo dopo.",
+      "nobody": "È creato, non confermato. Il cliente legge “confermato” solo dopo."
     }
   },
   "cr": {

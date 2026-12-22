@@ -42,14 +42,14 @@ export function PriceCards({ cards, onChanged }: { readonly cards: ReturnType<ty
       {cards.rows.map((row) => (
         <RowCard
           key={`${row.kind}:${row.recordId}`}
-          tone={row.state === 'TOO_HIGH' ? 'red' : 'emerald'}
+          tone={row.state === 'TOO_HIGH' || row.left ? 'red' : 'emerald'}
           picture={<RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.recordId} number={row.number ?? ''} size="phone" read={pictures} />}
-          title={[p(`card.${row.state}`), row.subject || null].filter(Boolean).join(': ')}
+          title={[p(row.left && row.state === 'MISSING' ? 'card.LEFT' : `card.${row.state}`), row.subject || null].filter(Boolean).join(': ')}
           sub={p('card.sub', { number: row.number ?? p('noNumber'), customer: row.customer, count: row.pieces })}
           href={row.kind === 'ORDER' ? orderHref(prefix, { id: row.recordId }) : officeDraftHref(prefix, row.recordId)}
         >
           <Button size="sm" variant="primary" onClick={() => setOpen(row)}>
-            {p('card.press')}
+            {p(row.state === 'NOT_AGREED' ? 'card.look' : 'card.press')}
           </Button>
         </RowCard>
       ))}

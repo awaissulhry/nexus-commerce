@@ -59,6 +59,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 // B-CP-018 (customer page plan C2d): the price check's term and columns (the price grain only).
 import type { PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
 import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
+import { waitingForMeasuresOnly } from '../orders-depth/approval'
 
 /** gh-s1-quote (D7): no SALES_ORDER number series — said with its path `numbering/SALES_ORDER`. */
 const NO_ORDER_SERIES = 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.'
@@ -92,6 +93,7 @@ export interface ListFilters {
   readonly deposit?: 'OPEN' | undefined
   /** B-W2b-323: a change waits for the customer to accept it. */
   readonly reaccept?: 'true' | 'false' | undefined
+  readonly ours?: 'true' | 'false' | undefined
   readonly promiseFrom?: BusinessDate | undefined
   readonly promiseTo?: BusinessDate | undefined
   /** Number or customer reference, case-insensitive. B-TH-057: also the customer, a line's style code and the garment's label. */
@@ -278,6 +280,7 @@ export async function viewWhere(client: Reader, context: OfficeContext, filters:
   const terms: Prisma.SalesOrderWhereInput = {
     AND: [
       own,
+      filters.ours === 'true' ? { AND: [{ status: 'PENDING_APPROVAL' }, { id: { notIn: await waitingForMeasuresOnly(client, own) } }] } : {},
       filters.reaccept === 'true' ? await waitingForTheYesWhere(client, own) : {}, // next round 2026-12-18 (B5): the page's own ACCEPT rows
       await customWhere(client, context, filters.cf),
       filters.atRisk === 'true' ? atRiskWhere(await riskRulesOf(client), today) : {},
@@ -572,6 +575,8 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     // 2026-12-03): an open deposit is never a why — production does not wait for it (the tile `waitingForDeposit` stays: money) ──
     const started = await client.salesOrder.count({ where: { AND: [base, phaseWhere('IN_PRODUCTION')] } })
     const phases = phaseCountsOf(shown, started)
+    // Waiting for OUR yes: an order that waits for more of the customer's measures counts with "waits for the customer".
+    const oursToSay = Math.max(0, countOf('PENDING_APPROVAL') - (await waitingForMeasuresOnly(client, base)).length)
     // ── end B-CW-003 ──
     // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count "The customer says it paid"): the customer's "I paid"
     // notices on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices). Next round 2026-12-18 (PR-2's
@@ -582,7 +587,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const saysPaid = noticed.reduce((sum, row) => sum + waitsOfKind(noticeWaits.get(row.id), 'PAYMENT_NOTICE'), 0)
     const counts: Record<(typeof TILES)[number], { count: number; filter: Record<string, string> }> = {
       late: { count: late, filter: { late: 'true' } },
-      waitingForApproval: { count: countOf('PENDING_APPROVAL'), filter: { status: 'PENDING_APPROVAL' } }, // B-SA-012
+      waitingForApproval: { count: oursToSay, filter: { status: 'PENDING_APPROVAL', ours: 'true' } }, // B-SA-012; less those that wait for the customer's measures
       waitingForDeposit: { count: deposit, filter: { deposit: 'OPEN' } },
       inProduction: { count: countOf('IN_PRODUCTION'), filter: { status: 'IN_PRODUCTION' } },
       readyToShip: { count: countOf('READY'), filter: { status: 'READY' } },
@@ -592,7 +597,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
       byStatus: SALES_ORDER_STATUSES.map((status) => ({ status, count: countOf(status) })),
       // B-CW-003: the seven phases in order (0 is sent as 0); they add up to the sum of byStatus.
       byPhase: ORDER_PHASES.map((phase) => ({ phase, count: phases[phase] })),
-      notSent: { waitsForYes: countOf('PENDING_APPROVAL') },
+      notSent: { waitsForYes: oursToSay },
       lanes: [...BOARD_LANES],
       tiles: TILES.map((key) => ({ key, ...counts[key] })),
       open, // N16

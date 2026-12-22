@@ -88,6 +88,9 @@ const confirmAnswer = z.object({
     salesOrderId: z.string().nullable(),
     quoteId: z.string().nullable(),
     number: z.string(),
+    /** An order that waits for somebody is made, and not confirmed yet. */
+    confirmed: z.boolean().optional().default(true),
+    waitsFor: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']).nullable().optional().default(null),
     /** The customer reads the news in the portal (after the Undo's seconds). */
     told: z.boolean().optional().default(false),
     /** Session 2 PR 4: what the office reads beside what was made, in both languages; what a quote left out of the lines asked. */

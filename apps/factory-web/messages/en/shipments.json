@@ -954,7 +954,7 @@
       "NO_SETTINGS": "The site has no shipping settings, so no freight rule: type the freight by hand.",
       "CUSTOMER_COLLECTS": "The customer collects the goods: no freight is charged.",
       "BUYER_INCOTERM": "The customer's terms leave the carriage to the customer: no freight is charged.",
-      "NO_PRICE": "Nothing on the order carries a price (a replacement order): no freight is charged.",
+      "NO_PRICE": "The order has no price (it is still to come, or it is a replacement order): the rule charges no freight.",
       "OTHER_CURRENCY": "The order is in another currency than the site's rule: type the freight by hand.",
       "RULE_NONE": "The site charges no freight by default.",
       "FREE_FROM": "The order reaches the site's free-freight value: the freight is free.",

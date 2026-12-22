@@ -36,7 +36,7 @@ export type CustomerUrgency = (typeof CUSTOMER_URGENCIES)[number]
 export const ORDER_PRIORITY_LEVELS = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
 export type OrderPriorityLevel = (typeof ORDER_PRIORITY_LEVELS)[number] // F-CW-105
 // F-SA-214: why a waiting order waits (factory-domain sales/orders-depth WAIT_WORDS' codes, the row's `waits`).
-export const WAIT_REASONS = ['REQUEST_PENDING', 'NO_REQUEST', 'CREDIT_HOLD', 'MEASUREMENTS'] as const
+export const WAIT_REASONS = ['REQUEST_PENDING', 'NO_REQUEST', 'CREDIT_HOLD', 'MEASUREMENTS', 'MORE_MEASURES'] as const
 export type WaitReason = (typeof WAIT_REASONS)[number]
 // ---- F-SA-275 (the API's B-SA-070, `production=true`): the production part of a row — factory-domain production-brand's codes ----
 export { BRAND_STAGES, type BrandStage } from '@nexus/factory-domain/production-brand/stages'
@@ -287,6 +287,8 @@ export interface OrderQuery {
   deposit?: 'OPEN' | null
   /** B-W2b-323: only orders whose change waits for the customer to accept it. */
   reaccept?: boolean
+  /** The orders that wait for OUR yes (less those that wait for more of the customer's measures). */
+  ours?: boolean
   /** B-TH-201: one customer's orders (`?party=` on the page). */
   partyId?: string | null
   /** B-TH-225: the label on the garment (a brand party's id, or `own`), and one company (`?brand=`, `?company=`). */
@@ -348,7 +350,8 @@ export function listOrders(api: ApiClient, query: OrderQuery, signal?: AbortSign
       open: query.open ? 'true' : undefined,
       late: query.late ? 'true' : undefined,
       deposit: query.deposit ?? undefined,
-      reaccept: query.reaccept ? 'true' : undefined, // B-W2b-323
+      reaccept: query.reaccept ? 'true' : undefined,
+      ours: query.ours ? 'true' : undefined, // B-W2b-323
       partyId: query.partyId ?? undefined, // B-TH-201
       brand: query.brand ?? undefined, // B-TH-225
       companyId: query.companyId ?? undefined, // B-TH-225
@@ -443,6 +446,7 @@ export function getOrderSummary(api: ApiClient, query: OrderQuery, group: 'party
       late: query.late ? 'true' : undefined,
       deposit: query.deposit ?? undefined,
       reaccept: query.reaccept ? 'true' : undefined,
+      ours: query.ours ? 'true' : undefined,
       partyId: query.partyId ?? undefined,
       brand: query.brand ?? undefined,
       companyId: query.companyId ?? undefined,

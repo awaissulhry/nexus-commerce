@@ -4,7 +4,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import type { OrderPriceKind, OrderPriceView, SetOrderPriceAnswer, SetOrderPriceBody } from '@nexus/factory-domain/sales/order-price/contracts'
-import { priceBackHeld, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, PRICE_TAKEN_BACK } from '@nexus/factory-domain/sales/order-price/rules'
+import { priceBackHeld, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, PRICE_TAKEN_BACK } from '@nexus/factory-domain/sales/order-price/rules'
 import { isAnswered, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -14,7 +14,9 @@ import { applyAmendment } from '../orders/amend'
 import { prepareRevisedAsk } from '../orders/ask-revised'
 import { PRICES_WRITE_WORDS } from '../../pricing/prices-writes'
 import { askedAnew, askPriceInCommand, heardInPortal, recordTypeOf, withdrawPriceAsks } from './ask'
-import { givenOf, priceFactsOf, pricesOpen, type GivenLine, type PriceFacts, type PriceRecord } from './facts'
+import { firstPriceInCommand } from '../orders/first-price'
+import { lockOrder } from '../orders/store'
+import { givenOf, lineOpen, priceFactsOf, pricesOpen, type GivenLine, type PriceFacts, type PriceRecord } from './facts'
 import { pricedRecord, readPrice } from './read'
 
 /**
@@ -30,6 +32,7 @@ import { pricedRecord, readPrice } from './read'
  * after it a price that was there before comes back, and one that was still to come stays (the order has a price now: another one is typed).
  */
 const LINE_GONE = AGREED_WORDS.gone.en
+const FREE_WORDS = 'A price of 0 is invoiced at 0: write why it is free.'
 
 interface Priced {
   readonly line: GivenLine
@@ -49,7 +52,8 @@ function pricedLines(facts: PriceFacts, body: SetOrderPriceBody): Priced[] {
     // The contract leaves a price out only for who may not see it, and they never come this far.
     if (entry.price === undefined) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
     const price = priceText(entry.price)
-    return { version: line.version, line: { lineId: line.lineId, before: line.price, byHand: line.byHand, price }, changes: !samePrice(line.price, price) }
+    const changes = !samePrice(line.price, price)
+    return { version: line.version, line: { lineId: line.lineId, before: line.price, byHand: line.byHand, price, bySize: changes ? null : (line.bySize ?? null) }, changes }
   })
   return typed
 }
@@ -59,16 +63,17 @@ const allLines = (facts: PriceFacts, typed: readonly Priced[]): GivenLine[] =>
   facts.lines.flatMap((line) => {
     const entry = typed.find((one) => one.line.lineId === line.lineId)
     if (entry) return [entry.line]
-    return line.price === null ? [] : [{ lineId: line.lineId, before: line.price, byHand: line.byHand, price: line.price }]
+    return line.price === null ? [] : [{ lineId: line.lineId, before: line.price, byHand: line.byHand, price: line.price, bySize: line.bySize ?? null }]
   })
 
-function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null): void {
+/** Why it is free is the price itself in words: kept with the amounts, for who sees them. */
+function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null, freeReason: string | null): void {
   tools.audit({
     action: PRICE_GIVEN_ACTION,
     recordType: recordTypeOf(record),
     recordId: record.id,
     companyId: record.companyId,
-    after: { givenId, approvalRequestId, lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price) })) },
+    after: { givenId, approvalRequestId, ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}) })) },
   })
 }
 
@@ -93,7 +98,9 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
     {
       reason,
       askCustomer: false,
-      lines: facts.lines.map((line) => (prices.has(line.lineId) ? { id: line.lineId, unitPrice: prices.get(line.lineId)! } : { id: line.lineId })),
+      // A colleague's change since the read refuses this one: a line they added is never taken for one that is left out.
+      version: facts.record.version,
+      lines: facts.lines.map((line) => (prices.has(line.lineId) ? { id: line.lineId, unitPrice: prices.get(line.lineId)!, ...(line.bySize ? { sizes: line.bySize.map((size) => ({ size: size.size, quantity: size.pieces, unitPrice: null })) } : {}) } : { id: line.lineId })),
       linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: 'HAND' as const, agreedUnitPrice: agreed.get(lineId) ?? null }])),
     },
     idempotencyKey,
@@ -104,25 +111,33 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
 /** PUT /sales/order-price/:kind/:recordId */
 export async function setOrderPrice(caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> {
   const { context, record } = await pricedRecord(caller, kind, id)
-  if (!pricesOpen(record)) throw new ConflictError(record.kind === 'REQUEST' ? PRICES_WRITE_WORDS.notOpen.en : PRICES_WRITE_WORDS.frozenLine.en)
   const now = serverClock.now()
   const { facts, heard } = await caller.withClient(async (client) => ({ facts: await priceFactsOf(client, record, now), heard: await heardInPortal(client, context.tenantId, record, now) }))
+  if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(record.kind === 'REQUEST' ? PRICES_WRITE_WORDS.notOpen.en : PRICES_WRITE_WORDS.frozenLine.en)
   const typed = pricedLines(facts, body)
   const given = allLines(facts, typed)
   if (body.ask && given.length < facts.lines.length) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
   const ask = body.ask ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
   if (ask && !heard && ask.to === null) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
   const changes = typed.filter((entry) => entry.changes)
+  // Free of charge is somebody's decision: it is invoiced at 0, so its words stand in the history.
+  if (changes.some((entry) => samePrice(entry.line.price, '0')) && !body.freeReason) throw new ValidationError(FREE_WORDS, [{ path: 'body/freeReason', message: FREE_WORDS }])
+  const first = record.kind === 'ORDER' ? changes.filter((entry) => entry.line.before === null) : []
+  const later = changes.filter((entry) => !first.includes(entry))
+  if (later.some((entry) => !lineOpen(facts.record, { price: entry.line.before }))) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
   const givenId = newId()
 
+  const firstPrices = new Map(first.map((entry) => [entry.line.lineId, { price: entry.line.price, agreed: facts.lines.find((line) => line.lineId === entry.line.lineId)?.behind ?? null }]))
   const askAndSay = async (tools: CommandTools) => {
+    // Inside an amendment the order is locked and moved on already.
+    if (first.length > 0) await firstPriceInCommand(tools, record.id, firstPrices, later.length > 0 ? undefined : facts.record.version)
     await withdrawPriceAsks(tools, context, record, askedAnew(ask?.locale ?? 'en'))
     if (ask) await askPriceInCommand(tools, context, record, ask)
-    auditGiven(tools, record, givenId, given, ask?.requestId ?? null)
+    auditGiven(tools, record, givenId, given, ask?.requestId ?? null, body.freeReason ?? null)
   }
   if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
-  if (record.kind === 'ORDER' && changes.length > 0) {
-    await amendPrices(caller, facts, new Map(changes.map((entry) => [entry.line.lineId, entry.line.price])), PRICE_REASONS.typed, askAndSay, idempotencyKey)
+  if (record.kind === 'ORDER' && later.length > 0) {
+    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), PRICE_REASONS.typed, askAndSay, idempotencyKey)
   } else {
     await command(caller, { name: PRICE_GIVEN_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
       if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, changes.map((entry) => ({ lineId: entry.line.lineId, version: entry.version, price: entry.line.price })))
@@ -152,9 +167,9 @@ export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind,
   const lines = new Map(facts.lines.map((line) => [line.lineId, line]))
   const moved = given.lines.filter((line) => !samePrice(line.before, line.price))
   const unchanged = moved.every((line) => samePrice(lines.get(line.lineId)?.price ?? null, line.price))
+  if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
   const held = priceBackHeld({ answered, unchanged, confirmed: record.kind === 'ORDER', hadNone: moved.some((line) => line.before === null) })
   if (held) throw new ConflictError(held.en)
-  if (!pricesOpen(record)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
   const withdraw = async (tools: CommandTools, by: OfficeContext) => {
     await withdrawPriceAsks(tools, by, record, PRICE_TAKEN_BACK.en)
     tools.audit({ action: PRICE_BACK_ACTION, recordType: recordTypeOf(record), recordId: record.id, companyId: record.companyId, after: { givenId: given.givenId, approvalRequestId: given.approvalRequestId } })
@@ -168,5 +183,44 @@ export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind,
       return null
     })
   }
+  return { view: await readPrice(caller, record.kind, record.id) }
+}
+
+/**
+ * POST /sales/order-price/:kind/:recordId/agreed — "They said yes elsewhere" (by phone, by mail), from who sets prices: the words and the prices
+ * they speak of stand on the order, the invoice waits no more. An ask that is open stays open: an answer the customer gives later wins.
+ */
+export async function agreePrice(caller: CommandCaller, kind: OrderPriceKind, id: string, body: { readonly reason: string }, idempotencyKey?: string): Promise<{ view: OrderPriceView; agreedId: string }> {
+  const { record } = await pricedRecord(caller, kind, id)
+  const facts = await caller.withClient((client) => priceFactsOf(client, record, serverClock.now()))
+  if (facts.lines.some((line) => line.price === null)) throw new ConflictError(NO_PRICE_YET)
+  const agreedId = newId()
+  await command(caller, { name: PRICE_AGREED_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
+    // The prices they said yes to are the ones that were on the page.
+    if (record.kind === 'ORDER') await lockOrder(tools.tx, record.id, facts.record.version)
+    tools.audit({
+      action: PRICE_AGREED_ACTION,
+      recordType: recordTypeOf(record),
+      recordId: record.id,
+      companyId: record.companyId,
+      after: { agreedId, words: markMoney('price', body.reason), lines: facts.lines.map((line) => ({ lineId: line.lineId, price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}) })) },
+    })
+    return null
+  })
+  return { view: await readPrice(caller, record.kind, record.id), agreedId }
+}
+const NO_PRICE_YET = 'Set the price first: a line has none yet.'
+const NOT_THE_LAST = 'This was changed after that: look at the order again.'
+
+/** POST /sales/order-price/:kind/:recordId/agreed/take-back — that was wrong: the invoice waits for the customer again. */
+export async function takeAgreedBack(caller: CommandCaller, kind: OrderPriceKind, id: string, body: { readonly agreedId: string }, idempotencyKey?: string): Promise<{ view: OrderPriceView }> {
+  const { record } = await pricedRecord(caller, kind, id)
+  await command(caller, { name: PRICE_AGREED_BACK_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
+    if (record.kind === 'ORDER') await lockOrder(tools.tx, record.id)
+    const facts = await priceFactsOf(tools.tx, record, tools.now)
+    if (facts.byHand?.id !== body.agreedId) throw new ConflictError(NOT_THE_LAST)
+    tools.audit({ action: PRICE_AGREED_BACK_ACTION, recordType: recordTypeOf(record), recordId: record.id, companyId: record.companyId, after: { agreedId: body.agreedId } })
+    return null
+  })
   return { view: await readPrice(caller, record.kind, record.id) }
 }

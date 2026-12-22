@@ -14,6 +14,8 @@ export interface PrintBackFacts {
   readonly begunBaskets: readonly { readonly id: string; readonly code: string }[]
   /** Its work orders with a cut or something given out from the stock. */
   readonly begunWorkOrders: readonly { readonly id: string; readonly number: string }[]
+  /** Its work orders that are on hold or already done: nobody cancels those (absent: none). */
+  readonly stuck?: readonly { readonly id: string; readonly number: string; readonly onHold: boolean }[]
   /** Its work orders that make another order's pieces too. */
   readonly shared: readonly { readonly id: string; readonly number: string; readonly orders: readonly string[] }[]
 }
@@ -25,6 +27,13 @@ export function printBackStops(facts: PrintBackFacts): StandsOn[] {
   return [
     ...facts.begunBaskets.slice(0, NAMED).map((row): StandsOn => ({ type: 'Bundle', id: row.id, label: row.code, words: { en: `Basket ${row.code} was started`, it: `Il cesto ${row.code} è stato iniziato` }, first: { en: 'the work goes on, cancel the order or change its lines', it: 'il lavoro continua, annullate l’ordine o cambiate le righe' } })),
     ...facts.begunWorkOrders.map((row): StandsOn => ({ type: 'WorkOrder', id: row.id, label: row.number, words: { en: `Material was given out for ${row.number}`, it: `È stato dato materiale per ${row.number}` }, first: { en: 'take the material back first', it: 'prima riprendete il materiale' } })),
+    ...(facts.stuck ?? []).map((row): StandsOn => ({
+      type: 'WorkOrder',
+      id: row.id,
+      label: row.number,
+      words: row.onHold ? { en: `${row.number} is on hold`, it: `${row.number} è fermo` } : { en: `${row.number} is finished`, it: `${row.number} è finito` },
+      first: row.onHold ? { en: 'let it go on first', it: 'prima fatelo ripartire' } : { en: 'its work is done: it stays', it: 'il lavoro è fatto: resta' },
+    })),
     ...facts.shared.map((row): StandsOn => ({ type: 'WorkOrder', id: row.id, label: row.number, words: { en: `${row.number} also makes ${row.orders.join(', ')}`, it: `${row.number} fa anche ${row.orders.join(', ')}` }, first: { en: 'take this order’s lines off it', it: 'togliete da lì le righe di questo ordine' } })),
   ]
 }

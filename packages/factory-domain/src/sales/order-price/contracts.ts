@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
-import { ORDER_PRICE_STATES } from './rules'
+import { ORDER_PRICE_STATES, PRICE_HOLDS } from './rules'
 
 /** The price of one order (./rules.ts), as the API answers it and the pages read it. `REQUEST`: before the Confirm; `ORDER`: after it. */
 export const orderPriceRecord = z.enum(['REQUEST', 'ORDER'])
@@ -31,6 +31,10 @@ export const orderPriceLine = output({
   material: z.string().nullable(),
   pieces: z.number().int(),
   price: money.price(z.string().nullable()),
+  /** Its sizes, when some of them has a price of its own (an offer's): the sum is theirs. One price typed for the line is the price of every size. */
+  bySize: z.array(output({ size: z.string(), pieces: z.number().int(), price: money.price(z.string()) })).nullable(),
+  /** Its price may be typed now: once the goods left, only a line that has none yet. */
+  open: notMoney(z.boolean()),
   /** Our price list for it, when it has one: said beside the field, never filled in. */
   listed: money.price(z.string().nullable()),
   agreed: notMoney(z.boolean()),
@@ -57,6 +61,10 @@ export const orderPriceView = output({
   heard: z.boolean(),
   /** The prices may still be typed. */
   open: z.boolean(),
+  /** Why the invoice waits for the customer (never for a missing price: `state` says that one); null: it does not. */
+  invoiceWaits: notMoney(z.enum(PRICE_HOLDS).nullable()),
+  /** "They said yes elsewhere", as it was written down; null: it was not. */
+  agreedElsewhere: output({ id: id(), by: z.string().nullable(), at: instant(), words: money.price(z.string()) }).nullable(),
 })
 export type OrderPriceView = z.output<typeof orderPriceView>
 
@@ -64,6 +72,8 @@ export const setOrderPriceBody = input({
   lines: z.array(input({ lineId: id(), version: z.number().int().min(1), price: money.price(z.string().trim().regex(/^\d{1,6}(\.\d{1,6})?$/)) })).min(1).max(200),
   /** "The customer must say yes": it is asked on its Home; the order goes on meanwhile. */
   ask: notMoney(z.boolean()),
+  /** Why a line costs nothing: asked once a price of 0 is typed (it is invoiced at 0). */
+  freeReason: notMoney(z.string().trim().min(3).max(300)).optional(),
 })
 export type SetOrderPriceBody = z.infer<typeof setOrderPriceBody>
 
@@ -76,6 +86,25 @@ export const setOrderPriceAnswer = output({
 })
 export type SetOrderPriceAnswer = z.output<typeof setOrderPriceAnswer>
 
+/** "They said yes elsewhere": how, in a few words. */
+export const priceAgreedBody = input({ reason: notMoney(z.string().trim().min(3).max(300)) })
+export const priceAgreedAnswer = output({ view: orderPriceView, agreedId: id() })
+
+/** The lines of a shipment whose price is still to come, by order: said before the goods leave. It stops nobody; without a price nothing is invoiced. */
+export const shipmentPriceView = output({
+  orders: z.array(
+    output({
+      orderId: id(),
+      number: z.string(),
+      missing: z.number().int(),
+      /** This person sets it; else who does (names, two at most). */
+      mine: z.boolean(),
+      who: z.array(z.string()),
+    }),
+  ),
+})
+export type ShipmentPriceView = z.output<typeof shipmentPriceView>
+
 /** An order that needs a price, or a new one: the cards of who sets prices. */
 export const orderPriceWaiting = output({
   kind: orderPriceRecord,
@@ -84,7 +113,10 @@ export const orderPriceWaiting = output({
   subject: z.string(),
   customer: z.string(),
   pieces: z.number().int(),
-  state: z.enum(['MISSING', 'TOO_HIGH']),
+  /** `NOT_AGREED`: the goods left, its invoice waits for the customer's yes (too high, or no answer). */
+  state: z.enum(['MISSING', 'TOO_HIGH', 'NOT_AGREED']),
+  /** The goods left and it still has no price: nothing can be invoiced. */
+  left: z.boolean(),
   since: instant(),
 })
 export type OrderPriceWaiting = z.output<typeof orderPriceWaiting>

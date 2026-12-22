@@ -61,6 +61,8 @@ export interface AskInput {
    * (the database's "none: a domain switch asked"). Left out: no rule, no request (as before).
    */
   readonly whenNoRule?: { readonly approverRoleId: string; readonly requireStepUp: boolean }
+  /** The module asks about a record that goes on meanwhile (its `held` is for the generic ask): the decision then changes nothing of it by itself. */
+  readonly evenIfHeld?: boolean
 }
 
 export type AskOutcome =
@@ -118,7 +120,7 @@ export async function askApproval(tools: CommandTools, input: AskInput): Promise
   await lockSubject(tx, tenantId, kind, input.recordId)
   const subject = await kind.read(tx, input.recordId)
   if (!subject) throw new NotFoundError(APPROVAL_REFUSALS.SUBJECT_GONE)
-  if (subject.held) throw new DomainError('conflict', subject.held, [{ path: 'recordId', message: subject.held }])
+  if (subject.held && input.evenIfHeld !== true) throw new DomainError('conflict', subject.held, [{ path: 'recordId', message: subject.held }])
   if ((await pendingOf(tx, kind.kind, kind.recordType, input.recordId)).length > 0) throw new DomainError('conflict', APPROVAL_REFUSALS.PENDING_EXISTS, [{ path: 'recordId', message: APPROVAL_REFUSALS.PENDING_EXISTS }])
   const note = input.note?.trim() ? input.note.trim() : null
   if (note !== null && note.length > APPROVAL_LIMITS.note) throw new ValidationError('The note is at most 4000 characters.', [{ path: 'body/note', message: 'At most 4000 characters.' }])

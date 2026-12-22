@@ -16,3 +16,11 @@
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
+.fw-sp-agree {
+  display: grid;
+  gap: var(--nds-space-12);
+  justify-items: start;
+}
+.fw-sp-agree > :not(button) {
+  width: 100%;
+}

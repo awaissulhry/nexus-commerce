@@ -16,6 +16,7 @@ import type { Reader } from './store'
  *                                  made to measure is refused in words (409; the database's SalesOrderLine_mtm_style would
  *                                  answer 500), and `waits` when a unit's measures are not CONFIRMED: the order is made
  *                                  PENDING_APPROVAL (B-W2b-281: nothing moves into it later, it is inserted waiting)
+ *   measuresWait(reviews)          what they wait for: our review, or more measures from the customer
  *   waitsForMeasures(db, orderId)  the yes of a SALES_ORDER request (orders-depth/approval.ts) and a credit override or a
  *                                  passing re-check (credit/override.ts): while true the order keeps waiting (the yes is kept)
  *   ordersAfterReview(tools, id)   (./orders.ts) the review's CONFIRM, in its command: every waiting order with a unit on that revision that
@@ -56,6 +57,19 @@ export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[], anyway
   }
   const profiles = await db.measurementProfile.findMany({ where: { id: { in: units.map((line) => line.measurementProfileId!) } }, select: { id: true, reviewStatus: true } })
   return { waits: profiles.some((profile) => profile.reviewStatus !== 'CONFIRMED') || profiles.length < new Set(units.map((line) => line.measurementProfileId)).size }
+}
+
+/** What unconfirmed measures wait for: our review, or the customer (we asked for more of every one of them); null: all are confirmed. */
+export function measuresWait(reviews: readonly (string | null)[]): 'MEASUREMENTS' | 'MORE_MEASURES' | null {
+  const open = reviews.filter((status) => status !== 'CONFIRMED')
+  return open.length === 0 ? null : open.every((status) => status === 'NEED_MORE') ? 'MORE_MEASURES' : 'MEASUREMENTS'
+}
+export async function measuresWaitOf(db: Reader, orderId: string): Promise<ReturnType<typeof measuresWait>> {
+  const lines = await db.salesOrderLine.findMany({ where: { orderId, takenOut: false, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null } }, select: { measurementProfileId: true } })
+  const ids = [...new Set(lines.map((line) => line.measurementProfileId!))]
+  if (ids.length === 0) return null
+  const found = new Map((await db.measurementProfile.findMany({ where: { id: { in: ids } }, select: { id: true, reviewStatus: true } })).map((row) => [row.id, row.reviewStatus as string]))
+  return measuresWait(ids.map((id) => found.get(id) ?? null))
 }
 
 /** True while one of the order's made-to-measure units is made to measures the factory has not confirmed. */

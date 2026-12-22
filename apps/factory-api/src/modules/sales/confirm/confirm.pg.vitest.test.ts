@@ -121,6 +121,18 @@ async function confirmedOrder(): Promise<string> {
   return made.made.salesOrderId as string
 }
 const orderNow = async (id: string): Promise<Json> => (await admin(`SELECT status::text AS status, version, number FROM "SalesOrder" WHERE id = $1`, [id]))[0]!
+/** A row of a table this test's seeds have none of: what it says, every other column that must be there filled with something. */
+async function bareRow(table: string, values: Json): Promise<void> {
+  const all = await admin<{ name: string; type: string; udt: string; needed: boolean }>(`SELECT column_name AS name, data_type AS type, udt_name AS udt, is_nullable = 'NO' AND column_default IS NULL AS needed FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`, [table])
+  const row: Json = { tenantId: A.tenant, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() }
+  for (const { name, type, udt } of all.filter((column) => column.needed)) {
+    if (type === 'USER-DEFINED') row[name] = (await admin<{ value: string }>(`SELECT enumlabel AS value FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = $1 ORDER BY enumsortorder LIMIT 1`, [udt]))[0]!.value
+    else row[name] ??= type === 'uuid' ? newId() : type === 'jsonb' ? {} : type === 'boolean' ? false : /int|numeric|double/.test(type) ? 1 : /time|date/.test(type) ? new Date().toISOString() : 'Made-up'
+  }
+  Object.assign(row, values)
+  const names = all.map((column) => column.name).filter((name) => row[name] !== undefined)
+  await force(`INSERT INTO "${table}" (${names.map((name) => `"${name}"`).join(', ')}) SELECT ${names.map((name) => `r."${name}"`).join(', ')} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb) r`, [JSON.stringify(row)])
+}
 const depositsOf = (id: string) => admin<{ id: string; status: string; amount: number }>(`SELECT id, status::text AS status, amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1 ORDER BY "createdAt", id`, [id])
 const basketsOf = (id: string) => admin<{ id: string; code: string; status: string }>(`SELECT b.id, b.code, b.status::text AS status FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY b.code`, [id])
 /** Everything the look must leave as it was. */
@@ -226,6 +238,29 @@ describe('everything that stands in the way is said at once', () => {
   })
 })
 
+describe('the answer of a Confirm says what is true', () => {
+  it('an order that a second person has to allow is not "confirmed": said before the press, and after it', async () => {
+    const rule = newId()
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: every order', $4, $5, true, now() - interval '1 day', now())`, [rule, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'pieces', operator: 'gte', value: '1' }] }), SALES_ID])
+    try {
+      const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+      const body = { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01' }
+      const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, body)
+      expect((look.notes as Json[]).map((note) => note.code)).toContain('WAITS_YES')
+      const { made } = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, ...answersOf(look) })
+      expect(made).toMatchObject({ confirmed: false, waitsFor: 'YES', told: false })
+      expect((await orderNow(made.salesOrderId)).status).toBe('PENDING_APPROVAL')
+    } finally {
+      await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+    }
+    const plain = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+    const body = { version: plain.version, as: 'ORDER', promiseDate: '2099-03-01' }
+    const look = await ok('sales', 'POST', `${requestUrl(plain.id)}/confirm/look`, body)
+    expect((look.notes as Json[]).map((note) => note.code).filter((code) => code !== 'PRICE_LATER')).toEqual([])
+    expect((await ok('sales', 'POST', `${requestUrl(plain.id)}/confirm`, { ...body, ...answersOf(look) })).made).toMatchObject({ confirmed: true, waitsFor: null })
+  })
+})
+
 describe('the Confirm never guesses a size', () => {
   it('a reason passes nothing; the size picked does, and the customer’s words stay on the line', async () => {
     const draft = await draftWith(jackets([{ size: 'M', quantity: 2 }]))
@@ -300,6 +335,31 @@ describe('a confirm taken back', () => {
     } finally {
       await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
     }
+  })
+  it('its work order was released by hand and cancelled since: nothing of the work stands, so the confirm goes back', async () => {
+    const id = await confirmedOrder()
+    await force(`UPDATE "SalesOrder" SET status = 'IN_PRODUCTION', version = version + 1 WHERE id = $1`, [id])
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {})).toMatchObject({ printTakenBack: false })
+    expect(await orderNow(id)).toMatchObject({ status: 'PENDING_APPROVAL' })
+  })
+  it('an invoice stands on it until credit notes brought it to nothing; the credit note itself never does', async () => {
+    const id = await confirmedOrder()
+    const [order] = await admin<{ companyId: string; partyId: string; line: string }>(`SELECT o."companyId", o."partyId", (SELECT l.id FROM "SalesOrderLine" l WHERE l."orderId" = o.id LIMIT 1) AS line FROM "SalesOrder" o WHERE o.id = $1`, [id])
+    const made = async (docType: string, number: string, gross: number, creditOfId: string | null) => {
+      const invoice = newId()
+      const place = { companyId: order!.companyId, partyId: order!.partyId, currency: 'EUR' }
+      await bareRow('Invoice', { ...place, id: invoice, docType, number, status: 'ISSUED', grossTotal: gross, creditOfId, buyerPartyId: order!.partyId })
+      await bareRow('InvoiceLine', { ...place, invoiceId: invoice, salesOrderLineId: order!.line, kind: 'GOODS' })
+      return invoice
+    }
+    const invoice = await made('TD01', 'SEED-FT-901', 10000, null)
+    const back = (status: number) => (status === 200 ? ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}) : refused('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}, status))
+    expect(paths(await back(409))).toEqual([`stands/Invoice/${invoice}`])
+    await made('TD04', 'SEED-NC-901', 4000, invoice)
+    expect(paths(await back(409))).toEqual([`stands/Invoice/${invoice}`])
+    await made('TD04', 'SEED-NC-902', 6000, invoice)
+    await back(200)
+    expect(await orderNow(id)).toMatchObject({ status: 'PENDING_APPROVAL' })
   })
   it('an invoice or a payment stands on it, each by its name', async () => {
     const id = await confirmedOrder()
