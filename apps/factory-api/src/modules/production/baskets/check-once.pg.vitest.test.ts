@@ -352,7 +352,7 @@ describe('at the bench: tick, tick, passed and released', () => {
   it('a tile is ticked with the points that stood on the screen; a tick comes off again; an open point holds the press', async () => {
     const basket = BASKETS.floor[0]!
     const { quality, check } = await basketRead(bench, basket)
-    expect(check).toMatchObject({ way: { way: 'TILES' }, rights: { mayPass: true, statementNeeded: false }, standing: null })
+    expect(check).toMatchObject({ way: { way: 'TILES' }, rights: { mayPass: true, statementNeeded: false, secondName: false }, standing: null })
     const tiles = (quality.steps as Json[]).filter((step) => step.points.length > 0)
     expect(tiles.flatMap((step) => step.points.map((point: Json) => point.code)).sort()).toEqual([...POINTS].sort())
     // Without its points a tick says nothing about them: refused, and what is not there is not taken off.
@@ -469,6 +469,8 @@ describe('at the bench: tick, tick, passed and released', () => {
     const basket = BASKETS.floor[3]!
     const rule = async (parties: string[], version: number) => ok('rules', 'PUT', '/quality/release-rule', { companyId: A.companyA, releaseFourEyes: null, secondPersonPartyIds: parties, version, ...(parties.length ? {} : { reason: 'The test is over.' }) })
     await rule([A.brand], 0)
+    // Known before the press, so the button says it.
+    expect((await basketRead(bench, basket)).check.rights).toMatchObject({ mayPass: true, secondName: true })
     await tickAll(basket)
     const answer = await pressBench(basket)
     expect(answer.waits.map((wait: Json) => [wait.code, wait.paper])).toEqual([['SECOND_PERSON', false]])

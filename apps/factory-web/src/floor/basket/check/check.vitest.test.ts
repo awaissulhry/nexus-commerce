@@ -2,6 +2,7 @@ import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
+import { FloorWordsProvider } from '../../../lib/floor-words/provider'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { FAULT_WORDS, faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
@@ -20,7 +21,8 @@ import { SizeChip } from './SizeChip'
  * "Passed and release" for who may release; what a checked basket waits for; "Not good" with one word; the home's "To check".
  */
 const LOCALES = ['en', 'it', 'ur'] as const
-const draw = (element: ReactElement, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-final']) }, element))
+const draw = (element: ReactElement, locale: (typeof LOCALES)[number] = 'en') =>
+  renderToString(createElement(FloorWordsProvider, { locale, children: createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-final']), children: element }) }))
 
 const TILES: BasketCheck = { way: { way: 'TILES', why: null }, rights: { mayPass: true, statementNeeded: false }, standing: null }
 const STANDING: StandingCheck = { passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, release: null, waits: [], secondPerson: null, mayRelease: false }
