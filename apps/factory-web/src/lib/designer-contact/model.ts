@@ -91,6 +91,19 @@ export function marksOf(passes: readonly Pass[]): ReadonlyMap<string, readonly M
   return out
 }
 
+/**
+ * What the customer wrote since the office last answered it: there "Pass to Dina" stands on the message itself. On an older one it is a row of the message's
+ * menu (a chat is no wall of buttons).
+ */
+export function unansweredOf(messages: readonly { readonly id: string; readonly kind: string; readonly deleted?: unknown }[]): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const message of [...messages].reverse()) {
+    if (message.kind === 'ours') break
+    if (message.kind === 'theirs' && !message.deleted) ids.add(message.id)
+  }
+  return ids
+}
+
 /** The designers a customer's message may still be passed to. */
 export const passableTo = (marks: readonly MessageMark[] | undefined, designers: readonly { readonly id: string; readonly name: string }[]): { readonly id: string; readonly name: string }[] =>
   designers.filter((designer) => !(marks ?? []).some((mark) => mark.kind === 'shown' && mark.pass.designer.id === designer.id))

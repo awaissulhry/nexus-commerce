@@ -120,11 +120,13 @@
   color: var(--nds-text-muted);
 }
 
-/* The name line: the person in their own colour (parts.css tones); their company muted, cut first. */
+/* The name line: the person in their own colour (parts.css tones); their company muted. Too long for one line, the company (and "from our designer")
+   takes the next one: nothing is lost, and nothing runs out of the bubble. */
 .fw-rt-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
   min-width: 0;
   margin: 0;
   padding-inline-end: 18px;
@@ -143,7 +145,7 @@
 }
 
 .fw-rt-name-org {
-  flex: 0 100 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

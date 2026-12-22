@@ -29,7 +29,7 @@ import {
 } from '../model'
 import { bodyKind, skippedLine } from '../model' // B-TH-255
 import { askChip, changeChip, type CardAsk, type CardChange } from '../model' // F-SA-244
-import { FootIcon, MessageRow, rowFlash, type RowActions, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
+import { FootIcon, MessageRow, rowFlash, type RowActions, type RowMore, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
 import { officeQuietLineOf } from '../../partner/quiet' // owb-f1d
 import { History, Users } from 'lucide-react' // owr-s1-14 (look r10): the quiet pill's icon in the chat panel
 import { usePanelPlace } from '../../head/panel-place' // owr-s1-14
@@ -96,8 +96,9 @@ export interface CardActions {
   onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
   /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through, for the same people (`mayHide`). Absent: no button. */
   onHideFile?: (fileId: string, from: 'brand' | 'floor') => void
-  /** The designer's wall: the host's small button at a message's corner ("Pass to Dina"), and its line under the words ("passed on by Sam"). */
-  quickOf?: (message: CardMessage) => ReactNode
+  /** The designer's wall: the host's own acts of a message ("Pass to Dina": first in its menu and its sheet), and its line under the words (the same act on
+   *  what the customer waits for an answer to; "passed on by Sam"). */
+  moreOf?: (message: CardMessage) => readonly RowMore[]
   noteOf?: (message: CardMessage) => ReactNode
 }
 
@@ -406,7 +407,7 @@ export function MessageCard({
       run={place}
       flash={flash}
       readOnly={readOnly}
-      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null, extra: readOnly ? null : actions?.quickOf?.(message) }}
+      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null, more: readOnly ? [] : (actions?.moreOf?.(message) ?? []) }}
       // F-SA-265: a message about a part of its record (a line, a shipment…) jumps back to its row on the page.
       top={
         <>

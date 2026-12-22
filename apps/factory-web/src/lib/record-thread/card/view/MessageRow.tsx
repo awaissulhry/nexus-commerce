@@ -111,8 +111,13 @@ export interface RowMenu {
   readonly answerHref?: string | null
   /** Session 5 N24 (the floor's reply): only the quick Reply button beside the bubble — no arrow menu, no right-click menu; absent: both. */
   readonly quickOnly?: boolean
-  /** The host's own small buttons at the bubble's corner, before Reply (the designer's wall: "Pass to Dina"). */
-  readonly extra?: ReactNode
+  /** The host's own acts of this message, in its words ("Pass to Dina"), first in the arrow menu and in the sheet of a phone. */
+  readonly more?: readonly RowMore[]
+}
+export interface RowMore {
+  readonly id: string
+  readonly label: string
+  readonly onPick: () => void
 }
 
 /** tw- W1.3: the row lights up after a jump (FLASH_MS), then says it ended. */
@@ -334,12 +339,13 @@ export function MessageRow({
   )
 
   const rows = menu?.rows ?? []
+  const more = menu?.more ?? []
+  const offers = rows.length > 0 || more.length > 0
   // owr-s1-5 (5.4; prototype chat.js :64, css v2.css :675-677): Reply and the bin as two round 24 buttons at the bubble's top corner (on
   // hover and keyboard focus; 60 % on touch) beside the arrow menu, which keeps the other actions (S1 lead: both).
   const quick =
     menu && !message.deleted ? (
       <>
-        {menu.extra ?? null}
         {say && place.side === 'others' && !message.oks?.mine && message.offerOk !== true ? (
           <button type="button" className="fw-rt-quick" aria-label={t('oks.say')} title={t('oks.say')} onClick={() => say('OK')}>
             <Check size={13} aria-hidden />
@@ -358,21 +364,21 @@ export function MessageRow({
       </>
     ) : null
   const tools =
-    menu && rows.length > 0 ? (
+    menu && offers ? (
       <>
         {quick}
-        {menu.quickOnly ? null : <MessageMenu rows={rows} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />}
+        {menu.quickOnly ? null : <MessageMenu rows={rows} more={more} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />}
       </>
     ) : null
   const plain = message.words && message.words !== 'erased' ? message.words.text.trim() : ''
   // A finger held on the message opens everything it offers from below (MessageSheet); a phone's own long press asks for the same (contextmenu).
   const maySay = say && place.side === 'others' && !message.oks?.mine ? say : null
-  const hold = useHold(menu && !message.deleted && !message.pending && (rows.length > 0 || maySay) ? () => setSheetOpen(true) : null)
+  const hold = useHold(menu && !message.deleted && !message.pending && (offers || maySay) ? () => setSheetOpen(true) : null)
   const byTouch = useRef(false)
   const onPointerDownCapture = (event: PointerEvent<HTMLElement>) => void (byTouch.current = event.pointerType === 'touch')
   // tw- W2.2 (W-060): a right-click on the message opens the arrow's menu (a link or selected text keeps the browser's own).
   const onContextMenu =
-    rows.length > 0
+    offers
       ? (event: MouseEvent<HTMLElement>) => {
           if (byTouch.current && hold) {
             if (!holdsHere(event.target as HTMLElement)) return
@@ -450,7 +456,7 @@ export function MessageRow({
           {oksShown ? <OkPills oks={message.oks ?? null} offer={message.offerOk === true} onSay={say} /> : null}
         </Bubble>
       </article>
-      {sheetOpen && menu ? <MessageSheet open who={t('sheet.of', { author: message.who, time })} excerpt={plain ? plain.slice(0, 120) : null} rows={rows} say={maySay} copy={plain && !rows.includes('copyText') ? plain : null} onPick={menu.onPick} onClose={() => setSheetOpen(false)} /> : null}
+      {sheetOpen && menu ? <MessageSheet open more={more} who={t('sheet.of', { author: message.who, time })} excerpt={plain ? plain.slice(0, 120) : null} rows={rows} say={maySay} copy={plain && !rows.includes('copyText') ? plain : null} onPick={menu.onPick} onClose={() => setSheetOpen(false)} /> : null}
     </>
   )
 }

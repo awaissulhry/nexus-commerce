@@ -7,13 +7,14 @@ import { isApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
 import { designerContactApiOf, type OrderRef } from '../../../lib/designer-contact/api'
 import { onWallChanged } from '../../../lib/designer-contact/bus'
-import { firstNameOf, marksOf, passableTo, saidKey, stripOf, usualEnd } from '../../../lib/designer-contact/model'
+import { firstNameOf, marksOf, passableTo, saidKey, stripOf, unansweredOf, usualEnd } from '../../../lib/designer-contact/model'
 import type { ContactsRead, Pass, PassesRead } from '../../../lib/designer-contact/schemas'
 import { PassCards, PassTo, WallBand, WallMarks } from '../../../lib/designer-contact/view/PassCards'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useWallWords } from '../../../lib/designer-contact/words'
 import type { CardMessage } from '../../../lib/record-thread/card/model'
+import type { RowMore } from '../../../lib/record-thread/card/view/MessageRow'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { LinkOnce } from '../../../lib/link-once/LinkOnce'
 import { useUndo } from '../../../lib/undo/use-undo'
@@ -25,7 +26,7 @@ import { refusalCode } from './state'
 
 /**
  * The designer's wall on an order's conversation, for the office container (./OfficeRecordThread.tsx): what waits for the office as cards over the
- * writing box, a designer's own things, the band that says who does not read the chat, "Pass to <designer>" on a customer's message and what was
+ * writing box, a designer's own things, the band that says who does not read the chat, "Pass to <designer>" on what the customer waits for an answer to (on an older message: a row of its menu) and what was
  * passed on. Reads GET …/designer-passes (nothing for a reader it does not concern) and, for who may open a contact, the order's designers; read
  * again on the live events of the wall and after every press of this tab.
  */
@@ -40,6 +41,8 @@ export interface WallHost {
   readonly designer: boolean
   readonly offline: boolean
   readonly onOpenFile: ((fileId: string) => void) | undefined
+  /** The conversation as it stands, the oldest first. */
+  readonly messages: readonly CardMessage[]
   /** The conversation reads again (a message went, a word was passed on). */
   readonly onThread: () => void
 }
@@ -47,7 +50,7 @@ export interface WallHost {
 export interface DesignerWall {
   readonly band: ReactNode
   readonly cards: ReactNode
-  readonly quickOf: ((message: CardMessage) => ReactNode) | undefined
+  readonly moreOf: ((message: CardMessage) => readonly RowMore[]) | undefined
   readonly noteOf: ((message: CardMessage) => ReactNode) | undefined
   readonly windows: ReactNode
 }
@@ -224,32 +227,34 @@ export function useDesignerWall(host: WallHost): DesignerWall {
   }
   const band = order && designer && contact && contact !== 'WRITE' && customer ? <WallBand customer={customer} step={contact} asked={asked} busy={busy !== null} onAsk={ask} /> : null
 
-  const noteOf = marks.size === 0 ? undefined : (message: CardMessage): ReactNode => {
-    const own = marks.get(message.id)
-    return own ? <WallMarks marks={own} reader={designer ? 'designer' : 'office'} busy={busy !== null} onTakeBack={(pass) => run(pass, () => wall.undoPass(pass, newIdempotencyKey()))} /> : null
+  const passesOn = mayOpen && order !== null && designers.length > 0
+  const passMessage = (message: CardMessage, userId: string) => {
+    if (busy || !order) return
+    setBusy(message.id)
+    wall
+      .show(order, { userId, messageId: message.id })
+      .then(({ pass }) => undoable(t('said.shown', { name: firstNameOf(pass.designer.name) }), pass))
+      .catch((error: unknown) => toast(wordsOf(error), 'danger'))
+      .finally(() => {
+        setBusy(null)
+        all()
+      })
   }
-  const quickOf = !mayOpen || !order || designers.length === 0 ? undefined : (message: CardMessage): ReactNode => {
-    if (message.kind !== 'theirs' || message.outbox || message.deleted) return null
-    const to = passableTo(marks.get(message.id), designers)
-    return to.length === 0 ? null : (
-      <PassTo
-        designers={to}
-        busy={busy !== null}
-        onPass={(userId) => {
-          if (busy) return
-          setBusy(message.id)
-          wall
-            .show(order, { userId, messageId: message.id })
-            .then(({ pass }) => undoable(t('said.shown', { name: firstNameOf(pass.designer.name) }), pass))
-            .catch((error: unknown) => toast(wordsOf(error), 'danger'))
-            .finally(() => {
-              setBusy(null)
-              all()
-            })
-        }}
-      />
+  const toOf = (message: CardMessage) => (!passesOn || message.kind !== 'theirs' || message.outbox || message.deleted ? [] : passableTo(marks.get(message.id), designers))
+  const unanswered = useMemo(() => unansweredOf(host.messages), [host.messages])
+  const noteOf = marks.size === 0 && !passesOn ? undefined : (message: CardMessage): ReactNode => {
+    const own = marks.get(message.id)
+    const to = unanswered.has(message.id) ? toOf(message) : []
+    if (!own && to.length === 0) return null
+    return (
+      <>
+        {own ? <WallMarks marks={own} reader={designer ? 'designer' : 'office'} busy={busy !== null} onTakeBack={(pass) => run(pass, () => wall.undoPass(pass, newIdempotencyKey()))} /> : null}
+        {to.length > 0 ? <PassTo designers={to} busy={busy !== null} onPass={(userId) => passMessage(message, userId)} /> : null}
+      </>
     )
   }
+  const moreOf = !passesOn ? undefined : (message: CardMessage): readonly RowMore[] =>
+    unanswered.has(message.id) ? [] : toOf(message).map((one) => ({ id: `pass-${one.id}`, label: t('act.passTo', { name: firstNameOf(one.name) }), onPick: () => passMessage(message, one.id) }))
 
-  return { band, cards, quickOf, noteOf, windows: design.windows }
+  return { band, cards, moreOf, noteOf, windows: design.windows }
 }

@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { useT } from '../../../i18n/provider'
 import type { CardAction } from '../model'
+import type { RowMore } from './MessageRow'
 
 /** The words of each row (record-thread-card); Answer… keeps the ask's own word. */
 export const ROW_KEY: Readonly<Record<CardAction, string>> = {
@@ -38,8 +39,11 @@ export function MessageMenu({
   onOpenChange,
   onPick,
   answerHref,
+  more = [],
 }: {
   rows: readonly CardAction[]
+  /** The host's own acts, first. */
+  more?: readonly RowMore[]
   /** The arrow's name for a screen reader ("More for the message of Alma Alfieri at 10:41"). */
   label: string
   open: boolean
@@ -49,10 +53,11 @@ export function MessageMenu({
   answerHref?: string | null
 }) {
   const t = useT('record-thread-card')
-  if (rows.length === 0) return null
-  const items: MenuItemDef[] = rows.map((action) =>
-    action === 'answer' && answerHref ? { id: action, label: t(ROW_KEY[action]), href: answerHref } : { id: action, label: t(ROW_KEY[action]), onSelect: () => onPick(action) },
-  )
+  if (rows.length === 0 && more.length === 0) return null
+  const items: MenuItemDef[] = [
+    ...more.map((one) => ({ id: one.id, label: one.label, onSelect: one.onPick })),
+    ...rows.map((action) => (action === 'answer' && answerHref ? { id: action, label: t(ROW_KEY[action]), href: answerHref } : { id: action, label: t(ROW_KEY[action]), onSelect: () => onPick(action) })),
+  ]
   return (
     <Menu
       align="right"
