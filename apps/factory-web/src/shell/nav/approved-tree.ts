@@ -711,8 +711,8 @@ export const OFFICE: readonly TreeArea[] = [
         pages: [
           {
             id: 'admin.overview',
-            title: 'All settings',
-            titleIt: 'Tutte le impostazioni',
+            title: 'Settings',
+            titleIt: 'Impostazioni',
             wave: 'W3',
             href: '/admin',
             early: 'Owner answer O2 (2026-10-29): the "Get the factory ready" checklist ships now; search, switches and history stay W3.',

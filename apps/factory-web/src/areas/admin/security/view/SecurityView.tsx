@@ -54,15 +54,15 @@ export function SecurityMessages({ children }: { children?: ReactNode }) {
  * restore drills (the proof the data can come back: the drills with their checksum result, Record a restore drill, this
  * database's fingerprint), Protection in place (facts, not settings). Fetches nothing (SecurityPage.tsx reads the API).
  */
-export function SecurityView({ model, actions, stepUp, jobs }: { model: SecurityViewModel; actions?: SecurityActions; stepUp?: StepUpModel; jobs?: ReactNode }) {
+export function SecurityView({ model, actions, stepUp, jobs, attention }: { model: SecurityViewModel; actions?: SecurityActions; stepUp?: StepUpModel; jobs?: ReactNode; attention?: ReactNode }) {
   return (
     <SecurityMessages>
-      <Security model={model} actions={actions} stepUp={stepUp} jobs={jobs} />
+      <Security model={model} actions={actions} stepUp={stepUp} jobs={jobs} attention={attention} />
     </SecurityMessages>
   )
 }
 
-function Security({ model, actions, stepUp, jobs }: { model: SecurityViewModel; actions?: SecurityActions; stepUp?: StepUpModel; jobs?: ReactNode }) {
+function Security({ model, actions, stepUp, jobs, attention }: { model: SecurityViewModel; actions?: SecurityActions; stepUp?: StepUpModel; jobs?: ReactNode; attention?: ReactNode }) {
   const t = useT('admin-security')
   const locale = useLocale()
   const facts = model.facts
@@ -95,6 +95,8 @@ function Security({ model, actions, stepUp, jobs }: { model: SecurityViewModel; 
       {model.notice && (
         <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onDismiss={actions?.onDismissNotice} />
       )}
+      {/* What went wrong since, each with the page that repairs it (security/view/AttentionSection). */}
+      {attention}
       <div className="fw-sec-grid">
         <StatusCard facts={facts} prefix={model.prefix} onRetry={actions?.onRetry} />
         <ProtectionCard facts={facts} />

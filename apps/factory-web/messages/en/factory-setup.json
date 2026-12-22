@@ -19,7 +19,6 @@
     "checking": "checking"
   },
   "act": {
-    "setUp": "Set up…",
     "connect": "Connect…",
     "add": "Add…",
     "open": "Open…"

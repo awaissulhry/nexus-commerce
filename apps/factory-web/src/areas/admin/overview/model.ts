@@ -1,13 +1,13 @@
 import { rightRef } from '../../../lib/i18n/rights'
 import { adminHref } from '../shared/model'
 import type { Address } from '../shared/api'
-import type { Attention } from '../security/api'
-import type { Read as SecurityRead } from '../security/model'
+import type { CardModel } from '../settings/cards'
+import type { Findable, GroupId } from '../../../shell/palette/find-list'
 import type { FillAnswer, SetupAnswer } from './api'
 import type { DepartmentTick, FillPlan } from './fill'
 
 /**
- * Admin › All settings, "Get the factory ready": two short lists, "To take the first order" and
+ * Admin › Settings, "Get the factory ready": two short lists, "To take the first order" and
  * "To start the floor". Each point's state is a fact read from the API, not a tick box; this file turns the reads into the points
  * (pure: the tests hold every state). What each point reads:
  *
@@ -97,7 +97,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 }
 
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking'
-export type PointAction = 'setUp' | 'connect' | 'add' | 'open'
+export type PointAction = 'connect' | 'add' | 'open'
 
 export interface Point {
   readonly id: PointId
@@ -118,19 +118,31 @@ export interface ReadyLists {
 export interface OverviewViewModel {
   /** `/w/<company>`. */
   prefix: string
+  /** When the facts were read. */
+  now: string
   lists: ReadyLists
-  /** Every point done: the two lists fold away until "Show the points". */
-  showAll: boolean
+  /** The points are this person's to read (who may not see the companies gets only the cards). */
+  points: boolean
+  /** The points open or folded by a press elsewhere on the page; absent: open while something is missing. */
+  showPoints?: boolean | undefined
   /** What "Fill in" would make now; null: nothing, or not read yet (the band is not drawn). */
   plan: FillPlan | null
   /** "Which departments do you have?": null while it is not read or not the person's to see (the card is not drawn). */
   departments: { readonly rows: readonly DepartmentTick[]; readonly may: boolean; readonly busy: boolean } | null
+  /** The cards this person may change something on, each with its true state. */
+  cards: readonly CardModel[]
+  /** Every other setting the person may open, by group. */
+  others: ReadonlyArray<{ readonly id: GroupId; readonly entries: readonly Findable[] }>
+  /** What "Find a setting…" looks through. */
+  find: readonly Findable[]
+  /** Words that stand in "Find a setting…" at once (the design index). */
+  findStart?: string | undefined
+  /** "New brand…" is this person's to do. */
+  newBrand: boolean
   /** What the last press did, or why it was refused. */
   notice?: SetupNotice | null
-  /** B-W2a-36: Needs attention (GET /admin/security/attention); absent: the section is not drawn. */
-  attention?: SecurityRead<Attention>
-  /** The door to the customers' logins (New brand…, See the logins): what this reader may do; absent: not drawn. */
-  logins?: { readonly mayMake: boolean; readonly maySee: boolean }
+  /** What went wrong since: how many things, the first one in words, and the page with all of them. Absent: nothing, or not read. */
+  attention?: { readonly count: number; readonly critical: boolean; readonly first: string; readonly href: string } | null
 }
 
 /** `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
@@ -198,7 +210,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const none = inItaly.find((entry) => sdiOf(entry.id).length === 0)
     const paused = inItaly.find((entry) => sdiOf(entry.id).every((account) => account.status === 'PAUSED'))
     const test = inItaly.find((entry) => !sdiOf(entry.id).some((account) => account.status === 'ACTIVE' && account.mode === 'LIVE'))
-    if (none) return point('einvoice', { ...said('open', 'detail.einvoice.none', { name: nameOf(none) }), ...act('setUp', door) }, door)
+    if (none) return point('einvoice', { ...said('open', 'detail.einvoice.none', { name: nameOf(none) }), ...act('open', door) }, door)
     if (paused) return point('einvoice', { ...said('open', 'detail.einvoice.paused', { name: nameOf(paused) }), ...act('open', door) }, door)
     if (test) return point('einvoice', { ...said('waiting', 'detail.einvoice.test', { name: nameOf(test) }), ...act('open', door) }, door)
     return point('einvoice', said('done', 'detail.einvoice.done', { names: namesOf(inItaly.map(nameOf)) }), door)
@@ -251,7 +263,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const door = admin('/connections#mail')
     if (ready) return point('mail', said('done', 'detail.mail.done', { domain: ready.domain }), door)
     if (live.length > 0) return point('mail', { ...said('waiting', 'detail.mail.waiting', { domain: live[0]!.domain }), ...act('open', door) }, door)
-    return point('mail', { ...said('open', 'detail.mail.none'), ...act('setUp', door) }, door)
+    return point('mail', { ...said('open', 'detail.mail.none'), ...act('open', door) }, door)
   }
 
   const baskets = (): Point => {

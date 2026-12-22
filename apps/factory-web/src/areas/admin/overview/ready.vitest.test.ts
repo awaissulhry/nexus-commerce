@@ -62,7 +62,7 @@ describe('the two lists', () => {
 
   it('the e-invoice is done only when every company in Italy sends for real', () => {
     const account = (mode: string, status: string) => ({ accounts: ok([{ provider: 'SDI', companyId: company.id, mode, status }]) })
-    expect(point('einvoice')).toMatchObject({ state: 'open', action: { label: 'setUp' } })
+    expect(point('einvoice')).toMatchObject({ state: 'open', action: { label: 'open' } })
     expect(point('einvoice', account('FAKE', 'ACTIVE'))).toMatchObject({ state: 'waiting', detail: { key: 'detail.einvoice.test' } })
     expect(point('einvoice', account('LIVE', 'PAUSED'))).toMatchObject({ state: 'open', detail: { key: 'detail.einvoice.paused' } })
     expect(point('einvoice', account('LIVE', 'ACTIVE')).state).toBe('done')
@@ -208,7 +208,7 @@ describe('the words', () => {
     const built = [
       ...POINT_IDS.map((id) => `point.${id}`),
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking'].map((state) => `state.${state}`),
-      ...['setUp', 'connect', 'add', 'open'].map((label) => `act.${label}`),
+      ...['connect', 'add', 'open'].map((label) => `act.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
       ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'].map((part) => `made.${part}`),
       ...EMPTY_SETUP.sizes!.missing.map((scale) => `size.${scale.code}`),

@@ -369,6 +369,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/warehouse/shipping',
       // B-W2b-355: Warehouse rules (inventory.stock.view).
       '/warehouse/settings',
+      // Settings: the warehouse keeps the places, the sending and the stock rules.
+      '/admin',
       '/admin/import',
     ])
     // The sales role: all of Sales, Home's approvals and mail; of Quality only Nonconformances (B-W2a-68: sales raise NCRs
