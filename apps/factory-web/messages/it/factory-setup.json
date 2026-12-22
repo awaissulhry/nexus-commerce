@@ -19,6 +19,7 @@
     "checking": "controllo in corso"
   },
   "act": {
+    "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
     "open": "Apri…"
