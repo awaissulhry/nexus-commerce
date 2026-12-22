@@ -15,7 +15,7 @@ import type { GroupView } from '../../options/api'
 import type { ProductType } from '../../settings/api'
 import type { ScaleRow } from '../../sizes/api'
 import { PpeFields, settlePpe } from '../../styles/forms'
-import { classOf, FIRST, heldOf, hexOf, ppeOf, SETUP_NS, type Form } from '../model'
+import { classOf, FIRST, heldOf, hexOf, kindForm, SETUP_NS, type Form } from '../model'
 import '../../library/library.css'
 import '../set-up.css'
 
@@ -272,7 +272,7 @@ function KindsCard({ model, actions }: { model: SetUpModel; actions: SetUpAction
   const t = useT(SETUP_NS)
   const [all, setAll] = useState(false)
   return (
-    <Section id="su-kinds" icon={<Shirt />} tone="orange" title={t('kinds.title')} count={model.kinds.status === 'ready' ? model.kinds.value.length : null} buttons={model.can.kinds ? [<AddButton key="new" words={t('kinds.new')} onPress={() => actions.onOpen({ kind: 'KIND', type: null, name: '', base: 'SUIT', scaleId: null, routeId: null, ppe: ppeOf(null) })} />] : []}>
+    <Section id="su-kinds" icon={<Shirt />} tone="orange" title={t('kinds.title')} count={model.kinds.status === 'ready' ? model.kinds.value.length : null} buttons={model.can.kinds ? [<AddButton key="new" words={t('kinds.new')} onPress={() => actions.onOpen(kindForm(null))} />] : []}>
       <Body read={model.kinds} onRetry={actions.onRetry}>
         {(kinds) =>
           kinds.length === 0 ? (
@@ -292,7 +292,7 @@ function KindsCard({ model, actions }: { model: SetUpModel; actions: SetUpAction
                   return (
                     <li key={type.id}>
                       {model.can.kinds ? (
-                        <button type="button" onClick={() => actions.onOpen({ kind: 'KIND', type, name: type.name, base: type.productType, scaleId: type.own.defaultSizeScaleId, routeId: type.route?.own?.id ?? null, ppe: ppeOf(type) })}>
+                        <button type="button" onClick={() => actions.onOpen(kindForm(type))}>
                           {face}
                         </button>
                       ) : (

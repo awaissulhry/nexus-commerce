@@ -64,7 +64,33 @@ export const classOf = (type: ProductType): { readonly key: string; readonly par
   if (category === 'NOT_PPE') return { key: 'kind.plain' }
   return level ? { key: 'kind.protectiveClass', params: { level } } : { key: 'kind.protective' }
 }
-export const ppeOf = (type: ProductType | null): PpeValue => ({ ppeCategory: type?.own.defaultPpeCategory ?? 'NOT_PPE', ppeStandard: type?.own.defaultPpeStandard ?? null, ppeClass: type?.own.defaultPpeClass ?? null })
+
+/** A kind as its window opens: what its products really take, also what comes from the kind above it. `null`: a new one. */
+export function kindForm(type: ProductType | null): Extract<Form, { kind: 'KIND' }> {
+  const usual = type?.effective.defaults
+  return {
+    kind: 'KIND',
+    type,
+    name: type?.name ?? '',
+    base: type?.productType ?? 'SUIT',
+    scaleId: usual?.defaultSizeScaleId.value ?? null,
+    routeId: type?.route?.inUse?.id ?? null,
+    ppe: { ppeCategory: usual?.defaultPpeCategory.value ?? 'NOT_PPE', ppeStandard: usual?.defaultPpeStandard.value ?? null, ppeClass: usual?.defaultPpeClass.value ?? null },
+  }
+}
+
+/** Only what the person changed on a kind: a value that comes from the kind above it is never written on this one by a press that did not touch it. */
+export function kindPatch(form: Extract<Form, { kind: 'KIND' }>): { name?: string; defaultSizeScaleId?: string | null; routeTemplateId?: string | null; defaultPpeCategory?: PpeValue['ppeCategory']; defaultPpeStandard?: string | null; defaultPpeClass?: string | null } {
+  const was = kindForm(form.type)
+  const ppe = form.ppe.ppeCategory !== was.ppe.ppeCategory || form.ppe.ppeStandard !== was.ppe.ppeStandard || form.ppe.ppeClass !== was.ppe.ppeClass
+  const isNew = form.type === null
+  return {
+    ...(isNew || form.name.trim() !== was.name ? { name: form.name.trim() } : {}),
+    ...(isNew || form.scaleId !== was.scaleId ? { defaultSizeScaleId: form.scaleId } : {}),
+    ...(isNew || form.routeId !== was.routeId ? { routeTemplateId: form.routeId } : {}),
+    ...(isNew || ppe ? { defaultPpeCategory: form.ppe.ppeCategory, defaultPpeStandard: form.ppe.ppeStandard, defaultPpeClass: form.ppe.ppeClass } : {}),
+  }
+}
 
 /** The first ones of a list; the rest behind "n more". */
 export const FIRST = Object.freeze({ colours: 12, choices: 4, kinds: 4 })

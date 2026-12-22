@@ -117,7 +117,7 @@ const countOf = async (tools: CommandTools, revisionId: string): Promise<number>
 async function each<Row>(rows: readonly Row[] | undefined, at: string, write: (row: Row) => Promise<void>): Promise<void> {
   for (const [index, row] of (rows ?? []).entries()) {
     await write(row).catch((error: unknown) => {
-      if (error instanceof ValidationError) throw new ValidationError(error.message, error.issues.map((issue) => ({ ...issue, path: `${at}/${index}/${issue.path.replace(/^body\/?/, '')}`.replace(/\/$/, '') })))
+      if (error instanceof ValidationError) throw new ValidationError(error.message, (error.issues ?? []).map((issue) => ({ ...issue, path: `${at}/${index}/${issue.path.replace(/^body\/?/, '')}`.replace(/\/$/, '') })))
       throw error
     })
   }

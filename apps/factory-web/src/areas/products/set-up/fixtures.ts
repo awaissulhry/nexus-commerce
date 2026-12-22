@@ -5,7 +5,7 @@ import type { ColourLibraryRow } from '../colours/model'
 import { GROUP } from '../options/demo'
 import { TYPES } from '../settings/demo'
 import { SCALES } from '../sizes/fixtures'
-import { ppeOf, SETUP_NS } from './model'
+import { kindForm, SETUP_NS } from './model'
 import { SetUpView, type SetUpActions, type SetUpModel } from './view/SetUpView'
 
 /** Made-up lists of Product set-up: the demo factory's sizes, colours, choices and kinds. */
@@ -58,7 +58,7 @@ export const designScreen = defineDesignScreen<SetUpModel>({
     { id: 'list', label: 'A list of sizes, and who uses it', model: model({ form: { kind: 'LIST', scale: SCALES[0]!, name: SCALES[0]!.name, sizes: '' }, users: { names: [{ id: 'p1', name: 'Demo race suit' }, { id: 'p2', name: 'Demo jacket' }], count: 5 } }) },
     { id: 'new-list', label: 'A new list of sizes', model: model({ form: { kind: 'LIST', scale: null, name: 'Children', sizes: '120, 130 140' } }) },
     { id: 'new-choice', label: 'A new choice', model: model({ form: { kind: 'CHOICE', group: null, name: 'Knee slider', answers: 'plastic, metal', typed: false } }) },
-    { id: 'kind', label: 'A kind of product', model: model({ form: { kind: 'KIND', type: active(TYPES)[0]!, name: active(TYPES)[0]!.name, base: active(TYPES)[0]!.productType, scaleId: null, routeId: null, ppe: ppeOf(active(TYPES)[0]!) } }) },
+    { id: 'kind', label: 'A kind of product', model: model({ form: kindForm(active(TYPES)[0]!) }) },
     { id: 'empty', label: 'A new factory: nothing yet', model: model({ sizes: { status: 'ready', value: [] }, colours: { status: 'ready', value: { rows: [], unused: 0, sets: 0 } }, choices: { status: 'ready', value: [] }, kinds: { status: 'ready', value: [] } }) },
     { id: 'reading', label: 'Reading, and one that failed', model: model({ sizes: { status: 'loading' }, colours: { status: 'loading' }, choices: { status: 'error' }, kinds: { status: 'loading' } }) },
   ],

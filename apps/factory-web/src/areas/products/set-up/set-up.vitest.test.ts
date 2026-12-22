@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { leftKeys, render, textOf } from '../../../lib/record-thread/parts/testing'
 import { TYPES } from '../settings/demo'
 import { actions, designScreen, model } from './fixtures'
-import { answersOf, classOf, codeOf, heldOf, hexOf, ppeOf, sizesOf, wrongSizes, type Form } from './model'
+import { answersOf, classOf, codeOf, heldOf, hexOf, kindForm, kindPatch, sizesOf, wrongSizes, type Form } from './model'
 import { SetUpView, type SetUpModel } from './view/SetUpView'
 
 // A window draws in the page's body: here in place, so its words can be read.
@@ -49,7 +49,19 @@ describe('why the one button waits', () => {
     expect(heldOf({ kind: 'CHOICE', group: null, name: 'Slider', answers: '', typed: false })).toBe('held.answers')
     expect(heldOf({ kind: 'CHOICE', group: null, name: 'Name', answers: '', typed: true })).toBeNull()
     expect(heldOf({ kind: 'KIND', type: null, name: 'Suit', base: 'SUIT', scaleId: null, routeId: null, ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null } })).toBe('held.standard')
-    expect(heldOf({ kind: 'KIND', type: null, name: 'Cap', base: 'OTHER', scaleId: null, routeId: null, ppe: ppeOf(null) })).toBeNull()
+    expect(heldOf({ ...kindForm(null), name: 'Cap', base: 'OTHER' })).toBeNull()
+  })
+
+  it('a kind opens with what its products really take, and sends only what was changed: what comes from above is never written on it', () => {
+    const child = TYPES.find((type) => type.own.defaultPpeCategory === null && type.effective.defaults.defaultPpeCategory.value === 'CATEGORY_II')!
+    const form = kindForm(child)
+    expect(form.ppe.ppeCategory).toBe('CATEGORY_II')
+    expect(kindPatch(form)).toEqual({})
+    expect(kindPatch({ ...form, name: 'Another name' })).toEqual({ name: 'Another name' })
+    expect(kindPatch({ ...form, routeId: 'r1' })).toEqual({ routeTemplateId: 'r1' })
+    expect(kindPatch({ ...form, ppe: { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } })).toEqual({ defaultPpeCategory: 'NOT_PPE', defaultPpeStandard: null, defaultPpeClass: null })
+    // A new one says all of it.
+    expect(kindPatch({ ...kindForm(null), name: ' Cap ' })).toEqual({ name: 'Cap', defaultSizeScaleId: null, routeTemplateId: null, defaultPpeCategory: 'NOT_PPE', defaultPpeStandard: null, defaultPpeClass: null })
   })
 
   it('a kind says its class as its products take it', () => {

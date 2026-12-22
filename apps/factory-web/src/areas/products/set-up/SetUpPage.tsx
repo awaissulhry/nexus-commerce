@@ -13,7 +13,7 @@ import { addValue, createGroup, getGroup, listGroups, moveGroup, moveValue, upda
 import { createType, listTypes, moveType, updateType } from '../settings/api'
 import { readTemplates } from '../styles/routing/builder/api'
 import { addSizes, archiveScale, createScale, getScale, listScales, reactivateScale, stylesOn, updateScale, updateSize, type ScaleRow, type ScaleView } from '../sizes/api'
-import { answersOf, codeOf, heldOf, hexOf, SETUP_NS, sizesOf, type Form } from './model'
+import { answersOf, codeOf, heldOf, hexOf, kindPatch, SETUP_NS, sizesOf, type Form } from './model'
 import { SetUpView, type SetUpActions, type SetUpModel } from './view/SetUpView'
 
 /**
@@ -156,16 +156,18 @@ function SetUp() {
         return void act(() => updateValue(api, group.id, value.id, { version: value.version, name }), () => t('said.changed', { name }), (answer) => updateValue(api, group.id, value.id, { version: answer.values.find((one) => one.id === value.id)!.version, name: value.name }), readChoices)
       }
       case 'KIND': {
-        const { type, scaleId, routeId } = form
-        const usual = { defaultSizeScaleId: scaleId, routeTemplateId: routeId, defaultPpeCategory: form.ppe.ppeCategory, defaultPpeStandard: form.ppe.ppeStandard, defaultPpeClass: form.ppe.ppeClass }
+        const { type } = form
+        const patch = kindPatch(form)
         const key = newIdempotencyKey()
         if (type) {
-          const { own } = type
-          const before = { name: type.name, defaultSizeScaleId: own.defaultSizeScaleId, routeTemplateId: type.route?.own?.id ?? null, defaultPpeCategory: own.defaultPpeCategory, defaultPpeStandard: own.defaultPpeStandard, defaultPpeClass: own.defaultPpeClass }
-          return void act(() => updateType(api, type.id, { version: type.version, name, ...usual }, key), () => t('said.changed', { name }), (answer) => updateType(api, type.id, { version: answer.version, ...before }, newIdempotencyKey()), readKinds)
+          // Nothing touched: nothing to write.
+          if (Object.keys(patch).length === 0) return open(null)
+          const own: Required<typeof patch> = { name: type.name, defaultSizeScaleId: type.own.defaultSizeScaleId, routeTemplateId: type.route?.own?.id ?? null, defaultPpeCategory: type.own.defaultPpeCategory as Required<typeof patch>['defaultPpeCategory'], defaultPpeStandard: type.own.defaultPpeStandard, defaultPpeClass: type.own.defaultPpeClass }
+          const before = Object.fromEntries(Object.keys(patch).map((field) => [field, own[field as keyof typeof own]]))
+          return void act(() => updateType(api, type.id, { version: type.version, ...patch }, key), () => t('said.changed', { name }), (answer) => updateType(api, type.id, { version: answer.version, ...before }, newIdempotencyKey()), readKinds)
         }
         const taken = kinds.status === 'ready' ? kinds.value.map((row) => row.code) : []
-        return void act(() => createType(api, { companyId, code: codeOf(name, taken), productType: form.base, name, ...usual }, key), () => t('said.added', { name }), (answer) => moveType(api, answer, 'archive', newIdempotencyKey()), readKinds)
+        return void act(() => createType(api, { companyId, code: codeOf(name, taken), productType: form.base, ...patch, name }, key), () => t('said.added', { name }), (answer) => moveType(api, answer, 'archive', newIdempotencyKey()), readKinds)
       }
     }
   }
