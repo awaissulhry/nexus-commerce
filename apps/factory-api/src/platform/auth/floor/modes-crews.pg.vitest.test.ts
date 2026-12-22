@@ -67,7 +67,7 @@ async function worker(name: string, roles: string[] = ['operator']): Promise<Tes
   if (made.status !== 200) throw new Error(`worker: ${made.status} ${JSON.stringify(made.body)}`)
   const badge = await office.post(`/auth/floor/workers/${made.body.id}/badges`)
   if (badge.status !== 200) throw new Error(`badge: ${badge.status} ${JSON.stringify(badge.body)}`)
-  await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [made.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
+  await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [made.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
   return { id: made.body.id, badgeCode: badge.body.code, pin: PIN }
 }
 

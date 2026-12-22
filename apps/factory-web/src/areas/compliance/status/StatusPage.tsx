@@ -11,6 +11,8 @@ import { downloadText, isStepUpCancelled, liveMatches, useStepUp } from '../../q
 import { problemKey } from '../../quality/_shared/model'
 import { getActions, getBoard, getCell, getExpiries, getFeed, postOverride, type Actions, type Board, type CellDetail, type Expiries, type Feed, type GateEvent } from './api'
 import { boardQueryOf, feedQueryOf, csvName, csvText, defaultOverrideDay, overrideRefusalKey, romeDay, statusAddressOf, statusAddressText, statusCan, untilOf, type CellRef, type OverrideDraft, type StatusAddress } from './model'
+import { readMissing } from '../missing/api'
+import { waitingLines, type WaitingLine } from '../missing/Waiting'
 import { STATUS_SECTIONS, type OverrideState, type Read } from './view/types'
 import { StatusView } from './view/StatusView'
 
@@ -60,6 +62,7 @@ export function StatusPage() {
   const feedKey = JSON.stringify(feedQuery)
 
   const [board, setBoard] = useState<Read<Board>>({ status: 'idle' })
+  const [waiting, setWaiting] = useState<Read<readonly WaitingLine[]>>({ status: 'idle' })
   const [feed, setFeed] = useState<Read<Feed>>({ status: 'idle' })
   const [expiries, setExpiries] = useState<Read<Expiries>>({ status: 'idle' })
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -85,6 +88,8 @@ export function StatusPage() {
     if (!enabled) return
     const id = ++boardId.current
     try {
+      // Beside the board, never before it: one that fails leaves the other.
+      void readMissing(api).then((all) => setWaiting({ status: 'ready', value: waitingLines(all) }), (error: unknown) => setWaiting({ status: 'error', problem: problemKey(error) }))
       const value = await getBoard(api, query)
       if (id !== boardId.current) return
       setBoard({ status: 'ready', value })
@@ -205,6 +210,7 @@ export function StatusPage() {
         today,
         now,
         board,
+        waiting,
         feed,
         expiries,
         live,

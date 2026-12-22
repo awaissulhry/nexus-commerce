@@ -23,6 +23,7 @@ import {
   editOf,
   EMPTY_ADDRESS,
   gapsOf,
+  missingOf,
   issueChecks,
   issueHeld,
   languageCheck,
@@ -167,6 +168,13 @@ describe('the language coverage', () => {
       ['PNT-DEMO-02', 'DECLARATION_OF_CONFORMITY', '', 'held.noGaps'],
     ])
     expect(gapsOf(COVERAGE.rows[2]!)).toEqual([])
+    // A product sold in no country yet misses no language, and still has no paper: it is said, and "only missing" keeps it.
+    const nowhere = { ...COVERAGE.rows[2]!, cells: COVERAGE.rows[2]!.cells.map((one) => ({ ...one, state: 'NOT_NEEDED' as const, documentId: null })), open: { none: true, languages: [] } }
+    expect(gapsOf(nowhere)).toEqual([])
+    expect(missingOf(nowhere)).toEqual({ languages: [], whole: true })
+    expect(coverageRows({ ...COVERAGE, rows: [nowhere, COVERAGE.rows[2]!] }, { ...EMPTY_ADDRESS, gaps: true })).toEqual([nowhere])
+    // The label names a language that no market asks: the final check waits for it, so it is said too.
+    expect(missingOf({ ...COVERAGE.rows[2]!, open: { none: false, languages: ['de'] } })).toEqual({ languages: ['de'], whole: false })
     expect(languageCheck(COVERAGE, ROWS, READ_ONLY).filter((row) => row.held === null)).toEqual([])
   })
 })

@@ -99,7 +99,7 @@
   "coverage": {
     "title": "Copertura lingue",
     "note": "La revisione corrente di ogni modello DPI: DoC e istruzioni rispetto alle lingue richieste dai mercati in cui vendi (Regole e mercati).",
-    "gapsOnly": "Solo lingue mancanti",
+    "gapsOnly": "Solo ciò che manca",
     "failed": "La copertura lingue non si è potuta leggere",
     "legend": "Emessa r3 = firmata e in vigore per la revisione 3 · Bozza = generata o in attesa del PDF · In traduzione = testo ancora da scrivere · Verificata = traduzione verificata, ancora bozza · Mancante = un mercato la chiede · Non richiesta = nessun mercato la chiede.",
     "styleRev": "{name} · rev. {revision}",
@@ -118,7 +118,8 @@
     "emptyTitle": "Nessun modello è ancora in vendita in un mercato",
     "empty": "La copertura elenca i modelli DPI in produzione rispetto alle lingue dei mercati attivati in Regole e mercati.",
     "noneFiltered": "Nessuna riga corrisponde",
-    "noneFilteredHint": "Con questi filtri ogni lingua è coperta."
+    "noneFilteredHint": "Con questi filtri ogni lingua è coperta.",
+    "whole": "Tutto il documento"
   },
   "cell": {
     "ISSUED": "Emessa",

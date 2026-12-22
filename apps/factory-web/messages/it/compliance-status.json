@@ -128,7 +128,8 @@
       "FINAL_RELEASE": "{style} non può avere il rilascio qualità per {market}",
       "SHIPMENT": "{style} non può essere spedito in {market}",
       "other": "{style} per {market}"
-    }
+    },
+    "waitingUnread": "Non si è potuto leggere che cosa aspettano gli ordini. Guarda in Mancano."
   },
   "all": {
     "title_one": "Da fare: 1 riga",

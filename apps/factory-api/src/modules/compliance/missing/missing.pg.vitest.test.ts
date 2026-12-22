@@ -9,12 +9,14 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedTechfiles } from '../../../../../../packages/factory-db/seed/techfiles'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { callerFor } from '../../../core/command'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { testAuthenticator, type OfficeContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useDeclarationsClock } from '../declarations/common'
+import { papersOfOrder } from './of-order'
 
 /**
  * The papers missing for what people ordered, through the app's real routes on a throwaway PostgreSQL 17 database from the migrations
@@ -124,6 +126,41 @@ describe('the papers that are missing', () => {
     expect(paperOf(beforeAny, jacket.style, 'DECLARATION_OF_CONFORMITY')!.languages).toEqual(waits)
   })
 
+  it('answers for one order, and for goods that nobody ordered yet, in the same shape', async () => {
+    const orderId = beforeAny.products[0].orders[0].id
+    const one = await ok('planner', 'GET', `/compliance/missing?salesOrderId=${orderId}`)
+    expect(productOf(one, jacket.style)).toMatchObject({ day: '2027-01-15', orders: [{ id: orderId }], ordersCount: 1, workOrdersCount: 0 })
+    expect(paperOf(one, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ who: [{ name: 'Quinn Quality' }], acts: ['ASK'] })
+    // Every product of the answer is of this order.
+    for (const product of one.products as Json[]) expect(product.orders).toHaveLength(1)
+    await no('planner', 'GET', `/compliance/missing?salesOrderId=${newId()}`, undefined, 404)
+    // Who does not reach the customer learns nothing of the order, also not that it is there.
+    await no('walled', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 404)
+
+    const early = await ok('planner', 'GET', `/compliance/missing?styleIds=${jacket.style}&neededBy=2027-03-01`)
+    expect(early.products).toHaveLength(1)
+    expect(early.products[0]).toMatchObject({ style: { code: 'SEED-JKT-02' }, day: '2027-03-01', orders: [], ordersCount: 0, workOrdersCount: 0 })
+    expect(paperOf(early, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ stops: ['SHIPPING'], who: [{ name: 'Quinn Quality' }] })
+    await no('planner', 'GET', '/compliance/missing?styleIds=not-an-id', undefined, 400)
+    await no('sales', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 403)
+  })
+
+  it('gives the order’s own page the fact, and nothing of the paper, to a reader without the right to the papers', async () => {
+    const sales = callerFor(h.database, { ...SESSIONS.sales!, requestId: newId() } as OfficeContext)
+    const orderId = beforeAny.products[0].orders[0].id
+    const facts = await papersOfOrder(sales, { salesOrderId: orderId })
+    const declaration = facts.find((fact) => fact.styleId === jacket.style && fact.paper === 'DECLARATION_OF_CONFORMITY')
+    expect(declaration).toEqual({ styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', urgency: expect.stringMatching(/^(NOW|SOON|LATER)$/), stops: ['SHIPPING'], day: '2027-01-15', who: ['Quinn Quality'] })
+    // The same papers the route names for this order, no more and no less.
+    const route = (await ok('planner', 'GET', `/compliance/missing?salesOrderId=${orderId}`)).products as Json[]
+    expect(facts.map((fact) => `${fact.styleId}|${fact.paper}`).sort()).toEqual(route.flatMap((product) => product.papers.map((paper: Json) => `${product.style.id}|${paper.paper}`)).sort())
+    // An order still being written: its products and its day.
+    expect(await papersOfOrder(sales, { styleIds: [jacket.style], neededBy: '2027-03-01' })).toContainEqual({ ...declaration, day: '2027-03-01', urgency: 'LATER' })
+    expect(await papersOfOrder(sales, { styleIds: [] })).toEqual([])
+    // The person's own rights did not change with the question.
+    await no('sales', 'GET', '/compliance/missing', undefined, 403)
+  })
+
   it('shows an order only to who sees orders, and only the customers a person reaches', async () => {
     const reader = await ok('viewer', 'GET', '/compliance/missing')
     expect(productOf(reader, jacket.style)).toMatchObject({ orders: [], ordersCount: 1 })
@@ -134,6 +171,37 @@ describe('the papers that are missing', () => {
 
 describe('"Ask Quality…"', () => {
   let taskId: string
+
+  it('the page of declarations names the same missing papers as the final check, also for a company that sells in no country yet', async () => {
+    const agree = async () => {
+      const { rows } = await ok('quality', 'GET', '/compliance/declarations/coverage')
+      expect(rows.length).toBeGreaterThan(0)
+      for (const styleId of new Set((rows as Json[]).map((row) => row.style.id as string))) {
+        const { blockers } = (await ok('quality', 'GET', `/product/styles/${styleId}/compliance`)).compliance
+        for (const row of (rows as Json[]).filter((one) => one.style.id === styleId)) {
+          const stopped = (blockers as Json[]).find((one) => one.code === row.kind)
+          expect(row.open.none || row.open.languages.length > 0, `${row.style.code} ${row.kind}`).toBe(stopped !== undefined)
+          if (stopped && row.open.languages.length > 0) expect(row.open.languages).toEqual(stopped.problems.map((problem: Json) => problem.path.split('/')[2]))
+        }
+      }
+      return rows as Json[]
+    }
+    await agree()
+    const live = await admin<{ id: string }>(`SELECT id FROM "MarketProfile" WHERE "tenantId" = $1 AND "switchedOn"`, [T])
+    expect(live.length).toBeGreaterThan(0)
+    await admin(`UPDATE "MarketProfile" SET "switchedOn" = false, "switchedAt" = clock_timestamp(), "offReason" = 'Nothing is sold there yet.' WHERE id = ANY($1::uuid[])`, [live.map((one) => one.id)])
+    try {
+      // No country asks a language, so none is "missing" there; the papers themselves still are.
+      const own = (await agree()).filter((row) => row.style.id === jacket.style)
+      expect(own).toHaveLength(2)
+      for (const row of own) {
+        expect(row.cells.filter((cell: Json) => cell.state === 'MISSING')).toEqual([])
+        expect(row.open.none).toBe(true)
+      }
+    } finally {
+      await admin(`UPDATE "MarketProfile" SET "switchedOn" = true, "switchedAt" = clock_timestamp(), "offReason" = NULL WHERE id = ANY($1::uuid[])`, [live.map((one) => one.id)])
+    }
+  })
 
   it('makes one task for the person who adds the paper, in their language, with the day; a second press answers the first', async () => {
     const asked = await ok('planner', 'POST', '/compliance/missing/ask', { styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', day: '2027-01-15' })

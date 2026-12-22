@@ -4,6 +4,7 @@ import { isPaper, neededOn, PAPER_KEEPER, paperActs, urgencyOf, type MissingPape
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -21,6 +22,10 @@ import { keepersReader } from './keepers'
  * (product/compliance styleCompliance), asked for the day the goods are needed, so a certificate that ends before that day is said now; a
  * second question for today says whether it already stops the work. No rule of its own: what stops the work is decided there.
  *
+ * Two narrower questions, with the same answer: `salesOrderId`, the papers of ONE order (not a cancelled or closed one; only its own goods
+ * and days count; an order the reader does not reach is not found); and `styleIds` with `neededBy`, for goods nobody ordered yet — an order
+ * that is still being written asks before "Confirm" what its goods will wait for.
+ *
  * The brand wall: only the orders and work orders of the customers the reader reaches count, and an order's number shows only to who sees
  * orders.
  */
@@ -31,20 +36,23 @@ const MOST_LINES = 1000
 
 const day = (at: Date | null): BusinessDate | null => (at ? at.toISOString().slice(0, 10) : null)
 
-export async function missingPapers(caller: CommandCaller, query: { readonly styleId?: string | undefined }) {
+export async function missingPapers(caller: CommandCaller, query: { readonly styleId?: string | undefined; readonly salesOrderId?: string | undefined; readonly styleIds?: readonly string[] | undefined; readonly neededBy?: BusinessDate | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = new Date()
   const today = businessDate(now)
   const demand = await caller.withClient(async (db) => {
+    if (query.styleIds) return { lines: [], workOrders: [] }
     const reach = scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput
+    if (query.salesOrderId && !(await db.salesOrder.findFirst({ where: { AND: [reach, { id: query.salesOrderId }] }, select: { id: true } }))) throw new NotFoundError('Sales order not found.')
+    const which: Prisma.SalesOrderWhereInput = query.salesOrderId ? { id: query.salesOrderId, status: { notIn: ['CANCELLED', 'CLOSED'] } } : { status: { in: [...OPEN_STATUSES] } }
     const lines = await db.salesOrderLine.findMany({
-      where: { takenOut: false, closedShortAt: null, ...(query.styleId ? { styleId: query.styleId } : {}), order: { AND: [reach, { status: { in: [...OPEN_STATUSES] } }] } },
+      where: { takenOut: false, closedShortAt: null, ...(query.styleId ? { styleId: query.styleId } : {}), order: { AND: [reach, which] } },
       orderBy: [{ id: 'desc' }],
       take: MOST_LINES,
       select: { styleId: true, promiseDate: true, requestedDate: true, order: { select: { id: true, number: true, companyId: true, partyId: true, promiseDate: true, requestedDate: true } } },
     })
-    const workOrders = await db.workOrder.findMany({
+    const workOrders = query.salesOrderId ? [] : await db.workOrder.findMany({
       where: { AND: [workOrderWhere(actor, CERTIFICATES_VIEW), query.styleId ? { styleId: query.styleId } : {}, { status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS'] } }] },
       orderBy: [{ id: 'desc' }],
       take: MOST_LINES,
@@ -66,6 +74,7 @@ export async function missingPapers(caller: CommandCaller, query: { readonly sty
     const first = known?.day && at ? (known.day < at ? known.day : at) : (known?.day ?? at)
     entry.orders.set(line.order.id, { id: line.order.id, number: line.order.number, companyId: line.order.companyId, partyId: line.order.partyId, day: first })
   }
+  for (const styleId of new Set(query.styleIds ?? [])) of(styleId).days.push(query.neededBy ?? null)
   for (const row of demand.workOrders) {
     const entry = of(row.styleId)
     entry.workOrders += 1

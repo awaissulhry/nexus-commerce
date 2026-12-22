@@ -425,8 +425,6 @@
         "customerRefusedDesign": "{customer} refused the design of {record}: it waits on us",
         "customerAcceptedChange": "{customer} accepted the changed order {record}",
         "customerRefusedChange": "{customer} refused the changed order {record}: it waits on us",
-        "customerAcceptedPrice": "{customer} accepted the price of {record}",
-        "customerRefusedPrice": "{customer} finds the price of {record} too high: it waits on us",
         "customerApprovedSample": "{customer} approved the sample of {record}",
         "customerApprovedSampleChanges": "{customer} approved the sample of {record} with changes: read them in its thread",
         "customerRefusedSample": "{customer} refused the sample of {record}: it waits on us",
@@ -443,10 +441,15 @@
         "customerSentMeasurements": "{customer} marked the measurements we asked for on {record} as sent",
         "customerAnsweredMessage": "{customer} marked our message on {record} as answered",
         "customerDidTask": "{customer} marked our request on {record} as done",
+        "customerAcceptedPrice": "{customer} accepted the price of {record}",
+        "customerRefusedPrice": "{customer} finds the price of {record} too high: it waits on us",
         "cameIn": "{customer} sent an order: {record}",
         "cameWithoutPrice": "{customer} sent {record}: it has no price yet, you set it",
         "remindPrice": "{record} of {customer} waits for its price",
         "remindDesign": "{record} of {customer} waits for its design"
+      },
+      "people": {
+        "freeBaskets": "{record}: {title} left. Baskets free now: {count}"
       },
       "returns": {
         "customerAsks": "{customer} wants to send something back: {record}"

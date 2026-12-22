@@ -31,7 +31,7 @@ export const person = (key: string, name: string, over: Partial<Person> = {}): P
   leftOn: null,
   letter: 'ACKNOWLEDGED',
   leaving: null,
-  cameBack: null,
+  addedAt: null, cameBack: null,
   state: 'WORKS',
   needs: [],
   act: null,
@@ -107,6 +107,8 @@ const FACTS = { steps: [], consequences: { floorSignIns: 1, officeAccount: false
 const Still = ({ model: shown }: { readonly model: EverybodyModel }) => createElement(EverybodyView, { model: shown, onAction: () => undefined })
 
 /** Each window once, by its kind. */
+/** One of two people added in one press an hour ago. */
+const ADDED = person('otto', 'Otto Other', { addedAt: '2026-12-22T13:02:00.000Z', floor: { ...floor()!, everIn: false, pin: 'TO_CHOOSE', pinChosen: null } })
 export const DIALOGS: readonly Dialog[] = [
   add(),
   add({ place: 'office', officeName: 'Otto Office', email: 'otto@example.com' }),
@@ -128,6 +130,7 @@ export const DIALOGS: readonly Dialog[] = [
   { kind: 'newPhone', person: of('sara') },
   { kind: 'openLogin', person: of('eva') },
   { kind: 'link', name: 'Sara Sales', link: 'https://factory.example/accept-invitation#token=made-up' },
+  { kind: 'takeBack', at: '2026-12-22T13:02:00.000Z', people: [ADDED, { ...ADDED, key: 'ida', name: 'Ida Inside', floor: { ...ADDED.floor!, everIn: true } }] },
   { kind: 'officePin', pins: [{ name: 'Petra Printer', pin: '482913' }] },
   { kind: 'officePin', pins: [{ name: 'Tessa Technician', pin: '482913' }, { name: 'Ina Inspector', pin: '730561' }] },
   { kind: 'phoneCode', name: 'Sara Sales', code: '482913' },
@@ -141,7 +144,7 @@ export const designScreen = defineDesignScreen<EverybodyModel>({
     { id: 'all', label: 'Everybody', model: model() },
     { id: 'side', label: 'One person open', model: model({ openKey: 'carla' }) },
     { id: 'left', label: 'Who left', model: model({ show: 'left', openKey: 'willa' }) },
-    { id: 'papers', label: 'The badges on paper', model: model({ papers: { locale: 'ur', badges: ['Wes Worker', 'Wade Worker'].map((name, index) => ({ workerId: `w${index}`, name, place: 'Seed plant A1', hint: '7KQ2', code: 'DEMOBADGE00000000000000000', printed: 'DEMO-BADG-E000-0000-0000-0000-00' })) } }) },
+    { id: 'papers', label: 'The badges on paper', model: model({ papers: { locale: 'ur', signs: ['w1'], badges: ['Wes Worker', 'Wade Worker'].map((name, index) => ({ workerId: `w${index}`, name, place: 'Seed plant A1', hint: '7KQ2', code: 'DEMOBADGE00000000000000000', printed: 'DEMO-BADG-E000-0000-0000-0000-00' })) } }) },
     { id: 'empty', label: 'Nobody yet', model: model({ all: everybody([]) }) },
     { id: 'reading', label: 'Reading', model: model({ all: null }) },
     { id: 'failed', label: 'Could not be read', model: model({ all: null, problem: 'problem.read' }) },

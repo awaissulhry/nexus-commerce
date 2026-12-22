@@ -19,6 +19,8 @@ export const PERSON_NEEDS = [
   'PIN_LOCKED',
   /** A worker without a badge. */
   'BADGE',
+  /** Signs with the PIN and has none: the badge chooses none for them, the office tells one. */
+  'PIN',
   /** A badge nobody used in time: it chooses no PIN any more (auth/floor/first-pin). */
   'BADGE_OLD',
   /** The link of the invitation ran out. */
@@ -49,6 +51,8 @@ export interface FloorFacts {
   readonly locked: boolean
   /** The badge may still choose the first PIN. */
   readonly choosesPin: boolean
+  /** A role of theirs signs with the PIN: the office tells one, the badge alone chooses none. */
+  readonly signs: boolean
   readonly everIn: boolean
 }
 
@@ -96,7 +100,7 @@ export function needsOf(facts: PersonFacts): PersonNeed[] {
   if (floor) {
     if (floor.locked) needs.add('PIN_LOCKED')
     if (!floor.hasBadge) needs.add('BADGE')
-    else if (!floor.hasPin && !floor.choosesPin) needs.add('BADGE_OLD')
+    else if (!floor.hasPin && !floor.choosesPin) needs.add(floor.signs ? 'PIN' : 'BADGE_OLD')
     else if (!floor.everIn) needs.add('NOT_YET_IN')
     if (!facts.record) needs.add('RECORD')
     else if (facts.record.departments === 0) needs.add('SKILL')
@@ -109,6 +113,7 @@ export function needsOf(facts: PersonFacts): PersonNeed[] {
 const ACT_OF: Readonly<Record<PersonNeed, PersonAct>> = {
   PIN_LOCKED: 'NEW_PIN',
   BADGE: 'NEW_BADGE',
+  PIN: 'NEW_PIN',
   BADGE_OLD: 'PRINT_AGAIN',
   INVITE_OVER: 'SEND_AGAIN',
   INVITED: 'SEND_AGAIN',

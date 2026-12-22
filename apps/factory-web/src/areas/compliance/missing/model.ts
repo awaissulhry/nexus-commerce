@@ -2,6 +2,7 @@ import type { PaperAct } from '@nexus/factory-domain/compliance/missing/rules'
 import { isApiError } from '../../../lib/api/errors'
 import type { PaperTab } from '../_tabs/PaperTabs'
 import type { Missing, Paper, Product } from './api'
+import type { CertificateWindow } from './certificate'
 
 /** Certificates & papers › Missing: what the page draws and what a person can do on it. */
 
@@ -23,6 +24,8 @@ export interface MissingModel {
   /** `<style>|<paper>` of the press on its way. */
   readonly busy: string | null
   readonly dialog: SignedDialog | null
+  /** A certificate being put in the register from its paper. */
+  readonly certificate: CertificateWindow | null
   readonly dialogBusy: boolean
   readonly dialogProblem: string | null
 }
@@ -31,6 +34,8 @@ export type MissingAction =
   | { readonly type: 'act'; readonly product: Product; readonly paper: Paper; readonly act: PaperAct }
   | { readonly type: 'dialog'; readonly dialog: SignedDialog }
   | { readonly type: 'send' }
+  | { readonly type: 'certificate'; readonly window: CertificateWindow }
+  | { readonly type: 'register' }
   | { readonly type: 'close' }
   | { readonly type: 'retry' }
 export type OnMissing = (action: MissingAction) => void
@@ -44,8 +49,8 @@ export function languagesOf(paper: Pick<Paper, 'languages'>, home: string): stri
   return [...languages].sort((a, b) => Number(b === home) - Number(a === home) || a.localeCompare(b)).slice(0, 10)
 }
 
-/** Where a paper that is no file is added. */
-export const addHref = (paper: Pick<Paper, 'paper'>): string => (paper.paper === 'CERTIFICATE' ? '/compliance/certificates?new=1' : '/compliance/labels?new=1')
+/** Where the text of a sewn-in label is written (a certificate is added here, from its paper). */
+export const LABELS = '/compliance/labels?new=1'
 
 /** The first name of who is asked: "Ask Quinn…". */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name

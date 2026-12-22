@@ -141,7 +141,7 @@ async function technicianOnTablet(): Promise<{ workerId: string; tablet: Browser
   if (created.status !== 200) throw new Error(`worker: ${created.status} ${JSON.stringify(created.body)}`)
   const badge = await supervisor.browser.post(`/auth/floor/workers/${created.body.id}/badges`)
   if (badge.status !== 200) throw new Error(`badge: ${badge.status} ${JSON.stringify(badge.body)}`)
-  await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [created.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
+  await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [created.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
   const made = await supervisor.browser.post('/auth/floor/devices', { siteId: A.siteA1, stationId: A.sew2Station, name: `Maintenance tablet ${run}` })
   if (made.status !== 200) throw new Error(`enrol: ${made.status} ${JSON.stringify(made.body)}`)
   const tablet = new Browser(h.app)

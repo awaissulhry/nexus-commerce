@@ -11,7 +11,9 @@
     "register": "Schede del personale",
     "registerSub": "L'elenco lungo con matricola, contratto e linea",
     "teams": "Squadre",
-    "import": "Importa un elenco…"
+    "import": "Importa un elenco…",
+    "takeBack_one": "Annulla: 1 persona aggiunta alle {time}…",
+    "takeBack_other": "Annulla: {count} persone aggiunte alle {time}…"
   },
   "retry": "Riprova",
   "close": "Chiudi",
@@ -58,7 +60,8 @@
     "office": "E-mail",
     "officePaused": "E-mail, in pausa",
     "closed": "Chiuso",
-    "none": "Nessun modo per accedere"
+    "none": "Nessun modo per accedere",
+    "noPin": "Senza PIN"
   },
   "state": {
     "WORKS": "Attivo",
@@ -149,7 +152,8 @@
     "since": "dal {day}",
     "pinOwnAt": "Suo · scelto {day}, {time} su {tablet}",
     "pinOwnOn": "Suo · scelto {day}, {time}",
-    "ownerOnly": "Vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo."
+    "ownerOnly": "Vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo.",
+    "pinToTell": "Nessuno. Firma con il PIN: creane uno e diglielo"
   },
   "office": {
     "INVITED": "Invitato",
@@ -216,7 +220,9 @@
     "held": "Spunta chi riceve un badge.",
     "heldMany": "Al massimo 100 per foglio.",
     "stops_one": "{count} badge che ora funziona smetterà.",
-    "stops_other": "{count} badge che ora funzionano smetteranno."
+    "stops_other": "{count} badge che ora funzionano smetteranno.",
+    "pinStops_one": "Si ferma anche il suo PIN: stampa quando puoi consegnarlo.",
+    "pinStops_other": "Si fermano anche i loro PIN: stampa quando puoi consegnarli."
   },
   "badge": {
     "title": "Nuovo badge per {name}",
@@ -254,7 +260,8 @@
     "baskets_other": "{count} cestini sono nelle sue mani. Dalli a qualcuno.",
     "tasks_one": "{count} compito è aperto. Passalo a qualcuno.",
     "tasks_other": "{count} compiti sono aperti. Passali a qualcuno.",
-    "office": "L'accesso ufficio resta aperto finché qualcuno non lo chiude."
+    "office": "L'accesso ufficio resta aperto finché qualcuno non lo chiude.",
+    "invitation": "Ha un invito aperto per l’ufficio. Ritiralo in Utenti."
   },
   "back": {
     "title": "{name} è tornato",
@@ -344,7 +351,7 @@
     "badge": "{name} ha un nuovo badge.",
     "badges_one": "{count} nuovo badge.",
     "badges_other": "{count} nuovi badge.",
-    "pin": "{name} sceglie un nuovo PIN alla prossima scansione.",
+    "pin": "{name} sceglie un nuovo PIN alla prossima scansione. È aperto per un giorno.",
     "leaves": "{name} esce il {day}.",
     "left": "{name} è uscito il {day}.",
     "stays": "{name} resta. L'ultimo giorno è tolto.",
@@ -361,7 +368,11 @@
     "openedNoBadge": "{name} può accedere di nuovo. Non c'è un badge: stampane uno.",
     "sent": "L'e-mail per {name} è partita.",
     "notSent": "L'e-mail per {name} non è partita. Prova «Invia di nuovo».",
-    "rolesLeft": "Questi ruoli non sono tornati: {roles}."
+    "rolesLeft": "Questi ruoli non sono tornati: {roles}.",
+    "takenBack_one": "1 persona tolta.",
+    "takenBack_other": "{count} persone tolte.",
+    "takenBackSome_one": "1 persona tolta. Restano: {names}.",
+    "takenBackSome_other": "{count} persone tolte. Restano: {names}."
   },
   "reason": {
     "stays": "Resta"
@@ -421,5 +432,17 @@
     "title": "Il codice per {name}",
     "body": "Di’ questo codice alla persona. Lo scrive nella pagina del link. Lo vedi una volta sola.",
     "why": "Dillo a voce, non per e-mail: la sola e-mail non deve aprire l’accesso."
+  },
+  "takeBack": {
+    "title_one": "Togliere 1 persona?",
+    "title_other": "Togliere {count} persone?",
+    "sub": "Aggiunte alle {time}. Si può fare per un giorno.",
+    "go_one": "Togline 1",
+    "go_other": "Togli {count} persone",
+    "goOthers_one": "Togli l’altra",
+    "goOthers_other": "Togli le altre {count}",
+    "nobody": "Sono già entrate tutte.",
+    "stay": "Sono già entrate, quindi restano: {names}. Quando vanno via, usa “Esce…”.",
+    "what": "Escono da ogni lista. I loro badge si fermano."
   }
 }

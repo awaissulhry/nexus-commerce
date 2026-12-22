@@ -425,8 +425,6 @@
         "customerRefusedDesign": "{customer} ha rifiutato il design di {record}: ora tocca a noi",
         "customerAcceptedChange": "{customer} ha accettato l’ordine modificato {record}",
         "customerRefusedChange": "{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi",
-        "customerAcceptedPrice": "{customer} ha accettato il prezzo di {record}",
-        "customerRefusedPrice": "{customer} trova troppo alto il prezzo di {record}: ora tocca a noi",
         "customerApprovedSample": "{customer} ha approvato il campione di {record}",
         "customerApprovedSampleChanges": "{customer} ha approvato il campione di {record} con modifiche: leggile nella sua conversazione",
         "customerRefusedSample": "{customer} ha rifiutato il campione di {record}: ora tocca a noi",
@@ -443,10 +441,15 @@
         "customerSentMeasurements": "{customer} ha segnato come inviate le misure richieste su {record}",
         "customerAnsweredMessage": "{customer} ha segnato come risposto il nostro messaggio su {record}",
         "customerDidTask": "{customer} ha segnato come fatta la nostra richiesta su {record}",
+        "customerAcceptedPrice": "{customer} ha accettato il prezzo di {record}",
+        "customerRefusedPrice": "{customer} trova troppo alto il prezzo di {record}: ora tocca a noi",
         "cameIn": "{customer} ha inviato un ordine: {record}",
         "cameWithoutPrice": "{customer} ha inviato {record}: manca il prezzo, lo indichi tu",
         "remindPrice": "{record} di {customer} aspetta il prezzo",
         "remindDesign": "{record} di {customer} aspetta il design"
+      },
+      "people": {
+        "freeBaskets": "{record}: {title} non lavora più qui. Ceste libere ora: {count}"
       },
       "returns": {
         "customerAsks": "{customer} vuole restituire qualcosa: {record}"

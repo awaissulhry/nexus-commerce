@@ -177,6 +177,7 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             autoFocus
             onSubmit={(pin) => send({ type: 'pin', pin })}
           />
+          {model.switchingFrom ? null : <p className="fw-floor-center-text">{t('signIn.pin.none')}</p>}
           <div className="fw-floor-row-actions">
             {model.switchingFrom ? (
               <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => send({ type: 'cancel-switch' })}>

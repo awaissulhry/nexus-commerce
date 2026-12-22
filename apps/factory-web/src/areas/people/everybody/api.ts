@@ -26,6 +26,8 @@ const person = z.object({
   leftOn: z.string().nullable(),
   letter: z.enum(['ACKNOWLEDGED', 'MISSING', 'NONE_IN_FORCE']).nullable(),
   leaving: z.object({ caseId: z.string(), version: z.number(), lastWorkingDay: z.string(), openSteps: z.number() }).nullable(),
+  /** Added less than a day ago and the reader may take it back: people of one press have the same moment. */
+  addedAt: z.string().nullable(),
   cameBack: z.object({ stayId: z.string() }).nullable(),
   state: z.enum(PERSON_STATES),
   needs: z.array(z.enum(PERSON_NEEDS)),
@@ -115,10 +117,11 @@ export interface AddBody {
 const added = z.object({ people: z.array(z.object({ name: z.string(), employeeId: z.string().nullable(), workerId: z.string().nullable() })), badges: z.array(badge), pins: z.array(toTell), records: z.boolean(), signIns: z.boolean() })
 export type Added = z.infer<typeof added>
 export const addPeople = (api: ApiClient, body: AddBody, idempotencyKey: string) => api.post('/people/everybody/add', { body, schema: added, idempotencyKey })
-export const takeBackAdded = (api: ApiClient, made: Added, idempotencyKey: string) =>
+/** `theOthers`: who signed in already stays, the others go; else one of them refuses all. */
+export const takeBackAdded = (api: ApiClient, people: readonly { readonly employeeId: string | null; readonly workerId: string | null }[], theOthers: boolean, idempotencyKey: string) =>
   api.post('/people/everybody/add/take-back', {
-    body: { employeeIds: made.people.flatMap((one) => (one.employeeId ? [one.employeeId] : [])), workerIds: made.people.flatMap((one) => (one.workerId ? [one.workerId] : [])) },
-    schema: z.object({ takenBack: z.number() }),
+    body: { employeeIds: people.flatMap((one) => (one.employeeId ? [one.employeeId] : [])), workerIds: people.flatMap((one) => (one.workerId ? [one.workerId] : [])), ...(theOthers ? { theOthers } : {}) },
+    schema: z.object({ takenBack: z.number(), stayed: z.array(z.object({ name: z.string(), why: z.string() })) }),
     idempotencyKey,
   })
 

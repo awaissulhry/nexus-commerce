@@ -11,9 +11,12 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { addCoverage, createCertificate, getStyleFacts, listCertificates, moveCertificate, pickedFile, updateCertificate, uploadPdf } from '../certificates/api'
+import { listBodies, setNotifiedBody } from '../certificates/depth/api'
 import { createDraft } from '../declarations/api'
 import { paperTabsFor } from '../_tabs/PaperTabs'
 import { addSigned, askForPaper, readMissing, takeBackAsk, type Missing, type Paper, type Product } from './api'
+import { freshProgress, openWindow, register, windowHeld, type CertificateWindow, type Progress } from './certificate'
 import { MissingView } from './MissingView'
 import { EVENTS, keyOf, languagesOf, NS, problemOf, type MissingAction, type MissingModel, type SignedDialog } from './model'
 
@@ -24,7 +27,7 @@ import { EVENTS, keyOf, languagesOf, NS, problemOf, type MissingAction, type Mis
  */
 export function MissingPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words']}>
+    <WithMessages namespaces={[NS, 'certificates', 'ds-words']}>
       <Container />
     </WithMessages>
   )
@@ -47,6 +50,10 @@ function Container() {
   const [dialog, setDialog] = useState<SignedDialog | null>(null)
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
+
+  const [certificate, setCertificate] = useState<CertificateWindow | null>(null)
+  /** How far the certificate of the open window came: pressed again, it goes on there. */
+  const progress = useRef<Progress>(freshProgress())
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -105,6 +112,20 @@ function Container() {
       setDialog({ product, paper, language: paper.made?.language ?? languagesOf(paper, HOME_LANGUAGE)[0]!, file: null })
       return
     }
+    if (which === 'ADD') {
+      setDialogProblem(null)
+      progress.current = freshProgress()
+      setBusy(keyOf(product, paper))
+      // What the window fills in by itself; a read that fails leaves its field for the person.
+      const [style, bodies, register] = await Promise.all([
+        getStyleFacts(api, product.style.id).catch(() => null),
+        listBodies(api, { status: 'ACTIVE' }).then((answer) => answer.bodies, () => []),
+        listCertificates(api).then((answer) => answer.certificates, () => []),
+      ])
+      setBusy(null)
+      setCertificate(openWindow(product, session.company?.id ?? null, { style, bodies, register }))
+      return
+    }
     setBusy(keyOf(product, paper))
     try {
       await (which === 'ASK' ? ask(product, paper) : make(product, paper))
@@ -133,7 +154,38 @@ function Container() {
     }
   }
 
+  const putInRegister = async () => {
+    if (!certificate || windowHeld(certificate) !== null) return
+    setDialogBusy(true)
+    setDialogProblem(null)
+    try {
+      await register(
+        {
+          create: (input) => createCertificate(api, input),
+          update: (at, input) => updateCertificate(api, at, input),
+          body: async (at, bodyId) => (await setNotifiedBody(api, at, bodyId)).certificate.version,
+          pdf: (id, file) => uploadPdf(api, id, file),
+          cover: (at, input) => addCoverage(api, at, input),
+          move: (at, move, reason) => moveCertificate(api, at, move, reason),
+        },
+        certificate,
+        progress.current,
+        pickedFile,
+      )
+      setCertificate(null)
+      void toast(t('said.certificate', { style: certificate.product.style.name }), 'success')
+    } catch (error) {
+      setDialogProblem(isApiError(error) && error.kind === 'conflict' && progress.current.certificate === null ? 'certificate.duplicate' : progress.current.certificate ? 'certificate.stopped' : problemOf(error))
+    } finally {
+      setDialogBusy(false)
+      await load()
+    }
+  }
+
   const onAction = (action: MissingAction) => {
+    if (action.type === 'certificate') setCertificate(action.window)
+    if (action.type === 'register') void putInRegister()
+    if (action.type === 'close') setCertificate(null)
     if (action.type === 'act') void act(action.product, action.paper, action.act)
     if (action.type === 'dialog') setDialog(action.dialog)
     if (action.type === 'close') setDialog(null)
@@ -141,6 +193,6 @@ function Container() {
     if (action.type === 'retry') void load()
   }
   const tabs = useMemo(() => paperTabsFor(session.permissions), [session.permissions])
-  const model: MissingModel = { all, problem, prefix, tabs, busy, dialog, dialogBusy, dialogProblem }
+  const model: MissingModel = { all, problem, prefix, tabs, busy, dialog, certificate, dialogBusy, dialogProblem }
   return <MissingView model={model} onAction={onAction} />
 }

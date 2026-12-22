@@ -11,7 +11,9 @@
     "register": "Staff records",
     "registerSub": "The long list with number, contract and line",
     "teams": "Teams",
-    "import": "Bring in a list…"
+    "import": "Bring in a list…",
+    "takeBack_one": "Take back: 1 person added at {time}…",
+    "takeBack_other": "Take back: {count} people added at {time}…"
   },
   "retry": "Try again",
   "close": "Close",
@@ -58,7 +60,8 @@
     "office": "Mail",
     "officePaused": "Mail, paused",
     "closed": "Closed",
-    "none": "No way to sign in"
+    "none": "No way to sign in",
+    "noPin": "No PIN"
   },
   "state": {
     "WORKS": "Works",
@@ -149,7 +152,8 @@
     "since": "since {day}",
     "pinOwnAt": "Their own · chosen {day}, {time} at {tablet}",
     "pinOwnOn": "Their own · chosen {day}, {time}",
-    "ownerOnly": "They see money you do not see: only the Owner gives a new phone."
+    "ownerOnly": "They see money you do not see: only the Owner gives a new phone.",
+    "pinToTell": "None. They sign with the PIN: make one and tell it to them"
   },
   "office": {
     "INVITED": "Invited",
@@ -216,7 +220,9 @@
     "held": "Tick who gets a badge.",
     "heldMany": "At most 100 on one sheet.",
     "stops_one": "{count} badge that works now will stop.",
-    "stops_other": "{count} badges that work now will stop."
+    "stops_other": "{count} badges that work now will stop.",
+    "pinStops_one": "The PIN of that person stops too: print when you can hand it out.",
+    "pinStops_other": "Their PINs stop too: print when you can hand them out."
   },
   "badge": {
     "title": "New badge for {name}",
@@ -254,7 +260,8 @@
     "baskets_other": "{count} baskets are in their hands. Give them to somebody.",
     "tasks_one": "{count} task is open. Hand it over.",
     "tasks_other": "{count} tasks are open. Hand them over.",
-    "office": "The office sign-in stays open until somebody closes it."
+    "office": "The office sign-in stays open until somebody closes it.",
+    "invitation": "They have an open invitation to the office. Take it back under Users."
   },
   "back": {
     "title": "{name} came back",
@@ -344,7 +351,7 @@
     "badge": "{name} has a new badge.",
     "badges_one": "{count} new badge.",
     "badges_other": "{count} new badges.",
-    "pin": "{name} chooses a new PIN at the next scan.",
+    "pin": "{name} chooses a new PIN at the next scan. It is open for one day.",
     "leaves": "{name} leaves on {day}.",
     "left": "{name} left on {day}.",
     "stays": "{name} stays. The last day is gone.",
@@ -361,7 +368,11 @@
     "openedNoBadge": "{name} can sign in again. There is no badge: print one.",
     "sent": "The mail to {name} is on its way.",
     "notSent": "The mail to {name} did not go. Try “Send again”.",
-    "rolesLeft": "These roles did not come back: {roles}."
+    "rolesLeft": "These roles did not come back: {roles}.",
+    "takenBack_one": "1 person taken back.",
+    "takenBack_other": "{count} people taken back.",
+    "takenBackSome_one": "1 person taken back. These stay: {names}.",
+    "takenBackSome_other": "{count} people taken back. These stay: {names}."
   },
   "reason": {
     "stays": "Stays"
@@ -421,5 +432,17 @@
     "title": "The code for {name}",
     "body": "Tell them this code. They type it on the page of the link. You see it once.",
     "why": "Tell it by voice, not by mail: the mail alone must not open the login."
+  },
+  "takeBack": {
+    "title_one": "Take back 1 person?",
+    "title_other": "Take back {count} people?",
+    "sub": "Added at {time}. This works for one day.",
+    "go_one": "Take 1 back",
+    "go_other": "Take {count} back",
+    "goOthers_one": "Take the other one back",
+    "goOthers_other": "Take the other {count} back",
+    "nobody": "All of them signed in already.",
+    "stay": "They signed in already, so they stay: {names}. When they leave, use “Leaves…”.",
+    "what": "They go from every list. Their badges stop."
   }
 }

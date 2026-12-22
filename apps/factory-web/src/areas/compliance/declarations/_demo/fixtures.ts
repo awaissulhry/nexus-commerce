@@ -101,11 +101,11 @@ const cell = (language: string, state: Coverage['rows'][number]['cells'][number]
 export const COVERAGE: Coverage = {
   languages: ['de', 'en', 'fr', 'it'],
   rows: [
-    { style: { ...JKT, revision: 2 }, kind: 'DECLARATION_OF_CONFORMITY', cells: [cell('de', 'IN_TRANSLATION', DRAFT_DE.id, 2, ['DE', 'CH']), cell('en', 'CHECKED', DRAFT_EN.id, 2, ['UK']), cell('fr', 'MISSING', null, null, ['FR', 'CH']), cell('it', 'DRAFT', DRAFT_IT.id, 2, ['IT'])] },
-    { style: { ...JKT, revision: 2 }, kind: 'USER_INFORMATION', cells: [cell('de', 'MISSING', null, null, ['DE']), cell('en', 'MISSING', null, null, ['UK']), cell('fr', 'MISSING', null, null, ['FR']), cell('it', 'DRAFT', LEAFLET_IT.id, 2, ['IT'])] },
-    { style: { ...PNT, revision: 1 }, kind: 'DECLARATION_OF_CONFORMITY', cells: [cell('de', 'NOT_NEEDED', null, null, []), cell('en', 'NOT_NEEDED', null, null, []), cell('fr', 'NOT_NEEDED', null, null, []), cell('it', 'ISSUED', SIGNED_PNT.id, 1, ['IT'])] },
-    { style: { ...PNT, revision: 1 }, kind: 'USER_INFORMATION', cells: [cell('de', 'NOT_NEEDED', null, null, []), cell('en', 'NOT_NEEDED', null, null, []), cell('fr', 'NOT_NEEDED', null, null, []), cell('it', 'MISSING', null, null, ['IT'])] },
-    { style: { ...GLV, revision: 1 }, kind: 'DECLARATION_OF_CONFORMITY', cells: [cell('de', 'NOT_NEEDED', null, null, []), cell('en', 'MISSING', null, null, ['UK']), cell('fr', 'NOT_NEEDED', null, null, []), cell('it', 'MISSING', null, null, ['IT'])] },
+    { style: { ...JKT, revision: 2 }, kind: 'DECLARATION_OF_CONFORMITY', cells: [cell('de', 'IN_TRANSLATION', DRAFT_DE.id, 2, ['DE', 'CH']), cell('en', 'CHECKED', DRAFT_EN.id, 2, ['UK']), cell('fr', 'MISSING', null, null, ['FR', 'CH']), cell('it', 'DRAFT', DRAFT_IT.id, 2, ['IT'])], open: { none: true, languages: [] } },
+    { style: { ...JKT, revision: 2 }, kind: 'USER_INFORMATION', cells: [cell('de', 'MISSING', null, null, ['DE']), cell('en', 'MISSING', null, null, ['UK']), cell('fr', 'MISSING', null, null, ['FR']), cell('it', 'DRAFT', LEAFLET_IT.id, 2, ['IT'])], open: { none: true, languages: [] } },
+    { style: { ...PNT, revision: 1 }, kind: 'DECLARATION_OF_CONFORMITY', cells: [cell('de', 'NOT_NEEDED', null, null, []), cell('en', 'NOT_NEEDED', null, null, []), cell('fr', 'NOT_NEEDED', null, null, []), cell('it', 'ISSUED', SIGNED_PNT.id, 1, ['IT'])], open: { none: false, languages: [] } },
+    { style: { ...PNT, revision: 1 }, kind: 'USER_INFORMATION', cells: [cell('de', 'NOT_NEEDED', null, null, []), cell('en', 'NOT_NEEDED', null, null, []), cell('fr', 'NOT_NEEDED', null, null, []), cell('it', 'MISSING', null, null, ['IT'])], open: { none: true, languages: ['it'] } },
+    { style: { ...GLV, revision: 1 }, kind: 'DECLARATION_OF_CONFORMITY', cells: [cell('de', 'NOT_NEEDED', null, null, []), cell('en', 'MISSING', null, null, ['UK']), cell('fr', 'NOT_NEEDED', null, null, []), cell('it', 'MISSING', null, null, ['IT'])], open: { none: true, languages: ['it'] } },
   ],
   tiles: { issued: 1, drafts: 5, languagesMissing: 7, supersededIn30Days: 1, batchesShippedWithoutVersion: 2 },
   asOf: NOW,

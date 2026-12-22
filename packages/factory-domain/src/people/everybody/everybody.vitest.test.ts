@@ -5,7 +5,7 @@ import { leaverStepsFor } from '../leavers/rules'
 import { actOf, addedRefusal, comeBackRefusal, needsOf, stateOf, type FloorFacts, type PersonFacts } from './rules'
 
 const TODAY = '2026-12-22'
-const floor = (over: Partial<FloorFacts> = {}): FloorFacts => ({ active: true, hasBadge: true, hasPin: true, pinMustChange: false, locked: false, choosesPin: false, everIn: true, ...over })
+const floor = (over: Partial<FloorFacts> = {}): FloorFacts => ({ active: true, hasBadge: true, hasPin: true, pinMustChange: false, locked: false, choosesPin: false, signs: false, everIn: true, ...over })
 const person = (over: Partial<PersonFacts> = {}): PersonFacts => ({ today: TODAY, record: { status: 'ACTIVE', startDate: '2025-01-01', lastWorkingDay: null, departments: 1 }, floor: floor(), office: null, ...over })
 
 describe('one word and what is missing', () => {
@@ -17,6 +17,10 @@ describe('one word and what is missing', () => {
     const fresh = person({ floor: floor({ hasPin: false, choosesPin: true, everIn: false }) })
     expect([stateOf(fresh), needsOf(fresh)]).toEqual(['NOT_YET_IN', ['NOT_YET_IN']])
     expect(needsOf(person({ floor: floor({ hasPin: false, everIn: false }) }))).toEqual(['BADGE_OLD'])
+    // The same badge in the hand of somebody who signs: not too old, the office tells a PIN.
+    const signs = person({ floor: floor({ hasPin: false, everIn: false, signs: true }) })
+    expect(needsOf(signs)).toEqual(['PIN'])
+    expect(actOf(stateOf(signs), needsOf(signs), () => true)).toBe('NEW_PIN')
   })
   it('somebody who worked here all along and gets a new PIN still works', () => {
     expect(stateOf(person({ floor: floor({ hasPin: false, choosesPin: true }) }))).toBe('WORKS')

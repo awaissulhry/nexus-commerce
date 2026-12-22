@@ -15,6 +15,8 @@ export type Dialog =
   | { readonly kind: 'badge'; readonly person: Person }
   | { readonly kind: 'pin'; readonly person: Person }
   | { readonly kind: 'badges'; readonly chosen: readonly string[] }
+  /** The people of one press, to be taken back. */
+  | { readonly kind: 'takeBack'; readonly at: string; readonly people: readonly Person[] }
   | { readonly kind: 'leaves'; readonly person: Person; readonly lastDay: string; readonly facts: LeavingFacts | null }
   | { readonly kind: 'comeBack'; readonly person: Person; readonly firstDay: string; readonly teamId: string }
   | { readonly kind: 'team'; readonly person: Person; readonly teamId: string }
@@ -46,7 +48,8 @@ export interface EverybodyModel {
   readonly dialogProblem: string | null
   readonly options: AddOptions | null
   readonly officeRoles: readonly OfficeRole[] | null
-  readonly papers: { readonly badges: readonly BadgePaper[]; readonly locale: string } | null
+  /** `signs`: the workers whose paper sends them to the office for the PIN; the badge chooses none for them. */
+  readonly papers: { readonly badges: readonly BadgePaper[]; readonly locale: string; readonly signs: readonly string[] } | null
   readonly stepUp: StepUpModel
   readonly timeZone: string
   /** Which of the register's other tabs the reader has. */

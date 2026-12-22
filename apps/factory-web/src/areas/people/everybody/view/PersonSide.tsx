@@ -30,7 +30,7 @@ export function PersonSide({ person, model, onAction }: { readonly person: Perso
       {label}
     </Button>
   )
-  const pinSaid = !floor ? '' : floor.lockedUntil ? t('side.pinLocked', { time: formatTime(floor.lockedUntil, place) }) : floor.pin === 'CHOSEN' ? (floor.pinChosen ? t(floor.pinChosen.tablet ? 'side.pinOwnAt' : 'side.pinOwnOn', { day: day(floor.pinChosen.at), time: formatTime(floor.pinChosen.at, place), tablet: floor.pinChosen.tablet ?? '' }) : t('side.pinOwn')) : floor.pin === 'OFFICE' ? t('side.pinOffice') : floor.pin === 'TO_CHOOSE' ? t('side.pinToChoose') : t('side.pinNone')
+  const pinSaid = !floor ? '' : floor.lockedUntil ? t('side.pinLocked', { time: formatTime(floor.lockedUntil, place) }) : floor.pin === 'CHOSEN' ? (floor.pinChosen ? t(floor.pinChosen.tablet ? 'side.pinOwnAt' : 'side.pinOwnOn', { day: day(floor.pinChosen.at), time: formatTime(floor.pinChosen.at, place), tablet: floor.pinChosen.tablet ?? '' }) : t('side.pinOwn')) : floor.pin === 'OFFICE' ? t('side.pinOffice') : floor.pin === 'TO_CHOOSE' ? t('side.pinToChoose') : t(floor.signs ? 'side.pinToTell' : 'side.pinNone')
   return (
     <div className="fw-ev-person">
       <header className="fw-ev-head">

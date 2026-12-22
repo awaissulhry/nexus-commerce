@@ -399,7 +399,14 @@ export const workerStatusContract = defineContract({
 export const setWorkerRolesContract = defineContract({
   params: input({ workerId: id() }),
   body: input({ roleIds: z.array(id()).max(10) }),
-  response: { 200: workerView },
+  response: {
+    200: workerView.extend({
+      /** The worker signs with the PIN from now on and did not before: the PIN they had stopped, and so did every sign-in. */
+      startsToSign: z.boolean(),
+      /** Then the new PIN, once, to be told; null for who may not keep PINs: the office makes one with …/pin-reset. */
+      pin: z.string().nullable(),
+    }),
+  },
 })
 
 export const issueBadgeContract = defineContract({

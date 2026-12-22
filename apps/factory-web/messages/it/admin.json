@@ -942,7 +942,7 @@
       "hint": "Cosa fanno sul tablet; al massimo vedono le paghe e il proprio cottimo.",
       "change": "Cambia ruoli",
       "dialog": "Ruoli di reparto di {name}",
-      "stepUp": "Cambiare i ruoli di reparto potrebbe chiedere un codice nuovo."
+      "stepUp": "Cambiare i ruoli di reparto potrebbe chiedere un codice nuovo. Chi inizia a firmare con il PIN ne riceve uno nuovo: lo vedi una volta, diglielo."
     },
     "deactivate": {
       "title": "Disattiva",
@@ -967,7 +967,7 @@
       },
       "lost": {
         "title": "Segnare smarrito il badge di {name}?",
-        "body": "Il badge smette subito di funzionare; emettine uno nuovo quando serve.",
+        "body": "Il badge e il PIN si fermano subito e ogni tablet lo fa uscire. Emetti un nuovo badge quando serve: è anche un nuovo PIN.",
         "go": "Segna smarrito"
       },
       "deactivate": {
@@ -984,11 +984,12 @@
     },
     "done": {
       "saved": "Salvato.",
-      "lost": "Badge segnato smarrito.",
+      "lost": "Badge segnato smarrito. Si è fermato anche il PIN.",
       "roles": "Ruoli di reparto salvati.",
       "revealed": "Fatto. Il codice non è più mostrato da nessuna parte.",
       "deactivate": "Operatore disattivato.",
-      "reactivate": "Operatore riattivato."
+      "reactivate": "Operatore riattivato.",
+      "rolesNoPin": "Ruoli di reparto salvati. Ora firma con il PIN, quindi quello vecchio si è fermato. Chi gestisce i PIN gliene dice uno nuovo."
     }
   },
   "roles": {

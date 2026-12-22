@@ -7,7 +7,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, everybody, OPTIONS, PEOPLE, person } from './fixtures'
-import { asksRegister, badgeless, newDraft, NS, paperLocale, problemOf, readNames, REFUSALS, shownPeople } from './model'
+import { addedGroups, asksRegister, badgeless, newDraft, NS, paperLocale, problemOf, readNames, REFUSALS, shownPeople, staysAdded } from './model'
 import { PAPER_WORDS } from './paper-words'
 import { PersonSide } from './view/PersonSide'
 
@@ -123,4 +123,13 @@ describe('the PIN and the new phone', () => {
     expect(no('refusal/BADGE_UNUSED')).toBe('refusal.BADGE_UNUSED')
     expect(problemOf(new ApiError('forbidden', 403, 'x', 'server words', null, [{ path: 'userId/onlyOwnerSeesMoney', message: 'server words' }]))).toBe('problem.ownerMoney')
   })
+})
+
+it('the people of one press can be taken back for a day, together, and who came in already stays', () => {
+  const one = person('a', 'A', { addedAt: '2026-12-22T13:02:00.000Z' })
+  const other = person('b', 'B', { addedAt: '2026-12-22T08:00:00.000Z' })
+  const same = person('c', 'C', { addedAt: '2026-12-22T13:02:00.000Z', floor: { ...one.floor!, everIn: false } })
+  const groups = addedGroups([other, one, person('d', 'D', { addedAt: null }), same])
+  expect(groups.map((group) => group.people.map((each) => each.key))).toEqual([['a', 'c'], ['b']])
+  expect([one, same].map(staysAdded)).toEqual([true, false])
 })

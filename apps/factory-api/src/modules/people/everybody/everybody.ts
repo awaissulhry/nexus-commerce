@@ -40,6 +40,7 @@ const RECORD = {
   status: true,
   userId: true,
   version: true,
+  createdAt: true,
 } as const satisfies Prisma.EmployeeSelect
 
 const WORKER = {
@@ -56,6 +57,7 @@ const WORKER = {
   pinChangedAt: true,
   pinLockedUntil: true,
   version: true,
+  createdAt: true,
   badges: { where: { status: 'ACTIVE' }, orderBy: { issuedAt: 'desc' }, take: 1, select: { hint: true, issuedAt: true } },
   roles: { where: { endedAt: null }, orderBy: { createdAt: 'asc' }, select: { role: { select: { permissions: true, key: true, name: true } } } },
 } as const satisfies Prisma.WorkerSelect
@@ -119,6 +121,13 @@ async function moneyOfOthers(client: Client, readerId: string, userIds: readonly
   const reader = (await heldRolesOf(client as CommandTx, [readerId], now)).get(readerId) ?? []
   const companies = await siteCompaniesOf(client as CommandTx, [...held.values()].flatMap((roles) => roles.flatMap((role) => role.scope.siteIds)))
   return new Set(userIds.filter((id) => moneyNotHeld(reader, held.get(id) ?? [], companies).length > 0))
+}
+
+/** Somebody added less than a day ago, whom the reader may take back again (add.ts says who of them really can). */
+const undoable = (context: OfficeContext, record: { readonly companyId: string; readonly siteId: string; readonly status: string; readonly createdAt: Date } | null, worker: WorkerRow | null, now: Date): boolean => {
+  const made = record ?? worker
+  if (!made || record?.status === 'LEFT' || now.getTime() - made.createdAt.getTime() > ADDED_UNDO_HOURS * 60 * 60_000) return false
+  return (record === null || mayKeepRecords(context, record)) && (worker === null || mayGiveFloor(context, worker))
 }
 
 /** A worker who chose their own PIN was in, also when the old sign-ins are cleaned away. */
@@ -252,6 +261,7 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
         leftOn: record?.status === 'LEFT' ? dayOrNull(record.endDate) : null,
         letter: worker?.status === 'ACTIVE' ? (letters.get(worker.id) ?? null) : null,
         leaving: open ? { caseId: open.id, version: open.version, lastWorkingDay: dayOf(open.lastWorkingDay), openSteps: open.steps.length } : null,
+        addedAt: undoable(context, record, worker, now) ? toUtcIso((record ?? worker)!.createdAt) : null,
         cameBack: record && stayOf.has(record.id) && rights.may.comeBackUndo ? { stayId: stayOf.get(record.id)! } : null,
         state,
         needs,
@@ -307,6 +317,7 @@ const floorFacts = (floor: NonNullable<PersonRow['floor']>): FloorFacts => ({
   pinMustChange: floor.pin === 'OFFICE',
   locked: floor.lockedUntil !== null,
   choosesPin: floor.pin === 'TO_CHOOSE',
+  signs: floor.signs,
   everIn: floor.everIn,
 })
 

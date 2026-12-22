@@ -259,6 +259,9 @@ export { CELL_STATES }
 
 /** The languages a coverage row still misses (a market needs them; no document of the current revision). */
 export const gapsOf = (row: CoverageRow): string[] => row.cells.filter((cell) => cell.state === 'MISSING').map((cell) => cell.language)
+/** What the goods wait for at the final check: every language a market needs or the check asks; `whole`: there is no signed paper at all. */
+export const missingOf = (row: CoverageRow): { readonly languages: string[]; readonly whole: boolean } => ({ languages: [...new Set([...gapsOf(row), ...row.open.languages])], whole: row.open.none })
+export const lacks = (row: CoverageRow): boolean => row.open.none || missingOf(row).languages.length > 0
 /** The languages a row needs (every cell but "not needed"). */
 export const neededOf = (row: CoverageRow): string[] => row.cells.filter((cell) => cell.state !== 'NOT_NEEDED').map((cell) => cell.language)
 
@@ -277,7 +280,7 @@ export function coverageRows(coverage: Coverage, address: Pick<DeclarationsAddre
   const passes = coverageTest(readTerm(COVERAGE_FILTERS, address.f2, () => true).asks)
   const words = address.q.trim().toLowerCase()
   return coverage.rows.filter(
-    (row) => (!address.gaps || gapsOf(row).length > 0) && passes(row) && (!words || row.style.code.toLowerCase().includes(words) || row.style.name.toLowerCase().includes(words)),
+    (row) => (!address.gaps || lacks(row)) && passes(row) && (!words || row.style.code.toLowerCase().includes(words) || row.style.name.toLowerCase().includes(words)),
   )
 }
 

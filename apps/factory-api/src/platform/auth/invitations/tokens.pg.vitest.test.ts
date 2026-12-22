@@ -149,7 +149,7 @@ describe('tokens are never stored', () => {
     const reset = await owner.post(`/auth/floor/workers/${worker.body.id}/pin-reset`, {}, resetKey)
     expect([badge.status, reset.status]).toEqual([200, 200])
     // Repeats answer from their receipts: the first badge and reset stand, no secret is shown again.
-    expect((await owner.post(`/auth/floor/workers/${worker.body.id}/badges`, {}, badgeKey)).body).toEqual({ badge: badge.body.badge, code: null, printed: null })
+    expect((await owner.post(`/auth/floor/workers/${worker.body.id}/badges`, {}, badgeKey)).body).toEqual({ badge: badge.body.badge, code: null, printed: null, signs: false, pin: null })
     expect((await owner.post(`/auth/floor/workers/${worker.body.id}/pin-reset`, {}, resetKey)).body).toEqual({ pin: null, pinMustChange: true })
     expect((await rows('SELECT count(*)::int AS n FROM "Badge" WHERE "workerId" = $1::uuid', [worker.body.id]))[0]!.n).toBe(1)
 

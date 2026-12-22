@@ -15,7 +15,7 @@ import { PAPER_WORDS } from '../paper-words'
  * The badges on paper, over the whole page: one card for each person with the code that signs in. The code is on this screen and on the
  * paper only: once closed it is gone, so closing asks whether the sheet was printed. No PIN stands here: the worker chooses it.
  */
-export function BadgePapers({ papers, locale, onClose }: { readonly papers: readonly BadgePaper[]; readonly locale: string; readonly onClose: () => void }) {
+export function BadgePapers({ papers, locale, signs, onClose }: { readonly papers: readonly BadgePaper[]; readonly locale: string; readonly signs: readonly string[]; readonly onClose: () => void }) {
   const t = useT(NS)
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const [printed, setPrinted] = useState(false)
@@ -81,7 +81,7 @@ export function BadgePapers({ papers, locale, onClose }: { readonly papers: read
               {paper.printed}
             </span>
             <span>{words.badge}</span>
-            <span>{words.pin}</span>
+            <span>{signs.includes(paper.workerId) ? words.pinOfOffice : words.pin}</span>
           </article>
         ))}
       </div>
