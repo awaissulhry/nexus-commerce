@@ -210,7 +210,9 @@ describe('N27 — the pages read the pick', () => {
   it('the leader\'s home reads again after a pick and filters by the head\'s department (All: none)', () => {
     const home = src('./LeaderHome.tsx')
     expect(home).toContain('}, [read, person, online, undone, head.picks, queueSnapshot.lastSentAt])')
-    expect(home).toContain('const department = head.allDepartments || !head.look ? null : head.look.id')
+    // Moved with the leader's day: its first screen, and every basket opened from it, are the whole team's until a department is picked again.
+    expect(home).toContain('const dayOpen = Boolean(team?.day) && (!allOpen || wholeTeam === head.picks)')
+    expect(home).toContain('const department = dayOpen || head.allDepartments || !head.look ? null : head.look.id')
     expect(home).toContain('groupsOf(team, filter, department)')
     expect(home).toContain('numbers: team ? numbersOf(team, department) : null,')
     expect(home).toContain('total: team ? basketsOf(team, department) : 0,')

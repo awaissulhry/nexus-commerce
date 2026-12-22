@@ -93,6 +93,8 @@ export function LeaderHome() {
   const playing = useRef<HTMLAudioElement | null>(null)
   const th = useT(HAND_NS)
   const [allOpen, setAllOpen] = useState(false)
+  /** The head's picks when every basket was opened (frame/phone-head: it moves with each pick). */
+  const [wholeTeam, setWholeTeam] = useState<number | null>(null)
   const person = me?.worker.id ?? null
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
@@ -197,7 +199,9 @@ export function LeaderHome() {
   // N27 (the Owner, 2026-12-17): the Baskets part shows the department picked in the phone's head (its list, its four numbers, its count,
   // its empty sentence), at once and with no second read; All departments (or none picked) shows every basket of the team. The Team part
   // and For you stay the whole team: an ask or a problem never hides behind a pick.
-  const department = head.allDepartments || !head.look ? null : head.look.id
+  // Opened from the day ("All baskets (14)"): the whole team, as its number says, until a department is picked again in the head.
+  const dayOpen = Boolean(team?.day) && (!allOpen || wholeTeam === head.picks)
+  const department = dayOpen || head.allDepartments || !head.look ? null : head.look.id
   const groups = useMemo(() => (team ? groupsOf(team, filter, department) : []), [team, filter, department])
   const theDay = useLeaderDay({ team, readAt: load.state === 'ready' ? load.at : 0, seen, mark, onChanged: () => void read(), onGive: setGiveFrom })
   if (!me) return null
@@ -299,6 +303,7 @@ export function LeaderHome() {
     switch (action.type) {
       case 'allBaskets':
         setFilter(null)
+        setWholeTeam(head.picks)
         return setAllOpen(true)
       case 'myDay':
         setFilter(null)

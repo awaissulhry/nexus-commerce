@@ -9,7 +9,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { basketTeamSchema, type BasketTeam, type LeaderDayRead, type TeamRow } from '../../basket/api'
 import { basketHome, STITCHING } from '../../basket/fixtures'
 import { runKeptShareUndo } from '../../basket/undo/hand'
-import type { GiveEntry } from '../../basket/undo/store'
+import { UndoStore, type GiveEntry } from '../../basket/undo/store'
 import type { QueueItem } from '../../queue/model'
 import { FloorQueue } from '../../queue/queue'
 import { memoryStorage } from '../../queue/storage'
@@ -119,6 +119,13 @@ describe('midday and evening', () => {
   it('the day as the floor says it', () => {
     expect([dayWord('2026-12-22', '2026-12-22'), dayWord('2026-12-20', '2026-12-22'), dayWord(null, '2026-12-22')]).toEqual([{ today: true, over: false, words: '22/12' }, { today: false, over: true, words: '20/12' }, null])
   })
+  it('a row says made to measure as yes or no, or with its paper: the read fits both', () => {
+    for (const toMeasure of [true, false, null, { paper: true }]) {
+      const read = team()
+      const [order] = read.orders
+      expect(basketTeamSchema.safeParse({ ...read, orders: [{ ...order!, baskets: [{ ...order!.baskets[0]!, toMeasure }] }] }).success, JSON.stringify(toMeasure)).toBe(true)
+    }
+  })
   it('an older server sends no day: the read still fits', () => {
     const { day: _day, ...older } = team()
     void _day
@@ -221,6 +228,19 @@ describe('with no network', () => {
     expect(await runKeptShareUndo(api, queue, false, { ...entry, kept: { clientEventId: 'evt-share-2', mayBeThere: true } })).toBe('waiting')
     expect(queue.getSnapshot().items).toHaveLength(1)
   })
+  it('the bar stops saying that it waits: written, it is given with its group; refused, it goes', () => {
+    const store = new UndoStore()
+    const waits: GiveEntry = { ...entry, kept: { clientEventId: 'evt-1', mayBeThere: false } }
+    store.put('tilde', waits)
+    store.settle('another', 'grp-1')
+    expect(store.getSnapshot().entry).toMatchObject({ kept: { clientEventId: 'evt-1' } })
+    store.settle('evt-1', 'grp-1')
+    expect(store.getSnapshot().entry).toMatchObject({ kind: 'give', shared: true, group: { id: 'grp-1', count: 1 } })
+    expect(store.getSnapshot().entry).not.toHaveProperty('kept')
+    store.put('tilde', waits)
+    store.settle('evt-1', null)
+    expect(store.getSnapshot().entry).toBeNull()
+  })
   it('once the office wrote it, Undo takes its group back', async () => {
     const { api, calls } = office(() => ({ undone: ['b-1'], changed: [] }))
     const queue = { takeOut: async () => false, sync: async () => undefined, enqueue: async () => kept(), getSnapshot: () => ({ items: [kept({ state: 'recorded', result: { type: 'GiveGroup', id: 'grp-9' } })] }) as unknown as ReturnType<FloorQueue['getSnapshot']> }
@@ -239,6 +259,8 @@ describe('what the office says no to', () => {
     expect((await refuse([{ path: 'basket/TAKEN/b-1', message: 'x', label: 'B-1' }]))?.stopped).toMatchObject([{ bundleId: 'b-1', stop: 'TAKEN' }])
     const asks = await refuse([{ path: 'override/NOT_QUALIFIED', message: 'x', label: 'Stan Demo' }])
     expect(asks?.warnings((key) => key)?.[0]?.words).toMatch(/^Stan Demo: /)
+    const both = await refuse([{ path: 'override/NOT_QUALIFIED', message: 'x', label: 'Stan Demo' }, { path: 'override/NOT_QUALIFIED', message: 'x', label: 'Omar Demo' }])
+    expect(both?.warnings((key) => key)).toEqual([{ code: 'NOT_QUALIFIED', words: 'Stan Demo, Omar Demo: anyway.NOT_QUALIFIED' }])
     expect((await refuse([{ path: 'refusal/RESTRICTED_OTHER_TEAM', message: 'x' }]))?.warnings((key) => key)).toBeNull()
   })
 })

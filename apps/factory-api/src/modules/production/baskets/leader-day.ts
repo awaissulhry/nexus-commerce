@@ -3,6 +3,7 @@ import { localInstant, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { kindKey, mayBeLate, momentOf, proposeTeamShares, shiftLeft, shiftOf, type LeaderShift, type TeamHand, type TeamWaiting } from '@nexus/factory-domain/production/baskets/leader-day'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
+import { qualificationCheck } from '../../people/skills/check'
 import { holdsNow } from '../now/facts'
 import type { Reader } from '../scans/store'
 import { basketFacts, type BasketFact, type BoardDepartment } from './board-store'
@@ -34,6 +35,8 @@ const ANSWER_MS = 2 * 86_400_000
 const DID = Object.freeze({ ms: 180 * 86_400_000, rows: 2_000 })
 /** The most baskets of one person, or of all who are missing, that are offered at once (the give's own limit). */
 const OFFERS = 50
+/** The most skill checks of one read; past them the proposal stands as it is, and the give itself asks. */
+const CHECKS = 40
 
 export interface LeaderDayInput {
   readonly team: { readonly id: string; readonly lineId: string | null }
@@ -119,6 +122,25 @@ async function proposals(db: Reader, input: LeaderDayInput, facts: readonly Bask
   const did = await didBefore(db, input, [...new Set([...styleOf.values()].filter((id): id is string => id !== null))])
   const employees = input.workers.flatMap((worker) => (worker.employeeId ? [worker.employeeId] : []))
   const departments = await db.employeeDepartment.findMany({ where: { employeeId: { in: employees }, until: null }, select: { employeeId: true, departmentId: true } })
+  // Who is not set up for a step, asked only of who is proposed for it: the rule's own check, so "Give all" rarely has to ask for a reason.
+  const checked = new Set<string>()
+  const notFor = new Map<string, Set<string>>()
+  const checkedShares = async (leaves: ReadonlySet<string>, waiting: readonly TeamWaiting[], limit?: number) => {
+    for (;;) {
+      const shares = proposeTeamShares(hands(leaves), waiting, limit)
+      const pairs = shares.flatMap((share) => {
+        const operationId = waiting.find((basket) => basket.bundleId === share.bundleId)?.operationId
+        return share.workerId && operationId && !checked.has(`${share.workerId}|${operationId}`) ? [{ workerId: share.workerId, operationId }] : []
+      })
+      if (pairs.length === 0 || checked.size >= CHECKS) return shares
+      for (const { workerId, operationId } of pairs) {
+        if (checked.has(`${workerId}|${operationId}`)) continue
+        checked.add(`${workerId}|${operationId}`)
+        const { decision } = await qualificationCheck(db, { workerId, workOrderOperationId: operationId }, { names: 'DISPLAY', now: input.now })
+        if (decision !== 'ALLOW') notFor.set(workerId, (notFor.get(workerId) ?? new Set()).add(operationId))
+      }
+    }
+  }
   const hands = (leaves: ReadonlySet<string>): TeamHand[] =>
     input.workers.map((worker) => ({
       workerId: worker.id,
@@ -127,15 +149,19 @@ async function proposals(db: Reader, input: LeaderDayInput, facts: readonly Bask
       departmentIds: departments.filter((row) => row.employeeId === worker.employeeId).map((row) => row.departmentId),
       has: theirs.filter((fact) => holderOf(fact, input) === worker.id).length,
       did: did.get(worker.id) ?? new Set<string>(),
+      notFor: notFor.get(worker.id) ?? new Set<string>(),
     }))
-  const waiting = (fact: BasketFact): TeamWaiting => ({ bundleId: fact.bundleId, first: fact.first, late: fact.lateBy, due: fact.promised, since: fact.since ? toUtcIso(fact.since) : null, departmentId: fact.department?.id ?? null, styleId: styleOf.get(fact.workOrderId) ?? null })
+  const waiting = (fact: BasketFact): TeamWaiting => ({ bundleId: fact.bundleId, first: fact.first, late: fact.lateBy, due: fact.promised, since: fact.since ? toUtcIso(fact.since) : null, departmentId: fact.department?.id ?? null, styleId: styleOf.get(fact.workOrderId) ?? null, operationId: fact.operationId })
 
+  // First what waits: it is what the leader shares out each day.
+  const shares = await checkedShares(new Set(), free.map(waiting))
   const away = new Set(input.workers.filter((worker) => !came.has(worker.id)).map((worker) => worker.id))
-  const offer = (from: ReadonlySet<string>) => proposeTeamShares(hands(from), theirs.filter((fact) => from.has(holderOf(fact, input)!)).map(waiting), OFFERS)
-  const offered = [...offer(away), ...input.workers.filter((worker) => !away.has(worker.id)).flatMap((worker) => offer(new Set([worker.id])))]
+  const offer = (from: ReadonlySet<string>) => checkedShares(from, theirs.filter((fact) => from.has(holderOf(fact, input)!)).map(waiting), OFFERS)
+  const offered = await offer(away)
+  for (const worker of input.workers) if (!away.has(worker.id)) offered.push(...(await offer(new Set([worker.id]))))
   const fromOf = new Map(theirs.map((fact) => [fact.bundleId, holderOf(fact, input)!]))
   return {
-    shares: proposeTeamShares(hands(new Set()), free.map(waiting)),
+    shares,
     waits: free.length,
     offers: input.workers.flatMap((worker) => {
       const shares = offered.filter((share) => fromOf.get(share.bundleId) === worker.id)

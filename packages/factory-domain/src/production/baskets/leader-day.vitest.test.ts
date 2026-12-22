@@ -38,13 +38,13 @@ describe('the moment follows the leader’s shift', () => {
   })
 })
 
-const hand = (workerId: string, more: Partial<TeamHand> = {}): TeamHand => ({ workerId, here: true, self: false, departmentIds: ['stitch'], has: 0, did: new Set(), ...more })
-const basket = (bundleId: string, more: Partial<TeamWaiting> = {}): TeamWaiting => ({ bundleId, first: false, late: null, due: null, since: null, departmentId: 'stitch', styleId: 'suit', ...more })
+const hand = (workerId: string, more: Partial<TeamHand> = {}): TeamHand => ({ workerId, here: true, self: false, departmentIds: ['stitch'], has: 0, did: new Set(), notFor: new Set(), ...more })
+const basket = (bundleId: string, more: Partial<TeamWaiting> = {}): TeamWaiting => ({ bundleId, first: false, late: null, due: null, since: null, departmentId: 'stitch', styleId: 'suit', operationId: 'sew', ...more })
 
 describe('who gets which basket', () => {
   it('the most urgent basket first; the person with the fewest first, counting what this proposal gives', () => {
     const shares = proposeTeamShares([hand('omar', { has: 1 }), hand('stan')], [basket('c', { due: '2026-12-24' }), basket('a', { due: '2026-12-22' }), basket('b', { due: '2026-12-23' })])
-    expect(shares).toEqual([{ bundleId: 'a', workerId: 'stan' }, { bundleId: 'b', workerId: 'omar' }, { bundleId: 'c', workerId: 'stan' }])
+    expect(shares.map((share) => [share.bundleId, share.workerId])).toEqual([['a', 'stan'], ['b', 'omar'], ['c', 'stan']])
   })
   it('two with as many: the one who did this product here before', () => {
     expect(proposeTeamShares([hand('anna'), hand('stan', { did: new Set([kindKey('suit', 'stitch')]) })], [basket('a')])[0]!.workerId).toBe('stan')
@@ -52,14 +52,20 @@ describe('who gets which basket', () => {
   })
   it('never somebody who is not here, never the leader, never another department', () => {
     const people = [hand('away', { here: false }), hand('tilde', { self: true }), hand('petra', { departmentIds: ['print'] })]
-    expect(proposeTeamShares(people, [basket('a')])).toEqual([{ bundleId: 'a', workerId: null }])
-    expect(proposeTeamShares(people, [basket('p', { departmentId: 'print' })])).toEqual([{ bundleId: 'p', workerId: 'petra' }])
+    expect(proposeTeamShares(people, [basket('a')])).toEqual([{ bundleId: 'a', workerId: null, unfit: false }])
+    expect(proposeTeamShares(people, [basket('p', { departmentId: 'print' })])).toEqual([{ bundleId: 'p', workerId: 'petra', unfit: false }])
   })
   it('somebody whose departments nobody wrote down is proposed only when no one of the department is here', () => {
     const open = hand('anna', { departmentIds: [] })
     expect(proposeTeamShares([open, hand('stan', { has: 4 })], [basket('a')])[0]!.workerId).toBe('stan')
     expect(proposeTeamShares([open], [basket('a')])[0]!.workerId).toBe('anna')
     expect(proposeTeamShares([open], [basket('a', { departmentId: null })])[0]!.workerId).toBe('anna')
+  })
+  it('somebody who is not set up for the step comes after everybody who is, and still before nobody', () => {
+    const unfit = hand('anna', { notFor: new Set(['sew']) })
+    expect(proposeTeamShares([unfit, hand('stan', { has: 5 })], [basket('a')])[0]!.workerId).toBe('stan')
+    expect(proposeTeamShares([unfit], [basket('a')])).toEqual([{ bundleId: 'a', workerId: 'anna', unfit: true }])
+    expect(proposeTeamShares([unfit, hand('stan', { has: 5 })], [basket('a', { operationId: 'qc' })])[0]!.workerId).toBe('anna')
   })
   it('one phone screen: at most six at once', () => {
     expect(proposeTeamShares([hand('stan')], Array.from({ length: 9 }, (_, index) => basket(`b${index}`)))).toHaveLength(LEADER_DAY.shares)

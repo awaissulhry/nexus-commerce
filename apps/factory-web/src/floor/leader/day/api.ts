@@ -19,6 +19,18 @@ export type ShareAnswer =
 type Press = ReturnType<typeof pressOf>
 const PASSABLE: readonly string[] = [...GIVE_WARNINGS, SKILL_WARN]
 
+/** Two people with the same warning stand on one line, each named: "Omar Operator, Petra Printer: …". */
+function oneForEach(warnings: readonly OverrideWarning[]): OverrideWarning[] {
+  const split = (words: string) => (words.includes(': ') ? [words.slice(0, words.indexOf(': ')), words.slice(words.indexOf(': ') + 2)] : ['', words]) as [string, string]
+  return [...new Set(warnings.map((warning) => warning.code))].map((code) => {
+    const same = warnings.filter((warning) => warning.code === code)
+    if (same.length === 1) return same[0]!
+    const names = [...new Set(same.map((warning) => split(warning.words)[0]).filter((name) => name !== ''))]
+    const words = split(same[0]!.words)[1]
+    return { code, words: names.length > 0 ? `${names.join(', ')}: ${words}` : words }
+  })
+}
+
 async function send(api: ApiClient, press: Press, override: OverrideInput | null, idempotencyKey: string): Promise<ShareAnswer> {
   const request = shareOutRequest(press.gives, { passOn: press.passOn }, override)
   try {
@@ -31,7 +43,7 @@ async function send(api: ApiClient, press: Press, override: OverrideInput | null
       ok: false,
       problem,
       stopped: stoppedBasketsOf(error),
-      warnings: (say) => (codes.length > 0 && codes.every((code) => PASSABLE.includes(code)) ? namedWarnings(error, codes.map((code) => ({ code, words: giveWarningWords(code, say) }))) : null),
+      warnings: (say) => (codes.length > 0 && codes.every((code) => PASSABLE.includes(code)) ? oneForEach(namedWarnings(error, codes.map((code) => ({ code, words: giveWarningWords(code, say) })))) : null),
     }
   }
 }

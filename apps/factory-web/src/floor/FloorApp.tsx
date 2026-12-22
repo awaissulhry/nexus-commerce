@@ -312,6 +312,14 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
+  // A share-out that waited here has its answer: the bar never goes on saying that it waits.
+  const keptShare = undo.entry?.kind === 'give' ? (undo.entry.kept?.clientEventId ?? null) : null
+  const keptAnswer = keptShare === null ? undefined : queueSnapshot.items.find((item) => item.clientEventId === keptShare)
+  useEffect(() => {
+    if (keptShare === null || !keptAnswer) return
+    if (keptAnswer.state === 'recorded' && keptAnswer.result) undoStore.settle(keptShare, keptAnswer.result.id)
+    if (keptAnswer.state === 'refused' && keptAnswer.refusal?.final) undoStore.settle(keptShare, null)
+  }, [keptShare, keptAnswer])
   // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
   // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
   const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })

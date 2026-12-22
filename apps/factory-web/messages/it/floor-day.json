@@ -35,7 +35,8 @@
     "whom": "Chi riceve {code}?",
     "pickSomebody": "Prima scegli una persona.",
     "nothingGiven": "Non è stato ancora dato niente. Guarda le righe rosse, poi premi di nuovo.",
-    "offline": "Niente rete. Aspetta su questo telefono e parte quando torna la rete."
+    "offline": "Niente rete. Aspetta su questo telefono e parte quando torna la rete.",
+    "unfit": "Non è ancora abilitato per questa fase: ti si chiede perché."
   },
   "stop": {
     "TWICE": "C’è due volte.",

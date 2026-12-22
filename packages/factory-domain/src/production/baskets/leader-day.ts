@@ -10,8 +10,8 @@ import { compareWaiting, type WaitingBasket } from '../now/waiting'
  *                     late), END (what goes to tomorrow, what the next leader must know). It follows the leader's own SHIFT, never the clock
  *                     on the wall: a site with two shifts has two mornings
  *   proposeTeamShares who gets which basket: the baskets in the order they are handed out (../now/waiting compareWaiting), each to somebody
- *                     who is here and can work in its department; among those the one with the fewest baskets, then one who did this
- *                     product there before. It proposes; the leader changes any row, and nothing is given before they press
+ *                     who is here and can work in its department; among those one who is set up for the step, then the
+ *                     one with the fewest baskets, then one who did this product there before. It proposes; the leader changes any row, and nothing is given before they press
  *   mayBeLate         a guess, said as one ("may"): the promised day is today or tomorrow and more steps are left than fit
  *
  * How many baskets a person has only ORDERS the proposal. It is never an answer and never shown: a list names people and baskets, and no
@@ -85,18 +85,24 @@ export interface TeamHand {
   readonly has: number
   /** The products they did before, each with its department (`kindKey`). */
   readonly did: ReadonlySet<string>
+  /** The steps they are not set up for (a skill is missing): proposed only when nobody of the others is. */
+  readonly notFor: ReadonlySet<string>
 }
 
 export interface TeamWaiting extends WaitingBasket {
   readonly departmentId: string | null
   /** The product it is; null: none. */
   readonly styleId: string | null
+  /** The step it stands at. */
+  readonly operationId: string | null
 }
 
 /** `workerId` null: nobody here can be proposed, the leader picks. */
 export interface TeamShare {
   readonly bundleId: string
   readonly workerId: string | null
+  /** They are not set up for this step: the press will ask for a reason, and the leader is told before it. */
+  readonly unfit: boolean
 }
 
 export const kindKey = (styleId: string | null, departmentId: string | null): string => `${styleId ?? ''}|${departmentId ?? ''}`
@@ -107,10 +113,11 @@ const worksIn = (hand: TeamHand, departmentId: string | null): boolean => depart
 function handsFor(people: readonly TeamHand[], basket: TeamWaiting, extra: ReadonlyMap<string, number>): TeamHand[] {
   const load = (hand: TeamHand) => hand.has + (extra.get(hand.workerId) ?? 0)
   const did = (hand: TeamHand) => Number(hand.did.has(kindKey(basket.styleId, basket.departmentId)))
+  const unfit = (hand: TeamHand) => Number(basket.operationId !== null && hand.notFor.has(basket.operationId))
   const here = people.filter((hand) => hand.here && !hand.self)
   const known = here.filter((hand) => worksIn(hand, basket.departmentId))
   const able = known.length > 0 ? known : here.filter((hand) => hand.departmentIds.length === 0)
-  return able.sort((a, b) => load(a) - load(b) || did(b) - did(a) || (a.workerId < b.workerId ? -1 : 1))
+  return able.sort((a, b) => unfit(a) - unfit(b) || load(a) - load(b) || did(b) - did(a) || (a.workerId < b.workerId ? -1 : 1))
 }
 
 /**
@@ -125,7 +132,7 @@ export function proposeTeamShares(people: readonly TeamHand[], waiting: readonly
     .map((basket) => {
       const hand = handsFor(people, basket, extra)[0] ?? null
       if (hand) extra.set(hand.workerId, (extra.get(hand.workerId) ?? 0) + 1)
-      return { bundleId: basket.bundleId, workerId: hand?.workerId ?? null }
+      return { bundleId: basket.bundleId, workerId: hand?.workerId ?? null, unfit: hand !== null && basket.operationId !== null && hand.notFor.has(basket.operationId) }
     })
 }
 

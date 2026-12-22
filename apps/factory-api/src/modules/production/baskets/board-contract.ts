@@ -193,7 +193,7 @@ const forYouItem = output({
   noteId: id().nullable().optional(),
 })
 
-const teamShare = output({ bundleId: id(), /** Who is proposed; null: nobody here can be, the leader picks. */ workerId: id().nullable() })
+const teamShare = output({ bundleId: id(), /** Who is proposed; null: nobody here can be, the leader picks. */ workerId: id().nullable(), /** They are not set up for this step: the give asks for a reason. */ unfit: z.boolean() })
 
 /** The team leader's day (./leader-day.ts): counts of the TEAM, proposals and lists; never a number of one person. */
 const leaderDayView = output({

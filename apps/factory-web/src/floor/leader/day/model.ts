@@ -51,6 +51,8 @@ export interface ShareRow {
   readonly basket: TeamRow
   /** Who gets it; null: nobody in this press. */
   readonly to: string | null
+  /** The proposed person who is not set up for this step (the press asks for a reason); null: nobody, or not known. */
+  readonly unfit: string | null
   /** Who has it now (their baskets are passed on); null: nobody. */
   readonly from: string | null
   /** Why the last press stopped at it. */
@@ -76,7 +78,7 @@ export function shareRowsOf(team: BasketTeam, from: ShareFrom, kept: ReadonlySet
   const rows = rowMap(team)
   return proposalOf(team.day, from).flatMap((share): ShareRow[] => {
     const basket = rows.get(share.bundleId)
-    return basket && !kept.has(share.bundleId) ? [{ bundleId: share.bundleId, basket, to: share.workerId, from: share.from, stopped: null }] : []
+    return basket && !kept.has(share.bundleId) ? [{ bundleId: share.bundleId, basket, to: share.workerId, unfit: share.unfit ? share.workerId : null, from: share.from, stopped: null }] : []
   })
 }
 

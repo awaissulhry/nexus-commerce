@@ -296,8 +296,8 @@ const rowSchema = z.object({
   givenToYou: z.boolean().optional(),
   /** The size of its garments (the row's size chip). Optional (no default), as `worker`. */
   size: z.string().nullable().optional(),
-  /** Made to measure: the chip says so in the place of the size. */
-  toMeasure: toMeasureSchema.nullable().optional(),
+  /** Made to measure: the chip says so in the place of the size. The team read and the board say only yes or no, the worker's home the paper too. */
+  toMeasure: z.union([toMeasureSchema, z.boolean()]).nullable().optional(),
   /** Quality sent it back and it is not checked again yet. */
   sentBack: z.boolean().optional(),
   /**
@@ -571,7 +571,7 @@ const teamOrderSchema = z.object({
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
 
-const teamShareSchema = z.object({ bundleId: z.string(), workerId: z.string().nullable() })
+const teamShareSchema = z.object({ bundleId: z.string(), workerId: z.string().nullable(), /** They are not set up for this step: the give asks for a reason. */ unfit: z.boolean().optional() })
 export type TeamShareRead = z.infer<typeof teamShareSchema>
 
 /** The team leader's day: the moment of their shift, counts of the TEAM, proposals and lists. Never a number of one person. */

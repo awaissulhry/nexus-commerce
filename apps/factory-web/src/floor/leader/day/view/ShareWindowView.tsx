@@ -107,7 +107,7 @@ function Row({ row, model, onAction }: { readonly row: ShareRow; readonly model:
         <span className="fw-dy-row-text">
           <bdi className="fw-bk-code">{name}</bdi>
           <span className="fw-dy-row-sub" data-late={day?.today || day?.over ? 'true' : undefined}>
-            {basket.toMeasure ? t('toMeasure') : basket.size ? t('size', { size: basket.size }) : null}
+            {basket.toMeasure ? t('toMeasure') : basket.size ? sizeWord(basket.size, t) : null}
             {day ? <> · {day.today ? t('today') : <bdi>{day.words}</bdi>}</> : null}
           </span>
         </span>
@@ -118,6 +118,7 @@ function Row({ row, model, onAction }: { readonly row: ShareRow; readonly model:
         </FloorButton>
       </span>
       {row.stopped ? <span className="fw-dy-row-stop">{row.stopped.stop === 'TAKEN' && holder ? t('stop.TAKEN_BY', { name: holder }) : t(`stop.${row.stopped.stop}`)}</span> : null}
+      {row.to !== null && row.unfit === row.to ? <span className="fw-dy-row-ask">{t('share.unfit')}</span> : null}
       {open ? (
         <span className="fw-dy-people" role="group" aria-label={t('share.whom', { code: name })}>
           {model.people.map((person) => (
@@ -134,5 +135,8 @@ function Row({ row, model, onAction }: { readonly row: ShareRow; readonly model:
     </li>
   )
 }
+
+/** "Size 52"; a size that is a word of its own ("One size") stands alone. */
+const sizeWord = (size: string, t: (key: string, params?: Record<string, string>) => string): string => (/\s/.test(size) ? size : t('size', { size }))
 
 const personWord = (person: SharePerson, t: (key: string) => string): string => (person.mine ? t('you') : person.label)

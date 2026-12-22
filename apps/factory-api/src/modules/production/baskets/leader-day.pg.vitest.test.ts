@@ -246,7 +246,7 @@ describe('the leader’s day: the read', () => {
       const response = await call('lead', 'GET', TEAM)
       floorSafe(response.body)
       const read = (response.json() as Json).day as Json
-      expect(read.shares).toEqual([{ bundleId: free.id, workerId: A.operator }])
+      expect(read.shares).toEqual([{ bundleId: free.id, workerId: A.operator, unfit: false }])
       expect(read.waits).toBe(1)
       await replica(`UPDATE "WorkOrder" SET status = 'ON_HOLD' WHERE id = $1`, [A.wo1])
       expect((await day()).shares).toEqual([])
@@ -272,7 +272,7 @@ describe('the leader’s day: the read', () => {
     await give('lead', A.second, [mine.id])
     await only([mine.id], async () => {
       const read = await day()
-      expect(read.offers).toEqual([{ workerId: A.second, away: true, shares: [{ bundleId: mine.id, workerId: A.operator }] }])
+      expect(read.offers).toEqual([{ workerId: A.second, away: true, shares: [{ bundleId: mine.id, workerId: A.operator, unfit: false }] }])
       expect(read.shares).toEqual([])
       // On leave is told, never which leave; an hour off is no leave.
       expect(read.onLeave).toEqual([])

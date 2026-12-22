@@ -208,6 +208,19 @@ export class UndoStore {
     if (shown && shown.id === id && timed(shown)) this.set({ ...this.state, entry: { ...shown, expired: true } })
   }
 
+  /**
+   * The queue answered for a share-out that waited on this phone: written there (its group: the bar says given, its Undo is the group's), or
+   * refused (null: nothing was given, so the bar goes; the leader's home says why).
+   */
+  readonly settle = (clientEventId: string, groupId: string | null): void => {
+    const shown = this.state.entry
+    if (shown?.kind !== 'give' || shown.kept?.clientEventId !== clientEventId || this.state.busy) return
+    if (groupId === null || !shown.group) return this.close()
+    const { kept: _kept, ...entry } = shown
+    void _kept
+    this.set({ ...this.state, entry: { ...entry, group: { ...shown.group, id: groupId } }, said: null })
+  }
+
   /** The cross: the bar goes; the change stays. */
   readonly close = (): void => this.set({ ...this.state, entry: null, said: null, busy: false, asks: null })
 

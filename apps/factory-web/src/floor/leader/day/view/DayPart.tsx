@@ -104,6 +104,12 @@ function DayCard({ model, onAction }: { readonly model: DayModel; readonly onAct
         <h2 id="fw-dy-title">{title}</h2>
         <bdi className="fw-dy-time">{floorTime(model.readAt, { locale: model.locale })}</bdi>
       </div>
+      {model.keptCount > 0 ? (
+        <p role="status" className="fw-dy-kept">
+          <CloudOff aria-hidden="true" />
+          <span>{t('kept', { count: model.keptCount })}</span>
+        </p>
+      ) : null}
       {day.moment === 'START' ? (
         <>
           <div className="fw-dy-stats">
@@ -159,7 +165,7 @@ const Stat = ({ tone, n, words }: { readonly tone: DepartmentTone; readonly n: n
 function ShareButton({ model, onAction, primary = false }: { readonly model: DayModel; readonly onAction: Act; readonly primary?: boolean }) {
   const t = useT(DAY_NS)
   if (!model.canGive) return null
-  if (model.shares === 0) return primary ? <p className="fw-dy-quiet">{t('share.none')}</p> : null
+  if (model.shares === 0) return primary && model.keptCount === 0 && !model.away ? <p className="fw-dy-quiet">{t('share.none')}</p> : null
   return (
     <FloorButton size={primary ? 'lg' : 'md'} variant={primary ? 'primary' : 'secondary'} block icon={<Hand />} onClick={() => onAction({ type: 'share' })}>
       {t('share.open', { count: model.shares })}
@@ -219,14 +225,6 @@ function Notices({ model, onAction }: { readonly model: DayModel; readonly onAct
           </FloorButton>
         </div>
       ) : null}
-      {model.keptCount > 0 ? (
-        <p role="status" className="fw-floor-notice" data-tone="warning">
-          <span className="fw-floor-inline-icon" aria-hidden="true">
-            <CloudOff />
-          </span>
-          {t('kept', { count: model.keptCount })}
-        </p>
-      ) : null}
       {model.said ? (
         <p role={model.said.tone === 'danger' ? 'alert' : 'status'} className="fw-floor-notice" data-tone={model.said.tone}>
           <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -259,7 +257,7 @@ function AwayLine({ model, onAction }: { readonly model: DayModel; readonly onAc
         <b dir="auto">{t(`away.${model.away.why}`, { count: model.away.names.length, names: model.away.names.join(', ') })}</b>
         <span>{t('away.baskets', { count: model.away.count })}</span>
       </span>
-      <FloorButton size="md" variant="secondary" icon={<Hand />} onClick={() => onAction({ type: 'shareAway' })}>
+      <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'shareAway' })}>
         {t('away.open')}
       </FloorButton>
     </div>
@@ -351,7 +349,7 @@ function FreeLines({ model, onAction }: { readonly model: DayModel; readonly onA
         <span>{t('free.wait', { count: model.day.waits })}</span>
       </span>
       {/* One person: their baskets to choose from. Several: the proposal gives each of them one. */}
-      <FloorButton size="md" variant="secondary" icon={<Hand />} onClick={() => onAction(model.free.length > 1 && model.shares > 0 ? { type: 'share' } : { type: 'givePerson', key: person!.key })}>
+      <FloorButton size="md" variant="secondary" onClick={() => onAction(model.free.length > 1 && model.shares > 0 ? { type: 'share' } : { type: 'givePerson', key: person!.key })}>
         {t('give')}
       </FloorButton>
     </div>
@@ -401,7 +399,7 @@ function ItemHead({ row, title, sub, readAt, size = false, onOpen }: { readonly 
         <b>{title}</b>
         <span>{sub}</span>
       </span>
-      {size && row.size ? <SizeChip size={row.size} toMeasure={Boolean(row.toMeasure)} stacked /> : null}
+      {size && row.size && (row.toMeasure || !/\s/.test(row.size)) ? <SizeChip size={row.size} toMeasure={Boolean(row.toMeasure)} stacked /> : null}
     </>
   )
   return onOpen ? (

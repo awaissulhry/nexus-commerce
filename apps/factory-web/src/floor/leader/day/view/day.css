@@ -70,6 +70,19 @@
   margin: 0;
   color: var(--nds-text-2);
 }
+.fw-dy-kept {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-warning-text, var(--nds-text));
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-dy-kept > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
 .fw-dy-bar {
   display: block;
   height: 0.625rem;
@@ -179,6 +192,17 @@ button.fw-dy-item-head:focus-visible {
   grid-auto-flow: column;
   gap: var(--nds-space-8);
 }
+/* Two acts beside each other on 360 px, each on one line. */
+.fw-dy-acts > .nds-floor-btn {
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding-inline: var(--nds-space-6);
+  font-size: var(--nds-density-font-label);
+}
+.fw-dy-acts > .nds-floor-btn .nds-floor-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
 .fw-dy-list {
   overflow: hidden;
   border: 1px solid var(--nds-border);
@@ -206,6 +230,12 @@ button.fw-dy-item-head:focus-visible {
 }
 
 /* ── the window that shares baskets out ──────────────────────────────────────────────────────────────────────────────────── */
+/* As high as it gets from the start: the names that open under a row push only what is below it, so nothing ever slides under the thumb. */
+@media (max-width: 719.98px) {
+  .nds-backdrop.sheet > .nds-modal.fw-dy-share {
+    min-height: 90dvh;
+  }
+}
 .fw-dy-share .nds-modal-f > .nds-floor-btn {
   flex: 1 1 100%;
 }
@@ -243,6 +273,11 @@ button.fw-dy-item-head:focus-visible {
 .fw-dy-row-stop {
   color: var(--nds-danger);
   font-weight: var(--nds-font-weight-semibold);
+}
+.fw-dy-row-ask {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  line-height: 1.3;
 }
 .fw-dy-row-stop {
   font-size: var(--nds-density-font-label);

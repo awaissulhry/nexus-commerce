@@ -35,7 +35,8 @@
     "whom": "Who gets {code}?",
     "pickSomebody": "Pick a person first.",
     "nothingGiven": "Nothing was given yet. Look at the red lines, then press again.",
-    "offline": "No network. It waits on this phone and goes when the network is back."
+    "offline": "No network. It waits on this phone and goes when the network is back.",
+    "unfit": "Not set up for this step yet: you are asked why."
   },
   "stop": {
     "TWICE": "It is there twice.",
