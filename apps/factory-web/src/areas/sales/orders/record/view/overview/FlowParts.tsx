@@ -124,6 +124,8 @@ export interface NextFacts {
   readonly release?: boolean
   /** The pieces that are ready stand on a shipment that did not leave yet: its number, and whether its box is packed. */
   readonly shipment?: { readonly number: string; readonly packed: boolean } | null
+  /** Some pieces left and others are still here: what those wait for — a shipment of theirs, or the work. */
+  readonly here?: 'READY' | 'MAKING' | null
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
@@ -136,6 +138,10 @@ export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts =
   if (life === 'CONFIRMED' && next.printUnread) return 'next.printUnread'
   if (life === 'IN_PRODUCTION' && next.release) return 'next.release'
   if (life === 'READY_TO_SHIP' && next.shipment) return next.shipment.packed ? 'next.shipmentPacked' : 'next.shipmentDraft'
+  if (life === 'SHIPPED' && next.here) {
+    if (next.shipment) return next.shipment.packed ? 'next.shipmentPacked' : 'next.shipmentDraft'
+    return next.here === 'READY' ? 'next.READY_TO_SHIP' : next.release ? 'next.release' : 'next.IN_PRODUCTION'
+  }
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
   if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
   return `next.${life}`

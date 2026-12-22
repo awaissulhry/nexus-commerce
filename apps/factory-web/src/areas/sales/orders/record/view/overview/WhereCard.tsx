@@ -60,7 +60,7 @@ import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { recordTabs } from '../../../model'
-import { openPointsOf, openShipmentOf, orderNumberOf } from '../../overview/model'
+import { openPointsOf, openShipmentOf, orderNumberOf, partlyGoneOf } from '../../overview/model'
 import { leadOf } from '../../production/flow-now'
 import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { useFlowWords } from '../../flow-words'
@@ -213,8 +213,9 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
   const printed = printedOnceOf(order.chain) // gh-s1-walk2-order (E19)
   // Every basket is past its last department: the pieces wait for Quality, as the band's chip says it.
-  const waitsRelease = life.life === 'IN_PRODUCTION' && leadOf(model.flow.baskets)?.kind === 'ready'
-  const place = life.life === 'CONFIRMED' ? confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : waitsRelease ? `${cells.life('life.IN_PRODUCTION')} · ${cells.life('note.WAITS_FOR_RELEASE')}` : cells.life(`life.${life.life}`)
+  const partly = life.note?.kind === 'PARTLY_SHIPPED' ? partlyGoneOf(order.progress) : null
+  const waitsRelease = (life.life === 'IN_PRODUCTION' || partly?.here === 'MAKING') && leadOf(model.flow.baskets)?.kind === 'ready'
+  const place = partly ? f('lm.where.partly', { count: partly.left, total: partly.left + partly.still }) : life.life === 'CONFIRMED' ? confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : waitsRelease ? `${cells.life('life.IN_PRODUCTION')} · ${cells.life('note.WAITS_FOR_RELEASE')}` : cells.life(`life.${life.life}`)
   // owr-s2-where (the Owner's picture; prototype rec.js:99 "In production · Patch & print. 1 piece in work, 0 ready."): in production the
   // answer says the pieces in work (in work orders, not yet released by quality) and ready (released, not shipped) — the order's own figures;
   // none in a work order yet: not said ("0 pieces in work" is never said of an order nothing of which is being made).
@@ -244,7 +245,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.
   const legs = warehouseFactsOf(model.flow.legs)
-  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading', printUnread: model.beforePrint?.checks === 'failed', release: waitsRelease, shipment: openShipmentOf(order) }
+  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading', printUnread: model.beforePrint?.checks === 'failed', release: waitsRelease, shipment: openShipmentOf(order), here: partly?.here ?? null }
   // owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act (Files › Waiting, owr-s2-f3c:
   // given only with files.upload + orders.manage) on the first line Files › Waiting lists as waiting for its mockup.
   const onAttach = actions?.files?.onAttachMockup
@@ -262,6 +263,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
           <>
             <b>{place}.</b>
             {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
+            {partly ? ` ${f('lm.where.stillHere', { count: partly.still })}` : null}
           </>
         )
       }

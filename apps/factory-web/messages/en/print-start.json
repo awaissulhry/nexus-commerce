@@ -23,7 +23,9 @@
       "cards_one": "{count} basket card",
       "cards_other": "{count} basket cards",
       "withCards": "{pages} on {sheets} and {cards} print.",
-      "atCutting": "{pages} on {sheets} print."
+      "atCutting": "{pages} on {sheets} print.",
+      "nothing": "Nothing prints: this starts the work.",
+      "nothingYet": "Nothing prints now: this starts the work. The basket cards print at cutting."
     },
     "noPages": "No piece of this order has a design page yet.",
     "pieceLine_one": "{on} of {count} page · code on {codes}",
@@ -153,7 +155,8 @@
       "to": "The work goes to: {names}.",
       "inCharge": "{name} (in charge)",
       "none": "No team has this order yet: each team can take it."
-    }
+    },
+    "actStart": "Start the work"
   },
   "held": {
     "noRight": "Your role does not print and start the work",

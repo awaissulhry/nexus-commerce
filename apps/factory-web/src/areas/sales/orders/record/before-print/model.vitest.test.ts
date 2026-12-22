@@ -3,7 +3,7 @@ import type { Order } from '../../api'
 import type { PrintPreview } from '../print/api'
 import { problemPhraseOf } from '../print/model'
 import { nextKeyOf } from '../view/overview/FlowParts'
-import { openPointsOf, openShipmentOf } from '../overview/model'
+import { openPointsOf, openShipmentOf, partlyGoneOf } from '../overview/model'
 import { lineWhereOf } from '../overview/lines-progress'
 import { pWaitsOf } from '../overview/waits'
 import { missingRowsOf, printIsNext, saysWhatIsMissing, type BeforePrint } from './model'
@@ -90,6 +90,18 @@ describe('the check of the print could not be read', () => {
     expect(nextKeyOf('CONFIRMED', false, { printUnread: true })).toBe('next.printUnread')
     expect(nextKeyOf('CONFIRMED', false, { printStops: 1, printUnread: true })).toBe('next.printStops')
     expect(nextKeyOf('CONFIRMED', false, {})).toBe('next.CONFIRMED')
+  })
+})
+
+describe('some pieces left, others are still here', () => {
+  it('says how many of each, and the next step is that of the ones that are here', () => {
+    const progress = (shipped: number, released: number, closedShort = 0) => ({ ordered: 7, shipped, released, closedShort })
+    expect([partlyGoneOf(progress(2, 2)), partlyGoneOf(progress(2, 4)), partlyGoneOf(progress(2, 2, 5)), partlyGoneOf(progress(7, 7))]).toEqual([{ left: 2, still: 5, here: 'MAKING' }, { left: 2, still: 5, here: 'READY' }, null, null])
+    expect(nextKeyOf('SHIPPED', false, { here: 'MAKING' })).toBe('next.IN_PRODUCTION')
+    expect(nextKeyOf('SHIPPED', false, { here: 'MAKING', release: true })).toBe('next.release')
+    expect(nextKeyOf('SHIPPED', false, { here: 'READY', toWarehouse: true })).toBe('next.READY_TO_SHIP')
+    expect(nextKeyOf('SHIPPED', false, { here: 'READY', shipment: { number: 'SH-2', packed: true } })).toBe('next.shipmentPacked')
+    expect(nextKeyOf('SHIPPED', false, {})).toBe('next.SHIPPED')
   })
 })
 

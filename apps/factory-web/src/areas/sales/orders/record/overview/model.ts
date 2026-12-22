@@ -447,6 +447,12 @@ export function openShipmentOf(order: { readonly progress: { readonly readyNow?:
   return open ? { number: open.number, packed: open.status === 'PACKED' } : null
 }
 
+/** An order of which some pieces left: how many, how many are still here (what was closed short comes no more), and whether some of those can go now. Null: none is here. */
+export function partlyGoneOf(progress: { readonly ordered: number; readonly shipped: number; readonly released: number; readonly closedShort: number }): { readonly left: number; readonly still: number; readonly here: 'READY' | 'MAKING' } | null {
+  const still = progress.ordered - progress.closedShort - progress.shipped
+  return still > 0 ? { left: progress.shipped, still, here: progress.released > progress.shipped ? 'READY' : 'MAKING' } : null
+}
+
 /**
  * "Open points": what somebody asked (the number of Changes), the steps still to do, what is open beside them, and what the first print waits
  * for — each once: the print itself is not counted beside the points that stop it, nor a missing price or the sizes that come later twice.

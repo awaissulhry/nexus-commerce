@@ -549,7 +549,11 @@
       "allLines": "Tutte le righe",
       "allLinesCount": "Tutte le {count} righe",
       "inWork_one": "{count} capo in lavorazione, {ready} pronti.",
-      "inWork_other": "{count} capi in lavorazione, {ready} pronti."
+      "inWork_other": "{count} capi in lavorazione, {ready} pronti.",
+      "partly_one": "{count} di {total} è partito",
+      "partly_other": "{count} di {total} sono partiti",
+      "stillHere_one": "{count} è ancora qui.",
+      "stillHere_other": "{count} sono ancora qui."
     },
     "facts": {
       "pieces": "Capi",
