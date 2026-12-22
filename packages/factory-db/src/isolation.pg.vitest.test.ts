@@ -136,6 +136,7 @@ import { seedEmployeeDepartments } from './testing/employee-departments' // owr-
 import { seedEmployeePastStays } from './testing/employee-past-stays'
 import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
 import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
+import { seedAnswerHold } from './testing/answer-hold'
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
 import { seedDesignerContact } from './testing/designer-contact' // a factory designer's contact with a customer
 import { seedPackages } from './testing/packages' // packages a customer asks for
@@ -222,6 +223,18 @@ const insertOverridden = (role: RuntimeRole, code: string, sql: string, row: str
 // line of the same order that has none (testing/customer-page.ts leaves SEED-SO-0001's second line free); every other copy
 // is taken as it is.
 async function adjustCopy(model: string, copy: Record<string, unknown>): Promise<Record<string, unknown>> {
+  // One waiting answer per request: the copy answers another open request of the same customer.
+  if (model === 'ApprovalAnswerHold') {
+    const [free] = await admin(
+      `SELECT r.id::text AS id FROM "ApprovalRequest" r
+        WHERE r."tenantId" = $1::uuid AND r."partyId" = $2::uuid AND r."companyId" = $3::uuid AND r.status = 'OPEN'
+          AND NOT EXISTS (SELECT 1 FROM "ApprovalAnswerHold" h WHERE h."tenantId" = r."tenantId" AND h."requestId" = r.id AND h.state = 'WAITING')
+        ORDER BY r.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.companyId],
+    )
+    expect(free, 'an open request of the customer without a waiting answer (testing/answer-hold.ts)').toBeDefined()
+    return { ...copy, requestId: free!.id }
+  }
   // A coming back starts not taken back (the seeded one was): the copy is one that stands.
   if (model === 'EmployeePastStay') return { ...copy, takenBackAt: null, takenBackById: null }
   // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1, …_owr_book_prices_guards; seed/brand-book.ts, seed/agreed-prices.ts): what a
@@ -1195,6 +1208,9 @@ beforeAll(async () => {
   // (testing/warehouse-parts.ts; the first row the plain one a copy may repeat).
   await seedWarehouseParts({ db: factory, namespace: 'iso-a' })
   await seedWarehouseParts({ db: factory, namespace: 'iso-b' })
+  // A yes of P1's buyer that waits its seconds, and an open request without one, in each tenant (testing/answer-hold.ts).
+  await seedAnswerHold({ db: factory, namespace: 'iso-a' })
+  await seedAnswerHold({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1222,6 +1238,7 @@ it('covers every classified table and every runtime role', () => {
     'AlertRoute',
     'AlertRule',
     'Appointment',
+    'ApprovalAnswerHold',
     'ApprovalEvent',
     'ApprovalRequest',
     'ApprovalRule',
