@@ -58,7 +58,8 @@ import { aboutProblems, aboutShapeProblems, type About } from '../threads/about'
 import type { EmailView } from './contract'
 import { processEmail, type EmailRuntime } from './service'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
-import { designerStepOf, mayOnThread } from '../threads/records'
+import { designerStepOf } from '../threads/records'
+import { mayOnConversation } from '../threads/order-wall'
 import { onlyOffice } from '../threads/designer-wall' // the designer's wall
 // B-TH-048: undo send (a thread mail waits 10 s and may be taken back meanwhile).
 import { isDue, sendAfterOf, UNDO_REFUSALS, undoRefusal, undoUntilOf, waitMsOf, type UndoRefusal } from '@nexus/factory-domain/email/undo-send'
@@ -452,8 +453,11 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { scope, bridge } = await caller.withClient(async (client) => ({ ...(await officeRecord(client, record)), bridge: await bridgeOfThread(client, { recordType: record.type, recordId: record.id }) }))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope, bridge, reads } = await caller.withClient(async (client) => {
+    const read = await officeRecord(client, record)
+    return { ...read, bridge: await bridgeOfThread(client, { recordType: record.type, recordId: record.id }), reads: await mayOnConversation(client, context, THREADS_READ, record, read.scope) }
+  })
+  if (!reads) throw new NotFoundError('Record not found.')
   if (!can(actor, EMAIL_SEND, scope)) throw new ForbiddenError()
   if (designerStepOf(actor, record.type, scope) !== null) throw onlyOffice('ONLY_OFFICE') // the designer's wall: no mail of theirs, at any step
   // Session 5 N23: the floor reads this chat, and an email's answer comes back with no price check — refused in words, nothing written.
@@ -483,7 +487,7 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
   const cursor = cursorOf(page.cursor)
   return caller.withClient(async (client) => {
     const { thread, scope } = await officeRecord(client, record)
-    if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+    if (!(await mayOnConversation(client, context, THREADS_READ, record, scope))) throw new NotFoundError('Record not found.')
     // The designer's wall: a mail names addresses, and its words are the customer's conversation: none of it for a factory designer, at any step.
     if (!thread || designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null }
     const rows = await client.emailOutbound.findMany({
@@ -518,8 +522,11 @@ export async function takeBackEmail(caller: CommandCaller, record: RecordRef, em
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { thread, scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { thread, scope, reads } = await caller.withClient(async (client) => {
+    const read = await officeRecord(client, record)
+    return { ...read, reads: await mayOnConversation(client, context, THREADS_READ, record, read.scope) }
+  })
+  if (!reads) throw new NotFoundError('Record not found.')
   if (!can(actor, EMAIL_SEND, scope)) throw new ForbiddenError()
   if (!thread) throw new NotFoundError('Mail not found.')
 
