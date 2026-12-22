@@ -13,6 +13,7 @@ import { PARTY_SCOPE } from '../../parties/store'
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal'
 import { officeContextOf } from './access'
+import { everHadList } from '../portal-ordering/no-list'
 import type { CustomerWaitKind } from './customer-waits-contract'
 import { ownOrdersOf } from './on-the-order'
 import { whereOf } from './orders'
@@ -103,7 +104,8 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
       take: CUSTOMER_WAITS_ORDERS,
     })
     const things = await waitsOf(db, partyId, orders)
-    return { partyId, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
+    const ownProductsOnly = context.companyId !== null && !(await everHadList(db, context.companyId))
+    return { partyId, ownProductsOnly, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
   })
 }
 

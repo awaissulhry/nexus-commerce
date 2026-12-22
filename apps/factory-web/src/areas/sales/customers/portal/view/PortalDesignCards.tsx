@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { ChevronRight, Eye, Factory, Hourglass, Plus, Users, Tag as PriceTag } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button, FilterChip, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
@@ -67,6 +68,21 @@ function PortalCard({ model, actions }: { model: PortalAccessModel; actions?: Po
       ]}
       answer={!access.settings.portalOn ? t('design.portal.off', { name }) : people.length === 0 ? t('design.portal.none') : undefined}
     >
+      {model.waits?.ownProductsOnly ? (
+        <Banner
+          tone="info"
+          title={t('design.portal.noList')}
+          {...(model.waits.priceListsHref
+            ? {
+                action: (
+                  <Button asChild size="sm">
+                    <Link href={model.waits.priceListsHref}>{t('design.portal.priceLists')}</Link>
+                  </Button>
+                ),
+              }
+            : {})}
+        />
+      ) : null}
       {people.length > 0 ? (
         <ul className="fw-pa-d-rows">
           {people.map((person) => (

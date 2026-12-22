@@ -98,7 +98,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [requests, setRequests] = useState<{ items: RequestRow[] | null; problem: string | null }>({ items: null, problem: null })
-  const [waits, setWaits] = useState<{ orders: readonly CustomerWaitOrder[] | null; problem: string | null }>({ orders: null, problem: null }) // owr-s2-19
+  const [waits, setWaits] = useState<{ orders: readonly CustomerWaitOrder[] | null; problem: string | null; ownProductsOnly?: boolean }>({ orders: null, problem: null }) // owr-s2-19
   const [offers, setOffers] = useState<number | null>(null) // owr-s4-f3 (row 14): the agreed-price offers waiting for the customer's yes
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-19: the waits' order pictures
   const [selected, setSelected] = useState<string[]>([])
@@ -159,7 +159,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     if (!readsWaits || !on) return
     try {
       const answer = await readCustomerWaits(api, party.id)
-      setWaits({ orders: ordersOfParty(answer, party.id), problem: null })
+      setWaits({ orders: ordersOfParty(answer, party.id), problem: null, ownProductsOnly: answer.partyId === party.id && answer.ownProductsOnly })
     } catch (error) {
       setWaits({ orders: null, problem: partnerProblem(error) })
     }
@@ -332,7 +332,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
         requests: { ...requests, selected: selectedRequests },
         previewing,
         limits: limits.model, // F-PR-07
-        ...(readsWaits ? { waits: { ...waits, pictures }, offers } : {}), // owr-s2-19 step 1 (O9); owr-s4-f3: + offers
+        ...(readsWaits ? { waits: { ...waits, pictures, priceListsHref: session.permissions.includes('pricelists.view') ? `${prefix}/sales/price-lists` : null }, offers } : {}), // owr-s2-19 step 1 (O9); owr-s4-f3: + offers
     },
     actions: {
         onRetry: () => {
