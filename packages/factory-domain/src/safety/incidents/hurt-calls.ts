@@ -65,11 +65,12 @@ export const hurtCallState = (facts: { readonly hasReport: boolean; readonly noR
 
 /**
  * Who reads the health in a call for a hurt person: its free words, its photos and voice notes, and the name of who called (GDPR art. 9).
- * While it is open everybody who hears it does: they must find the person and know what to bring. Once it is closed only the safety people
- * (the right to the protected people of an incident) and the one who called, about their own call. Any other kind of call: as before.
+ * While it is open everybody who hears it does: they must find the person and know what to bring. Once it is closed only the one who called,
+ * about their own call, and the system. The safety people open it through their one door, which writes down who looked (the API's
+ * safety/incidents openCall): no page and no file route shows it to them beside that. Any other kind of call: as before.
  */
-export function readsCallHealth(facts: { readonly hurt: boolean; readonly open: boolean; readonly protectedRight: boolean; readonly own: boolean }): boolean {
-  return !facts.hurt || facts.open || facts.protectedRight || facts.own
+export function readsCallHealth(facts: { readonly hurt: boolean; readonly open: boolean; readonly system: boolean; readonly own: boolean }): boolean {
+  return !facts.hurt || facts.open || facts.system || facts.own
 }
 
 /**

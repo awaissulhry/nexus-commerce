@@ -96,6 +96,7 @@
         "columns": {
           "involvement": ["SAFETY"],
           "outsideName": ["SAFETY"],
+          "colleague": ["SAFETY"],
           "bodyParts": ["SAFETY"],
           "bodySide": ["SAFETY"],
           "nature": ["SAFETY"],

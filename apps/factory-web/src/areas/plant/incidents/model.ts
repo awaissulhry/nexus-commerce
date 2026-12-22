@@ -6,7 +6,7 @@ import {
   BODY_PARTS,
   INAIL_RULE,
   INCIDENT_KINDS,
-  INCIDENT_LIMITS,
+  INCIDENT_LIMITS, UNNAMED_COLLEAGUE,
   INCIDENT_REFUSALS,
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
@@ -671,4 +671,5 @@ export function incidentOfChange(change: { readonly type: string; readonly field
 
 // ---- people in words (only what a protected read handed the page) ----------------------------------------------------------
 
-export const personName = (person: Pick<IncidentPerson, 'employee' | 'outsideName'>): string => person.employee?.name ?? person.outsideName ?? ''
+export const personName = (person: Pick<IncidentPerson, 'employee' | 'outsideName' | 'colleague'>, t: (key: string) => string): string =>
+  person.employee?.name ?? (person.colleague && person.outsideName === UNNAMED_COLLEAGUE ? t('person.unnamed') : person.outsideName) ?? ''

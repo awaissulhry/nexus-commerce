@@ -80,17 +80,21 @@ export interface Reporter {
   readonly name: string | null
   /** A floor worker the site's PERFORMANCE gate keeps back (B-W2b-F3: `worker: null`, hidden). */
   readonly hidden: boolean
+  /** Sent from somebody's own phone: the phone is called as its person, so only that is said. */
+  readonly ownPhone: boolean
   readonly device: { readonly id: string; readonly name: string } | null
 }
 
-export function reporterOf(row: Pick<IncidentRow, 'reporterAnonymous' | 'reportedVia' | 'reportedById' | 'reportedByWorkerId' | 'deviceId'>, names: { readonly users: ReadonlyMap<string, string>; readonly workers: ReadonlyMap<string, string>; readonly devices: ReadonlyMap<string, string> }, gateOpen: boolean): Reporter {
-  if (row.reporterAnonymous) return { kind: 'ANONYMOUS', name: null, hidden: false, device: null }
+export function reporterOf(row: Pick<IncidentRow, 'reporterAnonymous' | 'reportedVia' | 'reportedById' | 'reportedByWorkerId' | 'deviceId'>, names: { readonly users: ReadonlyMap<string, string>; readonly workers: ReadonlyMap<string, string>; readonly devices: ReadonlyMap<string, { readonly name: string; readonly ownPhone: boolean }> }, gateOpen: boolean): Reporter {
+  if (row.reporterAnonymous) return { kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null }
   if (row.reportedVia === 'OFFICE') {
-    if (row.reportedById === SYSTEM_ACTOR_ID) return { kind: 'SYSTEM', name: null, hidden: false, device: null }
-    return { kind: 'USER', name: row.reportedById ? (names.users.get(row.reportedById) ?? null) : null, hidden: false, device: null }
+    if (row.reportedById === SYSTEM_ACTOR_ID) return { kind: 'SYSTEM', name: null, hidden: false, ownPhone: false, device: null }
+    return { kind: 'USER', name: row.reportedById ? (names.users.get(row.reportedById) ?? null) : null, hidden: false, ownPhone: false, device: null }
   }
-  const device = row.deviceId ? { id: row.deviceId, name: names.devices.get(row.deviceId) ?? '' } : null
-  return { kind: 'WORKER', name: gateOpen && row.reportedByWorkerId ? (names.workers.get(row.reportedByWorkerId) ?? null) : null, hidden: !gateOpen && row.reportedByWorkerId !== null, device }
+  const sent = row.deviceId ? names.devices.get(row.deviceId) : undefined
+  const ownPhone = sent?.ownPhone === true
+  const device = row.deviceId && !ownPhone ? { id: row.deviceId, name: sent?.name ?? '' } : null
+  return { kind: 'WORKER', name: gateOpen && row.reportedByWorkerId ? (names.workers.get(row.reportedByWorkerId) ?? null) : null, hidden: !gateOpen && row.reportedByWorkerId !== null, ownPhone, device }
 }
 
 /** Office users' names (display names), for owners, deciders and office reporters. */

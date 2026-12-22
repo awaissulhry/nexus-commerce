@@ -415,7 +415,7 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
                 <option value="">{t('filingDialog.choosePerson')}</option>
                 {people.map((person) => (
                   <option key={person.id} value={person.id}>
-                    {personName(person)}
+                    {personName(person, t)}
                   </option>
                 ))}
               </Select>

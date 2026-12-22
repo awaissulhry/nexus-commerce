@@ -397,6 +397,8 @@ model IncidentPerson {
   employeeId     String?               @db.Uuid
   /// … or someone from outside, by name.
   outsideName    String?
+  /// Somebody of the factory, not from outside: named by hand (no staff record), or not named yet. `outsideName` holds the name.
+  colleague      Boolean               @default(false)
   /// INJURED only: the parts hurt (each once), the side, the nature of the injury.
   bodyParts      IncidentBodyPart[]    @default([])
   bodySide       IncidentBodySide?

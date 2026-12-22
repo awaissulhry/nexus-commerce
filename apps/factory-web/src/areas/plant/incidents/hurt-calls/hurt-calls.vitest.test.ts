@@ -86,11 +86,11 @@ describe('the opened call', () => {
     for (const words of ['Sara Seed', 'cut in the hand', 'bandaged', 'Photo 1', 'Voice note 2', 'This opening was recorded.']) expect(html).toContain(words)
   })
   it('a call nobody was signed in for, and one whose health is gone, say so', () => {
-    expect(show({ state: 'open', value: { calls: [{ ...said, caller: null, files: [] }], recorded: true } })).toContain('Nobody was signed in on the tablet')
+    expect(show({ state: 'open', value: { calls: [{ ...said, caller: null, files: [] }], recorded: true } })).toContain('This call names nobody')
     const gone = show({ state: 'open', value: { calls: [{ ...said, caller: null, words: null, answer: null, files: [], erased: true }], recorded: false } })
     expect(gone).toContain('erased after their time')
     expect(gone).toContain('Nothing is left to read.')
-    expect(gone).not.toContain('Nobody was signed in')
+    expect(gone).not.toContain('names nobody')
   })
   it('a read that fails says why', () => {
     expect(show({ state: 'error', problem: 'problem.read' })).toMatch(/role="(alert|status)"/)

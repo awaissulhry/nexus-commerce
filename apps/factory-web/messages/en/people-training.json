@@ -630,10 +630,10 @@
       "title": "Fitness judgement"
     },
     "incidents": {
-      "notServed": "The incidents that name this person are not listed here yet: the incidents service has no read of one person's incidents. Open Plant › Incidents.",
-      "open": "Open Incidents",
+      "notServed": "The incidents that name this person are not listed here yet: the incidents service has no read of one person's incidents. Open Machines & safety › Accidents.",
+      "open": "Open Accidents",
       "restricted": "Safety and HR roles only.",
-      "title": "Incidents"
+      "title": "Accidents"
     },
     "ppe": {
       "col": {

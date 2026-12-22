@@ -293,7 +293,7 @@ describe('the record, anonymised, and the protected people (QHS-270)', () => {
     const record = (await ok('viewer', 'GET', `/safety/incidents/${named.id}`)).incident
     expect(record).toMatchObject({ number: named.number, kind: 'INJURY', people: { count: 1, injured: 1, canOpen: false }, canManage: false, canPeople: false, reporter: { kind: 'WORKER', name: null, hidden: true } })
     expect(JSON.stringify(record)).not.toContain(E1)
-    expect((await ok('viewer', 'GET', `/safety/incidents/${anonymous.id}`)).incident.reporter).toEqual({ kind: 'ANONYMOUS', name: null, hidden: false, device: null })
+    expect((await ok('viewer', 'GET', `/safety/incidents/${anonymous.id}`)).incident.reporter).toEqual({ kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null })
     expect(await no('viewer', 'POST', `/safety/incidents/${named.id}/people/open`, undefined, 403)).toEqual([])
     expect((await call('sales', 'GET', '/safety/incidents')).statusCode).toBe(403)
     expect((await ok('companyB', 'GET', '/safety/incidents')).incidents.every((row: Json) => row.companyId === T.companyB)).toBe(true)

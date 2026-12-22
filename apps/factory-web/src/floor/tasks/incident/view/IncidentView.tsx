@@ -87,7 +87,7 @@ export type IncidentStep =
       /** This tablet's workers to pick another worker from (names, as sign-in by name shows them). */
       readonly roster: readonly { readonly id: string; readonly name: string }[]
       /** The camera, the name picker or the outside name's field is open in place of the step. */
-      readonly open?: 'photo' | 'worker' | 'outside' | null
+      readonly open?: 'photo' | 'worker' | 'colleague' | 'outside' | null
       readonly outsideName?: string
       readonly busy?: boolean
       readonly problem?: TaskProblem | null
@@ -240,19 +240,20 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
         actions = [{ label: t('action.cancel'), icon: <X />, variant: 'quiet', onPress: () => send({ type: 'closeOpen' }) }]
         break
       }
-      if (step.open === 'outside') {
+      if (step.open === 'outside' || step.open === 'colleague') {
         const name = step.outsideName ?? ''
+        const colleague = step.open === 'colleague'
         body = (
           <div className="fw-floor-stack">
-            <h2 className="fw-floor-section-title">{t('people.outsideTitle')}</h2>
-            <Field label={t('people.outsideLabel')} hint={t('people.outsideHint')} required htmlFor="fw-in-outside">
+            <h2 className="fw-floor-section-title">{t(colleague ? 'people.colleagueTitle' : 'people.outsideTitle')}</h2>
+            <Field label={t('people.outsideLabel')} hint={t(colleague ? 'people.colleagueHint' : 'people.outsideHint')} required={!colleague} htmlFor="fw-in-outside">
               <Input id="fw-in-outside" value={name} maxLength={NAME_MAX} autoComplete="off" onChange={(event) => send({ type: 'outsideName', text: event.target.value })} />
             </Field>
           </div>
         )
         actions = [
           { label: t('action.cancel'), icon: <X />, variant: 'quiet', onPress: () => send({ type: 'closeOpen' }) },
-          { label: t('action.addPerson'), icon: <Plus />, heldReason: name.trim() ? null : t('held.outsideName'), onPress: () => send({ type: 'addOutsideName' }) },
+          { label: t('action.addPerson'), icon: <Plus />, heldReason: colleague || name.trim() ? null : t('held.outsideName'), onPress: () => send({ type: 'addOutsideName' }) },
         ]
         break
       }
@@ -336,7 +337,7 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
       const anonymousOk = mayGoWithoutName(draft.kind, step.anonymousKinds)
       const without = anonymousOk && draft.withoutName
       const why = sendHeld(draft, step.busy)
-      const facts = { meId: step.me.id, roster: step.roster.filter((person) => person.id !== step.me.id).length }
+      const facts = { meId: step.me.id }
       body = (
         <div className="fw-floor-stack">
           <EmergencyLine model={emergency} t={t} injury={injury} />
@@ -347,6 +348,7 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
               people={draft.people}
               t={t}
               onAction={send}
+              named={step.roster.some((person) => person.id !== step.me.id)}
               held={{
                 me: personHeld(draft, 'ME', facts),
                 worker: personHeld(draft, 'WORKER', facts),

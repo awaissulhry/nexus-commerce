@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
+import { DEFAULT_SCAN_SUBJECT } from '@nexus/factory-domain/production/settings/monitoring'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
@@ -182,10 +183,10 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
       const worker = await db.worker.findUnique({ where: { id: row.reportedByWorkerId }, select: { displayName: true } })
       if (worker) workers.set(row.reportedByWorkerId, worker.displayName)
     }
-    const devices = new Map<string, string>()
+    const devices = new Map<string, { name: string; ownPhone: boolean }>()
     if (row.deviceId) {
-      const device = await db.device.findUnique({ where: { id: row.deviceId }, select: { name: true } })
-      if (device) devices.set(row.deviceId, device.name)
+      const device = await db.device.findUnique({ where: { id: row.deviceId }, select: { name: true, mode: true, personalWorkerId: true } })
+      if (device) devices.set(row.deviceId, { name: device.name, ownPhone: device.mode === 'PHONE' && device.personalWorkerId !== null })
     }
     const request = row.maintenanceRequestId ? await db.maintenanceRequest.findUnique({ where: { id: row.maintenanceRequestId }, select: { id: true, status: true, unsafe: true } }) : null
     const count = people.get(row.id) ?? { count: 0, injured: 0 }
@@ -276,10 +277,17 @@ export async function floorStart(request: FastifyRequest) {
         }),
       )
     : []
+  // Who else was hurt or there: the people of the site by name, as its tablets name them. A site that keeps no names gives none: "a colleague".
+  const colleagues = await asTenantSystem(request).withClient(async (db) => {
+    const settings = await db.productionSettings.findFirst({ where: { siteId: context.siteId }, select: { scanSubject: true } })
+    if ((settings?.scanSubject ?? DEFAULT_SCAN_SUBJECT) !== 'WORKER') return []
+    return db.worker.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, displayName: true }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: 500 })
+  })
   return {
     emergency: { number: local.number, firstAiders: firstAiders.map((row) => ({ name: row.employee?.displayName ?? row.outsideName ?? '', shift: row.shiftPattern?.name ?? null })) },
     here: local.station ? { station: local.station, machines: local.machines } : null,
     areas: local.areas,
+    colleagues: colleagues.map((row) => ({ id: row.id, name: row.displayName })),
     anonymousKinds: [...ANONYMOUS_KINDS],
   }
 }

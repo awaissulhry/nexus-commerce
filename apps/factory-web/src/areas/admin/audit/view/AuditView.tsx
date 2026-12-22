@@ -117,7 +117,7 @@ function useWords() {
   const who = (entry: AuditEntry) => say(whoOf(entry))
   const record = (entry: AuditEntry) => {
     const label = recordLabel(entry)
-    return `${type(entry.recordType)} ${label ?? shortId(entry.recordId)}`
+    return `${type(entry.recordType)} ${label ?? (entry.recordId ? shortId(entry.recordId) : '')}`.trim()
   }
   return { t, say, did, knows, type, field, value, who, record }
 }
@@ -698,7 +698,7 @@ export function EntryDetail({ model, entry }: { model: AuditViewModel; entry: Au
             { label: t('audit.ctx.device'), value: entry.deviceName ?? '—' },
             { label: t('audit.ctx.surface'), value: t(`audit.surface.${entry.audience}`) },
             { label: t('audit.ctx.action'), value: <code className="fw-adm-code">{entry.action}</code> },
-            { label: t('audit.ctx.record'), value: <code className="fw-adm-code">{`${entry.recordType} ${entry.recordId}`}</code> },
+            { label: t('audit.ctx.record'), value: <code className="fw-adm-code">{`${entry.recordType} ${entry.recordId ?? '—'}`}</code> },
             { label: t('audit.ctx.request'), value: <code className="fw-adm-code">{entry.requestId}</code> },
             { label: t('audit.ctx.key'), value: entry.idempotencyKey ? <code className="fw-adm-code">{entry.idempotencyKey}</code> : '—', hint: t('audit.ctx.keyHint') },
           ]}

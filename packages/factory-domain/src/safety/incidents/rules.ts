@@ -125,6 +125,8 @@ export interface PersonInput {
   readonly involvement: Involvement
   readonly employeeId?: string | null | undefined
   readonly outsideName?: string | null | undefined
+  /** Somebody of the factory without a staff record here, or not named yet: `outsideName` holds the name. */
+  readonly colleague?: boolean | undefined
   readonly bodyParts?: readonly BodyPart[] | undefined
   readonly bodySide?: BodySide | null | undefined
   readonly nature?: InjuryNature | null | undefined
@@ -143,6 +145,9 @@ export function injuryProblems(person: Omit<PersonInput, 'employeeId' | 'outside
   }
   return problems
 }
+
+/** A colleague whose name the reporter does not know or a site that keeps no names: written so, never as somebody from outside. The screens say it in the reader's language. */
+export const UNNAMED_COLLEAGUE = 'A colleague'
 
 /** A person's shape: a person of the company or someone from outside by name, exactly one, and the injury's shape. */
 export function personProblems(person: PersonInput, path = 'people/0'): { path: string; message: string }[] {

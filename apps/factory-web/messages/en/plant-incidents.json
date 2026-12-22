@@ -1,7 +1,7 @@
 {
   "access": {
-    "body": "Incidents are open to the safety, HR and production roles. Ask your administrator if you need them.",
-    "title": "No access to incidents"
+    "body": "Accidents are open to the safety, HR and production roles. Ask your administrator if you need them.",
+    "title": "No access to accidents"
   },
   "action": {
     "add": "Add action",
@@ -49,7 +49,7 @@
   "band": {
     "export": "Export (anonymised)",
     "exportHint": "Use Export above the list: names and injuries never go in the file.",
-    "label": "Incidents",
+    "label": "Accidents",
     "more": "More",
     "nextDeadline": "Next INAIL deadline {number}:",
     "noDeadline": "No INAIL deadline running",
@@ -302,7 +302,7 @@
     "note": "Anonymised: no person in the list.",
     "rows": "Rows",
     "search": "Number",
-    "title": "Incidents"
+    "title": "Accidents"
   },
   "madeInto": {
     "MAINTENANCE_JOB": "Maintenance job",
@@ -416,7 +416,9 @@
   "person": {
     "firstAid": "First aid given",
     "hospital": "Sent to hospital",
-    "outside": "from outside"
+    "outside": "from outside",
+    "unnamed": "A colleague, not named yet",
+    "colleague": "one of ours, no staff record"
   },
   "photos": {
     "add": "Add a photo",
@@ -434,8 +436,8 @@
     "more": "Only the first {count} incidents are printed: narrow the filters for the rest.",
     "note": "Anonymised list for the safety meeting: no person, injury or filing type.",
     "number": "Number",
-    "tableLabel": "Incidents",
-    "title": "Incidents (anonymised)"
+    "tableLabel": "Accidents",
+    "title": "Accidents (anonymised)"
   },
   "priority": {
     "P1": "P1 · urgent",
@@ -457,7 +459,7 @@
     "unavailable": "The server did not answer: try again."
   },
   "record": {
-    "back": "Incidents",
+    "back": "Accidents",
     "cancel": "Cancel the report",
     "cancelHint": "A duplicate or a mistake, with the reason.",
     "cancelledAt": "Cancelled {at} by {by}",
@@ -671,7 +673,8 @@
     "when": "When",
     "where": "Where",
     "fromCall": "Came from",
-    "calledAt": "A call for help on {at}"
+    "calledAt": "A call for help on {at}",
+    "ownPhone": "From an own phone"
   },
   "hurtCall": {
     "title": "{count, plural, one {A call for a hurt person has no report yet} other {# calls for a hurt person have no report yet}}",
@@ -709,7 +712,7 @@
     "close": "Close",
     "reading": "Reading the call…",
     "who": "Who called",
-    "nobodySignedIn": "Nobody was signed in on the tablet",
+    "namesNobody": "This call names nobody: nobody was signed in, or this site does not keep who.",
     "words": "What they wrote",
     "answer": "What was answered",
     "files": "Photos and voice notes",

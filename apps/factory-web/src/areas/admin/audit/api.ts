@@ -25,7 +25,7 @@ export const auditEntrySchema = z.object({
   partyId: z.string().nullable(),
   action: z.string(),
   recordType: z.string(),
-  recordId: z.string(),
+  recordId: z.string().nullable(),
   /** What the command recorded; money the reader may not see is left out by the API (grainedJson). */
   before: z.unknown().optional(),
   after: z.unknown().optional(),

@@ -169,7 +169,7 @@ export const incidentSchema = z.object({
   severity: z.enum(INCIDENT_SEVERITIES).nullable(),
   status: z.enum(INCIDENT_STATUSES),
   reportedVia: z.enum(REPORTED_VIA),
-  reporter: z.object({ kind: z.enum(['ANONYMOUS', 'WORKER', 'USER', 'SYSTEM']), name: z.string().nullable(), hidden: z.boolean(), device: z.object({ id: z.string(), name: z.string() }).nullable() }),
+  reporter: z.object({ kind: z.enum(['ANONYMOUS', 'WORKER', 'USER', 'SYSTEM']), name: z.string().nullable(), hidden: z.boolean(), ownPhone: z.boolean(), device: z.object({ id: z.string(), name: z.string() }).nullable() }),
   seen: by.nullable(),
   closed: by.nullable(),
   cancelled: by.extend({ reason: z.string().nullable() }).nullable(),
@@ -197,6 +197,8 @@ export const personSchema = z.object({
   involvement: z.enum(INVOLVEMENTS),
   employee: z.object({ id: z.string(), name: z.string() }).nullable(),
   outsideName: z.string().nullable(),
+  /** Somebody of the factory named by hand, or not named yet; without it a person without a record is from outside. */
+  colleague: z.boolean(),
   bodyParts: z.array(z.enum(BODY_PARTS)),
   bodySide: z.enum(BODY_SIDES).nullable(),
   nature: z.enum(INJURY_NATURES).nullable(),

@@ -77,7 +77,10 @@
     "pickLabel": "Scegli il suo nome",
     "outsideTitle": "Un esterno",
     "outsideLabel": "Il suo nome",
-    "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome."
+    "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome.",
+    "colleague": "Un collega",
+    "colleagueTitle": "Un collega",
+    "colleagueHint": "Il nome, oppure lascia vuoto: lo chiede chi segue la sicurezza."
   },
   "photo": {
     "title": "Una foto del posto",
@@ -161,7 +164,6 @@
     "photoWindow": "Più di 30 minuti dalla segnalazione: ora le foto le aggiunge l’ufficio",
     "peopleFull": "Al massimo venti persone in una segnalazione",
     "meAdded": "Ci sei già nella segnalazione",
-    "noRoster": "Questo tablet non ha l’elenco dei nomi: aggiungili come esterni, oppure li aggiunge l’ufficio",
     "thatIsMe": "Sei tu: usa Io",
     "personAdded": "Questa persona è già nella segnalazione",
     "outsideName": "Prima scrivi il suo nome"
