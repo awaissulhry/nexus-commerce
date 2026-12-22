@@ -132,7 +132,8 @@
       "FINAL_RELEASE": "{style} cannot be released by quality for {market}",
       "SHIPMENT": "{style} cannot ship to {market}",
       "other": "{style} for {market}"
-    }
+    },
+    "waitingUnread": "What the orders wait for could not be read. Look under Missing."
   },
   "all": {
     "title_one": "Needs action: 1 line",

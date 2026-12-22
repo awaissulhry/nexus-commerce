@@ -9,8 +9,9 @@ import { FileDropzone, Modal } from '../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { PaperTabs } from '../_tabs/PaperTabs'
+import { CertificateWindowView } from './CertificateWindowView'
 import type { Paper, Product } from './api'
-import { addHref, countOf, firstName, keyOf, languagesOf, NS, type MissingModel, type OnMissing } from './model'
+import { countOf, firstName, keyOf, LABELS, languagesOf, NS, type MissingModel, type OnMissing } from './model'
 import './missing.css'
 
 const ICON: Readonly<Record<MissingPaper, typeof BadgeCheck>> = { LABEL_TEMPLATE: TagIcon, CERTIFICATE: BadgeCheck, DECLARATION_OF_CONFORMITY: FileCheck, USER_INFORMATION: FileText }
@@ -52,6 +53,7 @@ export function MissingView({ model, onAction }: { readonly model: MissingModel;
         <ProductCard key={product.style.id} product={product} model={model} onAction={onAction} />
       ))}
       {model.dialog ? <Signed model={model} onAction={onAction} /> : null}
+      {model.certificate ? <CertificateWindowView window={model.certificate} model={model} onAction={onAction} /> : null}
     </div>
   )
 }
@@ -132,10 +134,10 @@ function PaperLine({ product, paper, model, onAction }: { readonly product: Prod
         ) : null}
         {paper.acts.map((act, index) => {
           if (act === 'ASK' && paper.asked) return null
-          if (act === 'ADD') {
+          if (act === 'ADD' && paper.paper !== 'CERTIFICATE') {
             return (
               <Button key={act} size="sm" variant="primary" asChild>
-                <Link href={`${model.prefix}${addHref(paper)}`}>{t('act.ADD')}</Link>
+                <Link href={`${model.prefix}${LABELS}`}>{t('act.ADD')}</Link>
               </Button>
             )
           }

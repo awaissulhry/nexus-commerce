@@ -9,6 +9,7 @@ import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } 
 import { Button, FilterChip, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
+import { WaitingOrders } from '../../missing/Waiting'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { GATE_FEED_FILTERS, STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
@@ -196,6 +197,7 @@ export function ActionsPanel({ model, actions }: Props) {
   const state = stateOf(read, t('actions.failed'), 'lines', () => actions?.onRetry?.('board'))
   const value = read.status === 'ready' ? read.value : null
   const count = value?.needsAction.count ?? 0
+  const waiting = model.waiting.status === 'ready' ? model.waiting.value : []
   return (
     <Card padded>
       <section aria-labelledby="cs-actions-title" className="fw-cs-panel" id="cs-actions">
@@ -206,9 +208,15 @@ export function ActionsPanel({ model, actions }: Props) {
             </Button>
           ) : null}
         </Head>
+        {waiting.length > 0 ? <WaitingOrders lines={waiting} prefix={model.prefix} /> : null}
         {state ??
           (value && value.needsAction.lines.length === 0 ? (
-            <EmptyState title={t('actions.empty')} description={t('actions.emptyBody')} />
+            waiting.length > 0 ? null : model.waiting.status === 'ready' ? (
+              <EmptyState title={t('actions.empty')} description={t('actions.emptyBody')} />
+            ) : (
+              // What the orders wait for is not read: only what the board itself knows is said.
+              <EmptyState title={t('actions.emptyBody')} description={model.waiting.status === 'error' ? t('actions.waitingUnread') : undefined} />
+            )
           ) : value ? (
             <GateExplainer form="list" checks={lineChecks(t, value.needsAction.lines, value, model, locale)} labels={{ ...ds.gateExplainer, list: t('actions.listLabel') }} lawLabels={ds.lawRef} />
           ) : null)}

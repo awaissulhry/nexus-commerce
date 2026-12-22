@@ -3,6 +3,7 @@ import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { PAPER_TABS } from '../_tabs/PaperTabs'
 import type { Missing, Paper, Product } from './api'
 import { MissingView } from './MissingView'
+import { openWindow } from './certificate'
 import type { MissingModel } from './model'
 
 /** Certificates & papers › Missing with made-up products: every paper and state, for who adds them and for who asks. */
@@ -31,7 +32,7 @@ export const SUIT = product('suit', 'Seed Race Suit', 'SEED-SUT-04', [
 ], { day: '2027-03-01', orders: [], ordersCount: 1 })
 
 const missing = (products: readonly Product[], over: Partial<Missing> = {}): Missing => ({ today: '2026-12-22', products: [...products], complete: 12, more: false, ...over })
-const model = (over: Partial<MissingModel> = {}): MissingModel => ({ all: missing([GLOVES, JACKET, SUIT]), problem: null, prefix: '/w/SEED%20A', tabs: PAPER_TABS, busy: null, dialog: null, dialogBusy: false, dialogProblem: null, ...over })
+const model = (over: Partial<MissingModel> = {}): MissingModel => ({ all: missing([GLOVES, JACKET, SUIT]), problem: null, prefix: '/w/SEED%20A', tabs: PAPER_TABS, busy: null, dialog: null, certificate: null, dialogBusy: false, dialogProblem: null, ...over })
 const asker = (one: Product, askedToo = false): Product => ({ ...one, papers: one.papers.map((each, index) => ({ ...each, acts: ['ASK'], asked: askedToo && index === 0 ? { taskId: 't-1', who: QUINN.name, at: '2026-12-22T08:30:00.000Z' } : null })) })
 
 const Still = ({ model: still }: { readonly model: MissingModel }) => createElement(MissingView, { model: still, onAction: () => undefined })
@@ -44,6 +45,8 @@ export const designScreen = defineDesignScreen<MissingModel>({
     { id: 'all', label: 'Who adds the papers', model: model() },
     { id: 'asks', label: 'Who asks: Ask Quinn…, one is asked already', model: model({ all: missing([asker(GLOVES, true), asker(JACKET)]), tabs: ['missing', 'certificates', 'declarations', 'labels'] }) },
     { id: 'nobody', label: 'Nobody may add it yet', model: model({ all: missing([{ ...GLOVES, papers: GLOVES.papers.map((each) => ({ ...each, who: [], acts: [] })) }]) }) },
+    { id: 'window-certificate', label: 'A certificate from its paper to the register', model: model({ certificate: openWindow(SUIT, 'c', { style: null, bodies: [{ id: 'b1', number: '0302', name: 'Seed Test House', country: 'IT' } as never], register: [] }) }) },
+    { id: 'window-certificate-stopped', label: 'It stopped half way', model: model({ certificate: openWindow(SUIT, 'c', { style: null, bodies: [], register: [] }), dialogProblem: 'certificate.stopped' }) },
     { id: 'empty', label: 'Every paper is here', model: model({ all: missing([]) }) },
     { id: 'reading', label: 'Reading', model: model({ all: null }) },
     { id: 'failed', label: 'Could not be read', model: model({ all: null, problem: 'problem.read' }) },

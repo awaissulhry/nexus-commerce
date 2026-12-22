@@ -17,6 +17,7 @@
 .fw-missing-papers-icon[data-tone='warning'] { color: var(--nds-warning); }
 .fw-missing-papers-title, .fw-missing-papers-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .fw-missing-papers-acts { justify-content: flex-end; }
+.fw-missing-papers-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--nds-space-12); align-items: start; }
 .fw-missing-papers-label { flex-basis: 100%; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
 .fw-missing-papers-foot { margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 

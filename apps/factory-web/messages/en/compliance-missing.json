@@ -65,7 +65,8 @@
     "added": "The paper is on file.",
     "asked": "{who} is asked.",
     "already": "{who} was asked already.",
-    "back": "The question is taken back."
+    "back": "The question is taken back.",
+    "certificate": "The certificate of {style} is in the register."
   },
   "empty": {
     "title": "No paper is missing",
@@ -92,5 +93,42 @@
     "EXISTS": "This paper is made already.",
     "NOT_PPE": "This product needs no such paper.",
     "file": "Only a PDF fits here."
+  },
+  "certificate": {
+    "title": "Certificate of {style}",
+    "sub": "Fill in what stands on the paper. It is in the register at once.",
+    "send": "Put it in the register",
+    "file": "The certificate (PDF)",
+    "heldFile": "Add the PDF first.",
+    "number": "Certificate number",
+    "from": "Valid from",
+    "to": "Valid to",
+    "standard": "Standard",
+    "class": "Class {class}",
+    "body": "Notified body",
+    "bodyPick": "Pick one",
+    "bodyName": "Notified body",
+    "bodyNumber": "Its number",
+    "bodyNumberHint": "4 digits.",
+    "covers": "It covers every colour and size of {style}.",
+    "onlySome": "The paper names only some? Fill it in step by step…",
+    "mtm": "The paper also covers made to measure",
+    "duplicate": "This certificate is in the register already.",
+    "stopped": "It stopped half way. A draft is in the register. Press again: it goes on where it stopped."
+  },
+  "waiting": {
+    "label": "What the orders wait for",
+    "orders_one": "{count} order waits for {paper} of {style}",
+    "orders_other": "{count} orders wait for {paper} of {style}",
+    "works_one": "{count} work order waits for {paper} of {style}",
+    "works_other": "{count} work orders wait for {paper} of {style}",
+    "paper": {
+      "CERTIFICATE": "the CE certificate",
+      "LABEL_TEMPLATE": "the text of the sewn-in label",
+      "DECLARATION_OF_CONFORMITY": "the signed declaration",
+      "USER_INFORMATION": "the leaflet for the user"
+    },
+    "go": "Solve it…",
+    "all": "See all {count}"
   }
 }
