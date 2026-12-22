@@ -123,7 +123,8 @@ const SUITES = {
   followups: { folder: FOLLOWUPS, extra: [] },
   people: { folder: PEOPLE, extra: [] },
   quality: { folder: QUALITY, extra: [] },
-  portal: { folder: PORTAL, extra: [] },
+  // One file at a time: three files load the whole start data, and side by side on a small machine a step of it passes its 5 seconds.
+  portal: { folder: PORTAL, extra: ['--maxWorkers=1'] },
   product: { folder: PRODUCT, extra: [] },
   // B-W2b-359
   'sales-depth': { folder: SALES_DEPTH, extra: [] },
