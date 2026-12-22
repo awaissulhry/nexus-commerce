@@ -41,6 +41,7 @@ import {
   shortId,
   TILES,
   typeKey,
+  valueKey,
   whereOf,
   whoOf,
   withQuery,
@@ -87,6 +88,7 @@ export function AuditView({ model, actions }: { model: AuditViewModel; actions?:
 /** The first key of `keys` this page has words for, else the fallback. */
 function useWords() {
   const t = useT('admin-audit')
+  const locale = useLocale()
   const say = (words: Words) => t(words.key, words.params)
   /** Whether this page has words of its own for the action (else "changed", with the code shown beside it). */
   const knows = (entry: Pick<AuditEntry, 'action'>) => t(didKey(entry.action)) !== didKey(entry.action)
@@ -105,12 +107,19 @@ function useWords() {
     const text = t(key)
     return text === key ? fieldWords(name) : text
   }
+  /** A value in words where the page has some, else as recorded. */
+  const value = (name: string, raw: string | null) => {
+    const known = valueKey(name, raw)
+    if (!known) return raw ?? '—'
+    const text = t(known.key, known.params?.day ? { day: formatDate(`${known.params.day}T12:00:00Z`, { locale }) } : undefined)
+    return text === known.key ? raw! : text
+  }
   const who = (entry: AuditEntry) => say(whoOf(entry))
   const record = (entry: AuditEntry) => {
     const label = recordLabel(entry)
     return `${type(entry.recordType)} ${label ?? shortId(entry.recordId)}`
   }
-  return { t, say, did, knows, type, field, who, record }
+  return { t, say, did, knows, type, field, value, who, record }
 }
 
 function Audit({ model, actions }: { model: AuditViewModel; actions?: AuditActions }) {
@@ -465,7 +474,7 @@ export function ChangedCell({ entry }: { entry: AuditEntry }) {
   const words = useWords()
   const rows = changedRows(entry.before, entry.after)
   if (rows.length === 0) return <span className="fw-adm-hint">{words.t('audit.change.none')}</span>
-  const line = (row: (typeof rows)[number]) => words.t('audit.change.row', { field: words.field(row.field), from: row.from ?? '—', to: row.to ?? '—' })
+  const line = (row: (typeof rows)[number]) => words.t('audit.change.row', { field: words.field(row.field), from: words.value(row.field, row.from), to: words.value(row.field, row.to) })
   return (
     <span className="fw-adm-two">
       <span className="fw-adm-audit-change" title={line(rows[0]!)}>
@@ -747,10 +756,10 @@ function ChangeTable({ entry }: { entry: AuditEntry }) {
             {row.changed && <Tag tone="info">{t('audit.entry.changed')}</Tag>}
           </span>,
           <span key="from" className="fw-adm-audit-value">
-            {row.from ?? '—'}
+            {words.value(row.field, row.from)}
           </span>,
           <span key="to" className="fw-adm-audit-value">
-            {row.to ?? '—'}
+            {words.value(row.field, row.to)}
           </span>,
         ],
       }))}

@@ -1,4 +1,5 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { letterDayOf } from '@nexus/factory-domain/production/settings/monitoring'
 import { AUDIT_AREAS, AUDIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { parseTerm } from '@nexus/factory-domain/views/filters/term'
 import { olderWindow, termOfAddress, withOlder } from '../../../list-frame/filters/model'
@@ -301,6 +302,18 @@ export const fieldWords = (field: string) =>
     .replace(/[_.]+/g, ' ')
     .toLowerCase()
     .trim()
+
+/** The fields that hold the basis for naming workers: the floor rules' and a purpose of people data's. */
+const BASIS_FIELDS: readonly string[] = ['monitoringBasis', 'basis']
+/**
+ * A recorded value in words, where this page has some: a code of a list (`audit.value.<field>.<CODE>`; the view shows the value itself
+ * when the catalogue has none), and the day the workers got the letter. Null: no words, show the value.
+ */
+export function valueKey(field: string, value: string | null): { key: string; params?: Record<string, string> } | null {
+  const day = letterDayOf(value)
+  if (day) return { key: 'audit.value.letterOn', params: { day } }
+  return value !== null && /^[A-Z][A-Z_]+$/.test(value) ? { key: `audit.value.${BASIS_FIELDS.includes(field) ? 'basis' : field.replace(/[^A-Za-z0-9]+/g, '_')}.${value}` } : null
+}
 
 /** The money grains the person does not hold (permissions `money.<grain>`): their values are left out of the log. */
 export function hiddenGrains(permissions: readonly string[]): string[] {

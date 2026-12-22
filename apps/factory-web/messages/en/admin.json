@@ -337,7 +337,8 @@
     },
     "zones": {
       "usual": "Usual ones",
-      "others": "Every other time zone"
+      "others": "Every other time zone",
+      "pick": "Choose the time zone"
     }
   },
   "company": {
@@ -457,6 +458,10 @@
       "action": "Archive site"
     },
     "archivedBanner": "Archived: this site is kept for its history; nothing new can be made on it.",
+    "country": {
+      "ask": "This site says {site}, its company stands in {company}. Is that right?",
+      "move": "It stands in {country}"
+    },
     "structure": {
       "empty": "Add your first line, then its stations",
       "emptyCentres": "Each station belongs to a work centre: add the work centres too (Cutting, Sewing, Inspection…).",
@@ -589,7 +594,8 @@
       "renamed": "Renamed.",
       "moved": "Station moved.",
       "archived": "Archived.",
-      "floor": "Floor times saved."
+      "floor": "Floor times saved.",
+      "country": "The site’s country is saved."
     },
     "printers": {
       "count_one": "{count} printer",

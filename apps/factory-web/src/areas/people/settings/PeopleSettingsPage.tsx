@@ -364,7 +364,7 @@ export function PeopleSettingsPage() {
       setPrivacyEdit(null)
       setPrivacyProblem(null)
     },
-    onSwitchOn: (site, purpose) => setGateDialog({ kind: 'on', site: site.site, purpose, siteBasis: site.siteBasis, basisKind: '', reference: '', coversLeads: false, leads: false, reason: '', busy: false, problem: null }),
+    onSwitchOn: (site, purpose) => setGateDialog({ kind: 'on', site: site.site, purpose, siteBasis: site.siteBasis, inItaly: site.inItaly, basisKind: '', reference: '', coversLeads: false, leads: false, reason: '', busy: false, problem: null }),
     onSwitchOff: (site, entry) => entry.gate && setGateDialog({ kind: 'off', site: site.site, purpose: entry.purpose, version: entry.gate.version, reason: '', busy: false, problem: null }),
     onLeads: (site, entry, next) => {
       if (!entry.gate) return

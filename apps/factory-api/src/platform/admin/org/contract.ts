@@ -168,7 +168,8 @@ export const getSiteContract = defineContract({
   response: {
     200: output({
       site: siteView,
-      company: output({ id: id(), code: z.string(), legalName: z.string() }),
+      /** `country`: where the company stands (its registered office, else the country it was made with): a site without an address stands there. */
+      company: output({ id: id(), code: z.string(), legalName: z.string(), country: z.string() }),
       lines: z.array(lineView),
       workCentres: z.array(workCentreView),
       stations: z.array(stationView),

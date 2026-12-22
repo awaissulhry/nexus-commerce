@@ -266,8 +266,9 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
         sites: sites.map((site) => {
           const row = rules.get(site.id) ?? null
           const scanSubject = scanSubjectOf(row)
-          const { readyForFloor } = floorRulesStatus({ scanSubject, basisOnRecord: (row?.monitoringBasis ?? null) !== null })
-          return { siteId: site.id, companyId: site.companyId, name: site.name, state: readyForFloor ? (scanSubject === 'STATION' ? ('STATION' as const) : ('NAMES' as const)) : ('NO_BASIS' as const), inItaly: siteCountry(site, site.company) === 'IT', may: mayAt(PRODUCTION_SETTINGS_MANAGE, site) }
+          const inItaly = siteCountry(site, site.company) === 'IT'
+          const { readyForFloor } = floorRulesStatus({ scanSubject, basisOnRecord: (row?.monitoringBasis ?? null) !== null, inItaly })
+          return { siteId: site.id, companyId: site.companyId, name: site.name, state: readyForFloor ? (scanSubject === 'STATION' ? ('STATION' as const) : ('NAMES' as const)) : ('NO_BASIS' as const), inItaly, may: mayAt(PRODUCTION_SETTINGS_MANAGE, site) }
         }),
       }
     }

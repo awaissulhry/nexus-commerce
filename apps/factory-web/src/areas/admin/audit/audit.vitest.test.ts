@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { GATE_PURPOSES } from '@nexus/factory-domain/people/privacy/purposes'
+import { letterReference, MONITORING_BASES, SCAN_SUBJECTS } from '@nexus/factory-domain/production/settings/monitoring'
 import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -36,6 +38,7 @@ import {
   stateFromParams,
   tilesQueryOf,
   type AuditViewModel,
+  valueKey,
   valueText,
   whereOf,
   whoOf,
@@ -139,6 +142,23 @@ describe('the words of an entry', () => {
     expect(valueText(null)).toBeNull()
     expect(valueText({ long: 'x'.repeat(200) })!.length).toBe(120)
     expect(fieldWords('startValue')).toBe('start value')
+  })
+
+  it('says a recorded value in words where the page has some: why the floor may name workers, and the day of their letter', () => {
+    expect(valueKey('monitoringBasis', 'WORKERS_INFORMED')).toEqual({ key: 'audit.value.basis.WORKERS_INFORMED' })
+    expect(valueKey('monitoringReference', letterReference('2026-12-20'))).toEqual({ key: 'audit.value.letterOn', params: { day: '2026-12-20' } })
+    expect([valueKey('name', 'Anna'), valueKey('monitoringBasis', null)]).toEqual([null, null])
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['admin-audit']!
+      for (const kind of MONITORING_BASES) expect(words[`audit.value.basis.${kind}`], `${locale} ${kind}`).toBeTruthy()
+      for (const subject of SCAN_SUBJECTS) expect(words[`audit.value.scanSubject.${subject}`], `${locale} ${subject}`).toBeTruthy()
+      for (const purpose of GATE_PURPOSES) expect(words[`audit.value.purpose.${purpose}`], `${locale} ${purpose}`).toBeTruthy()
+    }
+    const entry: AuditEntry = { ...AUDIT_ENTRIES[0]!, before: null, after: { monitoringBasis: 'WORKERS_INFORMED', monitoringReference: letterReference('2026-12-20') } }
+    const drawn = (locale: 'en' | 'it') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['admin', 'admin-audit']) }, createElement(ChangedCell, { entry })))
+    expect(drawn('en')).toContain('the workers got the letter on 20/12/2026')
+    expect(drawn('it')).toContain('i lavoratori hanno ricevuto la lettera il 20/12/2026')
+    expect(drawn('it')).not.toContain('WORKERS_INFORMED')
   })
 
   it('knows the money a person does not see, the tablet time that differs, and finds on the page', () => {

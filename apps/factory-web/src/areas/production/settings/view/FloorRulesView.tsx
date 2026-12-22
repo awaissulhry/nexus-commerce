@@ -11,13 +11,13 @@ import type { BundleRules, FloorRules, FullLists } from '../w2b-api'
 import type { ChecksDraft, CouponsDraft } from '../w2b-model'
 import { CouponsCard, FloorChecksCard, FullListsNote } from './W2bCards'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { letterDayOf, MONITORING_BASES } from '@nexus/factory-domain/production/settings/monitoring'
+import { ITALIAN_BASES, letterDayOf } from '@nexus/factory-domain/production/settings/monitoring'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
-import { bundleHeld, draftOf, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
+import { bundleHeld, draftOf, fittingBasis, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
 import '../floor-rules.css'
 
 export interface Part<T> {
@@ -232,12 +232,12 @@ function Failed({ actions, problem }: { actions?: FloorRulesActions; problem: st
   )
 }
 
-const BASIS_WORDS: Record<BasisKind, string> = { UNION_AGREEMENT: 'fr.basis.UNION_AGREEMENT', INL_AUTHORISATION: 'fr.basis.INL_AUTHORISATION', NOT_REQUIRED: 'fr.basis.NOT_REQUIRED' }
+const BASIS_WORDS: Record<BasisKind, string> = { UNION_AGREEMENT: 'fr.basis.UNION_AGREEMENT', INL_AUTHORISATION: 'fr.basis.INL_AUTHORISATION', NOT_REQUIRED: 'fr.basis.NOT_REQUIRED', WORKERS_INFORMED: 'fr.basis.letter' }
 
 /** The basis on record in words: outside Italy the day the workers got the letter, in Italy the kind and its reference. */
 function basisParts(t: ReturnType<typeof useT>, basis: { readonly kind: BasisKind; readonly reference: string }, locale: Locale): { kind: string; reference: string } {
   const day = letterDayOf(basis.reference)
-  return day ? { kind: t('fr.basis.letter'), reference: formatDate(`${day}T12:00:00Z`, { locale }) } : { kind: t(BASIS_WORDS[basis.kind]), reference: basis.reference }
+  return { kind: t(BASIS_WORDS[basis.kind]), reference: day ? formatDate(`${day}T12:00:00Z`, { locale }) : basis.reference }
 }
 
 function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: FloorRulesActions; detail: RulesDetail }) {
@@ -245,11 +245,11 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const rules = detail.rules
-  const saved = useMemo(() => draftOf(rules), [rules])
+  const saved = useMemo(() => draftOf(rules, detail.inItaly), [rules, detail.inItaly])
   const [draft, setDraft] = useState<SwitchDraft>(model.draft ?? saved)
   const [confirm, setConfirm] = useState(!!model.confirmOpen)
   useEffect(() => setConfirm(!!model.confirmOpen), [model.confirmOpen])
-  const plan = planOf(rules, draft)
+  const plan = planOf(rules, draft, detail.inItaly)
   const editable = model.can.manage
   const busy = model.busy === 'switch'
   const held = heldFor(plan.held, detail.inItaly)
@@ -308,30 +308,31 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
             <div className="fw-fr-basis">
               <h3 className="fw-fr-subtitle">{t(detail.inItaly ? 'fr.basis.title' : 'fr.basis.letterTitle')}</h3>
               {editable && !detail.inItaly ? (
-                <Field label={t('fr.basis.letterDay')} required={!basis} hint={t('fr.basis.letterHint')}>
+                <Field label={t('fr.basis.letterDay')} required={!fittingBasis(rules, detail.inItaly)} hint={t('fr.basis.letterHint')}>
                   <DateField value={letterDayIn(draft)} locale={INTL_LOCALE[locale]} max={businessDate(new Date(), model.timeZone)} disabled={busy} onChange={(day) => set(letterBasis(day))} />
                 </Field>
               ) : editable ? (
                 <>
-                  <Field label={t('fr.basis.kind')} required={!basis}>
+                  <Field label={t('fr.basis.kind')} required={!fittingBasis(rules, detail.inItaly)}>
                     <Select value={draft.basisKind} disabled={busy} onChange={(event) => set({ basisKind: event.target.value as BasisKind | '' })}>
                       <option value="" disabled>
                         {t('fr.basis.pick')}
                       </option>
-                      {MONITORING_BASES.map((kind) => (
+                      {ITALIAN_BASES.map((kind) => (
                         <option key={kind} value={kind}>
                           {t(BASIS_WORDS[kind])}
                         </option>
                       ))}
                     </Select>
                   </Field>
-                  <Field label={t('fr.basis.reference')} required={!basis} hint={t('fr.basis.referenceHint')}>
+                  <Field label={t('fr.basis.reference')} required={!fittingBasis(rules, detail.inItaly)} hint={t('fr.basis.referenceHint')}>
                     <Input value={draft.reference} maxLength={240} disabled={busy} onChange={(event) => set({ reference: event.target.value })} />
                   </Field>
                 </>
               ) : (
                 <p className="fw-fr-text">{basis ? t('fr.basis.onRecord', basisParts(t, basis, locale)) : t(detail.inItaly ? 'fr.basis.none' : 'fr.basis.noLetter')}</p>
               )}
+              {editable && basis && !fittingBasis(rules, detail.inItaly) && <p className="fw-fr-text">{t('fr.basis.onRecord', basisParts(t, basis, locale))}</p>}
               {basis && (
                 <p className="fw-fr-sub">
                   {basis.recordedByName

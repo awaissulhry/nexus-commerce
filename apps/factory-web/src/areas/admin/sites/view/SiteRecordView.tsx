@@ -7,8 +7,10 @@ import { Banner, Card, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } f
 import { Button, Input, NumberStepper, Pill, Select, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { countryName } from '../../../../lib/countries'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { WORK_CENTRE_KINDS, type Device, type Printer, type SiteStructure, type WorkCentre, type WorkCentreKind } from '../../shared/api'
+import { siteCountryDoubt } from '../../companies/model'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { AdminMessages, FrameState, ListKeysHelp, ListState, NoticeBanner, RecordProblem } from '../../shared/view/parts'
 // ---- B-TH-269: the site on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
@@ -43,6 +45,8 @@ export interface SiteRecordActions {
   onRename?: (target: 'line' | 'station' | 'centre', id: string, name: string) => Promise<boolean>
   onMove?: (stationId: string, lineId: string | null) => Promise<boolean>
   onArchive?: (target: 'line' | 'station' | 'centre' | 'site', id: string) => Promise<boolean>
+  /** The site stands in this country (its company's): asked where the two differ. */
+  onCountry?: (country: string) => Promise<boolean>
   onSaveFloor?: (draft: FloorDraft) => Promise<boolean>
   /** Enter on a tablet's row: open the Device record. */
   onOpen?: (href: string) => void
@@ -70,6 +74,7 @@ export function SiteRecordView({ model, actions, thread }: { model: SiteRecordMo
 
 function SiteRecord({ model, actions, thread }: { model: SiteRecordModel; actions?: SiteRecordActions; thread?: ReactNode }) {
   const t = useT('admin')
+  const locale = useLocale()
   const href = (path: string) => adminHref(model.prefix, path)
   const structure = model.structure
   const [dialog, setDialog] = useState<SiteDialog | null>(model.dialog ?? null)
@@ -108,6 +113,7 @@ function SiteRecord({ model, actions, thread }: { model: SiteRecordModel; action
 
   const { site, company } = structure
   const archived = site.status === 'ARCHIVED'
+  const doubt = archived ? null : siteCountryDoubt(site, company.country)
   const manage = model.can.manage && !archived
   const heldManage = !model.can.manage ? t('held.needs', { right: t('right.sites_manage') }) : archived ? t('site.held.archived') : null
   const tabs: TabItem[] = [
@@ -157,6 +163,19 @@ function SiteRecord({ model, actions, thread }: { model: SiteRecordModel; action
             {model.notice && <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />}
             {archived && <Banner tone="info" title={t('site.archivedBanner')} />}
             {!model.can.manage && !archived && <Banner tone="info" title={t('record.readOnly')} />}
+            {doubt && (
+              <Banner
+                tone="info"
+                title={t('site.country.ask', { site: countryName(doubt.site, locale), company: countryName(doubt.company, locale) })}
+                action={
+                  manage ? (
+                    <Button size="sm" disabled={!!model.busy} onClick={() => void actions?.onCountry?.(doubt.company)}>
+                      {t('site.country.move', { country: countryName(doubt.company, locale) })}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
           </RecordNotices>
           {tab === 'structure' && <StructureTab model={model} structure={structure} manage={manage} open={open} actions={actions} />}
           {tab === 'centres' && <CentresTab model={model} structure={structure} manage={manage} open={open} actions={actions} />}
