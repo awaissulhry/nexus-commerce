@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
-import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentReference, PostalAddress } from '../documents/model'
+import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
@@ -208,7 +208,7 @@ export interface IssuedInvoice {
   readonly netTotal: MinorUnits
   readonly vatTotal: MinorUnits
   readonly grossTotal: MinorUnits
-  readonly vatSummary: readonly { readonly rate: string | null; readonly nature: string | null; readonly taxable: MinorUnits; readonly vat: MinorUnits }[]
+  readonly vatSummary: readonly { readonly rate: string | null; readonly nature: string | null; readonly legalRef?: string | null; readonly taxable: MinorUnits; readonly vat: MinorUnits }[]
   readonly stampDutyAmount: MinorUnits | null
   readonly causale: string | null
   /** The customer's purchase orders (DatiOrdineAcquisto). */
@@ -220,6 +220,12 @@ export interface IssuedInvoice {
   /** The sales order it bills, for the copy. */
   readonly salesOrder?: { readonly number: string; readonly date: BusinessDate | null } | null
   readonly paymentTerms?: { readonly condition: 'TP01' | 'TP02' | 'TP03'; readonly installments: readonly { readonly method: string; readonly amount: MinorUnits; readonly dueDate?: string | null; readonly iban?: string | null }[] } | null
+  /** The printed name of its payment terms in the paper's language ("Bank transfer 30 days end of month"); the paper only. */
+  readonly termsWords?: string | null
+  /** The company's bank account as stored now: the paper names the bank and the holder of the account the invoice asks to pay to. */
+  readonly bank?: PaperBank | null
+  /** The Causale in the paper's own language where it differs from the e-invoice's (its euro equivalent); absent: `causale`. */
+  readonly paperCausale?: string | null
   /** B-W2b-392 (FIN-100): the declaration of intent its N3.5 lines rest on, printed on each of them (AltriDatiGestionali INTENTO). */
   readonly declarationOfIntent?: { readonly protocolNumber: string; readonly protocolDate: BusinessDate } | null
 }
@@ -324,6 +330,26 @@ function copyParty(billTo: BillTo): DocumentInput['party'] {
   return { name, address, vatNumber: `${billTo.country === 'GR' ? 'EL' : billTo.country}${billTo.taxId}` }
 }
 
+/**
+ * How an invoice is paid, as its paper says it: the way and the instalments of its own terms (frozen at its issue, as the
+ * e-invoice carries them), and for a bank transfer the account: the IBAN its terms name, else the company's; the bank's name and
+ * the holder are the company's when it is that account. Null when it asks for no money: a credit note, a self-invoice, a deposit
+ * already paid (TP03), a total of 0 or less.
+ */
+export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'grossTotal' | 'paymentTerms' | 'bank'>): DocumentPayment | null {
+  if (!ASKS_FOR_MONEY.includes(invoice.docType) || invoice.grossTotal <= 0) return null
+  const terms = invoice.paymentTerms ?? null
+  if (terms?.condition === 'TP03') return null
+  const parts = terms?.installments ?? []
+  const own = invoice.bank ?? null
+  const compact = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase()
+  const iban = parts.map((part) => part.iban).find((value): value is string => typeof value === 'string' && value.trim() !== '') ?? own?.iban ?? null
+  const bank: PaperBank | null = iban === null ? null : own && compact(own.iban) === compact(iban) ? own : { iban }
+  return { method: parts[0]?.method ?? null, bank, instalments: parts.map((part) => ({ dueDate: part.dueDate ?? null, amountMinor: part.amount })) }
+}
+
+const ASKS_FOR_MONEY: readonly InvoiceDocType[] = ['TD01', 'TD02', 'TD05', 'TD24']
+
 /** The INVOICE_COPY document of an issued invoice (the company's legal data is added by platform/documents). */
 export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage): Omit<DocumentInput, 'company' | 'sample'> {
   const lines: DocumentLine[] = invoice.lines.map((line) => ({
@@ -359,11 +385,13 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     totals: {
       // The lines' amounts include a deposit deducted; the copy shows the goods, then the deposit, then what is due.
       netMinor: invoice.netTotal,
-      vat: invoice.vatSummary.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat })),
+      vat: invoice.vatSummary.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat, reason: entry.legalRef ?? null })),
       grossMinor: invoice.grossTotal,
       ...(deposit > 0 ? { depositMinor: deposit } : {}),
     },
     invoice: { kind: invoice.docType, dueDate: due },
-    notes: invoice.causale,
+    paymentTerms: invoice.termsWords ?? null,
+    payment: invoicePaymentOf(invoice),
+    notes: invoice.paperCausale ?? invoice.causale,
   }
 }

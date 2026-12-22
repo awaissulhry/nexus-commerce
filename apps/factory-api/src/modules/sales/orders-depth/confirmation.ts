@@ -4,7 +4,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { formatMoney } from '@nexus/factory-domain/documents/format'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
-import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf, type DocumentLanguage, type PostalAddress } from '@nexus/factory-domain/documents/model'
 // B-CP-015 (the money wall, Owner pick O1): the confirmation is born priced; it is made and mailed by someone who sees prices.
 import { pricedDocument } from '@nexus/factory-domain/documents/model'
 import { pricedDocumentHeld, seesPrices } from '@nexus/factory-domain/files/priced'
@@ -140,7 +140,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
   }
 }
 
-const languageOf = (order: Pick<OrderRow, 'language'>, asked?: DocumentLanguage): DocumentLanguage => asked ?? (order.language === 'en' ? 'en' : 'it')
+const languageOf = (order: Pick<OrderRow, 'language'>, asked?: DocumentLanguage): DocumentLanguage => asked ?? paperLanguageOf(order.language)
 
 interface Prepared {
   readonly fingerprint: string

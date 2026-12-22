@@ -13,7 +13,7 @@
     },
     "documents": {
       "title": "Document and e-mail languages",
-      "intro": "Quotes, purchase orders, DDTs, invoices and their e-mails go out in Italiano or English: in the language on the customer's or supplier's record. Below, each company's own language.",
+      "intro": "Quotes, purchase orders, DDTs, invoices and their e-mails go out in Italiano or English: in the language on the customer's or supplier's record. Who reads another language gets English. Below, each company's own language.",
       "label": "The language of each company",
       "pickFor": "Language of {name}",
       "noCompany": "No active company yet."

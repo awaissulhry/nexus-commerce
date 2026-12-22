@@ -16,7 +16,7 @@ import { pageLabel, type ComposedBlock, type ComposedDocument, type ComposedFact
  *   │ ┌ Destinatario ┐ ┌ Luogo di destinazione ┐ ┌ Vettore ┐     │  the party and the other places
  *   │ facts, three per row (the DDT's transport, a quote's validity)│
  *   │ Codice | Descrizione                  | Q.tà | U.M. | …    │  the lines; the header repeats on every page
- *   │                                        Imponibile  € …     │  totals
+ *   │ Come pagare: banca · IBAN …            Imponibile  € …     │  how to pay beside the totals
  *   │ Note: …   [notice box]   [signature boxes]                 │
  *   │ legal line (art. 2250) · footer text           Pagina 1 di 2│  every page
  *   └───────────────────────────────────────────────────────────┘
@@ -38,6 +38,8 @@ const RULE = '#9a9a9a'
 const SHADE = '#ececec'
 const MARGIN = { top: 40, bottom: 60, left: 42, right: 42 } as const
 const FOOTER_TOP = 50
+/** The totals' box, at the right edge. */
+const TOTALS_WIDTH = 240
 
 /** The PDF of a composed document. */
 export async function renderDocumentPdf(document: ComposedDocument): Promise<Buffer> {
@@ -190,19 +192,34 @@ function paint(pdf: Pdf, document: ComposedDocument, logo: Buffer | null = null)
   }
   y += 8
 
-  if (document.totals.length > 0) {
-    const boxWidth = 240
-    const boxLeft = right - boxWidth
-    const needed = document.totals.length * 15
+  // How to pay stands beside the totals (on the left, where the table leaves room); both start on the same line.
+  const payWidth = width - TOTALS_WIDTH - 20
+  const pay = document.pay ?? null
+  const payHeight = pay ? heightOf(pay.heading, payWidth - 10, BOLD, 6.5) + 1 + pay.lines.reduce((sum, line, index) => sum + heightOf(line, payWidth - 10, index === 0 ? BOLD : REGULAR, 8.5), 0) : 0
+  if (document.totals.length > 0 || pay) {
+    const boxLeft = right - TOTALS_WIDTH
+    const needed = Math.max(document.totals.length * 15, payHeight)
     if (y + needed > bottom()) y = newPage()
+    if (pay) {
+      pdf.save().moveTo(left + 1, y).lineTo(left + 1, y + payHeight).lineWidth(1.5).strokeColor(RULE).stroke().restore()
+      let payY = text(pay.heading, left + 10, y, { font: BOLD, size: 6.5, color: MUTED, width: payWidth - 10 }) + 1
+      pay.lines.forEach((line, index) => {
+        payY = text(line, left + 10, payY, { font: index === 0 ? BOLD : REGULAR, size: 8.5, width: payWidth - 10 })
+      })
+    }
+    let totalsY = y
     for (const total of document.totals) {
       const font = total.strong ? BOLD : REGULAR
-      text(total.label, boxLeft, y, { font, size: 9, width: boxWidth - 100 })
-      text(total.value, boxLeft + boxWidth - 100, y, { font, size: 9, width: 100, align: 'right' })
-      y += 15
-      if (total.strong) pdf.save().moveTo(boxLeft, y - 2).lineTo(right, y - 2).lineWidth(0.4).strokeColor(RULE).stroke().restore()
+      text(total.label, boxLeft, totalsY, { font, size: 9, width: TOTALS_WIDTH - 100 })
+      text(total.value, boxLeft + TOTALS_WIDTH - 100, totalsY, { font, size: 9, width: 100, align: 'right' })
+      totalsY += 15
+      if (total.strong) pdf.save().moveTo(boxLeft, totalsY - 2).lineTo(right, totalsY - 2).lineWidth(0.4).strokeColor(RULE).stroke().restore()
     }
-    y += 6
+    y = Math.max(totalsY, y + payHeight) + 6
+  }
+  for (const reason of document.vatReasons ?? []) {
+    if (y + heightOf(reason, width, REGULAR, 7.5) > bottom()) y = newPage()
+    y = text(reason, left, y, { size: 7.5, color: MUTED, width }) + 4
   }
 
   if (document.terms) y = paragraphs(document.terms, y) + 8

@@ -1,7 +1,7 @@
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
-import { isDocumentLanguage } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { fatturaPaInputOf, invoiceCopyOf, type BillTo, type IssuedInvoice, type StoredLine } from '@nexus/factory-domain/invoicing/document'
 // B-W2b-374: the options of the order lines billed, on the copy.
 import { orderLinesPrinted } from '../sales/configurator/printed'
@@ -24,6 +24,9 @@ import { printedDeclarationOf } from './intent/declarations'
 import { languageAndRateOf, printedCausale } from './language-currency/store'
 // B-W2b-401: the invoice a debit note adds to, the supplier's invoice a self-invoice integrates (DatiFattureCollegate).
 import { depthRelatedOf } from './self-invoices/hooks'
+import { isPaymentMethod, PAYMENT_METHODS, termsNameIn } from '@nexus/factory-domain/sales/terms/terms'
+import { companyBankDetails } from '../sales/deposits/deposits'
+import { storedSourceOf } from './terms'
 
 /**
  * The files of an issued invoice (B-W1-28 steps b and c; FIN-057: the XML is the invoice, the PDF a courtesy copy; DM
@@ -35,6 +38,16 @@ import { depthRelatedOf } from './self-invoices/hooks'
  * racing send is waited for, never refused) and the second names nothing new (its objects stay unnamed in the store, as
  * for any failed generated file).
  */
+
+/** The printed name of an invoice's payment terms: its library entry's in the paper's language, else the way it is paid; null: none. */
+async function termsWordsOf(db: Reader, paymentTerms: unknown, language: DocumentLanguage): Promise<string | null> {
+  const source = storedSourceOf(paymentTerms)
+  if (source?.kind === 'TERMS') {
+    const terms = await db.paymentTerms.findUnique({ where: { id: source.termsId }, select: { name: true, nameI18n: true } })
+    return terms ? termsNameIn(terms, language) : null
+  }
+  return source && isPaymentMethod(source.method) ? PAYMENT_METHODS[source.method][language] : null
+}
 
 /** The issued invoice as both documents print it, read from its rows. */
 export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ issued: IssuedInvoice; companyId: string; language: string; xmlFileId: string | null; pdfFileId: string | null } | null> {
@@ -51,8 +64,9 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ 
   // B-W2b-396 (FIN-063): the invoice's language (its own; an older invoice's is its customer's), its rate kept at the issue.
   const printed = (await languageAndRateOf(db, invoice.id))!
   const day = (value: Date): string => value.toISOString().slice(0, 10)
+  const paperLanguage = paperLanguageOf(printed.language)
   // B-W2b-374 (XF3:03): the options of the order lines billed, printed on the copy in its language (never in the XML).
-  const options = await orderLinesPrinted(db, lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])), printed.language === 'en' ? 'en' : 'it')
+  const options = await orderLinesPrinted(db, lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])), paperLanguage)
   const storedLines: StoredLine[] = lines.map((line) => {
     const ddt = ddts.find((entry) => entry.id === line.ddtId)
     const deposit = deposits.find((entry) => entry.id === line.depositInvoiceId)
@@ -63,6 +77,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ 
       options: line.salesOrderLineId ? (options.get(line.salesOrderLineId) ?? null) : null,
     }
   })
+  const rate = printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null
   const issued: IssuedInvoice = {
     id: invoice.id,
     docType: invoice.docType,
@@ -78,7 +93,11 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ 
     grossTotal: invoice.grossTotal,
     vatSummary: invoice.vatSummary as unknown as IssuedInvoice['vatSummary'],
     stampDutyAmount: invoice.stampDutyAmount,
-    causale: printedCausale(invoice.causale, invoice, printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null, printed.language),
+    causale: printedCausale(invoice.causale, invoice, rate, printed.language),
+    // The paper alone: its own language, the terms in words and the account they ask to pay to (the XML takes none of it).
+    paperCausale: printedCausale(invoice.causale, invoice, rate, paperLanguage),
+    termsWords: await termsWordsOf(db, invoice.paymentTerms, paperLanguage),
+    bank: await companyBankDetails(db, invoice.companyId),
     purchaseOrders: purchaseOrdersOf(invoice.documentRefs),
     // B-OP-033 (order page N5): beside its lines' Nexus DDTs, the paper DDTs it cites (goods recorded as made elsewhere).
     ddts: citedDdts(ddts.map((ddt) => ({ number: ddt.number, date: day(ddt.documentDate) })), invoice.documentRefs),
@@ -104,7 +123,7 @@ export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCal
   if (doc.totals.total.toFixed(2) !== fromMinorUnits(issued.grossTotal, issued.currency).toFixed(2)) {
     throw new ApiError('internal_error', `The XML of invoice ${issued.number} does not total what the invoice says; its files are not made.`)
   }
-  const language = isDocumentLanguage(found.language) ? found.language : 'it'
+  const language = paperLanguageOf(found.language)
   const company = await companyLegalOf(caller, companyId)
   const composed = composeDocument({ ...invoiceCopyOf(issued, language), company, sample: false })
   const pdf = await renderDocumentPdf(composed)

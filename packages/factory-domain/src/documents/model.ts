@@ -63,6 +63,16 @@ export const pricedDocument = (type: DocumentType): boolean => PRICED_DOCUMENT_T
 export const isDocumentLanguage = (value: unknown): value is DocumentLanguage =>
   typeof value === 'string' && (DOCUMENT_LANGUAGES as readonly string[]).includes(value)
 
+/**
+ * The language a paper is printed in for a customer who reads `language` (ISO 639-1): Italian for Italian, English for every
+ * other one (the words exist in these two; a German buyer reads English better than Italian), as quotes and mails do
+ * (templates/language.ts). Nothing known: Italian.
+ */
+export function paperLanguageOf(language: string | null | undefined): DocumentLanguage {
+  const code = (language ?? '').trim().toLowerCase().slice(0, 2)
+  return /^[a-z]{2}$/.test(code) && code !== 'it' ? 'en' : 'it'
+}
+
 /** An address as the Company and Site rows keep it (`address` JSON). */
 export interface PostalAddress {
   readonly line1: string
@@ -86,6 +96,8 @@ export interface CompanyLegal {
   readonly tradeName?: string | null
   /** The registered office (sede legale). */
   readonly address: PostalAddress | null
+  /** ISO 3166-1 alpha-2, the company's country; read only while its registered office names none (legal.ts companyCountry). */
+  readonly country?: string | null
   /** Partita IVA with its country prefix (IT12345670009). */
   readonly vatNumber: string | null
   /** Codice fiscale; for a company also its number in the Registro delle imprese. */
@@ -175,6 +187,8 @@ export interface VatSummary {
   readonly nature?: string | null
   readonly taxableMinor: MinorUnits
   readonly vatMinor: MinorUnits
+  /** Why no VAT applies, in words (the law the lines name: RiferimentoNormativo), printed under the totals. */
+  readonly reason?: string | null
 }
 
 /** The totals, computed by the issuing module (one rounding point, A1 §2.1); the layout only prints them. */
@@ -302,6 +316,25 @@ export interface CustomsFacts {
   readonly nonTaxableExport: boolean
 }
 
+/** The account a customer pays to. */
+export interface PaperBank {
+  readonly accountHolder?: string | null
+  readonly iban: string
+  readonly bic?: string | null
+  readonly bankName?: string | null
+}
+
+/**
+ * How a document that asks for money is paid: the way (FatturaPA ModalitaPagamento, MP05 = bank transfer), the account of a bank
+ * transfer, and what falls due when. The issuing module reads all of it (an invoice: from its own frozen terms); no look and no
+ * template can change or invent any of it.
+ */
+export interface DocumentPayment {
+  readonly method?: string | null
+  readonly bank?: PaperBank | null
+  readonly instalments?: readonly { readonly dueDate?: BusinessDate | null; readonly amountMinor: MinorUnits }[]
+}
+
 /** A document to compose. */
 export interface DocumentInput {
   readonly type: DocumentType
@@ -332,6 +365,8 @@ export interface DocumentInput {
   readonly packing?: PackingFacts | null
   /** INVOICE_COPY: the FatturaPA document kind (default TD01), the SDI file id once known, the due date. */
   readonly invoice?: { readonly kind?: InvoiceKind | null; readonly sdiId?: string | null; readonly dueDate?: BusinessDate | null } | null
+  /** How it is paid ("How to pay"); null or absent: the paper asks for no money. */
+  readonly payment?: DocumentPayment | null
   /** B-W2b-391: PROFORMA only, required there: why it is made, the payment's day, the parcels, weights and origin. */
   readonly proforma?: ProformaFacts | null
   /** B-W2b-409: COMMERCIAL_INVOICE only, required there: the EORI, the reason, the destination, parcels, weights and origin. */

@@ -11,7 +11,8 @@ import { fillPlaceholders } from '../templates/placeholders'
 import { withOptions } from './options-block'
 // B-W2b-409: the commercial invoice's reasons and EORI.
 import { EORI_PATTERN, EXPORT_REASONS } from '../shipping/customs/rules'
-import { addressLine, legalFooter, legalLines, legalName, legalProblems } from './legal'
+import { addressComplete, addressLine, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
+import { isPaymentMethod, PAYMENT_METHODS } from '../sales/terms/terms'
 import {
   DDT_FREIGHT,
   DDT_REASONS,
@@ -43,8 +44,9 @@ import {
  *   DDT            DPR 472/1996: the recipient's address, the goods' description and quantity per line, and the
  *                  transport: reason, who carries it (the carrier's name when a carrier does), the start date and
  *                  time, the goods' appearance, the number of packages and the gross weight
- *   INVOICE_COPY   the buyer's address and each line's VAT rate; it always carries the courtesy-copy notice (the
- *                  legal invoice is the FatturaPA XML sent through SDI)
+ *   INVOICE_COPY   the buyer's address and each line's VAT rate; a company in Italy: always the courtesy-copy notice (the
+ *                  legal invoice is the FatturaPA XML sent through SDI); a company in another country: none, the paper is the
+ *                  invoice. A credit note and a debit note carry their own name. It says how it is paid (`pay`)
  *   PACKING_LIST   the number of parcels and, per line, the parcel it is packed in (no prices)
  *   PROFORMA       (B-W2b-391) the party's address, why it is made; it always carries the notice that it is no tax
  *                  document, and the purpose's notice (values for customs, samples of no commercial value, a payment request)
@@ -87,6 +89,10 @@ export interface ComposedDocument {
   readonly facts: readonly ComposedFact[]
   readonly table: { readonly columns: readonly ComposedColumn[]; readonly rows: readonly (readonly string[])[] }
   readonly totals: readonly ComposedTotal[]
+  /** Why no VAT applies, one sentence per nature, printed under the totals; absent or empty: none. */
+  readonly vatReasons?: readonly string[]
+  /** "How to pay": the account (or the way), what to write, the instalments; absent or null: the paper asks for no money. */
+  readonly pay?: ComposedBlock | null
   readonly notes: ComposedFact | null
   /** B-W2b-422: the template's words printed above the lines, placeholders filled; absent or null: none (the code's layout). */
   readonly intro?: string | null
@@ -106,8 +112,7 @@ const filled = (value: string | null | undefined): value is string => typeof val
 const PRICED_ONLY: readonly ColumnKey[] = ['unitPrice', 'discount', 'vat', 'amount']
 
 function addressProblems(address: PostalAddress | null | undefined, at: string, message: string): Issue[] {
-  if (address && filled(address.line1) && filled(address.postalCode) && filled(address.city) && filled(address.country)) return []
-  return [{ path: at, message }]
+  return addressComplete(address) ? [] : [{ path: at, message }]
 }
 
 function lineProblems(input: DocumentInput, priced: boolean): Issue[] {
@@ -362,7 +367,8 @@ function facts(input: DocumentInput, words: DocumentWords): ComposedFact[] {
     }
     case 'INVOICE_COPY':
       return [
-        { label: words.facts.invoiceKind, value: words.invoiceKinds[input.invoice?.kind ?? 'TD01'] },
+        // The FatturaPA kind is Italian: a company in another country prints the paper's name only.
+        ...(inItaly(input.company) ? [{ label: words.facts.invoiceKind, value: words.invoiceKinds[input.invoice?.kind ?? 'TD01'] }] : []),
         ...fact(words.facts.sdiId, input.invoice?.sdiId),
         ...referenceFacts(input, words),
         ...fact(words.facts.paymentTerms, input.paymentTerms),
@@ -464,6 +470,72 @@ function proformaNotices(input: DocumentInput, words: DocumentWords): string[] {
   return [words.proforma.notice, purpose]
 }
 
+/** An IBAN as people read it: groups of four. */
+const ibanText = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ')
+
+/**
+ * "How to pay": the bank and its IBAN (a bank transfer), who holds the account, what to write on the transfer, and each
+ * instalment when there are several (one falls due on the fact "Due date" already). Another way of paying: its name. Null while
+ * the document asks for no money (a credit note, a deposit already paid) or names neither a way nor an account.
+ */
+function payBlock(input: DocumentInput, words: DocumentWords): ComposedBlock | null {
+  const payment = input.payment
+  if (!payment) return null
+  const transfer = !payment.method || payment.method === 'MP05'
+  const bank = transfer && filled(payment.bank?.iban) ? payment.bank : null
+  const lines: string[] = []
+  if (bank) {
+    lines.push([bank.bankName?.trim(), ibanText(bank.iban)].filter(filled).join(' · '))
+    const holder = [filled(bank.accountHolder) ? words.pay.holder(bank.accountHolder.trim()) : null, filled(bank.bic) ? `BIC: ${bank.bic.trim()}` : null].filter((part): part is string => part !== null)
+    if (holder.length > 0) lines.push(holder.join(' · '))
+    lines.push(words.pay.reference(input.number.trim()))
+  } else if (!transfer && isPaymentMethod(payment.method)) {
+    lines.push(words.pay.method(PAYMENT_METHODS[payment.method][input.language]))
+  }
+  if (lines.length === 0) return null
+  const parts = payment.instalments ?? []
+  if (parts.length > 1) for (const part of parts) if (part.dueDate) lines.push(words.pay.instalment(formatMoney(part.amountMinor, input.currency, input.language), formatDate(part.dueDate, input.language)))
+  return { heading: words.pay.heading, lines }
+}
+
+/** Why no VAT applies, once per nature that has its words (the law its lines name). */
+function vatReasons(input: DocumentInput, words: DocumentWords): string[] {
+  if (!DOCUMENT_LAYOUTS[input.type].priced) return []
+  const said = (input.totals?.vat ?? []).filter((entry) => filled(entry.nature) && filled(entry.reason)).map((entry) => words.vatReason(entry.nature!.trim(), entry.reason!.trim()))
+  return [...new Set(said)]
+}
+
+/**
+ * The paper's own name: an invoice by its kind (TD04 credit note, TD05 debit note), as the copy of the e-invoice when the
+ * company is in Italy; the delivery note of a company in another country without the Italian "DDT"; else its type's.
+ */
+function titleOf(input: DocumentInput, words: DocumentWords): string {
+  const italian = inItaly(input.company)
+  if (input.type === 'DDT' && !italian) return words.deliveryNoteAbroad
+  if (input.type !== 'INVOICE_COPY') return words.title[input.type]
+  const kind = input.invoice?.kind
+  const name = kind === 'TD04' ? words.invoiceNames.creditNote : kind === 'TD05' ? words.invoiceNames.debitNote : words.invoiceNames.invoice
+  return italian ? words.invoiceNames.courtesyCopy(name) : name
+}
+
+/** The fixed notices of the type; those that name Italian law or the SdI only for a company in Italy. */
+function noticesOf(input: DocumentInput, words: DocumentWords): string[] {
+  const italian = inItaly(input.company)
+  switch (input.type) {
+    case 'INVOICE_COPY':
+      return italian ? [words.notices.courtesyCopy] : []
+    case 'PURCHASE_ORDER':
+      return [words.notices.purchaseOrder]
+    case 'PROFORMA':
+      return italian ? proformaNotices(input, words) : [words.notices.proformaAbroad, ...proformaNotices(input, words).slice(1)]
+    // B-W2b-409
+    case 'COMMERCIAL_INVOICE':
+      return italian ? [words.customs.customsValues, ...(input.customs!.nonTaxableExport ? [words.customs.nonTaxable] : [])] : [words.notices.customsValuesAbroad]
+    default:
+      return []
+  }
+}
+
 /** The document's fixed layout with every word and number in place. Throws a ValidationError listing every problem. */
 export function composeDocument(input: DocumentInput): ComposedDocument {
   const problems = documentProblems(input)
@@ -478,8 +550,10 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
   const language = input.language
   const name = legalName(input.company, language)
   const columns = layout.columns.filter((entry) => layout.priced || !PRICED_ONLY.includes(entry.key)).map((entry) => ({ ...entry, label: words.columns[entry.key] }))
-  const title = words.title[input.type]
-  const notices = [...(input.type === 'INVOICE_COPY' ? [words.notices.courtesyCopy] : []), ...(input.type === 'PURCHASE_ORDER' ? [words.notices.purchaseOrder] : []), ...(input.type === 'PROFORMA' ? proformaNotices(input, words) : []), ...(input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */ ? [words.customs.customsValues, ...(input.customs!.nonTaxableExport ? [words.customs.nonTaxable] : [])] : [])]
+  const title = titleOf(input, words)
+  const notices = noticesOf(input, words)
+  const pay = payBlock(input, words)
+  const reasons = vatReasons(input, words)
   return {
     type: input.type,
     language,
@@ -497,6 +571,8 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
     facts: facts(input, words),
     table: { columns, rows: input.lines.map((line) => columns.map((entry) => cell(entry.key, line, input.currency, language, layout.printsOptions === true))) },
     totals: totals(input, words),
+    ...(reasons.length > 0 ? { vatReasons: reasons } : {}),
+    ...(pay ? { pay } : {}),
     notes: filled(input.notes) ? { label: words.notes, value: input.notes.trim() } : null,
     ...(template ? { intro: templateWords(template.header), terms: templateWords(template.terms) } : {}),
     notices,

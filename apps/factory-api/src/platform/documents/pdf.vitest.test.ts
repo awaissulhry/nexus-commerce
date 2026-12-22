@@ -103,6 +103,20 @@ describe('renderDocumentPdf', () => {
     expect(text).toContain('€305.00')
   })
 
+  it('prints how to pay beside the totals, and why no VAT applies', async () => {
+    const invoice: DocumentInput = {
+      ...ddt(),
+      type: 'INVOICE_COPY',
+      language: 'en',
+      transport: null,
+      lines: [{ description: 'Leather jacket', quantity: '1', uom: 'PCS', unitPrice: '250', amountMinor: 25000, vatRate: '0', vatNature: 'N3.2' }],
+      totals: { netMinor: 25000, vat: [{ rate: '0', nature: 'N3.2', taxableMinor: 25000, vatMinor: 0, reason: 'Made-up law 41' }], grossMinor: 25000 },
+      payment: { method: 'MP05', bank: { iban: 'IT00X0000000000000000000000', bankName: 'Banca Finta', accountHolder: 'Pelletteria Fittizia S.r.l.' } },
+    }
+    const text = pdfText(await renderDocumentPdf(composeDocument(invoice)))
+    for (const expected of ['How to pay', 'Banca Finta · IT00 X000 0000 0000 0000 0000 000', 'Please write: 2026/000143', 'N3.2: Made-up law 41']) expect(text, expected).toContain(expected)
+  })
+
   // B-W2b-GF2 (G076): the fonts are embedded, so every European letter prints as written.
   it('prints Polish, Greek, Czech and Cyrillic as written (embedded fonts); only what the fonts lack becomes "?"', async () => {
     expect(printableText('Società € “x” — Łódź\n')).toBe('Società € “x” — Łódź ')
