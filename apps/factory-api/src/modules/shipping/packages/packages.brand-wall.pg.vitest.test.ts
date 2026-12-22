@@ -154,7 +154,8 @@ describe('the brand wall of packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
 
   it('a factory designer reads the package without what the customer and the office say to each other, and without the people in it', async () => {
     const [word, receiver, phone, ours] = ['Please ring at the blue gate', 'Rosa Rider', '+39 000 555 0199', 'The red one is on its way to you']
-    const sent = await world.people.buyer.post('/portal/packages', askOf([{ salesOrderLineId: world.lines.so2.RED, size: '54', quantity: 1 }, { salesOrderLineId: world.lines.so2.RED, size: '50', quantity: 1 }], { word, to: { from: 'TYPED', name: receiver, lines: '2 Seed Street', postcode: '10001', city: 'Seedtown', country: 'IT', phone } }))
+    // RED 50 and 54 (the seed's shipment has already taken the one RED 52 of this order): one goes, one is left out.
+    const sent = await world.people.buyer.post('/portal/packages', askOf(['50', '54'].map((size) => ({ salesOrderLineId: world.lines.so2.RED, size, quantity: 1 })), { word, to: { from: 'TYPED', name: receiver, lines: '2 Seed Street', postcode: '10001', city: 'Seedtown', country: 'IT', phone } }))
     expect(sent.status, JSON.stringify(sent.body)).toBe(201)
     const id = sent.body.package.id as string
     try {

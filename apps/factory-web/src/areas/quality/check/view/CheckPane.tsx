@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, CheckCheck, Image as ImageIcon, MoreHorizontal, RotateCcw, TriangleAlert, X } from 'lucide-react'
-import { Menu } from '@nexus/ui/components'
+import { Banner, Menu } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -11,8 +11,9 @@ import { basketNameOf } from '../../../../lib/production/basket-name'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ReadState } from '../../_shared/parts'
 import type { WaitingRow } from '../api'
-import { allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, NOTE_MAX, pieceName, pointsOf, pressHeld, splitOf, type GroupId, type Point } from '../model'
+import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, type GroupId, type Point } from '../model'
 import type { OnAction, QualityCheckModel } from './model'
+import { WaitLine } from './Outcome'
 
 /** A point in the reader's words: the step's own, or the final check's. */
 export function usePointWords(): (point: Pick<Point, 'key' | 'words'>) => string {
@@ -54,7 +55,8 @@ export function PaneHead({ model, rows, actions }: { readonly model: QualityChec
 
 /**
  * The check of the baskets chosen: three groups with every point named, "All good" for the ones that stand there, "Not good…" for a group,
- * and one press. A small fault is passed with a few words, for one basket; then a second person releases that basket and the button says so.
+ * and one press. What the release would wait for stands above them, before anybody signs, with who adds it (or the button to add it); the
+ * press then says "Passed". A small fault is passed with a few words, for one basket; then a second person releases that basket and the button says so.
  */
 export function CheckPane({ model, rows, onAction }: { readonly model: QualityCheckModel; readonly rows: readonly WaitingRow[]; readonly onAction: OnAction }) {
   const t = useT(CHECK_NS)
@@ -66,10 +68,10 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
   const { draft } = model
   const faults = faultsOf(draft)
   const held = pressHeld({ rows, baskets, points, draft })
-  const { now, second } = splitOf(rows, draft)
-  const nameOf = (list: readonly WaitingRow[]) => (list.length === 1 ? list[0]!.size : String(list.length))
-  const press =
-    second.length === 0 ? (rows.length === 1 ? t('press.release') : t('press.releaseMany', { count: rows.length })) : now.length === 0 ? t('press.second') : t('press.both', { now: nameOf(now), second: nameOf(second) })
+  const ahead = aheadOf(rows, baskets ?? [])
+  const missing = aheadGroups(rows, ahead)
+  const words = pressWords(rows, splitOf(rows, draft, ahead))
+  const press = t(words.key, words.params)
   const heldWords = model.busy ? t('held.busy') : held ? t(held.key, held.count === undefined ? undefined : { count: held.count }) : null
   const mayBack = baskets !== null && baskets.every((basket) => basket.can.moveBack)
   const bodyOf = (group: GroupId) => points.filter((point) => point.group === group)
@@ -83,6 +85,15 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
         </p>
       ) : (
         <>
+          {missing.length > 0 ? (
+            <Banner tone="warning" title={t('ahead.title')}>
+              <ul className="fw-q-lines">
+                {missing.map(({ wait, sizes }) => (
+                  <WaitLine key={`${wait.code}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} />
+                ))}
+              </ul>
+            </Banner>
+          ) : null}
           <div className="fw-qc-bar">
             <b>{t('groups', { groups: GROUPS.length, points: points.length })}</b>
             <span className="fw-q-actions">

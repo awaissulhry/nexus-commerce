@@ -469,9 +469,9 @@ function facts(input: DocumentInput, words: DocumentWords, look = false): Compos
     }
     case 'INVOICE_COPY':
       return [
-        // The FatturaPA kind is Italian: a company in another country prints the paper's name only.
+        // The FatturaPA kind and the SdI file id are Italian: a company in another country prints the paper's name only.
         ...(inItaly(input.company) && !look ? [{ label: words.facts.invoiceKind, value: words.invoiceKinds[input.invoice?.kind ?? 'TD01'] }] : []),
-        ...fact(words.facts.sdiId, input.invoice?.sdiId),
+        ...(inItaly(input.company) ? fact(words.facts.sdiId, input.invoice?.sdiId) : []),
         ...referenceFacts(input, words, look),
         // A look says the terms where it says how to pay.
         ...(look && payBlock(input, words) ? [] : fact(words.facts.paymentTerms, input.paymentTerms)),

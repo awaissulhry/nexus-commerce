@@ -220,6 +220,26 @@ describe('B-CP-078: the factory designer slot', { timeout: SLOW_TEST_TIMEOUT_MS 
     }
   })
 
+  it('the customer reads no name of a person who no longer reaches it, though the slot keeps them: the backup who does, else none', async () => {
+    const alpha = await portalSignIn(ALPHA_BUYER)
+    const name = async () => (await alpha.get('/portal/factory-designer')).body
+    expect(await name()).toEqual({ name: NAMES.giulia })
+    const until = (userId: string, at: Date | null) => h.db.admin.query(`UPDATE "RoleAssignment" SET "validTo" = $2 WHERE "userId" = $1`, [userId, at])
+    // Giulia's role is for another customer now: the backup is named, and the office still reads Giulia in the slot.
+    await h.db.admin.query(`UPDATE "RoleAssignment" SET "partyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [P.giulia, betaPartyId])
+    try {
+      expect(await name()).toEqual({ name: NAMES.marta })
+      expect((await ok(owner, 'GET', url(world.partyId))).factoryDesigner.designer).toMatchObject({ id: P.giulia, state: 'NO_REACH' })
+      // Marta's role ended a second ago: nobody is named.
+      await until(P.marta, new Date(h.clock.now().getTime() - 1_000))
+      expect(await name()).toEqual({ name: null })
+    } finally {
+      await until(P.marta, null)
+      await h.db.admin.query(`UPDATE "RoleAssignment" SET "partyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [P.giulia, world.partyId])
+    }
+    expect(await name()).toEqual({ name: NAMES.giulia })
+  })
+
   it('the designer\'s wall: a person with the rights of a factory designer (the orders they are on) is named by the office, and never to the customer', async () => {
     const dina = await officePerson('dina', ['threads.read', 'threads.post', 'orders.view.own'], [])
     const at = async (designerId: string | null, backupId: string | null) => {

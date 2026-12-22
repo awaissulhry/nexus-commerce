@@ -5,7 +5,7 @@ import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/bask
 import { hereDepartmentOf, nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
-import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
@@ -52,7 +52,9 @@ import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designCh
  * card or a scan (the one card + "Help: take it", unchanged). A worker in no team, a basket with no team, the team leader: as before.
  * `otherTeam` is the one thing the home says of them: HOW MANY of them wait in this department for hands (nobody works on them, nobody was
  * given them today, not on hold, not of a restricted order). A number only: no basket, no order, no customer, no team. The worker scans the
- * card of the basket they see, and "Help: take it" stands on it.
+ * card of the basket they see, and "Help: take it" stands on it. Whoever checks and releases sees the baskets that wait for their check
+ * whose ever team made them: picture and code, as the basket's own read shows them. `onlyNamed`: how many baskets of a restricted order
+ * stand here, for who may not open them; a number only.
  *
  * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, row 1): each row also says what the basket is (`label`, `pieces`: the product's
  * name, its pieces when not one garment), who holds it now (`worker`: a name only where the site names workers — scanSubject
@@ -92,6 +94,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   if (!holds(actor, PRODUCTION_SCAN)) throw new ForbiddenError('The baskets are read on a floor device signed in to scan.')
   const lead = holds(actor, 'floor.lead')
   const checksReader = holds(actor, QUALITY_INSPECTIONS_VIEW)
+  const mayCheck = checksReader && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
   const now = serverClock.now()
 
   const read = await caller.withClient(async (db: Reader) => {
@@ -171,11 +174,18 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     return read.workerTeam !== null && team !== null && team !== read.workerTeam
   }
   const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !opened.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
-  const shown = listed.filter((entry) => !hiddenFrom(entry.bundle))
+  // The check is nobody's team's: whoever checks and releases here sees every basket that waits for them, whose ever team made it (what
+  // its card scanned here opens, "Help: take it" as before). One of a restricted order stays with the people it was given to.
+  const forCheck = new Set(mayCheck ? listed.filter((entry) => !restrictedOf(entry.bundle) && ((entry.passHere && entry.list === 'here') || waitsRelease(entry.bundle.id))).map((entry) => entry.bundle.id) : [])
+  const sees = (bundle: { readonly id: string; readonly workOrderId: string }) => !hiddenFrom(bundle) || forCheck.has(bundle.id)
+  const shown = listed.filter((entry) => sees(entry.bundle))
 
   // The baskets of another team at this department that this worker could take now ("Help: take it", ./help-take.ts and its refusals).
   const takenByName = (entry: (typeof listed)[number]) => read.today.some((row) => row.workerId !== context.actorId && row.workOrderOperationId === entry.operationId && row.bundleIds.includes(entry.bundle.id))
-  const others = holds(actor, 'floor.work') ? listed.filter((entry) => entry.list === 'here' && hiddenFrom(entry.bundle) && !restrictedOf(entry.bundle) && !read.held.has(entry.bundle.workOrderId) && !takenByName(entry)) : []
+  const others = holds(actor, 'floor.work') ? listed.filter((entry) => entry.list === 'here' && !sees(entry.bundle) && !restrictedOf(entry.bundle) && !read.held.has(entry.bundle.workOrderId) && !takenByName(entry)) : []
+
+  // Baskets that stand here and that only the people they were given to may open: the home says how many, so that nobody reads "none here".
+  const onlyNamed = listed.filter((entry) => entry.list === 'here' && hiddenFrom(entry.bundle) && restrictedOf(entry.bundle)).length
 
   // The work state of each shown basket at its step, in the viewer's words, and who holds it now (the open stretch there).
   const timing = await caller.withClient(async (db: Reader) => {
@@ -230,7 +240,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // owr-s5-14 (look/S5.md W-82; P/fplus.js fnewsList `chg`: `b.stage === UI.dept && chgOpen(b) && maySeeBasket(b)`): "The design
   // changed" for EVERY basket of this department whose work order has the note (it read only the notes of the person's own work, so
   // only a basket given to them), its words without the prefix. Through the system view (the floor role reads no thread).
-  const inDepartment = shown.filter((entry) => entry.list === 'here')
+  const inDepartment = shown.filter((entry) => entry.list === 'here' && !hiddenFrom(entry.bundle))
   if (inDepartment.length > 0) {
     const notes = await system.withClient((db: Reader) => designNotesOf(db, inDepartment.map((entry) => entry.bundle.workOrderId), now))
     for (const entry of inDepartment) {
@@ -251,7 +261,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } }))
   const addresses = await pictureAddresses(system, files)
   const pictureOf = (bundle: { readonly id: string; readonly workOrderId: string } | undefined): Row['picture'] => {
-    const fileId = bundle && !hiddenFrom(bundle) ? orderOf.get(bundle.workOrderId)?.picture?.fileId : undefined
+    const fileId = bundle && sees(bundle) ? orderOf.get(bundle.workOrderId)?.picture?.fileId : undefined
     const address = fileId ? addresses.get(fileId) : undefined
     return fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null
   }
@@ -283,7 +293,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // S5 N25 (G1): given to the worker today first, then "Do this first", then as the work orders come (due first).
   const rank = (entry: (typeof shown)[number]): number => (entry.given ? 0 : 2) + (read.first.has(entry.bundle.id) ? 0 : 1)
   const sorted = (entries: typeof shown) => [...entries].sort((a, b) => rank(a) - rank(b)).slice(0, HOME_LIMITS.rows).map(row)
-  const ordered = (list: 'here' | 'comingNext') => sorted(shown.filter((entry) => entry.list === list))
+  // One of another team stands in this list only to be checked here; one that waits for its release stands among those (`checks.waits`).
+  const ordered = (list: 'here' | 'comingNext') => sorted(shown.filter((entry) => entry.list === list && (!hiddenFrom(entry.bundle) || (list === 'here' && entry.passHere && !waitsRelease(entry.bundle.id)))))
 
   return {
     department: read.department,
@@ -293,5 +304,6 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     comingNext: ordered('comingNext'),
     checks: checksReader ? { waits: sorted(shown.filter((entry) => waitsRelease(entry.bundle.id))), released: read.released } : null,
     otherTeam: others.filter((entry) => timing.get(entry.bundle.id)?.state === 'WAITING').length,
+    onlyNamed,
   }
 }

@@ -92,8 +92,12 @@ describe('SCR-378 speaks both languages, with no key left and no money', () => {
     expect(OWN.has('unplanned.entry')).toBe(true)
   })
 
-  const TOP = [...new Set(FLOOR_NAMESPACES.flatMap((namespace) => Object.keys(CATALOGUE.en[namespace] ?? {})))]
+  const TOP = [...new Set(FLOOR_NAMESPACES.flatMap((namespace) => Object.keys(CATALOGUE.en[namespace] ?? {}).map((key) => key.split('.')[0]!)))]
   const LEFT_KEY = new RegExp(`(?:^|[\\s>"])(?:${TOP.join('|')})\\.[a-zA-Z]+(?:\\.[a-zA-Z_]+)*`)
+  it('knows a key left on a page when it sees one', () => {
+    for (const key of ['unplanned.entry', 'unplanned.held.OFFLINE']) expect(`<b class="fw-a">${key}</b>`.match(LEFT_KEY)?.[0]).toBe(`>${key}`)
+    expect('<b class="fw-a">Goods without an order</b>'.match(LEFT_KEY)).toBeNull()
+  })
   for (const locale of LOCALES) {
     it(`draws its ${designScreen.cases.length} cases in ${locale}`, () => {
       const View = designScreen.view as ComponentType<{ model: unknown }>

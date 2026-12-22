@@ -16,6 +16,8 @@ export const checkRights = output({
   secondName: z.boolean(),
   /** The garments a press here signs: fewer than the basket's when some were found bad after the check, or left the house already. */
   garments: z.number().int(),
+  /** What the release would wait for if the check were signed now (none: this press releases too): said before anybody signs. */
+  waits: z.array(waitOut),
 })
 export type CheckRights = z.infer<typeof checkRights>
 

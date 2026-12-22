@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { CUSTOMER_FEED_TYPES, NEVER_IN_CUSTOMER_FEED } from '@nexus/factory-domain/sales/customer-feed/kinds'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -53,6 +54,7 @@ const ns = 'sa060-feed'
 const ids = twoBrandIds(ns)
 const PERMISSIONS: Permission[] = [
   'home.view',
+  'orders.view', // an order's conversation asks it beside threads.read
   'threads.read',
   'threads.post',
   'threads.manage',
@@ -66,8 +68,9 @@ const PERMISSIONS: Permission[] = [
   'production.cutting.view',
   'purchasing.view',
 ]
-/** all: every customer · p1: limited to Brand Alpha · p2: limited to Brand Beta · measure: every customer and a rider's measurements. */
-const PEOPLE = { all: newId(), p1: newId(), p2: newId(), measure: newId() } as const
+/** all: every customer · p1: limited to Brand Alpha · p2: limited to Brand Beta · measure: every customer and a rider's measurements ·
+ * inspector: the ready-made role of who checks the quality, for every customer: reads conversations, sees no orders. */
+const PEOPLE = { all: newId(), p1: newId(), p2: newId(), measure: newId(), inspector: newId() } as const
 const grantOf = (permissions: readonly Permission[], parties: Grant['parties']): Grant => ({ permissions: [...permissions], companies: 'all', sites: 'all', parties })
 const officeOf = (actorId: string, parties: Grant['parties'], more: readonly Permission[] = []): SessionContext => ({ audience: 'office', tenantId: ids.tenantId, actorId, grants: [grantOf([...PERMISSIONS, ...more], parties)] })
 const SESSIONS: Record<string, SessionContext> = {
@@ -75,6 +78,7 @@ const SESSIONS: Record<string, SessionContext> = {
   'office.p1': officeOf(PEOPLE.p1, [ids.a]),
   'office.p2': officeOf(PEOPLE.p2, [ids.b]),
   'office.measure': officeOf(PEOPLE.measure, 'all', ['sales.measurements.view']),
+  'office.inspector': { audience: 'office', tenantId: ids.tenantId, actorId: PEOPLE.inspector, grants: [grantOf(templateOf('quality_inspector')!.permissions, 'all')] },
 }
 
 /** Fixed instants of the made-up conversations (before anything the harness writes "now"). */
@@ -395,6 +399,23 @@ describe('B-SA-060 THE WALL', { timeout: 180_000 }, () => {
     const beta = await everyPage('office.p2', w.b.partyId, '')
     expect(messageIds(beta.entries)).toEqual(expect.arrayContaining(betaMessages))
     expect(beta.entries.every((entry) => entry.message.id !== m.o1)).toBe(true)
+  })
+
+  it('who sees no orders (a quality inspector) reads the customer’s general conversation here, and not one word of its orders', async () => {
+    const { permissions } = templateOf('quality_inspector')!
+    expect([permissions.includes('threads.read'), permissions.includes('orders.view')]).toEqual([true, false])
+    // The order's own conversation is not there for them; so it is not there in this list either, whatever is asked.
+    expect((await call('office.inspector', 'GET', `/threads/SalesOrder/${w.a.salesOrderId}`)).status).toBe(404)
+    for (const query of ['', 'kinds=ORDERS', 'audience=PARTNER', 'audience=OFFICE']) {
+      const { pages, entries } = await everyPage('office.inspector', w.a.partyId, query)
+      expect(entries.filter((entry) => entry.record.type === 'SalesOrder' || entry.record.type === 'PortalOrderRequest'), query).toEqual([])
+      for (const id of [m.o1, m.o2, m.o4, m.s1, m.s2, m.s3]) expect(messageIds(entries), query).not.toContain(id)
+      expect(JSON.stringify(pages), query).not.toMatch(/Your order ships next week|the second order|My own note on this order/)
+    }
+    // The control: the general conversation is theirs to read, and what is kept from them is counted.
+    const { pages, entries } = await everyPage('office.inspector', w.a.partyId, '')
+    expect(messageIds(entries)).toEqual(expect.arrayContaining([m.p1, m.p2]))
+    expect(pages[0]!.threadsNotShown).toBeGreaterThanOrEqual(2)
   })
 
   it('no work-order, hold or NCR note ever appears — a mixed work order’s included; no record of those types, whoever reads', async () => {
