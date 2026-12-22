@@ -46,6 +46,8 @@ export const rowSchema = z.object({
   revision: z.number().int(),
   number: z.string().nullable(),
   status,
+  /** Issued, and no signed file of it is in force. */
+  fileMissing: z.boolean(),
   origin,
   translationOfId: z.string().nullable(),
   translationStatus: translationState.nullable(),

@@ -326,6 +326,9 @@ export interface DocumentFacts {
   readonly pendingUpload: boolean
 }
 
+/** The refusal of a PDF that is here already as the other paper (`refusal/<CODE>`): somebody may say that it holds both. */
+export const SAME_FILE_OTHER_PAPER = 'SAME_FILE_OTHER_PAPER'
+
 /** It can travel with the goods: issued (or superseded by a newer revision's) and its signed file confirmed. */
 export const isUsableDocument = (document: Pick<DocumentFacts, 'status' | 'currentFile'>): boolean =>
   (document.status === 'ISSUED' || document.status === 'SUPERSEDED') && document.currentFile !== null
