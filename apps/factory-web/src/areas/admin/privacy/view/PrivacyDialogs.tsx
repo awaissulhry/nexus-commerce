@@ -1,6 +1,7 @@
 'use client'
 
 import { ExternalLink, FilePlus2, Trash2 } from 'lucide-react'
+import type { SampleAnswer } from '@nexus/factory-domain/privacy/samples'
 import { Banner, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Select } from '@nexus/ui/primitives'
 import { FileDropzone, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -45,7 +46,8 @@ export interface DialogActions {
   onTakeOutLine?: () => void
   onAddLanguage?: (adding: { locale: string; as: 'text' | 'pdf' } | null) => void
   onUploadTextPdf?: (locale: string, file: File) => void
-  onPublish?: () => void
+  /** `sample`: the answer to "Did an adviser read it?", asked while a text is still our sample. */
+  onPublish?: (sample?: SampleAnswer) => void
   onDeleteDraft?: (confirm: boolean) => void
   onNewVersionFrom?: (kind: NoticeKind) => void
   onOpenFile?: (fileId: string) => void
@@ -108,7 +110,21 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
   const shown = editable ? languagesInOrder([...locales, ...requiredLanguages(notice.kind), ...Object.keys(dialog.texts)].map((code) => ({ locale: code }))) : locales
   const otherDraft = model.notices.value ? draftOf(model.notices.value, notice.kind) : null
   const canNewVersion = model.can.manage && !draft && !otherDraft
-  const footer = (
+  const asking = editable && dialog.askSample
+  const footer = asking ? (
+    <>
+      <span className="fw-pv-ask" role="status">
+        {t('pv.sample.question')}
+      </span>
+      <span className="grow" />
+      <Button onClick={() => actions?.onPublish?.('ANYWAY')} disabled={dialog.busy}>
+        {t('pv.sample.anyway')}
+      </Button>
+      <Button variant="primary" autoFocus onClick={() => actions?.onPublish?.('READ')} disabled={dialog.busy}>
+        {t('pv.sample.yes')}
+      </Button>
+    </>
+  ) : (
     <>
       {editable && (
         <Button variant="danger-outline" onClick={() => actions?.onDeleteDraft?.(false)} disabled={dialog.busy}>
@@ -123,7 +139,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
       <span className="grow" />
       <Button onClick={close}>{admin('common.close')}</Button>
       {draft && model.can.manage && (
-        <Button variant="primary" onClick={actions?.onPublish} heldReason={held ? say(held) : null} disabled={dialog.busy}>
+        <Button variant="primary" onClick={() => actions?.onPublish?.()} heldReason={held ? say(held) : null} disabled={dialog.busy}>
           {t('pv.notice.publish', { label: notice.label })}
         </Button>
       )}
@@ -139,6 +155,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
       subtitle={
         <span className="fw-pv-inline">
           <Pill tone={STATUS_TONE[notice.status]}>{t(`pv.status.${notice.status}`)}</Pill>
+          {notice.sample && <Pill tone="warning">{t('pv.sample.mark')}</Pill>}
           <span>{notice.publishedAt ? t('pv.notice.publishedOn', { date: formatDateTime(notice.publishedAt, place) }) : t('pv.notice.notPublished')}</span>
           {notice.supersededAt && <span>{t('pv.notice.replacedOn', { date: formatDate(notice.supersededAt, place) })}</span>}
         </span>

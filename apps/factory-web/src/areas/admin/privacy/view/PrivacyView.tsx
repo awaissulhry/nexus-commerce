@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, CircleAlert, Clock, Download, ExternalLink, FileLock, FilePlus2, MoreHorizontal, Plus, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock, Download, ExternalLink, FileLock, FilePlus2, MoreHorizontal, Plus, Printer, ShieldAlert } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
@@ -60,6 +60,8 @@ export interface PrivacyActions extends DialogActions {
   onPeopleRulesRetry?: () => void
   onCompany?: (companyId: string) => void
   onView?: (view: PrivacyViewName) => void
+  /** The paper on work data as a sample: to print, to fill in, to sign. */
+  onPrintDpiaSample?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
   onDismissNotice?: () => void
@@ -120,6 +122,11 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const say = (phrase: Phrase | null | undefined) => (phrase ? t(phrase.key, phrase.params) : null)
+  // A link to one of the lists (All settings: "Paper on work data") lands on that list, once.
+  const toLists = model.toLists === true && model.overview.value !== null
+  useEffect(() => {
+    if (toLists) showLists()
+  }, [toLists])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -256,6 +263,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
         <>
           <Duties model={model} overview={overview} lines={lines} actions={actions} more={slots?.duties} />
           {model.can.peopleRules && <PeopleRulesPanel prefix={model.prefix} read={model.peopleRules} {...(actions?.onPeopleRulesRetry ? { onRetry: actions.onPeopleRulesRetry } : {})} />}
+          <div id={LISTS_ID} className="fw-pv-lists" tabIndex={-1} />
           <SegmentedControl
             ariaLabel={t('pv.views.label')}
             value={model.view}
@@ -286,8 +294,20 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
 
 // ---- the duties and the floor gate -----------------------------------------------------------------------------------------
 
+const LISTS_ID = 'fw-pv-lists'
+/** The lists stand below the duties, a screen further down: brings them up, so a press on "Do it" shows what it opened. */
+export function showLists(): void {
+  const lists = document.getElementById(LISTS_ID)
+  lists?.scrollIntoView({ block: 'start' })
+  lists?.focus({ preventScroll: true })
+}
+
 function Duties({ model, overview, lines, actions, more }: { model: PrivacyViewModel; overview: CompanyOverview; lines: readonly DutyLine[]; actions?: PrivacyActions; more?: ReactNode }) {
   const t = useT('privacy')
+  const openList = (view: PrivacyViewName) => {
+    actions?.onView?.(view)
+    window.requestAnimationFrame(showLists)
+  }
   return (
     <div className="fw-pv-top">
       <Card header={t('pv.duties.title')} headingLevel={2} className="fw-pv-card">
@@ -309,7 +329,7 @@ function Duties({ model, overview, lines, actions, more }: { model: PrivacyViewM
                   <span className="fw-pv-duty-law">{t(line.law)}</span>
                 </span>
                 <span className="fw-pv-duty-go">
-                  <Button size="sm" variant={line.state === 'needs' ? 'primary' : 'quiet'} onClick={() => (line.state === 'needs' && model.can.manage && DUTY_NOTICE[line.key] ? actions?.onWriteNotice?.(DUTY_NOTICE[line.key]!) : actions?.onView?.(line.view))}>
+                  <Button size="sm" variant={line.state === 'needs' ? 'primary' : 'quiet'} onClick={() => (line.state === 'needs' && model.can.manage && DUTY_NOTICE[line.key] ? actions?.onWriteNotice?.(DUTY_NOTICE[line.key]!) : openList(line.view))}>
                     {t(line.state === 'needs' ? 'pv.duty.doIt' : 'pv.duty.open')}
                     <span className="fw-pv-sr"> {t(`pv.duty.${line.key}.name`)}</span>
                   </Button>
@@ -380,12 +400,17 @@ function useNoticeColumns(model: PrivacyViewModel, actions?: PrivacyActions): Co
       const short = data.acknowledgements && data.acknowledgements.acknowledged < data.acknowledgements.active
       return <span className={short && data.status === 'PUBLISHED' ? 'fw-pv-warning' : undefined}>{t(words.key, words.params)}</span>
     }
-    const StateCell = ({ data }: ICellRendererParams<Notice>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`pv.status.${data.status}`)}</Pill> : null)
+    const StateCell = ({ data }: ICellRendererParams<Notice>) => data ? (
+        <span className="fw-pv-inline">
+          <Pill tone={STATUS_TONE[data.status]}>{t(`pv.status.${data.status}`)}</Pill>
+          {data.sample && data.status !== 'SUPERSEDED' && <Pill tone="warning">{t('pv.sample.mark')}</Pill>}
+        </span>
+      ) : null
     return [
       { colId: 'version', headerName: t('pv.col.version'), minWidth: 170, flex: 1.1, cellRenderer: VersionCell },
       { colId: 'languages', headerName: t('pv.col.languages'), minWidth: 170, flex: 1.2, cellRenderer: LanguagesCell },
       { colId: 'acknowledged', headerName: t('pv.col.acknowledged'), minWidth: 150, flex: 1, cellRenderer: AckCell },
-      { colId: 'state', headerName: t('pv.col.state'), minWidth: 120, flex: 0.7, cellRenderer: StateCell },
+      { colId: 'state', headerName: t('pv.col.state'), minWidth: 190, flex: 1, autoHeight: true, cellRenderer: StateCell },
     ]
   }, [t, locale, model.timeZone, model.prefix, model.companyId, actions])
 }
@@ -498,6 +523,11 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
                         {t('pv.notice.version', { label: now.label, n: now.versionNo })}
                       </Link>
                       <span className="fw-pv-sub">{now.publishedAt ? t('pv.notice.publishedOn', { date: formatDate(now.publishedAt, place) }) : ''}</span>
+                      {now.sample && (
+                        <span>
+                          <Pill tone="warning">{t('pv.sample.mark')}</Pill>
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <span key="n" className="fw-pv-warning">
@@ -615,6 +645,14 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
         description={draft ? t('pv.dpia.draftIntro') : t('pv.dpia.newIntro')}
         className="fw-pv-card"
       >
+        {!stored && (
+          <div className="fw-pv-print">
+            <Button size="sm" onClick={actions?.onPrintDpiaSample}>
+              <Printer size={14} aria-hidden /> {t('pv.dpia.printSample')}
+            </Button>
+            <p className="fw-pv-muted">{t('pv.dpia.printHint')}</p>
+          </div>
+        )}
         {!draft ? (
           model.can.manage ? (
             <Button variant="primary" size="sm" onClick={actions?.onStartDpia}>
