@@ -1137,7 +1137,7 @@ span.fw-pband-pic {
   }
 
   .fw-ptop-logo {
-    max-width: min(100%, 112px);
+    max-width: min(84px, 20vw);
   }
 
   .fw-ptop-party {
@@ -1152,6 +1152,17 @@ span.fw-pband-pic {
      a PC, 10 px after the logo tile (the left part's gap; the line between them is hidden). */
   .fw-ptop-party {
     max-width: 16ch;
+  }
+
+  /* At 360 px the customer's name takes a second line before it is cut. */
+  .fw-ptop-left > .fw-ptop-party {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--nds-font-size-sm);
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* owr-s1-17 (look r1; prototype v2.css:617 `.ptop .tbtn.person{padding:0 4px;border-color:transparent}`): on a phone the person is

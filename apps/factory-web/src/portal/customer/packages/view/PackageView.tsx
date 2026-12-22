@@ -33,7 +33,7 @@ export function PackageView({ words, prefix, pack, chosen, busy, onChoose, onCop
   const changed = changedLines(pack)
   const steady = steadyLines(pack)
   const asks = pack.stage === 'CHANGED'
-  const note = invoiceNote(pack, chosen)
+  const note = invoiceNote(t, pack, chosen)
   return (
     <div className="fw-ppk-page">
       {pack.place >= 0 ? (
@@ -155,20 +155,20 @@ function ChangedLine({ words, prefix, line, asks, way, onChoose }: { readonly wo
       <div className="fw-ppk-sides">
         <div className="fw-ppk-side">
           <span>{t('page.asked')}</span>
-          <PieceLine piece={line.piece} struck={instead !== null} under={under(words, prefix, { piece: line.piece, quantity: line.quantity }, line.readyOn ? t('ready.chipSoon', { day: day(line.readyOn) }) : null)} />
+          <PieceLine t={t} piece={line.piece} struck={instead !== null} under={under(words, prefix, { piece: line.piece, quantity: line.quantity }, line.readyOn ? t('ready.chipSoon', { day: day(line.readyOn) }) : null)} />
         </div>
         <ArrowRight size={20} aria-hidden />
         <div className={`fw-ppk-side ${stays ? 'is-out' : 'is-new'}`}>
           <span>{t(stays ? 'page.out' : asks ? 'page.can' : 'page.is')}</span>
           {instead ? (
-            <PieceLine piece={instead.piece} under={under(words, prefix, instead, t('page.readyToday'))} />
+            <PieceLine t={t} piece={instead.piece} under={under(words, prefix, instead, t('page.readyToday'))} />
           ) : (
-            <PieceLine piece={line.piece} under={line.answer === 'WAIT_UNTIL' ? (line.waitUntil ? t('page.waits', { day: day(line.waitUntil) }) : t('page.waitsOpen')) : line.goes > 0 ? t('page.goesLater', { count: line.goes, all: line.quantity }) : t('page.stays', { count: line.quantity, order: orderName(t, line.piece.order) })} />
+            <PieceLine t={t} piece={line.piece} under={line.answer === 'WAIT_UNTIL' ? (line.waitUntil ? t('page.waits', { day: day(line.waitUntil) }) : t('page.waitsOpen')) : line.goes > 0 ? t('page.goesLater', { count: line.goes, all: line.quantity }) : t('page.stays', { count: line.quantity, order: orderName(t, line.piece.order) })} />
           )}
         </div>
       </div>
       {asks && line.ways.length > 1 ? (
-        <div className="fw-ppk-ways" role="radiogroup" aria-label={t('way.pick', { asked: pieceName(line.piece) })}>
+        <div className="fw-ppk-ways" role="radiogroup" aria-label={t('way.pick', { asked: pieceName(t, line.piece) })}>
           {line.ways.map((entry) => (
             <RadioCard key={entry.id} name={`way-${line.id}`} variant="row" selected={way?.id === entry.id} checked={way?.id === entry.id} onChange={() => onChoose(entry.id)} title={wayTitle(words, entry, line)} description={waySays(words, entry, line, missing)} />
           ))}
@@ -179,11 +179,11 @@ function ChangedLine({ words, prefix, line, asks, way, onChoose }: { readonly wo
 }
 
 const wayTitle = ({ t }: PackageWords, way: Way, line: PackLine): string => {
-  if (way.answer === 'REPLACED' && way.instead) return t('way.REPLACED', { name: way.instead.quantity > 1 ? `${way.instead.quantity} × ${pieceName(way.instead.piece)}` : pieceName(way.instead.piece) })
-  return t(`way.${way.answer}`, { asked: pieceName(line.piece) })
+  if (way.answer === 'REPLACED' && way.instead) return t('way.REPLACED', { name: way.instead.quantity > 1 ? `${way.instead.quantity} × ${pieceName(t, way.instead.piece)}` : pieceName(t, way.instead.piece) })
+  return t(`way.${way.answer}`, { asked: pieceName(t, line.piece) })
 }
 const waySays = ({ t, day }: PackageWords, way: Way, line: PackLine, missing: number): string => {
-  const facts = { asked: missing > 1 ? `${missing} × ${pieceName(line.piece)}` : pieceName(line.piece), order: orderName(t, line.piece.order) }
+  const facts = { asked: missing > 1 ? `${missing} × ${pieceName(t, line.piece)}` : pieceName(t, line.piece), order: orderName(t, line.piece.order) }
   if (way.answer === 'REPLACED') return t('way.REPLACED_say', { ...facts, leaves: way.leavesOn ? t('way.leavesAll', { day: day(way.leavesOn) }) : t('way.leavesSoon') })
   if (way.answer === 'WAIT_UNTIL') return way.waitUntil ? t('way.WAIT_say', { day: day(way.leavesOn ?? way.waitUntil) }) : t('way.WAIT_open')
   return t('way.OUT_say', { ...facts, count: way.goesNow })
@@ -204,8 +204,8 @@ function SteadyLine({ words, prefix, line, stage }: { readonly words: PackageWor
   const state = !SAYS_READY.has(stage) ? null : line.ready >= line.quantity ? t('page.readyToday') : line.readyOn ? t('ready.chipSoon', { day: day(line.readyOn) }) : stage === 'ASKED' ? t('page.waitsOpen') : null
   return (
     <>
-      <PieceLine piece={line.piece} under={under(words, prefix, { piece: line.piece, quantity: line.quantity }, state)} />
-      {line.answer === 'SAME_PIECE' && line.instead ? <p className="fw-ppk-same">{t('page.same', { pieces: t('pieces', { count: line.instead.quantity }), name: pieceName(line.instead.piece), order: orderName(t, line.instead.piece.order) })}</p> : null}
+      <PieceLine t={t} piece={line.piece} under={under(words, prefix, { piece: line.piece, quantity: line.quantity }, state)} />
+      {line.answer === 'SAME_PIECE' && line.instead ? <p className="fw-ppk-same">{t('page.same', { pieces: t('pieces', { count: line.instead.quantity }), name: pieceName(t, line.instead.piece), order: orderName(t, line.instead.piece.order) })}</p> : null}
     </>
   )
 }

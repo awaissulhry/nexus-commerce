@@ -24,11 +24,11 @@ import {
   openGroups,
   NS,
   ordersName,
+  pieceName,
   pickedOf,
   pickRow,
   picksOf,
   pictureSet,
-  pieceName,
   pieceUnder,
   placeReady,
   packagesOpen,
@@ -128,6 +128,11 @@ describe('ready to send', () => {
     const only = shownList({ rows: PIECES.rows.filter((entry) => entry.state === 'SOON'), boxes: [] }, { ...ask, order: null }, () => null)
     expect(openGroups(only, ask, EMPTY).notReady).toBe(true)
   })
+  it('two pieces that differ in the colour alone never read the same; a made-to-measure piece says so, it has no size', () => {
+    expect([pieceName(t, piece('Club jacket', '54', 14)), pieceName(t, piece('Club jacket', '54', 14, 'Red'))]).toEqual(['Club jacket · Black · 54', 'Club jacket · Red · 54'])
+    expect(pieceName(t, piece('Race suit', null, 14))).toBe('Race suit · Black · made to measure')
+  })
+
   it('a tick takes the pieces, never more than are there; ready and not ready pieces of one size are sent as one line', () => {
     let draft = pickRow(pickRow(EMPTY, hoodieReady, 5), hoodieSoon, 3)
     draft = tickBox(draft, 'box-1', true)
@@ -176,9 +181,9 @@ describe('a package', () => {
     expect(picksOf(pack(), { hoodie: 'never offered' })).toEqual([])
   })
   it('the invoice has what leaves: said when another piece goes instead, not when the customer waits', () => {
-    expect(invoiceNote(pack(), {})).toEqual({ sent: 'Club jacket, L', later: 'Team hoodie, L' })
-    expect(invoiceNote(pack(), { hoodie: 'way-wait' })).toBeNull()
-    expect(invoiceNote(agreed(), {})).toEqual({ sent: 'Club jacket, L', later: 'Team hoodie, L' })
+    expect(invoiceNote(t, pack(), {})).toEqual({ sent: 'Club jacket · Black · L', later: 'Team hoodie · Black · L' })
+    expect(invoiceNote(t, pack(), { hoodie: 'way-wait' })).toBeNull()
+    expect(invoiceNote(t, agreed(), {})).toEqual({ sent: 'Club jacket · Black · L', later: 'Team hoodie · Black · L' })
   })
   it('one act for each state', () => {
     const base = agreed()
@@ -217,7 +222,7 @@ describe('a package', () => {
   })
   it('a piece made to measure says for whom, and two designs of one product stay two pictures', () => {
     const suit = piece('Seed suit', null, 14)
-    expect([pieceUnder(t, suit), pieceUnder(t, { ...suit, person: 'Ada Seed' }), pieceName({ ...suit, person: 'Ada Seed' }), pieceName(suit)]).toEqual(['Black · made to measure', 'Black · made to measure for Ada Seed', 'Seed suit, Ada Seed', 'Seed suit'])
+    expect([pieceUnder(t, suit), pieceUnder(t, { ...suit, person: 'Ada Seed' }), pieceName(t, { ...suit, person: 'Ada Seed' }), pieceName(t, suit)]).toEqual(['Black · made to measure', 'Black · made to measure for Ada Seed', 'Seed suit · Black · made to measure for Ada Seed', 'Seed suit · Black · made to measure'])
     const at = (url: string) => ({ piece: { ...suit, picture: { url, expiresAt: '2026-12-22T10:00:00.000Z' } }, quantity: 1 })
     expect(pictureSet([at('/one'), at('/two'), at('/one')]).shown.map((share) => share.quantity)).toEqual([2, 1])
   })
@@ -248,7 +253,7 @@ describe('drawn', () => {
     const html = views('en').changed!
     expect(html).toContain('The factory changed 1 thing')
     expect(html.match(/type="radio"/g)).toHaveLength(3)
-    expect(html).toContain('Each piece keeps its price. The next invoice has the Club jacket, L, the Team hoodie, L come later.')
+    expect(html).toContain('Each piece keeps its price. The next invoice has the Club jacket · Black · L, the Team hoodie · Black · L come later.')
     expect(html).not.toContain('nothing on your invoice')
   })
   const page = (value: ReturnType<typeof pack>) => draw(createElement(PackageView, { words: wordsFor('en'), prefix: '/p/SEED', pack: value, chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')

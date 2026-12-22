@@ -384,6 +384,12 @@
   background: var(--nds-surface-raised);
   box-shadow: var(--nds-shadow-pop);
 }
+/* The portal's bottom menu is there: the bar stands above it (portal-shell.css counts 64 px for the menu too). */
+@media (max-width: 719px) {
+  .fw-ppk-next {
+    bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-space-8));
+  }
+}
 .fw-ppk-next > span {
   display: flex;
   flex-direction: column;

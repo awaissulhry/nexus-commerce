@@ -87,12 +87,12 @@ export function StageBar({ steps, label }: { readonly steps: readonly BarStep[];
 }
 
 /** One piece in a card: picture, name, what stands under it, and at the end what the page puts there. */
-export function PieceLine({ piece, under, aside, struck }: { readonly piece: Piece; readonly under: ReactNode; readonly aside?: ReactNode; readonly struck?: boolean }) {
+export function PieceLine({ t, piece, under, aside, struck }: { readonly t: Translate; readonly piece: Piece; readonly under: ReactNode; readonly aside?: ReactNode; readonly struck?: boolean }) {
   return (
     <div className="fw-ppk-piece">
       <PiecePicture piece={piece} />
       <span className="fw-ppk-piece-words">
-        <strong className={struck ? 'is-struck' : undefined}>{pieceName(piece)}</strong>
+        <strong className={struck ? 'is-struck' : undefined}>{pieceName(t, piece)}</strong>
         <span>{under}</span>
       </span>
       {aside ? <span className="fw-ppk-piece-aside">{aside}</span> : null}
