@@ -17,6 +17,29 @@
   display: none;
 }
 
+/* The message stands in an open window: at the foot of the page nothing is drawn meanwhile. */
+.nds-toast:has(.fw-undo-away) {
+  display: none;
+}
+
+/* In a window: a row of its own between what scrolls and the buttons, so it covers neither; never on paper. */
+.fw-undo-window {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-16);
+}
+.fw-undo-window .nds-toast {
+  max-width: 100%;
+}
+@media print {
+  .fw-undo-window {
+    display: none;
+  }
+}
+
 /* Not undone yet: it is not a "done" any more. */
 .nds-toast:has(.fw-undo-lost) .dot {
   background: var(--nds-warning);

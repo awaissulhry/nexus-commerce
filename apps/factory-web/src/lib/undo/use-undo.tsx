@@ -7,6 +7,7 @@ import { useLocale } from '../i18n/provider'
 import { UNDO_SECONDS, undoLost, undoRefusalSaid } from './model'
 import { useToastPlace } from './place'
 import { useUndoWords } from './words'
+import { InTopWindow } from './view/InTopWindow'
 import { SaidLine, UndoBar } from './view/UndoBar'
 
 /**
@@ -17,7 +18,8 @@ import { SaidLine, UndoBar } from './view/UndoBar'
  *   one key       the take-back gets the same Idempotency-Key on every press: pressed again after a lost answer, it is never done twice
  *   no answer     the bar stays, also when its time is up: "Not undone yet · Try again"
  *   the server's no   something newer stands on it: each by its name, with the link; else the page's own words (`refusal`) or a plain sentence
- *   a window      an open window makes the page under it inert, the message too: close it first, then call this
+ *   a window      while one is open, the bar and what is said after it stand inside the top one, above its buttons; when it closes they are at
+ *                 the foot of the page, with the seconds that are left (./windows.ts). Nothing to do for the page that calls this
  *
  * The message lives in the shell, so it outlives the page that said it.
  */
@@ -71,10 +73,16 @@ export function useUndo(): UndoTools {
         try {
           const end = (await ask.undo(key)) ?? 'undone'
           if (end === 'lost' || end === 'kept') return end
-          if (end === 'undone') toast(ask.undone ?? t('undone'), 'success')
+          if (end === 'undone') toast(<InTopWindow tone="success" text="said">{ask.undone ?? t('undone')}</InTopWindow>, 'success')
         } catch (error) {
           if (undoLost(error)) return 'lost'
-          toast(<SaidLine parts={undoRefusalSaid(error, locale, t, ask.refusal?.(error) ?? null)} hrefOf={hrefOf} />, 'danger', { duration: REFUSED_MS })
+          toast(
+            <InTopWindow tone="danger" text="said">
+              <SaidLine parts={undoRefusalSaid(error, locale, t, ask.refusal?.(error) ?? null)} hrefOf={hrefOf} />
+            </InTopWindow>,
+            'danger',
+            { duration: REFUSED_MS },
+          )
         }
         ask.onAnswer?.()
         return 'end'
