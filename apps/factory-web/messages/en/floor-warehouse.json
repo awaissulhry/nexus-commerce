@@ -111,7 +111,8 @@
   "short": {
     "line": "{quantity} not here.",
     "other": "Another lot",
-    "scanOther": "Scan another lot of the same material. The office says at once if it fits."
+    "scanOther": "Scan another lot of the same material. The office says at once if it fits.",
+    "away": "Some of it is at {place}."
   },
   "tell": {
     "press": "Tell the office",

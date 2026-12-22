@@ -1,3 +1,4 @@
+import { isAway } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { ScanRead } from '../scan/scan-model'
 import { codeOfStop, num, openStops, stopHeld, stopKey, stopOfScan, takesWhole, type StopHeld, type Walk, type WalkStop } from '../tasks/issue/picklist/model'
 import { codeKey } from '../tasks/shared/as-of'
@@ -60,12 +61,17 @@ export interface GiveLine {
   readonly short: number
   /** Why some of it that is here may not be taken; null: none is held. */
   readonly held: StopHeld
+  /** Where some of it lies outside the house (a workshop, a van), by name: nobody here can take it. */
+  readonly awayAt: readonly string[]
   readonly done: boolean
 }
 
+/** The stops a hand here can reach: what is outside the house is never one to walk to. */
+const reachable = (walk: Walk, taken: ReadonlySet<string>): WalkStop[] => openStops(walk, taken).filter((stop) => !isAway(stop.location.kind))
+
 /** The lines of a work's material; `taken`: the stops given on this phone that the office has not read back yet. */
 export function giveLines(walk: Walk, taken: ReadonlySet<string>): GiveLine[] {
-  const open = openStops(walk, taken)
+  const open = reachable(walk, taken)
   return walk.lines.map((line) => {
     const mine = open.filter((stop) => stop.lineKey === line.key)
     const stops = mine.filter((stop) => stop.issuable)
@@ -74,8 +80,9 @@ export function giveLines(walk: Walk, taken: ReadonlySet<string>): GiveLine[] {
     const here = stops.reduce((sum, stop) => sum + num(stop.quantity), 0)
     // Hides are whole: the last one may be more than is needed.
     const short = Math.max(0, Math.round((quantity - here) * 10_000) / 10_000)
+    const awayAt = [...new Set(openStops(walk, taken).filter((stop) => stop.lineKey === line.key && isAway(stop.location.kind)).map((stop) => stop.location.name))]
     const heldStop = mine.find((stop) => !stop.issuable)
-    return { key: line.key, name: line.itemName, colour: line.colourCode, uom: line.baseUom, quantity, stops, short, held: heldStop ? stopHeld(heldStop) : null, done: quantity <= 0 }
+    return { key: line.key, name: line.itemName, colour: line.colourCode, uom: line.baseUom, quantity, stops, short, held: heldStop ? stopHeld(heldStop) : null, awayAt, done: quantity <= 0 }
   })
 }
 
@@ -99,12 +106,13 @@ export type GiveScan =
 /** What a scan at "Give" means: the thing, or its shelf when only one thing of the work lies there. */
 export function giveScan(walk: Walk | null, taken: ReadonlySet<string>, read: ScanRead): GiveScan {
   if (read.kind === 'typo' || read.kind === 'otherFactory' || read.kind === 'badge') return { kind: 'wrong', why: read.kind }
-  const stop = stopOfScan(walk, taken, read)
+  const here = walk && { ...walk, stops: walk.stops.filter((entry) => !isAway(entry.location.kind)) }
+  const stop = stopOfScan(here, taken, read)
   if (stop) {
     const held = stopHeld(stop)
     return held ? { kind: 'held', why: held } : { kind: 'give', stop }
   }
-  const at = openStops(walk, taken).filter((entry) => [entry.location.labelCode, entry.location.code].some((code) => code !== null && codeKey(code) === codeKey(read.code)))
+  const at = openStops(here, taken).filter((entry) => [entry.location.labelCode, entry.location.code].some((code) => code !== null && codeKey(code) === codeKey(read.code)))
   if (at.length > 0) {
     const free = at.filter((entry) => entry.issuable)
     if (free.length === 0) return { kind: 'held', why: stopHeld(at[0]!)! }

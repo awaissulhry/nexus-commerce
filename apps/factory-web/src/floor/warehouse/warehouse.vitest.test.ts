@@ -95,6 +95,15 @@ describe('give: a scan gives', () => {
     expect(doneOf(giveLines(all, none))).toEqual({ done: 3, all: 3 })
   })
 
+  it('what lies at a workshop is no shelf to walk to: it is short, the place by name, and its code is asked at the office', () => {
+    const away: Walk = { ...WALK, stops: WALK.stops.map((stop) => (stop === lot ? { ...stop, location: { ...stop.location, kind: 'SUBCONTRACTOR', name: 'Made-up workshop' } } : stop)) }
+    const line = giveLines(away, none).find((entry) => entry.key === lot.lineKey)!
+    expect(line).toMatchObject({ awayAt: ['Made-up workshop'], short: Number(lot.quantity) })
+    expect(line.stops).toEqual([])
+    expect(giveScan(away, none, read(lot.lotCode!))).toEqual({ kind: 'other', code: lot.lotCode })
+    expect(giveScan(away, none, read(lot.location.code)).kind).toBe('other')
+  })
+
   it('a give kept on the phone is taken from the list, also after a reload; a refused one comes back', () => {
     const item = (extra: Partial<QueueItem>) => ({ clientEventId: 'e', seq: 1, kind: 'inventory.pick.issue', workerId: 'w', occurredAt: '2026-11-12T09:20:00.000Z', state: 'waiting', refusal: null, result: null, payload: { workOrderId: 'wo-1', code: lot.lotCode, fromLocationId: lot.location.id, quantity: '96.0000' }, ...extra }) as unknown as QueueItem
     expect([...takenHere(WALK, [item({})])]).toEqual([stopKey(lot)])

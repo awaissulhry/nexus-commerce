@@ -111,7 +111,8 @@
   "short": {
     "line": "{quantity} non ci sono.",
     "other": "Un altro lotto",
-    "scanOther": "Scansiona un altro lotto dello stesso materiale. L’ufficio dice subito se va bene."
+    "scanOther": "Scansiona un altro lotto dello stesso materiale. L’ufficio dice subito se va bene.",
+    "away": "Una parte è da {place}."
   },
   "tell": {
     "press": "Dillo all’ufficio",

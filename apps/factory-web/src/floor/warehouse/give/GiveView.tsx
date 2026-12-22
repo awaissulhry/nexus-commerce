@@ -198,6 +198,7 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
             <span>
               {t('short.line', { quantity: amount(tu, line.short, line.uom, at) })}
               {held ? ` ${t(`held.${held}`)}` : ''}
+              {line.awayAt.length > 0 ? ` ${t('short.away', { place: line.awayAt.join(', ') })}` : ''}
             </span>
           </p>
           {model.other === line.key ? <p className="fw-wh-sub">{t('short.scanOther')}</p> : null}
