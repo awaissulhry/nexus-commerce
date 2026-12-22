@@ -1,3 +1,4 @@
+import { leavingStands, undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
@@ -16,8 +17,9 @@ import { readDocuments } from './read'
  *
  * The DDT's PDF is stored right after its issuing command commits, so the job may find it missing: it throws and the
  * queue tries again, and on its last try it attaches what is there (the DoC never waits for the DDT). A party with no
- * contact to mail is not an error: the office sees "no link sent" on the Documents tab. Both commands take keys made
- * from the event, so a repeated job answers from their receipts.
+ * contact to mail is not an error: the office sees "no link sent" on the Documents tab. The leaving waits the Undo's seconds
+ * (undoNoticeWaitMs; a replaced DDT does not): taken back by then, nothing is attached or mailed (the next leaving does it).
+ * Both commands take keys made from the event, so a repeated job answers from their receipts.
  */
 
 export const SHIP_DOCUMENTS_HANDLER = 'shipping.shipDocuments'
@@ -38,6 +40,7 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
     name: SHIP_DOCUMENTS_HANDLER,
     events: ['shipment.status_changed', 'ddt.issued'],
     attempts: ATTEMPTS,
+    delayMs: undoNoticeWaitMs,
     async handle(event, tools) {
       let shipmentId: string
       let send: boolean
@@ -55,7 +58,7 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
         send = false
       }
       const shipment = await tools.caller.withClient((client) => readShipment(client, shipmentId))
-      if (!shipment || attachStateProblem(shipment.status) !== null) return
+      if (!shipment || attachStateProblem(shipment.status) !== null || (send && !leavingStands(shipment, event))) return
       const { documents } = await tools.caller.withClient((client) => readDocuments(client, shipment))
       const ddt = documents.documents.find((document) => document.kind === 'DDT')
       if (ddt && ddt.state === 'MISSING' && ddt.documentId !== null && tools.attempt < ATTEMPTS) {
