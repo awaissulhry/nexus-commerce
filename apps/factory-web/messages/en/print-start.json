@@ -100,7 +100,8 @@
       "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to.",
       "OLD_VERSION": "This order is made to an older version of the product.",
       "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",
-      "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then."
+      "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then.",
+      "NO_START_SIZE": "Line {line}: no start size is written. {size} is used."
     },
     "onlyTeam": {
       "goes": "This order has no team yet: it goes to {team}.",

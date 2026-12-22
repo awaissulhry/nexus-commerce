@@ -15,7 +15,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
 import { stopNames } from '../print-start/names'
-import { basketsAtPrintBySite, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, workOrdersOf } from '../print-start/store'
+import { basketsAtPrintBySite, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, startSizeProblems, workOrdersOf } from '../print-start/store'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { FIRST_PIECE_OVER } from '@nexus/factory-domain/production/one-first/rules'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
@@ -73,7 +73,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const own = drafts.filter((draft) => draft.made)
         const numbers = new Set(own.map((draft) => draft.number))
         const mine = checks.filter((check) => check.workOrderNumber !== null && numbers.has(check.workOrderNumber))
-        const answer = printProblems(mine, refusals, releaseRightsOf(context, current.companyId))
+        const answer = printProblems(mine, [...refusals, ...(await startSizeProblems(tx, [line]))], releaseRightsOf(context, current.companyId))
         const names = await stopNames(tx, mine, [line.styleId])
         if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words, ...wordsOf(stopSaid(problem, names)) })))
         const problemOf = (code: string) => answer.problems.find((problem) => problem.code === code)

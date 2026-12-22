@@ -11,7 +11,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, startSizeProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -194,7 +194,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       }
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
-      const extras: ExtraProblem[] = [...found.refusals, ...(await yesProblems(tools.tx, current.id))] // vid PR-17
+      const extras: ExtraProblem[] = [...found.refusals, ...(await yesProblems(tools.tx, current.id)), ...(await startSizeProblems(tools.tx, lines))] // vid PR-17
       for (const [index, draft] of found.drafts.entries()) {
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
         if (gate.decision.refusal) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), words: gate.decision.refusal.words })

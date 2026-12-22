@@ -100,7 +100,8 @@
       "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla revisione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale revisione farle.",
       "OLD_VERSION": "Questo ordine si fa secondo una versione più vecchia del prodotto.",
       "REST_WITHOUT_YES": "Il cliente non ha ancora detto di sì al primo pezzo.",
-      "CERTIFICATE_CHECK": "Nessuno ha ancora controllato se il certificato copre questa versione: fino ad allora l’etichetta sarà rifiutata."
+      "CERTIFICATE_CHECK": "Nessuno ha ancora controllato se il certificato copre questa versione: fino ad allora l’etichetta sarà rifiutata.",
+      "NO_START_SIZE": "Riga {line}: non è scritta la taglia di partenza. Si usa la {size}."
     },
     "onlyTeam": {
       "goes": "Questo ordine non ha ancora una squadra: va a {team}.",

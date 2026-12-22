@@ -250,6 +250,24 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
   return [...groups.values()]
 }
 
+/** The kit's code: a made-to-measure piece names no size its pattern starts from, and the product's own is taken. */
+export const NO_START_SIZE = 'NO_START_SIZE'
+/** Each made-to-measure line without a start size, with the size that is used (work-orders/store readOrderLines): leather and label follow it. */
+export async function startSizeProblems(db: Reader, lines: readonly Pick<PrintLine, 'id'>[]): Promise<ExtraProblem[]> {
+  const units = await db.salesOrderLine.findMany({
+    where: { id: { in: lines.map((line) => line.id) }, kind: 'MADE_TO_MEASURE', baseSize: null },
+    select: { seq: true, style: { select: { baseSize: true, sizes: true } } },
+    orderBy: { seq: 'asc' },
+  })
+  return units.flatMap(({ seq, style }) => {
+    // A product with no sizes has none to start from: nothing is guessed.
+    const size = style ? (style.baseSize ?? style.sizes[0]) : undefined
+    if (!size) return []
+    const said = { en: `Line ${seq}: no start size is written. ${size} is used.`, it: `Riga ${seq}: non è scritta la taglia di partenza. Si usa la ${size}.` }
+    return [{ code: NO_START_SIZE, override: NO_START_SIZE, workOrderNumber: null, words: said.en, said, params: { line: seq, size } }]
+  })
+}
+
 /**
  * owr-s2-ov2b (BLOCKS A11, A13; P office.js:149; the Owner via the S2 lead 2026-12-04: print anyway): each goods line whose sizes are
  * still to follow as Print and start's warning — "Line N: N pieces still follow" (class WARN, no reason asked). Its known sizes print
