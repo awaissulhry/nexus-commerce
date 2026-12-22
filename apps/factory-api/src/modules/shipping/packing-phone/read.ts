@@ -5,6 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import { trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
+import { labelCurrent } from '@nexus/factory-domain/shipping/cartons/rules'
 import { compareBoxes, courierName, openAgainRefusal, wayOf, type PaperMissing } from '@nexus/factory-domain/shipping/packing/phone'
 import { TYPED_SIZES_SHOWN } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
@@ -71,7 +72,7 @@ const SHIPMENT = {
   packerWorkerId: true,
   packerSince: true,
   lines: { select: { id: true, workOrderId: true, workOrderSizeId: true, salesOrderLineId: true, size: true, quantity: true, parcelId: true } },
-  parcels: { select: { id: true, trackingNumber: true, carrierParcelId: true, labelledAt: true } },
+  parcels: { select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true, cartonNumber: true, cartonCount: true, marksPrintedAt: true, marksCount: true } },
 } as const
 
 type ShipmentRow = NonNullable<Awaited<ReturnType<typeof readOne>>>
@@ -161,6 +162,10 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
       hold: read.holds.get(shipment.id) ?? null,
       packer: packer ? { ...packer } : null,
       paper: read.papers.get(shipment.id) ?? null,
+      labelsDue: shipment.parcels
+        .filter((parcel) => parcel.cartonNumber !== null && !labelCurrent({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount }, shipment.parcels.length))
+        .map((parcel) => parcel.seq)
+        .sort((a, b) => a - b),
       contents,
     }
   })
@@ -234,7 +239,7 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
   // The list draws a few pictures of each box; the box itself shows every piece.
   const short = (row: PhoneBoxRow): PhoneBoxRow => ({ ...row, contents: row.contents.slice(0, SHOWN_PICTURES) })
   const more = first ? drafts.length > FIRST_FEW : drafts.length > MOST || packed.length > MOST || found.toPack.length === ASKED || found.packed.length === ASKED
-  return { today: businessDate(now), here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').map(short), waiting: drafts.length, more }
+  return { today: businessDate(now), here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').sort((a, b) => Number(b.labelsDue.length > 0) - Number(a.labelsDue.length > 0)).map(short), waiting: drafts.length, more }
 }
 
 /** The boxes as a packer takes them (compareBoxes), known from the little that the order needs: the whole rows are read for the ones that are shown. */
@@ -251,15 +256,19 @@ async function inOrder(system: CommandCaller, context: FloorContext, shipments: 
   await system.withClient(async (db: Reader) => {
     for (const shipment of full) if ((await shipmentDocumentBlockers(db, shipment.id)).some((check) => PAPER_OF[check.code])) waits.add(shipment.id)
   })
+  const today = businessDate(now)
+  const dayOf = (shipment: ShipmentRow) => (shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised))
+  // One that leaves today keeps its place: somebody has to ask for its paper now.
+  const later = (day: BusinessDate | null): boolean => day === null || day > today
   return shipments
     .map((shipment) => ({
       shipment,
       facts: {
-        day: shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised),
+        day: dayOf(shipment),
         mine: shipment.status === 'DRAFT' && shipment.packerWorkerId === context.actorId && shipment.packerSince !== null && packerHolds(shipment.packerSince, now),
         packed: scanned.get(shipment.id) ?? 0,
         createdAt: toUtcIso(shipment.createdAt),
-        waits: waits.has(shipment.id),
+        waits: waits.has(shipment.id) && later(dayOf(shipment)),
       },
     }))
     .sort((a, b) => compareBoxes(a.facts, b.facts))

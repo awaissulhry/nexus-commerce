@@ -441,7 +441,7 @@
       "open": "Aperto"
     },
     "problem": {
-      "NOT_SCANNED": "Capi ancora da scansionare",
+      "NOT_SCANNED": "Capi non ancora in un collo",
       "SERIALS_NOT_IN_CARTONS": "Numeri di serie non in un collo",
       "CARTON_OPEN": "Un collo è ancora aperto",
       "MARKS_NOT_PRINTED": "Segnacolli da stampare"

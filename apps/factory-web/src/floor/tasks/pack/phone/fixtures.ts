@@ -51,6 +51,7 @@ const row = (extra: Partial<BoxRow>): BoxRow => {
     hold: null,
     packer: null,
     paper: null,
+    labelsDue: [],
     contents,
     ...extra,
   }
@@ -85,7 +86,7 @@ export const PACKAGING: BenchPackaging[] = [
   { id: 'type-l', name: 'Box L', kind: 'BOX', innerLengthCm: '80', innerWidthCm: '60', innerHeightCm: '40', tareKg: '1.1', maxWeightKg: '25' },
   { id: 'type-p', name: 'Pallet', kind: 'PALLET', innerLengthCm: '120', innerWidthCm: '80', innerHeightCm: null, tareKg: '20', maxWeightKg: null },
 ]
-export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
+export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, oldLabelMayCome: false, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
 export const shut = (seq: number, of: number, garments: number, kg: string, extra: Partial<BenchCarton> = {}): BenchCarton => carton(seq, garments, { closed: true, cartonNumber: seq, cartonCount: of, marksCurrent: true, marksPrintedBefore: true, grossWeightKg: kg, ...extra })
 
 export function page(box: Partial<Box>, cartons: readonly BenchCarton[]): BoxPage {
@@ -240,7 +241,10 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
     { id: 'label-failed', label: 'The label did not print', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'failed' } }) },
     { id: 'label-slow', label: 'The label waits at the printer', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'slow' } }) },
     { id: 'label-sent', label: 'The printer has the label and says no more', model: model(PACKED, { labels: { 'carton-1': 'sent' } }) },
+    { id: 'label-old', label: 'The address changed: its label is not good any more', model: model(PACKED, { labels: { 'carton-1': 'old' } }) },
+    { id: 'label-pdf', label: 'The label was made as a PDF: only who stands there knows whether it is on', model: model(PACKED, { labels: { 'carton-1': 'madePdf' } }) },
     { id: 'opened-again', label: 'Opened again: its old label goes away', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },
+    { id: 'opened-again-sent', label: 'Opened again: its old label is at the printer already', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, oldLabelMayCome: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },
     { id: 'courier-label', label: 'The courier\'s label is bought (test)', model: model(page({ ...PACKED.box, courierLabels: { boxes: 1, test: true, printable: true }, courierNumber: { value: 'TEST-0001', scannable: false }, openAgain: 'COURIER_LABEL', note: { needed: true, number: 'DDT-2026-0031', printable: true, who: null } }, PACKED.bench.cartons)) },
     { id: 'not-marked', label: 'Every box closed, not marked packed', model: model(page({ ...PACKED.box, status: 'DRAFT' }, PACKED.bench.cartons)) },
     { id: 'taken', label: 'Somebody else packs it', model: model(page({ packer: { name: 'Omar Demo', hidden: false, mine: false, since: '2026-12-22T08:20:00.000Z' } }, [])) },

@@ -601,6 +601,16 @@ describe('a shipment packed only in the office (box labels, 2026-12-22): its box
     expect((await ok('packer', 'GET', `${url()}/cartons`)).cartons[0]).toMatchObject({ closed: false, marksPrintedBefore: true })
   })
 
+  it('the office reads what lies in a box, whoever put it there; the bench reads what it scanned', async () => {
+    const seen = async (session: Parameters<typeof ok>[0], path: string) => {
+      const { cartons, grid, problems } = await ok(session, 'GET', path)
+      const packed = (grid as { sizes: { packed: number }[] }[]).flatMap((row) => row.sizes).reduce((sum, size) => sum + size.packed, 0)
+      return { garments: cartons[0].garments, inIt: cartons[0].contents.map((content: { size: string; quantity: number }) => `${content.size} x ${content.quantity}`), packed, problems }
+    }
+    expect(await seen('warehouse', `/shipping/shipments/${ids.officeShipment}/cartons`)).toEqual({ garments: 1, inIt: ['54 x 1'], packed: 1, problems: [] })
+    expect(await seen('packer', `${url()}/cartons`)).toEqual({ garments: 0, inIt: [], packed: 0, problems: ['NOT_SCANNED'] })
+  })
+
   it('"Mark packed" gives it "n of N" and its label printed in the draft stays good; so it does unpacked and packed again', async () => {
     expect((await ok('warehouse', 'POST', `${url()}/pack`, {})).shipment.status).toBe('PACKED')
     expect(await parcelRow()).toEqual({ cartonNumber: 1, cartonCount: 1, marksPrintedAt: expect.any(Date) })
@@ -825,6 +835,13 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
       expect(await dueNow(), what).toEqual(numbers)
     }
 
+    // Its first label is not printed yet, and may be on its way in this second: the box tells such a print that it is out of date.
+    const version = async () => (await admin<{ version: number }>('SELECT version FROM "Parcel" WHERE id = $1', [box]))[0]!.version
+    const first = await version()
+    await ok('warehouse', 'PATCH', template(), { showCode: false })
+    expect(await version()).toBeGreaterThan(first)
+    await ok('warehouse', 'PATCH', template(), { showCode: true })
+
     await printAll()
     await ok('warehouse', 'PATCH', `${at}/parcels/${box}`, { grossWeightKg: '4' })
     expect(await dueNow(), 'the same weight').toEqual([])
@@ -901,6 +918,9 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
       await keepsGood('another look of the label of the other customers', () => ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.defaultA}`, { showCode: false }))
       expect(await makesDue('the sender put on its label', () => ok('warehouse', 'PATCH', template(), { rows: [...asKept, { kind: 'FIELD', field: 'SENDER', on: true, name: null, big: false }] }))).toContain('Via Seme 5')
       expect(await makesDue('another sender', () => sender('Via Seme 6'))).toContain('Via Seme 6')
+      await makesDue('its label switched off', () => ok('warehouse', 'PATCH', template(), { active: false }))
+      await keepsGood('another look of a label nobody prints with', () => ok('warehouse', 'PATCH', template(), { showCode: false }))
+      await makesDue('its label switched on', () => ok('warehouse', 'PATCH', template(), { active: true, showCode: true }))
     } finally {
       await ok('warehouse', 'PATCH', template(), { rows: asKept })
       await ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.defaultA}`, { showCode: true })

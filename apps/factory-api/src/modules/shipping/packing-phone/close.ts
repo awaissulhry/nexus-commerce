@@ -3,6 +3,7 @@ import type { BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-siz
 import { openAgainRefusal, OPEN_AGAIN_WORDS } from '@nexus/factory-domain/shipping/packing/phone'
 import type { CommandCaller } from '../../../core/command'
 import { closeCarton } from '../cartons/cartons'
+import { takeBackLabels } from '../cartons/label-jobs'
 import { printMarks } from '../cartons/marks'
 import type { PackCallers } from '../cells'
 import { finishRefused } from '../finish/boxes'
@@ -81,7 +82,7 @@ export async function closeBox(deps: FinishDeps, callers: PackCallers & { readon
 
 export async function openBoxAgain(callers: PackCallers, shipmentId: string, parcelId: string, key: string) {
   const { caller } = callers
-  const { system } = await phoneShipment(caller, shipmentId)
+  const { system, shipment: box } = await phoneShipment(caller, shipmentId)
   await assertPacks(caller, shipmentId)
   await packCommand(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
     const parcel = await tools.tx.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, trackingNumber: true, labelledAt: true } })
@@ -92,6 +93,7 @@ export async function openBoxAgain(callers: PackCallers, shipmentId: string, par
     await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'shipping.openBoxAgain', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount }, after: { shipmentId: shipment.id, seq: parcel.seq, cartonNumber: null } })
   })
+  await takeBackLabels(callers, box, [parcelId], { key })
   await reopenBaskets(caller, system, parcelId, key)
   // Who opens it again packs it: a packed box still names the one who packed it.
   await openBox(caller, shipmentId, true, `${key}.packer`)

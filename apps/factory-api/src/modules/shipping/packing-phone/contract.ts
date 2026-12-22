@@ -44,6 +44,8 @@ const row = {
   hold: z.string().nullable(),
   packer: output({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean(), since: instant() }).nullable(),
   paper: paper.nullable(),
+  /** The numbers of its closed boxes whose label is not printed, or not good any more: they print before the box leaves. */
+  labelsDue: z.array(z.number().int()),
   contents: z.array(piece),
 }
 

@@ -170,6 +170,12 @@ describe("a shipment's next step: Mark packed → Issue DDT → Buy labels → M
     expect(nextStep(facts(labelled('SHIPPED'), { ddt: DDT_ROW }), WAREHOUSE)).toEqual({ kind: null, held: null })
   })
 
+  it('everything in its box and only "packed" missing is no count of zero things', () => {
+    const packed = (value: ReturnType<typeof shipment>) => readyChecks({ shipment: value, ddt: null, labels: labels(value), documents: documents('onFile') }).find((check) => check.code === 'packed')
+    expect(packed(shipment('DRAFT', { parcels: shipment('PACKED').parcels, lines: shipment('PACKED').lines }))).toMatchObject({ state: 'warn', words: { key: 'ready.packed.ready' } })
+    expect(packed(draftLoose())).toMatchObject({ state: 'open', words: { key: 'ready.packed.open', params: { count: 3 } } })
+  })
+
   it('"Ready to ship" names every check with the tab that fixes it', () => {
     const checks = readyChecks({ shipment: shipment('PACKED'), ddt: null, labels: labels(shipment('PACKED')), documents: documents('missing') })
     expect(checks.map((check) => [check.code, check.state, check.tab])).toEqual([

@@ -223,10 +223,12 @@ describe('the customer\'s package', () => {
 
 describe('small things', () => {
   it('a label is printed, on its way, or not printed', () => {
-    expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['printed', 'printing', 'failed', 'failed', 'failed'])
+    expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['madePdf', 'printing', 'failed', 'failed', 'failed'])
     // Sent is not printed: after a while the page says what to look at, and never "Printed" before the printer said so.
     const after = (job: 'QUEUED' | 'SENT' | 'PRINTED', ms: number) => labelState({ current: true, job, problem: false, ms })
     expect([after('QUEUED', 5_000), after('QUEUED', LABEL_COMES_MS), after('SENT', LABEL_COMES_MS), after('PRINTED', LABEL_COMES_MS)]).toEqual(['printing', 'slow', 'sent', 'printed'])
+    // A PDF has no printer that says anything: the page asks, on this phone and on every other.
+    expect(labelState({ current: true, job: 'PDF', problem: false })).toBe('madePdf')
   })
   it('why a label did not print has words for each code, and for one nobody knows', () => {
     expect([labelProblemOf('invalid_state'), labelProblemOf('something_new'), labelProblemOf(null)]).toEqual(['invalid_state', 'other', 'other'])
@@ -302,14 +304,31 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(html('label-sent')).toContain('Nothing came out?')
     expect(html('label-sent')).toContain('>Again<')
   })
+  it('a label that is not good any more: red on the packed row, on the box what to do with one press; never "it did not print"', () => {
+    const row = { ...BOXES.packed[0]!, paper: null }
+    const line = (labelsDue: number[]) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, labelsDue }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(line([1])).toContain('Print the label of box 1')
+    expect(line([1, 3])).toContain('Print the labels of boxes 1, 3')
+    expect(line([])).not.toContain('Print the label')
+    expect(html('label-old')).toContain('This label is not good any more')
+    expect(html('label-old')).toContain('>Print<')
+    expect(html('label-old')).not.toContain('It did not print')
+    expect([labelState({ current: false, job: null, problem: false, before: true }), labelState({ current: false, job: null, problem: false, before: false })]).toEqual(['old', 'failed'])
+  })
   it('a box opened again says that its old label goes away; a box that never had one does not', () => {
     expect(html('opened-again')).toContain('This box had a label. Throw it away')
     expect(html('full')).not.toContain('This box had a label')
+    // At the printer already: it can not be called back.
+    expect(html('opened-again-sent')).toContain('Throw it away, also if it comes out only now')
+  })
+  it('a label made as a PDF asks whether it is on the box, and makes the PDF again', () => {
+    expect(html('label-pdf')).toContain('Made as a PDF. Is it on the box?')
+    expect(html('label-pdf')).toContain('>Again<')
   })
   it('the list says of a full box that it only waits for its paper', () => {
     const row = BOXES.toPack.find((entry) => entry.paper !== null)!
     const list = (packed: number) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, packed }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
-    expect(list(row.pieces)).toContain('All in. Quinn Demo makes the paper')
+    expect(list(row.pieces)).toContain('All in. The paper is missing: ask Quinn Demo')
     expect(list(0)).toContain('Paper missing: Quinn Demo')
   })
   it('a box closed but not marked packed asks for the one press that is left', () => {

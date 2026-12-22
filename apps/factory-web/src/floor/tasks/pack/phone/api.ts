@@ -43,6 +43,8 @@ const row = {
   boxes: z.number(),
   waits: z.object({ quantity: z.number(), until: z.string().nullable() }).nullable(),
   hold: z.string().nullable(),
+  /** Its closed boxes whose label is not printed, or not good any more. */
+  labelsDue: z.array(z.number()),
   packer: packerSchema.nullable(),
   paper: paperSchema.nullable(),
   contents: z.array(pieceSchema),
