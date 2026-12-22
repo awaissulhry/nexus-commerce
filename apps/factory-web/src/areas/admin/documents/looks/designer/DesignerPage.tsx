@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { designProblems, READY_LOOKS, readyDesign, readyOf, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS, takesOwnColumns, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
-import { isApiError } from '../../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
@@ -116,7 +116,7 @@ function Page({ lookId }: { lookId: string }) {
         return true
       })
       .catch((error: unknown) => {
-        setSave({ state: 'failed', why: isApiError(error) && error.kind === 'conflict' ? 'kept.stale' : isApiError(error) && error.kind === 'invalid' ? refusedWords(error.issues[0]?.path ?? '') : 'kept.failed' })
+        setSave({ state: 'failed', why: isApiError(error) && error.kind === 'conflict' ? 'kept.stale' : isApiError(error) && error.kind === 'invalid' ? refusedWords(issuePath(error.issues[0] ?? {})) : 'kept.failed' })
         return false
       })
       .finally(() => {
@@ -244,7 +244,7 @@ function Page({ lookId }: { lookId: string }) {
       setSave({ state: 'saving' })
       savePaperWords(api, id, next).then(
         () => setSave({ state: 'saved', at: new Date().toISOString() }),
-        (error: unknown) => setSave({ state: 'failed', why: isApiError(error) && error.kind === 'invalid' ? refusedWords(error.issues[0]?.path ?? '') : 'kept.words' }),
+        (error: unknown) => setSave({ state: 'failed', why: isApiError(error) && error.kind === 'invalid' ? refusedWords(issuePath(error.issues[0] ?? {})) : 'kept.words' }),
       )
     }, SAVE_AFTER)
   }
