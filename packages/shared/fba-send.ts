@@ -202,8 +202,40 @@ export interface FbaBoxSku {
   unit: { lengthCm: number; widthCm: number; heightCm: number } | null
 }
 
+/**
+ * Where one unit's weight or size comes from. PRODUCT = stored on the product: the only one the boxes are counted with.
+ * AMAZON_STORED = Nexus read it from Amazon earlier; AMAZON_LISTING = read from the listing just now. The last two are
+ * suggestions: a person saves them on the product (`unitFactChanges`), then they are PRODUCT.
+ */
+export type FbaUnitFactSource = 'PRODUCT' | 'AMAZON_STORED' | 'AMAZON_LISTING'
+export interface FbaUnitWeightFact {
+  kg: number
+  source: FbaUnitFactSource
+  /** Where it comes from, to show beside the field. */
+  words: string
+}
+export interface FbaUnitSizeFact {
+  lengthCm: number
+  widthCm: number
+  heightCm: number
+  source: FbaUnitFactSource
+  words: string
+}
+/** One unit's weight and size with their source. A number whose unit is missing or unknown is never used: null. */
+export interface FbaUnitFacts {
+  /** null = not known: the window asks for it. */
+  weight: FbaUnitWeightFact | null
+  /** The product holds a weight Nexus cannot read, as stored (`0.6 (no unit)`): shown, never replaced by a suggestion. */
+  weightUnclear: string | null
+  /** null = not known: only a warning (the mixed boxes are then counted by weight). */
+  size: FbaUnitSizeFact | null
+  sizeUnclear: string | null
+}
+
 /** One SKU in the dialog (a parent is never sent: the draft expands it to its variations). */
 export interface FbaSendSku extends FbaBoxSku {
+  /** The unit's weight and size with their source. `unitWeightKg` and `unit` stay what the PRODUCT holds. */
+  unitFacts?: FbaUnitFacts
   name: string
   /** Units on hand at From (StockLevel.quantity). */
   onHand: number
@@ -219,7 +251,10 @@ export interface FbaSendSku extends FbaBoxSku {
   openPlanUnits: number
 }
 
-/** GET /api/fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT → this. */
+/**
+ * GET /api/fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT → this. With `&readListing=1` Nexus also asks
+ * Amazon's listing for the SKUs whose weight is still not known (slower; ask only when one is missing).
+ */
 export interface FbaSendDraft {
   /** The From warehouse (default: the business's default warehouse); null = the asked `from` is not an active warehouse. */
   from: FbaSendLocation | null
@@ -238,6 +273,8 @@ export interface FbaSendDraft {
   /** MIXED_BOX_DEFAULT unless the business set another. */
   mixedBox: FbaMixedBox
   skus: FbaSendSku[]
+  /** This person may not save a weight on a product: the words to show in place of the field. null = the field works. */
+  unitFactsBlocked?: string | null
   /** The open DRAFT for this From + To (`planId`), or null. With `?planId=` the draft's own From, To, day and box. */
   draftId: string | null
   /** That draft's lines for these SKUs (the dialog starts from them); [] when none. */
@@ -473,10 +510,45 @@ export function fbaOwnCarrier(raw: unknown, currency: string, today: string): { 
 /**
  * POST /api/fba/inbound/shipments/:id/shipped (`:id` = FBAShipment.id). Own carrier: one tracking number per box.
  * Amazon-partnered carrier (`fbaIsPartnered`): no tracking at all — Amazon's carrier gives the numbers (FB-1); rows sent
- * for a partnered shipment are refused.
+ * for a partnered shipment are ignored.
  */
 export interface FbaShippedRequest {
   tracking?: Array<{ boxId: string; trackingId: string }>
+}
+
+/**
+ * POST /api/fba/inbound/plans/:id/shipped (Idempotency-Key; `:id` = the plan) → 200 FbaPlanShippedAnswer. One press marks
+ * every shipment of the send. Each shipment stands on its own: one that fails does not undo the others, and the next press
+ * finishes only what is left. The next press needs a NEW key: the same key answers the same result again.
+ */
+export interface FbaPlanShippedRequest {
+  /** Own carrier: one number per box, the boxes of every shipment together. Amazon's partnered carrier: leave it out. */
+  tracking?: Array<{ boxId: string; trackingId: string }>
+}
+/** SHIPPED = marked by this press; ALREADY = it was marked before; CANCELLED = Amazon cancelled it, its units stay here;
+ *  FAILED = not marked, `words` says why. */
+export type FbaPlanShippedResult = 'SHIPPED' | 'ALREADY' | 'CANCELLED' | 'FAILED'
+export interface FbaPlanShippedRow {
+  /** FBAShipment.id. */
+  id: string
+  /** Amazon's shipment number (FBA15…); null = not known. */
+  shipmentConfirmationId: string | null
+  destinationFc: string | null
+  result: FbaPlanShippedResult
+  /** FAILED: the reason's code (TRACKING_INVALID, REFUSED, WRONG_STATE, …); else null. */
+  code: string | null
+  /** FAILED: the reason; else null. */
+  words: string | null
+  /** FAILED for tracking: the boxes that still need a number; else []. */
+  missingBoxIds: string[]
+}
+export interface FbaPlanShippedAnswer {
+  plan: FbaPlanView
+  /** true = no shipment is left to mark. */
+  done: boolean
+  shipments: FbaPlanShippedRow[]
+  /** The sentence to show when something is left; null when done. */
+  message: string | null
 }
 /** GET /api/fba/inbound/shipments/:id/labels → a fresh link (never stored: it expires in minutes). */
 export interface FbaLabelsAnswer {
@@ -1211,6 +1283,14 @@ export const FBA_SEND_COPY = {
   changeBox: 'Change box size',
   metrics: { skus: 'SKUs', units: 'Units', boxes: 'Boxes', weight: 'Weight' },
   weight: (kg: number) => `${kg.toFixed(1)} kg`,
+  unitFacts: {
+    product: 'Stored on the product',
+    /** Shown beside a suggested value (`FbaUnitFactSource`). */
+    packageOf: { AMAZON_STORED: 'From Amazon: package', AMAZON_LISTING: 'From your Amazon listing: package' },
+    itemOf: { AMAZON_STORED: 'From Amazon: item without its package', AMAZON_LISTING: 'From your Amazon listing: item without its package' },
+    noUnit: 'no unit',
+    askEditor: 'Ask someone who may edit products',
+  },
   primary: (units: number) => `Create plan · ${plural(units, 'unit', 'units')}`,
   /** The Matrix dialog's button (Owner 2026-10-08): the SKUs go into the open draft. */
   addToDraft: (units: number) => `Add to draft · ${plural(units, 'unit', 'units')}`,
@@ -1384,6 +1464,40 @@ export function unitWeightKg(value: unknown, unit: unknown): number | null {
 /** `Product.dim*` + `dimUnit` in cm (cm, mm, m, in in any spelling or case). Unknown unit or ≤ 0 → null, never a guess. */
 export function lengthCm(value: unknown, unit: unknown): number | null {
   return convert(CM_PER, value, unit)
+}
+
+/** Kilograms and centimetres as `Product` stores them (3 and 2 decimals); null = nothing is left after rounding. */
+export function storedKg(kg: number | null | undefined): number | null {
+  const n = typeof kg === 'number' && Number.isFinite(kg) ? Math.round(kg * 1000) / 1000 : 0
+  return n > 0 ? n : null
+}
+export function storedCm(cm: number | null | undefined): number | null {
+  const n = typeof cm === 'number' && Number.isFinite(cm) ? Math.round(cm * 100) / 100 : 0
+  return n > 0 ? n : null
+}
+/** One change of `PATCH /api/products/bulk`. */
+export interface FbaUnitFactChange {
+  id: string
+  field: 'weightValue' | 'weightUnit' | 'dimLength' | 'dimWidth' | 'dimHeight' | 'dimUnit'
+  value: number | string
+}
+/**
+ * The `changes` of `PATCH /api/products/bulk` that save a weight (kg) and a size (cm) on these products: the number always
+ * goes with its unit. A size needs its three sides; what is not known is left out, never sent as 0.
+ */
+export function unitFactChanges(
+  productIds: readonly string[],
+  facts: { weightKg?: number | null; size?: { lengthCm: number; widthCm: number; heightCm: number } | null },
+): FbaUnitFactChange[] {
+  const kg = storedKg(facts.weightKg)
+  const sides = [facts.size?.lengthCm, facts.size?.widthCm, facts.size?.heightCm].map(storedCm)
+  const [length, width, height] = sides
+  return [...new Set(productIds)].flatMap((id): FbaUnitFactChange[] => [
+    ...(kg !== null ? [{ id, field: 'weightValue' as const, value: kg }, { id, field: 'weightUnit' as const, value: 'kg' }] : []),
+    ...(length !== null && width !== null && height !== null
+      ? [{ id, field: 'dimLength' as const, value: length }, { id, field: 'dimWidth' as const, value: width }, { id, field: 'dimHeight' as const, value: height }, { id, field: 'dimUnit' as const, value: 'cm' }]
+      : []),
+  ])
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
