@@ -35,6 +35,8 @@ import type { SignedOutWhy } from './sign-in/view/SignInView'
 import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
+import { basketPath } from './basket/model'
+import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { undoGroupsOf, undoStore } from './basket/undo/store'
 import { forPersonSaid, runGiveUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
@@ -126,6 +128,8 @@ export interface FloorStore {
   installPrompt: InstallPrompt | null
   /** The frame of a screen: its model and its actions (`queue`: the queue's own screen, no "Open queue"). */
   frame: (titleKey: string, options?: { showHome?: boolean; queue?: boolean; crew?: boolean }) => { frame: FrameModel; onFrame: (action: FrameAction) => void }
+  /** The calls that stand first on every page of this person now, by id: no list of a page says them again. */
+  calledIds: ReadonlySet<string>
   /** B-W2b-67: a crew's next step on the sign-in screen: add a person, or a member takes the tablet. */
   crewStep: CrewStep | null
   openCrew: (step: CrewStep) => void
@@ -165,6 +169,7 @@ export interface InstallPrompt extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+const NO_PERMISSIONS: readonly string[] = []
 const FloorContext = createContext<FloorStore | null>(null)
 
 export function useFloor(): FloorStore {
@@ -636,6 +641,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     }
   }, [heartbeat, idleMinutes, sessionKey])
 
+  // Somebody calls the person signed in here: on every page, by itself.
+  const callsForMe = useCallsForMe({ api, queue, snapshot: queueSnapshot, person: workingPersonOf(me), permissions: me?.permissions ?? NO_PERMISSIONS, online, sessionEnded })
+  const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
       const station = device ? { name: device.device.station?.name ?? null, site: device.site.name } : null
@@ -671,6 +679,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        calls: { list: callsForMe.calls, sent: callsForMe.sent },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -730,6 +739,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return void runUndo(api, queue, online)
           case 'undo-anyway-close':
             return undoStore.leaveAsk()
+          case 'call':
+            return callsForMe.answer(action.callId, action.step)
+          case 'call-basket':
+            return router.push(basketPath(action.code))
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':
@@ -738,7 +751,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, online, queue, queueSnapshot.problem, callsForMe, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -789,6 +802,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     switched,
     installPrompt,
     frame,
+    calledIds,
     crewStep,
     openCrew: (step) => {
       setCrewStep(step)

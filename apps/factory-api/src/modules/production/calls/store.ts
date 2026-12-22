@@ -7,6 +7,7 @@ import type { CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import type { CallContext } from './access'
 import { placeReaderOf } from './place-words'
+import type { HeardWords } from './heard'
 
 /**
  * Reading help calls and their types (B-W2b-35), for the office and the floor alike (each reads in its own scope: the
@@ -369,11 +370,12 @@ async function waitingOf(db: Reader, callIds: readonly string[]): Promise<Map<st
 }
 
 /** The rows of a list (the office's inbox, the line's open calls): nobody named but office users who answered. */
-export async function callViews(db: Reader, rows: readonly CallRow[], context: CallContext, now: Date) {
+export async function callViews(db: Reader, rows: readonly CallRow[], context: CallContext, now: Date, options: { /** The office's list: a call for a person hurt says who calls, so two people hurt at one station are read as two. */ readonly callers?: boolean } = {}) {
   const words = await codeWordsOf(db, rows.map((row) => row.type.code))
   const teamIds = [...new Set(rows.map((row) => row.type.responderTeamId).filter((id): id is string => id !== null))]
   const teams = new Map((teamIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true } })).map((team) => [team.id, team]))
   const people = await peopleOf(db, context, rows.map((row) => row.seenById), false)
+  const callers = options.callers ? await peopleOf(db, context, rows.map((row) => (row.perPerson ? row.workerId : null)), true) : null
   const waiting = await waitingOf(db, rows.map((row) => row.id))
   const elsewhere = rows.filter((row) => row.standsElsewhere)
   const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
@@ -392,6 +394,7 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet.
       station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
+      calledBy: callers && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
       line: row.line && !row.standsElsewhere ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,
@@ -427,7 +430,7 @@ const TIMELINE = [
  * One call (the office's DetailModal, the floor's "Your call" card): its timeline with who took each step, the caller
  * where the site names workers, who is coming ("Seed Worker · Line 1 team · on the way"), the waiting block.
  */
-export async function callRecord(db: Reader, row: CallRow, context: CallContext, now: Date) {
+export async function callRecord(db: Reader, row: CallRow, context: CallContext, now: Date, heard: HeardWords | null = null) {
   const [view] = await callViews(db, [row], context, now)
   const people = await peopleOf(db, context, [row.workerId, row.seenById, row.onTheWayById, row.solvedById, row.cancelledById], true)
   const personOf = (id: string | null) => (id ? (people.get(id) ?? { kind: 'USER' as const, name: null }) : null)
@@ -440,6 +443,7 @@ export async function callRecord(db: Reader, row: CallRow, context: CallContext,
     timeline,
     coming: isOpenCall(row.status) && (row.onTheWayAt || row.seenAt) ? { step: row.onTheWayAt ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
     resolutionNote: row.resolutionNote,
+    heard,
     waiting: block ? { blockId: block.id, code: block.code, status: block.status, startedAt: toUtcIso(block.startedAt), endedAt: iso(block.endedAt) } : null,
     bookWaiting: row.type.offStandardCodeId !== null,
   }

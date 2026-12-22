@@ -16,7 +16,8 @@ import {
 } from '@nexus/factory-domain/production/calls/rules'
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
-import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
+import { heardOut } from './heard-contract'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -83,6 +84,8 @@ export const callOut = output({
   station: place,
   /** null: sent from `station`. Else its sender stood at no station: the place they named since, or null: not said yet. */
   saidPlace: output({ name: z.string().nullable() }).nullable(),
+  /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
+  calledBy: z.string().nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
@@ -116,6 +119,8 @@ export const callRecordOut = callOut.extend({
   /** Who is coming (design floor.help "Paolo · maintenance · on the way"), while open. */
   coming: output({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
   resolutionNote: z.string().nullable(),
+  /** For its caller, while it waits: who has it now (./heard.ts); null: not asked here, or it could not be read. */
+  heard: heardOut.nullable(),
   waiting: output({ blockId: id(), code: z.string(), status: z.string(), startedAt: z.string(), endedAt: z.string().nullable() }).nullable(),
   bookWaiting: z.boolean(),
 })
@@ -195,6 +200,34 @@ export const detailsContract = defineContract({
 const stationClose = input({ version: version().optional(), occurredAt: instant().optional() })
 export const stationSolveContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
 export const stationCancelContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
+
+// ---- the calls for me (./heard.ts) -----------------------------------------------------------------------------------------
+
+export const forMeContract = defineContract({
+  response: {
+    200: output({
+      calls: z.array(
+        output({
+          id: id(),
+          status: z.enum(CALL_STATUSES),
+          type: output({ code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
+          group: z.enum(FLOOR_CALL_GROUPS).nullable(),
+          hurt: z.boolean(),
+          /** Where to go; `name` in the words it was said in. */
+          place: output({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+          basket: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
+          note: z.string().nullable(),
+          /** Who calls: only where the site names workers. */
+          by: z.string().nullable(),
+          sentAt: z.string(),
+          minutes: z.number().int(),
+          escalated: z.boolean(),
+          mine: z.boolean(),
+        }),
+      ),
+    }),
+  },
+})
 
 // ---- answering (the line view, the office) --------------------------------------------------------------------------------
 

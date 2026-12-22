@@ -103,6 +103,8 @@ describe('the two lists', () => {
     expect(numberHeld('115')).toBeNull()
     expect(numberHeld('0300 1234567')).toBeNull()
     for (const typed of ['', '1', 'ask me', '112 / 118']) expect(numberHeld(typed), typed).toBe('emergency.bad')
+  })
+
   it('help buttons are ready only where a person who is hurt can call and no usual one is missing; the worst is said first', () => {
     type Site = NonNullable<SetupAnswer['helpCalls']>['sites'][number]
     const full = FULL_SETUP.helpCalls!.sites[0]!
