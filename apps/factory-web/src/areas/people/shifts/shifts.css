@@ -340,11 +340,24 @@
   overflow-x: auto;
 }
 
-@media print {
-  @page {
+/* This page's own paper (a named page): its landscape never turns another page's print, whose stylesheet stays loaded beside this one. A
+   browser without named pages takes the plain rule. */
+@supports (page: auto) {
+  @page fw-roster {
     size: A4 landscape;
   }
-
+  @media print {
+    .fw-rs-print { page: fw-roster; }
+  }
+}
+@supports not (page: auto) {
+  @media print {
+    @page {
+      size: A4 landscape;
+    }
+  }
+}
+@media print {
   .fw-topbar,
   .h10-rail,
   .fw-office-subheader,
