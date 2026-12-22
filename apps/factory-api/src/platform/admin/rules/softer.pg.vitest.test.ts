@@ -16,6 +16,7 @@ import { saveSalesSettings } from '../../../modules/sales/quotes/settings'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
 import { fanOut, fanOutEvents } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
+import { readableText } from '../../../testing/readable'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
 /**
@@ -97,7 +98,7 @@ describe('a rule gets softer', () => {
     const lines = await told()
     expect(Object.keys(lines).sort()).toEqual(['olga', 'otto'])
     expect(lines.otto).toMatchObject({ category: 'ALERT', messageKey: 'notifications.rules.softer.invoicePrice', anchor: 'rule:invoicePrice', actorId: PEOPLE.finn, params: { actorId: PEOPLE.finn } })
-    expect(JSON.stringify(lines)).not.toContain('50')
+    expect(readableText(lines)).not.toContain('50')
     // Lower again, and the other limit as it is: no code, nobody's news.
     const second = await limits({ version: (first.company as Json).version, priceTolerancePct: '10' })
     expect(codes).toBe(1)
