@@ -375,7 +375,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage'
+export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [

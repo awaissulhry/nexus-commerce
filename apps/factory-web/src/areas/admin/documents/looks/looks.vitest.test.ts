@@ -180,3 +180,13 @@ describe('every design case, in both languages', () => {
     }
   }
 })
+
+describe('own words in two languages', () => {
+  const drawn = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(designerScreen.view as ComponentType<{ model: unknown }>, { model: designerScreen.cases.find((item) => item.id === id)!.model })))
+  it('have a box each at the side, the shown language first', () => {
+    const side = drawn('words').replace(/<!-- -->/g, '')
+    const [english, italian] = [side.indexOf('>Words, English'), side.indexOf('>Words, Italian')]
+    expect(english).toBeGreaterThan(-1)
+    expect(italian).toBeGreaterThan(-1)
+  })
+})

@@ -59,6 +59,7 @@
     "which": "Cosa è stato trovato"
   },
   "fix": {
+    "terms": "Imposta quando pagano",
     "company": "Apri Impostazioni › Soldi",
     "draft": "Apri la bozza",
     "party": "Apri il cliente",
@@ -296,6 +297,7 @@
     "yes": "È arrivato e registrato"
   },
   "side": {
+    "noTerms": "La fattura non dice entro quando pagare: “Quando devono pagare?” non è impostato.",
     "back": "Torna alla lista",
     "credit": "Nota di credito per {customer}",
     "depositFirst": "Prima la fattura d’acconto {number} riceve il suo numero ({amount}). Questa fattura la toglie.",

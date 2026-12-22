@@ -59,6 +59,7 @@
     "which": "What was found"
   },
   "fix": {
+    "terms": "Set when they pay",
     "company": "Open Settings › Money",
     "draft": "Open the draft",
     "party": "Open the customer",
@@ -296,6 +297,7 @@
     "yes": "It is here, and booked"
   },
   "side": {
+    "noTerms": "The invoice names no day to pay by: “When must they pay?” is not set.",
     "back": "Back to the list",
     "credit": "Credit note for {customer}",
     "depositFirst": "First the deposit’s own invoice {number} gets its number ({amount}). This invoice takes it off.",

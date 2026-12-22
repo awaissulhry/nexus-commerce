@@ -11,7 +11,7 @@ import { paperOnScreen, pictureSrcOf } from '../../../../admin/documents/looks/p
 import { PaperView } from '../../../../admin/documents/looks/paper/view/PaperView'
 import { dayInstant, money, romeToday, type Phrase } from '../../../_shared/model'
 import type { Look, PaperFrame, PressProblem } from '../api'
-import { saidBefore, stopWords, type Before, type PanelModel } from '../model'
+import { saidBefore, stopWords, termsMissing, type Before, type PanelModel } from '../model'
 import { GoesTo } from './GoesTo'
 import { PanelFrame } from './PanelFrame'
 
@@ -141,6 +141,14 @@ export function InvoicePanel({
       }
     >
       {stops.length > 0 && missing(stops)}
+      {termsMissing(look) && (
+        <p className="fw-fin-hint">
+          {t('side.noTerms')}{' '}
+          <a className="fw-fin-link" href={linkOf('terms')?.href}>
+            {t('fix.terms')}
+          </a>
+        </p>
+      )}
       {look.paper && model.frame ? (
         <PaperBeside frame={model.frame} paper={look.paper} docType={look.docType} label={t('side.paper', { customer: look.party.name })} />
       ) : look.paper === undefined ? (

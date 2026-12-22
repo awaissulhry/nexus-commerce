@@ -123,9 +123,13 @@ export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WA
 /** What the side says before the press: every stop, and what would leave the customer without a way to pay. */
 export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START'].includes(problem.code))
 
+/** An invoice of a company outside Italy (no tax office) with no day to pay by: said before the press, it stops nobody. */
+export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType'>): boolean => look.taxOffice === null && look.dueDate === null && look.docType !== 'TD04'
+
 /** The place that repairs a problem, and the word of its link; null: not this person's to open. */
 export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
   if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
+  if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
   if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
   if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
   if (fix === 'company' || fix === 'companyPage' || fix === 'series') return { href: `${to.prefix}/finance/settings`, key: 'fix.company' }

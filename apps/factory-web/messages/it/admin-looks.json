@@ -508,8 +508,8 @@
     "pictures": "Ha un’immagine messa per {name}. Starebbe sui documenti di tutti.",
     "backOne": "Puoi tornare indietro finché la fattura non è emessa.",
     "unsaid": {
-      "it": "Alcune parole ci sono solo in inglese. I documenti in italiano escono senza.",
-      "en": "Alcune parole ci sono solo in italiano. I documenti in inglese escono senza."
+      "it": "{paper}: alcune parole ci sono solo in inglese. Il documento in italiano esce senza.",
+      "en": "{paper}: alcune parole ci sono solo in italiano. Il documento in inglese esce senza."
     },
     "write": {
       "it": "Scrivi le parole in italiano",
