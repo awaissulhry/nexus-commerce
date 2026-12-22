@@ -97,7 +97,7 @@ beforeAll(async () => {
   // Many files in a few seconds: the seeded file store's rate limit is a person's, not a test's.
   await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1`, [T])
   await loadReports(SRC)
-  // B-W2b-383: one export per source and more every step: past the default 300 requests a minute (429 rate_limited); a high
+  // B-W2b-383: one export per source and more every step: past the default number of requests a minute (429 rate_limited); a high
   // limit like the every-record search walk's (B-W2b-F26).
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, rateLimit: { max: 10_000, timeWindowMs: 60_000 } },
