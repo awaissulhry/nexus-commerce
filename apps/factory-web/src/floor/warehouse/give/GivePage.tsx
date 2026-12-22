@@ -126,6 +126,13 @@ export function GivePage() {
   const { walk: rest, taken } = useMemo(() => leftHere(walk, queueSnapshot.items), [walk, queueSnapshot.items])
   const lines = useMemo(() => (rest ? linesInOrder(giveLines(rest, taken)) : []), [rest, taken])
   const say = useCallback((tone: CameraSaid['tone'], title: string, body: string | null = null) => setSaid({ tone, title, body, at: Date.now() }), [])
+  // Somebody else gave the substitute while its window was open: the window closes, it is never given as an ordinary thing.
+  useEffect(() => {
+    if (!open?.substitutionId || !walk || togetherOf(walk, open.substitutionId)) return
+    setOpen(null)
+    setGathered(new Set())
+    say('saved', t('together.gone'), open.itemName)
+  }, [open, walk, say, t])
 
   const refused = useCallback(
     (problem: TaskProblem) => {

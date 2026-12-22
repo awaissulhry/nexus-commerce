@@ -89,7 +89,7 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     await w.admin(`DELETE FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [alone])
     expect(await inOffice(alone)).toMatchObject({ state: 'NOT_GOOD', notGood: 1 })
     const [line] = await w.admin<{ note: string }>(`SELECT note FROM "GoodsReceiptLine" WHERE "receiptId" = $1`, [alone])
-    expect(line!.note).toMatch(/teeth missing \(3\.0000 PCS\)$/)
+    expect(line!.note).toMatch(/teeth missing \((3 pcs|3 pz)\)$/)
     // Only the app's own mark counts, never words: a note a person typed on a line says nothing.
     const order = await w.makeOrder([{ itemId: ZIP, quantity: '5', uom: 'PCS' }])
     const good = (await w.ok('phone', 'POST', at(order.id), all(await read(order.id)))).receiptId as string
@@ -102,6 +102,11 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     expect(await inOffice(settled)).toMatchObject({ state: 'NOT_GOOD', notGood: 1 })
     await w.admin(`UPDATE "ReceiptDiscrepancy" SET status = 'CLOSED', "closedAt" = now(), "resolutionNote" = 'Made-up: a credit note' WHERE "receiptId" = $1`, [settled])
     expect(await inOffice(settled)).toMatchObject({ state: 'IN_STOCK', notGood: 0 })
+    // Written by mistake and deleted by the office: nothing is wrong any more, although the mark stays on the move.
+    const mistaken = await broken()
+    const [fault] = await w.admin<{ id: string; version: number }>(`SELECT id, version FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [mistaken])
+    await w.ok('settler', 'DELETE', `/inventory/receipts/${mistaken}/discrepancies/${fault!.id}?version=${fault!.version}`)
+    expect(await inOffice(mistaken)).toMatchObject({ state: 'IN_STOCK', notGood: 0 })
   })
 
   it('more came than was ordered: nothing is taken in, and the answer says why by its code', async () => {

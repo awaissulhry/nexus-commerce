@@ -84,13 +84,14 @@
     "read": "Letto: {code}"
   },
   "together": {
+    "gone": "Non è più nell’elenco. L’ha dato qualcun altro.",
     "scanned": "{done} di {all} scansionate",
     "more": "Scansiona le altre. Vanno insieme.",
     "left_one": "Manca {count} pelle da scansionare. Vanno insieme.",
     "left_other": "Mancano {count} pelli da scansionare. Vanno insieme.",
     "held": {
       "notAll": "Ora non si può prendere tutto. Dato in parte, il resto non potrebbe più seguire. Dillo all’ufficio.",
-      "lots": "È in più lotti. Lo dà l’ufficio."
+      "lots": "È in più lotti. L’ufficio deve approvarlo per ogni lotto. Dillo all’ufficio."
     }
   },
   "one": {
