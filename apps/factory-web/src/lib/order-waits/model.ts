@@ -38,6 +38,7 @@ const FACE: Readonly<Record<OrderWaitKind, WaitFace>> = Object.freeze({
   PROBLEM: { icon: 'alert', tone: 'red' },
   REVISION_REFUSED: { icon: 'alert', tone: 'red' },
   REPROMISE_REFUSED: { icon: 'calendar', tone: 'red' },
+  FLOOR_ASK: { icon: 'message', tone: 'yellow' },
 })
 const known = (kind: string): kind is OrderWaitKind => Object.prototype.hasOwnProperty.call(FACE, kind)
 /** A kind's icon and tone; one this page does not know yet: the plain hourglass (its words come with it). */

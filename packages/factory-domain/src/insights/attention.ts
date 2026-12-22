@@ -126,6 +126,8 @@ export const ATTENTION_KINDS = [
   // The designer's wall: what a factory designer handed over for a customer (words, a finished design, the wish to write) and waits for one
   // press of whoever may pass it on; answered in the order's chat.
   'DESIGNER_WAITS',
+  // A worker's question to the designer: for the designers on the order, else for the office, which answers it or puts a designer on the order.
+  'FLOOR_ASK',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -439,6 +441,18 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE],
     decide: 'OPEN',
     live: ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact'],
+  }),
+  // A worker's question to the designer (modules/insights/sources/floor-asks.ts says whose it is, the same people as its bell): the office's while
+  // no designer is on the order; the row of a designer on it asks for their own right (production.calls.answer). Answered, or given to a designer,
+  // on the row itself.
+  FLOOR_ASK: rule({
+    kind: 'FLOOR_ASK',
+    category: 'APPROVAL',
+    label: 'Questions of the floor to answer',
+    view: HOME_VIEW,
+    act: [ORDERS_MANAGE],
+    decide: 'OPEN',
+    live: ['help_call.raised', 'help_call.answered', 'thread.followers_changed', 'notification.created'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

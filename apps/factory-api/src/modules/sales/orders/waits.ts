@@ -13,6 +13,7 @@ import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { readsCustomerWords } from '../../../platform/threads/records' // the designer's wall
+import { asksWaiting, waitsForPerson, type WaitingAsk } from '../../production/calls/asks-waiting'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import type { PortalReader } from '../portal-orders/access'
 import { dayOf } from '../portal-orders/store'
@@ -36,6 +37,7 @@ import type { Reader } from './store'
  *   approvals   the portal: portal.approvals.view (as its Waiting page) and portal.approve: an ask is "your turn" only for a person who
  *               may answer it (end check, walk T5/T17); the others read it on its page, not as theirs
  *   problems    the office: workorders.view over the order (the list's problems flag)
+ *   floor       the office: a worker's question to the designer, for the designer on the order, else for who may put one on it
  *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
  * A row never carries an amount, a person, or an office note. A read: nothing is written.
  *
@@ -51,6 +53,8 @@ export interface WaitsReader {
   readonly seesProblems: (order: OrderScope) => boolean
   /** The office: whether the reader reads what the customer asks for in words (a factory designer does not: the designer's wall). */
   readonly readsCustomer: (order: OrderScope) => boolean
+  /** The office: whether a worker's question to the designer waits for this reader (production/calls/asks-waiting.ts); the portal reads none. */
+  readonly hearsFloor: ((ask: WaitingAsk, order: OrderScope) => boolean) | null
   readonly isTaskForReader: (task: { readonly kind: PartnerTaskKind; readonly sourceKey: string | null }, order: OrderScope) => boolean
   /** The portal: its own party's records only (the tenant's read is asked for no other). */
   readonly partyId: string | null
@@ -64,6 +68,7 @@ export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
   seesApprovals: () => true,
   seesProblems: (order) => mayOn(context, WORKORDERS_VIEW, order),
   readsCustomer: (order) => readsCustomerWords(actorOf(context), 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId }),
+  hearsFloor: (ask, order) => waitsForPerson({ id: context.actorId, actor: actorOf(context) }, ask, order),
   isTaskForReader: () => true,
   partyId: null,
 })
@@ -75,6 +80,7 @@ export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPric
   seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order) && can(reader.actor, PORTAL_APPROVE, order),
   seesProblems: () => true,
   readsCustomer: () => true,
+  hearsFloor: null,
   isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
   partyId: reader.partyId,
 })
@@ -146,11 +152,18 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   }
   await labelsThatWait(db, orderIds, add)
   const now = serverClock.now()
+  // A worker's question to the designer that this reader answers, or gives to one (the row of Today and the bell say the same).
+  for (const ask of reader.hearsFloor && orderIds.length > 0 ? await asksWaiting(db, { orderIds, take: FLOOR_ASKS_MAX, now }) : []) {
+    const scope = scopeOf.get(ask.orderId)
+    if (scope && reader.hearsFloor?.(ask, scope)) add(ask.orderId, scope.partyId, { kind: 'FLOOR_ASK', since: ask.since, door: { to: 'FLOOR_ASK', id: ask.callId }, what: ask.about })
+  }
   if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, businessDate(now))
 
   for (const [id, list] of facts) if (list.length > 0) out.set(id, waitRowsOf(reader.side, list, now))
   return out
 }
+
+const FLOOR_ASKS_MAX = 500
 
 type Add = (id: string | null | undefined, partyId: string, fact: WaitFact, money?: boolean) => void
 

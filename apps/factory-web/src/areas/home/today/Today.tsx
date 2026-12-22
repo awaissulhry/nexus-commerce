@@ -31,6 +31,7 @@ import {
   snoozeRow,
   snoozeTask,
 } from './api'
+import { FloorAskDoor } from './floor-asks/FloorAskDoor'
 import { handledView, panelRow, queueItem } from './links'
 import { useTodayLive } from './live'
 import { fetchNumbers, type KeyNumbers } from './numbers/api'
@@ -592,6 +593,7 @@ function TodayLists() {
           } else void loadPanels()
         },
         onMore: () => void loadMore(),
+        rowDoors: (item) => (item.kind === 'FLOOR_ASK' ? <FloorAskDoor item={item} onDone={() => void refreshQueue()} /> : null),
         onShowFresh: () => {
           if (queue.status !== 'ready' || !queue.data.pending) return
           const answer = queue.data.pending

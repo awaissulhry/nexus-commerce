@@ -95,6 +95,8 @@ export interface TodayActions extends DecideActions {
   onRemindDayBefore?: (item: ComingItemView, day: string) => Promise<boolean>
   /** B-TH-239: read Incoming's counts again. */
   onRetryIncoming?: () => void
+  /** A row's own doors, first beside it (a kind that is done on Today itself); null: none. */
+  rowDoors?: (item: QueueItem) => ReactNode
 }
 
 /** What a control asks to open (the container turns it into a TodayDialog with its data). */
@@ -425,6 +427,7 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
                       onAcknowledge={() => acknowledge(item)}
                       onOwn={(verb) => own(item, verb)}
                       onDialog={openDialog}
+                      doors={actions?.rowDoors?.(item) ?? null}
                     />
                   ))}
                 </ul>
@@ -640,6 +643,7 @@ function QueueRow({
   onAcknowledge,
   onOwn,
   onDialog,
+  doors,
 }: {
   item: QueueItem
   current: boolean
@@ -651,6 +655,7 @@ function QueueRow({
   /** W2a: Done or Snooze (my task or mention; Snooze on an alert the reader may snooze). */
   onOwn: (verb: OwnVerb) => void
   onDialog: (dialog: DialogRequest) => void
+  doors: ReactNode
 }) {
   const t = useT('home')
   const locale = useLocale()
@@ -708,6 +713,7 @@ function QueueRow({
         onClick={onOpen}
         actions={
           <span className="fw-today-row-actions">
+            {doors}
             <a className="fw-today-record" href={item.href} title={t('today.row.openRecord', { record: item.record.label })}>
               {item.record.label}
               <ExternalLink size={12} aria-hidden />

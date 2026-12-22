@@ -54,6 +54,8 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     PROBLEM: tab('production'),
     ACCEPTANCE: tab('changes', 'confirmation'),
     PROMISE: tab('production', 'dates'),
+    // A worker's question to the designer: its row (Give it to …, the answer) stands in Asks & changes.
+    FLOOR_ASK: tab('changes'),
   }
 }
 

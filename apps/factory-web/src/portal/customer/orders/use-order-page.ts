@@ -85,6 +85,7 @@ export function portalWaitDoorsOf(input: {
     PROBLEM: changes,
     ACCEPTANCE: changes,
     PROMISE: changes,
+    FLOOR_ASK: changes, // the office's own: a customer's read never has one
   }
 }
 

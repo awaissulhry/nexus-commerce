@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
-      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "FLOOR_ASK": "Questions of the floor to answer"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -676,7 +677,16 @@
       "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "FLOOR_ASK.ASK_LOGO": "The floor asks: the logo is missing · {number} · {about}",
+      "FLOOR_ASK.ASK_PATCH": "The floor asks: the patch is missing · {number} · {about}",
+      "FLOOR_ASK.ASK_TO_PATCH": "The floor asks: it goes to the patch team · {number} · {about}",
+      "FLOOR_ASK.ASK_UNCLEAR": "The floor asks: the design is not clear · {number} · {about}",
+      "FLOOR_ASK.ASK_OTHER": "The floor asks something · {number} · {about}",
+      "FLOOR_ASK.SAID": "The floor asks: \"{said}\" · {number} · {about}",
+      "FLOOR_ASK.blocks": "The worker waits for the answer.",
+      "why.FLOOR_ASK.orders_manage": "No designer is on this order: answer it, or give it to one.",
+      "why.FLOOR_ASK.production_calls_answer": "You are the designer on this order."
     },
     "actions": {
       "menu": "Actions on {record}",

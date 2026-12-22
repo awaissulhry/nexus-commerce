@@ -20,6 +20,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   // ── end B-TH-239 ──
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
+  // A worker's question: the order at Asks & changes, where its row has the same doors as here (./floor-asks/FloorAskDoor.tsx).
+  if (item.kind === 'FLOOR_ASK') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=changes`, reviewHref: null }
   const href = `${prefix}${attentionAddress(item.kind, { type: item.record.type, id: item.record.id, label: item.record.label, companyId: item.companyId, siteId: item.siteId }, built)}`
   const ownReview = item.decide === 'REVIEW' && !DECIDED_HERE.has(item.kind) && hasRecordPage(item.record.type, built)
   return { ...item, href, reviewHref: ownReview ? href : null }

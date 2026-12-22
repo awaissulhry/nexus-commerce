@@ -54,7 +54,8 @@
       "PAYMENT_NOTICE": "Apri Importi",
       "PROBLEM": "Apri il problema",
       "REVISION_REFUSED": "Apri le modifiche",
-      "REPROMISE_REFUSED": "Apri le date"
+      "REPROMISE_REFUSED": "Apri le date",
+      "FLOOR_ASK": "Rispondi…"
     },
     "portal": {
       "DESIGN": "Guardate il disegno",
@@ -76,7 +77,8 @@
       "PAYMENT_NOTICE": "Aprite Importi",
       "PROBLEM": "Vedete il problema",
       "REVISION_REFUSED": "Vedete le modifiche",
-      "REPROMISE_REFUSED": "Vedete le modifiche"
+      "REPROMISE_REFUSED": "Vedete le modifiche",
+      "FLOOR_ASK": "Apri"
     },
     "other": "Apri"
   }

@@ -37,8 +37,12 @@ export function useFloorAsks(input: {
   readonly orderId: string | null
   readonly enabled: boolean
   readonly setNotice: (notice: OrderRecordModel['notice']) => void
+  /** A question was answered or given to a designer: what waits on the order moved. */
+  readonly onMoved?: () => void
 }): { readonly model: FloorAsksModel | null; readonly actions: FloorAsksActions; readonly again: () => void } {
   const { api, orderId, enabled, setNotice } = input
+  const moved = useRef(input.onMoved)
+  moved.current = input.onMoved
   const [asks, setAsks] = useState<Part<readonly FloorAsk[]> | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [answering, setAnswering] = useState<FloorAnswering | null>(null)
@@ -110,6 +114,7 @@ export function useFloorAsks(input: {
         setAsks((known) => (known?.value ? { value: withoutAsk(known.value, open.ask.callId), problem: null } : known))
         setDone(null)
         setNotice({ tone: 'success', words: { key: 'productionTab.floorAsks.answered' } })
+        moved.current?.()
       })
       .catch((error: unknown) => {
         setDone((now) => (now && now.ask.callId === open.ask.callId ? { ...now, sending: false, problem: writeProblem(error) } : now))
@@ -124,6 +129,7 @@ export function useFloorAsks(input: {
     giveOrderToDesigner(api, orderId, person.id)
       .then(() => {
         setNotice({ tone: 'success', words: { key: 'productionTab.floorAsks.given', params: { name: person.name } } })
+        moved.current?.()
         peopleChanged({ recordType: 'SalesOrder', recordId: orderId })
       })
       .catch((error: unknown) => setNotice({ tone: 'danger', words: writeProblem(error) }))
