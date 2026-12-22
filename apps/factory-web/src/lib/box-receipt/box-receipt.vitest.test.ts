@@ -8,6 +8,7 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { boxesSchema, sendBoxAct } from './api'
 import { longBox, sampleBoxes, sampleReceipt, withReceived } from './design-data'
+import { focusAfterPress } from './keep-focus'
 import { actKey, allButton, BOX_NS, boxCodeOfSegment, boxPath, contentLines, failureOf, heldWords, receivedLine, receivedSentence, rowAct, toComeWords } from './model'
 import { BoxList } from './view/BoxList'
 
@@ -124,6 +125,21 @@ describe('the list', () => {
     expect(html).toMatch(/class="fw-box-done"><svg[\s\S]*?<\/svg><span>/)
     // A server before the codes: still an answer the list draws.
     expect(boxesSchema.safeParse({ ...sampleBoxes(), boxes: sampleBoxes().boxes.map((box) => ({ ...box, code: undefined })) }).success).toBe(true)
+  })
+
+  it('after a press the focus goes to the button in the pressed one\'s place, else to the result', () => {
+    const entry = (dataset: Record<string, string>) => ({ dataset, focus: () => undefined })
+    const [undo, other, result] = [entry({ boxAct: 'p1' }), entry({ boxAct: 'p2' }), entry({ boxResult: '' })]
+    const root = (acts: unknown[]) => ({ querySelectorAll: (selector: string) => (selector === '[data-box-act]' ? acts : [result]) })
+    expect(focusAfterPress(root([other, undo]), 'p1')).toBe(undo)
+    expect(focusAfterPress(root([other]), 'p1')).toBe(result)
+    expect(focusAfterPress(root([undo, other]), 'all')).toBe(result)
+    // The list marks its buttons and its count, held ones too.
+    for (const busy of [null, 'x:p1']) {
+      const html = draw({ boxes: withReceived(sampleBoxes(), [1]), door: 'portal', busy })
+      expect(html.match(/data-box-act=/g)).toHaveLength(4)
+      expect(html).toMatch(/tabindex="-1" data-box-result/i)
+    }
   })
 
   it('Italian counts "pezzi", as the label does', () => {

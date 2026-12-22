@@ -844,6 +844,15 @@ describe('a changed picture reaches the other door (N9)', () => {
     expect(Object.keys(EVENT_CATALOGUE.get(type, 1).payload.shape).join()).not.toMatch(/file|by|name/i)
   })
 
+  it('a box received (box labels, 2026-12-22): its own customer is told to read again, with no field; another customer and the number: nothing', () => {
+    const message = messageOf('shipment.tracking_recorded', { shipmentId: ID, number: 'SH-1', events: 1, status: 'DELIVERED', source: 'MANUAL', partyId: ALPHA })
+    const view = partnerLiveViewFor(message, portalOf(ALPHA), EVENT_CATALOGUE)!
+    expect(view.fields).toEqual({})
+    expect(JSON.stringify(view)).not.toMatch(/SH-1|MANUAL|DELIVERED/)
+    expect(partnerLiveViewFor(message, portalOf(BETA), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message, { ...portalOf(ALPHA), grants: [] } as Actor, EVENT_CATALOGUE)).toBeNull()
+  })
+
   it('a draft’s picture wakes nobody who does not keep drafts', () => {
     expect(partnerLiveViewFor(messageOf('portal_order_request.picture_set', { requestId: ID, sent: false, partyId: ALPHA }), portalOf(ALPHA), EVENT_CATALOGUE)).toBeNull()
   })

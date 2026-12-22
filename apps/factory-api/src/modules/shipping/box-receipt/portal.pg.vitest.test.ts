@@ -169,6 +169,8 @@ describe('the brand\'s own boxes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await manualEvents()).toEqual([{ code: 'BOX_RECEIVED', by: buyerId }])
     const after = await onOrder(browsers.viewer)
     expect(after.boxes).toMatchObject({ received: 1, may: { receive: false } })
+    // The tab reads again when a box is received elsewhere (portal/notifications/live.ts).
+    expect((await browsers.viewer.get(`/portal/sales-orders/${so2()}/shipments`)).body.live.events).toContain('shipment.tracking_recorded')
     // The code printed on each of its own boxes.
     expect(after.boxes.boxes.map((box: Json) => box.code)).toEqual(['SEED-SH-0001-1', 'SEED-SH-0001-2'])
     expect({ status: after.status, events: after.events, milestones: after.milestones, parcels: after.parcels }).toEqual({ status: before.status, events: before.events, milestones: before.milestones, parcels: before.parcels })

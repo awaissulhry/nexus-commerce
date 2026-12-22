@@ -555,6 +555,12 @@ function OrderContainer({ id }: { id: string }) {
   // A hint on the live channel (the bell's news of an order confirmed, a promise moved, a shipment shipped, an answer): read again.
   usePortalLive({
     onChange: (change) => {
+      // A box received elsewhere, or the carrier's news: only the shipments and the order's own figures move.
+      if (change.type !== 'partner_notification.created' && shipments.read?.live.events.includes(change.type)) {
+        void loadShipments()
+        void load()
+        return
+      }
       pictureSetSeen('portal', change) // N9: another picture was chosen — the small ones read again (the order's read below says by whom)
       const productionEvent = (production.read?.live.events.includes(change.type) ?? false) || (quality.read?.live.events.includes(change.type) ?? false) // F-PR-12a, F-PR-12c
       if (!productionEvent && !record?.live.events.includes(change.type) && change.type !== 'partner_notification.created' && change.type !== 'partner_task.changed') return
@@ -568,6 +574,7 @@ function OrderContainer({ id }: { id: string }) {
     onReconnect: () => {
       void load()
       void loadProduction() // F-PR-12a
+      if (tab === 'shipments') void loadShipments()
     },
   })
 

@@ -114,6 +114,7 @@
     "contactPerson": "il vostro referente in {company}",
     "write": "Scrivi un'e-mail"
   },
+  "office": "Lavoro in fabbrica",
   "unknown": {
     "title": "Quale portale?",
     "none": "Questa pagina non sa di chi è il portale da aprire. Aprite l'indirizzo nell'e-mail di invito, oppure il link nell'e-mail di accesso.",

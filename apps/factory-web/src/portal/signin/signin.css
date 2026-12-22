@@ -301,6 +301,13 @@
   overflow-wrap: anywhere;
 }
 
+.fw-psi-office {
+  margin: 0;
+  text-align: center;
+  font-size: var(--nds-density-font-label);
+}
+
+.fw-psi-office a,
 .fw-psi-foot a,
 .fw-psi-note a {
   display: inline-flex;
