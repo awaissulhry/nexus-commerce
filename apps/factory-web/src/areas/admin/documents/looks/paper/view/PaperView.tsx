@@ -2,7 +2,7 @@
 
 import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
 import { pageLabel } from '@nexus/factory-domain/documents/compose'
-import type { ArrangedCell, ArrangedPaper, ArrangedRow, Content, PictureBox, TextLine } from '@nexus/factory-domain/documents/look/arrange'
+import { fittedSize, NUMBER_COLUMNS, TOTALS_GAP, type ArrangedCell, type ArrangedPaper, type ArrangedRow, type Content, type PictureBox, type TextLine } from '@nexus/factory-domain/documents/look/arrange'
 import { LINE_EM, LINE_GAP, PAGE, type Type } from '@nexus/factory-domain/documents/look/theme'
 import type { PictureSrc } from '../on-screen'
 import '../paper.css'
@@ -197,7 +197,7 @@ export function ContentView({ paper, pictureSrc, cell }: PaperParts & { readonly
       )
     case 'signatures':
       return (
-        <div className="fw-lkp-boxes" style={{ gap: pt(12), height: pt(60), paddingTop: pt(40) }}>
+        <div className="fw-lkp-boxes" style={{ gap: pt(12), minHeight: pt(60), paddingTop: pt(40) }}>
           {content.captions.map((caption, index) => (
             <div key={index} style={{ borderTop: `${pt(0.6)} solid ${theme.text}`, paddingTop: pt(3) }}>
               <Line line={caption} letters={letters} align="center" />
@@ -252,27 +252,26 @@ function Totals({ paper, content, align }: { readonly paper: ArrangedPaper; read
   const over = totals.rule === 'OVER'
   return (
     // The totals stand at the right edge of their cell unless the look puts them in its middle.
-    <div style={{ width: `min(100%, ${pt(totals.width)})`, marginLeft: 'auto', marginRight: align === 'center' ? 'auto' : undefined }}>
-      {content.rows.map((row, index) => {
-        const type = row.strong ? totals.big : totals.row
-        return (
-          <div
-            key={index}
-            className="fw-lkp-total"
-            style={{
-              minHeight: pt(row.strong ? totals.bigHeight : totals.rowHeight),
-              fontSize: pt(type.size),
-              lineHeight: lead(type.size, paper.letters),
-              color: inkOf(paper, type),
-              ...(row.strong && over ? { borderTop: `${pt(1.4)} solid ${content.ruleInk}`, paddingTop: pt(4.6) } : {}),
-              ...(row.strong && !over ? { borderBottom: `${pt(0.4)} solid ${content.ruleInk}` } : {}),
-            }}
-          >
-            <span style={{ fontWeight: type.bold ? 700 : 400 }}>{row.label}</span>
-            <b>{row.value}</b>
-          </div>
-        )
-      })}
+    <div style={{ width: `min(100%, ${pt(content.width)})`, marginLeft: 'auto', marginRight: align === 'center' ? 'auto' : undefined }}>
+      {content.rows.map((row, index) => (
+        // As the PDF paints it: the label takes the lines it needs, the amount stands whole on the first; the row grows with the label.
+        <div
+          key={index}
+          className="fw-lkp-total"
+          style={{
+            gap: pt(TOTALS_GAP),
+            fontSize: pt(row.size),
+            lineHeight: lead(row.size, paper.letters),
+            color: row.ink,
+            paddingBottom: pt(Math.max(0, row.height - (row.strong && over ? 6 : 0) - (row.size * LINE_EM[paper.letters] + LINE_GAP))),
+            ...(row.strong && over ? { borderTop: `${pt(1.4)} solid ${content.ruleInk}`, paddingTop: pt(4.6) } : {}),
+            ...(row.strong && !over ? { borderBottom: `${pt(0.4)} solid ${content.ruleInk}` } : {}),
+          }}
+        >
+          <span style={{ fontWeight: row.bold ? 700 : 400 }}>{row.label}</span>
+          <b>{row.value}</b>
+        </div>
+      ))}
       <Lines lines={content.reasons} letters={paper.letters} align="left" />
     </div>
   )
@@ -333,8 +332,10 @@ export function SheetView({ paper, letters, marked = null, cellOf }: { readonly 
             {row.cells.map((cell, index) => {
               const column = sheet.columns[index]!
               const type = index === sheet.main ? look.main : look.cell
+              const number = NUMBER_COLUMNS.includes(column.key)
+              const size = number ? fittedSize(type.size, cell, ((PAGE.width - 2 * paper.edge) * column.width) / 1000 - 2 * look.padX) : type.size
               return (
-                <td key={column.key} className={mark(column.key)} style={{ padding: `${pt(look.padTop)} ${padX} ${pt(look.padBottom)}`, textAlign: column.align, verticalAlign: 'middle', fontSize: pt(type.size), lineHeight: lead(type.size, paper.letters), fontWeight: type.bold ? 700 : 400, color: inkOf(paper, type) }}>
+                <td key={column.key} className={mark(column.key)} style={{ padding: `${pt(look.padTop)} ${padX} ${pt(look.padBottom)}`, textAlign: column.align, verticalAlign: 'middle', whiteSpace: number ? 'nowrap' : undefined, fontSize: pt(size), lineHeight: lead(size, paper.letters), fontWeight: type.bold ? 700 : 400, color: inkOf(paper, type) }}>
                   {cellOf?.(at, column.key) ?? cell}
                   {index === sheet.main && row.detail && (
                     <div style={{ fontSize: pt(look.detail.size), lineHeight: lead(look.detail.size, paper.letters), fontWeight: 400, color: inkOf(paper, look.detail) }}>{row.detail}</div>

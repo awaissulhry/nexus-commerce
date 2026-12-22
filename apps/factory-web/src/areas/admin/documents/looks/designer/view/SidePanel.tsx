@@ -3,14 +3,14 @@
 import type { ReactNode, RefObject } from 'react'
 import Link from 'next/link'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Check, Italic, Lock, Plus, Trash2, X } from 'lucide-react'
-import { DESIGN_LIMITS, lockOf, type Align, type PaperDesign, type ThingOf } from '@nexus/factory-domain/documents/look/design'
+import { DESIGN_LIMITS, smallestSpan, smallestWidth, type Align, type PaperDesign, type ThingOf } from '@nexus/factory-domain/documents/look/design'
 import { isOwnColumn, takesSums } from '@nexus/factory-domain/documents/look/papers'
 import { Field, Menu } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, NumberStepper, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { adminHref } from '../../../../shared/model'
 import { ColourDots } from '../../view/ColourDots'
-import { addColumn, changeColumn, changeSheet, changeThing, columnLetter, fitsEveryPaper, mayAddOwn, mayTakeColumn, mayTakeOff, moveColumn, nudgeThing, offeredColumns, otherLanguage, ownColumnKey, placeOf, putIn, sheetOf, shownWords, spanThing, takeColumn, takeOff, typedWords, valuesFor, widthColumn, type Place } from '../model'
+import { addColumn, changeColumn, changeSheet, changeThing, columnLetter, fitsEveryPaper, lockHere, mayAddOwn, mayTakeColumn, mayTakeOff, moveColumn, nudgeThing, offeredColumns, otherLanguage, ownColumnKey, placeOf, putIn, sheetOf, shownWords, spanThing, takeColumn, takeOff, typedWords, valuesFor, widthColumn, type Place } from '../model'
 import type { DesignerActions, DesignerModel } from '../state'
 import { useThingWords } from './words'
 
@@ -91,7 +91,7 @@ function ThingPanel({ model, actions, place, mayChange, wordsRef }: { model: Des
   const words = useThingWords()
   const { design, paper } = model
   const { thing } = place.cell
-  const lock = lockOf(thing.kind)
+  const lock = lockHere(place, paper)
   const set = (next: PaperDesign, step?: string) => actions?.onDesign?.(next, step)
   const nudge = (way: 'up' | 'down' | 'left' | 'right') => {
     const next = nudgeThing(design, paper, thing.id, way)
@@ -160,7 +160,7 @@ function ThingPanel({ model, actions, place, mayChange, wordsRef }: { model: Des
           {!fill && (
             <div className="fw-lkd-two">
               <Step label={t('panel.width')}>
-                <NumberStepper size="sm" value={place.cell.span} min={1} max={12} suffix="/ 12" decrementLabel={t('panel.narrower')} incrementLabel={t('panel.wider')} aria-label={t('panel.width')} onChange={(span) => set(spanThing(design, paper, thing.id, span), `span:${thing.id}`)} />
+                <NumberStepper size="sm" value={place.cell.span} min={smallestSpan(thing.kind)} max={12} suffix="/ 12" decrementLabel={t('panel.narrower')} incrementLabel={t('panel.wider')} aria-label={t('panel.width')} onChange={(span) => set(spanThing(design, paper, thing.id, span), `span:${thing.id}`)} />
               </Step>
               {!['text', 'signature', 'logo', 'picture', 'line', 'space'].includes(thing.kind) && (
                 <Step label={t('panel.letters')}>
@@ -334,7 +334,7 @@ function SheetPanel({ model, actions, column: key, mayChange }: { model: Designe
           {own && <p className="fw-adm-hint">{model.shown?.mayChange ? t('own.here') : t('own.where')}</p>}
           <div className="fw-lkd-two">
             <Step label={t('panel.width')}>
-              <NumberStepper size="sm" value={Math.round(column.width / 10)} min={DESIGN_LIMITS.columnWidth.min / 10} max={DESIGN_LIMITS.columnWidth.max / 10} suffix="%" decrementLabel={t('panel.narrower')} incrementLabel={t('panel.wider')} aria-label={t('panel.width')} onChange={(percent) => set(widthColumn(design, paper, column.key, percent * 10), `width:${column.key}`)} />
+              <NumberStepper size="sm" value={Math.round(column.width / 10)} min={smallestWidth(model.paper, column.key) / 10} max={DESIGN_LIMITS.columnWidth.max / 10} suffix="%" decrementLabel={t('panel.narrower')} incrementLabel={t('panel.wider')} aria-label={t('panel.width')} onChange={(percent) => set(widthColumn(design, paper, column.key, percent * 10), `width:${column.key}`)} />
             </Step>
             <Sides value={side} label={t('column.stands')} onChange={(align) => set(changeColumn(design, paper, column.key, { align }))} />
           </div>

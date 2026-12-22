@@ -327,7 +327,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   SCR-014-looks, SCR-014-designer, SCR-081-paper). `paper/on-screen.ts` composes and arranges a paper with factory-domain's own functions,
   `paper/view/PaperView.tsx` draws it in points of its width: never place or word anything of a paper here, change `documents/look/`
   and the PDF follows. The designer (`/admin/documents/looks/<id>`, `?invoice=` for one draft) keeps its rules pure in
-  `designer/model.ts` (each act: a design → the next one, so Undo is the one before) and `designer/pull.ts` (where a pull lands);
+  `designer/model.ts` (each act: a design → the next one, so Undo is the one before; its floors are the server's, `smallestSpan` / `smallestWidth`) and `designer/pull.ts` (where a pull lands);
   DesignerPage saves by itself, one save at a time. `invoice/InvoicePaperCard.tsx` is mounted on a draft invoice (the depth slot
   `paper`). A person without money.price gets a made-up invoice, always.
 - B-W2b-432 — mail templates on screen (catalogue `admin-templates`, keys `tpl.*`; on B-W2b-422's `/templates/*` routes): Admin › Documents ›

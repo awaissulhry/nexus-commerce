@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { designProblems, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
+import { designProblems, READY_LOOKS, readyDesign, readyOf, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS, takesOwnColumns, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { isApiError } from '../../../../../lib/api/errors'
@@ -13,12 +13,12 @@ import { companyPrefix } from '../../../../../lib/session/session'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { adminHref, problemKey } from '../../../shared/model'
-import { pickedLogo, uploadLogo } from '../../branding/api'
+import { pickedLogo, uploadLookPicture } from '../../branding/api'
 import { applyInvoiceLook, applyLook, draftLook, dropInvoiceLook, getInvoicePaper, getLook, invoicePdfHref, listPapers, samplePdfHref, saveDesign, savePaperWords, takeBack, type BillPaper, type InvoicePaper, type ShownPaper } from '../api'
 import { papersWords } from '../model'
 import { dataUrlOf, PictureError, pictureFor } from '../pictures'
 import { designerHref } from '../LooksSection'
-import { addThing, historyOf, problemWords, redone, settled, stepped, undone, usualPlace, type History, type Selected } from './model'
+import { addThing, historyOf, problemWords, redone, refusedWords, settled, startAgain, stepped, undone, usualPlace, type History, type Selected } from './model'
 import type { DesignerModel, SaveState, UseDialog } from './state'
 import { DesignerView } from './view/DesignerView'
 import { customerOf, whomChoices } from './view/UseDialog'
@@ -28,7 +28,8 @@ const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe
 const SAVE_AFTER = 700
 
 /**
- * `/w/<company>/admin/documents/looks/<id>` (`?invoice=<id>`: the look of one draft invoice): reads the version (`GET
+ * `/w/<company>/admin/documents/looks/<id>` (`?invoice=<id>`: the look of one draft invoice; `?start=<ready>`: the ready look a person
+ * asked for when a draft was open already): reads the version (`GET
  * /documents/looks/:id`), keeps its steps for Undo and Redo, saves the draft by itself (one save at a time, each at the version the
  * last one gave), shows it with the newest invoice the person may see or the one they pick, and puts it into use. The words typed into
  * columns of one's own are the invoice's (`PUT …/paper-words`), saved apart.
@@ -53,6 +54,7 @@ function Page({ lookId }: { lookId: string }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   const invoiceId = params?.get('invoice') ?? null
   const asked = params?.get('paper') ?? null
+  const start = READY_LOOKS.find((ready) => ready === params?.get('start')) ?? null
   const seesPrices = held.has('invoices.view') && held.has('money.price')
 
   const [read, setRead] = useState<DesignerModel['read']>({ status: 'loading' })
@@ -114,7 +116,7 @@ function Page({ lookId }: { lookId: string }) {
         return true
       })
       .catch((error: unknown) => {
-        setSave({ state: 'failed', why: isApiError(error) && error.kind === 'conflict' ? 'kept.stale' : isApiError(error) && error.kind === 'invalid' ? 'kept.refused' : 'kept.failed' })
+        setSave({ state: 'failed', why: isApiError(error) && error.kind === 'conflict' ? 'kept.stale' : isApiError(error) && error.kind === 'invalid' ? refusedWords(error.issues[0]?.path ?? '') : 'kept.failed' })
         return false
       })
       .finally(() => {
@@ -267,7 +269,8 @@ function Page({ lookId }: { lookId: string }) {
     fresh,
     busy,
     pictureProblem,
-    mayPictures: held.has('documents.branding.manage'),
+    mayPictures: held.has('files.upload'),
+    began: read.status === 'ready' && read.page.may.change && start !== null && history.past.length === 0 && readyOf(history.now) !== start ? start : null,
     dialog,
     today: today(),
   }
@@ -315,12 +318,12 @@ function Page({ lookId }: { lookId: string }) {
   }
 
   const onPicture = async (file: File) => {
-    if (!companyId) return
+    if (read.status !== 'ready') return
     setBusy('picture')
     setPictureProblem(null)
     try {
       const picture = await pictureFor(file)
-      const [src, uploaded] = await Promise.all([dataUrlOf(picture), pickedLogo(picture).then((picked) => uploadLogo(api, companyId, picked))])
+      const [src, uploaded] = await Promise.all([dataUrlOf(picture), pickedLogo(picture).then((picked) => uploadLookPicture(api, lookId, picked))])
       setFresh((current) => ({ ...current, [uploaded.fileId]: src }))
       const added = addThing(history.now, paper, 'picture', usualPlace(history.now, paper, 'picture'), uploaded.fileId)
       if (added) {
@@ -328,7 +331,7 @@ function Page({ lookId }: { lookId: string }) {
         setSelected({ kind: 'thing', id: added.id })
       }
     } catch (error) {
-      setPictureProblem(error instanceof PictureError ? `picture.${error.refusal}` : 'picture.upload')
+      setPictureProblem(error instanceof PictureError ? `picture.${error.refusal}` : isApiError(error) && error.kind === 'invalid' ? 'picture.refused' : 'picture.upload')
     } finally {
       setBusy(null)
     }
@@ -348,7 +351,7 @@ function Page({ lookId }: { lookId: string }) {
         onUndo: () => change(undone),
         onRedo: () => change(redone),
         onSave: () => {
-          // Somebody else changed this version meanwhile: what is saved is read, then this page's design goes on top of it.
+          // Changed in another window meanwhile, and this person keeps their own: it goes on top of what is saved.
           if (save.state === 'failed' && save.why === 'kept.stale') {
             void getLook(api, lookId).then(
               (page) => {
@@ -370,6 +373,24 @@ function Page({ lookId }: { lookId: string }) {
           }
           wanted.current = history.now
           void flush()
+        },
+        // The other one: Undo brings this person's own back.
+        onTheirs: () => {
+          setSave({ state: 'saving' })
+          void getLook(api, lookId).then(
+            (page) => {
+              kept.current = { version: page.look.version, design: page.look.design }
+              wanted.current = null
+              setRead({ status: 'ready', page })
+              setHistory((current) => stepped(current, page.look.design))
+              setSave({ state: 'saved', at: page.look.updatedAt })
+            },
+            () => setSave({ state: 'failed', why: 'kept.stale' }),
+          )
+        },
+        onStartAgain: (ready) => {
+          change((current) => stepped(current, startAgain(current.now, ready)))
+          setSelected(null)
         },
         onPaper: (next) => {
           setPaper(next)

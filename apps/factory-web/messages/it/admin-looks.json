@@ -106,7 +106,7 @@
       },
       "abroad": {
         "paper": "Fattura, nota di credito: azienda in un altro paese",
-        "must": "Lo stesso, senza “copia di cortesia”. Qui il documento è la fattura.",
+        "must": "Lo stesso, senza “copia di cortesia”. L’app non può ancora emettere una fattura così.",
         "file": "No, oppure lo fa il commercialista."
       },
       "ddt": {
@@ -162,13 +162,16 @@
     "foot": "Le parole sono in fondo ai nuovi documenti.",
     "usedAll": "Il nuovo aspetto è in uso per tutti, su {count} documenti.",
     "usedFor": "Il nuovo aspetto è in uso per {name}: {papers}.",
-    "usedOne": "Questa fattura per {name} ha un aspetto suo."
+    "usedOne": "Questa fattura per {name} ha un aspetto suo.",
+    "colourPortal": "Il tuo colore è nel portale clienti. I documenti lo prendono quando un aspetto è in uso.",
+    "colourOwn": "Il tuo colore è nel portale clienti. L’aspetto in uso ha un colore suo."
   },
   "picture": {
     "type": "Questo file non è un’immagine stampabile. Scegli un PNG, un JPEG o un SVG.",
     "size": "Questa immagine supera 1 MB. Riducila e sceglila di nuovo.",
     "unreadable": "Questa immagine non si legge. Salvala di nuovo come PNG e sceglila.",
-    "upload": "L’immagine non è arrivata. Riprova."
+    "upload": "L’immagine non è arrivata. Riprova.",
+    "refused": "Questa immagine non si apre, o ha più di 4000 punti su un lato. Salvala di nuovo come PNG e sceglila."
   },
   "colour": {
     "one": "Colore: {colour}",
@@ -196,7 +199,9 @@
     "notYet": "Non ancora in uso",
     "use": "Usalo…",
     "stays": "Una versione messa in uso non cambia più: ci sono documenti fatti con questa.",
-    "newVersion": "Modifica in una nuova versione…"
+    "newVersion": "Modifica in una nuova versione…",
+    "began": "Questa bozza era già iniziata. Ultima modifica: {time}.",
+    "startWith": "Inizia da “{look}”"
   },
   "kept": {
     "at": "Salvato {time}",
@@ -205,7 +210,12 @@
     "stale": "Non salvato: modificato in un’altra finestra",
     "refused": "Non salvato: il documento non può essere così",
     "words": "Le parole sulle righe non sono salvate",
-    "again": "Salva di nuovo"
+    "again": "Salva di nuovo",
+    "theirs": "Prendi quello",
+    "mine": "Tieni il mio",
+    "foot": "Non salvato: troppo a piè di pagina. Mettine una parte sotto le righe.",
+    "account": "Non salvato: le parole indicano un conto bancario che non è il vostro",
+    "picture": "Non salvato: un’immagine non c’è più"
   },
   "wait": {
     "name": "Una colonna ha bisogno di un nome",
@@ -384,7 +394,7 @@
   "lock": {
     "law": "La legge lo vuole sul documento.",
     "paper": "Questo documento ne ha bisogno.",
-    "how": "Puoi spostarlo e rimpicciolirlo. Non puoi toglierlo.",
+    "how": "Puoi spostarlo, e rimpicciolirlo finché si legge. Non puoi toglierlo.",
     "words": "Cambia le parole in Aziende"
   },
   "space": {
@@ -486,7 +496,10 @@
     "old_other": "Le {count} fatture già fatte restano come sono.",
     "back": "Puoi tornare alla versione {revision} più tardi.",
     "backAny": "Puoi tornare indietro più tardi.",
-    "go": "Usalo"
+    "go": "Usalo",
+    "says": "Ha parole per {name}: “{words}”. Starebbero sui documenti di tutti.",
+    "pictures": "Ha un’immagine messa per {name}. Starebbe sui documenti di tutti.",
+    "backOne": "Puoi tornare indietro finché la fattura non è emessa."
   },
   "invoice": {
     "title": "Il documento",

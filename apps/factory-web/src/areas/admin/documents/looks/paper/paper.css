@@ -71,7 +71,14 @@
 .fw-lkp-total {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+}
+.fw-lkp-total > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-lkp-total > b {
+  flex: none;
+  white-space: nowrap;
 }
 .fw-lkp-sheet {
   width: 100%;

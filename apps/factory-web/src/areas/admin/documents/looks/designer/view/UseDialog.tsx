@@ -1,10 +1,11 @@
 'use client'
 
-import { Check, History, Lock } from 'lucide-react'
+import { Check, History, Lock, Users } from 'lucide-react'
 import { PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { Button, FilterChip, RadioCard } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { saysOf } from '../model'
 import type { DesignerActions, DesignerModel, Whom } from '../state'
 
 /** "Use this look": for whom, and on which papers. The paper it was made on is always one of them. */
@@ -24,8 +25,10 @@ export function UseDialog({ model, actions }: { model: DesignerModel; actions?: 
     INVOICE: { title: t('useIt.invoice'), more: t('useIt.invoiceIs', { name: (invoice ?? shown)?.party.name ?? '' }) },
   }
   const one = dialog.whom === 'INVOICE'
+  // Made for one customer: what it says to them would stand on everybody's papers.
+  const told = dialog.whom === 'EVERYBODY' && page.look.party ? saysOf(model.design, PAPERS.filter((name) => name === paper || dialog.papers.includes(name)), model.language) : null
   // "You can go back": only where the version before is known, the one of these people.
-  const back = page.before && ((dialog.whom === 'EVERYBODY' && page.look.scope === 'EVERYBODY') || (dialog.whom === 'CUSTOMER' && page.look.scope === 'CUSTOMER')) ? t('useIt.back', { revision: page.before.revision }) : t('useIt.backAny')
+  const back = page.before && ((dialog.whom === 'EVERYBODY' && page.look.scope === 'EVERYBODY') || (dialog.whom === 'CUSTOMER' && page.look.scope === 'CUSTOMER')) ? t('useIt.back', { revision: page.before.revision }) : one ? t('useIt.backOne') : t('useIt.backAny')
   return (
     <Modal
       open
@@ -63,6 +66,15 @@ export function UseDialog({ model, actions }: { model: DesignerModel; actions?: 
                   </FilterChip>
                 )
               })}
+            </div>
+          </div>
+        )}
+        {told && (told.words || told.pictures) && (
+          <div className="fw-lk-note" role="status">
+            <Users size={16} aria-hidden />
+            <div>
+              {told.words && <span>{t('useIt.says', { name: page.look.party!.name, words: told.words })}</span>}
+              {told.pictures && <span>{t('useIt.pictures', { name: page.look.party!.name })}</span>}
             </div>
           </div>
         )}

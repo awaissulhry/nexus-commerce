@@ -1,5 +1,5 @@
 import type { LookPage } from '@nexus/factory-domain/documents/look/contracts'
-import type { PaperDesign } from '@nexus/factory-domain/documents/look/design'
+import type { PaperDesign, ReadyLook } from '@nexus/factory-domain/documents/look/design'
 import type { Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { InvoicePaper, ShownPaper } from '../api'
@@ -46,9 +46,11 @@ export interface DesignerModel {
   readonly fresh: Readonly<Record<string, string>>
   readonly busy: string | null
   readonly pictureProblem: string | null
-  /** May send pictures of the company's (documents.branding.manage). */
+  /** May add pictures (files.upload). */
   readonly mayPictures: boolean
   readonly dialog: UseDialog | null
+  /** The person asked for this ready look, and found the draft they (or another) had begun before; null: nothing to say. */
+  readonly began: ReadyLook | null
   readonly today: string
 }
 
@@ -62,6 +64,10 @@ export interface DesignerActions {
   onUndo?: () => void
   onRedo?: () => void
   onSave?: () => void
+  /** Changed in another window meanwhile: what stands there is taken (`onSave`: this window's is kept). */
+  onTheirs?: () => void
+  /** The draft begun again from a ready look, with its own words. */
+  onStartAgain?: (ready: ReadyLook) => void
   onPaper?: (paper: Paper) => void
   onLanguage?: (language: DocumentLanguage) => void
   /** null: a made-up paper. */

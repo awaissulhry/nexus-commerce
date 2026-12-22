@@ -45,6 +45,7 @@ const base = (over: Partial<DesignerModel> = {}): DesignerModel => ({
   pictureProblem: null,
   mayPictures: true,
   dialog: null,
+  began: null,
   today: TODAY,
   ...over,
 })
@@ -73,6 +74,10 @@ export const designScreen = defineDesignScreen<DesignerModel>({
     { id: 'use-one', label: 'Use this look: only this invoice', model: base({ read: { status: 'ready', page: ONE }, invoice: DRAFT_INVOICE, shown: DRAFT_INVOICE, dialog: { whom: 'INVOICE', papers: [...PAPERS], problem: null } }) },
     { id: 'waiting', label: 'Not saved yet: a column needs a name', model: base({ save: { state: 'waiting', why: 'wait.name' }, design: addColumn(MINE, 'INVOICE', 'own:c2', { it: '', en: '' }), selected: { kind: 'sheet', column: 'own:c2' } }) },
     { id: 'not-saved', label: 'The save got no answer', model: base({ save: { state: 'failed', why: 'kept.failed' } }) },
+    { id: 'other-window', label: 'Changed in another window: take that one, or keep this one', model: base({ save: { state: 'failed', why: 'kept.stale' } }) },
+    { id: 'foot-full', label: 'Too much at the foot', model: base({ save: { state: 'failed', why: 'kept.foot' } }) },
+    { id: 'began', label: 'The draft was begun before, with another look', model: base({ began: 'LETTER', canUndo: false }) },
+    { id: 'use-everybody', label: 'Made for one customer, used for everybody: what it says to them', model: base({ read: { status: 'ready', page: page({ look: look(2, { scope: 'CUSTOMER', party: RACING, usedAt: null, usedBy: null, papers: [], dresses: [], design: WITH_TEXT }), before: null }) }, design: WITH_TEXT, dialog: { whom: 'EVERYBODY', papers: [...PAPERS], problem: null } }) },
     { id: 'in-use', label: 'A version that was put into use: it never changes', model: base({ read: { status: 'ready', page: page({ look: look(4, { design: MINE }), may: { change: false, manage: true } }) }, canUndo: false }) },
     { id: 'loading', label: 'Reading the look', model: base({ read: { status: 'loading' } }) },
     { id: 'failed', label: 'The look is not there', model: base({ read: { status: 'failed', problem: 'problem.notFound' } }) },

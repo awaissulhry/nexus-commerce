@@ -1,4 +1,4 @@
-import { DESIGN_LIMITS, fittedWidths, lockedColumn, lockOf, lookPlaceholders, mayStandIn, partRows, readyDesign, rowsOn, type Cell, type DesignColumn, type Part, type PaperDesign, type ReadyLook, type Row, type Thing, type ThingKind, type ThingOf } from '@nexus/factory-domain/documents/look/design'
+import { DESIGN_LIMITS, fittedWidths, lockedColumn, lockOf, lookPlaceholders, mayStandIn, partRows, readyDesign, rowsOn, smallestSpan, smallestWidth, withWordsOf, type Cell, type DesignColumn, type LockReason, type Part, type PaperDesign, type ReadyLook, type Row, type Thing, type ThingKind, type ThingOf } from '@nexus/factory-domain/documents/look/design'
 import { isOwnColumn, mainColumnOf, OFFERED_COLUMNS, PAPERS, takesOwnColumns, type LookColumnKey, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { placeholdersIn } from '@nexus/factory-domain/templates/placeholders'
@@ -6,12 +6,15 @@ import { placeholdersIn } from '@nexus/factory-domain/templates/placeholders'
 /**
  * The designer's rules, pure: each act takes a design and gives the next one (or the same, when it may not be done), so every step
  * can be undone by keeping the one before. A row has twelve steps; what is put or made bigger makes the others give room, down to
- * MIN_SPAN; nothing ever covers anything. What the paper must have can be moved, never taken off (factory-domain lockOf,
- * lockedColumn); the server checks the same (designProblems).
+ * the room each needs to be read (`leastSpan`); nothing ever covers anything. What the paper must have can be moved, never taken off
+ * (factory-domain lockOf, lockedColumn), nor made narrower than its smallest (smallestSpan, smallestWidth); the server checks the
+ * same (designProblems).
  */
 
-/** The fewest steps a thing keeps when the others need room. */
-export const MIN_SPAN = 2
+/** The fewest steps a thing keeps when the others need room: what a paper says keeps what it needs to be read. */
+const MIN_SPAN = 2
+const leastSpan = (cell: Pick<Cell, 'thing' | 'span'>): number => Math.max(smallestSpan(cell.thing.kind), Math.min(MIN_SPAN, cell.span))
+const leastOf = (cells: readonly Pick<Cell, 'thing' | 'span'>[]): number => cells.reduce((sum, cell) => sum + leastSpan(cell), 0)
 
 export type Selected = { readonly kind: 'thing'; readonly id: string } | { readonly kind: 'sheet'; readonly column: string | null } | null
 
@@ -47,8 +50,9 @@ export const sheetOf = (design: PaperDesign, paper: Paper) => design.papers[pape
 
 /** A thing alone in its row that takes the rest of the page: nothing stands beside it. */
 const fills = (row: Row): boolean => row.cells.some((cell) => cell.thing.kind === 'space')
-const lockedHere = (thing: Thing, part: Part, paper: Paper): boolean => lockOf(thing.kind, part === 'after' ? [paper] : PAPERS) !== null
-export const mayTakeOff = (place: Place, paper: Paper): boolean => !lockedHere(place.cell.thing, place.part, paper)
+/** Why it cannot be taken off here: under the lines this paper alone decides, elsewhere every paper it stands on; null: it can. */
+export const lockHere = (place: Pick<Place, 'part' | 'cell'>, paper: Paper): LockReason | null => lockOf(place.cell.thing.kind, place.part === 'after' ? [paper] : (place.cell.thing.only ?? PAPERS))
+export const mayTakeOff = (place: Place, paper: Paper): boolean => lockHere(place, paper) === null
 
 const ids = (design: PaperDesign, paper: Paper): Set<string> => new Set([...design.top, ...design.foot, ...PAPERS.flatMap((other) => (other === paper ? [] : design.papers[other].after)), ...design.papers[paper].after].flatMap((row) => [row.id, ...row.cells.map((cell) => cell.thing.id)]))
 /** A short id nothing in the design has: `text4`. */
@@ -76,12 +80,12 @@ const withRow = (design: PaperDesign, part: Part, paper: Paper, row: Row): Paper
 
 const byPlace = (cells: readonly Cell[]): Cell[] => [...cells].sort((a, b) => a.at - b.at)
 
-/** Cells made to stand one after another in twelve steps, each at least MIN_SPAN: room is taken from the widest first. `keep`: gives none. */
+/** Cells made to stand one after another in twelve steps, each at least its smallest: room is taken from the widest first. `keep`: gives none. */
 function packed(cells: readonly Cell[], keep: string): Cell[] {
   const spans = new Map(cells.map((cell) => [cell.thing.id, cell.span]))
   let over = cells.reduce((sum, cell) => sum + cell.span, 0) - 12
   while (over > 0) {
-    const widest = cells.filter((cell) => spans.get(cell.thing.id)! > MIN_SPAN).sort((a, b) => (a.thing.id === keep ? 1 : 0) - (b.thing.id === keep ? 1 : 0) || spans.get(b.thing.id)! - spans.get(a.thing.id)!)[0]
+    const widest = cells.filter((cell) => spans.get(cell.thing.id)! > leastSpan(cell)).sort((a, b) => (a.thing.id === keep ? 1 : 0) - (b.thing.id === keep ? 1 : 0) || spans.get(b.thing.id)! - spans.get(a.thing.id)!)[0]
     if (!widest) break
     spans.set(widest.thing.id, spans.get(widest.thing.id)! - 1)
     over -= 1
@@ -99,14 +103,15 @@ function packed(cells: readonly Cell[], keep: string): Cell[] {
 }
 
 /** Whether another thing may stand in this row. */
-export const mayJoin = (row: Row, kind: ThingKind): boolean => kind !== 'space' && !fills(row) && row.cells.length < DESIGN_LIMITS.beside
+export const mayJoin = (row: Row, kind: ThingKind): boolean => kind !== 'space' && !fills(row) && row.cells.length < DESIGN_LIMITS.beside && leastOf(row.cells) + Math.max(MIN_SPAN, smallestSpan(kind)) <= 12
 
 /** A cell put into a row at a step; the others give room. */
 function joined(row: Row, cell: Cell, at: number): Row {
   const others = byPlace(row.cells)
   const place = others.filter((other) => other.at + other.span / 2 <= at).length
   const free = 12 - others.reduce((sum, other) => sum + other.span, 0)
-  const wanted: Cell = { ...cell, at: Math.max(0, Math.min(at, 12 - MIN_SPAN)), span: Math.max(MIN_SPAN, Math.min(cell.span, Math.max(free, Math.floor(12 / (others.length + 1))))) }
+  const least = leastSpan(cell)
+  const wanted: Cell = { ...cell, at: Math.max(0, Math.min(at, 12 - least)), span: Math.max(least, Math.min(cell.span, Math.max(free, Math.floor(12 / (others.length + 1))))) }
   return { ...row, cells: packed([...others.slice(0, place), wanted, ...others.slice(place)], wanted.thing.id) }
 }
 
@@ -194,7 +199,7 @@ export function nudgeThing(design: PaperDesign, paper: Paper, id: string, way: '
   return stays
 }
 
-/** Made wider or narrower; what follows gives room, down to MIN_SPAN each. */
+/** Made wider or narrower, never under its smallest; what follows gives room, down to the smallest of each. */
 export function spanThing(design: PaperDesign, paper: Paper, id: string, span: number): PaperDesign {
   const place = placeOf(design, paper, id)
   if (!place) return design
@@ -204,16 +209,16 @@ export function spanThing(design: PaperDesign, paper: Paper, id: string, span: n
   const after = cells.slice(at + 1)
   const cell = cells[at]!
   // Alone or last with room on its left: it may also grow to the left, up to the full width.
-  const room = 12 - after.length * MIN_SPAN
+  const room = 12 - leastOf(after)
   const free = before.length === 0 ? 0 : before.at(-1)!.at + before.at(-1)!.span
-  const wanted = Math.max(1, Math.min(span, room - free))
+  const wanted = Math.max(smallestSpan(cell.thing.kind), Math.min(span, room - free))
   const start = Math.max(free, Math.min(cell.at, room - wanted))
   let from = start + wanted
   const rest: Cell[] = []
   after.forEach((other, index) => {
-    const keep = (after.length - index - 1) * MIN_SPAN
+    const keep = leastOf(after.slice(index + 1))
     const otherAt = Math.max(other.at, from)
-    const otherSpan = Math.max(MIN_SPAN, Math.min(other.span, 12 - keep - otherAt))
+    const otherSpan = Math.max(leastSpan(other), Math.min(other.span, 12 - keep - otherAt))
     const place = Math.min(otherAt, 12 - keep - otherSpan)
     rest.push({ ...other, at: place, span: otherSpan })
     from = place + otherSpan
@@ -288,7 +293,7 @@ export function addThing(design: PaperDesign, paper: Paper, tool: Tool, target: 
 const FIRST_WIDTH: Readonly<Partial<Record<string, number>>> = { no: 50, code: 120, size: 70, uom: 70, discount: 90, colour: 110, ddt: 130, hs: 110, vat: 80, parcel: 90, delivery: 110 }
 
 const withSheet = (design: PaperDesign, paper: Paper, lines: Partial<PaperDesign['papers'][Paper]['lines']>): PaperDesign => ({ ...design, papers: { ...design.papers, [paper]: { ...design.papers[paper], lines: { ...design.papers[paper].lines, ...lines } } } })
-const withColumns = (design: PaperDesign, paper: Paper, columns: readonly DesignColumn[]): PaperDesign => withSheet(design, paper, { columns: fittedWidths(columns, mainColumnOf(paper)) })
+const withColumns = (design: PaperDesign, paper: Paper, columns: readonly DesignColumn[]): PaperDesign => withSheet(design, paper, { columns: fittedWidths(columns, mainColumnOf(paper), (key) => smallestWidth(paper, key)) })
 
 export const offeredColumns = (paper: Paper): readonly LookColumnKey[] => OFFERED_COLUMNS[paper]
 
@@ -334,8 +339,7 @@ export function pullEdge(design: PaperDesign, paper: Paper, key: string, by: num
   const own = columns[at]
   const next = columns[at + 1]
   if (!own || !next) return design
-  const { min } = DESIGN_LIMITS.columnWidth
-  const moved = Math.round(Math.max(min - own.width, Math.min(by, next.width - min)))
+  const moved = Math.round(Math.max(smallestWidth(paper, own.key) - own.width, Math.min(by, next.width - smallestWidth(paper, next.key))))
   return moved === 0 ? design : withSheet(design, paper, { columns: columns.map((column) => (column === own ? { ...column, width: own.width + moved } : column === next ? { ...column, width: next.width - moved } : column)) })
 }
 
@@ -346,8 +350,7 @@ export function widthColumn(design: PaperDesign, paper: Paper, key: string, widt
   const main = mainColumnOf(paper)
   const giver = columns.filter((column) => column.key !== key).sort((a, b) => (b.key === main ? 1 : 0) - (a.key === main ? 1 : 0) || b.width - a.width)[0]
   if (!own || !giver) return design
-  const { min, max } = DESIGN_LIMITS.columnWidth
-  const next = Math.max(min, Math.min(width, max, own.width + giver.width - min))
+  const next = Math.max(smallestWidth(paper, key), Math.min(width, DESIGN_LIMITS.columnWidth.max, own.width + giver.width - smallestWidth(paper, giver.key)))
   return next === own.width ? design : withSheet(design, paper, { columns: columns.map((column) => (column === own ? { ...column, width: next } : column === giver ? { ...column, width: giver.width + own.width - next } : column)) })
 }
 
@@ -363,7 +366,7 @@ export const columnLetter = (index: number): string => String.fromCharCode(65 + 
 // ── the whole paper ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A ready look from its beginning, in the colour picked. */
-export const startAgain = (design: PaperDesign, ready: ReadyLook): PaperDesign => ({ ...readyDesign(ready), colour: design.colour })
+export const startAgain = (design: PaperDesign, ready: ReadyLook): PaperDesign => withWordsOf({ ...readyDesign(ready), colour: design.colour }, Object.fromEntries(PAPERS.map((paper) => [paper, design])))
 
 // ── words with values ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -424,6 +427,21 @@ export function problemWords(path: string): string {
   if (/\/label$/.test(path)) return 'wait.name'
   if (/\/words\//.test(path)) return 'wait.words'
   return 'wait.other'
+}
+
+/** What a look says of its own on these papers: the beginning of its first words (in this language, else the other), and whether it shows a picture. */
+export function saysOf(design: PaperDesign, papers: readonly Paper[], language: DocumentLanguage): { readonly words: string | null; readonly pictures: boolean } {
+  const things = papers.flatMap((paper) => PARTS.flatMap((part) => shownRows(design, part, paper))).flatMap((row) => row.cells.map((cell) => cell.thing))
+  const words = things.flatMap((thing) => (thing.kind === 'text' ? [(thing.words[language].trim() || thing.words[otherLanguage(language)].trim()).replace(/\s+/g, ' ')] : [])).find((said) => said !== '')
+  return { words: words ? (words.length > 90 ? `${words.slice(0, 89).trimEnd()}…` : words) : null, pictures: things.some((thing) => thing.kind === 'picture') }
+}
+
+/** Why the server did not keep the design, by the path of what it names. */
+export function refusedWords(path: string): string {
+  if (/\/foot$/.test(path)) return 'kept.foot'
+  if (/\/account$/.test(path)) return 'kept.account'
+  if (/\/pictures$/.test(path)) return 'kept.picture'
+  return 'kept.refused'
 }
 
 export const otherLanguage = (language: DocumentLanguage): DocumentLanguage => (language === 'it' ? 'en' : 'it')

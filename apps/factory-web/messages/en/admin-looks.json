@@ -106,7 +106,7 @@
       },
       "abroad": {
         "paper": "Invoice, credit note: company in another country",
-        "must": "The same without “courtesy copy”. Here the paper is the invoice.",
+        "must": "The same without “courtesy copy”. The app can not issue such an invoice yet.",
         "file": "No, or by your bookkeeper."
       },
       "ddt": {
@@ -162,13 +162,16 @@
     "foot": "The words stand at the foot of new papers.",
     "usedAll": "The new look is in use for everybody, on {count} papers.",
     "usedFor": "The new look is in use for {name}: {papers}.",
-    "usedOne": "This invoice for {name} has a look of its own."
+    "usedOne": "This invoice for {name} has a look of its own.",
+    "colourPortal": "Your colour is in the customer portal. The papers take it when a look is in use.",
+    "colourOwn": "Your colour is in the customer portal. The look in use has a colour of its own."
   },
   "picture": {
     "type": "This file is no picture a paper can show. Pick a PNG, a JPEG or an SVG.",
     "size": "This picture is larger than 1 MB. Make it smaller and pick it again.",
     "unreadable": "This picture can not be read. Save it again as PNG and pick it.",
-    "upload": "The picture did not arrive. Try again."
+    "upload": "The picture did not arrive. Try again.",
+    "refused": "This picture does not open, or it has more than 4000 points on a side. Save it again as PNG and pick it."
   },
   "colour": {
     "one": "Colour: {colour}",
@@ -196,7 +199,9 @@
     "notYet": "Not in use yet",
     "use": "Use it…",
     "stays": "A version that was put into use never changes: papers were made with it.",
-    "newVersion": "Change it into a new version…"
+    "newVersion": "Change it into a new version…",
+    "began": "This draft was begun before. Last change: {time}.",
+    "startWith": "Start with “{look}”"
   },
   "kept": {
     "at": "Saved {time}",
@@ -205,7 +210,12 @@
     "stale": "Not saved: changed in another window",
     "refused": "Not saved: the paper can not be like this",
     "words": "The words on the lines are not saved",
-    "again": "Save again"
+    "again": "Save again",
+    "theirs": "Take that one",
+    "mine": "Keep mine",
+    "foot": "Not saved: too much at the foot. Put some of it under the lines.",
+    "account": "Not saved: the words name a bank account that is not yours",
+    "picture": "Not saved: a picture is not there any more"
   },
   "wait": {
     "name": "A column needs a name",
@@ -384,7 +394,7 @@
   "lock": {
     "law": "The law wants this on the paper.",
     "paper": "This paper needs it.",
-    "how": "You can move it and make it smaller. You can not take it off.",
+    "how": "You can move it, and make it smaller while it can still be read. You can not take it off.",
     "words": "Change the words in Companies"
   },
   "space": {
@@ -486,7 +496,10 @@
     "old_other": "The {count} invoices you made stay as they are.",
     "back": "You can go back to version {revision} later.",
     "backAny": "You can go back later.",
-    "go": "Use it"
+    "go": "Use it",
+    "says": "It has words for {name}: “{words}”. They would stand on everybody’s papers.",
+    "pictures": "It has a picture put in for {name}. It would stand on everybody’s papers.",
+    "backOne": "You can go back until the invoice is issued."
   },
   "invoice": {
     "title": "The paper",

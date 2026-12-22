@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designProblems, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
-import { addColumn, addThing, changeSheet, changeThing, columnLetter, fitsEveryPaper, historyOf, moveColumn, moveThing, nudgeThing, ownColumnKey, placeOf, pullEdge, putIn, redone, sheetOf, shownRows, shownWords, spanThing, startAgain, stepped, takeColumn, takeOff, toolHeld, typedWords, undone, usualPlace, valuesFor, widthColumn } from './model'
+import { addColumn, addThing, changeSheet, changeThing, columnLetter, fitsEveryPaper, historyOf, mayLand, moveColumn, moveThing, nudgeThing, ownColumnKey, placeOf, pullEdge, putIn, redone, refusedWords, saysOf, sheetOf, shownRows, shownWords, spanThing, startAgain, stepped, takeColumn, takeOff, toolHeld, typedWords, undone, usualPlace, valuesFor, widthColumn } from './model'
 import { columnAt, landingAt, type PaperBoxes } from './pull'
 
 /** The designer's acts: every one gives a design the server takes, nothing covers anything, nothing the law wants goes. */
@@ -45,10 +45,17 @@ describe('pulling', () => {
 })
 
 describe('bigger and smaller', () => {
-  it('the others give room, down to two steps each; alone it goes up to the full width', () => {
-    expect(rows(ok(spanThing(CLEAR, 'INVOICE', 'logo', 12)))[0]).toBe('logo@0+10 title@10+2')
+  it('the others give room, down to what each needs to be read; alone it goes up to the full width', () => {
+    expect(rows(ok(spanThing(CLEAR, 'INVOICE', 'logo', 12)))[0]).toBe('logo@0+9 title@9+3')
     expect(rows(ok(spanThing(CLEAR, 'INVOICE', 'company', 12)))[1]).toBe('company@0+12')
     expect(rows(ok(spanThing(CLEAR, 'INVOICE', 'logo', 3)))[0]).toBe('logo@0+3 title@6+6')
+    // What the law wants is never made too small: not pushed, not pressed, not pulled.
+    expect(rows(ok(spanThing(CLEAR, 'INVOICE', 'totals', 1)), 'after')[0]).toBe('pay@0+6 totals@6+5')
+    expect(rows(ok(spanThing(CLEAR, 'INVOICE', 'pay', 12)), 'after')[0]).toBe('pay@0+7 totals@7+5')
+    expect(sheetOf(ok(widthColumn(CLEAR, 'INVOICE', 'amount', 1)), 'INVOICE').columns.find((column) => column.key === 'amount')!.width).toBe(130)
+    expect(sheetOf(ok(pullEdge(CLEAR, 'INVOICE', 'quantity', 900)), 'INVOICE').columns.find((column) => column.key === 'unitPrice')!.width).toBe(100)
+    // Three things that need more than twelve steps never share a row.
+    expect(mayLand(CLEAR, 'INVOICE', 'notices', { part: 'after', rowId: 'sum', at: 6 })).toBe(false)
   })
 })
 
@@ -65,8 +72,11 @@ describe('the tools', () => {
   it('put their thing where it usually stands; "How to pay" once', () => {
     for (const tool of ['text', 'line', 'picture', 'space', 'signature'] as const) ok(addThing(CLEAR, 'INVOICE', tool, usualPlace(CLEAR, 'INVOICE', tool))!.design)
     expect(toolHeld(CLEAR, 'INVOICE', 'pay')).toBe('tool.payThere')
-    const without = takeOff(CLEAR, 'INVOICE', 'pay')
-    ok(addThing(without, 'INVOICE', 'pay', { part: 'top', index: 0 })!.design)
+    // On an invoice it stays: its terms and the account stand nowhere else.
+    expect(takeOff(CLEAR, 'INVOICE', 'pay')).toBe(CLEAR)
+    const without = ok(takeOff(CLEAR, 'QUOTE', 'pay'))
+    expect(without).not.toBe(CLEAR)
+    ok(addThing(without, 'QUOTE', 'pay', { part: 'top', index: 0 })!.design)
     expect(usualPlace(CLEAR, 'INVOICE', 'signature')).toEqual({ part: 'after', index: 2 })
   })
 })
@@ -109,6 +119,12 @@ describe('words with values', () => {
   })
 })
 
+describe('what the server refuses, in words', () => {
+  it('by what it names', () => {
+    expect(['body/design/foot', 'body/design/account', 'body/design/pictures', 'body/version'].map(refusedWords)).toEqual(['kept.foot', 'kept.account', 'kept.picture', 'kept.refused'])
+  })
+})
+
 describe('undo and do again', () => {
   it('goes back step by step; the run of one step (typing, pulling) is one', () => {
     const one = takeOff(CLEAR, 'INVOICE', 'logo')
@@ -126,6 +142,12 @@ describe('undo and do again', () => {
   })
   it('starts again from a ready look in the colour picked', () => {
     expect(startAgain({ ...CLEAR, colour: '#0b6e69' }, 'BAND')).toEqual({ ...readyDesign('BAND'), colour: '#0b6e69' })
+    // The words a person wrote stay with them.
+    const said = addThing(CLEAR, 'INVOICE', 'text', { part: 'top', index: 4 })!
+    const again = startAgain(changeThing<'text'>(said.design, 'INVOICE', said.id, { words: { en: 'Hello', it: '' } }), 'BAND')
+    expect(designProblems(again)).toEqual([])
+    expect(saysOf(again, ['INVOICE'], 'it')).toEqual({ words: 'Hello', pictures: false })
+    expect(saysOf(again, ['QUOTE'], 'en')).toEqual({ words: null, pictures: false })
   })
 })
 

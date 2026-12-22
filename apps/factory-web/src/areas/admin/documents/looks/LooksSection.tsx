@@ -192,7 +192,7 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
           setLogoProblem(`picture.${error.refusal}`)
         }
       },
-      (key) => setLogoProblem(key === 'problem.invalid' ? 'picture.unreadable' : 'picture.upload'),
+      (key) => setLogoProblem(key === 'problem.invalid' ? 'picture.refused' : 'picture.upload'),
     )
 
   const used = (look: LookView, said: string) => {
@@ -202,10 +202,16 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
   const open = (ask: Parameters<typeof draftLook>[1]) =>
     act('open', async () => {
       const draft = await draftLook(api, ask)
-      router.push(designerHref(prefix, draft.id))
+      // One draft for the same people: the one begun before opens, and says so when it is another look than the one asked for.
+      router.push(designerHref(prefix, draft.id, ask.ready && draft.ready !== ask.ready ? `?start=${ask.ready}` : ''))
     })
 
   const page: LooksPage | null = read.status === 'ready' ? read.page : null
+  /** Where the company's colour stands now: only on papers whose look has none of its own. */
+  const colourSaid = (now: LooksPage | null): string => {
+    const everybody = now?.inUse.filter((look) => look.party === null) ?? []
+    return everybody.length === 0 ? 'done.colourPortal' : everybody.every((look) => look.design.colour !== null) ? 'done.colourOwn' : 'done.colour'
+  }
   return (
     <LooksView
       model={{ prefix, companies: choices, companyId, read, shown, bank, mayBank: held.has('companies.bank.manage'), fresh, busy, logoProblem, problem, dialog, stepUp, today: today() }}
@@ -268,7 +274,7 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
             })
           }),
         onLogo,
-        onColour: (colour) => void act('colour', () => brand('colour', { accentColour: colour }, t('done.colour'))),
+        onColour: (colour) => void act('colour', () => brand('colour', { accentColour: colour }, t(colourSaid(page)))),
         onAskBank: () => setDialog({ kind: 'bank', problem: null }),
         onBank: (draft) =>
           void act(
