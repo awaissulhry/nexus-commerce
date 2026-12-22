@@ -235,6 +235,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const open = part.departments.filter((row) => row.status !== 'CLOSED')
     if (open.length > 1 && open.some((row) => row.workCentreKind === 'PACKING')) {
       if (part.missingCentres.length > 0) return point('departments', said('open', 'detail.departments.noCentre', { count: part.missingCentres.length, sites: namesOf([...new Set(part.missingCentres.map((row) => row.siteCode))]) }))
+      if (part.missingStations.length > 0) return point('departments', said('open', 'detail.departments.noStation', { count: part.missingStations.length, sites: namesOf([...new Set(part.missingStations.map((row) => row.siteCode))]) }))
       return point('departments', said('done', 'detail.departments.done', { count: open.length }))
     }
     if (!part.may) return point('departments', said('open', 'detail.departments.notMine'))

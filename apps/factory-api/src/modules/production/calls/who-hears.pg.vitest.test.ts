@@ -295,6 +295,80 @@ describe('every kind of call reaches a person, on every way of calling', () => {
   })
 })
 
+describe('a factory that has no station at all (every new one)', () => {
+  let stations: string[] = []
+  const none = async () => {
+    await quiet()
+    await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])
+  }
+  const active = () => admin<{ id: string; code: string; name: string; lineId: string | null; kind: string }>(`SELECT s.id, s.code, s.name, s."lineId", c.kind::text AS kind FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s."siteId" = $1 AND s.status = 'ACTIVE'`, [A.siteA1])
+  beforeAll(async () => {
+    stations = (await active()).map((station) => station.id)
+  })
+  afterAll(async () => {
+    await quiet()
+    await admin(`UPDATE "Station" SET status = CASE WHEN id = ANY($2::uuid[]) THEN 'ACTIVE' ELSE 'ARCHIVED' END::"MasterStatus" WHERE "siteId" = $1`, [A.siteA1, stations])
+  })
+
+  for (const [way, session] of [['an own phone', 'caller'], ['a tablet at no station', 'loose']] as const) {
+    it(`${way}: every kind is the first one ever, and none is refused: the same people hear it, the office has it, and one station is made`, async () => {
+      await noTeamNamed()
+      await onShift('red', 'line', 'green', 'inspector', 'technician')
+      await admin('UPDATE "FloorSession" SET "stationId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+      for (const [code, who] of Object.entries(HEARS)) {
+        await none()
+        const sent = await send(session, code)
+        expect(await screensOf(sent.id), `${code}: whose screen`).toEqual(HEARERS.filter((one) => who.includes(one)))
+        expect(sent, code).toMatchObject({ status: 'SENT', saidPlace: { name: null }, heard: { at: 'FLOOR', now: true } })
+        expect(await inOffice(sent.id), `${code}: Help calls`).toBe(true)
+        expect((await active()).map((station) => station.lineId), `${code}: one station, on no team's line`).toEqual([null])
+      }
+    }, 300_000)
+  }
+
+  it('about a basket: every problem and every question, the designer\'s on the Design desk; the ask for a locked basket; none is refused', async () => {
+    await onShift('red', 'line', 'green', 'inspector', 'technician')
+    for (const [code, who] of [...Object.entries(HEARS), ['ASK_ACCESS', ['red']] as const]) {
+      await none()
+      const sent = await send('caller', code, BASKET)
+      if (DESK.includes(code)) {
+        expect(sent.heard, code).toMatchObject({ at: 'DESIGN_DESK' })
+        expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
+        await none()
+        const leader = await send('caller', code, { ...BASKET, askTo: 'TEAM_LEADER' })
+        expect(await screensOf(leader.id), `${code} to the leader`).toEqual(['red'])
+        continue
+      }
+      expect(await screensOf(sent.id), code).toEqual(HEARERS.filter((one) => (who as readonly Who[]).includes(one)))
+    }
+  }, 300_000)
+
+  it('the person picked a department: the station is that department\'s and has its name, and the call says the place', async () => {
+    const [department] = await admin<{ id: string; kind: string; names: string[] }>(`SELECT id, "workCentreKind"::text AS kind, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" d WHERE "tenantId" = $1 AND status = 'ACTIVE' AND (SELECT count(*) FROM "Department" o WHERE o."tenantId" = d."tenantId" AND o.status = 'ACTIVE' AND o."workCentreKind" = d."workCentreKind") = 1 ORDER BY number DESC LIMIT 1`, [A.tenant])
+    await none()
+    await admin('UPDATE "FloorSession" SET "stationId" = NULL, "departmentId" = $2 WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker, department!.id])
+    const sent = await send('caller', 'MATERIAL')
+    const [station] = await active()
+    expect(station).toMatchObject({ id: sent.station.id, kind: department!.kind })
+    expect(department!.names).toContain(station!.name)
+    expect(department!.names).toContain(sent.saidPlace.name)
+    // It is written down like every station the office makes.
+    expect(await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [station!.id])).toEqual([{ action: 'org.createStation' }])
+    await admin('UPDATE "FloorSession" SET "departmentId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+  })
+
+  it('ten people in one moment make one station; a team leader\'s ask of the office goes as well', async () => {
+    await none()
+    await onShift('red', 'line')
+    const all = await Promise.all(Array.from({ length: 10 }, (_, index) => call(index % 2 === 0 ? 'caller' : 'line', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })))
+    for (const response of all) expect([200, 201], response.body).toContain(response.statusCode)
+    expect(await active()).toHaveLength(1)
+    await none()
+    const ask = await call('red', 'POST', '/production/baskets/team/ask', { kind: 'LESS', clientEventId: clientId() })
+    expect([200, 201], ask.body).toContain(ask.statusCode)
+  })
+})
+
 describe('who is here decides who hears it', () => {
   const leaderCall = () => send('caller', 'TEAM_LEADER')
 

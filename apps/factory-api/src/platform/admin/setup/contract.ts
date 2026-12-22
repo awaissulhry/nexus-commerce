@@ -41,6 +41,8 @@ export const departmentsPart = output({
   departments: z.array(departmentView),
   /** The kinds of the open departments that a plant has no work centre of. */
   missingCentres: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string() })),
+  /** The stations a plant lacks for them (named as a press makes them): without one a person stands nowhere on the phone. */
+  missingStations: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string(), name: z.string() })),
 })
 
 export const basketsPart = output({
@@ -104,6 +106,8 @@ export const fillBody = input({
   departments: z.array(number().min(1).max(READY_DEPARTMENTS.length)).max(READY_DEPARTMENTS.length).optional(),
   /** Work centres for the kinds of the departments that are there already (a new department brings its own). */
   workCentres: z.boolean().optional(),
+  /** Stations for the kinds of the departments that are there already (a new department brings its own). */
+  stations: z.boolean().optional(),
   /** The sites where a print makes the baskets from now on. */
   baskets: z.array(id()).max(200).optional(),
   /** The sites that get the usual places they lack. */
@@ -117,7 +121,7 @@ export const fillBody = input({
 export type FillBody = z.output<typeof fillBody>
 
 export const fillResult = output({
-  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number() }),
+  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), stations: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number() }),
   /** Each site that got help calls: which, in their order, and whether its SAFETY was switched on again. */
   helpCalls: z.array(output({ siteId: id(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   /** The parts asked for that the person has no right to fill: nothing was done for them. */

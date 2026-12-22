@@ -34,6 +34,7 @@ const setupSchema = z.object({
       may: z.boolean(),
       departments: departmentsAnswerSchema.shape.departments,
       missingCentres: z.array(z.object({ siteId: z.string(), siteCode: z.string(), kind: z.string() })),
+      missingStations: z.array(z.object({ siteId: z.string(), siteCode: z.string(), kind: z.string(), name: z.string() })),
     })
     .nullable(),
   baskets: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
@@ -51,6 +52,7 @@ export interface FillBody {
   sizes?: boolean
   departments?: number[]
   workCentres?: boolean
+  stations?: boolean
   baskets?: string[]
   places?: string[]
   morningRun?: string[]
@@ -59,7 +61,7 @@ export interface FillBody {
 }
 
 const fillAnswer = z.object({
-  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), helpCalls: z.number(), machines: z.number() }),
+  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), stations: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), helpCalls: z.number(), machines: z.number() }),
   helpCalls: z.array(z.object({ siteId: z.string(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   left: z.array(z.string()),
 })
