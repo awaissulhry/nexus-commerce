@@ -240,7 +240,7 @@ describe('the catalogues', () => {
       expect(role, key).toBeDefined()
       for (const permission of permissions) expect(role!.permissions, `${key} ${permission}`).toContain(permission)
     }
-    for (const type of ['document_template.changed', 'email_template.changed', 'saved_reply.changed']) expect(EVENT_CATALOGUE.find(type, 1), type).toBeDefined()
+    for (const type of ['document_look.changed', 'email_template.changed', 'saved_reply.changed']) expect(EVENT_CATALOGUE.find(type, 1), type).toBeDefined()
   })
 
   it("reads the database's template refusals", () => {

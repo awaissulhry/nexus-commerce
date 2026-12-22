@@ -155,7 +155,7 @@ const VERSION_COLUMNS = { id: true, version: true, fingerprint: true, language: 
 /** Prepares the order's confirmation OUTSIDE any transaction (the store put); refused in words while it may not have one. */
 async function prepare(files: FilesRuntime, caller: CommandCaller, order: OrderRow, asked: DocumentLanguage | undefined): Promise<Prepared> {
   if (NOT_NOW.has(order.status)) throw new InvalidStateError(order.status === 'PENDING_APPROVAL' ? `${order.number} waits for a yes: its confirmation is made once it goes on.` : `${order.number} is cancelled: it has no confirmation.`)
-  const company = await companyLegalOf(caller, order.companyId)
+  const company = await companyLegalOf(caller, order.companyId, { partyId: order.partyId })
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : "The company's letterhead is not complete: the confirmation cannot be printed.", problems)
   const language = languageOf(order, asked)

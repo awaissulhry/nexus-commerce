@@ -151,6 +151,7 @@ export async function packingList(
         document: packingDocumentOf(shipment, contents, { number, language, currency: company?.currency ?? 'EUR', partyName: party?.legalName ?? '', orders }),
         visibility: ['FLOOR'],
         floorSiteId: shipment.siteId,
+        lookOf: { partyId: shipment.partyId },
         ...(idempotencyKey ? { idempotencyKey } : {}),
       })
   const garments = contents.lines.reduce((sum, line) => sum + line.quantity, 0)

@@ -192,6 +192,8 @@ export interface StoredLine extends StoredVat {
   readonly deposit?: { readonly number: string; readonly issueDate: BusinessDate } | null
   /** B-W2b-374 (XF3:03): the options of the order line it bills, printed on the copy only (the XML's Descrizione is the line's). */
   readonly options?: readonly PrintedOption[] | null
+  /** What a look's columns may show of it, on the copy only: size, colour, customs code, its order, a person's own words. */
+  readonly paper?: Pick<DocumentLine, 'size' | 'colour' | 'hsCode' | 'ddtNumber' | 'orderNumber' | 'own' | 'counts'> | null
 }
 
 /** An invoice as issued: what both documents print. */
@@ -224,6 +226,9 @@ export interface IssuedInvoice {
   readonly termsWords?: string | null
   /** The company's bank account as stored now: the paper names the bank and the holder of the account the invoice asks to pay to. */
   readonly bank?: PaperBank | null
+  /** Where the goods went when that is not the buyer's seat, and how they were sent; the paper only. */
+  readonly deliverTo?: DocumentInput['deliverTo']
+  readonly sent?: DocumentInput['sent']
   /** The Causale in the paper's own language where it differs from the e-invoice's (its euro equivalent); absent: `causale`. */
   readonly paperCausale?: string | null
   /** B-W2b-392 (FIN-100): the declaration of intent its N3.5 lines rest on, printed on each of them (AltriDatiGestionali INTENTO). */
@@ -364,6 +369,7 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     vatNature: line.vatNature,
     // B-W2b-374: printed after the description (layout INVOICE_COPY/2).
     options: line.options ?? null,
+    ...(line.paper ?? {}),
   }))
   const references: DocumentReference[] = [
     ...invoice.purchaseOrders.map((order) => ({ kind: 'CUSTOMER_ORDER' as const, number: order.number, date: order.date ?? null })),
@@ -392,6 +398,8 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     invoice: { kind: invoice.docType, dueDate: due },
     paymentTerms: invoice.termsWords ?? null,
     payment: invoicePaymentOf(invoice),
+    deliverTo: invoice.deliverTo ?? null,
+    sent: invoice.sent ?? null,
     notes: invoice.paperCausale ?? invoice.causale,
   }
 }

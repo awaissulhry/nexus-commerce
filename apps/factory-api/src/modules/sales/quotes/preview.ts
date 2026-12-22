@@ -40,7 +40,7 @@ export async function previewQuotePdf(request: FastifyRequest, quoteId: string, 
   // B-CP-015: 403 in words without the price grain, no PDF (a wrong id is still the quote's 404 first).
   if (!seesPrices(actorOf(requireContext(request)))) throw pricedDocumentHeld('open')
   const now = serverClock.now()
-  const company = await companyLegalOf(caller, quote.companyId)
+  const company = await companyLegalOf(caller, quote.companyId, { partyId: quote.partyId })
   const companyLegal = legalProblems(company)
   const version = await caller.withClient((client) => readCurrentVersion(client, quote))
   const shown = language ?? (version.language === 'en' ? 'en' : 'it')

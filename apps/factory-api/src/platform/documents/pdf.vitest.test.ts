@@ -207,10 +207,12 @@ describe('renderDocumentPdf with a look', () => {
     const fileId = '0199f0a0-0000-7000-8000-000000000009'
     const design: PaperDesign = { ...clear, foot: [{ id: 'pic', cells: [{ at: 0, span: 3, thing: { id: 'stamp', kind: 'picture', fileId, height: 10 } }] }, ...clear.foot] }
     const asked: string[] = []
-    await renderDocumentPdf(composeDocument(dressed(design, 'QUOTE')), async (id) => {
+    const pictures = async (id: string) => {
       asked.push(id)
       return PNG
-    })
+    }
+    const company = attachLooks({ ...COMPANY }, { QUOTE: { id: null, revision: 1, design, colour: null, pictures } })
+    await renderDocumentPdf(composeDocument(lookSample('QUOTE', 'en', company, '2026-12-22')))
     expect(asked).toEqual([fileId])
   })
 })

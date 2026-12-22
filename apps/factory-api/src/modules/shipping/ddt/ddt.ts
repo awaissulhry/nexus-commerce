@@ -127,7 +127,7 @@ async function madeElsewhereWords(db: Pick<CommandTx, 'shipment'>, shipmentId: s
 
 async function previewFacts(caller: CommandCaller, shipmentId: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_VIEW)
-  const company = await companyLegalOf(caller, shipment.companyId)
+  const company = await companyLegalOf(caller, shipment.companyId, { partyId: shipment.partyId })
   const facts = await caller.withClient((client) => readDdtFacts(client, shipment, company))
   return { shipment, company, facts }
 }
@@ -348,6 +348,7 @@ async function ensurePdf(files: FilesRuntime, caller: CommandCaller, ddtId: stri
       document,
       visibility: ['FLOOR'],
       floorSiteId: ddt.siteId,
+      lookOf: { partyId: ddt.partyId, at: ddt.issuedAt },
       idempotencyKey: `ddt-pdf.${ddt.id}`,
     })
     return { file, created: true }

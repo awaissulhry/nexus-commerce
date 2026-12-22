@@ -37,11 +37,8 @@ const BAND_PAD = 18
 
 type Pdf = PDFKit.PDFDocument
 
-/** What reads the bytes of a look's own picture (a stored file of the company); null: it cannot be read, the paper prints without it. */
-export type PictureReader = (fileId: string) => Promise<Uint8Array | null>
-
 /** The PDF of a composed document. */
-export async function renderDocumentPdf(document: ComposedDocument, pictures?: PictureReader): Promise<Buffer> {
+export async function renderDocumentPdf(document: ComposedDocument): Promise<Buffer> {
   const arranged = arrangePaper(document)
   const before = arranged.style === 'BEFORE'
   const pdf = new PDFDocument({
@@ -68,7 +65,7 @@ export async function renderDocumentPdf(document: ComposedDocument, pictures?: P
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  new Painter(pdf, arranged, await picturesOf(document, arranged, pictures)).paint(document)
+  new Painter(pdf, arranged, await picturesOf(document, arranged)).paint(document)
   pdf.end()
   await ended
   return Buffer.concat(chunks)
@@ -81,7 +78,7 @@ const sourceKey = (picture: PictureBox): string => (typeof picture.source === 's
  * look's own. Their bytes are read now: every PDF is painted outside a command's transaction. One that cannot be read or drawn is
  * left out: a document is never refused for a picture.
  */
-async function picturesOf(document: ComposedDocument, arranged: ArrangedPaper, pictures?: PictureReader): Promise<Map<string, Buffer>> {
+async function picturesOf(document: ComposedDocument, arranged: ArrangedPaper): Promise<Map<string, Buffer>> {
   const wanted = [...arranged.top, ...arranged.after, ...arranged.foot].flatMap((row) => row.cells).flatMap((cell) => {
     if (cell.content?.type === 'picture') return [cell.content.picture]
     return cell.content?.type === 'words' && cell.content.picture ? [cell.content.picture] : []
@@ -91,7 +88,7 @@ async function picturesOf(document: ComposedDocument, arranged: ArrangedPaper, p
     const key = sourceKey(picture)
     if (loaded.has(key)) continue
     try {
-      const bytes = picture.source === 'LOGO' ? await document.issuer.logo?.load() : picture.source === 'LOGO_DARK' ? await document.look?.logoDark?.load() : await pictures?.(picture.source.fileId)
+      const bytes = picture.source === 'LOGO' ? await document.issuer.logo?.load() : picture.source === 'LOGO_DARK' ? await document.look?.logoDark?.load() : await document.look?.pictures?.(picture.source.fileId)
       if (bytes && imageSizeOf(bytes)) loaded.set(key, Buffer.from(bytes))
     } catch {
       // Left out: see above.
