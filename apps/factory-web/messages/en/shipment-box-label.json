@@ -6,7 +6,9 @@
     "before_one": "Box {boxes} was printed before this change: print its label again.",
     "before_other": "Boxes {boxes} were printed before this change: print their labels again.",
     "other_one": "The label of box {boxes} is not printed yet, or is out of date.",
-    "other_other": "The labels of boxes {boxes} are not printed yet, or are out of date."
+    "other_other": "The labels of boxes {boxes} are not printed yet, or are out of date.",
+    "draft_one": "Box {boxes} can have its label now. If what is in it changes, print the label again.",
+    "draft_other": "Boxes {boxes} can have their labels now. If what is in them changes, print the labels again."
   },
   "print": "Print the labels",
   "printAgain": "Print again",
@@ -25,5 +27,13 @@
     "saveFirst": "Save first: the labels print what is saved."
   },
   "unread": "What is typed for this shipment’s box label could not be read.",
-  "again": "Try again"
+  "again": "Try again",
+  "nothing": {
+    "none": "There is no box yet: the labels print once the boxes are packed.",
+    "open_one": "Box {boxes} is still open at the packing bench: its label prints once the box is closed.",
+    "open_other": "Boxes {boxes} are still open at the packing bench: their labels print once the boxes are closed.",
+    "empty_one": "Box {boxes} has nothing in it yet: its label prints once garments are in it.",
+    "empty_other": "Boxes {boxes} have nothing in them yet: their labels print once garments are in them.",
+    "current": "Every box’s label is printed and up to date: nothing to print."
+  }
 }

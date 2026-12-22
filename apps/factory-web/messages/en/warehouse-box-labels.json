@@ -24,7 +24,7 @@
     "new": "not saved yet",
     "for": "Label for a customer…",
     "more": "More",
-    "noCustomers": "The customers could not be read, or your role does not show them."
+    "noCustomers": "Your role does not show the customers."
   },
   "chooser": {
     "title": "Label for a customer",
@@ -34,7 +34,10 @@
     "none": "Every customer has a label of their own.",
     "pickFirst": "Choose a customer first.",
     "cancel": "Cancel",
-    "go": "Set up their label"
+    "go": "Set up their label",
+    "loading": "Reading the customers",
+    "failed": "The customers could not be read",
+    "nobody": "There is no customer yet."
   },
   "on": {
     "title": "On the label",
@@ -79,7 +82,8 @@
       "nameLong": "At most 40 characters on one line.",
       "text": "Write the text, or choose “Typed on each shipment”.",
       "textLong": "At most 120 characters on one line."
-    }
+    },
+    "nameNotPrinted": "Not printed while Sizes is on the label: style and colour then stand together above the sizes. The name prints only when Sizes is taken off."
   },
   "own": {
     "kind": "What this row holds",

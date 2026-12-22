@@ -1,4 +1,5 @@
-import { cartonMarks, DEFAULT_MARK_ROWS, type CartonMarks, type MarkFacts, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
+import { cartonMarks, DEFAULT_MARK_ROWS, type BoxSignIn, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
+import { sampleMarkFacts, sampleMarkValues } from '@nexus/factory-domain/shipping/cartons/sample'
 import { cleanMarkRow, MARK_LOGOS_MAX, MARK_OWN_ROWS_MAX, markTemplateProblems, SHIPPING_MARK_FIELDS, type MarkOwnRow, type MarkTemplateRow, type ShippingMarkField } from '@nexus/factory-domain/shipping/packaging/rules'
 import { LOGO_CONTENT_TYPES, LOGO_MAX_BYTES } from '@nexus/factory-domain/branding/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -148,6 +149,32 @@ export function rowProblems(form: LabelForm): Readonly<Record<string, Problem>> 
 /** Nexus keeps no customer's own style code yet: that row prints nothing. It is not offered; a label that has it says so. */
 export const PRINTS_NOTHING: readonly ShippingMarkField[] = ['CUSTOMER_STYLE']
 
+export interface Refused {
+  readonly id: string
+  readonly field: 'name' | 'text'
+}
+/** The first row, as the list has them, that stops Save. */
+export function firstRefused(form: LabelForm): Refused | null {
+  const problems = rowProblems(form)
+  const row = rowsOn(form).find((entry) => problems[entry.id]) ?? form.rows.find((entry) => problems[entry.id])
+  return row ? { id: row.id, field: problems[row.id]!.name ? 'name' : 'text' } : null
+}
+
+/** Style and Colour stand together over the table of sizes while Sizes is on the label: their names are then not printed. */
+export const nameNotPrinted = (form: LabelForm, row: MarkTemplateRow): boolean =>
+  row.kind === 'FIELD' && (row.field === 'STYLE' || row.field === 'COLOUR') && rowsOn(form).some((entry) => entry.kind === 'FIELD' && entry.field === 'SIZES')
+
+/** What "Label for a customer…" offers: the customers without a label of their own, or why there is none to choose. */
+export type Choice = { readonly state: 'loading' | 'nobody' | 'none' } | { readonly state: 'error'; readonly problem: Words } | { readonly state: 'choose'; readonly customers: readonly Customer[] }
+export function choiceOf(model: Pick<BoxLabelsModel, 'customers' | 'templates'>): Choice {
+  if (model.customers.state === 'loading') return { state: 'loading' }
+  if (model.customers.state === 'error') return { state: 'error', problem: model.customers.problem }
+  if (model.customers.value.length === 0) return { state: 'nobody' }
+  const taken = new Set(model.templates.state === 'ready' ? ownLabels(model.templates.value).map((template) => template.partyId) : [])
+  const customers = model.customers.value.filter((customer) => !taken.has(customer.id))
+  return customers.length === 0 ? { state: 'none' } : { state: 'choose', customers }
+}
+
 /** The fields not on the label that can print, in the picture's order. */
 const ADD_ORDER: readonly ShippingMarkField[] = ['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'SIZES', 'STYLE', 'COLOUR', 'CUSTOMER_ORDER', 'SENDER', 'ORDER_NUMBER', 'SHIPMENT_NUMBER', 'CUSTOMER_STYLE', 'GROSS_WEIGHT', 'NET_WEIGHT', 'DIMENSIONS', 'BATCH', 'ORIGIN']
 export function addable(form: LabelForm): { readonly fields: readonly ShippingMarkField[]; readonly own: readonly MarkOwnRow[] } {
@@ -156,24 +183,6 @@ export function addable(form: LabelForm): { readonly fields: readonly ShippingMa
 }
 
 // ---- the live label --------------------------------------------------------------------------------------------------------------
-
-const garment = (size: string, quantity: number) => ({ styleCode: 'JKT-02', styleName: 'Racing jacket', colourwayCode: 'BLK', colourwayName: 'Black', size, quantity, batchNumber: 'SEED-B-14', originCountry: 'IT' })
-/** Made-up facts, as the approved picture draws them; the customer is the one the label is for. */
-export const sampleFacts = (customer: string | null, values: MarkFacts['values']): MarkFacts => ({
-  sender: { name: 'Seed Factory', line1: 'Via Demo 9', postalCode: '20100', city: 'Milano', country: 'IT' },
-  shipTo: { name: customer ?? 'Seed Customer One', line1: 'Via Demo 1', postalCode: '20100', city: 'Milano', country: 'IT' },
-  customerOrder: 'SEED-PO-78, PO-81',
-  orderNumber: 'SEED-1042',
-  shipmentNumber: 'SH-48213',
-  cartonNumber: 2,
-  cartonCount: 3,
-  contents: [garment('M', 4), garment('L', 6), garment('XL', 2)],
-  grossWeightKg: '14.5',
-  netWeightKg: '13.2',
-  dimensionsCm: { length: '60', width: '40', height: '40' },
-  values,
-  webOrigin: '',
-})
 
 export interface LabelPart {
   /** The row it is (what a click on it chooses). */
@@ -193,10 +202,9 @@ export interface LabelPicture {
   readonly blocks: readonly LabelBlock[]
 }
 
-/** `sample`: what stands for a value typed on each shipment (its row's name decides nothing but "season"). */
+/** The made-up box the test label prints too (factory-domain cartons/sample.ts), for the customer the label is for. `sample`: what stands for a typed value. */
 export function pictureOf(form: LabelForm, customer: string | null, sample: string): LabelPicture {
-  const values = Object.fromEntries(form.rows.flatMap((row) => (row.kind === 'OWN' && row.perShipment ? [[row.id, /season|stagione/i.test(row.name) ? 'SS27' : sample]] : [])))
-  const marks = cartonMarks({ ...form, rows: form.rows.map(cleanMarkRow) }, sampleFacts(customer, values))
+  const marks = cartonMarks({ ...form, rows: form.rows.map(cleanMarkRow) }, sampleMarkFacts({ customer, values: sampleMarkValues(form.rows, sample) }))
   const idOf = (row: MarkRow): string => (row.field === null ? row.key : (form.rows.find((entry) => entry.kind === 'FIELD' && entry.field === row.field)?.id ?? row.key))
   const part = (row: MarkRow, text = row.lines.join(', ')): LabelPart => ({ id: idOf(row), label: row.label, text })
   const of = (field: ShippingMarkField): MarkRow | undefined => marks.rows.find((row) => row.field === field)
@@ -242,7 +250,7 @@ export function pictureOf(form: LabelForm, customer: string | null, sample: stri
 
 /** The word a field's row prints by itself, in the label's language; null: it prints nothing yet (PRINTS_NOTHING). */
 export const usualName = (field: ShippingMarkField, language: string): string | null =>
-  cartonMarks({ rows: [{ id: field, kind: 'FIELD', field, on: true, name: null, big: false }], logos: [], showCode: false, language }, sampleFacts(null, {})).rows[0]?.label ?? null
+  cartonMarks({ rows: [{ id: field, kind: 'FIELD', field, on: true, name: null, big: false }], logos: [], showCode: false, language }, sampleMarkFacts({ customer: null, values: {} })).rows[0]?.label ?? null
 
 /** The languages a label prints in, and the one kept if it is another (it prints in English). */
 export const languagesFor = (language: string): readonly string[] => [...new Set(['en', 'it', language])]
@@ -281,20 +289,24 @@ export type Leaving = { readonly kind: 'page'; readonly href: string } | { reado
 export interface BoxLabelsModel {
   readonly can: LabelAbilities
   readonly templates: Read<readonly LabelTemplate[]>
-  /** Null: not read (no parties.view, or the read failed). */
-  readonly customers: readonly Customer[] | null
+  /** The customers that may get a label of their own; not asked for without parties.view (`can.customers`). */
+  readonly customers: Read<readonly Customer[]>
   readonly partyId: string | null
   readonly form: LabelForm
   readonly chosen: string | null
   readonly dirty: boolean
   /** Save was pressed: the rows that stop it say why. */
   readonly tried: boolean
+  /** The row a press of Save or Print was refused for, and its field that says why: opened, brought into view, with the focus in it. */
+  readonly refused: Refused | null
   readonly busy: 'save' | 'print' | 'logo' | 'remove' | null
   readonly problem: Words | null
   /** The label moved on the server: load it again (the changes here go). */
   readonly stale: boolean
   readonly pictures: Readonly<Record<string, string>>
   readonly ourLogo: OurLogo | null
+  /** What the sample's QR code names, as a printed one does: this tenant and company. */
+  readonly signIn: BoxSignIn | null
   /** "Label for a customer…" is open, with the customer picked in it. */
   readonly chooser: { readonly partyId: string | null } | null
   readonly leaving: Leaving | null
@@ -304,6 +316,7 @@ export interface BoxLabelsModel {
 
 export interface BoxLabelsActions {
   readonly onRetry?: () => void
+  readonly onReadCustomers?: () => void
   readonly onForm?: (form: LabelForm) => void
   readonly onChoose?: (part: string | null) => void
   readonly onOpenLabel?: (partyId: string | null) => void
@@ -325,7 +338,7 @@ export interface BoxLabelsActions {
 export function customerName(model: Pick<BoxLabelsModel, 'partyId' | 'customers' | 'templates'>): string | null {
   if (model.partyId === null) return null
   const party = model.templates.state === 'ready' ? model.templates.value.find((template) => template.partyId === model.partyId)?.party : null
-  return party?.legalName ?? model.customers?.find((customer) => customer.id === model.partyId)?.legalName ?? null
+  return party?.legalName ?? (model.customers.state === 'ready' ? model.customers.value : []).find((customer) => customer.id === model.partyId)?.legalName ?? null
 }
 /** This customer has no label of their own yet: Save makes it. */
 export const isNew = (model: Pick<BoxLabelsModel, 'partyId' | 'templates'>): boolean => model.templates.state === 'ready' && templateOfParty(model.templates.value, model.partyId) === null

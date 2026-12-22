@@ -6,7 +6,9 @@
     "before_one": "Il collo {boxes} è stato stampato prima di questa modifica: ristampa la sua etichetta.",
     "before_other": "I colli {boxes} sono stati stampati prima di questa modifica: ristampa le loro etichette.",
     "other_one": "L’etichetta del collo {boxes} non è ancora stampata o non è aggiornata.",
-    "other_other": "Le etichette dei colli {boxes} non sono ancora stampate o non sono aggiornate."
+    "other_other": "Le etichette dei colli {boxes} non sono ancora stampate o non sono aggiornate.",
+    "draft_one": "L’etichetta del collo {boxes} si può già stampare. Se cambia il contenuto, ristampala.",
+    "draft_other": "Le etichette dei colli {boxes} si possono già stampare. Se cambia il contenuto, ristampale."
   },
   "print": "Stampa le etichette",
   "printAgain": "Ristampa",
@@ -25,5 +27,13 @@
     "saveFirst": "Salva prima: le etichette stampano ciò che è salvato."
   },
   "unread": "Non è stato possibile leggere i testi dell’etichetta scritti per questa spedizione.",
-  "again": "Riprova"
+  "again": "Riprova",
+  "nothing": {
+    "none": "Non c’è ancora nessun collo: le etichette si stampano quando i colli sono imballati.",
+    "open_one": "Il collo {boxes} è ancora aperto al banco di imballaggio: la sua etichetta si stampa quando il collo è chiuso.",
+    "open_other": "I colli {boxes} sono ancora aperti al banco di imballaggio: le loro etichette si stampano quando i colli sono chiusi.",
+    "empty_one": "Il collo {boxes} è ancora vuoto: la sua etichetta si stampa quando contiene dei capi.",
+    "empty_other": "I colli {boxes} sono ancora vuoti: le loro etichette si stampano quando contengono dei capi.",
+    "current": "L’etichetta di ogni collo è stampata e aggiornata: niente da stampare."
+  }
 }

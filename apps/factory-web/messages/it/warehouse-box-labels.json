@@ -24,7 +24,7 @@
     "new": "non ancora salvata",
     "for": "Etichetta per un cliente…",
     "more": "Altro",
-    "noCustomers": "Non è stato possibile leggere i clienti, o il tuo ruolo non li mostra."
+    "noCustomers": "Il tuo ruolo non mostra i clienti."
   },
   "chooser": {
     "title": "Etichetta per un cliente",
@@ -34,7 +34,10 @@
     "none": "Ogni cliente ha già un’etichetta propria.",
     "pickFirst": "Scegli prima un cliente.",
     "cancel": "Annulla",
-    "go": "Imposta la sua etichetta"
+    "go": "Imposta la sua etichetta",
+    "loading": "Lettura dei clienti",
+    "failed": "Non è stato possibile leggere i clienti",
+    "nobody": "Non c’è ancora nessun cliente."
   },
   "on": {
     "title": "Sull’etichetta",
@@ -79,7 +82,8 @@
       "nameLong": "Al massimo 40 caratteri su una riga.",
       "text": "Scrivi il testo, oppure scegli “Scritto su ogni spedizione”.",
       "textLong": "Al massimo 120 caratteri su una riga."
-    }
+    },
+    "nameNotPrinted": "Non si stampa finché Taglie è sull’etichetta: modello e colore stanno allora insieme sopra le taglie. Il nome si stampa solo se togli Taglie."
   },
   "own": {
     "kind": "Che cosa contiene questa riga",

@@ -37,6 +37,20 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Words for a screen reader only. The design system's OrderedList, MediaChipField and SlotListEditor say a move in a `sr-only` line and
+   ship no rule for it (Commerce has it from Tailwind, this app has none), so the line stood on the page. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
 /* WCAG 2.4.1: the first stop of the keyboard, shown only when focused. */
 .fw-skip {
   position: absolute;

@@ -9,7 +9,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel } from './api'
 import { designScreen, DUE, seedLabel, seedPanel } from './fixtures'
-import { allOutdated, changedValues, hasPanel, madeOutdated, needsPrinter, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
+import { allOutdated, changedValues, hasPanel, madeOutdated, needsPrinter, nothingToPrint, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
 import { BOX_LABEL_NS, BoxLabelUnread, BoxLabelView } from './view/BoxLabelView'
 
 /** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b). Made-up data only (Seed …). */
@@ -19,6 +19,7 @@ describe('the values typed on the shipment', () => {
     expect(hasPanel(null)).toBe(false)
     expect(hasPanel(seedLabel({ values: [] }))).toBe(false)
     expect(hasPanel(seedLabel())).toBe(true)
+    expect(hasPanel(seedLabel({ values: [], due: DUE }))).toBe(true)
   })
 
   it('hidden only without the right or without such rows; a failed read is said, and never takes read rows away', () => {
@@ -72,6 +73,19 @@ describe('print their labels again', () => {
     expect(pdfHeld(noPrinting)).toBeNull()
   })
 
+  it('says why there is no label to print: no box, one still open at the bench, an empty one, or all printed', () => {
+    const box = (seq: number, over: object = {}) => ({ seq, closed: false, garments: 0, marksCurrent: false, marksPrintedAt: null, ...over })
+    const label = seedLabel()
+    expect(nothingToPrint({ label, boxes: null })).toBeNull()
+    expect(nothingToPrint({ label, boxes: [] })?.key).toBe('none')
+    expect(nothingToPrint({ label, boxes: [box(1), box(2, { garments: 3 })] })).toEqual({ key: 'open', boxes: [2] })
+    expect(nothingToPrint({ label, boxes: [box(1)] })).toEqual({ key: 'empty', boxes: [1] })
+    expect(nothingToPrint({ label, boxes: [box(1, { closed: true, garments: 3, marksCurrent: true, marksPrintedAt: '2026-12-22T10:00:00.000Z' })] })?.key).toBe('current')
+    // A box the office packed was never closed at the bench: the API names it as due, and it prints.
+    expect(nothingToPrint({ label: seedLabel({ due: DUE }), boxes: [box(1), box(2)] })).toBeNull()
+    expect(nothingToPrint({ label: seedLabel({ editable: false }), boxes: [box(1)] })).toBeNull()
+  })
+
   it('a site without a label printer is told apart from any other refusal', () => {
     expect(needsPrinter(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'body/printerId', message: 'x' }]))).toBe(true)
     expect(needsPrinter(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'body/parcelIds', message: 'x' }]))).toBe(false)
@@ -123,6 +137,26 @@ describe('the panel', () => {
     expect(draw('no-printer')).toContain('Open as PDF')
   })
 
+  it('a save without a box to print says what comes next, never only "Saved."', () => {
+    expect(draw('no-box')).toContain('the labels print once the boxes are packed')
+    expect(draw('open')).toContain('Box 1 is still open')
+    expect(draw('empty')).toContain('Box 1 has nothing in it yet')
+    expect(draw('current', 'it')).toContain('niente da stampare')
+  })
+
+  it('with nothing to type it is there for the labels to print alone: no field, no Save', () => {
+    const html = draw('print-only')
+    expect(html).toContain('Print the labels')
+    expect(html).not.toContain('<input')
+    expect(html).not.toContain('type="submit"')
+  })
+
+  it('a draft the office packed prints now; goods that left still print a label never printed', () => {
+    expect(draw('draft')).toContain('Box 1 can have its label now')
+    expect(draw('left-due')).toContain('Print the labels')
+    expect(printHeld(designScreen.cases.find((entry) => entry.id === 'left-due')!.model)).toBeNull()
+  })
+
   it('says that the rows could not be read, with Try again, in both languages', () => {
     const say = (locale: (typeof LOCALES)[number]) =>
       renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelUnread, { why: { key: 'problem.read.unavailable' } })))
@@ -134,7 +168,7 @@ describe('the panel', () => {
   })
 
   it('no key left on screen', () => {
-    for (const locale of LOCALES) for (const item of designScreen.cases) expect(draw(item.id, locale), `${item.id} ${locale}`).not.toMatch(/>(?:due|held|sent|problem)\.[a-zA-Z.]+</)
+    for (const locale of LOCALES) for (const item of designScreen.cases) expect(draw(item.id, locale), `${item.id} ${locale}`).not.toMatch(/>(?:due|held|sent|problem|nothing)\.[a-zA-Z.]+</)
   })
 
   it('is mounted once on the shipment\'s record, under its cartons', () => {
