@@ -90,7 +90,9 @@ const SESSIONS: Record<string, SessionContext> = {
   // The same rights: another person, and one of the other site only. Then who may move a basket back.
   colleague: office(OFFICE_RIGHTS),
   supervisorB1: office(OFFICE_RIGHTS, 'all', [A.siteB1]),
-  mover: office([...OFFICE_RIGHTS, 'production.baskets.route']),
+  // As the roles that move baskets in the office hold them: both rights. Then the second one alone.
+  mover: office([...OFFICE_RIGHTS, 'production.baskets.move', 'production.baskets.route']),
+  backOnly: office([...OFFICE_RIGHTS, 'production.baskets.route']),
   otherBrandMover: office([...OFFICE_RIGHTS, 'production.baskets.route'], [idOf('party:P2')]),
   routeReader: office([...OFFICE_RIGHTS, 'production.bundles.view']),
   // Production › Who had what.
@@ -856,16 +858,30 @@ describe('one press for baskets of several work orders and steps (the office’s
 
   it('every warning of the press at once, each with its person: a reason never passes a missing skill nobody was told of', async () => {
     const [one, two] = [await basket(), await basket()]
-    const response = await call('lead', 'POST', '/production/dispatch/give', share([[A.operator, [one.id]], [A.second, [two.id]]]))
-    expect(response.statusCode, response.body).toBe(409)
-    const issues = (response.json() as Json).error.issues as { path: string; label?: string }[]
-    // The operator is set up for cut, the second person is not.
-    expect(issues.map((issue) => [issue.path, issue.label])).toEqual([['override/NOT_QUALIFIED', 'Second Person']])
-    expect(await gives(one.id)).toEqual([])
-    expect(await gives(two.id)).toEqual([])
-    // The office of a site that shows no names is told the warning without the name.
-    const office = (await call('supervisor', 'POST', '/production/dispatch/give', share([[A.second, [two.id]]]))).json() as Json
-    expect(office.error.issues.map((issue: Json) => issue.label ?? null)).toEqual([null])
+    // Cutting asks a skill on this site, and only the operator has it.
+    const [skill, held] = [newId(), newId()]
+    const [cut] = await admin<{ operationId: string }>('SELECT o.id::text AS "operationId" FROM "WorkOrderOperation" s JOIN "Operation" o ON o."tenantId" = s."tenantId" AND o.code = s.code WHERE s.id = $1', [A.cut])
+    const [operator] = await admin<{ employeeId: string }>('SELECT "employeeId"::text AS "employeeId" FROM "Worker" WHERE id = $1', [A.operator])
+    const rule = (mode: string) => replica(`UPDATE "ProductionSettings" SET "qualificationRule" = $2::"FloorRuleMode" WHERE "siteId" = $1`, [A.siteA1, mode])
+    await replica(`INSERT INTO "Skill" (id, "tenantId", code, name, kind, "operationId", "updatedAt") VALUES ($1, $2, $3, 'Made-up cutting skill', 'OPERATION', $4, now())`, [skill, A.tenant, `HAND-${run}`.toUpperCase(), cut!.operationId])
+    await replica(`INSERT INTO "EmployeeSkill" (id, "tenantId", "siteId", "employeeId", "skillId", level, since, "assessedAt", "assessedById", "updatedAt") VALUES ($1, $2, $3, $4, $5, 'CAN_DO', current_date - 30, now(), $6, now())`, [held, A.tenant, A.siteA1, operator!.employeeId, skill, newId()])
+    await rule('STRICT')
+    try {
+      const response = await call('lead', 'POST', '/production/dispatch/give', share([[A.operator, [one.id]], [A.second, [two.id]]]))
+      expect(response.statusCode, response.body).toBe(409)
+      const issues = (response.json() as Json).error.issues as { path: string; label?: string }[]
+      // The operator is set up for cut, the second person is not.
+      expect(issues.map((issue) => [issue.path, issue.label])).toEqual([['override/NOT_QUALIFIED', 'Second Person']])
+      expect(await gives(one.id)).toEqual([])
+      expect(await gives(two.id)).toEqual([])
+      // The office of a site that shows no names is told the warning without the name.
+      const office = (await call('supervisor', 'POST', '/production/dispatch/give', share([[A.second, [two.id]]]))).json() as Json
+      expect(office.error.issues.map((issue: Json) => issue.label ?? null)).toEqual([null])
+    } finally {
+      await rule('WARN')
+      await replica('DELETE FROM "EmployeeSkill" WHERE id = $1', [held])
+      await replica('DELETE FROM "Skill" WHERE id = $1', [skill])
+    }
   })
 
   it('WALLS: another customer’s office user, another site’s device, a worker, an unknown basket or person: nothing is written', async () => {
@@ -889,8 +905,14 @@ describe('one press for baskets of several work orders and steps (the office’s
     // Two go forward; the one that stands there stays, and is said.
     expect(moved).toMatchObject({ moved: 2, stay: 1 })
     expect(await departmentAt(ofOther)).toBe(sewDepartment)
-    await ok('mover', 'POST', `/production/baskets/moves/${moved.groupId}/undo`, { clientEventId: eventId() }, 201)
+    expect(await ok('mover', 'POST', `/production/baskets/moves/${moved.groupId}/undo`, { clientEventId: eventId() }, 201)).toMatchObject({ undone: 2, stay: 0 })
     expect(await departmentAt(atCut.id)).toBe(cutDepartment)
+    expect(await departmentAt(ofOther)).not.toBe(sewDepartment)
+    // Who may only send back never moves a basket forward by naming a department, and takes back what they sent back themselves.
+    expect((await call('backOnly', 'POST', '/production/baskets/move', { bundleIds: [atCut.id], toOperationId: null, toDepartmentId: sewDepartment, kind: 'BACK', reason: 'MISTAKE', clientEventId: eventId() })).statusCode).toBe(403)
+    const sent = await ok('backOnly', 'POST', '/production/baskets/move', { bundleIds: [atSew.id], toOperationId: null, toDepartmentId: cutDepartment, kind: 'BACK', reason: 'REDO', clientEventId: eventId() }, 201)
+    expect(await ok('backOnly', 'POST', `/production/baskets/moves/${sent.groupId}/undo`, { clientEventId: eventId() }, 201)).toMatchObject({ undone: 1, stay: 0 })
+    expect(await departmentAt(atSew.id)).toBe(sewDepartment)
     const back = await ok('mover', 'POST', '/production/baskets/move', { bundleIds: [atSew.id], toOperationId: null, toDepartmentId: cutDepartment, kind: 'BACK', reason: 'REDO', clientEventId: eventId() }, 201)
     expect(back.moved).toBe(1)
     expect(await departmentAt(atSew.id)).toBe(cutDepartment)

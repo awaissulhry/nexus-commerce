@@ -77,6 +77,8 @@ async function replica(sql: string, values: unknown[] = []): Promise<void> {
     throw error
   }
 }
+/** The app's own day (the harness clock stands still on another one). */
+const today = () => businessDate(new Date())
 const run = randomBytes(4).toString('hex')
 let keys = 0
 const freshKey = () => `now-${run}-${String(++keys).padStart(4, '0')}`
@@ -137,8 +139,7 @@ describe('the list', () => {
   })
 
   it('late by the promised day, as every other page says it', async () => {
-    const today = businessDate(h.clock.now())
-    await replica(`UPDATE "SalesOrder" SET "promiseDate" = $2 WHERE id = $1`, [orderId, plusDays(today, -4)])
+    await replica(`UPDATE "SalesOrder" SET "promiseDate" = $2 WHERE id = $1`, [orderId, plusDays(today(), -4)])
     try {
       const row = rowOf(await read())
       expect(row.late).toEqual({ why: 'DAY_OVER', days: 4 })
@@ -244,7 +245,7 @@ describe('who has what, of every team at once', () => {
   it('"Ask for a new team…": a card due today for a person who may make one, never for the asker; its Undo is the task’s', async () => {
     const asked = await ok('manager', 'POST', '/production/now/ask-team', { siteId: A.siteA1, title: 'Please make a new team' }, 201)
     const [task] = await admin(`SELECT "dueDate"::text AS due, "companyId"::text AS company, "assigneeId"::text AS who FROM "Task" WHERE id = $1`, [asked.task.id])
-    expect(task).toMatchObject({ due: businessDate(h.clock.now()), company: A.companyA })
+    expect(task).toMatchObject({ due: today(), company: A.companyA })
     expect(task!.who === null).toBe(asked.asked === null)
     await ok('manager', 'POST', `/tasks/${asked.task.id}/status`, { version: asked.task.version, status: 'CANCELLED' })
   })
@@ -313,7 +314,7 @@ describe('the floor asks, the office answers', () => {
     expect(asked.asked).toBe('Seed Sales')
     const [task] = await admin(`SELECT "assigneeId"::text AS who, "dueDate"::text AS due, "recordId"::text AS record FROM "Task" WHERE id = $1`, [asked.task.id])
     expect(task).toMatchObject({ who: A.sales, record: orderId })
-    expect(String(task!.due)).toBe(businessDate(h.clock.now()))
+    expect(String(task!.due)).toBe(today())
     expect((await call('onlyP2', 'POST', `/production/now/orders/${orderId}/ask-sales`, { title: 'Not theirs' })).statusCode).toBe(404)
     // The card taken back by who made it.
     await ok('manager', 'POST', `/tasks/${asked.task.id}/status`, { version: asked.task.version, status: 'CANCELLED' })

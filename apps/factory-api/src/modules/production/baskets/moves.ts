@@ -228,6 +228,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       }
       // To a department: forward or back as each basket stands (back only when the act is one back, with its reason and right).
       const kind: MoveKind = aim.forward && input.kind === 'BACK' ? 'FORWARD' : input.kind
+      if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.')
       const reason = kind === 'BACK' || input.kind !== 'BACK' ? (input.reason ?? null) : null
       let decision: MoveDecision = moveDecision(kind, facts, aim.to)
       // owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST is the team leader's warning (the act waits for the reason, below).
@@ -337,7 +338,8 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
         stays.push(`${row.code}: this move was undone already, or is not one to undo.`)
         continue
       }
-      if (!doneFor && !holds(actor, decision.needs)) {
+      // The right to undo another person's move is the right to undo one's own too.
+      if (!doneFor && !holds(actor, decision.needs) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) {
         stays.push(`${row.code}: someone moved it since, or another person moved it: the team leader undoes that.`)
         continue
       }
