@@ -495,8 +495,8 @@
     "ctrlEnter": "Ctrl + Enter sends"
   },
   "remake": {
-    "card": "Remake of {order}",
-    "cardSubject": "Remake of {order} · {subject}",
+    "card": "The same as {order}",
+    "cardSubject": "The same as {order} · {subject}",
     "linked": "It is linked. Your lines below are used.",
     "from": "The products, the sizes and the mockup come from that order.",
     "done": "Remake of your order {n}: its lines are on this order now.",

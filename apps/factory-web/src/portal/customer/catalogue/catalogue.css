@@ -334,6 +334,7 @@ a.fw-pcat-name:focus-visible {
 .fw-pcat-find .nds-btn.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); color: var(--nds-text-strong); }
 .fw-pcat-pcard-last { font-size: var(--nds-font-size-sm); color: var(--nds-text-link); overflow-wrap: anywhere; }
 @media (max-width: 719px) {
+  .fw-pcat-find > .nds-field-w, .fw-pcat-find > .nds-field { flex-basis: 100%; max-width: none; }
   .fw-pcat-find .nds-btn { min-height: 44px; }
 }
 

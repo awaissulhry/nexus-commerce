@@ -294,7 +294,7 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     const setRevision = (status: string) => withGuardsOff(() => h.db.admin.query(`UPDATE "StyleRevision" SET status = $2::"StyleRevisionStatus" WHERE id = $1`, [revision.id, status]))
     await setRevision('RELEASED')
     const before = offered(await list())
-    const released = (await admin<{ id: string }>(`SELECT s.id FROM "Style" s WHERE s."tenantId" = $1 AND s.status = 'ACTIVE' AND s."brandPartyId" IS NULL AND EXISTS (SELECT 1 FROM "StyleRevision" r WHERE r."styleId" = s.id AND r.status = 'RELEASED') AND EXISTS (SELECT 1 FROM "Variant" v WHERE v."styleId" = s.id AND v.status = 'ACTIVE')`, [T])).map((row) => row.id)
+    const released = (await admin<{ id: string }>(`SELECT s.id FROM "Style" s WHERE s."tenantId" = $1 AND s.status = 'ACTIVE' AND (s."brandPartyId" IS NULL OR s."brandPartyId" = $2) AND EXISTS (SELECT 1 FROM "StyleRevision" r WHERE r."styleId" = s.id AND r.status = 'RELEASED') AND EXISTS (SELECT 1 FROM "Variant" v WHERE v."styleId" = s.id AND v.status = 'ACTIVE')`, [T, P1])).map((row) => row.id)
     const versions = (await admin<{ id: string }>(`SELECT id FROM "PriceListVersion" WHERE "tenantId" = $1 AND status = 'ACTIVE'`, [T])).map((row) => row.id)
     expect(released).toContain(S.jkt01)
     expect(versions.length, 'the seed has lists in force').toBeGreaterThan(0)

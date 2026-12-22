@@ -711,10 +711,10 @@
     },
     "impact": {
       "title": "What it means",
-      "nothingFrozen": "Nothing you ask is frozen.",
-      "frozen": "Part of what you ask is frozen: it becomes a priced change.",
+      "nothingFrozen": "All you ask can still be changed.",
+      "frozen": "Part of what you ask is made already: changing it has a price.",
       "blocked": "Part of what you ask cannot change any more.",
-      "frozenLabel": "What is frozen",
+      "frozenLabel": "What is made already",
       "state": {
         "BLOCKED": "Cannot change",
         "CHANGE_REQUEST": "Priced change"

@@ -124,7 +124,7 @@ export function WholeAskBody({ model, actions }: { readonly model: WholeAskModel
           {typing ? (
             <DeliverWindow
               start=""
-              only={t('wholeAsk.only')}
+              purpose={{ title: t('wholeAsk.typeTitle'), only: t('wholeAsk.only'), use: t('wholeAsk.use') }}
               onCancel={() => setTyping(false)}
               onUse={(typed) => {
                 setTyping(false)

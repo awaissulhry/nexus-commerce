@@ -77,9 +77,10 @@ export function heldYesHandler(options: { readonly clock?: Clock } = {}): EventH
     delayMs: (event, now) => holdWaitMs(finalAtOf(event.payload), now),
     async handle(event, tools) {
       if (!tools.asPartner || !event.companyId) return
-      const { finalAt, ...yes } = agreedPriceYesHeld.payload.parse(event.payload)
+      const { finalAt, partyId, ...yes } = agreedPriceYesHeld.payload.parse(event.payload)
+      if (!partyId) return
       await untilDue(finalAt, clock)
-      await giveYes({ system: tools.caller, asPartner: tools.asPartner }, { ...yes, companyId: event.companyId }, clock)
+      await giveYes({ system: tools.caller, asPartner: tools.asPartner }, { ...yes, partyId, companyId: event.companyId }, clock)
     },
   })
 }

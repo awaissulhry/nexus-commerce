@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCheck, Lock, MessageSquare, Plus, X } from 'lucide-react'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
-import { useToast } from '@nexus/ui/components'
+import { useToast, useNarrow } from '@nexus/ui/components'
 import {
   GridCard,
   GridDensityProvider,
@@ -72,6 +72,7 @@ import {
   type Toast,
 } from '../model'
 import type { AgreedCell, AgreedRow, AgreedSheet, AgreedStep } from '../schema'
+import { AgreedCards } from './AgreedCards'
 import { AgreedChip, LinesCell, PriceCell, ProductCell, StepHead, StripHead, type AgreedContext, type StepHeadParams } from './AgreedCells'
 import '../agreed-grid.css'
 
@@ -507,6 +508,9 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     </GridToolbar>
   )
 
+  // The customer's phone: a card for each product, never a table to push sideways.
+  const narrow = useNarrow()
+  const cards = door === 'portal' && narrow
   const keys = useMemo<ListKey[]>(() => AGREED_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(entry.id === 'enter' ? `keys.enter.${door}` : `keys.${entry.id}`) })), [t, door])
 
   return (
@@ -530,34 +534,38 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
                 <Lock size={12} aria-hidden />
                 {t(`foot.lock.${door}`)}
               </span>
-              <ListKeysInfo keys={keys} />
+              {cards ? null : <ListKeysInfo keys={keys} />}
             </GridFooterStrip>
           }
         >
           {/* owr-s4-13 (look S4 K6): the design's sideways-scroll hint (lib/scroll-hint; prototype js/sheet.js:256 `.sheetwrap`, js/app.js:323)
               reads the grid's own viewport — no second scroll box. K4: the design's row heights, not the DS media row. */}
-          <ScrollHint scroller={SHEET_SCROLLER}>
-            <NexusGrid<GridRow>
-              domLayout="autoHeight"
-              rowHeight={AGREED_ROW_PX}
-              getRowHeight={ROW_HEIGHT}
-              // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
-              headerHeight={SHEET_HEAD_PX}
-              groupHeaderHeight={SHEET_STRIP_PX}
-              rowData={rows}
-              columnDefs={columnDefs}
-              defaultColDef={DEFAULT_COLUMN}
-              getRowId={getRowId}
-              getRowClass={getRowClass}
-              rowSelection={ticks ? rowSelection : undefined}
-              selectionColumnDef={selectionColumnDef}
-              context={context}
-              emptyCells="blank"
-              reloading={reloading}
-              onGridReady={onGridReady}
-              onSelectionChanged={onSelectionChanged}
-            />
-          </ScrollHint>
+          {cards ? (
+            <AgreedCards ctx={context} adds={mayAdd(door, may)} />
+          ) : (
+            <ScrollHint scroller={SHEET_SCROLLER}>
+              <NexusGrid<GridRow>
+                domLayout="autoHeight"
+                rowHeight={AGREED_ROW_PX}
+                getRowHeight={ROW_HEIGHT}
+                // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
+                headerHeight={SHEET_HEAD_PX}
+                groupHeaderHeight={SHEET_STRIP_PX}
+                rowData={rows}
+                columnDefs={columnDefs}
+                defaultColDef={DEFAULT_COLUMN}
+                getRowId={getRowId}
+                getRowClass={getRowClass}
+                rowSelection={ticks ? rowSelection : undefined}
+                selectionColumnDef={selectionColumnDef}
+                context={context}
+                emptyCells="blank"
+                reloading={reloading}
+                onGridReady={onGridReady}
+                onSelectionChanged={onSelectionChanged}
+              />
+            </ScrollHint>
+          )}
         </GridCard>
       </GridDensityProvider>
     </div>

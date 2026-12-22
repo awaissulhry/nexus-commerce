@@ -108,7 +108,8 @@ export function barChipsOf(counts: AgreedSheet['counts'], door: AgreedDoor): Chi
 /** A cell's chips: "✓ agreed" or the offer ("waits for yes" / "new"), then the customer's ask ("price asked" / "asked € n"). */
 export function cellChipsOf(cell: AgreedCell, door: AgreedDoor): Chip[] {
   const chips: Chip[] = []
-  if (cell.state === 'AGREED') chips.push({ id: 'agreed', tone: 'success', key: 'cell.agreed', tip: 'cell.agreedTip' })
+  // The customer's own ask says it all on its cell: its price is agreed, as the lock says.
+  if (cell.state === 'AGREED' && !(door === 'portal' && cell.ask)) chips.push({ id: 'agreed', tone: 'success', key: 'cell.agreed', tip: 'cell.agreedTip' })
   else if (cell.state === 'OFFER' && cell.yesWaits) chips.push({ id: 'agreed', tone: 'success', key: 'cell.yesWaits', tip: 'cell.yesWaitsTip' })
   else if (cell.state === 'OFFER') chips.push({ id: 'offer', tone: 'info', key: `cell.offer.${door}`, tip: 'cell.offerTip' })
   if (cell.ask) chips.push(cell.ask.wish === null ? { id: 'ask', tone: 'warning', key: 'cell.askNone', tip: 'cell.askTip' } : { id: 'ask', tone: 'warning', key: 'cell.askWish', tip: 'cell.askTip', wish: cell.ask.wish })

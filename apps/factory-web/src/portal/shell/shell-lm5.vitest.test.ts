@@ -78,7 +78,7 @@ describe('owb-po-lm5 — the teal accent (design `.app.portal.brand`), DS tokens
 describe('the phone: a search button, four tabs and More', () => {
   it('the bar reads the person’s whole navigation: the DS bar puts what has no tab under More; the person menu holds no places', () => {
     const view = readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('        nav={nav}\n')
+    expect(view).toContain("        nav={barNavOf(nav, t)}\n")
     expect(view).not.toContain('sep-places')
     expect(draw('customer')).toContain('aria-label="More"')
   })

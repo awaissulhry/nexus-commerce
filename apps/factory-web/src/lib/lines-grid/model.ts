@@ -158,6 +158,8 @@ export interface GridListEdit<R> {
   readonly options: (line: R | null, cells?: RowCells) => readonly GridListOption[]
   /** Its choices are still to be read (a product's colours): a typed or pasted word waits for this before it meets them; null: they are there. */
   readonly ready?: (line: R | null, cells: RowCells) => Promise<unknown> | null
+  /** Its choices are being read from the server now: the list says so, and fills itself when they come. */
+  readonly loading?: () => boolean
   /** "Other": the person's own words become the cell's value. */
   readonly words?: boolean
   /** "New…": a small window of the host (a new product, a new address); what it made comes back as the cell's input (null: none). */

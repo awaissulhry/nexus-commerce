@@ -495,8 +495,8 @@
     "ctrlEnter": "Ctrl + Invio invia"
   },
   "remake": {
-    "card": "Rifacimento di {order}",
-    "cardSubject": "Rifacimento di {order} · {subject}",
+    "card": "Come {order}",
+    "cardSubject": "Come {order} · {subject}",
     "linked": "È collegato. Si usano le vostre righe qui sotto.",
     "from": "I prodotti, le taglie e il mockup vengono da quell'ordine.",
     "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",

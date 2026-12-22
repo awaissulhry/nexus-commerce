@@ -530,7 +530,8 @@ export const rulesSchema = z.object({
     z.object({
       lineId: z.string(),
       seq: z.number(),
-      kind: z.enum(['SIZE_GRID', 'MADE_TO_MEASURE']),
+      /** A fee stands on the order too: nothing is asked of it (left out below), and it never holds the garments' asks. */
+      kind: z.enum(['SIZE_GRID', 'MADE_TO_MEASURE', 'FEE']),
       style: named.nullable(),
       colourway: named.nullable(),
       sizes: z.array(z.object({ size: z.string(), quantity: z.number(), offered: z.boolean() })),
@@ -551,7 +552,7 @@ export const rulesSchema = z.object({
       // F-OP-317 (order page walk #22): the local store's path through this app's `/api` (browserAddress), as the office reads do.
       picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional(),
     }),
-  ),
+  ).transform((lines) => lines.filter((line) => line.kind !== 'FEE')),
   // owr-s3-asks: the percent and its words are prices too (absent without the price right).
   cancelFee: z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), wholeOrderFee: price }).optional(),
   reasons: z.array(z.object({ code: z.string(), words, needsNote: z.boolean() })),

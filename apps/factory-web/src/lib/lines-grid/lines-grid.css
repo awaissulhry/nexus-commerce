@@ -156,6 +156,16 @@
   border: 0;
   background: none;
 }
+/* in a phone's sheet the sheet is the box, and the list has its height */
+.nds-modal .fw-lg-listeditor.is-sheet {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.nds-modal .fw-lg-listeditor.is-sheet .fw-lg-listpanel.nds-combo-pop {
+  max-height: 60vh;
+}
 /* the design system's list inside the editor: the editor is the box */
 .fw-lg-listpanel.nds-combo-pop {
   width: 100%;
@@ -586,4 +596,9 @@ button.fw-lg-chipsline {
 .fw-lg-quickadd > .nds-btn {
   flex: 1 1 140px;
   min-height: 44px;
+}
+.fw-lg-card:has(.fw-lg-quick) .fw-lg-cardhead .fw-prc-text,
+.fw-lg-card:has(.fw-lg-quick) .fw-lg-cardhead .fw-prc-text * {
+  white-space: normal;
+  overflow: visible;
 }

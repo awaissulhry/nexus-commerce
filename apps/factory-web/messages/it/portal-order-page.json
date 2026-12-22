@@ -663,6 +663,8 @@
       "closed": "Il giorno non si può più cambiare."
     },
     "left_one": "{count} pezzo è già partito, al vecchio indirizzo.",
-    "left_other": "{count} pezzi sono già partiti, al vecchio indirizzo."
+    "left_other": "{count} pezzi sono già partiti, al vecchio indirizzo.",
+    "typeTitle": "Consegnare questo ordine a…",
+    "use": "Usa questo indirizzo"
   }
 }

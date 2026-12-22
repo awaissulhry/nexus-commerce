@@ -1,6 +1,6 @@
 import type { LineShipTo } from '../../../lib/order-draft/schema'
 import type { AskBody, ChangeRules, OrderLine } from './api'
-import type { AskChoice } from './ask-model'
+import { nothingToSay, type AskChoice, type ImpactView } from './ask-model'
 
 /**
  * The two asks about a whole order that are one answer each, pure: another day (sooner or later, one window) and another address for the
@@ -56,6 +56,12 @@ export function wholeAskOf(id: WholeAskId, draft: WholeDraft, facts: { readonly 
   if (!changeOpen(facts.choices)) return { missing: rush ? 'wholeAsk.missing.onlySooner' : 'wholeAsk.missing.closed' }
   return { kind: 'CHANGE', body: { kind: 'CHANGE', requestedDate: draft.day, ...words } }
 }
+
+/**
+ * What it means holds nothing to read before it goes: no cost, nothing fixed, and the day that is asked can be met. An address says no day.
+ */
+export const goesAtOnce = (id: WholeAskId, view: ImpactView): boolean =>
+  nothingToSay(view) || (!view.blocked && view.headline.tone === 'success' && view.cost.key === 'ask.impact.noPrice' && (id === 'ADDRESS' || view.earliest?.key === 'ask.impact.earliest'))
 
 /** "3 days later", "1 week sooner" is counted in days; null: no day to compare. */
 export function daysMoved(day: string, promise: string | null): number | null {

@@ -124,8 +124,8 @@ describe('owb-po5.2 — five tabs for both records; old tab names land', () => {
     expect([tabFor('status', true), tabFor('documents', true)]).toEqual(['overview', 'files'])
     expect(requestTabOf('money', false)).toBe('overview')
     expect([requestTabOf('status', true), requestTabOf('documents', true), requestTabOf('nothing', true)]).toEqual(['overview', 'files', 'overview'])
-    // The page itself (its menu beside it may say "Money & papers"): no Money tab.
-    expect(textOf(drawRequest('designer')).replaceAll('Money & papers', '')).not.toContain('Money')
+    // The page itself (its menu may say "Money & papers", the phone's bar "Money"): no Money tab.
+    expect(drawRequest('designer')).not.toContain('tab=money')
   })
 
   // owr-portal-fb (L31, moved on purpose: the design keeps the sections — P/rec.js:652 moneyTab, ship.js:147 shipmentsTab — not one quiet line).

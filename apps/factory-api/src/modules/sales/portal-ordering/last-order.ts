@@ -9,7 +9,7 @@ import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sal
  */
 export interface LastOrder {
   readonly orderId: string
-  readonly lineIds: readonly string[]
+  readonly lineIds: string[]
   readonly yourNumber: CustomerNumber | null
   readonly day: BusinessDate
   readonly pieces: number

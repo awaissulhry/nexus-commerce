@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import type { Grant } from '@nexus/factory-domain/core/permissions'
 import type { AuditAs, CommandCaller } from '../../../core/command'
 import { systemCallerOf } from '../../files/files'
 
@@ -8,7 +9,8 @@ import { systemCallerOf } from '../../files/files'
  */
 export function asPerson(request: FastifyRequest, who: { readonly tenantId: string; readonly companyId: string; readonly partyId: string; readonly userId: string }): { readonly caller: CommandCaller; readonly as: AuditAs } {
   const caller = systemCallerOf(request)(who.tenantId) as CommandCaller & { factoryContext: unknown }
-  const context = caller.factoryContext as { readonly grants: readonly unknown[] }
-  caller.factoryContext = { ...context, grants: [...context.grants, { permissions: [], companies: [who.companyId], sites: 'all', parties: [who.partyId] }] }
+  const context = caller.factoryContext as { readonly grants: readonly Grant[] }
+  const party: Grant = { permissions: [], companies: [who.companyId], sites: 'all', parties: [who.partyId] }
+  caller.factoryContext = { ...context, grants: [...context.grants, party] } as never
   return { caller, as: { audience: 'PARTNER', actorId: who.userId, partyId: who.partyId } }
 }

@@ -33,7 +33,7 @@ const WORDS = {
 } as const
 
 /** POST /portal/approvals/:requestId/ask-colleague */
-export async function askColleague(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly names: readonly string[]; readonly again: boolean }> {
+export async function askColleague(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly names: string[]; readonly again: boolean }> {
   const who = portalWho(request)
   if (who.preview || !who.userId) throw new ForbiddenError('A preview reads the portal; it asks nobody.')
   const row = isUuid(requestId) ? await request.withClient((client) => readPartner(client, requestId)) : null
@@ -47,7 +47,7 @@ export async function askColleague(app: FastifyInstance, request: FastifyRequest
     const before = await tools.tx.auditLog.findFirst({ where: { action: 'approvalsOut.askColleague', recordType: RECORD, recordId: requestId, after: { path: ['told'], equals: true }, at: { gte: new Date(tools.now.getTime() - DAY_MS) } }, select: { id: true } })
     tools.audit({ action: 'approvalsOut.askColleague', recordType: RECORD, recordId: requestId, companyId: row.companyId, after: { told: before === null }, as: own.as })
     if (before === null) tools.emit({ type: 'approval_request.colleague_asked', subject: requestId, companyId: row.companyId, payload: { requestId, partyId: row.partyId, askedById: userId } })
-    return { names, again: before !== null }
+    return { names: [...names], again: before !== null }
   })
   return result
 }

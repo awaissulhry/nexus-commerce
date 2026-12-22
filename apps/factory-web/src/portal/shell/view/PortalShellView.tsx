@@ -130,6 +130,9 @@ export interface PortalShellViewProps {
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
+/** The bar's tabs are narrow: "Money & papers" says its first word there. */
+const barNavOf = (nav: AreaNav, t: (key: string) => string): AreaNav => ({ ...nav, areas: nav.areas.map((area) => (area.label === t('nav.moneyPapers') ? { ...area, label: t('nav.moneyShort') } : area)) })
+
 /** Next's Link for the DS bottom bar. */
 const BarLink = forwardRef<HTMLAnchorElement, BottomBarLinkProps>(function BarLink({ href, children, ...rest }, ref) {
   return (
@@ -525,7 +528,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       ) : null}
       <BottomBar
         /* Four tabs and More, a sheet with every other place (nav/portal-nav.ts: the `phone` marks). */
-        nav={nav}
+        nav={barNavOf(nav, t)}
         /* owb-po4.1: a card's page (Waiting for you) lights its area's slot. */
         pathname={place?.card ? place.area.href : model.path}
         LinkComponent={BarLink}

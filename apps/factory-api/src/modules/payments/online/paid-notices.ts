@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -184,7 +184,7 @@ export async function tellPaid(app: FastifyInstance, request: FastifyRequest, bo
     })
     if (issues.length > 0) {
       if (issues.every((issue) => issue.code === 'NOT_FOUND')) throw new NotFoundError(PAID_WORDS.NOT_FOUND[locale])
-      throw new ConflictError(issues.find((issue) => issue.code !== 'NOT_FOUND')!.message, issues.map(({ path, message }) => ({ path, message })))
+      throw new DomainError('conflict', issues.find((issue) => issue.code !== 'NOT_FOUND')!.message, issues.map(({ path, message }) => ({ path, message })))
     }
     const rows = body.items.map((item) => ({ ...open.get(idOf(item))!, id: newId(), item, order: facts.get(idOf(item))!.orderId! }))
     for (const row of rows) {

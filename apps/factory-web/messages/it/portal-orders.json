@@ -711,10 +711,10 @@
     },
     "impact": {
       "title": "Cosa comporta",
-      "nothingFrozen": "Nulla di ciò che chiedete è bloccato.",
-      "frozen": "Una parte di ciò che chiedete è bloccata: diventa una modifica con prezzo.",
+      "nothingFrozen": "Tutto quello che chiedete si può ancora cambiare.",
+      "frozen": "Una parte di quello che chiedete è già fatta: cambiarla ha un prezzo.",
       "blocked": "Una parte di ciò che chiedete non si può più cambiare.",
-      "frozenLabel": "Cosa è bloccato",
+      "frozenLabel": "Che cosa è già fatto",
       "state": {
         "BLOCKED": "Non modificabile",
         "CHANGE_REQUEST": "Modifica con prezzo"

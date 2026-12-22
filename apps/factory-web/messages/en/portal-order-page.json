@@ -663,6 +663,8 @@
       "closed": "The day cannot be changed any more."
     },
     "left_one": "{count} piece has left already, to the old address.",
-    "left_other": "{count} pieces have left already, to the old address."
+    "left_other": "{count} pieces have left already, to the old address.",
+    "typeTitle": "Deliver this order to…",
+    "use": "Use this address"
   }
 }

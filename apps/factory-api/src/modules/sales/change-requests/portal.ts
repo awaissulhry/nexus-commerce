@@ -198,7 +198,7 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
   const lines = await request.withClient((client) => readLines(client, [order.id]))
   // B-PR-23: the change or cancel that waits (OPEN, or COUNTERED for the customer's answer); a production ask never holds them.
   // B-SA-046: a design change waits on its own (one per order), never holding a change or a cancel.
-  const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true, /* s2-lines-tabs */ kind: true, status: true, requestedDate: true, shipToAddressId: true, reason: true }, orderBy: { createdAt: 'desc' } }))
+  const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true, /* s2-lines-tabs */ kind: true, status: true, requestedDate: true, shipToAddressId: true, shipToTyped: true, reason: true }, orderBy: { createdAt: 'desc' } }))
   // s2-lines-tabs (review 8): a change that waits (not one we countered: it is answered first) takes another one in.
   const waitingChange = open && open.kind === 'CHANGE' && open.status === 'OPEN' ? { id: open.id, ask: changeOfCells((await request.withClient((client) => readCells(client, [open.id]))).get(open.id) ?? [], { requestedDate: dayOrNull(open.requestedDate), shipToAddressId: open.shipToAddressId, shipToTyped: open.shipToTyped as unknown as LineShipTo | null, note: open.reason }) } : null
   const lineFields = await request.withClient((client) => readLineFields(client, lines.map((line) => line.id)))
@@ -295,7 +295,8 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
     },
     change: rules.change,
     cancel: rules.cancel,
-    lines: facts.lines.map((line) => {
+    // A fee is no garment: nothing is asked of it, and it is not named here.
+    lines: goods.map((line) => {
       const catalogue = facts.catalogue.get(line.id)
       const ordered = new Map(line.sizes.map((size) => [size.size, size.quantity]))
       // The style's range in its order (a size it no longer offers stays when ordered), then any ordered size off the range.

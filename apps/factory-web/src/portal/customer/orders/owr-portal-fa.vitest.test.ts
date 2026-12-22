@@ -203,13 +203,13 @@ const windowModel = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => 
   }
 }
 
-describe('L3 — the remake card: the remade order’s picture, "Remake of Your order 13 · <subject>"', () => {
+describe('L3 — the remake card: the remade order’s picture, "The same as Your order 13 · <subject>"', () => {
   it('its picture and its subject when read; the number alone before', () => {
     const html = render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: true, id: 'o-13', subject: 'Race suits 2026' } }), actions: { onClose: () => undefined, grid: GRID } }))
-    expect(textOf(html)).toContain('Remake of Your order 13 · Race suits 2026')
+    expect(textOf(html)).toContain('The same as Your order 13 · Race suits 2026')
     expect(html).toMatch(/fw-odw-remake[\s\S]*fw-rpic fw-rpic-cell/)
-    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: false, id: 'o-13', subject: null } }), actions: { onClose: () => undefined, grid: GRID } })))).toContain('Remake of Your order 13')
-    expect(td('it')('remake.cardSubject', { order: 'Il vostro ordine 13', subject: 'Tute 2026' })).toBe('Rifacimento di Il vostro ordine 13 · Tute 2026')
+    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: false, id: 'o-13', subject: null } }), actions: { onClose: () => undefined, grid: GRID } })))).toContain('The same as Your order 13')
+    expect(td('it')('remake.cardSubject', { order: 'Il vostro ordine 13', subject: 'Tute 2026' })).toBe('Come Il vostro ordine 13 · Tute 2026')
     expect(source('../neworder/NewOrderPage.tsx')).toContain('fetchOrder(api, remakeId, controller.signal)')
   })
 })

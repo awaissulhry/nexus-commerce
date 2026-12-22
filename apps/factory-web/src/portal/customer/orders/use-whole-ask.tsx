@@ -4,9 +4,9 @@ import { useRef, useState, type ReactNode } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { askRequest, fetchImpact, type ChangeRequest, type ChangeRules, type OrderLine } from './api'
-import { impactViewOf, nothingToSay, productionAskRefusal, type AskChoice, type ImpactView } from './ask-model'
+import { impactViewOf, productionAskRefusal, type AskChoice, type ImpactView } from './ask-model'
 import { usePageWords } from './page-words'
-import { daysMoved, EMPTY_WHOLE, ownAddressLines, leftAlready, wholeAskOf, type WholeAskId, type WholeDraft } from './whole-ask'
+import { daysMoved, EMPTY_WHOLE, goesAtOnce, ownAddressLines, leftAlready, wholeAskOf, type WholeAskId, type WholeDraft } from './whole-ask'
 import { WholeAskWindow } from './view/WholeAskWindow'
 import { useOrderWords } from './words'
 
@@ -59,7 +59,7 @@ export function useWholeAsk(input: {
       if (state.step === 'edit') {
         const read = await fetchImpact(input.api, input.orderId, ask.body)
         const view = impactViewOf(ask.kind, read.impact, { seesPrices: input.seesPrices, fee: null, money: (minor) => words.money(minor, input.currency), sizesAsked: false })
-        if (!nothingToSay(view)) return setState((now) => (now ? { ...now, busy: false, step: 'impact', view } : now))
+        if (!goesAtOnce(state.id, view)) return setState((now) => (now ? { ...now, busy: false, step: 'impact', view } : now))
       }
       const body = JSON.stringify(ask.body)
       if (slot.current?.body !== body) slot.current = { body, key: newIdempotencyKey() }

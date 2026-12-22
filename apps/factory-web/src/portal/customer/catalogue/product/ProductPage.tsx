@@ -152,8 +152,8 @@ function ProductContainer({ styleId }: { styleId: string }) {
                 meta: (
                   <>
                     <span className="fw-pprod-bandref">{tp(page.family === 'OWN' ? 'band.own' : 'band.range')}</span>
-                    {works ? (
-                      <Pill tone="warning">{tp('list.worksOnIt')}</Pill>
+                    {detail?.style.waitsFor ? (
+                      <Pill tone="warning">{tp(detail.style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')}</Pill>
                     ) : (
                       <Pill tone="success" className="fw-pprod-active" icon={<CheckCheck size={12} aria-hidden />}>
                         {tp('band.active')}

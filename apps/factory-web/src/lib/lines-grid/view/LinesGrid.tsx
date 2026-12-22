@@ -339,6 +339,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       ownWords: t('list.ownWords'),
       takeWords: t('list.takeWords'),
       backToList: t('list.backToList'),
+      reading: t('list.reading'),
     }),
     [t],
   )
@@ -387,6 +388,13 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column
+      const liveOf = (row: GridRow<R> | undefined) => {
+        const list = () => {
+          const edit = now().edit
+          return edit?.kind === 'list' ? edit : null
+        }
+        return { options: () => list()?.options(row?.line ?? null, row ? cellsOf(row.key) : {}) ?? [], loading: () => list()?.loading?.() ?? false }
+      }
       const edit = column.edit
       const listAtFirst = edit?.kind === 'list' ? edit : null
       const pin = pinIn(column.pinned, room) // next round E5 (D4 = A): a right pin only while the row fits
@@ -423,7 +431,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
                 const edit = newest?.kind === 'list' ? newest : listAtFirst
                 return edit.chips
                   ? { component: ChipsCellEditor, params: { options: edit.options(line, cells), more: edit.chips.more(line), title: edit.chips.title(line, cells), ownWords: edit.chips.ownWords, ownWordsHint: edit.chips.ownWordsHint, foot: edit.chips.foot, label }, popup: true, popupPosition: 'under' as const }
-                  : { component: ListCellEditor, params: { options: edit.options(line, cells), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
+                  : { component: ListCellEditor, params: { options: edit.options(line, cells), ...(edit.loading ? { live: liveOf(params.data) } : {}), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
               },
             }
           : edit?.kind === 'number' && edit.keep

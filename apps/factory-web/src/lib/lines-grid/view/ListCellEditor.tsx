@@ -23,6 +23,8 @@ export interface ListEditorWords {
   readonly ownWords: string
   readonly takeWords: string
   readonly backToList: string
+  /** While the choices are read. */
+  readonly reading: string
 }
 
 export interface ListCellEditorProps {
@@ -31,6 +33,9 @@ export interface ListCellEditorProps {
   readonly onValueChange?: (value: unknown) => void
   readonly stopEditing?: (cancel?: boolean) => void
   readonly options: readonly GridListOption[]
+  /** The choices as they are now, and whether they are still being read: an open list fills itself when they come. */
+  readonly reading?: boolean
+  readonly live?: { readonly options: () => readonly GridListOption[]; readonly loading: () => boolean }
   /** Other: the person's own words are taken. */
   readonly words?: boolean
   /** New…: the host's small window. */
@@ -56,7 +61,16 @@ const typedStart = (key: string | null | undefined): string => (key && key.lengt
  * picker, it reports each choice through AG's `onValueChange` and ends with `stopEditing`. Enter takes the highlighted row; Esc
  * leaves the cell as it was.
  */
-export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
+export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options: given, reading: readingNow = false, live, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
+  const [waits, setReading] = useState(() => live?.loading() ?? false)
+  const reading = waits || readingNow
+  useEffect(() => {
+    if (!waits || !live) return
+    const timer = setInterval(() => (live.loading() ? undefined : setReading(false)), 200)
+    return () => clearInterval(timer)
+  }, [waits, live])
+  // Once read, the newest choices: the list was opened before they were there.
+  const options = useMemo(() => (live ? live.options() : given), [live, given, waits])
   const [query, setQuery] = useState(() => typedStart(eventKey))
   const [active, setActive] = useState(0)
   // "Other" pressed before a word is typed: the same field asks for the words, and a button takes them.
@@ -120,7 +134,7 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
     }
   }
   return (
-    <div className="fw-lg-listeditor" role="group" aria-label={label}>
+    <div className={inSheet ? 'fw-lg-listeditor is-sheet' : 'fw-lg-listeditor'} role="group" aria-label={label}>
       <Input
         ref={input}
         size="sm"
@@ -159,7 +173,8 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
         ariaLabel={label}
         className={`fw-lg-listpanel has-more-${(offersNew ? 1 : 0) + (words ? 1 : 0)}`}
       />}
-      {panel.length === 0 && !asks ? <p className="fw-lg-quiet">{labels.none}</p> : null}
+      {reading && !asks ? <p className="fw-lg-quiet" role="status">{labels.reading}</p> : null}
+      {panel.length === 0 && !asks && !reading ? <p className="fw-lg-quiet">{labels.none}</p> : null}
     </div>
   )
 }

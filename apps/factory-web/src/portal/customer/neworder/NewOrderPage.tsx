@@ -295,6 +295,9 @@ function NewOrderContainer() {
   const [address, setAddress] = useState<AddressState | null>(null)
   const { doneWithUndo } = useUndo()
   const { toast } = useToast()
+  const discarding = useRef(false)
+  // Deleted: the window closes at once, and nothing of the draft is read any more.
+  const [left, setLeft] = useState(false)
   const [offlineSince, setOfflineSince] = useState<string | null>(null)
   // ---- F-CP-150: who changed the draft meanwhile (a 409's re-read, once the API names them), and who may send it.
   const [staleBy, setStaleBy] = useState<SavedBy | null>(null)
@@ -305,7 +308,7 @@ function NewOrderContainer() {
   const [personDialog, setPersonDialog] = useState<PersonDialogState | null>(null)
   // ---- od-w1.2 (R1): the styles the Product cell offers, a line by person's window.
   // The products the grid offers: the customer's catalogue, read once, and New…; `currency`: its own, for a price typed before the draft exists.
-  const { styles, currency, newProduct } = useModelStyles({ api, locale, enabled: allowed, upload: (picture) => uploadPicture(picture).then((up) => up.fileId), onSaid: (words) => setNotice({ lines: [words], undo: null }) })
+  const { styles, currency, reading: readingProducts, newProduct } = useModelStyles({ api, locale, enabled: allowed, upload: (picture) => uploadPicture(picture).then((up) => up.fileId), onSaid: (words) => setNotice({ lines: [words], undo: null }) })
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   // ---- end F-CP-154
   // ---- owb-po3: "Columns of your own" (the customer's columns: null while read), the picture window.
@@ -884,6 +887,13 @@ function NewOrderContainer() {
     }
   }
 
+  /** The order's name: the words typed, else its first product as the product list says it. */
+  const titleOf = (request: DraftRecord['request']): string => {
+    const first = productRowsOf(request, locale)[0]
+    const product = request.subject?.trim() || !first ? undefined : styles.find((style) => style.id === [...request.lines, ...customLinesOf(request)].find((line) => line.id === first.id)?.style?.id)
+    return product?.name ?? draftTitleOf(request, dw.t, locale, words.day, true)
+  }
+
   // ── discard, send ───────────────────────────────────────────────────────────────────────────────────────────────────
   /** A draft goes at once and comes back with one press for some seconds (the server deletes it when the time is over). */
   const deleteDraft = async (id: string, version: number): Promise<boolean> => {
@@ -907,20 +917,19 @@ function NewOrderContainer() {
     })
     return true
   }
-  const discarding = useRef(false)
   const discardThis = async () => {
     const current = recordRef.current
     if (!current || discarding.current) return
     discarding.current = true
     try {
       const gone = await enqueue(() => deleteDraft(current.request.id, recordRef.current!.request.version))
-      if (!gone) return
+      if (!gone) return void (discarding.current = false)
+      setLeft(true)
       setHeader(headerDraftOf(current.request))
       router.push(`${frame.prefix}/orders`) // owb-po3.1: the window closes onto the orders page
     } catch (error) {
-      refused(error)
-    } finally {
       discarding.current = false
+      refused(error)
     }
   }
 
@@ -964,7 +973,7 @@ function NewOrderContainer() {
       })
       apply(answer)
       setSent({
-        subject: draftTitleOf(answer.request, dw.t, locale, words.day),
+        subject: titleOf(answer.request),
         files: ((files) => files.logos.length + files.references.length + files.sheets.length)(draftFilesOf(answer.request)),
         wanted: answer.request.requestedDate,
         requestId: answer.request.id,
@@ -1042,6 +1051,7 @@ function NewOrderContainer() {
       piecesWin?.typed === true || // od-w1.2: a line's Pieces window typed, not saved yet
       personDialog?.typed === true)
   const recheck = useCallback(() => {
+    if (discarding.current) return // it is being deleted now
     const current = recordRef.current
     if (!current || current.request.status !== 'DRAFT') return
     port.read(current.request.id)
@@ -1060,6 +1070,7 @@ function NewOrderContainer() {
   // comes back as an echo and is skipped by version (a version the page already holds changes nothing; typed work is never overwritten).
   const onLiveChange = useCallback(
     (change: { type: string; fields: Record<string, unknown> }) => {
+      if (discarding.current) return
       const current = recordRef.current
       if (pictureSetSeen('portal', change)?.id === current?.request.id && current) return recheck() // N9: the office chose another picture
       if (change.type !== 'portal_order_request.draft_changed' || !current || change.fields.requestId !== current.request.id) return
@@ -1068,7 +1079,7 @@ function NewOrderContainer() {
     },
     [recheck],
   )
-  usePortalLive({ onChange: onLiveChange, onReconnect: recheck }, allowed && phase === 'draft')
+  usePortalLive({ onChange: onLiveChange, onReconnect: recheck }, allowed && phase === 'draft' && !left)
   useEffect(() => {
     const onVisible = () => (document.visibilityState === 'visible' ? recheck() : undefined)
     document.addEventListener('visibilitychange', onVisible)
@@ -1140,7 +1151,7 @@ function NewOrderContainer() {
   const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
   const discardKey = record ? draftDiscardHeld(record.request, { preview, offline, busy: false }) : held
   const discardWords = discardKey ? t(discardKey) : null
-  const title = record ? draftTitleOf(record.request, dw.t, locale, words.day) : null // od-w1.2 (R2): the subject first
+  const title = record ? titleOf(record.request) : null // od-w1.2 (R2): the subject first
   // owb-po3.1: no band of its own — the orders page behind the window keeps the band.
 
   // "Ask for a price" on a line of this draft: a person with the price right who may ask.
@@ -1329,7 +1340,7 @@ function NewOrderContainer() {
   const startsWithList = !draftId && !arrived && way === null && held === null
 
   const windowModel: DraftWindowModel = {
-    open: true,
+    open: !left,
     phase: windowPhase,
     title: title ?? dw.t('window.newOrder'),
     to: frame.me.company.name,
@@ -1337,14 +1348,14 @@ function NewOrderContainer() {
     saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? draftSavedWords(request, dw.t, { time: words.time, day: words.day, today }) : dw.t('save.notYet'), // owb-po-lm2e: no "by …"
     savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null, // owb-po-lm2d: the head's ✓
     // owr-portal-fa (L11; prototype portal.js:92): each one's line "08:12 · Dario · 1 line".
-    drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftListWords(row, t, { time: words.time, day: words.day, today, me: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName }) })) : null,
+    drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day, true), line: draftListWords(row, t, { time: words.time, day: words.day, today, me: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName }) })) : null,
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,
     // owr-s2-12 (walks 105 + 106): the order's picture in the window's tile, its summary and the Sent card (the portal's batch read).
     pictureRecord: request ? { recordId: request.id, read: pictures } : sent ? { recordId: sent.requestId, read: pictures } : null,
     // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
     remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: od.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
-    subjectFrom: record && !header.subject.trim() && od.length > 0 ? draftTitleOf({ ...record.request, subject: null }, dw.t, locale, words.day) : null,
+    subjectFrom: record && !header.subject.trim() && od.length > 0 ? titleOf({ ...record.request, subject: null }) : null,
     headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
     shipToHidden: record?.addressesHidden === true, // N22 (session 6)
@@ -1476,6 +1487,7 @@ function NewOrderContainer() {
             addresses: shipToOptions(record?.addresses ?? [], null),
             customer: null,
             onDoor: linesDoor.onDoor,
+            readingProducts,
             startsOpen: startsWithList,
             startsWith: !draftId && held === null ? (search?.get('product') ?? null) : null,
             holds: request && holding ? lineHoldsOf(request, kitOf(request)) : [],

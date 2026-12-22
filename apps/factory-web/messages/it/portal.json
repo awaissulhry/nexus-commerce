@@ -26,7 +26,8 @@
     "accounting": "Contabilità",
     "auditRoom": "Sala revisione",
     "moneyPapers": "Pagamenti e documenti",
-    "papers": "Documenti"
+    "papers": "Documenti",
+    "moneyShort": "Pagamenti"
   },
   "top": {
     "home": "Portale {name}: Home",
@@ -53,7 +54,8 @@
       "jobs": "Lavorazioni",
       "pos": "Ordini d'acquisto",
       "samples": "Campioni",
-      "projects": "Progetti"
+      "projects": "Progetti",
+      "products": "Prodotti"
     }
   },
   "bell": {

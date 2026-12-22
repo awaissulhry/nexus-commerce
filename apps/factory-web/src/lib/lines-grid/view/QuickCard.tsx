@@ -61,7 +61,8 @@ export function QuickCard<R>({ row, order, columns, labels, typed, refusal, may,
           )
         }
         const choices = may(column) ? quickChoicesOf(column, row.line, cells, CHOICES_MOST) : []
-        if (choices.length < 2) {
+        const chips = column.edit?.kind === 'list' && column.edit.chips !== undefined
+        if (choices.length < 2 && !(chips && choices.length === 1)) {
           // One thing or nothing to choose: the value itself (a list still opens for the person's own words).
           if (now === '' && choices.length === 0 && column.edit?.kind === 'list' && !column.edit.chips) return null
           return (

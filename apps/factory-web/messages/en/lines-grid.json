@@ -47,7 +47,8 @@
     "none": "Nothing found: type your own words and choose Other.",
     "ownWords": "Type it in your own words",
     "takeWords": "Use these words",
-    "backToList": "Back to the list"
+    "backToList": "Back to the list",
+    "reading": "Reading your products…"
   },
   "cell": {
     "choose": "Choose or type…",

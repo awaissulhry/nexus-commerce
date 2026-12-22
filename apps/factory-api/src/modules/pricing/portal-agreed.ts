@@ -215,7 +215,7 @@ export async function undoYes(app: FastifyInstance, request: FastifyRequest, bod
   assertYear(body.year)
   const { userId, tenantId } = scope.reader.session
   const admin = can(scope.reader.actor, PORTAL_COLLEAGUES_MANAGE, { companyId: scope.companyId, partyId: scope.party.id })
-  const found = []
+  const found: NonNullable<Awaited<ReturnType<typeof ownPrice>>>[] = []
   for (const cell of eachCell(body.cells)) {
     const price = await ownPrice(request, scope.party.id, body.year, cell)
     if (!price) throw new NotFoundError(words('gone', scope.locale))

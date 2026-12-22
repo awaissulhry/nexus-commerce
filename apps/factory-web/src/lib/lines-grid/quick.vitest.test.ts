@@ -49,5 +49,6 @@ describe('the short way of a line', () => {
     const size = columns({ sizes: Array.from({ length: 20 }, (_, n) => String(40 + n)) }).get('size')
     expect(quickChoicesOf(size, null, {}, 18)).toEqual([])
     expect(quickChoicesOf(columns().get('size'), null, {}, 18).map((choice) => choice.label)).toEqual(['50', '52'])
+    expect(quickChoicesOf(columns({ sizes: [] }).get('size'), null, {}, 18).map((choice) => choice.label)).toEqual(['Made to measure'])
   })
 })

@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { ownAgreedOf } from '../../pricing/portal'
 import { PPE_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import { PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { appClock } from '../../../platform/portal/tasks/clock'
@@ -90,7 +91,24 @@ function withTexts<Card extends { nameI18n: CatalogueStyle['nameI18n'] }>(card: 
   return { ...card, nameI18n: { ...(card.nameI18n ?? {}), ...texts.nameI18n } }
 }
 
-function ownDesignCardOf(style: OwnDesign, last: LastOrder | null = null, orders = 0) {
+/** What a card of an own design says beside the design: its last order, how many orders, and the prices agreed for it. */
+interface OwnFacts {
+  readonly last: ReadonlyMap<string, LastOrder>
+  readonly orders: ReadonlyMap<string, number>
+  readonly agreed: ReadonlyMap<string, { readonly low: string; readonly high: string }>
+}
+const ownFactsOf = async (reader: PortalReader, styleIds: readonly string[], day: BusinessDate): Promise<OwnFacts> => {
+  const scope = { companyId: reader.session.company.id, partyId: reader.session.partyId, styleIds }
+  return {
+    last: await lastOf(reader, styleIds),
+    orders: await reader.inTenant((db) => ordersWith(db, { ...scope, drafts: isDraftKeeper(reader) })),
+    agreed: await reader.inTenant((db) => ownAgreedOf(db, { ...scope, day })),
+  }
+}
+
+function ownDesignCardOf(style: OwnDesign, facts: OwnFacts) {
+  // Not released: the factory works on it. Released with no price agreed: its price. Else nothing (made to measure, it has no size to pick).
+  const waitsFor = style.status === 'DRAFT' ? ('DESIGN' as const) : facts.agreed.has(style.id) ? null : ('PRICE' as const)
   return {
     id: style.id,
     code: style.code,
@@ -104,17 +122,17 @@ function ownDesignCardOf(style: OwnDesign, last: LastOrder | null = null, orders
     leathers: [],
     range: '',
     ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) },
-    agreed: asMoney('price', null),
+    agreed: asMoney('price', facts.agreed.get(style.id) ?? null),
     picture: null,
-    last,
-    waitsFor: style.status === 'DRAFT' ? ('DESIGN' as const) : ('PRICE' as const),
-    orders,
+    last: facts.last.get(style.id) ?? null,
+    ...(waitsFor ? { waitsFor } : {}),
+    orders: facts.orders.get(style.id) ?? 0,
     worksOnIt: true,
   }
 }
 
 /** Session 2 PR 4: in the list it says its own size range too, so the lines grid offers it ("offered" stays the catalogue's word: no colour, no Order). */
-export const ownDesignInListOf = (style: OwnDesign, last: LastOrder | null = null, orders = 0) => ({ ...ownDesignCardOf(style, last, orders), sizes: [...style.sizes] })
+export const ownDesignInListOf = (style: OwnDesign, facts: OwnFacts) => ({ ...ownDesignCardOf(style, facts), sizes: [...style.sizes] })
 
 export interface CatalogueQuery {
   readonly q?: string | undefined
@@ -157,11 +175,9 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     if (query.category && style.productType !== query.category) return false
     return query.range !== 'OPEN_RANGE'
   })
-  const ownIds = own.map((style) => style.id)
-  const ownLast = await lastOf(reader, ownIds)
-  const ownOrders = await reader.inTenant((db) => ordersWith(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styleIds: ownIds, drafts: isDraftKeeper(reader) }))
+  const ownFacts = await ownFactsOf(reader, own.map((style) => style.id), businessDate(now))
   return {
-    styles: [...matches.map((style) => withTexts(cardOf(style, extras, facts), texts.get(style.id))), ...own.map((style) => ownDesignInListOf(style, ownLast.get(style.id) ?? null, ownOrders.get(style.id) ?? 0))],
+    styles: [...matches.map((style) => withTexts(cardOf(style, extras, facts), texts.get(style.id))), ...own.map((style) => ownDesignInListOf(style, ownFacts))],
     count: matches.length + own.length,
     total: all.length,
     facets: {
@@ -189,7 +205,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
     const [own] = await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: [], styleId }))
     if (!own) throw new NotFoundError('Style not found.')
     return {
-      style: { ...ownDesignCardOf(own, (await lastOf(reader, [styleId])).get(styleId) ?? null), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
+      style: { ...ownDesignCardOf(own, await ownFactsOf(reader, [styleId], businessDate(now))), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
       currency: catalogue.currency,
       asOf: toUtcIso(now),
       seesPrices: reader.seesPrices,

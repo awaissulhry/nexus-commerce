@@ -102,9 +102,11 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     expect(asked.body.request).toMatchObject({ kind: 'CHANGE', status: 'OPEN', shipTo: { id: null, label: 'Rider 7, Via Inventata 7, 20100 Milano (IT)' }, lineFields: [] })
     const id = asked.body.request.id as string
     // Another change added to it keeps the address (one request waits).
-    const more = await send(buyerA, 'POST', asks(order), { kind: 'CHANGE', note: 'Made-up: please ring first.' })
-    if (more.status === 201) expect(more.body.request.shipTo?.label).toContain('Rider 7')
-    const open = (more.status === 201 ? more.body.request.id : id) as string
+    const more = await send(buyerA, 'POST', asks(order), { kind: 'CHANGE', lineFields: [{ lineId: order.lineId, note: 'Made-up: please ring first.' }] })
+    expect(more.status, JSON.stringify(more.body)).toBe(201)
+    expect(more.body.request).toMatchObject({ addsToId: id, shipTo: { id: null } })
+    expect(more.body.request.shipTo.label).toContain('Rider 7')
+    const open = more.body.request.id as string
     // The brand wall, and the office's own read.
     const other = await send(buyerB, 'GET', asks(order))
     expect(other.status).toBe(404)
@@ -115,7 +117,7 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     const accepted = await send(sales, 'POST', `/sales/change-requests/${open}/accept`, { version: office.body.request.version })
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
     expect(await shipToOf()).toEqual(RIDER)
-    expect((await lineOf(order.lineId)).shipTo).toBeNull()
+    expect(await lineOf(order.lineId)).toMatchObject({ shipTo: null, customerNote: 'Made-up: please ring first.' })
     expect(await book()).toBe(addresses)
     expect(await amendments(order.orderId)).toBe(0)
     // The database: only on a change, never beside a picked address, never changed once written.

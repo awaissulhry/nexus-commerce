@@ -58,7 +58,9 @@ export function LineCards<R>(props: {
   readonly opens?: { readonly at: number } | null
 }): ReactElement {
   const t = useT(LINES_GRID_NS)
-  const [open, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
+  const [asked, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
+  // The row and the column as they are NOW: the choices may come, and the line may be saved, while its list is open.
+  const open = asked ? { row: props.rows.find((row) => row.key === asked.row.key) ?? asked.row, column: props.columns.find((column) => column.colId === asked.column.colId) ?? asked.column } : null
   const head = props.columns.find((column) => column.band === 'what') ?? props.columns[0]
   const chip = props.columns.find((column) => column.band === 'state')
   const labelOf = (column: LinesGridColumn<R>) => props.labels[column.colId] ?? column.label
@@ -76,7 +78,9 @@ export function LineCards<R>(props: {
   // The short way: the rows with something in them, then one empty card.
   const isBare = (row: GridRow<R>) => row.line === null && !typedOf(row)
   const firstBare = props.rows.find(isBare) ?? null
-  const rows = quick ? props.rows.filter((row) => !isBare(row) || row === firstBare) : props.rows
+  const filled = props.rows.filter((row) => !isBare(row))
+  // One empty card, and only while there is no line: after that "Another product" opens its list.
+  const rows = quick ? (filled.length > 0 || !firstBare ? filled : [firstBare]) : props.rows
   const last = quick ? ([...props.rows].reverse().find((row) => row.line !== null) ?? null) : null
   const opened = useRef<number | null>(null)
   useEffect(() => {
@@ -122,7 +126,7 @@ export function LineCards<R>(props: {
         return (
           <Card key={row.key} padded className={`fw-lg-card${tone ? ` is-${tone}` : ''}`} data-row={row.key}>
             <div className="fw-lg-cardhead" data-col={head?.colId}>
-              {props.ticks && row.line ? <Checkbox className="fw-lg-cardtick" aria-label={t('row.tickN', { n: index + 1 })} checked={props.ticks.ticked.includes(row.key)} onChange={(event) => props.ticks?.onTick(row.key, event.target.checked)} /> : null}
+              {props.ticks && row.line && !quick ? <Checkbox className="fw-lg-cardtick" aria-label={t('row.tickN', { n: index + 1 })} checked={props.ticks.ticked.includes(row.key)} onChange={(event) => props.ticks?.onTick(row.key, event.target.checked)} /> : null}
               {head ? value(head, t(quick ? 'quick.choose' : 'cell.choose')) : null}
               {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? chip.renderer({ row, column: chip }) : chip.text(row.line)}</span> : null}
               {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}
@@ -172,7 +176,7 @@ export function LineCards<R>(props: {
           ) : edit.chips ? (
             <ChipsCellEditor done={t('quick.done')} value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : (
-            <ListCellEditor options={edit.options(open.row.line, typedOf(open.row))} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+            <ListCellEditor reading={edit.loading?.() ?? false} options={edit.options(open.row.line, typedOf(open.row))} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           )}
         </Modal>
       ) : null}

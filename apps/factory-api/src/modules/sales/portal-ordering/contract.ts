@@ -227,7 +227,7 @@ const card = output({
    * reader does not read orders.
    */
   last: output({ orderId: id(), lineIds: z.array(id()), yourNumber, day, pieces: z.number().int() }).nullable(),
-  /** What an own design that is not offered yet waits for; absent: an offered product. */
+  /** What an own design that is not offered yet waits for; absent: nothing. */
   waitsFor: z.enum(['DESIGN', 'PRICE']).optional(),
   /** owb-pd-lm18s: the customer's OWN orders with this style ("Order it again…"); a cancelled one left out. */
   orders: z.number().int(),

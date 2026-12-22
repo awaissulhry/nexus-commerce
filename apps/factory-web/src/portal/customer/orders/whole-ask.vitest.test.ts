@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { AskChoice } from './ask-model'
-import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, ownAddressLines, leftAlready, TYPED_ID, wholeAskOf } from './whole-ask'
+import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, goesAtOnce, ownAddressLines, leftAlready, TYPED_ID, wholeAskOf } from './whole-ask'
 import { WholeAskBody, type WholeAskModel } from './view/WholeAskWindow'
 
 /** Another day and another address for a whole order: one window, one ask. Made-up orders. */
@@ -41,6 +41,16 @@ describe('another address for the whole order', () => {
     expect(ownAddressLines(lines).map((line) => line.seq)).toEqual([2])
     const sizes = (shipped: number) => ({ sizes: [{ size: '50', ordered: 5, shipped, open: 5 - shipped, closedShort: 0 }] }) as never
     expect([leftAlready([sizes(3), sizes(0)]), leftAlready([sizes(0)])]).toEqual([3, 0])
+  })
+})
+
+describe('one press when there is nothing to read first', () => {
+  const view = (over: object = {}) => ({ headline: { key: 'x', tone: 'success' }, frozen: [], cost: { key: 'ask.impact.noPrice' }, earliest: { key: 'ask.impact.earliest', date: '2027-01-22', partial: false }, notes: [], lines: [], afterRelease: false, blocked: false, ...over }) as never
+  it('a day that can be met and an address go at once; a cost, a fixed thing or a later day are read first', () => {
+    expect([goesAtOnce('DAY', view()), goesAtOnce('ADDRESS', view())]).toEqual([true, true])
+    const later = { earliest: { key: 'ask.impact.earliestLater', date: '2027-01-22', partial: false } }
+    expect([goesAtOnce('DAY', view(later)), goesAtOnce('ADDRESS', view(later))]).toEqual([false, true])
+    for (const over of [{ cost: { key: 'ask.impact.fee' } }, { blocked: true }, { headline: { key: 'x', tone: 'warning' } }]) expect(goesAtOnce('ADDRESS', view(over))).toBe(false)
   })
 })
 

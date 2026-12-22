@@ -238,7 +238,7 @@ export function orderWaitsOf(read: HomeOrdersRead | null, prefix: string, locale
     const asked = DETAIL_LIVES.includes(life) ? (row.lines ?? []).filter((line) => line.model.kind !== 'TEXT') : []
     const noLeather = onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('leather') : line.material === null)))
     const open = noLeather.length > 0 ? noLeather : onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('sizes') : line.sizes === null)))
-    const detail: WaitingRow<never>[] = open.length > 0 ? [{ kind: 'detail', key: `detail:${row.id}`, href: linesOf(href), picture, what: open.length === 1 ? open[0]!.model.words : null, lines: open.length, open: noLeather.length > 0 ? 'leather' : 'sizes', number, subject: subjectOfRow(row) }] : []
+    const detail: WaitingRow<never>[] = open.length > 0 ? [{ kind: 'detail', key: `detail:${row.id}`, href: linesOf(href), picture, what: open.length === 1 ? (open[0]!.product?.name ?? open[0]!.model.words) : null, lines: open.length, open: noLeather.length > 0 ? 'leather' : 'sizes', number, subject: subjectOfRow(row) }] : []
     const label: WaitingRow<never>[] = LABEL_LIVES.includes(life) && waits(row, 'SEND_LABEL') ? [{ kind: 'label', key: `label:${row.id}`, href, picture, number }] : []
     return [...detail, ...label]
   })

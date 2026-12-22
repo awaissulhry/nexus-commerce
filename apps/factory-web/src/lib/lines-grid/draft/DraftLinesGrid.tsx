@@ -65,6 +65,8 @@ export interface DraftGridHost {
   readonly onDoor?: (door: DraftGridDoor | null) => void
   /** The host's foot draws "Add lines" on a phone (the New order window); else it stands under the cards. */
   readonly addLinesInFoot?: boolean
+  /** The products are being read now (the list says so); absent: they are there. */
+  readonly readingProducts?: boolean
   /** The product list of the first empty row opens by itself, once: a new order starts with it. */
   readonly startsOpen?: boolean
   /** A product chosen on another page: it stands on the first line, and the next question opens (once). */
@@ -81,6 +83,14 @@ export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew
 const QUICK: readonly string[] = ['product', 'material', 'colour', 'size', 'pieces']
 /** The product's own leathers, when it has any: nothing else is offered for it. */
 const ownLeathers = (names: readonly string[] | null): readonly string[] | null => (names && names.length > 0 ? names : null)
+/** The materials in the order they are offered, so a button never moves when it is pressed; "Other" is the way to one's own words, no material. */
+const inTheirOrder = (names: readonly string[], offered: readonly string[], other: string): readonly string[] => {
+  const place = (name: string) => {
+    const at = offered.findIndex((entry) => entry.toLowerCase() === name.toLowerCase())
+    return at < 0 ? offered.length : at
+  }
+  return names.filter((name) => name !== other).sort((a, b) => place(a) - place(b))
+}
 // Made to measure: how many people, typed in its one row ("3" = Person 1 to 3, named later). In rows of their own, they change in their window.
 const countsPeople = (line: DraftGridLine | null): boolean => line?.sizing === 'MADE_TO_MEASURE' && line.rowsOfLine === 1
 const lineIdOf = (line: DraftGridLine): string => line.id
@@ -186,7 +196,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   const [ready, setReady] = useState(false)
   const started = useRef(false)
   useEffect(() => {
-    if (!(grid.startsOpen || grid.startsWith) || started.current || !ready || styles.length === 0) return
+    // The list opens at once and fills itself; a product chosen elsewhere waits for its name.
+    if (!(grid.startsOpen || grid.startsWith) || started.current || !ready || (grid.startsWith && grid.readingProducts)) return
     started.current = true
     const product = grid.startsWith ? styles.find((style) => style.id === grid.startsWith) : undefined
     if (product) return gridDoor.current?.openNew({ kind: 'pick', value: product.id, label: product.name })
@@ -194,7 +205,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
     const field = document.activeElement
     if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value !== '') return
     gridDoor.current?.openNew()
-  }, [grid.startsOpen, grid.startsWith, ready, styles])
+  }, [grid.startsOpen, grid.startsWith, grid.readingProducts, ready, styles])
 
   // The product in a row now (its line's, or the one just picked or pasted): its colours and offered sizes (row-product.ts).
   const [products] = useState(() => createRowProducts({ styles: () => now.current.styles, read: () => now.current.grid.readColours }))
@@ -230,7 +241,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         alwaysShown: true,
         text: (line) => line?.product?.name ?? line?.words ?? '',
         renderer: ({ row }) => <ProductCell face={productFaceOfLine(row.line)} owner={grid.customer} />,
-        edit: { kind: 'list', options: () => productOptions, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc('list.newHint') } : {}) },
+        edit: { kind: 'list', options: () => productOptions, loading: () => now.current.grid.readingProducts === true, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc('list.newHint') } : {}) },
         aliases: ['model', 'style', 'article', 'item', 'modello', 'articolo', 'prodotto'],
       },
       {
@@ -242,7 +253,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         text: (line) => line?.material ?? '',
         ownWords: (line) => !!line?.material && offeredMaterials.length > 0 && !offeredMaterials.some((name) => name.toLowerCase() === line.material!.toLowerCase()),
         nothing: '—',
-        edit: { kind: 'list', options: (line, cells) => (ownLeathers(products.leathers(line, cells)) ?? materialOptionsOf(line, offeredMaterials, now.current.lines)).map((name) => ({ value: name, label: name })), words: true },
+        edit: { kind: 'list', options: (line, cells) => (ownLeathers(products.leathers(line, cells)) ?? inTheirOrder(materialOptionsOf(line, offeredMaterials, now.current.lines), offeredMaterials, t('draft.otherMaterial'))).map((name) => ({ value: name, label: name })), words: true },
         aliases: ['leather', 'fabric', 'materiale', 'pelle', 'tessuto'],
       },
       {

@@ -129,7 +129,7 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld
         </span>
       </div>
       <div className="fw-pcat-pcard-foot">
-        {style.worksOnIt ? <Pill tone="warning">{t(style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')}</Pill> : price ? <Pill tone="success">{price.text}</Pill> : <span />}
+        {style.waitsFor ? <Pill tone="warning">{t(style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')}</Pill> : price ? <Pill tone="success">{price.text}</Pill> : <span />}
         <Button className="fw-pcat-order" variant={again ? 'primary' : 'secondary'} heldReason={busy === style.id ? t('again.busy') : style.worksOnIt ? draftHeld : addHeld} onClick={() => onOrder?.(style)}>
           {again ? <RotateCcw size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(again ? 'list.orderAgain' : 'list.orderIt')}
         </Button>

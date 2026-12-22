@@ -229,7 +229,7 @@ describe('an answer that can be taken back', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     const ask = await design()
     const { rows } = await as(buyer, 'POST', '/portal/approvals/hold', { answers: [yes(ask)] })
     // The factory's own decision for the customer (its command: the route asks a fresh code first).
-    const order = { decision: 'REFUSED', answer: 'Made-up: they said no on the phone.', typedName: 'Made Up', reason: 'Made-up: a call this morning.' } as const
+    const order = { act: 'DECIDE_FOR', decision: 'REFUSED', answer: 'Made-up: they said no on the phone.', typedName: 'Made Up', reason: 'Made-up: a call this morning.' } as const
     await expect(command(system(), { name: 'test.decide', input: { id: ask.id } }, (tools) => decideForPartyInCommand(tools, { requestId: ask.id, version: 1, deciderId: newId(), order, evidence: null, grantedById: null }))).rejects.toThrow(HOLD_REFUSALS.ANSWERING.en)
     // A colleague's answer by the link of the mail, at the same moment.
     const token = decodeURIComponent(/#token=(\S+)/.exec(ask.url)![1]!)

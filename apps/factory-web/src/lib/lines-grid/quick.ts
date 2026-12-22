@@ -41,5 +41,7 @@ export function quickStepsOf<R>(order: readonly string[], columns: ReadonlyMap<s
 export const quickChoicesOf = <R,>(column: LinesGridColumn<R> | undefined, line: R | null, cells: RowCells, most: number): ReturnType<typeof choicesOf> => {
   if (column?.edit?.kind !== 'list') return []
   const offered = column.edit.options(line, cells)
+  // A product with no sizes of its own: what stands under the chips ("Made to measure") is the choice.
+  if (offered.length === 0) return [...(column.edit.chips?.more(line) ?? [])]
   return offered.length > most ? [] : [...offered]
 }
