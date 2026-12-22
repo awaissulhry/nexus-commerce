@@ -1040,6 +1040,7 @@ describe('the partner wall', () => {
       ['Ddt', 'createdById'],
       ['ShipmentLine', 'createdById'],
       ['Parcel', 'createdById'],
+      ['Parcel', 'marksCount'],
       ['DdtCancellation', 'createdById'],
       ['TrackingEvent', 'createdById'],
     ] as const) {
