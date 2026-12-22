@@ -69,7 +69,8 @@
     "inside_one": "piece inside",
     "inside_other": "pieces inside",
     "whole": "Open the whole shipment",
-    "alsoIn": "Another company has a box with this code too:"
+    "alsoIn": "Another company has a box with this code too:",
+    "byScan": "Your scan marked it."
   },
   "notFound": {
     "title": "Not found",

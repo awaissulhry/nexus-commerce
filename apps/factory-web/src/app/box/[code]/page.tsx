@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { BoxPage, BoxUnavailable } from '../../../box/BoxPage'
-import { boxHref, officeBoxData, portalBoxData, qrPortal, signInDoor, type BoxPageData } from '../../../box/model'
+import { boxHref, officeBoxData, portalBoxData, qrPortal, scannedBoxHref, signInDoor, type BoxPageData } from '../../../box/model'
 import { BoxNotFoundView, BoxSignInView } from '../../../box/view/BoxPageView'
 import { isApiError } from '../../../lib/api/errors'
 import { serverApi } from '../../../lib/api/server'
@@ -28,7 +28,8 @@ type Search = Promise<Record<string, string | string[] | undefined>>
  * `/box/<shipment number>-<box number>` — what the QR on a box's label opens. The office session is asked first, then the portal's (a
  * person may hold both): each API answers only the boxes its person may see, and a wrong code and somebody else's box are the same
  * "Not found". Signed out: the sign-in this device knows (the portal's or the office's), else the portal the QR names (`?p=`), else the
- * choice of the two, and back here. Nothing of it depends on the box, so nobody learns whether it exists.
+ * choice of the two, and back here. Nothing of it depends on the box, so nobody learns whether it exists. Signed in to the portal and
+ * come by the QR (`?p=`), the scan says "Received" by itself (box/BoxPage.tsx).
  */
 export default async function BoxCodePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Search }) {
   // Next hands the address's part as it was sent (encoded): decoded once, here.
@@ -36,7 +37,9 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
   const { company, p } = await searchParams
   const jar = await cookies()
   if (code === null) return page(await requestLocale(), 'office', <BoxNotFoundView />)
-  const path = boxHref(code)
+  // The label's own mark (`?p=`): the person came by the QR on the box. It goes through the sign-in, and nowhere else.
+  const named = qrPortal(p)
+  const path = named ? scannedBoxHref(code, named) : boxHref(code)
 
   const office = await loadOfficeSession()
   if (office.kind === 'signed_in') {
@@ -54,7 +57,7 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
     // The first visit's terms come first, on the portal's sign-in page.
     if (me.termsDue && office.kind !== 'signed_in') redirect(portalSignInHref(path))
     const locale = localeOfPerson(me.user.locale)
-    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code))
+    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code, named !== null))
     if (found === 'unavailable') return page(locale, 'outside', <BoxUnavailable />)
     if (found) return page(locale, 'outside', <BoxPage data={found} />)
     return page(locale, 'outside', <BoxNotFoundView />)
@@ -65,7 +68,6 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
   if (office.kind === 'unavailable' || portal.kind === 'unavailable') return page(locale, 'office', <BoxUnavailable />)
   // An office session that opens nothing here: a sign-in would only bring the person back.
   if (office.kind === 'forbidden') return page(locale, 'office', <BoxNotFoundView />)
-  const named = qrPortal(p)
   const known = addressFromCookie(jar.get(PORTAL_ADDRESS_COOKIE)?.value) !== null
   const portalHref = named || known ? portalSignInHref(path, null, named) : null
   const door = signInDoor({ portal: known, office: jar.has(TENANT_COOKIE), qr: named !== null })

@@ -69,7 +69,8 @@
     "inside_one": "pezzo all'interno",
     "inside_other": "pezzi all'interno",
     "whole": "Apri tutta la spedizione",
-    "alsoIn": "Anche un'altra azienda ha un collo con questo codice:"
+    "alsoIn": "Anche un'altra azienda ha un collo con questo codice:",
+    "byScan": "L'ha segnato la scansione."
   },
   "notFound": {
     "title": "Non trovato",
