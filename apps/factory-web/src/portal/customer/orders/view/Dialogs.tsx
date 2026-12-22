@@ -393,6 +393,8 @@ export function RevisionReview({ page, words }: { page: ApprovalPage; words: Ord
   return (
     <div className="fw-pord-stack">
       <ChangeReview label={t('revision.label', { version: order.revision })} items={[...header, ...items]} selectedIds={[]} onSelectionChange={() => undefined} tick={false} />
+      {/* The yes is a yes to every price of the order, also of a line that did not change. */}
+      {page.content.priceFacts?.length ? <KeyValue labelCase="sentence" items={page.content.priceFacts} /> : null}
       {order.netAmountBefore !== undefined && order.netAmountAfter !== undefined ? (
         <p className="fw-pord-total-move">{t('revision.net', { old: words.money(order.netAmountBefore, order.currency), new: words.money(order.netAmountAfter, order.currency) })}</p>
       ) : null}
