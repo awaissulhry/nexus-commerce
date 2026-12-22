@@ -45,10 +45,10 @@ function placeOf(value: unknown): (PostalAddress & { readonly name?: string | nu
 
 const samePlace = (a: PostalAddress, b: PostalAddress): boolean => [a.line1, a.postalCode, a.city].join('|').toLowerCase().replace(/\s+/g, '') === [b.line1, b.postalCode, b.city].join('|').toLowerCase().replace(/\s+/g, '')
 
-/** Reads them, one query after the other (a scoped client has one connection). `seat`: the buyer's address the paper prints already. */
-export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonly LineRow[], seat: PostalAddress | null): Promise<PaperFacts> {
+/** Reads them, one query after the other (a scoped client has one connection). `seat`: the buyer's address the paper prints already. `abroad`: a company outside Italy, whose lines keep the size apart. */
+export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonly LineRow[], seat: PostalAddress | null, abroad = false): Promise<PaperFacts> {
   const orderLineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
-  const orderLines = orderLineIds.length > 0 ? await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, orderId: true, colourway: { select: { name: true } }, style: { select: { hsCode: true } } } }) : []
+  const orderLines = orderLineIds.length > 0 ? await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, orderId: true, kind: true, colourway: { select: { name: true } }, style: { select: { hsCode: true } } } }) : []
   const orderIds = [...new Set(orderLines.map((line) => line.orderId))]
   const orders = orderIds.length > 0 ? await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, customerRef: true, customerSeq: true } }) : []
   const ddtIds = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
@@ -69,6 +69,7 @@ export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonl
       const own = Object.fromEntries(Object.entries(kept).flatMap(([column, words]) => (words[keys[index]!] ? [[column, words[keys[index]!]!]] : [])))
       return {
         size: line.size,
+        ...(abroad ? { sizeApart: line.kind === 'GOODS', madeToMeasure: orderLine?.kind === 'MADE_TO_MEASURE' } : {}),
         colour: orderLine?.colourway.name ?? null,
         hsCode: orderLine?.style.hsCode ?? null,
         ddtNumber: ddts.find((ddt) => ddt.id === line.ddtId)?.number ?? null,

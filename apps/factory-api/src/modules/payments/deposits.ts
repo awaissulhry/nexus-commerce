@@ -86,7 +86,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
     const allocated = (await client.paymentAllocation.aggregate({ where: { depositRequestId: current.id }, _sum: { amount: true } }))._sum.amount ?? 0
     const paidAmount = Math.min(checked.amount, Math.max(0, current.amount - allocated))
     const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId) })
-    const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now())
+    const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now(), current.companyId)
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
     return { paidAmount, decision, ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
   })

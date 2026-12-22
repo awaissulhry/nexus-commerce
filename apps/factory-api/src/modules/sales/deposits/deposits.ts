@@ -1,3 +1,4 @@
+import type { CompanyAccount } from '@nexus/factory-domain/sales/deposits/bank'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -202,6 +203,13 @@ export async function companyBankDetails(client: FactoryClient | CommandTx, comp
   const row = await client.company.findUnique({ where: { id: companyId }, select: { bankAccountHolder: true, iban: true, bic: true, bankName: true } })
   if (!row || row.iban === null || row.bankAccountHolder === null) return null
   return { accountHolder: row.bankAccountHolder, iban: row.iban, bic: row.bic, bankName: row.bankName }
+}
+
+/** The company's account as an invoice's paper names it: its IBAN, or the number of an account without one. */
+export async function companyAccount(client: FactoryClient | CommandTx, companyId: string): Promise<CompanyAccount | null> {
+  const row = await client.company.findUnique({ where: { id: companyId }, select: { bankAccountHolder: true, iban: true, bankAccountNumber: true, bic: true, bankName: true } })
+  if (!row || row.bankAccountHolder === null || (row.iban === null && row.bankAccountNumber === null)) return null
+  return { accountHolder: row.bankAccountHolder, iban: row.iban, accountNumber: row.bankAccountNumber, bic: row.bic, bankName: row.bankName }
 }
 
 /** The company's bank account a deposit is paid to, or null when none is on record. Read in the office or system scope. */

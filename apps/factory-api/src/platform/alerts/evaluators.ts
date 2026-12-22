@@ -328,7 +328,8 @@ const invoiceDeadlines: Dated = async (tx, rule, now, only) => {
   const open = new Set(rows.filter((row) => row.notInvoiced.gt(0)).map((row) => row.ddtId))
   const waiting = ddts.filter((ddt) => open.has(ddt.id) && !ddt.cancelled)
   const deadlines = await ddtDeadlines(tx, waiting, today)
-  return waiting.map((ddt) => ({ recordType: 'Ddt', recordId: ddt.id, label: ddt.number, scope: { companyId: ddt.companyId, siteId: null, partyId: ddt.partyId }, date: deadlines.get(ddt.id)!.dueBy }))
+  // A company outside Italy has no last day to invoice.
+  return waiting.filter((ddt) => deadlines.has(ddt.id)).map((ddt) => ({ recordType: 'Ddt', recordId: ddt.id, label: ddt.number, scope: { companyId: ddt.companyId, siteId: null, partyId: ddt.partyId }, date: deadlines.get(ddt.id)!.dueBy }))
 }
 
 export const FINDERS: Readonly<Partial<Record<RuleKind, Find>>> = Object.freeze({

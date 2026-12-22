@@ -64,9 +64,9 @@ export const shippedNotInvoicedContract = defineContract({
               depositPaidAmount: money.price(z.number().int()),
               drafts: z.array(id()),
               /** The DDT's own limit as an immediate invoice (12 days). */
-              immediate: deadline,
-              /** B-W2a-54 (FIN-065): its deadline by the customer's preset — the day the date timers count down to. */
-              deadline,
+              immediate: deadline.nullable(),
+              /** B-W2a-54 (FIN-065): its deadline by the customer's preset — the day the date timers count down to; null: a company outside Italy, no last day. */
+              deadline: deadline.nullable(),
               /** B-W2a-54 (FIN-060): its shipment's freight (null: not decided), and whether an invoice or a draft bills it. */
               freight: output({ amount: money.price(z.number().int().nullable()), currency: z.string(), billed: z.boolean() }),
             }),
@@ -99,8 +99,8 @@ export const shippedNotInvoicedContract = defineContract({
               valueAmount: money.price(z.number().int()),
               depositPaidAmount: money.price(z.number().int()),
               drafts: z.array(id()),
-              /** Its immediate invoice's limit: 12 days after it left. B-OP-033: made elsewhere with a paper DDT — by the customer's terms (TD24 by the 15th of the next month, else TD01 within 12 days of the DDT). */
-              deadline,
+              /** Its immediate invoice's limit: 12 days after it left. B-OP-033: made elsewhere with a paper DDT — by the customer's terms (TD24 by the 15th of the next month, else TD01 within 12 days of the DDT); null: a company outside Italy. */
+              deadline: deadline.nullable(),
               /** B-OP-033 (order page N5): recorded as made elsewhere, the paper DDT it left with (its invoice cites it); null: none. */
               paperDdt: output({ number: z.string(), date: z.string() }).nullable(),
               freight: output({ amount: money.price(z.number().int().nullable()), currency: z.string() }),

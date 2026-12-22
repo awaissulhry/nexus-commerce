@@ -6,6 +6,7 @@ import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/pe
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
+import { isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
 import { usualCallsInCommand } from '../../../modules/production/calls/usual'
@@ -81,6 +82,7 @@ const COMPANY = {
   locale: true,
   fiscalYearStartMonth: true,
   documentFooter: true,
+  homeTaxRatePct: true,
   status: true,
   version: true,
   createdAt: true,
@@ -97,19 +99,21 @@ type LineRow = Prisma.LineGetPayload<{ select: typeof LINE }>
 type CentreRow = Prisma.WorkCentreGetPayload<{ select: typeof CENTRE }>
 type StationRow = Prisma.StationGetPayload<{ select: typeof STATION }>
 
-const addressOf = (value: Prisma.JsonValue | null): PostalAddress | null => {
+const addressOf = (value: Prisma.JsonValue | null, country = 'IT'): PostalAddress | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>
   const text = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : '')
   const optional = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : null)
-  return { line1: text('line1'), line2: optional('line2'), postalCode: text('postalCode'), city: text('city'), province: optional('province'), country: text('country') || 'IT' }
+  return { line1: text('line1'), line2: optional('line2'), postalCode: text('postalCode'), city: text('city'), province: optional('province'), country: text('country') || country }
 }
 
 /** What stops the company from issuing invoices: FatturaPA's seller data (sellerOf) and an address to receive at. */
 export function invoicingReadiness(row: CompanyRow): CompanyView['invoicing'] {
   const shareCapital = row.shareCapital === null ? null : row.shareCapital.toFixed(2)
-  const { issues } = sellerOf({ ...row, shareCapital, address: addressOf(row.address) })
+  const { issues } = sellerOf({ ...row, shareCapital, address: addressOf(row.address, row.country) })
   const all = [...issues]
+  // No e-invoice outside Italy: nothing to receive one at.
+  if (isAbroadCompany({ country: row.country, address: addressOf(row.address, row.country) })) return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }
   if (!row.pec?.trim() && !row.sdiReceiverCode?.trim()) all.push({ path: 'company/pec', message: 'The company needs a PEC address or an SDI code to receive e-invoices.' })
   return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }
 }
@@ -128,7 +132,7 @@ export function companyView(row: CompanyRow): CompanyView {
     shareCapital: row.shareCapital === null ? null : row.shareCapital.toFixed(2),
     soleShareholder: row.soleShareholder,
     inLiquidation: row.inLiquidation,
-    address: addressOf(row.address),
+    address: addressOf(row.address, row.country),
     pec: row.pec,
     sdiReceiverCode: row.sdiReceiverCode,
     country: row.country,
@@ -137,6 +141,7 @@ export function companyView(row: CompanyRow): CompanyView {
     locale: row.locale,
     fiscalYearStartMonth: row.fiscalYearStartMonth,
     documentFooter: row.documentFooter,
+    homeTaxRatePct: row.homeTaxRatePct?.toFixed(2) ?? null,
     status: row.status,
     invoicing: invoicingReadiness(row),
     version: row.version,

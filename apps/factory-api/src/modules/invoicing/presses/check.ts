@@ -4,6 +4,7 @@ import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { command, type CommandCaller } from '../../../core/command'
+import { importVatOf } from '../abroad'
 import { issuedInvoiceOf } from '../invoice-files'
 import { draftChecks } from '../issue'
 import { lookAtIssue } from '../paper-facts'
@@ -31,7 +32,8 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
     const invoice = await draftOfGoods(tools, goods, known)
     const checks = await draftChecks(tx, invoice)
     const party = await tx.party.findUniqueOrThrow({ where: { id: invoice.buyerPartyId }, select: { legalName: true, tradeName: true } })
-    const lineIds = [...new Set((await readLines(tx, invoice.id)).flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+    const lines = await readLines(tx, invoice.id)
+    const lineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
     const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...(await tx.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } })).map((line) => line.orderId)])]
     const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
     const contacts = await invoiceContacts(tx, invoice.buyerPartyId)
@@ -54,6 +56,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       ready: issueStops(checks.problems).stops.length === 0,
       mail: { contacts, problem: await mailHindrance(tx, context, invoice, contacts) },
       taxOffice: await taxOfficeOf(tx, invoice.companyId),
+      importVatIn: await importVatOf(tx, lines, (invoice.billTo as { address?: { country?: string } } | null)?.address?.country ?? null),
       paper: asMoney('price', paper ? { document: JSON.parse(JSON.stringify(invoiceCopyOf(paper.issued, language))) as Record<string, unknown>, language, lookId: await lookAtIssue(tx, invoice) } : null),
     }
   }

@@ -30,8 +30,9 @@ import { checkInvoice } from './presses/check'
 import { mailInvoice, mailState, paperLink } from './presses/mail'
 import { openPresses } from './presses/reads'
 import { undoPress, undoPresses } from './presses/undo'
-import { findPapersContract, numbersContract, workContract } from './work/contract'
+import { findPapersContract, numbersContract, toInvoiceContract, workContract } from './work/contract'
 import { findPapers } from './work/find'
+import { toInvoice } from './work/to-invoice'
 import { moneyNumbers } from './work/numbers'
 import { invoiceWork } from './work/work'
 import { askReminders } from '../receivables/reminders/press'
@@ -156,6 +157,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   app.post('/invoicing/invoices/from-milestone', { schema: fromMilestoneContract }, async (request, reply) => reply.code(201).send(await createFromMilestone(request, request.body, idempotencyKeyFrom(request))))
 
   // What waits on the page Invoices, the four numbers of the money pages, the papers by any number.
+  app.get('/invoicing/to-invoice', { schema: toInvoiceContract }, async (request) => toInvoice(request, request.query))
   app.get('/invoicing/work', { schema: workContract }, async (request) => invoiceWork(request, request.query))
   app.get('/invoicing/numbers', { schema: numbersContract }, async (request) => moneyNumbers(request, request.query))
   app.get('/invoicing/order-papers', { schema: findPapersContract }, async (request) => findPapers(request, request.query))

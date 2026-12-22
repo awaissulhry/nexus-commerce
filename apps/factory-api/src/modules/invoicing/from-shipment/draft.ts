@@ -4,7 +4,7 @@ import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue 
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { NO_TAX_DETAILS } from '@nexus/factory-domain/invoicing/document'
-import { chooseInvoiceType, type ShipInvoiceType, type TypeChoice } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
+import { chooseAbroad, chooseInvoiceType, type ShipInvoiceType, type TypeChoice } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { planDeductions, type DeductionPlan } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
 import { draftGoodsLines, isShippedState, notInvoiced, pickPart, type AskedPart, type DraftSource, type NotInvoicedRow, type OrderLinePrice } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { computeInvoiceTotals, MAX_CAUSALE, MAX_INVOICE_LINES } from '@nexus/factory-domain/invoicing/invoices'
@@ -17,6 +17,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import { decidedVat, insertDraft, type PaymentInput, type PreparedLine } from '../drafts'
 import { partyFacts } from '../facts'
+import { refusedFor, refuseOtherStart } from '../abroad'
 import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceDetail } from '../store'
 import { orderTermsSource } from '../terms'
 import { lockInvoicing } from './locks'
@@ -86,7 +87,8 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 /**
  * The VAT of an order line for this customer today: the rules, on the order line's own rate when it is taxed. B-W2b-GF2:
  * `leavesVatArea` — the goods were sent by us to a special fiscal territory outside the EU's VAT area (Livigno, Campione
- * d'Italia, the Canary Islands …): an export (N3.1, art. 8 c.1 a DPR 633/1972) whatever the customer's own tax mode.
+ * d'Italia, the Canary Islands …): an export (N3.1, art. 8 c.1 a DPR 633/1972) whatever the customer's own tax mode. For a company
+ * outside Italy its own rule decides (tax/abroad), and what that lacks names its own field.
  */
 export function vatFor(profile: CustomerTaxProfile | null, leavesVatArea = false): (line: OrderLinePrice) => VatTreatment | Issue {
   return (line) => {
@@ -95,16 +97,19 @@ export function vatFor(profile: CustomerTaxProfile | null, leavesVatArea = false
     try {
       return decideVatTreatment({ customer: leavesVatArea ? { ...profile, taxMode: 'EXTRA_EU' } : profile, supply: 'GOODS', rate: isItalianVatRate(rate) ? rate : STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment
     } catch (error) {
-      if (error instanceof TaxRuleError) return { path: 'party/taxIdentity', message: error.message }
+      if (error instanceof TaxRuleError) return { path: error.path ?? 'party/taxIdentity', message: error.message }
       throw error
     }
   }
 }
 
+/** From a company outside Italy: the customer as the goods' own destination makes it (goods handed over at home are no export). */
+export const goingTo = (profile: CustomerTaxProfile | null, country: string | null): CustomerTaxProfile | null => (profile?.abroad && country ? { ...profile, abroad: { ...profile.abroad, goodsTo: country.trim().toUpperCase() } } : profile)
+
 const words = (issues: readonly Issue[], fallback: string): string => (issues.length === 1 ? issues[0]!.message : fallback)
 
 /** B-W2b-GF2: a ship-to snapshot as the special territories read it (country, postal code, town). */
-function shipToAddress(shipTo: unknown): TerritoryAddress {
+export function shipToAddress(shipTo: unknown): TerritoryAddress {
   const row = shipTo && typeof shipTo === 'object' && !Array.isArray(shipTo) ? (shipTo as Record<string, unknown>) : {}
   const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
   return { country: text(row.country), postalCode: text(row.postalCode), city: text(row.city) }
@@ -126,7 +131,7 @@ export async function draftPlanOf(caller: CommandCaller, scope: DraftScope): Pro
   return caller.withClient(async (client) => {
     const company = await client.company.findUnique({ where: { id: scope.companyId }, select: { currency: true } })
     if (!company) throw new NotFoundError('Company not found.')
-    const facts = await partyFacts(client, scope.partyId, businessDate(serverClock.now()), serverClock.now())
+    const facts = await partyFacts(client, scope.partyId, businessDate(serverClock.now()), serverClock.now(), scope.companyId)
     return { currency: company.currency, profile: facts?.profile ?? null }
   })
 }
@@ -182,24 +187,31 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   // 3. The type and its deadline (only the DDTs with something left count), the customer's preset suggested.
   const billed = ddts.filter((ddt) => left.some((row) => row.ddtId === ddt.id))
   const preset = (await presetsOf(tx, [scope.partyId])).get(scope.partyId)?.preset
-  const choice = chooseInvoiceType(billed.map((ddt) => ({ number: ddt.number, date: ddt.date })), businessDate(tools.now), body.docType, 'body/docType', preset)
+  await refuseOtherStart(tx, scope.companyId, billed.map((ddt) => ddt.shipmentId))
+  const abroad = plan.profile?.abroad !== undefined
+  const choice = abroad ? chooseAbroad(billed, body.docType) : chooseInvoiceType(billed.map((ddt) => ({ number: ddt.number, date: ddt.date })), businessDate(tools.now), body.docType, 'body/docType', preset)
   if (choice.docType === null) throw new ConflictError(words(choice.problems, choice.words))
 
   // 4. The goods lines. B-W2b-GF2: goods sent to a special fiscal territory outside the EU's VAT area are an export; one
   // invoice is for goods that all went there, or none did (else two invoices, said in words).
-  const outside = billed.filter((ddt) => outsideVatArea(shipToAddress(ddt.shipTo)))
+  const outside = abroad ? [] : billed.filter((ddt) => outsideVatArea(shipToAddress(ddt.shipTo)))
   if (outside.length > 0 && outside.length < billed.length) {
     throw new ConflictError(`DDT ${outside.map((ddt) => ddt.number).join(', ')} went to a special fiscal territory outside the EU's VAT area (an export) and the others did not: invoice them apart.`)
   }
   const leavesVatArea = outside.length > 0
+  const countries = [...new Set(billed.map((ddt) => shipToAddress(ddt.shipTo).country))]
+  if (abroad && countries.length > 1 && countries.some((country) => country === plan.profile!.abroad!.sellerCountry)) {
+    throw new ConflictError('Some of these goods left the country and some did not: they are taxed differently. Invoice them apart.')
+  }
+  const profile = goingTo(plan.profile, countries[0] ?? null)
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
   refusePriceToFollow(prices) // owr-s4-ov4c (A19): a line whose price is to follow waits for its price
   const sources: DraftSource[] = left.map((row) => {
     const ddt = billed.find((entry) => entry.id === row.ddtId)!
     return { ddtId: row.ddtId, ddtNumber: ddt.number, ddtDate: ddt.date, salesOrderLineId: row.salesOrderLineId, size: row.size, quantity: row.toInvoice }
   })
-  const goods = draftGoodsLines(sources, prices, vatFor(plan.profile, leavesVatArea))
-  if (goods.problems.length > 0) throw new ConflictError(words(goods.problems, 'The shipped goods cannot be priced from their orders.'))
+  const goods = draftGoodsLines(sources, prices, vatFor(profile, leavesVatArea), abroad)
+  if (goods.problems.length > 0) throw refusedFor(goods.problems, 'The shipped goods cannot be priced from their orders.')
   // B-W2b-396 (FIN-063): the invoice bills in its orders' one currency (else the company's); several are refused in words.
   const billing = invoiceCurrencyOf([...prices.values()].map((price) => price.currency), plan.currency)
   if ('problem' in billing) throw new ConflictError(billing.problem)
@@ -210,7 +222,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const freightLeft: FromDdtsAnswer['freight'] = []
   if (body.freight !== false) {
     const taken = await freightBilledOf(tx, billed.map((ddt) => ddt.id))
-    const vat = chargeVat(goods.lines.map((line) => line.core.vat), decidedVat(plan.profile, 'GOODS', 'party/taxIdentity'))
+    const vat = chargeVat(goods.lines.map((line) => line.core.vat), decidedVat(profile, 'GOODS', 'party/taxIdentity'))
     for (const ddt of billed) {
       const holder = taken.find((row) => row.ddtId === ddt.id)
       if (holder) {
@@ -230,11 +242,11 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   // 6. The deposits of the orders, each deducted once.
   const orderIds = [...new Set([...prices.values()].map((price) => price.orderId))]
   // B-W2b-330 (SAL-181): the orders' fees, once each, with their first invoice of shipped goods (taxed as the goods).
-  const fees = await feeLinesFor(tx, tools.context, orderIds, vatFor(plan.profile, leavesVatArea))
-  if (fees.problems.length > 0) throw new ConflictError(words(fees.problems, "The orders' fees cannot be invoiced now."))
+  const fees = await feeLinesFor(tx, tools.context, orderIds, vatFor(profile, leavesVatArea))
+  if (fees.problems.length > 0) throw refusedFor(fees.problems, "The orders' fees cannot be invoiced now.")
   // B-W2b-396 (VI1:01): the orders' priced changes whose fee the customer accepted, once each, taxed as the goods.
-  const changeFees = await changeFeeLinesFor(tx, tools.context, orderIds, chargeVat(goods.lines.map((line) => line.core.vat), decidedVat(plan.profile, 'GOODS', 'party/taxIdentity')), currency)
-  if (changeFees.problems.length > 0) throw new ConflictError(words(changeFees.problems, "The orders' change fees cannot be invoiced now."))
+  const changeFees = await changeFeeLinesFor(tx, tools.context, orderIds, chargeVat(goods.lines.map((line) => line.core.vat), decidedVat(profile, 'GOODS', 'party/taxIdentity')), currency)
+  if (changeFees.problems.length > 0) throw refusedFor(changeFees.problems, "The orders' change fees cannot be invoiced now.")
   const goodsTotals = computeInvoiceTotals(goods.lines.map((line) => line.core), 'NET', currency)
   const goodsNet = new Map<string, number>()
   goods.lines.forEach((line, index) => {

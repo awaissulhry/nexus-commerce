@@ -292,7 +292,7 @@ export function treatmentOfStored(line: Pick<LineRow, 'vatRatePct' | 'vatNature'
 
 /** How a treatment is stored on a line; undecided VAT is stored as no rate and no nature (never as 0 %). */
 export const storedVat = (treatment: VatTreatment | null): { vatRatePct: string | null; vatNature: string | null } =>
-  treatment === null ? { vatRatePct: null, vatNature: null } : treatment.kind === 'TAXABLE' ? { vatRatePct: treatment.rate.toFixed(2), vatNature: null } : { vatRatePct: '0.00', vatNature: treatment.natura }
+  treatment === null ? { vatRatePct: null, vatNature: null } : treatment.kind === 'TAXABLE' ? { vatRatePct: treatment.rate.toFixed(2), vatNature: null } : treatment.kind === 'ABROAD' ? { vatRatePct: null, vatNature: null } : { vatRatePct: '0.00', vatNature: treatment.natura }
 
 export type { PartyTaxMode }
 

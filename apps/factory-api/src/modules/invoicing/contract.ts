@@ -312,6 +312,8 @@ export const settingsContract = defineContract({
               vatNumber: z.string().nullable(),
               fiscalCode: z.string().nullable(),
               regimeFiscale: z.string().nullable(),
+              /** A company outside Italy: the rate of a sale inside its own country; null: not typed, or a company in Italy. */
+              homeTaxRatePct: z.string().nullable(),
               reaOffice: z.string().nullable(),
               reaNumber: z.string().nullable(),
               shareCapital: z.string().nullable(),

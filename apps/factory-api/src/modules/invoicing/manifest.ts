@@ -41,6 +41,7 @@ export const manifest = defineManifest({
   // Finance settings as invoicing reads them (SCR-083; settings.ts): per company the caller may see invoices of.
   'GET /invoicing/settings': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   // What waits, the papers by any number (invoices.view); the four numbers, each with the right of its own page (a buyer reads one of them).
+  'GET /invoicing/to-invoice': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/work': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/order-papers': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/numbers': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
