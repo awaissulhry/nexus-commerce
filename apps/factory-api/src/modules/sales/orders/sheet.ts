@@ -22,7 +22,7 @@ import { hasSmallPreview } from '../../../platform/files/thumbs/small'
 import { unreadCounts } from '../../../platform/threads/reads'
 import { holdsInForce } from '../../parties/holds/holds'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
-import { piecesByOrderOf } from '../../shipping/shipments/orders-of'
+import { orderIdsOfShipments, piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 import { draftStillOpen, piecesOfLine, sheetLinesOf, shipToInUseOf } from '../portal-ordering/people'
 import { orderDepartmentsIn, type OrderDepartment } from '../portal-orders/departments' // owb-of-wf2 (W5): the portal's ONE department rule
 import { requestDepartmentsIn } from '../portal-orders/request-departments' // owr-s2-26: the portal's rule for a Draft and Sent order's bar
@@ -485,10 +485,12 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   // "Printed" = an OrderPrint FIRST row exists (S3 writes it at "Print and start the work").
   const printed = new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: ids }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   // The shipments that left (the life word: delivered once every one that left was delivered) and the shipped pieces.
-  const shipments = await client.shipment.findMany({ where: { salesOrderId: { in: ids }, status: { in: [...LEFT] } }, select: { id: true, salesOrderId: true, status: true } })
+  // One shipment may carry two orders: it counts for each order it carries, never only for the one it was made for.
+  const shipments = await client.shipment.findMany({ where: { AND: [shipmentsOfOrdersWhere(ids), { status: { in: [...LEFT] } }] }, select: { id: true, salesOrderId: true, status: true } })
   const shippedPieces = await piecesByOrderOf(client, shipments.map((row) => row.id), ids)
   // Our warehouse way: a leg that arrived and was not sent on (life AT_OUR_WAREHOUSE; the label received or awaited).
-  const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: { salesOrderId: { in: ids } }, arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { salesOrderId: true } } } })
+  const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: shipmentsOfOrdersWhere(ids), arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { id: true, salesOrderId: true } } } })
+  const carries = await orderIdsOfShipments(client, [...shipments, ...legs.map((leg) => leg.shipment)])
   const production = await orderProductionColumns(client, actor, context.actorId, rows.map((row) => ({ id: row.id, companyId: row.companyId, partyId: row.partyId, status: row.status as SalesOrderStatus })), today)
   // A READY order whose baskets are not all packed yet: its word says so.
   const packing = await ordersStillPacking(client, rows.flatMap((row) => (row.status === 'READY' ? [row.id] : [])))
@@ -510,8 +512,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const leathers = await orderLineLeatherNames(client, lineRows.filter((line) => sheetLineKindOf(line.kind)).map((line) => line.id))
   for (const row of rows) {
     const mine = lineRows.filter((line) => line.orderId === row.id)
-    const left = shipments.filter((shipment) => shipment.salesOrderId === row.id)
-    const atWarehouse = legs.filter((leg) => leg.shipment.salesOrderId === row.id)
+    const left = shipments.filter((shipment) => carries.get(shipment.id)?.includes(row.id))
+    const atWarehouse = legs.filter((leg) => carries.get(leg.shipment.id)?.includes(row.id))
     const ordered = mine.reduce((sum, line) => sum + line.quantity, 0)
     // Next round 2026-12-18 (B11): PIECES = ordered less closed short (a customer's cancel closes a line short; its quantity stays) — the
     // ONE rule of both order pages (factory-domain piecesKept). The life note ("shipped of total") keeps the pieces ordered, as before.

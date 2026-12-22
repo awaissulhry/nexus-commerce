@@ -436,3 +436,28 @@ describe('SH-11 the filter bar (N33)', () => {
     expect((await w.get('sales', `/sales/orders/sheet${asked('price:1')}`)).statusCode).toBe(400)
   })
 })
+
+describe('one shipment for two orders', () => {
+  it('counts for each order it carries: the second is delivered with it, also in the list', async () => {
+    const line = newId()
+    const T = w.world.tenantId
+    const [was] = await w.admin<{ order: string; shipment: string; delivered: Date | null }>(`SELECT o.status::text AS "order", s.status::text AS shipment, s."deliveredAt" AS delivered FROM "SalesOrder" o, "Shipment" s WHERE o."tenantId" = $1 AND o.number = 'SEED-SO-0003' AND s."tenantId" = $1 AND s.number = 'SEED-SH-0001'`, [T])
+    const states = (order: string, shipment: string, delivered: Date | null) => w.planted([
+      { sql: `UPDATE "SalesOrder" SET status = $2::text::"SalesOrderStatus" WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, values: [T, order] },
+      { sql: `UPDATE "Shipment" SET status = $2::text::"ShipmentStatus", "deliveredAt" = $3 WHERE "tenantId" = $1 AND number = 'SEED-SH-0001'`, values: [T, shipment, delivered] },
+    ])
+    const lifeOf = async () => (await sheet('sales', '?limit=100')).rows.find((row) => row.number === 'SEED-SO-0003')?.life
+    await states('SHIPPED', 'DELIVERED', new Date())
+    try {
+      expect(await lifeOf()).toBe('SHIPPED')
+      await w.planted([{ sql: `INSERT INTO "ShipmentLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "workOrderId", "workOrderSizeId", "salesOrderLineId", size, quantity)
+        SELECT $1, c."tenantId", c."siteId", s."partyId", s.id, c."workOrderId", c.id, c."salesOrderLineId", c.size, 1
+          FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId", "Shipment" s
+         WHERE o."tenantId" = $2 AND o.number = 'SEED-SO-0003' AND s."tenantId" = $2 AND s.number = 'SEED-SH-0001' LIMIT 1`, values: [line, T] }])
+      expect(await lifeOf()).toBe('DELIVERED')
+    } finally {
+      await w.planted([{ sql: 'DELETE FROM "ShipmentLine" WHERE id = $1', values: [line] }])
+      await states(was!.order, was!.shipment, was!.delivered)
+    }
+  })
+})
