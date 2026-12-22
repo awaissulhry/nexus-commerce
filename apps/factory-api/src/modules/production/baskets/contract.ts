@@ -265,6 +265,8 @@ export const homeView = output({
   given: z.array(homeRowView),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
+  /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
+  otherTeam: z.number().int().nonnegative(),
 })
 export type HomeView = z.infer<typeof homeView>
 

@@ -265,6 +265,8 @@ export interface HomeLists {
   readonly here: readonly BasketRow[]
   /** The baskets whose next step is here (read only). */
   readonly next: readonly BasketRow[]
+  /** How many baskets of another team wait here for hands (0: no line): a number, never which ones. */
+  readonly otherTeam?: number
 }
 
 const rank = (row: BasketRow): number => (row.flags.first ? 0 : row.flags.problem ? 1 : row.state === 'WORKING' ? 2 : 3)
@@ -280,6 +282,7 @@ export function homeOf(home: BasketHome, seen: readonly string[], gotIt: readonl
     given,
     here: home.here.filter((row) => !first.has(row.bundleId)).sort(byRank),
     next: home.comingNext.filter((row) => !first.has(row.bundleId)).sort((a, b) => a.code.localeCompare(b.code)),
+    otherTeam: home.otherTeam ?? 0,
   }
 }
 

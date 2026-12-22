@@ -260,6 +260,8 @@ export const basketHomeSchema = z.object({
   given: z.array(rowSchema).optional(),
   here: z.array(rowSchema),
   comingNext: z.array(rowSchema),
+  /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
+  otherTeam: z.number().int().optional(),
 })
 export type BasketHome = z.infer<typeof basketHomeSchema>
 
