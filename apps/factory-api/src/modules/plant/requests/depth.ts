@@ -9,7 +9,7 @@ import { isOpenRequest, joinJobRefusal, mergeTargetRefusal, OPEN_JOB_STATUSES, O
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../production/settings/subject'
 import { assertVersion, byOf, contextOf, may, officeOf, refused, scopeOf, type PlantContext } from '../access'
-import { jobViews, lockJob, lockMachine, lockRequest, locksOf, machineViews, readJob, readMachine, readRequest, REQUEST_COLUMNS, requestViews, type RequestRow } from '../store'
+import { jobViews, lockJob, lockMachine, lockRequest, locksOf, machineViews, readJob, readMachine, readRequest, REQUEST_COLUMNS, requestViews, type MachineRow, type RequestRow } from '../store'
 import { reportInCommand } from './requests'
 
 /**
@@ -64,6 +64,49 @@ async function floorConfirmer(tx: CommandTools['tx'], siteId: string, workerId: 
   return subject === 'WORKER' && (await hasAcknowledgedNotice(tx, siteId, workerId)) ? workerId : null
 }
 
+/** One progress step inside the caller's command (the machine and the request locked by the caller): shared with a repair (../repairs). */
+export async function stepInCommand(tools: CommandTools, context: PlantContext, machine: MachineRow, request: RequestRow, move: ProgressMove): Promise<RequestRow> {
+  const { tx, now } = tools
+  const name = STEP_COMMAND[move]
+  const floor = context.audience === 'floor'
+  const data: Prisma.MaintenanceRequestUncheckedUpdateInput = { version: { increment: 1 }, updatedAt: now }
+  const acknowledges = request.status === 'NEW' && move !== 'WORKS_AGAIN'
+  if (move === 'ACKNOWLEDGE') {
+    const refusal = floorAcknowledgeRefusal(request)
+    if (refusal) refused(refusal)
+  }
+  if (move === 'ON_THE_WAY') {
+    const refusal = onTheWayRefusal(request)
+    if (refusal) refused(refusal)
+    Object.assign(data, floor ? { onTheWayAt: now, onTheWayByWorkerId: context.actorId } : { onTheWayAt: now, onTheWayById: context.actorId })
+  }
+  if (acknowledges) Object.assign(data, { status: 'ACKNOWLEDGED', acknowledgedAt: now, ...(floor ? { acknowledgedByWorkerId: context.actorId } : { acknowledgedById: context.actorId }) })
+  if (move === 'WORKS_AGAIN') {
+    const refusal = worksAgainRefusal(progressOf(progressFacts(request)), machine.assetNumber)
+    if (refusal) refused(refusal)
+    const by = floor ? await floorConfirmer(tx, request.siteId, context.actorId) : null
+    Object.assign(data, { confirmedWorksAt: now, ...(floor ? { confirmedWorksByWorkerId: by } : { confirmedWorksById: context.actorId }) })
+  }
+  await tx.maintenanceRequest.update({ where: { id: request.id }, data, select: { id: true } })
+  const after = (await readRequest(tx, request.id))!
+  const scope = { companyId: request.companyId, siteId: request.siteId }
+  tools.audit({
+    action: name,
+    recordType: 'MaintenanceRequest',
+    recordId: request.id,
+    ...scope,
+    before: { status: request.status, acknowledgedAt: request.acknowledgedAt?.toISOString() ?? null, onTheWayAt: request.onTheWayAt?.toISOString() ?? null, confirmedWorksAt: request.confirmedWorksAt?.toISOString() ?? null },
+    after: { status: after.status, acknowledgedAt: after.acknowledgedAt?.toISOString() ?? null, acknowledgedByWorkerId: after.acknowledgedByWorkerId, onTheWayAt: after.onTheWayAt?.toISOString() ?? null, onTheWayById: after.onTheWayById, onTheWayByWorkerId: after.onTheWayByWorkerId, confirmedWorksAt: after.confirmedWorksAt?.toISOString() ?? null, confirmedWorksById: after.confirmedWorksById, confirmedWorksByWorkerId: after.confirmedWorksByWorkerId },
+  })
+  if (acknowledges) {
+    tools.emit({ type: 'maintenance_request.triaged', subject: request.id, ...scope, payload: { requestId: request.id, machineId: request.machineId, assetNumber: machine.assetNumber, action: 'ACKNOWLEDGED', status: 'ACKNOWLEDGED', jobId: null, mergedIntoId: null, closeReason: null } })
+  }
+  if (move !== 'ACKNOWLEDGE') {
+    tools.emit({ type: 'maintenance_request.progressed', subject: request.id, ...scope, payload: { requestId: request.id, machineId: request.machineId, assetNumber: machine.assetNumber, step: move === 'ON_THE_WAY' ? 'ON_THE_WAY' : 'WORKS_AGAIN', by: byOf(context) } })
+  }
+  return after
+}
+
 /** One progress step of a request, in ONE command (POST …/acknowledge on the floor, …/on-the-way, …/works). */
 export async function stepRequest(caller: CommandCaller, requestId: string, move: ProgressMove, body: { readonly version?: number | undefined }, idempotencyKey?: string) {
   const context = contextOf(caller)
@@ -75,42 +118,7 @@ export async function stepRequest(caller: CommandCaller, requestId: string, move
     const machine = (await lockMachine(tx, context, known.machineId))!
     const request = (await lockRequest(tx, requestId))!
     if (body.version !== undefined) assertVersion('request', request.version, body.version)
-    const floor = context.audience === 'floor'
-    const data: Prisma.MaintenanceRequestUncheckedUpdateInput = { version: { increment: 1 }, updatedAt: now }
-    const acknowledges = request.status === 'NEW' && move !== 'WORKS_AGAIN'
-    if (move === 'ACKNOWLEDGE') {
-      const refusal = floorAcknowledgeRefusal(request)
-      if (refusal) refused(refusal)
-    }
-    if (move === 'ON_THE_WAY') {
-      const refusal = onTheWayRefusal(request)
-      if (refusal) refused(refusal)
-      Object.assign(data, floor ? { onTheWayAt: now, onTheWayByWorkerId: context.actorId } : { onTheWayAt: now, onTheWayById: context.actorId })
-    }
-    if (acknowledges) Object.assign(data, { status: 'ACKNOWLEDGED', acknowledgedAt: now, ...(floor ? { acknowledgedByWorkerId: context.actorId } : { acknowledgedById: context.actorId }) })
-    if (move === 'WORKS_AGAIN') {
-      const refusal = worksAgainRefusal(progressOf(progressFacts(request)), machine.assetNumber)
-      if (refusal) refused(refusal)
-      const by = floor ? await floorConfirmer(tx, request.siteId, context.actorId) : null
-      Object.assign(data, { confirmedWorksAt: now, ...(floor ? { confirmedWorksByWorkerId: by } : { confirmedWorksById: context.actorId }) })
-    }
-    await tx.maintenanceRequest.update({ where: { id: request.id }, data, select: { id: true } })
-    const after = (await readRequest(tx, request.id))!
-    const scope = { companyId: request.companyId, siteId: request.siteId }
-    tools.audit({
-      action: name,
-      recordType: 'MaintenanceRequest',
-      recordId: request.id,
-      ...scope,
-      before: { status: request.status, acknowledgedAt: request.acknowledgedAt?.toISOString() ?? null, onTheWayAt: request.onTheWayAt?.toISOString() ?? null, confirmedWorksAt: request.confirmedWorksAt?.toISOString() ?? null },
-      after: { status: after.status, acknowledgedAt: after.acknowledgedAt?.toISOString() ?? null, acknowledgedByWorkerId: after.acknowledgedByWorkerId, onTheWayAt: after.onTheWayAt?.toISOString() ?? null, onTheWayById: after.onTheWayById, onTheWayByWorkerId: after.onTheWayByWorkerId, confirmedWorksAt: after.confirmedWorksAt?.toISOString() ?? null, confirmedWorksById: after.confirmedWorksById, confirmedWorksByWorkerId: after.confirmedWorksByWorkerId },
-    })
-    if (acknowledges) {
-      tools.emit({ type: 'maintenance_request.triaged', subject: request.id, ...scope, payload: { requestId: request.id, machineId: request.machineId, assetNumber: machine.assetNumber, action: 'ACKNOWLEDGED', status: 'ACKNOWLEDGED', jobId: null, mergedIntoId: null, closeReason: null } })
-    }
-    if (move !== 'ACKNOWLEDGE') {
-      tools.emit({ type: 'maintenance_request.progressed', subject: request.id, ...scope, payload: { requestId: request.id, machineId: request.machineId, assetNumber: machine.assetNumber, step: move === 'ON_THE_WAY' ? 'ON_THE_WAY' : 'WORKS_AGAIN', by: byOf(context) } })
-    }
+    const after = await stepInCommand(tools, context, machine, request, move)
     const [view] = await requestViews(tx, [after], context, now, { record: true })
     const [machineView] = await machineViews(tx, [(await readMachine(tx, context, machine.id))!], context)
     return { request: view!, machine: machineView! }

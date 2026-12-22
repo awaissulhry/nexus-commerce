@@ -143,6 +143,8 @@ export interface ReportInput {
   readonly deviceStationId: string | null
   /** B-W2b-96: the request an office lock was made from ("Lock as unsafe"), for its event. */
   readonly fromRequestId?: string | null | undefined
+  /** A call for help that becomes a report (../repairs): the one who called reported it, not the technician who answers. */
+  readonly calledBy?: { readonly workerId: string | null; readonly stationId: string } | undefined
 }
 
 /**
@@ -168,7 +170,8 @@ export async function reportInCommand(tools: CommandTools, context: PlantContext
 
   // Who reported it: an office user; on the floor the worker (where the site records workers) or the station.
   let reporter: { reportedById: string | null; reportedByWorkerId: string | null; stationId: string | null }
-  if (context.audience === 'office') reporter = { reportedById: context.actorId, reportedByWorkerId: null, stationId: null }
+  if (input.calledBy) reporter = { reportedById: null, reportedByWorkerId: input.calledBy.workerId, stationId: input.calledBy.stationId }
+  else if (context.audience === 'office') reporter = { reportedById: context.actorId, reportedByWorkerId: null, stationId: null }
   else {
     const scanSubject = await scanSubjectFor(tx, machine.siteId)
     const acknowledged = scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, machine.siteId, context.actorId) : false
@@ -254,6 +257,33 @@ async function knownRequest(caller: CommandCaller, context: PlantContext, reques
 
 const triageAction = { acknowledge: 'ACKNOWLEDGED', job: 'JOB_MADE', merge: 'MERGED', close: 'CLOSED' } as const
 
+/**
+ * The triage of a request inside the caller's command (its machine and the request locked by the caller): the row, its audit row and
+ * maintenance_request.triaged. Shared by the queue's own moves and by a repair (../repairs), which is triaged by the press that ends it.
+ */
+export async function triagedInCommand(tools: CommandTools, request: RequestRow, machine: MachineRow, move: RequestMove, data: Prisma.MaintenanceRequestUncheckedUpdateInput): Promise<RequestRow> {
+  const { tx, now } = tools
+  const name: `plant.${string}` = move === 'job' ? 'plant.makeJobOfRequest' : `plant.${move}Request`
+  await tx.maintenanceRequest.update({ where: { id: request.id }, data: { ...data, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  const after = (await readRequest(tx, request.id))!
+  const scope = { companyId: request.companyId, siteId: request.siteId }
+  tools.audit({
+    action: name,
+    recordType: 'MaintenanceRequest',
+    recordId: request.id,
+    ...scope,
+    before: { status: request.status },
+    after: { status: after.status, jobId: after.jobId, mergedIntoId: after.mergedIntoId, closeReason: after.closeReason, closeNote: after.closeNote },
+  })
+  tools.emit({
+    type: 'maintenance_request.triaged',
+    subject: request.id,
+    ...scope,
+    payload: { requestId: request.id, machineId: request.machineId, assetNumber: machine.assetNumber, action: triageAction[move], status: after.status as RequestStatus, jobId: after.jobId, mergedIntoId: after.mergedIntoId, closeReason: (after.closeReason as CloseReason | null) ?? null },
+  })
+  return after
+}
+
 /** One triage move in ONE command: the machine row locked first, then the request, the version, the rules, the change. */
 async function triage<Extra>(
   caller: CommandCaller,
@@ -274,23 +304,7 @@ async function triage<Extra>(
     const refusal = triageRefusal({ request: { status: request.status as RequestStatus, unsafe: request.unsafe, signedSafe: request.signedSafeAt !== null }, assetNumber: machine.assetNumber }, move)
     if (refusal) refused(refusal)
     const done = await work(tools, request, machine)
-    await tx.maintenanceRequest.update({ where: { id: request.id }, data: { ...done.data, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    const after = (await readRequest(tx, request.id))!
-    const scope = { companyId: request.companyId, siteId: request.siteId }
-    tools.audit({
-      action: name,
-      recordType: 'MaintenanceRequest',
-      recordId: request.id,
-      ...scope,
-      before: { status: request.status },
-      after: { status: after.status, jobId: after.jobId, mergedIntoId: after.mergedIntoId, closeReason: after.closeReason, closeNote: after.closeNote },
-    })
-    tools.emit({
-      type: 'maintenance_request.triaged',
-      subject: request.id,
-      ...scope,
-      payload: { requestId: request.id, machineId: request.machineId, assetNumber: machine.assetNumber, action: triageAction[move], status: after.status as RequestStatus, jobId: after.jobId, mergedIntoId: after.mergedIntoId, closeReason: (after.closeReason as CloseReason | null) ?? null },
-    })
+    const after = await triagedInCommand(tools, request, machine, move, done.data)
     const [view] = await requestViews(tx, [after], context, now, { record: true })
     const job = after.jobId ? (await jobViews(tx, [(await readJob(tx, after.jobId))!], context, now))[0]! : null
     return { request: view!, machine: await machineAnswer(tx, context, machine.id), job }
@@ -299,7 +313,7 @@ async function triage<Extra>(
 }
 
 /** NEW → seen: when and by whom (set once). */
-const acknowledged = (request: RequestRow, context: PlantContext, now: Date): Prisma.MaintenanceRequestUncheckedUpdateInput =>
+export const acknowledged = (request: RequestRow, context: PlantContext, now: Date): Prisma.MaintenanceRequestUncheckedUpdateInput =>
   request.acknowledgedAt ? {} : { acknowledgedAt: now, acknowledgedById: context.audience === 'office' ? context.actorId : null }
 
 /** POST /plant/requests/:requestId/acknowledge. */
@@ -384,6 +398,28 @@ export async function closeRequest(caller: CommandCaller, requestId: string, bod
 // ---- sign safe (H1) ---------------------------------------------------------------------------------------------------------
 
 /**
+ * The sign-safe inside the caller's command (the machine and the request locked by the caller; the signing act's step-up asked before it):
+ * the signature, then the machine out of DO_NOT_USE once no unsafe request of it is left. Answers the machine's status now.
+ */
+export async function signSafeInCommand(tools: CommandTools, context: PlantContext, machine: MachineRow, request: RequestRow, body: { readonly note: string; readonly machineAfter?: SafeAfter | undefined }): Promise<MachineStatus> {
+  const { tx, now } = tools
+  const refusal = signSafeRefusal({ unsafe: request.unsafe, signedSafe: request.signedSafeAt !== null })
+  if (refusal) refused(refusal)
+  const signer = context.audience === 'floor' ? { signedSafeById: null, signedSafeByWorkerId: context.actorId } : { signedSafeById: context.actorId, signedSafeByWorkerId: null }
+  await tx.maintenanceRequest.update({ where: { id: request.id }, data: { signedSafeAt: now, ...signer, signedSafeNote: body.note.trim(), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  const stillLocked = (await locksOf(tx, [machine.id])).has(machine.id)
+  let machineStatus = machine.status as MachineStatus
+  if (!stillLocked && machine.status === 'DO_NOT_USE') {
+    const started = await tx.maintenanceJob.count({ where: { machineId: machine.id, status: { in: [...STARTED_JOB_STATUSES] } } })
+    machineStatus = await moveMachine(tools, machine, statusAfterSignSafe({ asked: body.machineAfter, startedJob: started > 0 }), { reason: null, cause: 'SIGN_SAFE', recordType: 'MaintenanceRequest', recordId: request.id, by: byOf(context) })
+  }
+  const scope = { companyId: request.companyId, siteId: request.siteId }
+  tools.audit({ action: 'plant.signSafe', recordType: 'MaintenanceRequest', recordId: request.id, ...scope, after: { signedSafeAt: now.toISOString(), ...signer, signedSafeNote: body.note.trim(), machineStatus, stillLocked } })
+  tools.emit({ type: 'maintenance_request.signed_safe', subject: request.id, ...scope, payload: { requestId: request.id, machineId: machine.id, assetNumber: machine.assetNumber, machineStatus, stillLocked, by: byOf(context) } })
+  return machineStatus
+}
+
+/**
  * POST /plant/requests/:requestId/sign-safe: the request's sign-safe (when, the technician, what was checked: all at once,
  * once), then — when no unsafe request of the machine is left — the machine out of DO_NOT_USE. `stepUp` is the signing
  * act's check (the office's fresh code, the floor's PIN), asked after every other check.
@@ -399,19 +435,7 @@ export async function signSafe(caller: CommandCaller, requestId: string, body: {
     const machine = (await lockMachine(tx, context, known.machineId))!
     const request = (await lockRequest(tx, requestId))!
     assertVersion('request', request.version, body.version)
-    const refusal = signSafeRefusal({ unsafe: request.unsafe, signedSafe: request.signedSafeAt !== null })
-    if (refusal) refused(refusal)
-    const signer = context.audience === 'floor' ? { signedSafeById: null, signedSafeByWorkerId: context.actorId } : { signedSafeById: context.actorId, signedSafeByWorkerId: null }
-    await tx.maintenanceRequest.update({ where: { id: request.id }, data: { signedSafeAt: now, ...signer, signedSafeNote: body.note.trim(), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    const stillLocked = (await locksOf(tx, [machine.id])).has(machine.id)
-    let machineStatus = machine.status as MachineStatus
-    if (!stillLocked && machine.status === 'DO_NOT_USE') {
-      const started = await tx.maintenanceJob.count({ where: { machineId: machine.id, status: { in: [...STARTED_JOB_STATUSES] } } })
-      machineStatus = await moveMachine(tools, machine, statusAfterSignSafe({ asked: body.machineAfter, startedJob: started > 0 }), { reason: null, cause: 'SIGN_SAFE', recordType: 'MaintenanceRequest', recordId: request.id, by: byOf(context) })
-    }
-    const scope = { companyId: request.companyId, siteId: request.siteId }
-    tools.audit({ action: 'plant.signSafe', recordType: 'MaintenanceRequest', recordId: request.id, ...scope, after: { signedSafeAt: now.toISOString(), ...signer, signedSafeNote: body.note.trim(), machineStatus, stillLocked } })
-    tools.emit({ type: 'maintenance_request.signed_safe', subject: request.id, ...scope, payload: { requestId: request.id, machineId: machine.id, assetNumber: machine.assetNumber, machineStatus, stillLocked, by: byOf(context) } })
+    await signSafeInCommand(tools, context, machine, request, body)
     const [view] = await requestViews(tx, [(await readRequest(tx, request.id))!], context, now, { record: true })
     return { request: view!, machine: await machineAnswer(tx, context, machine.id) }
   })

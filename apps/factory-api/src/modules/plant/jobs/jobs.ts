@@ -31,7 +31,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, contextOf, may, officeOf, problemsError, refused, scopeOf, type PlantContext } from '../access'
 import { assignedEvent, checkAssignee, makeJobInCommand, type Assignee } from '../making'
 import { mediaOf } from '../requests/files'
-import { JOB_COLUMNS, jobViews, lockJob, lockMachine, locksOf, machineCard, machineViews, moveMachine, ownershipOf, readJob, readMachine, readRequest, REQUEST_COLUMNS, requestViews, type JobRow } from '../store'
+import { JOB_COLUMNS, jobViews, lockJob, lockMachine, locksOf, machineCard, machineViews, moveMachine, ownershipOf, readJob, readMachine, readRequest, REQUEST_COLUMNS, requestViews, type JobRow, type MachineRow } from '../store'
 
 /**
  * Maintenance jobs (B-W2a-35; QHS-184; design plant.jobs SCR-149, floor.machine "My jobs", "The job"):
@@ -365,6 +365,71 @@ export interface MoveBody {
   readonly failureCode?: string | null | undefined
 }
 
+export interface MoveOptions {
+  /** start: when the work really began (the technician said "I go" before the job was made); left out: now. */
+  readonly startedAt?: Date | undefined
+  /** reopen: also a CLOSED job (a repair opened again, ../repairs; the office only). */
+  readonly closedToo?: boolean | undefined
+}
+
+/**
+ * One move of a job inside the caller's command (the machine and the job locked, the rights and the hand-back's words checked by the
+ * caller): the rules, the row, the machine's status after it, the audit row and maintenance_job.moved. Shared with a repair (../repairs).
+ */
+export async function moveJobInCommand(tools: CommandTools, context: PlantContext, machine: MachineRow, job: JobRow, move: JobMove, body: Omit<MoveBody, 'version'>, options: MoveOptions = {}): Promise<void> {
+  const { tx, now } = tools
+  const rule = JOB_MOVE_RULES[move]
+  const again = move === 'reopen' && options.closedToo === true && context.audience === 'office' && job.status === 'CLOSED'
+  const workDone = move === 'handBack' ? workDoneOf(body.action, body.workDone)! : null
+  const locked = (await locksOf(tx, [machine.id])).has(machine.id)
+  const refusal = jobMoveRefusal(
+    { job: { number: job.number, status: (again ? 'HANDED_BACK' : job.status) as JobStatus }, machine: { assetNumber: machine.assetNumber, status: machine.status as MachineStatus, locked }, floor: context.audience === 'floor', ownership: ownershipOf(job, context), machineAfter: body.machineAfter },
+    move,
+  )
+  if (refusal) refused(refusal)
+  // B-W2b-96: a confirmation the office's line lead gave is taken back by the office only (the floor writes no office column).
+  if (move === 'reopen' && context.audience === 'floor' && job.leadConfirmedById !== null) {
+    refused(depthRefusal('LEAD_CONFIRMED', `Job ${job.number} was confirmed working in the office: the office takes it back to work.`, 'Ask the office to take the job back to work.'))
+  }
+  const person = context.audience === 'floor' ? { handedBackById: null, handedBackByWorkerId: context.actorId } : { handedBackById: context.actorId, handedBackByWorkerId: null }
+  const data: Prisma.MaintenanceJobUncheckedUpdateInput = { status: rule.to, version: { increment: 1 }, updatedAt: now }
+  if (move === 'start') data.startedAt = job.startedAt ?? options.startedAt ?? now
+  // B-W2b-96 (QHS-190): the failure code and the minutes from the start are part of the hand-back, cleared with it.
+  const minutesSpent = move === 'handBack' ? minutesSpentOf(job.startedAt, now) : null
+  if (move === 'handBack') Object.assign(data, { handedBackAt: now, ...person, workDone, machineAfter: body.machineAfter! as DbMachineStatus, failureCode: body.failureCode ?? null, minutesSpent })
+  if (move === 'reopen') Object.assign(data, { handedBackAt: null, handedBackById: null, handedBackByWorkerId: null, workDone: null, machineAfter: null, failureCode: null, minutesSpent: null, leadConfirmedAt: null, leadConfirmedById: null, leadConfirmedByWorkerId: null })
+  if (again) Object.assign(data, { closedAt: null, closedById: null })
+  if (move === 'close') Object.assign(data, { closedAt: now, closedById: context.actorId })
+  if (move === 'cancel') Object.assign(data, { cancelledAt: now, cancelReason: body.reason!.trim() })
+  await tx.maintenanceJob.update({ where: { id: job.id }, data, select: { id: true } })
+  // "It works" spoke of the hand-back that no longer stands (the floor writes no office column: it leaves it).
+  if (move === 'reopen' && context.audience === 'office') {
+    await tx.maintenanceRequest.updateMany({
+      where: { jobId: job.id, confirmedWorksAt: { not: null } },
+      data: { confirmedWorksAt: null, confirmedWorksById: null, confirmedWorksByWorkerId: null, version: { increment: 1 }, updatedAt: now },
+    })
+  }
+
+  // The machine's status after the move.
+  const machineAfter = move === 'handBack' ? body.machineAfter! : move === 'close' ? ((job.machineAfter as MachineAfter | null) ?? null) : null
+  const otherStarted = move === 'cancel' ? await tx.maintenanceJob.count({ where: { machineId: machine.id, id: { not: job.id }, status: { in: [...STARTED_JOB_STATUSES] } } }) : 0
+  const to = statusAfterJobMove({ move, status: machine.status as MachineStatus, machineAfter, floor: context.audience === 'floor', otherStartedJob: otherStarted > 0 })
+  if (to) {
+    const reason = to === 'DO_NOT_USE' ? handBackReason(job.number, machineAfter ?? 'DO_NOT_USE', workDone ?? job.workDone ?? '') : to === 'RETIRED' ? `Retired: handed back as retired (job ${job.number}).` : to === 'DOWN' ? `Down: job ${job.number} was cancelled before the machine was handed back.` : null
+    await moveMachine(tools, machine, to, { reason, cause: 'JOB', recordType: 'MaintenanceJob', recordId: job.id, by: byOf(context) })
+  }
+  const scope = { companyId: job.companyId, siteId: job.siteId }
+  tools.audit({
+    action: `plant.${move}Job`,
+    recordType: 'MaintenanceJob',
+    recordId: job.id,
+    ...scope,
+    before: { status: job.status },
+    after: { status: rule.to, ...(move === 'handBack' ? { workDone, machineAfter: body.machineAfter, ...person, action: body.action ?? null, failureCode: body.failureCode ?? null, minutesSpent } : {}), ...(move === 'cancel' ? { cancelReason: body.reason!.trim() } : {}) },
+  })
+  tools.emit({ type: 'maintenance_job.moved', subject: job.id, ...scope, payload: { jobId: job.id, number: job.number, machineId: job.machineId, move, from: job.status as JobStatus, to: rule.to, machineAfter: move === 'handBack' ? body.machineAfter! : null, by: byOf(context) } })
+}
+
 /** POST /plant/jobs/:jobId/<move>: the office's (plan, close, cancel) and the technician's (start, wait, hand-back, reopen). */
 export async function moveJob(caller: CommandCaller, jobId: string, move: JobMove, body: MoveBody, idempotencyKey?: string) {
   const context = contextOf(caller)
@@ -376,7 +441,6 @@ export async function moveJob(caller: CommandCaller, jobId: string, move: JobMov
     const problems = handBackProblems({ action: body.action, workDone: body.workDone, failureCode: body.failureCode })
     if (problems.length > 0) throw problemsError(problems, 'The hand-back is not complete.')
   }
-  const workDone = move === 'handBack' ? workDoneOf(body.action, body.workDone)! : null
   const permission = rule.by === 'office' ? PLANT_JOBS_MANAGE : PLANT_JOBS_WORK
   assertMayWrite(context, permission, known, rule.by === 'office' ? 'Maintenance jobs of this site are planned, closed and cancelled by a role that plans them.' : 'Maintenance jobs are worked by a technician.')
   const { result, replayed } = await command(caller, { name: `plant.${move}Job`, idempotencyKey, input: { jobId, move, ...body } }, async (tools) => {
@@ -384,45 +448,7 @@ export async function moveJob(caller: CommandCaller, jobId: string, move: JobMov
     const machine = (await lockMachine(tx, context, known.machineId))!
     const job = (await lockJob(tx, jobId))!
     assertVersion('job', job.version, body.version)
-    const locked = (await locksOf(tx, [machine.id])).has(machine.id)
-    const refusal = jobMoveRefusal(
-      { job: { number: job.number, status: job.status as JobStatus }, machine: { assetNumber: machine.assetNumber, status: machine.status as MachineStatus, locked }, floor: context.audience === 'floor', ownership: ownershipOf(job, context), machineAfter: body.machineAfter },
-      move,
-    )
-    if (refusal) refused(refusal)
-    // B-W2b-96: a confirmation the office's line lead gave is taken back by the office only (the floor writes no office column).
-    if (move === 'reopen' && context.audience === 'floor' && job.leadConfirmedById !== null) {
-      refused(depthRefusal('LEAD_CONFIRMED', `Job ${job.number} was confirmed working in the office: the office takes it back to work.`, 'Ask the office to take the job back to work.'))
-    }
-    const person = context.audience === 'floor' ? { handedBackById: null, handedBackByWorkerId: context.actorId } : { handedBackById: context.actorId, handedBackByWorkerId: null }
-    const data: Prisma.MaintenanceJobUncheckedUpdateInput = { status: rule.to, version: { increment: 1 }, updatedAt: now }
-    if (move === 'start') data.startedAt = job.startedAt ?? now
-    // B-W2b-96 (QHS-190): the failure code and the minutes from the start are part of the hand-back, cleared with it.
-    const minutesSpent = move === 'handBack' ? minutesSpentOf(job.startedAt, now) : null
-    if (move === 'handBack') Object.assign(data, { handedBackAt: now, ...person, workDone, machineAfter: body.machineAfter! as DbMachineStatus, failureCode: body.failureCode ?? null, minutesSpent })
-    if (move === 'reopen') Object.assign(data, { handedBackAt: null, handedBackById: null, handedBackByWorkerId: null, workDone: null, machineAfter: null, failureCode: null, minutesSpent: null, leadConfirmedAt: null, leadConfirmedById: null, leadConfirmedByWorkerId: null })
-    if (move === 'close') Object.assign(data, { closedAt: now, closedById: context.actorId })
-    if (move === 'cancel') Object.assign(data, { cancelledAt: now, cancelReason: body.reason!.trim() })
-    await tx.maintenanceJob.update({ where: { id: job.id }, data, select: { id: true } })
-
-    // The machine's status after the move.
-    const machineAfter = move === 'handBack' ? body.machineAfter! : move === 'close' ? ((job.machineAfter as MachineAfter | null) ?? null) : null
-    const otherStarted = move === 'cancel' ? await tx.maintenanceJob.count({ where: { machineId: machine.id, id: { not: job.id }, status: { in: [...STARTED_JOB_STATUSES] } } }) : 0
-    const to = statusAfterJobMove({ move, status: machine.status as MachineStatus, machineAfter, floor: context.audience === 'floor', otherStartedJob: otherStarted > 0 })
-    if (to) {
-      const reason = to === 'DO_NOT_USE' ? handBackReason(job.number, machineAfter ?? 'DO_NOT_USE', workDone ?? job.workDone ?? '') : to === 'RETIRED' ? `Retired: handed back as retired (job ${job.number}).` : to === 'DOWN' ? `Down: job ${job.number} was cancelled before the machine was handed back.` : null
-      await moveMachine(tools, machine, to, { reason, cause: 'JOB', recordType: 'MaintenanceJob', recordId: job.id, by: byOf(context) })
-    }
-    const scope = { companyId: job.companyId, siteId: job.siteId }
-    tools.audit({
-      action: `plant.${move}Job`,
-      recordType: 'MaintenanceJob',
-      recordId: job.id,
-      ...scope,
-      before: { status: job.status },
-      after: { status: rule.to, ...(move === 'handBack' ? { workDone, machineAfter: body.machineAfter, ...person, action: body.action ?? null, failureCode: body.failureCode ?? null, minutesSpent } : {}), ...(move === 'cancel' ? { cancelReason: body.reason!.trim() } : {}) },
-    })
-    tools.emit({ type: 'maintenance_job.moved', subject: job.id, ...scope, payload: { jobId: job.id, number: job.number, machineId: job.machineId, move, from: job.status as JobStatus, to: rule.to, machineAfter: move === 'handBack' ? body.machineAfter! : null, by: byOf(context) } })
+    await moveJobInCommand(tools, context, machine, job, move, body)
     return { job: await jobAnswer(tx, context, job.id, now), machine: await machineAnswer(tx, context, machine.id) }
   })
   return { ...result, replayed }
