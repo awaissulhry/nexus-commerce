@@ -124,7 +124,7 @@ export async function basketChecks(caller: CommandCaller) {
       code: fact.code,
       size: fact.size,
       toMeasure: fact.toMeasure !== null,
-      garments: fact.quantity,
+      garments: fact.garments,
       label: fact.label,
       picture: pictures.get(fact.workOrderSizeId) ?? null,
       serials: serials.flatMap((serial) => (serial.bundleId === fact.bundleId ? [serial.serial] : [])),

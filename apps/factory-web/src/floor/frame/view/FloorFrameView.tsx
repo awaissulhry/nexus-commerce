@@ -25,6 +25,7 @@ import type { DeviceHurt } from '../../calls/use-device-hurt'
 import { CallsStrip } from '../../calls/view/CallsStrip'
 import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
+import { EmergencyLine } from './EmergencyLine'
 import '../../floor.css'
 
 /**
@@ -98,9 +99,9 @@ export interface FrameModel {
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
-  deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
+  deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string | null } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string | null; readonly unsent: TickState | null } | null
 }
 
 export type FrameAction =
@@ -375,9 +376,10 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
           </div>
         </div>
       </Modal>
-      <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog">
+      <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog" help={false}>
         <div className="fw-floor-dialog-body">
           <p className="fw-floor-dialog-line">{t('frame.helpDialog.body')}</p>
+          <EmergencyLine />
           <p className="fw-floor-dialog-line fw-floor-muted">{t('frame.helpDialog.later')}</p>
           <div className="fw-floor-dialog-actions">
             <FloorButton size="lg" variant="primary" icon={<X />} onClick={() => send({ type: 'help', open: false })}>

@@ -58,6 +58,8 @@ export const manifest = defineManifest({
   // ---- owr-s5-6 (F2, F3): another team's basket — ONE "Help: take it" (floor.work, the device's site; the handler checks the
   // department, the team and the restriction); the handover note's voice (the team leader's: floor.lead, the device's site; the
   // handler checks the note is on the leader's team's line and asks production.dispatch.handover for the writes) ----
+  'POST /production/baskets/help-team/stop': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /production/baskets/:bundleId/help-team': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/baskets/:bundleId/help-take': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/baskets/team/handover/:noteId/voice': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'POST /production/baskets/team/handover/:noteId/voice/:fileId/complete': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },

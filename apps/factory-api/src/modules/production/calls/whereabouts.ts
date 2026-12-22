@@ -28,6 +28,8 @@ export interface Whereabouts {
   readonly lineId: string | null
   /** The device's own station: a fixed tablet's (the station's waiting books only there). */
   readonly deviceStationId: string | null
+  /** Where they stood in their last session on their own phone and have not said today (./store.ts): asked, never named as the place of a call. */
+  readonly notSaid: { readonly departmentId: string; readonly stationId: string | null } | null
 }
 
 const STATION = { id: true, code: true, name: true, siteId: true, lineId: true, status: true, workCentre: { select: { kind: true } } } as const
@@ -44,7 +46,7 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
       stations: said && session.stationId ? await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: STATION }) : [],
     }
   })
-  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId }
+  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId, notSaid: session.notSaid }
 
   const taken = stations.find((station) => station.id === session.stationId) ?? null
   const known: SiteStation[] = stations.map(({ workCentre, status, ...station }) => ({ ...station, kind: workCentre.kind, active: status === 'ACTIVE' }))
@@ -54,7 +56,7 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
     return pick.kind === 'TAKEN' ? pick.station.id : null
   }
   const picked = taken && taken.id !== (await byItself()) ? { id: taken.id, code: taken.code, name: taken.name } : null
-  return { stationId: null, picked, departmentId: session.departmentId, lineId: taken?.lineId ?? device.lineId, deviceStationId: device.stationId }
+  return { stationId: null, picked, departmentId: session.departmentId, lineId: taken?.lineId ?? device.lineId, deviceStationId: device.stationId, notSaid: null }
 }
 
 /**

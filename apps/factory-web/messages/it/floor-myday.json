@@ -13,7 +13,7 @@
   },
   "pin": {
     "title": "Solo tu",
-    "meaning": "Il tuo lavoro e la tua paga su un tablet condiviso: inserisci il PIN, anche se sei entrato con il badge. La schermata si chiude dopo 60 secondi senza un tocco.",
+    "meaning": "Il tuo lavoro e la tua paga: inserisci il PIN, anche se sei entrato con il badge. La schermata si chiude dopo 60 secondi senza un tocco.",
     "again": "È passato un momento: inserisci di nuovo il PIN per continuare."
   },
   "privacy": {

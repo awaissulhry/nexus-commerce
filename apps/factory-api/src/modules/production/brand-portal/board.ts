@@ -40,7 +40,7 @@ export async function productionBoard(app: FastifyInstance, request: FastifyRequ
     level: read.settings.level,
     always: always.map((department) => department.id),
     orders: items.map((row) => ({ id: row.id, stage: row.stage?.code ?? null, pieces: row.pieces, shipped: shipped.get(row.id) ?? 0 })),
-    baskets: baskets.facts.map((basket) => ({ orderId: basket.salesOrderId!, departmentId: basket.department?.id ?? null, ready: basket.ready, route: basket.routeDepartmentIds, pieces: basket.quantity })),
+    baskets: baskets.facts.filter((basket) => basket.garments > 0).map((basket) => ({ orderId: basket.salesOrderId!, departmentId: basket.department?.id ?? null, ready: basket.ready, route: basket.routeDepartmentIds, pieces: basket.garments })),
   })
   return { asOf: toUtcIso(now), ...levelOf(read), chip: query.chip, chips, count: items.length, items, lanes: board.lanes.map((lane) => laneOf(lane, departments)), unplaced: [...board.unplaced], more: baskets.more, live: LIVE }
 }

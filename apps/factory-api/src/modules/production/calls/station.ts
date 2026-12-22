@@ -78,7 +78,7 @@ export async function namedWorker(tx: Pick<CommandTx, 'productionSettings' | 'wo
  * The site, and where the person stands (./whereabouts.ts): at the tablet's own station, or in the department they picked, which their call
  * says in words.
  */
-async function placeOf(caller: CommandCaller, context: FloorContext) {
+export async function placeOf(caller: CommandCaller, context: FloorContext) {
   const site = await caller.withClient((db) => siteOf(db, context.siteId))
   if (!site) throw new NotFoundError('Site not found.')
   return { site, ...(await whereaboutsOf(caller, context)) }
@@ -142,6 +142,8 @@ export async function stationState(caller: CommandCaller) {
       subject,
       /** Said on every card of a person hurt, also when the call could not go out. */
       emergency: await siteNumberOf(db, place.site.id),
+      /** The department they stood in last and have not said today: "Still at Cutting?" is asked after a call went out. */
+      stoodAt: place.notSaid?.departmentId ?? null,
       station: station ? { id: station.id, code: station.code, name: station.name, line: station.line ? { id: station.line.id, code: station.line.code, name: station.line.name } : null } : null,
       /** At no station: the place a call from here says, in the language of who is signed in; null: not known, it is asked after the call. */
       place: read,

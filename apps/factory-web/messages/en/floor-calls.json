@@ -46,6 +46,7 @@
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
+  "ambulanceToo": "Badly hurt? Call the ambulance too.",
   "callAgain": "Call again: everybody hears it",
   "alone": {
     "called": "Help is called."
@@ -53,6 +54,7 @@
   "notSent": {
     "title": "NOT SENT YET",
     "do": "Call {number}. Call out loud.",
+    "doAmbulance": "Call the ambulance. Call out loud.",
     "goes": "Nobody knows of it. It goes by itself when the network is there."
   },
   "closed": {

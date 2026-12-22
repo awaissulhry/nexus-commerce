@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { anonymousRefusal, ANONYMOUS_KINDS, INCIDENT_LIMITS, KIND_WORDS, reportRefusal } from '@nexus/factory-domain/safety/incidents/rules'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import { readFileSync } from 'node:fs'
@@ -18,7 +17,6 @@ import { hurtWaiting, pressHurt } from '../help/hurt'
 import { sendPayload } from '../help/model'
 import { offerIncident, takeIncidentOffer } from './handoff'
 import {
-  EMERGENCY,
   EMPTY_DRAFT,
   hurtCallOf,
   isKnownRefusal,
@@ -59,8 +57,11 @@ const draft = (extra: Partial<IncidentDraft> = {}): IncidentDraft => ({ ...EMPTY
 const person = (who: PersonDraft['who'], extra: Partial<PersonDraft> = {}): PersonDraft => ({ id: `p-${who}`, who, name: who === 'OUTSIDE' ? 'Autista Demo' : 'Ada Demo', involvement: 'INJURED', ...extra })
 
 describe('someone hurt first', () => {
-  it('a number shows before any read: the common one, until the device said the one of its site', () => {
-    expect(EMERGENCY).toBe(COMMON_EMERGENCY_NUMBER)
+  it('a device that knows no number says to call the ambulance, big, with nothing to press; never the number of another country', () => {
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(EmergencyBanner, { model: { number: null, dials: true, firstAiders: null, help: { kind: 'send', label: 'Safety', failed: true } }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'h' })))
+    expect(html).toContain('the ambulance')
+    expect(html).toContain('Call the ambulance, and call out loud.')
+    expect(html).not.toMatch(/tel:|112/)
   })
 
   it('the tiles are Incident (someone hurt) · Near miss · Hazard, in factory-domain’s words in both languages', () => {

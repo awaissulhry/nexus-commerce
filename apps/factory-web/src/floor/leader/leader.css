@@ -669,11 +669,14 @@
   text-overflow: clip;
   white-space: normal;
 }
-.fw-ld-chip.is-away {
-  /* longer words stand on two lines, never past the chip */
+.fw-ld-chip.is-words {
+  /* longer words stand on two lines, never past the chip or under the arrow */
   padding: var(--nds-space-2) var(--nds-space-8);
-  border: 1px dashed var(--nds-border-strong);
+  line-height: 1.25;
   white-space: normal;
+}
+.fw-ld-chip.is-away {
+  border: 1px dashed var(--nds-border-strong);
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
 }

@@ -67,6 +67,17 @@ describe('the tiles and their points', () => {
     expect(card.match(/aria-haspopup="dialog"/g)).toHaveLength(2)
     expect(card).toMatch(/data-done="true"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-done="true"/)
   })
+
+  it('an open tile has its points written on it: one tap says that each of them is good, and beside it one opens them for what is not on this garment', () => {
+    const tree = (steps: readonly QualityStep[]) => draw(createElement(QcCard, { model: { steps, progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true }, onAction: () => undefined }))
+    const card = tree([LABELS])
+    for (const words of ['CE marking', 'Size label', 'Care label', 'Fibre composition label', 'Not on it']) expect(card, words).toContain(words)
+    expect(marksOf(LABELS, [])).toEqual(LABELS.points!.map((point) => point.code))
+    // Another person's tick is not the signer's: the tile is open for them, and says so beside its points.
+    const others = tree([{ ...LABELS, ticked: true }])
+    expect(others).toContain('CE marking')
+    expect(others).toContain('Someone else ticked this.')
+  })
 })
 
 describe('packing', () => {

@@ -40,6 +40,7 @@ import { basketPath } from './basket/model'
 import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
+import { keepSiteNumber, siteNumberOf } from './frame/site-number'
 import { numberHere } from './tasks/help/kept'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
@@ -52,7 +53,11 @@ import { runDoneUndo } from './basket/undo/done'
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
+import { WindowHelp } from './frame/view/WindowHelp'
+import { HurtAbove } from './calls/view/HurtAbove'
+import { WindowHelpContext, type WindowHelpProps } from '../lib/window-shell/window-help'
 import { guardSamePlace } from './frame/same-place'
+import { EmergencyNumber } from './frame/view/EmergencyLine'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -220,6 +225,8 @@ const CLOCK = '/floor/clock'
 const MY_DAY = '/floor/myday'
 /** B-W2b-70: Call for help (SCR-172), the frame's Help button; the Line view (SCR-168), where a LINE tablet lands. */
 const HELP = '/floor/help'
+/** Pages that are about help themselves: their windows have no second Help. */
+const ABOUT_HELP = new Set([HELP, '/floor/incident'])
 /** The pages that say themselves where the call for a person hurt stands. */
 const SAYS_UNSENT: ReadonlySet<string> = new Set([TASK_ROUTES.help, TASK_ROUTES.incident])
 const LINE_VIEW = '/floor/lineview'
@@ -678,6 +685,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // Nobody is signed in: the device calls by itself.
   const alone = device !== null && me === null
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
+  // The number to call for a person hurt: of this device's own site, before the sign-in too, and kept for a start with no network.
+  // The sign-in brings the number (kept on the device); a page that asked the office since knows the newest (tasks/help/kept.ts).
+  const signInNumber = siteNumberOf(me, device)
+  const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
+  const deviceKey = me?.device.id ?? device?.device.id ?? null
+  useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -714,8 +727,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id, device.site.emergencyNumber) } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
+        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
+        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -789,7 +802,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -877,15 +890,29 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     appUpdate: { ...updateSnapshot, step },
   }
 
+  // The red Help in the head of every window: a window covers the page's own.
+  const goHelp = useRef<(close: () => void) => void>(() => undefined)
+  goHelp.current = (close) => {
+    if (helpDoor.fromWindow(close)) return
+    if (me) router.push(HELP)
+    else setUi((current) => ({ ...current, help: true }))
+  }
+  const [WindowHelpHere] = useState(() => ({ close }: WindowHelpProps) => <WindowHelp onPress={() => goHelp.current(close)} />)
+
   return (
     <I18nProvider locale={locale} messages={messages}>
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
-          {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
-          <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
-          {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
-          <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
+          <WindowHelpContext.Provider value={ABOUT_HELP.has(pathname) ? null : WindowHelpHere}>
+            <EmergencyNumber number={siteNumber}>
+              {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
+              <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+              <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
+              {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
+              <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
+              {me ? <HurtAbove calls={callsForMe.calls} sent={callsForMe.sent} cards={callsForMe.cards} onPress={callsForMe.press} onDrawn={callsForMe.drawn} onBasket={(code) => router.push(basketPath(code))} number={siteNumber} /> : null}
+            </EmergencyNumber>
+          </WindowHelpContext.Provider>
         </FloorContext.Provider>
       </FloorWordsProvider>
     </I18nProvider>

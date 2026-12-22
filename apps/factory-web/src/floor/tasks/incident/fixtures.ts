@@ -1,7 +1,7 @@
 import { ANONYMOUS_KINDS } from '@nexus/factory-domain/safety/incidents/rules'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { DEMO_OPERATOR, onFloor, signedInFrame } from '../../frame/fixtures'
-import { EMERGENCY, EMPTY_DRAFT, whereTiles, type IncidentDraft, type PersonDraft, type PhotoUpload, type WherePick } from './model'
+import { EMPTY_DRAFT, whereTiles, type IncidentDraft, type PersonDraft, type PhotoUpload, type WherePick } from './model'
 import type { EmergencyModel } from './view/IncidentParts'
 import { IncidentView, type IncidentStep, type IncidentViewModel, type SentReport } from './view/IncidentView'
 
@@ -40,7 +40,7 @@ const WHERE_OFFLINE = whereTiles({ station: SEW, machines: [], areas: [] })
 const HERE: WherePick = { kind: 'here' }
 
 const emergency = (extra: Partial<EmergencyModel> = {}): EmergencyModel => ({
-  number: EMERGENCY,
+  number: '112',
   firstAiders: [
     { name: 'Marta Demo', shift: 'Turno A' },
     { name: 'Luca Demo', shift: 'Turno B' },

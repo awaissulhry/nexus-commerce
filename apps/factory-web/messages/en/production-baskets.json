@@ -16,6 +16,7 @@
     "open": "Open basket {code}",
     "first": "First",
     "problem": "Problem",
+    "cameBack": "Came back",
     "late": "Late",
     "dayOver_other": "{count} days late",
     "dayOver_one": "{count} day late",

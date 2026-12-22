@@ -64,8 +64,8 @@ export const HELP_TAKE_REFUSALS = Object.freeze({
   TAKEN: refusal('TAKEN', 'Someone of the team has this basket now.', 'Ask the team leader.'),
 })
 
-/** POST /production/baskets/:bundleId/help-take (see the file's head). */
-export async function helpTake(caller: CommandCaller, bundleId: string, body: HelpTakeBody, key?: string): Promise<HelpTakeAnswer & { readonly replayed: boolean }> {
+/** Another team's basket in this department, that this worker may help with: the facts of the take, or its refusal in words. */
+export async function otherTeamsBasket(caller: CommandCaller, bundleId: string) {
   const context = floorOf(caller)
   if (!holds(actorOf(context), FLOOR_WORK)) throw new ForbiddenError('Taking a basket is done on a floor device signed in to work.')
   const bundle = await caller.withClient((db: Reader) => db.bundle.findUnique({ where: { id: bundleId }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
@@ -105,7 +105,13 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
   if (facts.departmentId !== facts.hereDepartmentId) refuse(HELP_TAKE_REFUSALS.OTHER_DEPARTMENT)
   if (!facts.workerTeam || !basketTeam || facts.workerTeam === basketTeam) refuse(HELP_TAKE_REFUSALS.NOT_OTHER_TEAM)
   if (facts.scanSubject !== 'WORKER') refuse(HELP_TAKE_REFUSALS.NAMES_NO_WORKERS)
-  const operationId = facts.operationId!
+  return { context, bundle, workOrder, order, basketTeam: basketTeam!, facts: { ...facts, operationId: facts.operationId } }
+}
+
+/** POST /production/baskets/:bundleId/help-take (see the file's head). */
+export async function helpTake(caller: CommandCaller, bundleId: string, body: HelpTakeBody, key?: string): Promise<HelpTakeAnswer & { readonly replayed: boolean }> {
+  const { context, bundle, workOrder, order, basketTeam, facts } = await otherTeamsBasket(caller, bundleId)
+  const operationId = facts.operationId
 
   const deviceTime = body.occurredAt ? parseInstant(body.occurredAt) : null
   const place = { id: bundle.id, companyId: workOrder.companyId, siteId: workOrder.siteId }

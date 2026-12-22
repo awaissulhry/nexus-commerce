@@ -532,7 +532,7 @@ function documentsCheck(lot: LotFacts, documents: ReleaseFacts['documents'], tod
     else missing.push(LOT_DOCUMENT_WORDS[kind])
   }
   if (missing.length === 0 && expired.length === 0) return ok('SUPPLIER_DOCUMENTS', `The supplier documents are here: ${needed.map((kind) => LOT_DOCUMENT_WORDS[kind]).join(', ')}.`)
-  return open('SUPPLIER_DOCUMENTS', `Missing supplier documents (QHS-030): ${[...missing, ...expired].join('; ')}.`, 'Attach them to the lot.')
+  return open('SUPPLIER_DOCUMENTS', `Missing supplier documents: ${[...missing, ...expired].join('; ')}.`, 'Attach them to the lot.')
 }
 
 function holdCheck(lot: LotFacts, mode: ChecklistMode): Check {

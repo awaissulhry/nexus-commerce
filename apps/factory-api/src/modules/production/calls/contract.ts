@@ -151,6 +151,8 @@ export const stationStateContract = defineContract({
       subject: z.enum(['WORKER', 'STATION']),
       /** The emergency number of the country the site stands in. */
       emergency: z.string(),
+      /** The department the person stood in last on their own phone and has not said today; null: said, or none. */
+      stoodAt: id().nullable(),
       station: stationOut.nullable(),
       /** At no station: the place a call from here says (the department picked); null: not known, it is asked after the call. */
       place: z.string().nullable(),
@@ -272,6 +274,8 @@ export const forMeContract = defineContract({
           before: z.string().nullable(),
           /** The reader was on the way, and somebody else closed it a moment ago: who (a role). Null: it is open. */
           closed: z.enum(CALL_CLOSERS).nullable(),
+          /** A person hurt: the number to call at the site of the call, so every phone that hears it shows the same one. Null: another kind of call. */
+          emergency: z.string().nullable(),
         }),
       ),
     }),

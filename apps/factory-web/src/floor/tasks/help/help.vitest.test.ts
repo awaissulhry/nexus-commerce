@@ -8,6 +8,7 @@ import type { CallType, HelpCall, HelpStation } from './api'
 import { keepHelp, keptHelp } from './kept'
 import { callAskWords } from '../../../lib/line-board/model'
 import { askOf, askReasons, asksPlace, callOfPress, callTone, callWords, closePayload, comingOf, detailsHeld, detailsOf, followUpOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, progressOf, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { EmergencyNumber } from '../../frame/view/EmergencyLine'
 import { designScreen } from './fixtures'
 
 const type = { id: 'type-1', kind: 'MATERIAL', code: 'MATERIAL', labelIt: 'Materiale', labelEn: 'Material', labelI18n: { ro: 'Material' }, icon: null, colour: '#B87503' } as const
@@ -205,5 +206,34 @@ describe('a call for help never waits for a question', () => {
       expect(words.floor?.['frame.helpDialog.body'], locale).toBeTruthy()
     }
     expect(CATALOGUE.en.floor?.['frame.helpDialog.body']).toBe('Call out loud now, or use the line lamp.')
+  })
+})
+
+describe('the ambulance stands on every page of Help', () => {
+  const View = designScreen.view as ComponentType<{ model: unknown }>
+  const drawn = (id: string, number: string | null = '1122', locale: 'en' | 'it' | 'ur' = 'en') =>
+    renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['shell', 'floor', 'floor-help', 'floor-tasks', 'floor-incident', 'floor-calls']) }, createElement(EmergencyNumber, { number, children: createElement(View, { model: { ...(designScreen.cases.find((entry) => entry.id === id)!.model as object), number } }) })))
+  const LINE = 'class="fw-emergency-line"'
+
+  it('the number of the site, one press rings it: the pictures, a call that is out, one that waits here, one that was refused, no network', () => {
+    for (const id of ['tiles', 'tiles-offline', 'call-sent', 'call-safety', 'saved', 'saved-offline', 'refused', 'no-network', 'problem', 'solved']) {
+      const html = drawn(id)
+      expect(html.split(LINE).length - 1, id).toBe(1)
+      expect(html, id).toContain('href="tel:1122"')
+    }
+    expect(drawn('tiles', '1122', 'ur')).toContain('کوئی بری طرح زخمی ہے؟ پہلے 1122 پر فون کریں۔')
+  })
+
+  it('stands first where somebody is hurt or nobody can be called, else after what the page is for', () => {
+    const first = (id: string, words: string) => drawn(id).indexOf(LINE) < drawn(id).indexOf(words)
+    expect([first('call-safety', 'By mistake'), first('no-network', 'Someone is hurt'), first('saved-offline', 'line lamp')]).toEqual([true, true, true])
+    expect(first('tiles', 'Someone is hurt')).toBe(false)
+  })
+
+  it('a device that knows no number says to call the ambulance, never a guess', () => {
+    for (const id of ['tiles', 'call-safety', 'no-network']) {
+      expect(drawn(id, null), id).toContain('Call the ambulance')
+      expect(drawn(id, null), id).not.toMatch(/tel:|112/)
+    }
   })
 })

@@ -1,3 +1,4 @@
+import { CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { useSyncExternalStore } from 'react'
 import { RECORD_MAX, type RecordDept, type SentBasket } from './record'
 
@@ -110,8 +111,11 @@ export function addSent(entry: SentEntry): void {
  * step 12: a Start's department, a Change all move's baskets.
  */
 export function sentEntryOf(kind: string, payload: Readonly<Record<string, unknown>>, id: string, workerId: string, at: Date, note: SentNote = {}): SentEntry {
-  const code = typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : note.code?.trim() || null
-  const typeCode = note.typeCode?.trim() || null
+  // A call for help that goes by its code (a person hurt) names its kind there, never a basket.
+  const own = typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : null
+  const call = kind === CALL_SEND_KIND
+  const code = (call ? null : own) ?? (note.code?.trim() || null)
+  const typeCode = note.typeCode?.trim() || (call ? own : null)
   return {
     id,
     kind,

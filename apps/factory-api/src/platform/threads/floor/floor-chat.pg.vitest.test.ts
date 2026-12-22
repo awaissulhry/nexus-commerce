@@ -176,7 +176,7 @@ beforeAll(async () => {
     [A.phoneSession, A.tenant, A.siteA1, A.phone, A.operator, randomBytes(32).toString('hex')],
   )
   await admin('UPDATE "Device" SET "currentSessionId" = $2, "inUseSince" = now() WHERE id = $1', [A.phone, A.phoneSession])
-  await replica('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3 WHERE id = $1', [A.phoneSession, A.molding, A.sew1])
+  await replica('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3, "placeToldAt" = now() WHERE id = $1', [A.phoneSession, A.molding, A.sew1])
   // The team leader acknowledged the notice too (a copy of the operator's), so A1 names them in a message.
   await admin(
     'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2',

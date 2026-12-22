@@ -15,7 +15,7 @@ import '../calls.css'
  * A person is hurt where nobody is signed in (the sign-in page, a tablet's clock): the red button and the number, and after the press how
  * the call stands. It names nobody: neither who called nor who comes.
  */
-export function DeviceHurtCard({ hurt, number }: { readonly hurt: DeviceHurt; readonly number: string }) {
+export function DeviceHurtCard({ hurt, number }: { readonly hurt: DeviceHurt; readonly number: string | null }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const th = useT('floor-help')

@@ -21,9 +21,10 @@ import { workerLineOf } from './worker-line'
  * 2026-12-02; P has one tap per department) — the team's line picks it: the ONE of them on the line the worker works on now (a
  * running loan's line, else their live team's at the site; factory-domain production/baskets/station-pick); only where it cannot
  * (none or several on that line, no team, no line) none is taken yet, `choose` lists their names once and the phone sends the pick
- * again with `stationId` — a station picked by hand wins. Never a station of another site or another line. `takenBy` says why the station
- * was taken (HAND · ONLY · TEAM_LINE; null: none). Both end with the session (a new session starts with none; on a person's own phone where
- * they stood last: platform/auth/floor/own-phone lastPlaceOf).
+ * again with `stationId` — a station picked by hand wins. Never a station of another site or another line: a help call must reach a
+ * real station's light. `takenBy` says why the station was taken (HAND · ONLY · TEAM_LINE; null: none). Both end with the session (a
+ * new session starts with none; on a person's own phone where they stood last: platform/auth/floor/own-phone lastPlaceOf, not said today
+ * until they pick or say it: `placeToldAt`).
  *
  * Scans never read the session's station (settle 2: they keep the device's). A help call says the DEPARTMENT; it names the station only when
  * it was picked by hand (calls/whereabouts), and the open call of a person hurt goes with the pick (calls/follow).
@@ -74,7 +75,7 @@ export async function pickDepartment(caller: CommandCaller, body: PickInput, ide
     caller,
     { name: 'floor.session.pickDepartment', idempotencyKey: idempotencyKey ?? `${context.deviceId}.department.${body.departmentId}.${station?.id ?? 'none'}.${minute}`, input: body },
     async (tools) => {
-      await tools.tx.floorSession.update({ where: { id: sessionId }, data: { departmentId: facts.look.id, stationId: station?.id ?? null }, select: { id: true } })
+      await tools.tx.floorSession.update({ where: { id: sessionId }, data: { departmentId: facts.look.id, stationId: station?.id ?? null, placeToldAt: now }, select: { id: true } })
       tools.audit({ action: 'floor.session.pickDepartment', recordType: 'FloorSession', recordId: sessionId, companyId: facts.companyId, siteId: context.siteId, after: { departmentId: facts.look.id, stationId: station?.id ?? null } })
       return { sessionId }
     },

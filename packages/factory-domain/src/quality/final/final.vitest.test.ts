@@ -135,7 +135,7 @@ describe('the computed result and the override (QHS-013)', () => {
     expect(decisionProblems('PASS', pass, null)).toEqual([])
     expect(decisionProblems('PASS', pass, 'because')[0]!.path).toBe('overrideReason')
     expect(isOverride('PASS', counts)).toBe(true)
-    expect(decisionProblems('PASS', counts, '')[0]!.message).toMatch(/^The rules say FAIL: a PASS over it is an override with your written reason \(QHS-013\)\. Say why/)
+    expect(decisionProblems('PASS', counts, '')[0]!.message).toMatch(/^The rules say FAIL: a PASS over it is an override with your written reason\. Say why/)
     expect(decisionProblems('PASS', counts, 'The customer accepts two loose threads on the lining (written concession).')).toEqual([])
     expect(decisionProblems('PASS', hard, 'We need them shipped.')[0]!.message).toMatch(/^A PASS over this FAIL is never signed: 1 garment\(s\) with a critical defect/)
     // A FAIL over a PASS (the inspector saw what the counts do not show) is an override too: with a reason.

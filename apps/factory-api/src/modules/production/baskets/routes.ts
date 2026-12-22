@@ -25,7 +25,8 @@ import { askContract, missingContract, teamAsksContract } from './team-day-contr
 // ---- end server B imports ----
 // ---- owr-s5-6 imports ----
 import { helpTake } from './help-take'
-import { helpTakeContract } from './help-take-contract'
+import { helpTakeContract, helpTeamContract, helpTeamStopContract } from './help-take-contract'
+import { helpTeam, stopHelpingTeam } from './help-team'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
 import { handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
 // ---- end owr-s5-6 imports ----
@@ -146,6 +147,8 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- end server B ----
 
   // ---- owr-s5-6 (F2): another team's basket, ONE "Help: take it" (201 a new take, 200 a resend of its key) ----
+  app.post('/production/baskets/help-team/stop', { schema: helpTeamStopContract }, (request) => stopHelpingTeam(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/production/baskets/:bundleId/help-team', { schema: helpTeamContract }, (request) => helpTeam(request, request.params.bundleId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/baskets/:bundleId/help-take', { schema: helpTakeContract }, async (request, reply) => {
     const { replayed, ...answer } = await helpTake(request, request.params.bundleId, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(answer)

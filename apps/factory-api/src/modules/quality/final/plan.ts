@@ -206,7 +206,7 @@ export async function namedPlan(db: Reader, companyId: string, planId: string): 
   if (!plan || plan.companyId !== companyId) throw new ValidationError("Not an inspection plan of the work order's company.", [{ path: at, message: "Not an inspection plan of the work order's company." }])
   if (plan.stage !== 'FINAL') throw new ValidationError(`${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.`, [{ path: at, message: `${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.` }])
   const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: VERSION_COLUMNS })
-  if (!version) throw new InvalidStateError(`${plan.code} has no approved version: a second person approves a version before an inspection runs on it (QHS-016).`)
+  if (!version) throw new InvalidStateError(`${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`)
   return { plan: { id: plan.id, code: plan.code, name: plan.name, appliesTo: chipsOf(plan.appliesTo), approved: { id: version.id, number: version.number } }, version }
 }
 

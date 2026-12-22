@@ -54,7 +54,6 @@
     "sentBack": "Rimandato"
   },
   "measure": {
-    "chip": "Su misura",
     "paper": "Su misura: le misure sono sul foglio nel cesto.",
     "noPaper": "Su misura: cerca il foglio con le misure. Non c'è? Chiedi al capo squadra.",
     "base": "Il modello parte dalla taglia {size}."
@@ -65,7 +64,7 @@
     "all": "Tutti i reparti",
     "title": "Reparto",
     "note": "Questo dispositivo sta in un reparto. Tocca per cambiarlo.",
-    "noteWorker": "L'ufficio stabilisce il reparto di questo dispositivo. Qui puoi toccare per provare ogni reparto.",
+    "noteWorker": "Tocca il reparto dove lavori adesso.",
     "chooseStation": "Questo reparto ha più postazioni. Quale?",
     "noStation": "Questo reparto non ha una postazione in questo sito. Chiedi all'ufficio di aggiungerne una.",
     "offline": "Niente rete: il reparto cambia quando torna.",
@@ -111,16 +110,16 @@
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
     "askLeader": "Chiedi al capo squadra",
-    "helpTake": "Aiuta: prendilo",
+    "helpTake": "Prendilo per l'altra squadra",
+    "helpTeam": "Aiuta questa squadra oggi",
+    "helps": "Oggi aiuti {team}",
+    "helpsStop": "Smetti di aiutare",
     "pickDepartment": "Scegli prima il tuo reparto.",
     "asked": "Chiesto",
     "takeAnyway": {
       "title": "Prenderlo comunque?",
       "warning": "Le tue abilità non coprono ancora del tutto questa fase. Scrivi perché lo prendi comunque: il motivo resta con la presa.",
-      "reason": "Perché",
-      "send": "Prendilo comunque",
-      "back": "Indietro",
-      "needsReason": "Prima scrivi il perché."
+      "send": "Prendilo comunque"
     }
   },
   "stepBar": {
@@ -135,6 +134,8 @@
   "dock": {
     "label": "Il prossimo passo",
     "start": "Inizia",
+    "inspect": "Controlla: Collaudo finale",
+    "waitsInspection": "Aspetta il Collaudo finale",
     "pause": "Pausa",
     "done": "Fatto",
     "passed": "Superato",
@@ -391,6 +392,10 @@
   },
   "refused": {
     "ALREADY_REPORTED": "Questa fase è già fatta. Tocca Cambia per mandare avanti il cesto, o chiedi al capo squadra.",
+    "COUNT_STANDS": "Questo cesto è tornato e qui il conteggio c'è già. Correggi quel conteggio.",
+    "ASKED_ALREADY": "Il capo squadra ha già il nuovo conteggio di questo cesto. Va avanti dopo il suo sì.",
+    "WAITS_INSPECTION": "Questo cesto aspetta il Collaudo finale. Quando è superato, va avanti da solo.",
+    "NOT_CHECKED": "Non ancora controllato. Riporta il cesto alla Qualità.",
     "OPEN_BY_OTHER": "Un’altra persona sta lavorando su questo cesto. Chiedi al capo squadra.",
     "takeOver": "Ora non puoi prendere questo cesto. Qualcuno ci lavora, o è di un’altra squadra.",
     "ALREADY_RUNNING": "Stai già lavorando su questo cesto.",
@@ -488,7 +493,7 @@
     "back": "Indietro",
     "allGood": "Tutto bene",
     "takeOff": "Togli la spunta",
-    "pointsLook": "Guarda ogni punto sul capo. Poi spunta.",
+    "pointsLook": "Guarda ogni punto sul capo. Poi premi Tutto bene.",
     "pointsOther": "Ha spuntato qualcun altro. Firmi tu: guarda ogni punto di persona.",
     "pointsDone": "Hai guardato questi punti.",
     "notOnIt": "Non su questo capo",
@@ -509,11 +514,18 @@
     "statementWhy": "Qui i registri non nominano chi lavora. Solo chi non ha fatto questo capo può rilasciarlo.",
     "statement": "Non ho fatto io questi capi",
     "notGoodTitle": "Non va bene: che cosa?",
-    "notGoodLine": "Un tocco rimanda {code} a {dept}. Lì leggono la tua parola sul cesto.",
+    "notGoodLine": "Un tocco rimanda {code}. La parola dice chi lo sistema; lo leggono sul cesto.",
+    "sendTo": "Mandalo a qualcun altro",
     "showFirst": "Prima mostralo, se vuoi",
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
     "cameBack": "È tornato: lavoralo di nuovo",
+    "waitsInspection": "Prima il Collaudo finale",
+    "waitsInspectionLine": "Guarda tutti i capi di questo ordine che aspettano qui. Quando è superato, il cesto va avanti da solo.",
+    "notChecked": "Non ancora controllato",
+    "notCheckedLine": "Questo prodotto ha un Collaudo finale. Riporta il cesto alla Qualità.",
+    "countNo": "Il capo squadra ha detto no al nuovo conteggio",
+    "countNoLine": "Conta di nuovo, o premi Fatto.",
     "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",

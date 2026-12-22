@@ -16,6 +16,7 @@
     "open": "Apri il cesto {code}",
     "first": "Prima",
     "problem": "Problema",
+    "cameBack": "Tornato",
     "late": "In ritardo",
     "dayOver_other": "{count} giorni di ritardo",
     "dayOver_one": "{count} giorno di ritardo",

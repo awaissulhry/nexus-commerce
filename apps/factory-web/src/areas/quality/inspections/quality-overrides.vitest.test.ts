@@ -221,7 +221,7 @@ describe('the server’s refusal: the kit’s 409 opens "Do it anyway…", a har
   const refusal = (issues: { path: string; message: string }[]) => new ApiError('conflict', 409, 'conflict', issues[0]?.message ?? 'Refused.', 'req-1', issues)
 
   it('override/RELEASE_WITHOUT_PASSED_INSPECTION and override/RELEASE_OVER_CELL give the warnings to pass with a reason', () => {
-    const unpassed = { path: 'override/RELEASE_WITHOUT_PASSED_INSPECTION', message: 'DEMO-INS-0012 is OPEN: only a PASSED inspection releases garments (QHS-058).' }
+    const unpassed = { path: 'override/RELEASE_WITHOUT_PASSED_INSPECTION', message: 'DEMO-INS-0012 is OPEN: only a PASSED inspection releases garments.' }
     const overs = { path: 'override/RELEASE_OVER_CELL', message: 'BLK 52 has 8 garment(s) left to release. 12 asked: 4 above the planned pieces (overproduction).' }
     expect(overrideWarningsOf(refusal([unpassed]))).toEqual([{ code: 'RELEASE_WITHOUT_PASSED_INSPECTION', words: unpassed.message }])
     expect(overrideWarningsOf(refusal([overs]))).toEqual([{ code: 'RELEASE_OVER_CELL', words: overs.message }])

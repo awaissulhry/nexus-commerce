@@ -16,7 +16,7 @@ import type { BasketPictureView } from './pictures-contract'
 /**
  * The picture of a basket — ONE rule for the phone, the board, the team leader's lists, the office's page of the basket, the final check, the package
  * and the design page: the design of its OWN order line; a line without one, the order's picture; without that, the product's (the front of its
- * colour version). `of` says which. The PRINTED card alone has another order, by its own approved look: the product's front first (cardPicturesOf).
+ * colour version, else its picture with no side marked). `of` says which. The PRINTED card alone has another order, by its own approved look: the product's front first (cardPicturesOf).
  *
  *   the floor   only a file shared with the floor of its site (sales/orders/floor-designs.ts). A line whose design the floor may not see shows no
  *               other order file in its place: a red suit is never made from the picture of a blue one
@@ -45,14 +45,14 @@ export async function basketPicturesOf(db: Reader, cellIds: readonly string[], a
       return line && (audience === 'office' || isOnFloor(line.file, cell.workOrder.siteId)) ? [[cell.id, line.picture] as const] : []
     }),
   )
-  for (const [id, front] of await frontsOf(db, cells.filter((cell) => !out.has(cell.id)))) out.set(id, front)
+  for (const [id, own] of await ownPicturesOf(db, cells.filter((cell) => !out.has(cell.id)))) out.set(id, own)
   return out
 }
 
 /**
  * Of the PRINTED cards of baskets, by their cell (../prints/sheet.ts), by the card's approved look: the product's own FRONT picture in the colour of the
  * basket (print-start/store garmentPicturesOf); without one, the design of its line (its page is printed beside the card, so the card asks no sharing
- * with the floor; never a priced file or body data); without that, none: never the order's picture, which can be another suit's.
+ * with the floor; never a priced file or body data); without that, the product's picture with no side marked; else none: never the order's picture, which can be another suit's.
  */
 export async function cardPicturesOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   const cells = await cellsOf(db, cellIds)
@@ -63,15 +63,22 @@ export async function cardPicturesOf(db: Reader, cellIds: readonly string[]): Pr
     const line = cell.salesOrderLineId ? lines.get(cell.salesOrderLineId) : undefined
     if (line?.picture.of === 'LINE') out.set(cell.id, line.picture)
   }
+  for (const [id, own] of await frontsOf(db, cells.filter((cell) => !out.has(cell.id)), null)) out.set(id, own)
   return out
 }
 
 const CELL = { id: true, salesOrderLineId: true, colourwayId: true, workOrder: { select: { tenantId: true, companyId: true, siteId: true, styleId: true, styleRevisionId: true } } } as const
 const cellsOf = async (db: Reader, cellIds: readonly string[]) => (cellIds.length === 0 ? [] : db.workOrderSize.findMany({ where: { id: { in: [...new Set(cellIds)] } }, select: CELL }))
 
-/** The product's own front, in the colour of each cell. */
-async function frontsOf(db: Reader, cells: Awaited<ReturnType<typeof cellsOf>>): Promise<Map<string, BasketPicture>> {
-  const fronts = await garmentPicturesOf(db, cells.map((cell) => ({ key: cell.id, colourwayId: cell.colourwayId, ...cell.workOrder })))
+/** The product's own picture of each cell: its front, else the one whose side nobody marked. */
+async function ownPicturesOf(db: Reader, cells: Awaited<ReturnType<typeof cellsOf>>): Promise<Map<string, BasketPicture>> {
+  const fronts = await frontsOf(db, cells)
+  return new Map([...(await frontsOf(db, cells.filter((cell) => !fronts.has(cell.id)), null)), ...fronts])
+}
+
+/** The product's own front, in the colour of each cell (`side` null: its picture with no side marked). */
+async function frontsOf(db: Reader, cells: Awaited<ReturnType<typeof cellsOf>>, side: 'FRONT' | null = 'FRONT'): Promise<Map<string, BasketPicture>> {
+  const fronts = await garmentPicturesOf(db, cells.map((cell) => ({ key: cell.id, colourwayId: cell.colourwayId, ...cell.workOrder })), side)
   return new Map([...fronts].map(([id, front]) => [id, { ...front, of: 'PRODUCT', since: null }]))
 }
 

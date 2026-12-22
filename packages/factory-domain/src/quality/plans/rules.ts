@@ -361,8 +361,8 @@ export interface ApprovalFacts {
 /** Why the person may not approve now, as the refusal's code and words; null when they may (the content is apart). */
 export function approverRefusal(facts: Pick<ApprovalFacts, 'number' | 'status' | 'authorId' | 'editorIds' | 'approverId'>): { readonly code: 'NOT_DRAFT' | 'AUTHOR' | 'EDITOR'; readonly message: string } | null {
   if (facts.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: `Version ${facts.number} is ${VERSION_STATUS_WORDS[facts.status].en.toLowerCase()}: only a draft is approved.` }
-  if (facts.approverId === facts.authorId) return { code: 'AUTHOR', message: `You wrote version ${facts.number}: a second person approves it (QHS-016).` }
-  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITOR', message: `You changed version ${facts.number}: a person who did not write it approves it (QHS-016).` }
+  if (facts.approverId === facts.authorId) return { code: 'AUTHOR', message: `You wrote version ${facts.number}: a second person approves it.` }
+  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITOR', message: `You changed version ${facts.number}: a person who did not write it approves it.` }
   return null
 }
 

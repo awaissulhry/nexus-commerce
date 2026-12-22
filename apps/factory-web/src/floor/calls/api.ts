@@ -31,6 +31,8 @@ const callForMe = z.object({
   /** They went to another place: where they were when I was coming. */
   before: z.string().nullable().default(null),
   closed: z.enum(CALL_CLOSERS).nullable().default(null),
+  /** A person hurt: the number to call at the site of the call. */
+  emergency: z.string().nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>
 export const callsForMeSchema = z.object({ calls: z.array(callForMe) })

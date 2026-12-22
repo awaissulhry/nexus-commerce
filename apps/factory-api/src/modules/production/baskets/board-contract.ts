@@ -60,6 +60,8 @@ export const basketRow = output({
    * owb-fl-lm8 (G6): on the row too (it was the card's), `mine` for the reader's own (the office: always false).
    */
   worker: output({ name: z.string(), mine: z.boolean() }).nullable(),
+  /** Sent back to be worked again (Quality's "Not good", the team leader's "Work again"), and not checked again yet: as the worker's home says it. */
+  sentBack: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow `restrictedW`): its order is restricted on the floor (need to know): the row's chip. */
   restricted: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold: ONE "On hold" chip in the place of the state (still not worked). */
@@ -72,7 +74,9 @@ export const basketRow = output({
  * `wholeStep`: the give names no basket, it is taken back whole), `at` when (null: before the history began) and `by` the worker who gave
  * it (null: the office). null: given to nobody today.
  */
-export const teamBasketRow = basketRow.extend({ givenTo: output({ name: z.string(), mine: z.boolean(), assignmentId: id(), version: z.number().int(), wholeStep: z.boolean(), at: instant().nullable(), by: z.string().nullable() }).nullable() })
+export const teamBasketRow = basketRow.extend({
+  givenTo: output({ name: z.string(), mine: z.boolean(), assignmentId: id(), version: z.number().int(), wholeStep: z.boolean(), at: instant().nullable(), by: z.string().nullable() }).nullable(),
+})
 
 /** One basket as a board card: the row and its customer, team, progress and late warning (the worker is the row's). */
 export const basketCard = basketRow.extend({
