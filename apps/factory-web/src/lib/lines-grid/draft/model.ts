@@ -164,6 +164,7 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       files: all.filter((file) => file.lineId === line.id),
       removedFiles: removed.filter((file) => file.lineId === line.id),
       picture: line.picture?.small?.url ?? null,
+      unnamed: [],
     }
     perSize(base, line.key, line.sizes.filter((entry) => entry.quantity > 0), line.pieces > 0 ? line.pieces : null)
   }
