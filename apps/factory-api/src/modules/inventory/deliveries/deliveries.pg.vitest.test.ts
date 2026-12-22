@@ -118,7 +118,7 @@ async function makeOrder(lines: readonly LineSpec[], days = 0): Promise<{ id: st
     lineIds.push(lineId)
     await admin(
       `INSERT INTO "PurchaseOrderLine" (id, "tenantId", "purchaseOrderId", "partyId", "siteId", seq, "itemId", "itemColourId", quantity, uom, "baseQuantity", "unitPrice", "netAmount", "needDate", "supplierArticleCode", "requiresCrViTest", "estimatedHides")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::"Uom", $9, 2, $11, current_date + $12::int, $13, $14, $15)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::"Uom", $9, 2, $11, (now() AT TIME ZONE 'Europe/Rome')::date + $12::int, $13, $14, $15)`,
       [lineId, A.tenant, id, A.supplier, A.siteA1, (index + 1) * 10, line.itemId, line.colourId, line.quantity, line.uom, Number(line.quantity) * 200, days, line.itemId === ZIP ? 'Z-40' : null, line.itemId === A.leather, line.hides ?? null],
     )
   }
@@ -562,10 +562,22 @@ describe('what customers send themselves', () => {
     const late = await give(orderId, '0.5', true)
     expect(await kept()).toEqual([['6.5', true], ['5', false]])
     await ok('warehouse', 'POST', `/inventory/deliveries/${late}/back`, { reason: 'Made-up.' })
+    expect(await kept()).toEqual([['6', false], ['5', false]])
+    // What came for the second one lies here still, so it stays its own: the older one waits, not the second.
     await ok('warehouse', 'POST', `/inventory/deliveries/${first}/back`, { reason: 'Made-up.' })
-    expect((await kept()).map(([, said]) => said)).toEqual([false, false])
-    expect((await kept()).reduce((sum, [received]) => sum + Number(received), 0)).toBe(5)
+    expect(await kept()).toEqual([['0', false], ['5', false]])
     await ok('warehouse', 'POST', `/inventory/deliveries/${other}/back`, { reason: 'Made-up.' })
+    // The same with no way back in it: the older one still waits when something comes for the second.
+    const again = await give(second, '4')
+    expect(await kept()).toEqual([['0', false], ['4', false]])
+    // More than the second one asks: what is over goes to the oldest that waits.
+    const more = await give(second, '3')
+    expect(await kept()).toEqual([['2', false], ['5', false]])
+    // Taken back, that goes too: the 4 that lie here came for the second one, and stay its own.
+    await ok('warehouse', 'POST', `/inventory/deliveries/${more}/back`, { reason: 'Made-up.' })
+    expect(await kept()).toEqual([['0', false], ['4', false]])
+    await ok('warehouse', 'POST', `/inventory/deliveries/${again}/back`, { reason: 'Made-up.' })
+    expect(await kept()).toEqual([['0', false], ['0', false]])
     await asSeed(`DELETE FROM "CustomerMaterial" WHERE id = $1`, [row])
   })
 

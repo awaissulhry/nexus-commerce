@@ -20,7 +20,8 @@ import type { Reader } from '../orders/store'
  *            moves of the customer's own lots (Lot.ownerPartyId): received = what came in (RECEIPT, OPENING) net of
  *            reversals, used = issued to work orders net of returns to stock (shared among the rows of the lines each work
  *            order makes, by what each expects), returned = SUPPLIER_RETURN moves back to the customer (to the order the move
- *            names by its number, else the newest row); received shared oldest order first (rules `shareReceived`).
+ *            names by its number, else the newest row); received: what a delivery brought for an order stays
+ *            that order's (its audit row names the order), the rest is shared oldest order first (rules `shareReceived`).
  *   taken out  (R6) a line closed whole needs nothing more: its rows stay with nothing expected, and expect again once it is put back.
  */
 
@@ -187,6 +188,19 @@ function intoStock(move: { readonly fromLocationId: string | null; readonly toLo
   return new Dec(0)
 }
 
+/** The customer's order each lot came for: its delivery names it in its audit row alone (a tablet reads no audit: nothing is known then). */
+async function ordersTheyCameFor(tools: CommandTools, lots: readonly { readonly id: string; readonly receiptLineId: string | null }[]): Promise<ReadonlyMap<string, string>> {
+  const lineIds = lots.flatMap((lot) => (lot.receiptLineId ? [lot.receiptLineId] : []))
+  if (lineIds.length === 0 || tools.context.audience === 'floor') return new Map()
+  const receiptOf = new Map((await tools.tx.goodsReceiptLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, receiptId: true } })).map((line) => [line.id, line.receiptId]))
+  const came = await tools.tx.auditLog.findMany({ where: { recordType: 'GoodsReceipt', recordId: { in: [...new Set(receiptOf.values())] }, action: 'inventory.receiveFromCustomer' }, select: { recordId: true, after: true } })
+  const orderOf = new Map(came.flatMap((row) => (typeof (row.after as { orderId?: unknown } | null)?.orderId === 'string' ? [[row.recordId, (row.after as { orderId: string }).orderId] as const] : [])))
+  return new Map(lots.flatMap((lot) => {
+    const orderId = lot.receiptLineId ? orderOf.get(receiptOf.get(lot.receiptLineId) ?? '') : undefined
+    return orderId ? [[lot.id, orderId] as const] : []
+  }))
+}
+
 /**
  * Received, used and returned of every row of the customer for the materials named (item|colour keys; none: every material
  * of its rows), from the moves of its own lots. Returns the rows that changed.
@@ -196,7 +210,7 @@ export async function recountInCommand(
   tools: CommandTools,
   partyId: string,
   materials?: readonly { readonly itemId: string; readonly itemColourId: string | null }[],
-  /** The delivery of this moment names an order: what it brings is that order's, also when somebody said "that is all" of it before. */
+  /** The delivery of this moment names an order (its audit row is not written yet): what it brings is that order's, also after "that is all". */
   named?: { readonly orderId: string; readonly brings: readonly { readonly itemId: string; readonly itemColourId: string | null; readonly baseQuantity: string }[] },
 ): Promise<{ changed: number; orders: { id: string; number: string; companyId: string; partyId: string; rows: number }[] }> {
   const { tx, now } = tools
@@ -208,16 +222,23 @@ export async function recountInCommand(
   })
   if (rows.length === 0) return { changed: 0, orders: [] }
   const wantedKeys = materials ? new Set(materials.map((entry) => key(entry.itemId, entry.itemColourId))) : null
-  const lots = await tx.lot.findMany({ where: { ownerPartyId: partyId, itemId: { in: [...new Set(rows.map((row) => row.itemId))] } }, select: { id: true, itemId: true, itemColourId: true } })
+  const lots = await tx.lot.findMany({ where: { ownerPartyId: partyId, itemId: { in: [...new Set(rows.map((row) => row.itemId))] } }, select: { id: true, itemId: true, itemColourId: true, receiptLineId: true } })
   const lotKey = new Map(lots.map((lot) => [lot.id, key(lot.itemId, lot.itemColourId)]))
   const moves = lots.length === 0 ? [] : await tx.stockMove.findMany({ where: { lotId: { in: lots.map((lot) => lot.id) } }, select: { lotId: true, reason: true, fromLocationId: true, toLocationId: true, baseQuantity: true, workOrderId: true, reference: true } })
   const received = new Map<string, Decimal>()
+  /** What came for an order, by order and material: this moment's delivery, and every one before it that is not taken back. */
+  const cameFor = new Map<string, Decimal>()
+  const forOrder = await ordersTheyCameFor(tools, lots)
   const usedByWorkOrder = new Map<string, Decimal>()
   const returnedBy = new Map<string, Decimal>()
   const add = (map: Map<string, Decimal>, at: string, value: Decimal) => map.set(at, (map.get(at) ?? new Dec(0)).plus(value))
   for (const move of moves) {
     const material = lotKey.get(move.lotId!)!
-    if (move.reason === 'RECEIPT' || move.reason === 'OPENING') add(received, material, intoStock(move))
+    if (move.reason === 'RECEIPT' || move.reason === 'OPENING') {
+      add(received, material, intoStock(move))
+      const orderId = forOrder.get(move.lotId!)
+      if (orderId) add(cameFor, `${orderId}|${material}`, intoStock(move))
+    }
     else if (move.workOrderId && (move.reason === 'ISSUE' || move.reason === 'RETURN' || move.reason === 'REMNANT')) add(usedByWorkOrder, `${move.workOrderId}|${material}`, intoStock(move).negated())
     else if (move.reason === 'SUPPLIER_RETURN') add(returnedBy, `${move.reference ?? ''}|${material}`, intoStock(move).negated())
   }
@@ -244,16 +265,22 @@ export async function recountInCommand(
   }
   const brings = new Map<string, Decimal>()
   for (const move of named?.brings ?? []) add(brings, key(move.itemId, move.itemColourId), new Dec(move.baseQuantity))
-  /** What a row that ended may have: what it had, and what comes for its own order now. */
-  const hadOf = (row: (typeof rows)[number]): { had?: string } => {
-    if (!row.saidAllAt) return {}
+  for (const [material, value] of brings) add(cameFor, `${named!.orderId}|${material}`, value)
+  /** What a row keeps before an older order gets anything: what came for its order, or, once it ended, what it had and what comes for it now. */
+  const keepsOf = (row: (typeof rows)[number]): { keeps: string; ended?: boolean } => {
+    const at = `${row.orderId}|${key(row.itemId, row.itemColourId)}`
+    if (!row.saidAllAt) {
+      const own = Dec.max(0, Dec.min(cameFor.get(at) ?? new Dec(0), new Dec(row.expectedQuantity.toString())))
+      cameFor.set(at, (cameFor.get(at) ?? new Dec(0)).minus(own))
+      return { keeps: own.toFixed(4) }
+    }
     const had = new Dec(row.receivedQuantity.toString())
     const left = row.orderId === named?.orderId ? (brings.get(key(row.itemId, row.itemColourId)) ?? new Dec(0)) : new Dec(0)
     const more = Dec.max(0, Dec.min(left, new Dec(row.expectedQuantity.toString()).minus(had)))
     if (more.gt(0)) brings.set(key(row.itemId, row.itemColourId), left.minus(more))
-    return { had: had.plus(more).toFixed(4) }
+    return { keeps: had.plus(more).toFixed(4), ended: true }
   }
-  const counted: CountRow[] = rows.map((row) => ({ id: row.id, itemId: row.itemId, itemColourId: row.itemColourId, expected: q(row.expectedQuantity), used: (used.get(row.id) ?? new Dec(0)).toFixed(4), returned: (returned.get(row.id) ?? new Dec(0)).toFixed(4), ...hadOf(row) }))
+  const counted: CountRow[] = rows.map((row) => ({ id: row.id, itemId: row.itemId, itemColourId: row.itemColourId, expected: q(row.expectedQuantity), used: (used.get(row.id) ?? new Dec(0)).toFixed(4), returned: (returned.get(row.id) ?? new Dec(0)).toFixed(4), ...keepsOf(row) }))
   const totals = new Map([...received.entries()].map(([material, value]) => [material, (value.lt(0) ? new Dec(0) : value).toFixed(4)]))
   const shared = shareReceived(counted, totals)
   let changedRows = 0

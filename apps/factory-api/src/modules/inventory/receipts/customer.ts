@@ -86,12 +86,13 @@ export const lockOrder = (tools: CommandTools, orderId: string) => tools.tx.$que
  * "That is all, go on" of an order's materials that did not come whole (`all`), or taken back: on the rows, with when and who; the row's
  * numbers stay as they are. A material of which nothing came is not ended by it: nobody could make the order without it, so it stays asked.
  * Answers how many it said it of, and how many it left asked. A line that nobody planned yet is planned first, so it counts too.
+ * `only`: of these materials alone.
  */
-export async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean): Promise<{ readonly said: number; readonly asked: number }> {
+export async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean, only?: readonly { readonly itemId: string; readonly itemColourId: string | null }[]): Promise<{ readonly said: number; readonly asked: number }> {
   const { tx, now } = tools
   await lockOrder(tools, order.id)
   if (all) await planNewLinesInCommand(tools, order)
-  const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true, itemColourId: true }, orderBy: { id: 'asc' } })
+  const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id, ...(only ? { OR: only.map(({ itemId, itemColourId }) => ({ itemId, itemColourId })) } : {}) }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true, itemColourId: true }, orderBy: { id: 'asc' } })
   const waits = rows.filter((row) => row.saidAllAt === null && row.receivedQuantity.lt(row.expectedQuantity))
   // Two lines of the order may need one material: what came of it is for both.
   const materialOf = (row: (typeof rows)[number]): string => `${row.itemId}|${row.itemColourId ?? ''}`

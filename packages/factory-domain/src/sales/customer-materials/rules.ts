@@ -96,11 +96,13 @@ export interface CountRow {
   readonly expected: string
   readonly used: string
   readonly returned: string
-  /** What it had when somebody said "that is all" of it: it takes no more of what comes for another order. Left out: nobody said it. */
-  readonly had?: string | undefined
+  /** What came for its own order: it stays its own before an older order gets anything of it. Left out: nothing is known to be its own. */
+  readonly keeps?: string | undefined
+  /** Somebody said "that is all" of it: it takes no more than it keeps. */
+  readonly ended?: boolean | undefined
 }
 
-/** What each row received, from what the customer sent of each material (key item|colour), oldest row first. */
+/** What each row received, from what the customer sent of each material (key item|colour): what came for its own order first, the rest oldest row first. */
 export function shareReceived(rows: readonly CountRow[], received: ReadonlyMap<string, string>): { received: Map<string, string>; short: string[] } {
   const out = new Map<string, string>()
   const short: string[] = []
@@ -115,16 +117,16 @@ export function shareReceived(rows: readonly CountRow[], received: ReadonlyMap<s
     const share = new Map(group.map((row) => [row.id, dec(row.used).plus(dec(row.returned))]))
     for (const value of share.values()) left = left.minus(value)
     if (left.lt(0)) short.push(key)
-    // Then up to what each expects, oldest first.
-    for (const row of group) {
-      if (left.lte(0)) break
-      const most = row.had !== undefined && dec(row.had).lt(dec(row.expected)) ? row.had : row.expected
-      const room = dec(most).minus(share.get(row.id)!)
-      if (room.lte(0)) continue
+    const fill = (row: CountRow, most: string) => {
+      const room = dec(dec(most).lt(dec(row.expected)) ? most : row.expected).minus(share.get(row.id)!)
       const take = room.lt(left) ? room : left
+      if (take.lte(0)) return
       share.set(row.id, share.get(row.id)!.plus(take))
       left = left.minus(take)
     }
+    // Then what came for each one's own order, then the rest up to what each expects: oldest first.
+    for (const row of group) fill(row, row.keeps ?? '0')
+    for (const row of group) if (!row.ended) fill(row, row.expected)
     // What is more stays on the newest row.
     if (left.gt(0)) {
       const last = group[group.length - 1]!

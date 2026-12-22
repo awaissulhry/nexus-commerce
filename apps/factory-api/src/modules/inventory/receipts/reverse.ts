@@ -153,8 +153,8 @@ export async function reverseReceiptInCommand(
   // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
   const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
   if (kind === 'CUSTOMER_SUPPLIED') {
-    // "That is all" was said of what lay here then, so for the order it came for it ends with it.
-    if (cameFor) await sayAllInCommand(tools, cameFor, false)
+    // "That is all" was said of what lay here then, so of what it brought for its order it ends with it.
+    if (cameFor) await sayAllInCommand(tools, cameFor, false, moves)
     const counted = await recountInCommand(tools, receipt.supplierId)
     for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId } })
   }
