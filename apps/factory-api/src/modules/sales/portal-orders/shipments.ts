@@ -50,11 +50,11 @@ const LIVE = { events: ['partner_notification.created', /* a box received, taken
 // ── B-OS-006 (order shipments tab; X2-B1) ──
 /** A parcel's tracking number the customer may read: a carrier's label only — a TEST label (test mode) is never one. */
 // B-OS-022 (order shipments 1/1): else the number typed by hand for a parcel no label tracks (an air waybill, a courier's number).
-type CustomerParcel = { readonly trackingNumber: string | null; readonly carrierParcelId: string | null; readonly trackingUrl: string | null; readonly manualTrackingNumber: string | null; readonly manualTrackingUrl: string | null }
+export type CustomerParcel = { readonly trackingNumber: string | null; readonly carrierParcelId: string | null; readonly trackingUrl: string | null; readonly manualTrackingNumber: string | null; readonly manualTrackingUrl: string | null }
 const labelShown = (parcel: CustomerParcel): boolean => parcel.trackingNumber !== null && !isTestLabel(parcel.carrierParcelId)
-const customerNumberOfParcel = (parcel: CustomerParcel): string | null => (labelShown(parcel) ? parcel.trackingNumber : parcel.trackingNumber === null && parcel.carrierParcelId === null ? parcel.manualTrackingNumber : null)
+export const customerNumberOfParcel = (parcel: CustomerParcel): string | null => (labelShown(parcel) ? parcel.trackingNumber : parcel.trackingNumber === null && parcel.carrierParcelId === null ? parcel.manualTrackingNumber : null)
 /** The carrier page of the number the customer reads (the label's, or the link typed beside the typed number). */
-const customerUrlOfParcel = (parcel: CustomerParcel): string | null => (labelShown(parcel) ? parcel.trackingUrl : customerNumberOfParcel(parcel) !== null ? parcel.manualTrackingUrl : null)
+export const customerUrlOfParcel = (parcel: CustomerParcel): string | null => (labelShown(parcel) ? parcel.trackingUrl : customerNumberOfParcel(parcel) !== null ? parcel.manualTrackingUrl : null)
 // ── end B-OS-006 ──
 
 /** The customer's ETA (B-W2b-F14): while packed or on the way. */

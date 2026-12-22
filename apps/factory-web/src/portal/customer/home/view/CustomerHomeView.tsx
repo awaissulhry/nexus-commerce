@@ -61,10 +61,12 @@ export interface CustomerHomeActions {
 
 const TILE_ICON: Readonly<Record<TileId, LucideIcon>> = { work: Factory, shipped: Truck, waiting: Hourglass, delivered: CheckCheck }
 
-export function CustomerHomeView({ model, actions }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions }) {
+/** `packages`: what waits for the customer's word on its packages (portal/customer/packages); absent or empty: nothing is drawn. */
+export function CustomerHomeView({ model, actions, packages }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions; packages?: ReactNode }) {
   return (
     <div className="fw-pch">
       {model.tiles ? <Tiles model={model.tiles} /> : null}
+      {packages}
       {model.work ? <Work model={model.work} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
       <Waiting model={model.waiting} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />
       {model.approve ? <ApproveDialog model={model.approve} actions={actions?.approve} /> : null}

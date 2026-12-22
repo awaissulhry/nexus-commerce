@@ -277,6 +277,13 @@ export const MESSAGE_TEMPLATES = {
   'notifications.shipping.addressProblem': { en: 'The carrier cannot deliver shipment {record} to its address: check it with the customer', it: 'Il vettore non riesce a consegnare la spedizione {record} all’indirizzo: verificalo con il cliente' },
   'notifications.shipping.failedDelivery': { en: 'The carrier failed to deliver shipment {record}: arrange a new delivery', it: 'Il vettore non è riuscito a consegnare la spedizione {record}: organizza una nuova consegna' },
   'notifications.shipping.noScan': { en: 'No carrier news on shipment {record} for days: ask the carrier', it: 'Nessuna notizia dal vettore sulla spedizione {record} da giorni: chiedi al vettore' },
+  // A customer's package ({record}: its number at that customer), told to who may answer it (apps/factory-api modules/shipping/packages).
+  'notifications.packages.asked': { en: '{customer} asks for package {record}: say yes, change it or say no', it: '{customer} chiede il pacco {record}: rispondi sì, modificalo o di’ di no' },
+  'notifications.packages.changed': { en: '{customer} changed package {record}: answer it again', it: '{customer} ha modificato il pacco {record}: rispondi di nuovo' },
+  'notifications.packages.agreed': { en: '{customer} said yes to the change of package {record}: pack it', it: '{customer} ha detto sì alla modifica del pacco {record}: preparalo' },
+  'notifications.packages.takenBack': { en: '{customer} took package {record} back: nothing to do', it: '{customer} ha ritirato il pacco {record}: non c’è nulla da fare' },
+  'notifications.packages.stop': { en: '{customer} asks to stop package {record} while it is packed: stop it, or say it is too late', it: '{customer} chiede di fermare il pacco {record} mentre viene preparato: fermalo o di’ che è troppo tardi' },
+  'notifications.packages.proposed': { en: 'The packing table proposes something else for package {record} of {customer}: answer it', it: 'Il banco di imballaggio propone altro per il pacco {record} di {customer}: rispondi' },
   // B-W2b-402 (FIN-128; modules/receivables/notices): a payment recorded, to who follows the customer and whose orders it pays
   // ({record}: the customer; {figure}: the amount, with the price grain); a deposit paid, to the order's maker and who releases
   // production at the company ({record}: the order). owr-s2-f15dep (the Owner's word 2026-12-03): production never waits for the deposit,

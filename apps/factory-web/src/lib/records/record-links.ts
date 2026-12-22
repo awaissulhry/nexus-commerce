@@ -82,6 +82,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   TransferOrder: '/warehouse/transfers/[id]',
   // B-W2b-327: an adjustment waiting for a yes (the STOCK_ADJUSTMENT request's subject) opens Movements' Waiting for approval.
   StockAdjustment: '/warehouse/moves?waiting=[id]',
+  // A customer's package: its card on Ready to ship.
+  Package: '/warehouse/ready-to-ship?package=[id]',
   // B-W2b-320: a substitute asked for a work order's line (Home › Approvals' subject): Picking's substitutes, that one first.
   MaterialSubstitution: '/warehouse/picking?substitution=[id]',
   // Compliance › PPE register & recalls (SCR-113).

@@ -9,6 +9,7 @@ import { events as notificationEvents } from '@nexus/factory-domain/notification
 import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor, type MessageKey, type NotificationCategory } from '@nexus/factory-domain/notifications/rules'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
+import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { heldRoles } from '../auth/roles/access'
 import { contactsInForce } from '../threads/designer/contacts' // the designer's wall
 import { insertNotifications, latestOfGroup, settleNotifications, type NotificationInsert } from './store'
@@ -206,6 +207,8 @@ export function notificationsHandler(): EventHandler {
   return defineHandler({
     name: FAN_OUT_HANDLER,
     events: fanOutEvents(),
+    // A customer's act on its package has an Undo of its own: the office hears of it only when that is over. Every other act at once.
+    delayMs: (event, now) => (event.type === 'package.moved' ? undoNoticeWaitMs(event, now) : 0),
     async handle(event, tools) {
       await fanOut(tools.caller, event)
     },

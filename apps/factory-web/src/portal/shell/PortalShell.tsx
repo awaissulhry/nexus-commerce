@@ -315,7 +315,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const [accessState, setAccessState] = useState<'loading' | 'error' | 'ready'>('loading')
   // owb-po4.1: money rows (Prices, Agreed prices, Payments) only once My access says the role sees prices (fails closed until then).
   const seesPrices = access?.role?.seesPrices === true
-  const nav = useMemo(() => portalNavFor({ can: (permission) => can.has(permission), kinds, prices: seesPrices }), [can, kinds, seesPrices])
+  const nav = useMemo(() => portalNavFor({ can: (permission) => can.has(permission), kinds, prices: seesPrices, packages: me.packages === true }), [can, kinds, seesPrices, me.packages])
   // owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161): the menu's Prices red count — the lines not equal — read ONLY for a customer
   // whose role sees prices (the API refuses anyone else); without it, or on a failed read: no count at all, never 0.
   const [pricesCount, setPricesCount] = useState<number | null>(null)

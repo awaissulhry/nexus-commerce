@@ -273,6 +273,8 @@ import { events as mtmPhotos } from '../mtm-photos/events'
 import { events as shippingCartons } from '../shipping-cartons/events'
 // B-W2b-386: the shipment queue in depth (shipment.hold_placed, .hold_released, shipment.split, shipping.cut_offs_saved).
 import { events as shippingQueue } from '../shipping-queue/events'
+// Packages a customer asks for (package.moved, package_rule.saved).
+import { events as shippingPackages } from '../shipping-packages/events'
 // B-W2b-389: currencies and exchange rates (currency.changed, currency.rates_changed).
 import { events as currencyEvents } from '../currency/events'
 // B-W2b-390: carriers in depth (shipping.test_mode_changed).
@@ -674,6 +676,7 @@ export const EVENT_DEFINITIONS = [...integration, ...files, ...links, ...threads
   ...shippingCartons,
   // B-W2b-386
   ...shippingQueue,
+  ...shippingPackages,
   // B-W2b-389
   ...currencyEvents,
   // B-W2b-390

@@ -22,6 +22,8 @@ export const portalMeSchema = z.object({
   terms: z.object({ noticeId: z.string(), label: z.string(), acknowledged: z.boolean() }).nullable(),
   termsDue: z.boolean(),
   permissions: z.array(z.string()),
+  /** The company shows packages to its customers; absent (an older answer): no. */
+  packages: z.boolean().optional(),
 })
 export type PortalMe = z.infer<typeof portalMeSchema>
 

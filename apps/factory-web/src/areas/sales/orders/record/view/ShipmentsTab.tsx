@@ -19,6 +19,7 @@ import '../shipments/view/shipments.css'
 // ---- end F-OS-101
 // owb-ss3 step 3.2: the legs of "to our warehouse first" (read by their own container: this layout fetches nothing).
 import { OrderLegs } from '../shipments/legs/OrderLegs'
+import { OrderPackages } from '../../../../warehouse/packages/PackagesOnTop'
 
 /**
  * F-OS-101 (order SHIPMENTS tab; 10-design §1; plan D1 — four sections become three, every function kept) — the tab's LAYOUT, and only
@@ -51,6 +52,8 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
           return (
             <div className="fw-pt fw-os">
               <ShipmentsHead order={order} model={model} actions={actions} where={where} legs={legs} />
+              {/* Packages the customer asked for with pieces of this order: the same cards as on the page that sends. */}
+              <OrderPackages order={{ id: order.id, companyId: order.companyId }} />
               <WhereSection order={order} model={model} where={where} atWarehouse={legs.atWarehouse} received={received} />
               <ShipmentsSection order={order} model={model} actions={actions} where={where} legs={legs} />
               {model.shipmentDoor /* F-OP-119 → F-OS-201: the one shipment window opened from its row (its container) */}

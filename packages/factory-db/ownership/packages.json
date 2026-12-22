@@ -1,0 +1,49 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/packages.prisma (rules: src/ownership.ts; roles: src/roles.ts). A package is a customer's ask and the factory's answer. A portal session READS its own party's packages, lines and steps (row-level security: no other customer's, no count of them), never who in the factory answered; it writes nothing itself: an ask changes what the factory may ship (it holds pieces, it may cancel a planned shipment), so the API writes it in the tenant's scope as the person, after the partner read found the package. The floor reads and writes none: the packing bench's routes answer from the tenant's system scope without the customer's name, the address or money. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "Package": {
+      "about": "A customer's ask for a package: address (a copy), courier, who pays and the transport price it was shown, the wanted day, its word; and the factory's answer. The office writes it (the portal's own asks through the API as the person). A portal session reads its own party's, without who asked or answered.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["askedById", "answeredById", "proposalId", "createdById"] }
+      }
+    },
+    "PackageLine": {
+      "about": "The pieces a package asks for (a line and size of the customer's own orders; the references carry the party) and the factory's answer to each: it goes, the same piece of another order goes, it waits, another piece goes instead, it stays. Never deleted. A portal session reads its own party's.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"] }
+      }
+    },
+    "PackageLineOffer": {
+      "about": "The other ways the factory offers for the missing pieces of a line (wait until a day, another piece of the customer's own orders: the reference carries the party, or without them); the customer picks one. Written once and closed once, never deleted. A portal session reads its own party's.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"] }
+      }
+    },
+    "PackageStep": {
+      "about": "What happened with a package, one row for each act with a picture of the package after it (append-only: an act is taken back by a new row). A portal session reads its own party's rows, never the person of the factory, the worker or the picture (it may hold a proposal of the packing bench).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["byUserId", "byWorkerId", "words", "picture"] }
+      }
+    },
+    "PackageRule": {
+      "about": "How packages are sent, for a company and for one customer of it: the couriers it may pick, who pays the transport and how much, ask or just tell, and the company's switch that shows packages in the portal. The office's only: the API tells a customer what it needs of it (its couriers, its price).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    }
+  }
+}

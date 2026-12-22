@@ -36,6 +36,8 @@ import { FOLLOW_UP_RULES } from './follow-ups'
 import { TEAM_INBOX_RULES } from '../../email-in/team-inbox/notify'
 // B-W2b-398: a tracking problem raised on a shipment on its way (ALERT to the dispatch desk of its site).
 import { TRACKING_PROBLEM_RULES } from '../../../modules/shipping/exceptions/notices'
+// A customer's package: asked, changed, agreed, taken back, to stop; a proposal of the packing bench.
+import { PACKAGE_NOTICE_RULES } from '../../../modules/shipping/packages/notices'
 // B-W2b-402: a payment received (to who follows the customer and whose orders it pays), a deposit paid (production may start).
 import { PAYMENT_NOTICE_RULES } from '../../../modules/receivables/notices/rules'
 // B-W2b-403: money notifications (an invoice rejected by SDI, invoices overdue, a reconciliation difference).
@@ -102,6 +104,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...TEAM_INBOX_RULES,
   // B-W2b-398: shipment.tracking_problem_raised (ALERT to who manages shipments at its site).
   ...TRACKING_PROBLEM_RULES,
+  // package.moved of the customer (ASSIGNMENT, a stop ALERT) or a bench's proposal, to who may answer packages.
+  ...PACKAGE_NOTICE_RULES,
   // B-W2b-402: payment.recorded (SYSTEM to the customer's followers and the makers of the orders it pays), payment.deposit_paid (SYSTEM to the order's maker and who releases work orders).
   ...PAYMENT_NOTICE_RULES,
   // B-W2b-403: invoice.sdi_status_changed REJECTED (ALERT to its issuer and followers), payment_reminder.prepared by the ladder

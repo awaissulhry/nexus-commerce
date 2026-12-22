@@ -12,6 +12,7 @@ import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../.
 import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead } from './api'
 import { answerProblem, answerRefusal, approvalIds, homeWaitsOf, isPdf, isPicture, neighbourOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workCardsOf } from './model'
 import { homeBandOf, hourIn } from './band'
+import { HomePackages } from '../packages/HomePackages'
 import { CustomerHomeView } from './view/CustomerHomeView'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import { useHomeWords } from './words'
@@ -213,6 +214,7 @@ function HomeContainer() {
 
   return (
     <CustomerHomeView
+      packages={<HomePackages />}
       model={{
         prefix,
         tiles: seesOrders
