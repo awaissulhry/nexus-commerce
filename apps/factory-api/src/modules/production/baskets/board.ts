@@ -201,7 +201,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     const parties = new Map((partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, party.tradeName ?? party.legalName]))
     // owr-a-f8s (F8 row 30; S5's rule 1): who set a step by hand — named for the OFFICE reader only. The floor reads no `hand` at all: an
     // office person is "Office" there, never a name (platform/threads/floor/rules floorFaceOf), and P draws "Set by hand" in the office alone.
-    const handNames = context.audience === 'office' ? await officeNamesOf(db, facts.flatMap((fact) => (fact.hand ? [fact.hand.userId] : []))) : new Map<string, string>()
+    const handNames = context.audience === 'office' ? await officeNamesOf(db, facts.flatMap((fact) => [...(fact.hand ? [fact.hand.userId] : []), ...(fact.qualitySkipped?.userId ? [fact.qualitySkipped.userId] : [])])) : new Map<string, string>()
     const cards = facts.map((fact) => {
       const name = namer.name(fact)
       // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
@@ -227,6 +227,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         since: fact.since ? toUtcIso(fact.since) : null,
         // owr-a-f8s (W16): its route's quality step passed (true), not yet (false); null: its route has none.
         qualityDone: fact.qualityDone,
+        qualitySkipped: fact.qualitySkipped ? { by: context.audience === 'office' && fact.qualitySkipped.userId ? (handNames.get(fact.qualitySkipped.userId) ?? null) : null } : null,
+        waitsRelease: fact.waitsRelease,
         departmentId: fact.department?.id ?? null,
         ready: fact.ready,
         routeDepartmentIds: fact.routeDepartmentIds,
