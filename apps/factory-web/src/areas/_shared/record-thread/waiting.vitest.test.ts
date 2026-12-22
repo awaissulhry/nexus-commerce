@@ -108,6 +108,9 @@ describe('the customer’s own message in its ten seconds', () => {
   it('its row: the words and files as they will be; taken back, they stand before what was typed since', () => {
     const item = partnerWaitingFrom({ id: 'w1', state: 'FAILED', body: 'Hello', attachments: [{ id: 'f', originalName: 'look.jpg', contentType: 'image/jpeg', sizeBytes: 2048 }], at: '2026-12-22T10:00:00.000Z', inMs: 0, problem: 'CLOSED', messageId: null, replyToMessageId: null }, 5)
     expect(waitingMessageOf(item, 'en')).toMatchObject({ id: 'wait:w1', author: { mine: true }, attachments: [{ id: 'f', name: 'look.jpg' }], unsent: { state: 'failed', reason: 'reason.closed' } })
+    // The message it answers is the factory's or a colleague's, as that message is.
+    const loaded = (side: 'COMPANY' | 'PARTNER') => [{ id: 'm1', side, channel: 'PORTAL', author: { name: 'Seed', mine: false }, body: 'Which size?', attachments: [], at: '2026-12-22T09:00:00.000Z' }]
+    for (const [side, authorKind] of [['COMPANY', 'USER'], ['PARTNER', 'PARTY']] as const) expect(waitingMessageOf({ ...item, replyToMessageId: 'm1' }, 'en', loaded(side)).replyTo, side).toMatchObject({ id: 'm1', authorKind, excerpt: 'Which size?' })
     expect(backInText('Hello ', ' and more')).toBe('Hello\nand more')
     expect(backInText('Hello', '')).toBe('Hello')
   })

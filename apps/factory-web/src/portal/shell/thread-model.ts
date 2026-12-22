@@ -159,7 +159,7 @@ export function waitingMessageOf(item: PartnerWaiting, locale: string, loaded: r
           replyTo: {
             id: answers.id,
             authorName: answers.author.name,
-            authorKind: answers.side === 'company' ? ('USER' as const) : ('PARTY' as const),
+            authorKind: answers.side === 'COMPANY' ? ('USER' as const) : ('PARTY' as const),
             excerpt: answers.body.trim().slice(0, 200),
             at: answers.at,
             ...(answers.author.mine ? { mine: true } : {}),
