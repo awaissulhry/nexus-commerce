@@ -227,7 +227,7 @@ export async function sendDigest(caller: CommandCaller, subscription: Subscripti
     const grants = sessionGrants({ requireMfa: false }, await heldRoles(client, subscription.userId, now), true)
     const held = heldGrains({ audience: 'office', tenantId, grants })
     // B-TH-080: the messages the listed notifications are about, while the person may still read their threads.
-    const quotes = await officeQuotes(client, { audience: 'office', tenantId, grants }, open.slice(0, DIGEST_MAX_ITEMS))
+    const quotes = await officeQuotes(client, { audience: 'office', tenantId, grants }, subscription.userId, open.slice(0, DIGEST_MAX_ITEMS))
     return { open: open.map((row) => ({ ...row, params: paramsFor(row.params, held) })), user, names, identity, quotes }
   })
   const listed = facts.open.slice(0, DIGEST_MAX_ITEMS)
