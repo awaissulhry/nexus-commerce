@@ -1,9 +1,9 @@
 import { isToMeasureOnly } from '../../product/styles/to-measure'
-import { Decimal } from 'decimal.js'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { CertificateStatus } from '../certificates/rules'
 import { isExpiredOn } from '../certificates/rules'
 import { baseGateWords, baseStanding } from '../certificates-depth/own-brand'
+import { comparable, measureOf, pointCodeOf } from './points'
 
 /**
  * The certificate gate (QHS-051, PRD-284, PRD-288; Reg. (EU) 2016/425 art. 8 and Annex III (l)(m), Annex V; EN 17092):
@@ -166,7 +166,6 @@ export type GateResult =
   | { readonly allowed: false; readonly outcome: 'refused'; readonly route: GateRoute; readonly reasons: readonly GateReason[] }
 
 const DECIMAL = /^\d{1,6}(?:\.\d{1,4})?$/
-const sameUnit = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
 const isMadeToMeasure = (request: GateRequest): request is MadeToMeasureGateRequest => 'madeToMeasure' in request && request.madeToMeasure !== undefined
 
 /** The made-to-measure reasons of one coverage: the rider's measures against the covered sizes' body measures. */
@@ -178,38 +177,41 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
   if (waiting.length > 0) {
     return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
   }
-  // The ranges per point, over the covered sizes that give body measures.
+  // The ranges per point, over the covered sizes that give body measures; a point is one place on the body, whatever it is called (./points).
   const ranges = new Map<string, { size: string; range: MeasureRange }[]>()
   for (const size of coveredSizes) {
-    for (const [point, range] of Object.entries(sizeMeasures[size] ?? {})) ranges.set(point, [...(ranges.get(point) ?? []), { size, range }])
+    for (const [name, range] of Object.entries(sizeMeasures[size] ?? {})) ranges.set(pointCodeOf(name), [...(ranges.get(pointCodeOf(name)) ?? []), { size, range }])
   }
   if (ranges.size === 0) {
     if (onlyMeasured) return []
     return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${coveredSizes.join(', ') || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
   }
+  const taken = Object.entries(measurements)
   const reasons: GateReason[] = []
   for (const point of [...ranges.keys()].sort()) {
-    const measured = Object.hasOwn(measurements, point) ? measurements[point] : undefined
-    if (!measured) {
+    // The same place may stand in the record under two names: each of them counts.
+    const measured = taken.filter(([name]) => pointCodeOf(name) === point)
+    if (measured.length === 0) {
       if (onlyMeasured) continue
       reasons.push({ code: 'measurement_missing', certificateId, point, message: `The rider's ${point} is not measured; the certified range is checked on it.` })
       continue
     }
-    const usable = ranges.get(point)!.filter(({ range }) => DECIMAL.test(range.min) && DECIMAL.test(range.max) && sameUnit(range.unit, measured.unit))
-    if (!DECIMAL.test(measured.value) || usable.length === 0) {
-      reasons.push({ code: 'measurement_invalid', certificateId, point, message: `The rider's ${point} (${measured.value} ${measured.unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).` })
-      continue
-    }
-    const value = new Decimal(measured.value)
-    const inside = usable.some(({ range }) => value.gte(range.min) && value.lte(range.max))
-    if (!inside) {
-      const lowest = Decimal.min(...usable.map(({ range }) => new Decimal(range.min)))
-      const highest = Decimal.max(...usable.map(({ range }) => new Decimal(range.max)))
+    for (const [, { value: written, unit }] of measured) {
+      const usable = ranges.get(point)!.filter(({ range }) => DECIMAL.test(range.min) && DECIMAL.test(range.max) && comparable(range.unit, unit))
+      if (!DECIMAL.test(written) || usable.length === 0) {
+        // A garment on the floor: the words go to its screen and into a history that is never deleted, so a body has no number in them.
+        reasons.push({ code: 'measurement_invalid', certificateId, point, message: onlyMeasured ? `The person's ${point} cannot be compared with what the certificate covers.` : `The rider's ${point} (${written} ${unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).` })
+        continue
+      }
+      const value = measureOf(written, unit)
+      if (usable.some(({ range }) => value.gte(measureOf(range.min, range.unit)) && value.lte(measureOf(range.max, range.unit)))) continue
+      const [lowest] = [...usable].sort((a, b) => measureOf(a.range.min, a.range.unit).comparedTo(measureOf(b.range.min, b.range.unit)))
+      const [highest] = [...usable].sort((a, b) => measureOf(b.range.max, b.range.unit).comparedTo(measureOf(a.range.max, a.range.unit)))
       reasons.push({
         code: 'measurement_outside',
         certificateId,
         point,
-        message: `The rider's ${point} of ${measured.value} ${measured.unit} is outside the body measures of the covered sizes (${usable.map(({ size, range }) => `${size}: ${range.min}–${range.max}`).join(', ')}; ${lowest.toString()}–${highest.toString()} ${measured.unit} overall).`,
+        message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${usable.map(({ size, range }) => `${size}: ${range.min}–${range.max}`).join(', ')}; ${lowest!.range.min}–${highest!.range.max} ${highest!.range.unit} overall).`,
       })
     }
   }

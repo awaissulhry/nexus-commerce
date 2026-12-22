@@ -1809,7 +1809,7 @@ describe('made to measure: from the print to the release, the certificate is ask
   it('a record of measures is compared with the covered sizes, on the floor too, whose own role may not see a body', async () => {
     const chest = (min: string, max: string) =>
       fixture(`UPDATE "Size" SET "bodyMeasures" = '{"chest":{"min":"${min}","max":"${max}","unit":"cm"}}' WHERE "scaleId" = (SELECT "sizeScaleId" FROM "Style" WHERE id = '${A.style}')`)
-    // The record that is there says a chest of 100 cm or less; it is of the customer of the order.
+    // A record of the customer of the order that is there.
     const [record] = await admin<{ id: string; chest: string }>(`SELECT id::text AS id, measurements->'chest'->>'value' AS chest FROM "MeasurementProfile" WHERE "tenantId" = $1 AND "partyId" = $2 AND measurements ? 'chest' ORDER BY id LIMIT 1`, [A.tenant, A.brand])
     expect(Number(record!.chest)).toBeGreaterThan(80)
     await covers('{}', true)
@@ -1821,7 +1821,14 @@ describe('made to measure: from the print to the release, the certificate is ask
     await tickAll(basket)
     const held = await pressBench(basket, WITHOUT)
     expect(held.released).toBe(false)
-    expect(JSON.stringify(held.waits)).toContain('is outside the body measures of the covered sizes')
+    // Which place on the body, and never its number: not on the floor's screens, and not in the history of refusals, which nobody can erase.
+    const OUTSIDE = 'The person\'s chest is outside what the certificate covers.'
+    expect(JSON.stringify(held.waits)).toContain(OUTSIDE)
+    const labels = await ok('sew1', 'GET', `/production/serials/work-orders/${WO.recorded.id}`)
+    expect((labels.cells as Json[]).map((cell) => cell.gate.words)).toEqual([OUTSIDE])
+    const refusals = await admin<{ reason: string; explanation: Json }>('SELECT reason, explanation FROM "GateEvent" WHERE "subjectId" = $1', [WO.recorded.id])
+    expect(refusals.map((row) => row.reason).join(' ')).toContain(OUTSIDE)
+    for (const said of [held, labels, refusals]) expect(JSON.stringify(said)).not.toContain(`${record!.chest} cm`)
     await chest('80', '120')
     expect(await pressBench(basket, WITHOUT)).toMatchObject({ released: true, waits: [] })
   })

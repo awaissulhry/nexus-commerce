@@ -1,7 +1,7 @@
 -- Written by hand (Prisma does not model functions), after 202612222330_quality_makers_guards.
 --
 -- REDEFINED here, word for word from there but for ONE question:
---   factory_quality_release_check   a garment made to one person's measures (its work order's kind, or its cell names a measurement profile) is
+--   factory_quality_release_check   a garment made to one person's measures (its work order's kind, its cell names a measurement profile, or its size is "MTM") is
 --                                   released when a certificate it names covers what is MADE TO MEASURE. Before, the certificate had to cover the
 --                                   size its pattern starts from as well, so a certificate for made to measure that names no such size released
 --                                   nothing. A garment in a size is asked for its size, as before. The same question as the app's
@@ -164,7 +164,7 @@ BEGIN
                         WHERE v."tenantId" = NEW."tenantId" AND v."certificateId" = ANY (NEW."certificateIds") AND v."styleId" = style_id
                           AND v."status" = 'ACTIVE'
                           AND (cardinality(v."colourwayIds") = 0 OR cell."colourwayId" = ANY (v."colourwayIds"))
-                          AND CASE WHEN to_measure OR cell."measurementProfileId" IS NOT NULL THEN v."allowsMadeToMeasure"
+                          AND CASE WHEN to_measure OR cell."measurementProfileId" IS NOT NULL OR cell."size" = 'MTM' THEN v."allowsMadeToMeasure"
                                    ELSE cardinality(v."sizes") = 0 OR cell."size" = ANY (v."sizes") END) THEN
       RAISE EXCEPTION 'quality: no certificate named by release % covers style % in colourway % and % (the certificate gate, A1 §2.5)', NEW."id", style_id, cell."colourwayId", CASE WHEN to_measure THEN 'made to measure' ELSE 'size ' || cell."size" END
         USING ERRCODE = 'check_violation';
