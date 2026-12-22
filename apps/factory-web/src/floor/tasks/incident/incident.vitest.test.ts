@@ -254,6 +254,8 @@ describe('the wiring', () => {
     const press = page.slice(page.indexOf('const callHelp = async'), page.indexOf('/** Where the person is, told'))
     expect(press).toContain('await pressHurt({ api, queue, waiting: hurtQueued })')
     expect(press).not.toMatch(/router|station/)
+    // The place told after it is the call's, never the report's own "somewhere else" (two acts, two names).
+    expect(page).toContain("case 'hurtPlace':\n        return void sayPlace(action.departmentId)")
     const html = (help: HelpButton, dials = false) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor-incident', 'floor-help']) }, createElement(EmergencyBanner, { model: { number: '112', dials, firstAiders: [], help, departments: [{ id: 'd1', no: 1, code: 'CUT', name: 'Cutting', shortName: 'Cutting', icon: null, tone: 'blue', closed: false } as never], online: true }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'x' })))
     expect(html({ kind: 'send', label: 'Safety' })).toMatch(/<button[^>]*danger[^>]*>[\s\S]*Call for help: Safety/)
     expect(html({ kind: 'send', label: 'Safety', failed: true })).toContain('It did not go. Call 112')

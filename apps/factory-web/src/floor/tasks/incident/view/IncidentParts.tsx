@@ -52,7 +52,7 @@ export interface EmergencyModel {
   readonly online?: boolean
 }
 
-export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'place'; readonly departmentId: string }
+export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string }
 
 /** "Someone badly hurt?": 112 first, the first aiders by name, and the call for help. Before any form. */
 export function EmergencyBanner({ model, t, locale, onAction, headingId }: { model: EmergencyModel; t: Translate; locale: Locale; onAction: (action: EmergencyAction) => void; headingId: string }) {
@@ -148,7 +148,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} /> : null}
-          {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={onAction} t={th} /> : null}
+          {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
