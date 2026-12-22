@@ -1,0 +1,201 @@
+{
+  "title": "Problemi",
+  "tab": {
+    "decide": "Da decidere",
+    "hold": "Fermi",
+    "work": "Riparazioni e scarti",
+    "done": "Finiti",
+    "floor": "Dal reparto"
+  },
+  "more": {
+    "label": "Altro",
+    "all": "Tutti i problemi, con costo e causa",
+    "holds": "Tutti i blocchi e i cartellini"
+  },
+  "loading": "Lettura…",
+  "retry": "Riprova",
+  "cancel": "Annulla",
+  "many": "Ce ne sono più di quanti la lista può mostrare. Scegli uno stabilimento in alto.",
+  "show": {
+    "label": "Mostra",
+    "all": "Tutti",
+    "mine": "Miei",
+    "floor": "Reparto",
+    "customer": "Cliente",
+    "supplier": "Fornitore"
+  },
+  "empty": {
+    "decide": "Nessun problema ti aspetta.",
+    "done": "Nessun problema è ancora finito.",
+    "hold": "Niente è fermo.",
+    "floor": "Niente di nuovo dal reparto.",
+    "floorSub": "Qui arriva quello che un operaio manda con “Dillo all’ufficio”."
+  },
+  "going_one": "{count} ha la sua risposta: il lavoro va avanti",
+  "going_other": "{count} hanno la loro risposta: il lavoro va avanti",
+  "nobody": "Ancora nessuno",
+  "critical": "Non sicuro da usare",
+  "stopped": "Fermo",
+  "state": {
+    "waits": "Aspetta un sì",
+    "answered": "Risposto"
+  },
+  "ended": {
+    "CLOSED": "Chiuso",
+    "CANCELLED": "Non era un problema"
+  },
+  "pane": {
+    "pick": "Scegli un problema a sinistra.",
+    "pickDone": "Scegline uno per vedere come è finito.",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "toldBy": "detto da {who}, {at}",
+    "toldNoName": "detto in reparto, {at}",
+    "photo": "Foto {n}",
+    "more": "Altro: costo, causa, rapporto",
+    "askCustomer": "Chiedi al cliente…",
+    "mistake": "Non è un problema"
+  },
+  "ask": {
+    "title": "Che cosa facciamo?",
+    "place": "Dove torna?",
+    "wordFor": "Una parola per {place} (puoi lasciare vuoto)",
+    "word": "Una parola in più (puoi lasciare vuoto)",
+    "second2": "Una seconda persona dice sì prima che succeda qualcosa.",
+    "notYou": "Puoi leggere questo problema. Le persone sulle schede possono rispondere.",
+    "material": "Materiale: torna al fornitore, o una scelta più bassa…",
+    "second": "Vendilo come seconda scelta…"
+  },
+  "answer": {
+    "REPAIR": "Riparalo",
+    "REPAIRsub": "Torna a {place}. Poi si controlla di nuovo.",
+    "MAKE_AGAIN": "Rifallo",
+    "MAKE_AGAINsub": "Questo è scarto. Se ne taglia uno nuovo.",
+    "AS_IS": "Prendilo così com’è",
+    "AS_ISsub": "Chiede a una seconda persona.",
+    "SCRAP": "Scarto",
+    "SCRAPsub": "Chiede a una seconda persona."
+  },
+  "held": {
+    "busy": "Un momento…",
+    "NOT_IN_WORK": "Solo per merce in lavorazione.",
+    "NOT_WHOLE": "Solo per pezzi interi.",
+    "CRITICAL": "Non per una cosa che non è sicura.",
+    "NO_WORDS": "La lista della fabbrica non ha ancora questa decisione.",
+    "ask": "Chiedi a {who}",
+    "nobody": "Qui nessuno può ancora farlo."
+  },
+  "answered": {
+    "title": "La risposta",
+    "by": "{who}, {at}",
+    "elsewhere": "Deciso nella pagina del problema."
+  },
+  "yes": {
+    "note": "Così si butta la merce o la si prende com’è. Di’ sì solo se l’hai vista.",
+    "waitsFor": "Aspetta il sì di {who}.",
+    "waits": "Aspetta il sì di {who}.",
+    "nobody": "una seconda persona"
+  },
+  "carry": {
+    "note": "Ha il suo sì. Premi per creare il lavoro.",
+    "elsewhere": "Continua nella pagina del problema."
+  },
+  "close": {
+    "waits": "Il lavoro è creato. {who} chiude il problema."
+  },
+  "open": {
+    "words": "Qualcuno ha ancora un compito per questo problema. Prima si finisce quello, poi rispondi.",
+    "go": "Apri il compito"
+  },
+  "press": {
+    "yes": "Sì, fallo",
+    "no": "No, rispondi di nuovo",
+    "takeBack": "Torna indietro",
+    "carry": "Crea il lavoro",
+    "close": "Chiudilo…",
+    "andClose": "…e chiudilo",
+    "again": "Riaprilo"
+  },
+  "hold": {
+    "since": "da {at}",
+    "decide": "Decidi…",
+    "letGo": "Lascialo andare",
+    "letGoQuality": "Lascialo andare…",
+    "open": "Apri l’ordine di lavoro",
+    "byQuality": "Lo libera la qualità",
+    "reason": "Liberato da Problemi."
+  },
+  "told": {
+    "kind": {
+      "IDEA": "Un’idea",
+      "WRONG": "Qualcosa non va",
+      "THANKS": "Un grazie"
+    },
+    "only": {
+      "IDEA": "Un’idea, senza parole",
+      "WRONG": "Qualcosa non va, senza parole",
+      "THANKS": "Grazie!"
+    },
+    "voice": "Un messaggio vocale",
+    "noName": "senza nome",
+    "listen": "Ascolta",
+    "toProblem": "Fanne un problema…",
+    "putAway": "L’ho letto",
+    "bringBack": "Rimettilo nella lista",
+    "away": "Letto da {who}, {at}",
+    "awayToo_one": "Mostra quello già letto ({count})",
+    "awayToo_other": "Mostra i {count} già letti"
+  },
+  "raise": {
+    "open": "Nuovo problema…",
+    "title": "Nuovo problema",
+    "what": "Che cosa non va?",
+    "code": "Codice della cesta, dell’ordine o del lotto",
+    "codeHint": "Leggilo o scrivilo. Lascialo vuoto se non c’è.",
+    "quantity": "Quanti sono sbagliati?",
+    "quantityHint": "Vuoto: tutta la cesta.",
+    "words": "Altre parole (puoi lasciare vuoto)",
+    "photo": "Una foto",
+    "photoOther": "Un’altra foto",
+    "photoLost": "Il problema c’è, ma la foto non è arrivata. Aggiungila nella pagina del problema.",
+    "stop": "Fermalo finché qualcuno decide",
+    "critical": "Non è sicuro da usare",
+    "send": "Invia",
+    "sendStop": "Invia e fermalo",
+    "heldTitle": "Prima di’ che cosa non va.",
+    "heldCode": "Per fermarlo, dai il suo codice.",
+    "heldQuantity": "Scrivi un numero intero."
+  },
+  "said": {
+    "WAITS_FOR_YES": "La tua risposta è scritta. Aspetta una seconda persona.",
+    "DECIDED": "Fatto. Il lavoro è creato.",
+    "CLOSED": "Fatto. Il problema è chiuso.",
+    "TAKEN_BACK": "La risposta è stata tolta.",
+    "mistake": "Tolto: non era un problema.",
+    "again": "Il problema è di nuovo aperto, con un numero nuovo.",
+    "raised": "Il problema è nella lista.",
+    "raisedStopped": "Il problema è nella lista, e la merce è ferma.",
+    "letGo": "{what}: blocco tolto.",
+    "heldAgain": "{what} è di nuovo fermo.",
+    "putAway": "Letto.",
+    "broughtBack": "È di nuovo nella lista."
+  },
+  "problem": {
+    "read": "La lista non si è potuta leggere.",
+    "forbidden": "Il tuo ruolo non può farlo.",
+    "moved": "Qualcuno l’ha cambiato nel frattempo. Guarda di nuovo.",
+    "offline": "Nessuna connessione. Niente è cambiato.",
+    "other": "Non ha funzionato. Riprova.",
+    "code": "Qui niente ha questo codice. Controllalo, o lascialo vuoto.",
+    "voice": "Il messaggio vocale non si è aperto.",
+    "PROBLEM_NOT_NOW": "Ha già una risposta.",
+    "PROBLEM_NOT_IN_WORK": "È solo per merce in lavorazione.",
+    "PROBLEM_NOT_WHOLE": "È solo per pezzi interi.",
+    "PROBLEM_CRITICAL": "Una cosa che non è sicura non si prende mai com’è.",
+    "PROBLEM_NO_WORDS": "La lista della fabbrica non ha ancora questa decisione. Aggiungila in Difetti e disposizioni.",
+    "PROBLEM_OPEN_ACTION": "Qualcuno ha ancora un compito per questo problema. Prima si finisce quello.",
+    "PROBLEM_NO_STEP": "Scegli dove torna.",
+    "PROBLEM_WAITS": "Aspetta il sì di una seconda persona.",
+    "PROBLEM_OWN_ANSWER": "Il sì viene da una persona diversa da chi ha risposto."
+  }
+}

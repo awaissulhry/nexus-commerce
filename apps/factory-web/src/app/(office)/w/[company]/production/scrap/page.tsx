@@ -1,5 +1,6 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
+import { ProblemTabsOver } from '../../../../../../areas/quality/_tabs/ProblemTabs'
 import { ScrapPage } from '../../../../../../areas/production/scrap/ScrapPage'
 
 export const generateMetadata = officeTitle('shell:nav.production.scrap')
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.production.scrap')
 export default function ProductionScrapPage() {
   return (
     <Suspense>
+      <ProblemTabsOver on="work" />
       <ScrapPage />
     </Suspense>
   )

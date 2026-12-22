@@ -362,6 +362,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/quality/plans/print',
   // B-W2a-68: Quality › Problems › Nonconformances (SCR-144 list and board, SCR-145 the NCR record).
   '/quality/ncr',
+  // Problems: To decide · On hold · Done · From the floor, one answer for one problem.
+  '/quality/ncr/decide',
   '/quality/ncr/[id]',
   // B-W2b-119: Quality › Problems › Corrective actions (SCR-146 list and board, the record, the 8D report window).
   '/quality/capa',
