@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ClipboardList } from 'lucide-react'
 import { OverviewCard } from '../../../../../lib/record-overview/Overview'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Order } from '../../api'
@@ -52,6 +52,7 @@ export function BeforePrintPart({ order, prefix, mayPrint, version, names }: { r
 export function BeforePrintView({ rows, prefix, materials = null, checks = 'read' }: { readonly rows: ReturnType<typeof missingRowsOf>; readonly prefix: string; readonly materials?: MaterialsRead | null; readonly checks?: 'reading' | 'failed' | 'read' }) {
   const f = useFlowWords()
   const p = useT('print-start')
+  const locale = useLocale()
   if (rows.length === 0 && checks === 'read') return null
   return (
     <OverviewCard title={f('bp.title')} icon={<ClipboardList aria-hidden />} tone="yellow" count={checks === 'read' ? rows.length : undefined}>

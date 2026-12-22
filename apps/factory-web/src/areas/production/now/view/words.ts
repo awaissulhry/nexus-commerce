@@ -78,10 +78,10 @@ export function whyOf(row: NowRow, say: Say): { readonly title: string; readonly
       return call ? { title: wordsIn(call.words, say.locale), line: t('why.asks', { name: call.by ?? t('floor'), since: sinceWords(call.sentAt, say) ?? '' }) } : { title: t('why.WAITS'), line: null }
     }
     case 'FIRST_YES':
-      if (row.first?.other) return { title: t('why.FIRST_OTHER'), line: row.first.other[say.locale === 'it' ? 'it' : 'en'] }
-      return { title: t('why.FIRST_YES'), line: row.first?.note ?? t('why.firstYes') }
+      if (row.firsts[0]?.other) return { title: t('why.FIRST_OTHER'), line: row.firsts[0].other[say.locale === 'it' ? 'it' : 'en'] }
+      return { title: t('why.FIRST_YES'), line: row.firsts[0]?.note ?? t('why.firstYes') }
     case 'FIRST_CHANGE':
-      return { title: t('why.FIRST_CHANGE'), line: row.first?.note ?? null }
+      return { title: t('why.FIRST_CHANGE'), line: row.firsts[0]?.note ?? null }
     case 'FIRST_WAITS':
       return { title: t('why.FIRST_WAITS'), line: t('why.firstAsk') }
     case 'TO_START':
