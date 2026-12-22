@@ -34,7 +34,7 @@ export const checkStanding = output({
   waits: z.array(waitOut),
   /** A second person must release it: who can, and when they were told. */
   secondPerson: output({ people: z.array(clearerOut), toldAt: instant().nullable() }).nullable(),
-  /** This reader may release it now. */
+  /** This reader may release it now (a wait with `pass` among them: with the reason for it). */
   mayRelease: z.boolean(),
 })
 export type CheckStanding = z.infer<typeof checkStanding>
