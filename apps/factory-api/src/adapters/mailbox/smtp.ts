@@ -53,7 +53,19 @@ export interface SmtpRoad {
 
 const OUR_SIDE = new BlockList()
 for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) OUR_SIDE.addSubnet(net, prefix, 'ipv4')
-for (const [net, prefix] of [['::', 128], ['::1', 128], ['64:ff9b:1::', 48], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) OUR_SIDE.addSubnet(net, prefix, 'ipv6')
+for (const [net, prefix] of [['::', 128], ['::1', 128], ['64:ff9b:1::', 48], ['2001::', 32], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) OUR_SIDE.addSubnet(net, prefix, 'ipv6')
+
+/** The IPv4 address that stands inside an IPv6 one (64:ff9b::/96 of a NAT64 network, 2002::/16 of 6to4), or null: it is judged as that one. */
+function insideOf(address: string): string | null {
+  const dotted = address.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_all, a, b, c, d) => `${((Number(a) << 8) | Number(b)).toString(16)}:${((Number(c) << 8) | Number(d)).toString(16)}`)
+  const [head = '', tail] = dotted.split('::')
+  const parts = (text: string | undefined) => (text ? text.split(':').map((part) => parseInt(part, 16)) : [])
+  const [first, last] = [parts(head), parts(tail)]
+  const all = tail === undefined ? first : [...first, ...Array<number>(Math.max(0, 8 - first.length - last.length)).fill(0), ...last]
+  const v4 = (high: number, low: number) => [high >> 8, high & 255, low >> 8, low & 255].join('.')
+  if (all[0] === 0x2002) return v4(all[1]!, all[2]!)
+  return all[0] === 0x64 && all[1] === 0xff9b && all.slice(2, 6).every((part) => part === 0) ? v4(all[6]!, all[7]!) : null
+}
 
 /** Is an address outside (on the internet), never this machine or one beside it? */
 export function isOutsideAddress(address: string): boolean {
@@ -63,7 +75,8 @@ export function isOutsideAddress(address: string): boolean {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)
   if (mapped) return !OUR_SIDE.check(mapped[1]!, 'ipv4')
   if (/^::ffff:/i.test(address)) return false
-  return !OUR_SIDE.check(address, 'ipv6')
+  const inside = insideOf(address)
+  return inside ? !OUR_SIDE.check(inside, 'ipv4') : !OUR_SIDE.check(address, 'ipv6')
 }
 
 

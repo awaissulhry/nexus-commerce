@@ -32,6 +32,8 @@ export interface HomeModel {
   readonly problem: string | null
   /** Mails that did not go (30 days); null: not for this reader. */
   readonly notSent: number | null
+  /** The number is known; before that no "0" is claimed. */
+  readonly notSentRead?: boolean
   readonly checking: boolean
   readonly busy: boolean
   readonly hrefOf: (view: View) => string
@@ -160,7 +162,7 @@ export function ConnectionsHomeView({ model, actions, children, below }: { reado
   const { view, lines } = model
   const tabs = [
     { id: 'connections', label: t('tab.connections'), count: lines?.length ?? null, href: model.hrefOf('connections') },
-    ...(model.notSent === null ? [] : [{ id: 'not-sent', label: t('tab.notSent'), count: model.notSent, href: model.hrefOf('not-sent') }, { id: 'blocked', label: t('tab.blocked'), href: model.hrefOf('blocked') }]),
+    ...(model.notSent === null ? [] : [{ id: 'not-sent', label: t('tab.notSent'), ...(model.notSentRead === false ? {} : { count: model.notSent }), href: model.hrefOf('not-sent') }, { id: 'blocked', label: t('tab.blocked'), href: model.hrefOf('blocked') }]),
   ]
   return (
     <div className="fw-cnx">

@@ -4,8 +4,8 @@ import type { Cutoffs, CutoffsRead, InvoiceLimits, InvoicesRead, Until } from '.
 
 /** "15.0000" as a person writes it: "15". A figure that cannot be read stays as it is. */
 export const plainNumber = (text: string | null): string => (text === null ? '' : /^\d+(\.\d+)?$/.test(text) ? String(Number(text)) : text)
-const typed = (text: string): string => text.trim().replace(',', '.')
-const isPercent = (text: string): boolean => /^\d{1,3}(\.\d{1,4})?$/.test(typed(text)) && Number(typed(text)) <= 100
+export const typed = (text: string): string => text.trim().replace(',', '.')
+export const isPercent = (text: string): boolean => /^\d{1,3}(\.\d{1,4})?$/.test(typed(text)) && Number(typed(text)) <= 100
 
 export interface CutoffsDraft {
   readonly cancel: Until | ''

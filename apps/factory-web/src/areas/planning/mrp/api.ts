@@ -313,7 +313,7 @@ export async function sendChecks(api: ApiClient, orderIds: readonly string[]): P
   return (await api.post('/purchasing/orders/send-checks', { body: { orderIds }, schema: z.object({ ready: z.number(), cards: z.array(sendCardSchema) }) })).cards
 }
 
-const sendOutcomeSchema = z.object({ id: z.string(), number: z.string().nullable(), outcome: z.enum(['SENT', 'REFUSED']), refused: refusedSchema.nullable() })
+const sendOutcomeSchema = z.object({ id: z.string(), number: z.string().nullable(), outcome: z.enum(['SENT', 'REFUSED', 'WAITING']), refused: refusedSchema.nullable() })
 export type SendOutcome = z.infer<typeof sendOutcomeSchema>
 
 /** Each order its own send (its mail, its confirm link); a refused one keeps its reason. Nothing is sent twice for one key. */

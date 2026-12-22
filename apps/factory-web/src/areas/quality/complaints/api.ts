@@ -430,14 +430,14 @@ export type NcrOption = z.infer<typeof ncrOption>
 
 /** Open NCRs the caller sees (quality.ncr.view), the newest first, of one company (the complaint's): Link… offers them. */
 export async function listNcrOptions(api: ApiClient, companyId: string, signal?: AbortSignal): Promise<NcrOption[]> {
-  const answer = await api.get('/quality/ncr', { query: { open: 'true' }, schema: z.object({ ncrs: z.array(ncrOption) }), signal })
-  return answer.ncrs.filter((ncr) => ncr.companyId === companyId)
+  const answer = await api.get('/quality/ncr', { query: { open: 'true' }, schema: z.object({ items: z.array(ncrOption) }), signal })
+  return answer.items.filter((ncr) => ncr.companyId === companyId)
 }
 
 /** The NCRs raised from or linked to the complaint, with their source (the one raised from it stays linked). */
 export async function ncrsOfComplaint(api: ApiClient, complaintId: string, signal?: AbortSignal): Promise<NcrOption[]> {
-  const answer = await api.get('/quality/ncr', { query: { recordType: 'Complaint', recordId: complaintId, open: 'false' }, schema: z.object({ ncrs: z.array(ncrOption) }), signal })
-  return answer.ncrs
+  const answer = await api.get('/quality/ncr', { query: { recordType: 'Complaint', recordId: complaintId, open: 'false' }, schema: z.object({ items: z.array(ncrOption) }), signal })
+  return answer.items
 }
 
 /** A garment by its typed or scanned serial: its id (the evidence trail's read, quality.inspections.view), else null. */

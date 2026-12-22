@@ -89,11 +89,11 @@ export function floorListsOf(read: Pick<DeskRead, 'floor'>): { readonly asks: De
 }
 
 /**
- * The line under a floor card's title: the basket ("B-0405") · the department it stands at (owr-s5-f1, P office.js:86) · the order's
+ * The line under a floor card's title: the basket ("B-0405") · what it is ("Race suit") · the department it stands at (owr-s5-f1, P office.js:86) · the order's
  * number · when it was asked (an unclear card: no time). Never the worker who asked (sales/design-desk/desk.ts: the lead's KEEP).
  */
-export function floorSubOf(row: Pick<DeskRead['floor'][number], 'basketCode' | 'orderNumber'> & { readonly department?: string | null }, when: string | null): string {
-  return [row.basketCode, row.department ?? null, row.orderNumber, when].filter((part): part is string => Boolean(part)).join(' · ')
+export function floorSubOf(row: Pick<DeskRead['floor'][number], 'basketCode' | 'orderNumber'> & { readonly label?: string | null; readonly department?: string | null }, when: string | null): string {
+  return [row.basketCode, row.label ?? null, row.department ?? null, row.orderNumber, when].filter((part): part is string => Boolean(part)).join(' · ')
 }
 
 /** owr-s5-f1: a department's words in the reader's language (its own translation, else its short name), as the floor's chips read it. */
@@ -107,16 +107,22 @@ export const departmentWordsOf = (department: DeskRead['floor'][number]['departm
  */
 export function floorAskOfDeskRow(row: DeskRead['floor'][number]): FloorAsk | null {
   if (!row.orderId || !(FLOOR_ASK_CODES as readonly string[]).includes(row.what)) return null
-  return { callId: row.callId, typeCode: row.what as FloorAsk['typeCode'], to: 'DESIGNER', since: row.since, state: row.state, basketCode: row.basketCode, about: null, customerAskedAt: null, may: row.may, picture: null }
+  return { callId: row.callId, typeCode: row.what as FloorAsk['typeCode'], to: 'DESIGNER', since: row.since, state: row.state, basketCode: row.basketCode, about: row.label ?? null, customerAskedAt: null, may: row.may, picture: row.picture ? { fileId: row.picture.fileId, contentType: row.picture.contentType, small: { url: row.picture.src, expiresAt: row.picture.expiresAt } } : null }
 }
 
 /** O6: what the Mockup window shows — the order's picture big (lib/record-picture PictureViewer), and the order's page beside it. */
 export interface DeskMockup {
-  readonly source: 'order' | 'portalOrder'
+  readonly source: 'order' | 'portalOrder' | 'basket'
   readonly id: string
   readonly number: string
   readonly href: string
+  /** A basket's own picture (a question of the floor is about ONE basket): its address, held by the read. */
+  readonly held?: { readonly url: string; readonly expiresAt: string }
 }
+
+/** The Mockup of the basket a worker asks about: the design of its own line. */
+export const basketMockupOf = (prefix: string, row: DeskRead['floor'][number]): DeskMockup | null =>
+  row.picture ? { source: 'basket', id: row.callId, number: [row.basketCode, row.label].filter(Boolean).join(' · '), href: row.orderId ? deskHrefOf(prefix, { kind: 'ORDER', id: row.orderId }) : prefix, held: { url: row.picture.src, expiresAt: row.picture.expiresAt } } : null
 
 /** The Mockup of an order (an order's page) or of a Draft / Sent order (the office draft page). */
 export const deskMockupOf = (prefix: string, row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, number: string): DeskMockup => ({ source: row.kind === 'ORDER' ? 'order' : 'portalOrder', id: row.id, number, href: deskHrefOf(prefix, row) })

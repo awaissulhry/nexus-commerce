@@ -290,6 +290,8 @@ describe('where a row opens (one detail rule; lib/records/record-links.ts)', () 
     const waits = (type: string) => queueItem(item('w', { kind: 'DESIGNER_WAITS', category: 'APPROVAL', record: { type, id: 'o 1', label: 'SO-1' } }), '/w/DEMO')
     expect(waits('SalesOrder')).toMatchObject({ href: '/w/DEMO/sales/orders/o%201?thread=open', reviewHref: null })
     expect(waits('PortalOrderRequest').href).toBe('/w/DEMO/sales/orders/new?draft=o%201&thread=open')
+    // A worker's question opens the order at Asks & changes, where its row stands.
+    expect(queueItem(item('f', { kind: 'FLOOR_ASK', category: 'APPROVAL', record: { type: 'SalesOrder', id: 'o 1', label: 'SO-1' } }), '/w/DEMO')).toMatchObject({ href: '/w/DEMO/sales/orders/o%201?tab=changes', reviewHref: null })
     const mail = queueItem(item('m', { kind: 'MAIL_TO_SORT', decide: 'REVIEW', record: { type: 'InboundEmail', id: 'm1', label: 'Hello' } }), '/w/DEMO')
     expect(mail).toMatchObject({ href: '/w/DEMO/home/mail-to-sort?open=m1', reviewHref: '/w/DEMO/home/mail-to-sort?open=m1' })
     const quote = queueItem(item('q', { kind: 'QUOTE_APPROVAL', decide: 'REVIEW', record: { type: 'Quote', id: 'q1', label: 'Q-1' } }), '/w/DEMO')
@@ -369,6 +371,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     // B-W2b-385: inquiries waiting for us over a working day.
     used.add('today.kind.INQUIRY_WAITING')
     used.add('today.kind.DESIGNER_WAITS')
+    used.add('today.kind.FLOOR_ASK')
     used.add('today.kind.MACHINE_BROKEN')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')

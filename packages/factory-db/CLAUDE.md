@@ -905,6 +905,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
    and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two
    `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`),
+   `…_production_letter_outside_italy_guards` (the basis for naming workers fits where the site stands, after its generated
+   `…_production_letter_outside_italy_schema` — MonitoringBasis' `WORKERS_INFORMED`: NEW `factory_site_in_italy` and
+   `factory_basis_place_check` on ProductionSettings, when a basis is recorded, and on PeopleLegalGate, at its insert; no earlier
+   function redefined)):
    `…_floor_own_phone_guards` (after its generated `…_floor_own_phone_schema`: only a PHONE switches `staySignedIn` off; a site's emergency
    number is one a phone can dial, and "this number is right" names when and who together)):
    `…_production_now_guards` (the office's page Production, 2026-12-22: a solved help call opened again by the office, a second answer to

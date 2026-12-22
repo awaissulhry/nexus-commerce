@@ -60,7 +60,8 @@ export function ordersName(t: Translate, orders: readonly PackageOrder[]): strin
   const names = orders.map((order) => (order.seq === null ? (order.ref ?? '—') : String(order.seq)))
   return t('orders', { list: `${names.slice(0, -1).join(', ')} ${t('and')} ${names.at(-1)!}` })
 }
-export const pieceName = (piece: Pick<Piece, 'name' | 'size'>): string => (piece.size ? `${piece.name}, ${piece.size}` : piece.name)
+/** One piece in one line, "Seed jacket · Red · 54": two pieces that differ in the colour alone never read the same. */
+export const pieceName = (t: Translate, piece: Pick<Piece, 'name' | 'colour' | 'size'>): string => [piece.name, piece.colour, piece.size ?? t('made')].filter((part) => part !== '').join(' · ')
 export const pieceUnder = (t: Translate, piece: Pick<Piece, 'colour' | 'size'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : t('made')].filter((part) => part !== '').join(' · ')
 
 /** The sentence of a refusal this page knows, in the reader's language; null: another one. */
@@ -327,10 +328,10 @@ export const chosenWay = (line: PackLine, chosen: Readonly<Record<string, string
  * What the customer pays: each piece keeps its price, and the next invoice has what leaves. `sent`: the pieces that go instead, `later`: the
  * asked ones that come later. null: no piece goes instead of another.
  */
-export function invoiceNote(pack: Pick<Pack, 'lines'>, chosen: Readonly<Record<string, string>>): { readonly sent: string; readonly later: string } | null {
+export function invoiceNote(t: Translate, pack: Pick<Pack, 'lines'>, chosen: Readonly<Record<string, string>>): { readonly sent: string; readonly later: string } | null {
   const swapped = changedLines(pack).flatMap((line) => {
     const way = line.ways.length > 0 ? chosenWay(line, chosen) : { instead: line.instead }
-    return way?.instead ? [{ sent: pieceName(way.instead.piece), later: pieceName(line.piece) }] : []
+    return way?.instead ? [{ sent: pieceName(t, way.instead.piece), later: pieceName(t, line.piece) }] : []
   })
   if (swapped.length === 0) return null
   const list = (names: readonly string[]) => [...new Set(names)].join(', ')

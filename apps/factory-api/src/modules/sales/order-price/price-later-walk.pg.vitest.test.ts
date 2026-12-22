@@ -115,6 +115,9 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
+/** The row of a delivery in the list of invoices to make: `noPrice` keeps it from looking ready. */
+const toInvoice = async (ddtId: string): Promise<Json> => (await as('GET', '/invoicing/work')).goods.rows.find((row: Json) => row.ddtId === ddtId)
+
 describe('confirmed with "price later": shipped, delivered, priced, invoiced, paid', () => {
   it('the goods leave and arrive without a price: that is told, and stops nobody', async () => {
     const shipment = money.shipping.draftShipmentId
@@ -157,6 +160,7 @@ describe('confirmed with "price later": shipped, delivered, priced, invoiced, pa
     const refusal = (await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [S.ddt.id] }, 409)).error
     expect(refusal.issues[0]).toMatchObject({ path: `check/PRICE_TO_FOLLOW/${S.order}`, label: 'SEED-SO-0003' })
     expect(refusal.message).toMatch(/It has no price yet\.$/)
+    expect(await toInvoice(S.ddt.id)).toMatchObject({ noPrice: true })
   })
 
   it('the first price comes now: the order has its sum, no deposit is asked for goods that are gone', async () => {
@@ -165,6 +169,7 @@ describe('confirmed with "price later": shipped, delivered, priced, invoiced, pa
     const set = await as('PUT', `/sales/order-price/ORDER/${S.order}`, bodyAt(view, '420'))
     expect(set).toMatchObject({ undo: false, view: { open: false, state: { state: 'SET' }, lines: [{ open: false }], invoiceWaits: null } })
     expect(await orderNow(S.order)).toMatchObject({ status: 'DELIVERED', net: 84000 })
+    expect(await toInvoice(S.ddt.id)).toMatchObject({ noPrice: false, amount: 84000 })
     expect((await admin('SELECT id FROM "DepositRequest" WHERE "orderId" = $1', [S.order])).length).toBe(0)
     expect((await admin(`SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1`, [S.order])).length).toBe(0)
   })
@@ -200,9 +205,12 @@ describe('a price that went up with nobody asked', () => {
     const { ddt } = await warehouse('POST', `/shipping/shipments/${made.id}/ddt`, { ship: true, carrier: { name: 'Seed Express' } }, 201)
     const invoice = (status: number) => as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, status)
     expect((await invoice(409)).error.issues[0].path).toBe(`check/PRICE_NOT_AGREED/${order}`)
+    // The list of invoices to make says the same as the press: not ready while the customer did not agree.
+    expect(await toInvoice(ddt.id)).toMatchObject({ noPrice: true })
     const agree = () => as('POST', `/sales/order-price/ORDER/${order}/agreed`, { reason: 'Agreed by phone with the buyer (made-up).' })
     const first = await agree()
     expect(first.view).toMatchObject({ invoiceWaits: null, state: { state: 'YES' }, agreedElsewhere: { words: 'Agreed by phone with the buyer (made-up).' } })
+    expect(await toInvoice(ddt.id)).toMatchObject({ noPrice: false })
     expect((await as('POST', `/sales/order-price/ORDER/${order}/agreed/take-back`, { agreedId: first.agreedId })).view.invoiceWaits).toBe('WENT_UP')
     await as('POST', `/sales/order-price/ORDER/${order}/agreed/take-back`, { agreedId: first.agreedId }, 409)
     await invoice(409)

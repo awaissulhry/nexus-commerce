@@ -13,7 +13,7 @@ import { FindSetting } from '../../settings/view/FindSetting'
 import { NewBrandButton, OtherSettings, SettingsCard, type CardsActions } from '../../settings/view/SettingsCards'
 import type { EmergencySite } from '../../shared/emergency/emergency'
 import { madeCallsWords, type DepartmentTick } from '../fill'
-import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
+import { doneCount, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
 import { ReadyCard } from './ReadyCard'
 import '../setup.css'
@@ -27,6 +27,8 @@ export interface OverviewActions {
   /** "Is this number right?": yes (as it stands), or another one (its window). */
   onNumberRight?: (site: EmergencySite) => void
   onNumberChange?: (site: EmergencySite) => void
+  /** The customers of a company can ask for a package: on, and back. */
+  onPackages?: (company: PackagesOf, on: boolean) => void
   onTick?: (tick: DepartmentTick, on: boolean) => void
   /** "What happens here?" of a department, and "Another one…". */
   onSay?: (tick: DepartmentTick) => void
@@ -75,7 +77,7 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
           </>
         }
       />
-      {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />}
+      {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} onPackages={actions?.onPackages} />}
       {model.points && <Points model={model} actions={actions} />}
       {model.cards.length > 0 && (
         <div className="fw-set-cards">
@@ -131,7 +133,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
       )}
       {open && (
         <div className="fw-setup">
-          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} />
+          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} />
           {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
         </div>
       )}
@@ -140,7 +142,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
 }
 
 /** What a press did: what "Fill in" made in counts, the help buttons of each site by name, and what it left for somebody with the right, or a department act in words. */
-function NoticeLine({ notice, onDismiss }: { notice: SetupNotice; onDismiss?: () => void }) {
+function NoticeLine({ notice, onDismiss, onPackages }: { notice: SetupNotice; onDismiss?: () => void; onPackages?: OverviewActions['onPackages'] }) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const tr = useT('products-route')
@@ -148,6 +150,14 @@ function NoticeLine({ notice, onDismiss }: { notice: SetupNotice; onDismiss?: ()
   if (notice.kind === 'problem') return <Banner tone="danger" title={ta(notice.key)} onDismiss={onDismiss} />
   if (notice.kind === 'emergency') return <Banner tone="success" title={t('emergency.saved', { name: notice.name, number: notice.number })} onDismiss={onDismiss} />
   if (notice.kind === 'said') return <Banner tone={notice.tone} title={tr(notice.key, notice.params)} onDismiss={onDismiss} />
+  if (notice.kind === 'packages') {
+    const undo = notice.on ? (
+      <Button size="sm" variant="quiet" onClick={() => onPackages?.(notice, false)}>
+        {t('packages.undo')}
+      </Button>
+    ) : undefined
+    return <Banner tone="success" title={t(notice.on ? 'packages.on' : 'packages.off', { name: notice.name })} action={undo} onDismiss={onDismiss} />
+  }
   const { made, helpCalls, left } = notice.answer
   const words = (Object.keys(made) as (keyof typeof made)[]).filter((part) => made[part] > 0).map((part) => t(`made.${part}`, { count: made[part] }))
   return (

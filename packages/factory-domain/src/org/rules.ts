@@ -69,19 +69,36 @@ export interface RuleChange {
 /** What stands at `path` ("standardReview.minBundles"); undefined where the row does not speak of it. */
 const at = (value: unknown, path: string): unknown => path.split('.').reduce<unknown>((found, key) => (found !== null && typeof found === 'object' && !Array.isArray(found) ? (found as Record<string, unknown>)[key] : undefined), value)
 
+/** A money figure in the trail stands under its mark: the figure itself. */
+const bare = (value: unknown): unknown => (value !== null && typeof value === 'object' && '$money' in value && 'value' in value ? (value as { readonly value: unknown }).value : value)
+const isAnswer = (value: unknown): value is RuleAnswer => value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+
 /**
- * The change that last gave a rule another answer: the first of `changes` (newest first) whose row says something else at one of `paths`
- * than before. A row that does not speak of the rule, or saved the same again (it may say so: `unchanged`), is none.
+ * The changes that gave a rule another answer, newest first: those of `changes` (newest first, all of the row the answer comes from) that say
+ * something else at one of `paths` than before. No change: a row that does not speak of the rule, that was saved the same again (it may say
+ * so: `unchanged`), or that was made for the first time with the usual answer (`usual`): its maker gave another answer to another rule.
  */
-export function lastChangeOf<Change extends RuleChange>(changes: readonly Change[], recordType: string, paths: readonly string[]): Change | null {
-  return changes.find((change) => change.recordType === recordType && at(change.after, 'unchanged') !== true && paths.some((path) => at(change.after, path) !== undefined && JSON.stringify(at(change.before, path) ?? null) !== JSON.stringify(at(change.after, path)))) ?? null
+export function changesOf<Change extends RuleChange>(changes: readonly Change[], recordType: string, paths: readonly string[], usual?: RuleAnswer): Change[] {
+  const made = (change: Change): boolean => change.before === null || change.before === undefined
+  return changes.filter(
+    (change) =>
+      change.recordType === recordType &&
+      at(change.after, 'unchanged') !== true &&
+      paths.some((path) => {
+        const [before, after] = [bare(at(change.before, path)), bare(at(change.after, path))]
+        if (after === undefined) return false
+        if (made(change) && usual !== undefined && isAnswer(after)) return !sameAnswer(after, usual)
+        return isAnswer(before) && isAnswer(after) ? !sameAnswer(before, after) : JSON.stringify(before) !== JSON.stringify(after)
+      }),
+  )
 }
+export const lastChangeOf = <Change extends RuleChange>(changes: readonly Change[], recordType: string, paths: readonly string[], usual?: RuleAnswer): Change | null => changesOf(changes, recordType, paths, usual)[0] ?? null
 
 /** The answer a settings row held at the first of these paths it speaks of; undefined: it speaks of none, or holds more than one value there. */
 export function answerAt(row: unknown, paths: readonly string[]): RuleAnswer | undefined {
   for (const path of paths) {
-    const value = at(row, path)
-    if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+    const value = bare(at(row, path))
+    if (isAnswer(value)) return value
   }
   return undefined
 }

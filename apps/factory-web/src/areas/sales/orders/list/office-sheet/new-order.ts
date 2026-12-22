@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import type { ApiClient } from '../../../../../lib/api/client'
+import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import type { SheetColumnId } from '../../../../../lib/orders-sheet/model'
 import { partyRowSchema, type PartyRow } from '../../../quotes/api'
+import { createOfficeDraft, officeDraftPort } from '../../draft/api'
 import { partyFromAddress } from '../../model'
 
 /**
@@ -18,12 +19,34 @@ export interface NewOrderWindow {
   readonly seed: { readonly column: SheetColumnId; readonly value: string }
   /** The customer the door chose (a valid id), or null: the person picks one. */
   readonly party: string | null
+  /** The product the door names ("Order it…" on a product's page): it stands in the first line of the new order. Absent: none. */
+  readonly product?: string
 }
 
 /** The window `?new=1` opens (null: none — no `new=1`, or a person who may not start an order). */
 export function newOrderWindowOf(params: { get(name: string): string | null } | null, manage: boolean): NewOrderWindow | null {
   if (params?.get('new') !== '1' || !manage) return null
-  return { kind: 'pick', seed: { column: 'customer', value: '' }, party: partyFromAddress(params) }
+  const product = params.get('product')?.trim().toLowerCase() ?? ''
+  return { kind: 'pick', seed: { column: 'customer', value: '' }, party: partyFromAddress(params), ...(UUID.test(product) ? { product } : {}) }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * The new order, with the door's product in its first line: its id. The order is made first; a product that cannot be read, or not be ordered,
+ * leaves it without a line (the person picks one there), never without the order.
+ */
+export async function startOrderOf(api: ApiClient, body: Parameters<typeof createOfficeDraft>[1], product: string | undefined): Promise<string> {
+  const { request } = await createOfficeDraft(api, body)
+  if (product) {
+    try {
+      const { style } = await api.get(`/product/styles/${encodeURIComponent(product)}`, { schema: z.object({ style: z.object({ code: z.string(), name: z.string().nullable() }) }) })
+      await officeDraftPort(api).addCustomLine(request.id, { version: request.version, line: { kind: 'DESCRIBED', description: style.name?.trim() || style.code, styleId: product } }, newIdempotencyKey())
+    } catch {
+      return request.id
+    }
+  }
+  return request.id
 }
 
 /** The window's customer: none asked (search), being read, read (chosen), or not read (search, with why). */

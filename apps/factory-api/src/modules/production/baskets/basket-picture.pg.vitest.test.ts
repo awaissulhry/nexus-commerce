@@ -213,6 +213,18 @@ describe('one order, a red and a black suit, a PDF each', () => {
     }
   })
 
+  it('the Design desk shows the design of the basket that is asked about, not the order’s one picture', async () => {
+    const [type] = await admin<{ id: string }>(`SELECT id::text AS id FROM "HelpCallType" WHERE "siteId" = $1 AND code = 'ASK_LOGO'`, [A.siteA1])
+    const [basket] = await basketsOf(order.black)
+    const [work] = await admin<{ id: string }>('SELECT "workOrderId"::text AS id FROM "Bundle" WHERE id = $1', [basket!.id])
+    const { call: asked } = await ok('worker', 'POST', '/production/calls/station', { typeId: type!.id, bundleId: basket!.id, workOrderId: work!.id, clientEventId: `picture-ask-${newId()}` }, 201)
+    const row = ((await ok('sales', 'GET', '/design-desk')).floor as Json[]).find((entry) => entry.callId === asked.id)
+    // The order's own picture is the red suit's: the desk showed that one.
+    expect(row).toMatchObject({ orderId: order.id, picture: { fileId: black, contentType: 'application/pdf', of: 'LINE', src: expect.stringContaining('/local-files?token=') } })
+    expect(row!.label).toBeTruthy()
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE id = $1`, [asked.id])
+  })
+
   it('the design page carries the whole design of the line, and says it is the line’s', async () => {
     const [basket] = await basketsOf(order.black)
     const sheet = await ok('worker', 'GET', `/production/baskets/${basket!.id}/design`)

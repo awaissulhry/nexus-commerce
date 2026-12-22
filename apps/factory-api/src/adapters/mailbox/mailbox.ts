@@ -31,6 +31,8 @@ export function problemOf(error: SmtpError): MailboxProblem {
   if (error.answer) return error.step === 'secure' ? 'NOT_SAFE' : mailboxProblemOf({ ...error.answer, phase: error.step === 'connect' || error.step === 'given' ? 'mail' : error.step })
   if (error.step === 'given') return 'NOT_SURE'
   if (error.step === 'secure' || NOT_SAFE.test(error.network ?? '')) return 'NOT_SAFE'
+  // It had let us in and the road broke in the middle of this mail, before it was given: nothing is wrong with the mailbox.
+  if (error.step === 'address' || error.step === 'mail') return 'NOT_NOW'
   return error.network === 'ENOTFOUND' ? 'NO_SUCH_SERVER' : 'NOT_REACHED'
 }
 

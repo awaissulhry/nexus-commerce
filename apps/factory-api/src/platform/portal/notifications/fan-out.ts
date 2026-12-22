@@ -232,6 +232,7 @@ export function partnerNotificationsHandler(options: Omit<PartnerFanOutOptions, 
   const { cookieSecret, ...rest } = options
   return defineHandler({
     name: PARTNER_FAN_OUT_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: partnerFanOutEvents(),
     delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds
     async handle(event, tools) {

@@ -10,7 +10,7 @@ import { mailRefused, MAX_AGAIN_AGE_MS } from '@nexus/factory-domain/email/mailb
 import { isAddress } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller } from '../../../core/command'
-import { notTrueAnyMore } from '../mailbox/still-true'
+import { movedOf, notTrueAnyMore, withMoved } from '../mailbox/still-true'
 import { sendingIdentity, suppressedAmong } from '../outbound'
 import { everyCustomerActor } from './log'
 
@@ -63,12 +63,16 @@ export async function stopWaiting(caller: CommandCaller, mailId: string, idempot
   return result
 }
 
-export async function sendAgain(caller: CommandCaller, mailId: string, body: { readonly twice?: boolean | undefined }, idempotencyKey?: string): Promise<{ id: string; from: string }> {
+export async function sendAgain(caller: CommandCaller, mailId: string, body: { readonly twice?: boolean | undefined; readonly newAddress?: boolean | undefined }, idempotencyKey?: string): Promise<{ id: string; from: string }> {
   await mailFor(caller, mailId)
-  const { result } = await command(caller, { name: 'email.sendAgain', idempotencyKey, input: { mailId, twice: body.twice === true } }, async (tools) => {
+  const { result } = await command(caller, { name: 'email.sendAgain', idempotencyKey, input: { mailId, twice: body.twice === true, newAddress: body.newAddress === true } }, async (tools) => {
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ${mailId}::uuid FOR UPDATE`
-    const row = await tx.emailOutbound.findUniqueOrThrow({ where: { id: mailId }, select: ROW })
+    const kept = await tx.emailOutbound.findUniqueOrThrow({ where: { id: mailId }, select: ROW })
+    if (!canGoAgain(kept)) throw mailRefused(kept.status === 'FAILED' && !kept.textKept ? 'TEXT_NOT_KEPT' : 'WENT_ALREADY')
+    // The person has another address now: they saw both, and it goes to the new one (never by itself).
+    const moved = body.newAddress === true ? await movedOf(tx, kept) : []
+    const row = withMoved(kept, moved)
     if (!canGoAgain(row)) throw mailRefused(row.status === 'FAILED' && !row.textKept ? 'TEXT_NOT_KEPT' : 'WENT_ALREADY')
     if (row.failureCode === 'NOT_SURE' && body.twice !== true) throw mailRefused('MAY_ARRIVE_TWICE')
     if (tools.now.getTime() - row.queuedAt.getTime() > MAX_AGAIN_AGE_MS) throw mailRefused('TOO_OLD')
@@ -82,10 +86,10 @@ export async function sendAgain(caller: CommandCaller, mailId: string, body: { r
     const from = fromLine(identity, writer ? { name: writer.displayName, email: writer.email } : message?.authorName ? { name: message.authorName, email: null } : null)
     await tx.emailOutbound.update({
       where: { id: mailId },
-      data: { status: 'QUEUED', failedAt: null, failureCode: null, lastError: null, claimedUntil: null, identityId: identity.id, fromAddress: from.address, fromName: from.name },
+      data: { ...(moved.length > 0 ? { to: [...row.to], cc: [...row.cc], bcc: [...row.bcc] } : {}), status: 'QUEUED', failedAt: null, failureCode: null, lastError: null, claimedUntil: null, identityId: identity.id, fromAddress: from.address, fromName: from.name },
       select: { id: true },
     })
-    tools.audit({ recordType: 'EmailOutbound', recordId: mailId, companyId: row.companyId, before: { status: 'FAILED', identityId: row.identityId, failureCode: row.failureCode }, after: { status: 'QUEUED', identityId: identity.id } })
+    tools.audit({ recordType: 'EmailOutbound', recordId: mailId, companyId: row.companyId, before: { status: 'FAILED', identityId: row.identityId, failureCode: row.failureCode }, after: { status: 'QUEUED', identityId: identity.id, ...(moved.length > 0 ? { toTheNewAddressOf: moved.map((entry) => entry.at) } : {}) } })
     tools.emit(eventFor(queued, { subject: mailId, companyId: row.companyId, payload: { outboundId: mailId, threadId: row.threadId!, messageId: row.messageId! } }))
     tools.emit(eventFor(statusChanged, { subject: mailId, companyId: row.companyId, payload: { outboundId: mailId, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'QUEUED' } }))
     return { id: mailId, from: from.address }

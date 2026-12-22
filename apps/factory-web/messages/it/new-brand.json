@@ -41,14 +41,14 @@
     "hint": "Dall’app di autenticazione sul telefono. Un accesso lo chiede sempre."
   },
   "more": "Partita IVA, indirizzo, pagamento",
-  "moreLater": "va bene anche dopo",
+  "moreLater": "va bene anche dopo. L’indirizzo serve prima di confermare il primo ordine.",
   "belongs": "Appartiene a",
   "everyCompany": "Tutte le aziende della fabbrica",
   "paymentTerms": "Condizioni di pagamento",
   "paymentHint": "Come d’accordo, con le tue parole.",
   "address": {
     "title": "Indirizzo",
-    "hint": "Per fatture e consegne. Lascialo vuoto per aggiungerlo dopo."
+    "hint": "Per fatture e consegne. Va bene anche dopo. Serve prima di confermare il primo ordine."
   },
   "foot": {
     "byHand": "{name} non riceve nulla finché non mandi il link.",

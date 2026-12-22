@@ -26,6 +26,10 @@ import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import { PriceCards, usePriceCards } from '../price-cards/PriceCards'
+import { PrintNeedCards, usePrintNeeds } from '../print-needs/PrintNeedCards'
+import { fetchCounts } from '../../notifications/api'
+import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
+import { readMyQueue, type MyQueue } from './my-queue'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 
@@ -45,8 +49,10 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * /sales/orders/latest-changes`, owr-s2-1): letters face · what · basket · from → to · "who · order no · time" (LastChanges). The
  * five order logs are no longer read.
  *
- * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a person who does the orders' next acts is these ONLY, and
- * only the ones they have the right for (no text rows of the queue below them); today's queue is read and drawn for everyone else. "The factory now": each tile names
+ * "Needs you" counts everything that only THIS person can solve: the orders' next acts they have the right for, the prices they set, what the
+ * confirmed orders lack before the print and they solve (print-needs), what they are asked to decide, their tasks and where they were named
+ * (./my-queue). The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
+ * a factory without an order says what is still to do before the first one. "The factory now": each tile names
  * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
  * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
  * through them, with the board's own count.
@@ -81,6 +87,23 @@ function Now() {
   // owr-s2-18 (S2-21): the queue only for who does none of the orders' acts; everyone else gets the orders' next acts, each with its right.
   const acts = orders && doesOrderActs(session.permissions)
   const queued = readsTodayQueue(acts)
+  // Who does the orders' acts: beside them what only this person can solve (asked to decide, their tasks, named by somebody).
+  const [mine, setMine] = useState<Read<MyQueue>>({ status: 'loading' })
+  useEffect(() => {
+    if (queued) return
+    const control = new AbortController()
+    readMyQueue(api, control.signal)
+      .then((value) => !control.signal.aborted && setMine({ status: 'ready', value }))
+      .catch(() => !control.signal.aborted && setMine({ status: 'failed' }))
+    return () => control.abort()
+  }, [api, queued])
+  // The bell's own number: with a new line in it, the card never says that nothing waits.
+  const [unread, setUnread] = useState(0)
+  useEffect(() => {
+    const control = new AbortController()
+    fetchCounts(api, control.signal).then((counts) => !control.signal.aborted && setUnread(counts.unread), () => undefined)
+    return () => control.abort()
+  }, [api])
 
   useEffect(() => {
     if (!queued) return
@@ -130,17 +153,22 @@ function Now() {
   const pictures = useMemo(() => pictureReader(api), [api])
   // The orders whose price this person sets: each a card with its own window.
   const prices = usePriceCards()
+  // What the confirmed orders lack before their print and this person solves (a certificate, a product, a material).
+  const lacks = usePrintNeeds()
   const rows = first.status === 'ready' ? first.value.rows : null
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
   const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)
-  const waiting = needs.length + prices.rows.length + (mailStopped ? 1 : 0)
-  const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
+  const rowsNeeding = (queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []).map((item) => queueItem(item, prefix))
+  // A factory without any order yet: the next step is to get it ready.
+  const empty = orders && first.status === 'ready' && first.value.rows.length === 0
+  const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
+  const waiting = needs.length + rowsNeeding.length + prices.rows.length + (lacks?.length ?? 0) + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
-  const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'
-  const needsFailed = acts ? first.status === 'failed' : queue.status === 'failed'
+  const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
+  const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -233,15 +261,25 @@ function Now() {
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
         {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
             its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={waiting + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? waiting + rowsNeeding.length : null}>
+        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={ready ? waiting : null}>
           {!ready ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : waiting + rowsNeeding.length === 0 ? (
+          ) : waiting === 0 && unread > 0 && !needsFailed ? (
+            <RowCards>
+              <RowCard tone="yellow" href={`${prefix}/home/notifications`} plain title={t('orders.bell', { count: unread })}>
+                <Link className="nds-btn sm" href={`${prefix}/home/notifications`}>
+                  {t('orders.bellOpen')}
+                </Link>
+              </RowCard>
+            </RowCards>
+          ) : waiting === 0 ? (
             <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
+              {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
               <PriceCards cards={prices} />
               {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
+              <PrintNeedCards rows={lacks ?? []} prefix={prefix} />
               {needs.map((need) => (
                 <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
               ))}
@@ -250,6 +288,13 @@ function Now() {
               ))}
             </RowCards>
           )}
+          {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
+            <p className="fw-onow-quiet">
+              {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}
+              {mine.value.more && mine.value.alerts > 0 ? ' · ' : null}
+              {mine.value.alerts > 0 ? <Link href={`${prefix}/home/today?tile=ALERT`}>{t('orders.alerts', { count: mine.value.alerts })}</Link> : null}
+            </p>
+          ) : null}
           {queued && queue.status === 'ready' && queue.value.cursor ? (
             <div className="fw-onow-more">
               <Button size="sm" heldReason={queue.value.more ? t('orders.reading') : null} onClick={onMore}>

@@ -634,13 +634,17 @@
     },
     "connect": "Connect your mailbox",
     "goOn": "Let mail go on",
-    "ask": "The Owner or an administrator can connect the mailbox."
+    "ask": "The Owner or an administrator can connect the mailbox.",
+    "look": "See Connections"
   },
   "start": {
     "withThis": "Start with this page",
     "withToday": "Start with Today again",
     "now": "Now you start with {page}",
     "said": "You start with {page} from the next time."
+  },
+  "words": {
+    "productSetUp": "sizes colours choices kinds measures logos taglie colori scelte tipi misure loghi"
   },
   "short": {
     "another": "Another page? Type its name",
@@ -831,7 +835,6 @@
       "deliveries": "Deliveries",
       "history": "History",
       "toBuy": "To buy",
-      "asked": "Asked for",
       "ordered": "Ordered",
       "badDeliveries": "Bad deliveries",
       "toDecide": "To decide",

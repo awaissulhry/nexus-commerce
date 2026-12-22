@@ -45,6 +45,9 @@ export function keptHelp(deviceId: string | null, storage: KeptStorage | null = 
   }
 }
 
-/** The number to call for a person hurt, as this device knows it: of this visit, else the kept one, else the one every phone knows. */
-export const numberHere = (deviceId: string | null, storage: KeptStorage | null = browser()): string =>
-  SEEN_CALLS.get('station')?.value.emergency ?? keptHelp(deviceId, storage)?.value.emergency ?? COMMON_EMERGENCY_NUMBER
+/**
+ * The number to call for a person hurt, as this device knows it, the newest first: the one read in this visit, else the site's as the sign-in
+ * said it (`said`), else the one kept on the device, else the one every phone knows. Every page asks here, so all of them say the same number.
+ */
+export const numberHere = (deviceId: string | null, said?: string | null, storage: KeptStorage | null = browser()): string =>
+  SEEN_CALLS.get('station')?.value.emergency ?? said ?? keptHelp(deviceId, storage)?.value.emergency ?? COMMON_EMERGENCY_NUMBER

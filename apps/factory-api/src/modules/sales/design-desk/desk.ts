@@ -21,6 +21,7 @@ import { designsSomewhere, seesDesignAnswer } from '@nexus/factory-domain/thread
 import { passedChanges, waitingDesigns } from '../../../platform/threads/designer/passes'
 import type { DesignDeskView } from './contract'
 import { basketNameOfCode } from '../../production/baskets/name'
+import { openBasketPicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
 import { piecesOfLine } from '../portal-ordering/people'
 import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
@@ -47,7 +48,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
  *              out (nothing to place). Never null now.
  *   floor      the floor's open asks to the designer (ASK_LOGO · ASK_PATCH · ASK_UNCLEAR), read ONLY through S5's openDesignerAsks over
  *              the orders the caller sees, oldest first; owr-s2-5: each with its order's id and its basket's number (the card's Chat,
- *              Mockup and picture), never the worker who asked
+ *              Mockup), what the basket is and ITS picture (the design of its own line, never another suit's), never the worker who asked
  */
 
 type Reader = FactoryClient
@@ -77,7 +78,10 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   if ((!holds(actor, ORDERS_VIEW) && !holds(actor, ORDERS_VIEW_OWN)) || !holds(actor, FILES_READ)) throw new ForbiddenError()
-  return caller.withClient(async (client) => {
+  // The picture of each asking basket: the design of its OWN line, one the reader may open (production/baskets/pictures.ts), its address made after the read.
+  const cellOf = new Map<string, string>()
+  let ofBaskets: ReadonlyMap<string, BasketPicture> = new Map()
+  const view = await caller.withClient(async (client) => {
     const own = await ownOrdersOf(client, context)
     const orders = await client.salesOrder.findMany({
       where: { AND: [seenOrdersWhere(context, own), { status: { in: [...DESK_ORDER_STATUSES] } }] },
@@ -227,6 +231,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         // owr-s5-f1: the two doors of the order page (Ask the customer · Give the answer to the floor…), only on an order it sees.
         const may = order ? mayRelay(context, order) : false
         const mayAsk = order ? mayAskCustomer(context, order, wordsOf(placeOf(order))) : false // the designer's wall
+        if (ask.cellId) cellOf.set(ask.callId, ask.cellId)
         floor.push({
           callId: ask.callId,
           orderId: order?.id ?? null,
@@ -237,12 +242,15 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           what: ask.typeCode,
           since: ask.since,
           state: ask.state,
+          label: ask.label,
+          picture: null, // below
           department: ask.department,
           may: { askCustomer: mayAsk && ask.state !== 'WITH_CUSTOMER', giveAnswer: may && ask.state === 'WITH_CUSTOMER' },
         })
       }
     }
     floor.sort((a, b) => a.since.localeCompare(b.since))
+    ofBaskets = await openBasketPicturesOf(client, actor, [...cellOf.values()])
 
     return {
       asked: records.flatMap((record) => {
@@ -283,6 +291,8 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       floor,
     }
   })
+  const shown = await pictureViews(caller, ofBaskets)
+  return { ...view, floor: view.floor.map((row) => ({ ...row, picture: shown.get(cellOf.get(row.callId) ?? '') ?? null })) }
 }
 
 /**

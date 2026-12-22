@@ -22,6 +22,7 @@ export function customerNoticeHandler(runtime: { readonly email?: () => EmailRun
   const clock = runtime.clock ?? serverClock
   return defineHandler({
     name: CUSTOMER_NOTICE_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['shipment.status_changed'],
     delayMs: undoNoticeWaitMs,
     async handle(event, tools) {

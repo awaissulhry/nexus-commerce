@@ -77,11 +77,20 @@ describe('a company nobody touched', () => {
   it('has every rule once, in the order of the list, each with the usual answer', async () => {
     const answer = await list('owner')
     expect(answer.rules.map((entry: Json) => entry.id)).toEqual([...RULE_IDS])
-    // Two answers are not the usual one without a row: a site from before today makes no basket and runs no plan by itself.
-    expect(answer.rules.filter((entry: Json) => entry.changed).map((entry: Json) => entry.id).filter((id: string) => !['basketsAtPrint', 'morningRun', 'cutOff', 'carriedBy'].includes(id))).toEqual([])
-    for (const entry of answer.rules) expect([entry.changedAt, entry.changedBy], entry.id).toEqual([null, null])
+    // Nobody changed one, so none says so. What is not usual without anybody: a site from before today makes no basket and runs no plan by itself.
+    expect(answer.rules.filter((entry: Json) => entry.changed)).toEqual([])
+    expect(answer.changed).toBe(0)
+    expect(answer.rules.filter((entry: Json) => entry.fromStart).map((entry: Json) => entry.id).filter((id: string) => !['basketsAtPrint', 'morningRun', 'cutOff', 'carriedBy'].includes(id))).toEqual([])
+    for (const entry of answer.rules) expect([entry.changedAt, entry.changedBy, entry.times], entry.id).toEqual([null, null, 0])
     expect(rule(answer, 'quoteMargin')).toMatchObject({ now: null, usual: null, margin: { nowPct: '20', usualPct: '20' }, mayChange: true })
     expect(rule(answer, 'adjustYes')).toMatchObject({ now: null, cost: { now: null } })
+  })
+
+  it('a warehouse has no morning run, and that is usual there', async () => {
+    const warehouse = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, 'WHX', 'Seed warehouse X', 'WAREHOUSE')`, [warehouse, T, A])
+    expect(rule(await list('owner', A, warehouse), 'morningRun')).toMatchObject({ now: null, usual: null, changed: false, fromStart: false })
+    expect(rule(await list('owner'), 'morningRun').usual).not.toBeNull()
   })
 
   it('without a site only the rules of the company; a site of another company is not found', async () => {
@@ -108,7 +117,11 @@ describe('a rule changed on its own page', () => {
 
     await ok('owner', 'POST', `/production/settings/${site}/floor-rules`, { quantityGuard: 'STRICT', version: first.version })
     const after = await list('owner')
-    expect(rule(after, 'tooMany')).toMatchObject({ now: 'STRICT', changed: false, changedBy: null })
+    // Put back: usual again, and the list still says that it was changed and by whom.
+    expect(rule(after, 'tooMany')).toMatchObject({ now: 'STRICT', changed: false, times: 2, changedBy: { name: 'Seed owner' }, mineAt: rule(after, 'tooMany').changedAt })
+    // Each reader reads their own last change of it.
+    expect(rule(await list('production_manager'), 'tooMany').mineAt < rule(after, 'tooMany').mineAt).toBe(true)
+    expect(rule(await list('planner'), 'tooMany')?.mineAt ?? null).toBeNull()
     // The other answer of the same row keeps the person who gave it.
     expect(rule(after, 'scrapLimit').changedBy.name).toBe('Seed production_manager')
     expect(after.changed).toBe(before + 3)
@@ -178,6 +191,32 @@ describe('who finds what', () => {
   })
 })
 
+describe('the list says what the work does', () => {
+  it('who changed it: only in the row the answer comes from, not a later change for every company', async () => {
+    const asked = `/payables/settings?companyId=${A}`
+    const own = (await ok('owner', 'GET', asked)).company
+    await ok('finance', 'PUT', '/payables/settings', { companyId: A, ...(own ? { version: own.version } : {}), quantityTolerancePct: '3' })
+    const group = (await ok('owner', 'GET', asked)).tenant
+    await ok('owner', 'PUT', '/payables/settings', { companyId: null, ...(group ? { version: group.version } : {}), quantityTolerancePct: '9' })
+    expect(rule(await list('owner'), 'invoiceQuantity')).toMatchObject({ now: '3.0000', changed: true, changedBy: { name: 'Seed finance' }, times: 1 })
+    // The other company follows the one for every company, and that is the owner's.
+    expect(rule(await list('owner', B, otherSite), 'invoiceQuantity')).toMatchObject({ now: '9.0000', changed: true, changedBy: { name: 'Seed owner' }, mayGoBack: false })
+    const { version } = (await ok('owner', 'GET', asked)).tenant
+    await ok('owner', 'PUT', '/payables/settings', { companyId: null, version, quantityTolerancePct: null })
+  })
+
+  it('a role, a carrier or a kind of material with another answer is said, with how many', async () => {
+    for (const key of ['sales', 'finance']) await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, $3, $3, '{}', false)`, [newId(), T, key])
+    await admin(`UPDATE "SalesSettings" SET "marginFloorByRole" = '{"sales": "10", "finance": "32"}' WHERE id = $1`, [A])
+    expect(rule(await list('owner'), 'quoteMargin')).toMatchObject({ margin: { nowPct: '32' }, others: { of: 'roles', count: 1 } })
+    for (const [day, carrier] of [['MONDAY', 'SEED1'], ['TUESDAY', 'SEED1'], ['MONDAY', 'SEED2']]) await admin(`INSERT INTO "CarrierCutOff" (id, "tenantId", "companyId", "siteId", "carrierCode", weekday, "cutOffTime") VALUES ($1, $2, $3, $4, $5, $6, '14:00')`, [newId(), T, A, site, carrier, day])
+    expect(rule(await list('owner'), 'cutOff').others).toEqual({ of: 'carriers', count: 2 })
+    expect(rule(await list('owner'), 'materialMore').others).toBeUndefined()
+    await admin(`INSERT INTO "ProductSettings" (id, "tenantId", "companyId", "consumptionToleranceByKind") VALUES ($1, $2, $3, '{"LEATHER": {"rule": "MATCH"}}')`, [A, T, A])
+    expect(rule(await list('owner'), 'materialMore').others).toEqual({ of: 'kinds', count: 1 })
+  })
+})
+
 describe('back to the usual', () => {
   let codes = 0
   const how = () => ({ stepUp: () => void (codes += 1), key: newId() })
@@ -205,7 +244,7 @@ describe('back to the usual', () => {
     const start = await list('owner', B, otherSite)
     const able = start.rules.filter((entry: Json) => entry.mayGoBack).map((entry: Json) => entry.id)
     // Not from the list: more than one value, an amount, or a rule its page keeps with an address.
-    expect(start.rules.filter((entry: Json) => entry.changed && !entry.mayGoBack).map((entry: Json) => entry.id).sort()).toEqual(['adjustYes', 'quoteMargin'])
+    expect(start.rules.filter((entry: Json) => (entry.changed || entry.fromStart) && !entry.mayGoBack).map((entry: Json) => entry.id).sort()).toEqual(['adjustYes', 'quoteMargin'])
     expect(able.length).toBeGreaterThan(35)
     for (const id of able) {
       const before = rule(await list('owner', B, otherSite), id)

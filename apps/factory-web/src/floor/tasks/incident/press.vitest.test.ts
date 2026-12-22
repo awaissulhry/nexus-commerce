@@ -15,7 +15,7 @@ import { FLOOR_NAMESPACES } from '../routes'
 type Press = () => unknown
 const { buttons, world } = vi.hoisted(() => ({
   buttons: new Map<string, Press>(),
-  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[] },
+  world: { station: null as unknown, site: '112', items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[] },
 }))
 const wordsOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(wordsOf).join('') : isValidElement<{ children?: ReactNode }>(node) ? wordsOf(node.props.children) : '')
 
@@ -36,7 +36,7 @@ vi.mock('../../FloorApp', async () => {
   const frame = signedInFrame('tile.incident')
   const store = {
     api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
-    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { emergencyNumber: '112' }, permissions: ['floor.work'] },
+    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { get emergencyNumber() { return world.site } }, permissions: ['floor.work'] },
     device: null,
     online: true,
     locale: 'en',
@@ -77,7 +77,7 @@ const kept = (state: 'waiting' | 'recorded') => ({ clientEventId: 'e-1', seq: 1,
 const stationWith = (...open: HelpStation['open'][number][]): HelpStation => ({ station: null, tiles: [], open })
 
 beforeEach(() => {
-  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [], shown: [] })
+  Object.assign(world, { station: null, site: '112', items: [], enqueued: [], asked: [], pushed: [], shown: [] })
 })
 
 describe('the red button and the place, pressed on the page', () => {
@@ -92,8 +92,10 @@ describe('the red button and the place, pressed on the page', () => {
 
   it('kept on the phone and not at the office: every page says NOT SENT YET, the number of the site, and to call out loud; never that help is called', () => {
     world.items = [kept('waiting')]
-    for (const [emergency, number] of [[undefined, '112'], ['1122', '1122']] as const) {
-      world.station = { ...stationWith(), ...(emergency ? { emergency } : {}) }
+    // The number read in this visit, before the one the sign-in said; a phone that has read nothing yet says the sign-in's on every page.
+    for (const [read, signIn, number] of [[undefined, '112', '112'], ['1122', '112', '1122'], [undefined, '1122', '1122']] as const) {
+      world.site = signIn
+      world.station = { ...stationWith(), ...(read ? { emergency: read } : {}) }
       for (const page of [FloorIncident, FloorHelp]) {
         const html = draw(page)
         expect(html).toContain('NOT SENT YET')

@@ -30,6 +30,7 @@ const madeSchema = z.object({
 export type MadeCompany = z.infer<typeof madeSchema>
 
 const said = z.object({ set: z.boolean(), may: z.boolean() }).nullable()
+export const UNSEEN = ['numbers', 'bank', 'mail', 'notices', 'basis', 'people'] as const
 const people = z.array(z.object({ id: z.string(), name: z.string() }))
 const startSchema = z.object({
   company: z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string(), status, version: count }),
@@ -42,7 +43,13 @@ const startSchema = z.object({
   mail: z.enum(['WORKS', 'TEST', 'PAUSED', 'NONE']).nullable(),
   letter: said,
   portalTerms: said,
-  who: z.object({ numbers: people, places: people, looks: people, bank: people, notices: people }).optional(),
+  /** The signed paper on the workers' data. */
+  dataPaper: said.optional(),
+  /** The sites where nobody recorded why a worker may be named. */
+  basis: z.object({ sites: z.array(z.string()), may: z.boolean() }).nullish(),
+  /** What may be missing and this person may not see. */
+  unseen: z.array(z.enum(UNSEEN)).optional(),
+  who: z.object({ numbers: people, places: people, looks: people, bank: people, notices: people, basis: people.optional() }).optional(),
   workers: count.nullable(),
   putAway: z.object({ may: z.boolean(), last: z.boolean(), standing: z.array(z.object({ what: z.enum(COMPANY_STANDING), count, names: z.array(z.string()) })) }),
 })

@@ -69,6 +69,7 @@
     "label": "Legal basis",
     "BASIS": "Pay records under L. 300/1970 art. 4 c.1: {basis} {reference}, recorded {when} by {name}. One person at a time; views are logged.",
     "BASIS_noName": "Pay records under L. 300/1970 art. 4 c.1: {basis} {reference}, recorded {when}. One person at a time; views are logged.",
+    "LETTER": "The workers got the letter on {day}: it says what the floor writes down about them. One person at a time; views are logged.",
     "ON": "Pay records under L. 300/1970 art. 4 c.1: this site's legal basis is in force. One person at a time; views are logged.",
     "GATE_OFF": "Per-person sheets are off on this site: its legal basis for one person's work figures is not in force. Records say where and what, never who.",
     "STATION": "Per-person sheets are off on this site: it records stations, not people.",

@@ -38,6 +38,7 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
   const email = runtime.email ?? processEmail
   return defineHandler({
     name: SHIP_DOCUMENTS_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['shipment.status_changed', 'ddt.issued'],
     attempts: ATTEMPTS,
     delayMs: undoNoticeWaitMs,

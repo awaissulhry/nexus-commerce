@@ -34,6 +34,8 @@ interface ShortRow {
   readonly part?: Part
   /** The number of its page is said in the page's own words for a screen reader ("Incoming, 3 to answer"): only where the row is that page. */
   readonly countInWords?: boolean
+  /** Its pages draw these tabs themselves, each with its number: the frame draws none over them. */
+  readonly tabsOnPage?: true
   /** Who may open none of the tabs but one of these still gets the row (HR and their reports). */
   readonly otherwise?: readonly { readonly row: string; readonly part?: Part }[]
 }
@@ -82,7 +84,7 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
     rows: [
       { id: 'products', icon: Shirt, tabs: [tab('products-styles')] },
       { id: 'materials', icon: Layers, tabs: [tab('products-materials')] },
-      { id: 'productSetup', icon: Palette, who: ['product.styles.manage', 'product.options.manage', 'product.colours.manage'], tabs: [tab('products-sizes'), tab('products-colours'), tab('products-options'), tab('products-settings-page')] },
+      { id: 'productSetup', icon: Palette, who: ['product.styles.manage', 'product.options.manage', 'product.colours.manage'], tabs: [tab('products-set-up')] },
       { id: 'samples', icon: ClipboardList, part: 'samples', tabs: [tab('products-samples'), tab('products-projects')] },
     ],
   },
@@ -93,8 +95,10 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
       {
         id: 'production',
         icon: Factory,
-        tabs: [tab('production-floor', { label: say('now') }), tab('production-baskets'), tab('production-teams'), tab('production-overview', { label: say('byCustomer') }), tab('production-history')],
-        holds: ['production-calls', 'production-bundles'],
+        tabs: [tab('production-now'), tab('production-baskets'), tab('production-teams'), tab('production-history')],
+        tabsOnPage: true,
+        // The two wide pages of the same question (the floor at a glance, every customer's production) keep their address and the search.
+        holds: ['production-calls', 'production-bundles', 'production-floor', 'production-overview'],
         // A technician answers the calls of the floor and opens nothing else here.
         otherwise: [{ row: 'production-calls' }],
       },
@@ -144,8 +148,17 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
     id: 'warehouse',
     icon: Warehouse,
     rows: [
-      { id: 'stock', icon: Boxes, tabs: [tab('warehouse-stock', { label: say('now') }), tab('warehouse-receipts', { label: say('deliveries') }), tab('warehouse-counts'), tab('warehouse-moves', { label: say('history') })], holds: ['warehouse-hides', 'warehouse-lots'] },
-      { id: 'buying', icon: ShoppingCart, who: ['purchasing.view', 'planning.view'], tabs: [tab('planning-mrp', { label: say('toBuy') }), tab('purchasing-requests', { label: say('asked') }), tab('purchasing-orders', { label: say('ordered') }), tab('purchasing-claims', { label: say('badDeliveries') }), tab('purchasing-suppliers')], holds: ['planning-exceptions', 'purchasing-sourcing'] },
+      { id: 'stock', icon: Boxes, tabs: [tab('warehouse-stock', { label: say('now') }), tab('warehouse-receipts', { label: say('deliveries') }), tab('warehouse-counts'), tab('warehouse-moves', { label: say('history') })], tabsOnPage: true, holds: ['warehouse-hides', 'warehouse-lots'] },
+      {
+        id: 'buying',
+        icon: ShoppingCart,
+        who: ['purchasing.view', 'planning.view'],
+        tabs: [tab('purchasing-requests', { label: say('toBuy') }), tab('purchasing-orders', { label: say('ordered') }), tab('purchasing-claims', { label: say('badDeliveries') }), tab('purchasing-suppliers')],
+        tabsOnPage: true,
+        // The whole plan of what to buy and to make; who plans and buys nothing opens it by the row.
+        holds: ['planning-mrp', 'planning-exceptions', 'purchasing-sourcing'],
+        otherwise: [{ row: 'planning-mrp' }],
+      },
       { id: 'outsideWork', icon: Truck, part: 'outsideWork', tabs: [tab('purchasing-subcontracting')] },
       { id: 'giveOut', icon: ClipboardList, part: 'giveOut', tabs: [tab('warehouse-picking'), tab('warehouse-transfers')] },
     ],
@@ -250,11 +263,12 @@ export interface PlaceTab {
   readonly active: boolean
 }
 
-/** The tabs over a page: the pages of its row this person has. None for a row of one page, and none on a page that is no tab. */
+/** The tabs over a page: the pages of its row this person has. None for a row of one page, none on a page that is no tab or has its own. */
 export function placeTabs(today: AreaNav, uses: (part: Part) => boolean, path: string): readonly PlaceTab[] {
   const here = findAreaNavPlace(today, path)?.item
   if (!here || (path.replace(/\/+$/, '') || '/') !== here.href) return []
   const row = SHORT_AREAS.flatMap((area) => area.rows).find((entry) => entry.tabs.some((each) => each.row === here.id))
+  if (row?.tabsOnPage) return []
   const tabs = row ? tabsFor(row, new Map(rowsOf(today).map((item) => [item.id, item])), uses) : []
   if (tabs.length < 2 || !tabs.some((entry) => entry.page.id === here.id)) return []
   return tabs.map(({ tab: entry, page }) => ({ id: page.id, label: entry.label ?? page.label, href: page.href, active: page.id === here.id }))

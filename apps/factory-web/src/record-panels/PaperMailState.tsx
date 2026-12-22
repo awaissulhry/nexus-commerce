@@ -39,7 +39,7 @@ export function PaperMailState({ record, onChange }: { readonly record: { readon
   if (!needsAWord(mail)) return null
   return (
     <WithMessages namespaces={['connections-home']}>
-      <PaperMailLine model={{ mail, href: now && permissions.includes('email.delivery.view') && permissions.includes('integrations.view') ? `${now.href}?view=not-sent` : null }} />
+      <PaperMailLine model={{ mail, type, href: now && permissions.includes('email.delivery.view') && permissions.includes('integrations.view') ? `${now.href}?view=not-sent` : null }} />
     </WithMessages>
   )
 }

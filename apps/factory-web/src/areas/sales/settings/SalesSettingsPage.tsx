@@ -9,7 +9,7 @@ import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../qualit
 import { problemKey } from '../../quality/_shared/model'
 import { getReturnPolicy, getSalesSettings, listSeries, saveReturnPolicy, saveSalesSettings, type PolicyAnswer, type SalesSettings, type Series } from './api'
 import { LIVE_TYPES, policyBody, policyDraftOf, policyProblems, quoteBody, quoteDraftOf, quoteProblems, refusalOf, settingsCan, type Scope } from './model'
-import { SalesSettingsView, type Read, type SalesSettingsModel } from './view/SalesSettingsView'
+import { SalesSettingsView, type Read, type SalesSettingsModel, type SettingsCard } from './view/SalesSettingsView'
 // B-W2b-316: Sales settings › Quote templates and Size curves.
 import { SizeCurvesSection } from './curves/CurvesSection'
 import { QuoteTemplatesSection } from './templates/TemplatesSection'
@@ -92,6 +92,20 @@ export function SalesSettingsPage() {
     () => void load(),
   )
 
+  const startEdit = (card: SettingsCard | null) => {
+    if (!card) return setEdit(null)
+    if (!settings.value && card !== 'policy') return
+    setEdit({
+      card,
+      quote: settings.value ? quoteDraftOf(settings.value, scope) : { marginFloorPct: '', discountLimitPct: '', validityDays: '', depositPct: '' },
+      policy: policy.value ? policyDraftOf(policy.value, scope) : { windowDays: '', goodsDueDays: '', freightPaidBy: '', restockingFeePct: '', conditions: '' },
+      // B-W2b-F38: the reminder switches of the scope.
+      reminders: settings.value ? remindersDraftOf(settings.value, scope) : { quote: false, fitting: false },
+      busy: false,
+      problem: null,
+      showProblems: false,
+    })
+  }
   const save = async () => {
     const current = edit
     if (!current || current.busy || !settings.value) return
@@ -159,20 +173,7 @@ export function SalesSettingsPage() {
       depth={{ templates: <QuoteTemplatesSection />, curves: <SizeCurvesSection />, /* B-W2b-343 */ floors: <MarginFloorsSection scope={scope} companyId={companyId} /> }}
       actions={{
         onScope: setScope,
-        onEdit: (card) => {
-          if (!card) return setEdit(null)
-          if (!settings.value && card !== 'policy') return
-          setEdit({
-            card,
-            quote: settings.value ? quoteDraftOf(settings.value, scope) : { marginFloorPct: '', discountLimitPct: '', validityDays: '', depositPct: '' },
-            policy: policy.value ? policyDraftOf(policy.value, scope) : { windowDays: '', goodsDueDays: '', freightPaidBy: '', restockingFeePct: '', conditions: '' },
-            // B-W2b-F38: the reminder switches of the scope.
-            reminders: settings.value ? remindersDraftOf(settings.value, scope) : { quote: false, fitting: false },
-            busy: false,
-            problem: null,
-            showProblems: false,
-          })
-        },
+        onEdit: startEdit,
         onQuoteDraft: (patch) => setEdit((open) => (open ? { ...open, quote: { ...open.quote, ...patch } } : open)),
         onPolicyDraft: (patch) => setEdit((open) => (open ? { ...open, policy: { ...open.policy, ...patch } } : open)),
         // B-W2b-F38

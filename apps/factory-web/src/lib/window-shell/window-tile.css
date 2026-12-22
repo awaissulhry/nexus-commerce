@@ -5,6 +5,8 @@
  * (lib/department sets `--fw-dept-bg|fg|rule` on the tone class, lib/dept-solid `--fw-dept-solid` — the design's `--t-bg` and
  * `--t-solid`, light and dark). The tile centres on the name and the line under it; the head's Close centres with them (design
  * `.mhead{align-items:center}`). The DS Modal draws the head (packages/ui untouched): this only places what its title holds.
+ * On a phone a big window is a full sheet and the DS head lets its parts flow into one row (`display: contents`): the name's block has no
+ * box then, so the name itself holds the tile there (without that the tile lay in the middle of the screen, over the window's buttons).
  * DS tokens only, no raw colour.
  */
 .nds-modal-h:has(.fw-wtile) {
@@ -38,4 +40,12 @@
 .fw-wtile > svg {
   width: 19px;
   height: 19px;
+}
+@media (max-width: 760px) {
+  .nds-modal.detail .nds-modal-hl > .t:has(> .fw-wtile) {
+    position: relative;
+    align-content: center;
+    min-height: 40px;
+    padding-inline-start: calc(40px + var(--nds-space-12));
+  }
 }

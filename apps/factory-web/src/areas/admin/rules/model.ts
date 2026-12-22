@@ -60,14 +60,37 @@ export function answersOf(fact: RuleFact, t: Translate, locale: Locale): { reado
   return { now: answerWords(fact.id, fact.now, t, locale), usual: answerWords(fact.id, fact.usual, t, locale) }
 }
 
+/** What the list says under "Changed": who and when, how often it was changed and put back, or that nobody ever did. */
+export function historyOf(fact: Pick<RuleFact, 'changed' | 'fromStart' | 'times' | 'changedAt' | 'changedBy'>, t: Translate, locale: Locale): string {
+  const times = fact.times ?? 0
+  const last = fact.changedAt ? { name: fact.changedBy?.name ?? t('someone'), day: dayOf(fact.changedAt, locale) } : null
+  if (fact.changed) return last ? (times > 1 ? t('byTimes', { ...last, count: times }) : t('by', last)) : t('someone')
+  if (fact.fromStart) return t('fromStart')
+  return last && times > 0 ? t('putBack', { ...last, count: times }) : t('never')
+}
+
 export const dayOf = (at: string, locale: Locale): string => formatDate(at, { locale })
 
 // ---- what stands where ------------------------------------------------------------------------------------------------------------------
 
 export type Show = 'all' | 'changed'
+/** Under "Changed by us": only what I changed, only since the first of this month; both also show what was put back. */
+export interface ChangedOnly {
+  readonly mine: boolean
+  /** The first moment of this month where the factory is; null: any time. */
+  readonly since: string | null
+}
+export const changedRows = (rows: readonly RuleRow[], { mine, since }: ChangedOnly): RuleRow[] =>
+  rows.filter((row) => {
+    if (!mine && since === null) return row.changed
+    const at = mine ? row.mineAt : row.changedAt
+    return at != null && (since === null || at >= since)
+  })
 export interface RuleRow extends RuleFact {
   readonly tab: RuleTab
   readonly technical: boolean
+  /** It belongs to a part of the app the company does not use yet: no tab shows it, "Find a rule…" and its address do, and say so. */
+  readonly off?: Part
 }
 export interface RuleGroup {
   /** The group's heading (`group.<id>`), or in "Changed by us" the tab's (`tab.<id>`). */
@@ -76,15 +99,15 @@ export interface RuleGroup {
 }
 
 const PLACE = new Map<string, FactoryRule>(FACTORY_RULES.map((rule) => [rule.id, rule]))
-/** The rules to show: not those of a part this company does not use, unless somebody changed one. */
+/** The rules of this person; one of a part the company does not use is marked `off`, unless somebody changed it. */
 export const rowsOf = (facts: readonly RuleFact[], uses: (part: Part) => boolean = () => true): RuleRow[] =>
   facts.flatMap((fact) => {
     const place = PLACE.get(fact.id)
-    return place && (fact.changed || !place.part || uses(place.part)) ? [{ ...fact, tab: place.tab, technical: place.technical === true }] : []
+    return place ? [{ ...fact, tab: place.tab, technical: place.technical === true, ...(place.part && !uses(place.part) && !fact.changed ? { off: place.part } : {}) }] : []
   })
 
 /** The tabs with something in them for this person, with how many rules each has. */
-export const tabsOf = (rows: readonly RuleRow[]): { readonly id: RuleTab; readonly count: number }[] => RULE_TABS.map((id) => ({ id, count: rows.filter((row) => row.tab === id).length })).filter((tab) => tab.count > 0)
+export const tabsOf = (rows: readonly RuleRow[]): { readonly id: RuleTab; readonly count: number }[] => RULE_TABS.map((id) => ({ id, count: rows.filter((row) => row.tab === id && !row.off).length })).filter((tab) => tab.count > 0)
 
 export interface Shown {
   readonly groups: readonly RuleGroup[]
@@ -93,12 +116,12 @@ export interface Shown {
 }
 
 /** What the page draws: one tab by its groups; every changed rule by its tab; or what "Find a rule…" finds, over all tabs. */
-export function shownOf(rows: readonly RuleRow[], view: { readonly tab: RuleTab; readonly show: Show; readonly query: string }, find: Translate): Shown {
+export function shownOf(rows: readonly RuleRow[], view: { readonly tab: RuleTab; readonly show: Show; readonly query: string; readonly only?: ChangedOnly }, find: Translate): Shown {
   const byTab = (list: readonly RuleRow[]): Shown => ({ groups: RULE_TABS.map((tab) => ({ key: `tab.${tab}`, rows: list.filter((row) => row.tab === tab) })).filter((group) => group.rows.length > 0), technical: [] })
-  const asked = view.show === 'changed' ? rows.filter((row) => row.changed) : rows
+  const asked = view.show === 'changed' ? changedRows(rows, view.only ?? { mine: false, since: null }) : rows
   if (view.query.trim() !== '') return byTab(findAmong(view.query, asked, (row) => findTexts({ id: row.id, kind: 'setting', place: 'rules' }, find)))
   if (view.show === 'changed') return byTab(asked)
-  const here = rows.filter((row) => row.tab === view.tab)
+  const here = rows.filter((row) => row.tab === view.tab && !row.off)
   const plain = here.filter((row) => !row.technical)
   const groups = [...new Set(plain.map((row) => PLACE.get(row.id)!.group))].map((group) => ({ key: `group.${group}`, rows: plain.filter((row) => PLACE.get(row.id)!.group === group) }))
   return { groups, technical: here.filter((row) => row.technical) }

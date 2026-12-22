@@ -41,14 +41,14 @@
     "hint": "From the authenticator app on your phone. A login always needs it."
   },
   "more": "Tax number, address, payment",
-  "moreLater": "later is fine",
+  "moreLater": "later is fine. You need the address before you confirm the first order.",
   "belongs": "Belongs to",
   "everyCompany": "Every company of the factory",
   "paymentTerms": "Payment terms",
   "paymentHint": "As agreed, in your own words.",
   "address": {
     "title": "Address",
-    "hint": "For invoices and deliveries. Leave it empty to add it later."
+    "hint": "For invoices and deliveries. Later is fine. You need it before you confirm the first order."
   },
   "foot": {
     "byHand": "{name} gets nothing before you send the link.",
