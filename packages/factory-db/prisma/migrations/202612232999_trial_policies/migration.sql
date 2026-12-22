@@ -3874,6 +3874,19 @@ CREATE POLICY "factory_runtime_select" ON "public"."Parcel" AS PERMISSIVE FOR SE
 CREATE POLICY "factory_runtime_insert" ON "public"."Parcel" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."Parcel" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_delete" ON "public"."Parcel" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."ParcelBasket"
+ALTER TABLE "public"."ParcelBasket" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ParcelBasket" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ParcelBasket' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'ParcelBasket'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."ParcelBasket" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, DELETE ON TABLE "public"."ParcelBasket" TO "factory_floor_runtime";
+GRANT SELECT, INSERT, DELETE ON TABLE "public"."ParcelBasket" TO "factory_runtime";
+CREATE POLICY "factory_floor_runtime_select" ON "public"."ParcelBasket" AS PERMISSIVE FOR SELECT TO "factory_floor_runtime" USING ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_floor_runtime_insert" ON "public"."ParcelBasket" AS PERMISSIVE FOR INSERT TO "factory_floor_runtime" WITH CHECK ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_floor_runtime_delete" ON "public"."ParcelBasket" AS PERMISSIVE FOR DELETE TO "factory_floor_runtime" USING ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."ParcelBasket" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."ParcelBasket" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_delete" ON "public"."ParcelBasket" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."ParcelLine"
 ALTER TABLE "public"."ParcelLine" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."ParcelLine" FORCE ROW LEVEL SECURITY;
@@ -6218,7 +6231,7 @@ ALTER TABLE "public"."ShippingSettings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."ShippingSettings" FORCE ROW LEVEL SECURITY;
 DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ShippingSettings' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'ShippingSettings'); END LOOP; END $$;
 REVOKE ALL ON TABLE "public"."ShippingSettings" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
-GRANT SELECT ("brokerPackOn", "companyId", "createdAt", "createdById", "customerNoticeOn", "cutOffTime", "defaultCarrierCode", "defaultGoodsAppearance", "defaultServiceCode", "defaultTransportBy", "documentPrinterId", "freightRule", "id", "integrationAccountId", "labelPrinterId", "liveSetById", "liveSince", "returnAddress", "senderAddress", "siteId", "tenantId", "testMode", "updatedAt", "version") ON TABLE "public"."ShippingSettings" TO "factory_floor_runtime";
+GRANT SELECT ("brokerPackOn", "companyId", "createdAt", "createdById", "customerNoticeOn", "customsPapersBy", "cutOffTime", "defaultCarrierCode", "defaultGoodsAppearance", "defaultServiceCode", "defaultTransportBy", "documentPrinterId", "freightRule", "id", "integrationAccountId", "labelPrinterId", "liveSetById", "liveSince", "returnAddress", "senderAddress", "siteId", "tenantId", "testMode", "updatedAt", "version") ON TABLE "public"."ShippingSettings" TO "factory_floor_runtime";
 GRANT SELECT, INSERT, UPDATE ON TABLE "public"."ShippingSettings" TO "factory_runtime";
 CREATE POLICY "factory_floor_runtime_select" ON "public"."ShippingSettings" AS PERMISSIVE FOR SELECT TO "factory_floor_runtime" USING ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_select" ON "public"."ShippingSettings" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
