@@ -281,7 +281,7 @@ function literalKeys(): string[] {
 // owr-s4-20 (main b52628356f red): the Cost tab's words live in its own catalogue — `cost/now/view/CostNowCard.tsx` reads `useT('products-cost')`;
 // `problem.noColourway` (owr-s4-15c, SP-16) exists only there. The other cost `problem.*` keys passed only because `products-route` has the same names.
 // "A new product" (./new) and the card "What is still open" speak their own catalogue.
-const STYLE_CATALOGUES = ['products', 'products-overview', 'products-route', 'products-cost', 'products-new'] as const
+const STYLE_CATALOGUES = ['products', 'products-overview', 'products-route', 'products-cost', 'products-new', 'products-made'] as const
 const has = (key: string) =>
   STYLE_CATALOGUES.some((catalogue) =>
     LOCALES.every((locale) => {

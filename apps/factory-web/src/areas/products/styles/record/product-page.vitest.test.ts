@@ -5,7 +5,7 @@ import { demoProtectors } from './protectors/fixtures'
 import { protectorsHeld } from './protectors/protectors-model'
 import { demoSpec } from './spec/fixtures'
 import { cellProblemOf, specHeld } from './spec/spec-model'
-import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, mayEditSizes, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
+import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, mayEditSizes, startRevisionHeld, STYLE_TABS, tabsFor, STRIP_TABS, stripTabOf, placeOfTab, mayStartByHand } from '../model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { existsSync, readFileSync } from 'node:fs'
 import * as productModel from './product-model'
@@ -30,21 +30,32 @@ const PRODUCTION_MANAGER = ['product.styles.view', 'product.styles.manage', 'pro
 const tabsOf = (permissions: string[]) => tabsFor(abilitiesOf(permissions), grainsOf(permissions))
 
 describe('step 4.2 — the tabs per person', () => {
-  it('the Owner: all nine, the tab `routing` among them (named "Route")', () => {
+  const stripOf = (permissions: string[]) => STRIP_TABS.filter((tab) => tabsOf(permissions).includes(tab))
+  it('the Owner: all six, and every part of them', () => {
     expect(tabsOf(OWNER)).toEqual([...STYLE_TABS])
+    expect(stripOf(OWNER)).toEqual(['overview', 'sizes', 'made', 'papers', 'cost', 'versions'])
   })
-  it('the designer: Overview, Sizes, Materials, Tech pack, Compliance, Patterns, Versions — no Route, no Cost', () => {
-    expect(tabsOf(DESIGNER)).toEqual(['overview', 'sizes', 'bom', 'techpack', 'compliance', 'patterns', 'versions'])
+  it('the designer: five tabs, no Cost; of how it is made, not the route in full', () => {
+    expect(stripOf(DESIGNER)).toEqual(['overview', 'sizes', 'made', 'papers', 'versions'])
+    expect(tabsOf(DESIGNER)).toEqual(['overview', 'sizes', 'made', 'papers', 'bom', 'techpack', 'compliance', 'patterns', 'versions'])
+  })
+  it('a part stands under its tab; Papers opens on the certificates, or on the tech pack for who may not read them', () => {
+    for (const part of ['bom', 'routing', 'patterns'] as const) expect(stripTabOf(part), part).toBe('made')
+    for (const part of ['compliance', 'techpack'] as const) expect(stripTabOf(part), part).toBe('papers')
+    for (const tab of STRIP_TABS) expect(stripTabOf(tab), tab).toBe(tab)
+    expect(placeOfTab('papers', abilitiesOf(OWNER))).toBe('compliance')
+    expect(placeOfTab('papers', abilitiesOf(SALES))).toBe('compliance')
+    expect(placeOfTab('papers', abilitiesOf(DESIGNER))).toBe('techpack')
   })
   it('sales: Overview, Sizes, Compliance (its own tab, owb-b-f1d), Versions — no Cost although it reads the costing (no cost grain)', () => {
-    expect(tabsOf(SALES)).toEqual(['overview', 'sizes', 'compliance', 'versions'])
+    expect(tabsOf(SALES)).toEqual(['overview', 'sizes', 'papers', 'compliance', 'versions'])
     // owb-b-f1d (the Owner's "Narrow it"): the tab reads with product.compliance.view; the Compliance area's links stay shut.
     expect(abilitiesOf(SALES)).toMatchObject({ complianceTab: true, complianceView: false })
     expect(abilitiesOf(DESIGNER)).toMatchObject({ complianceTab: false, complianceView: false })
     expect(abilitiesOf(PRODUCTION_MANAGER)).toMatchObject({ complianceTab: true, complianceView: true })
   })
   it('the production manager: everything but Cost (no money)', () => {
-    expect(tabsOf(PRODUCTION_MANAGER)).toEqual(['overview', 'sizes', 'bom', 'routing', 'techpack', 'compliance', 'patterns', 'versions'])
+    expect(tabsOf(PRODUCTION_MANAGER)).toEqual(['overview', 'sizes', 'made', 'papers', 'bom', 'routing', 'techpack', 'compliance', 'patterns', 'versions'])
   })
   it('no product read: only the Overview frame (its page says no access)', () => {
     expect(tabsOf([])).toEqual(['overview'])
@@ -61,10 +72,17 @@ describe('step 4.2 — the band\'s ONE main button by right', () => {
     expect(bandPrimaryOf(style, draft, abilitiesOf(DESIGNER))).toBeNull()
     expect(bandPrimaryOf(style, draft, abilitiesOf(SALES))).toBeNull()
   })
-  it('Start revision n without a draft: product.styles.manage, product.bom.manage or the designer\'s product.drafts.edit; never sales', () => {
-    expect(bandPrimaryOf(noDraft, released, abilitiesOf(OWNER))).toBe('start')
-    expect(bandPrimaryOf(noDraft, released, abilitiesOf(DESIGNER))).toBe('start')
+  it('Order it on a product in use, for who takes orders; nobody else has a main button there', () => {
+    expect(bandPrimaryOf(noDraft, released, abilitiesOf([...SALES, 'orders.manage']))).toBe('order')
+    expect(bandPrimaryOf(noDraft, released, abilitiesOf(DESIGNER))).toBeNull()
     expect(bandPrimaryOf(noDraft, released, abilitiesOf(SALES))).toBeNull()
+    expect(bandPrimaryOf({ ...noDraft, revisions: [] }, null, abilitiesOf([...OWNER, 'orders.manage']))).toBeNull()
+  })
+  it('a version by hand is in the menu, while none is started: product.styles.manage, product.bom.manage or the designer\'s product.drafts.edit; never sales', () => {
+    expect(mayStartByHand(noDraft, abilitiesOf(OWNER))).toBe(true)
+    expect(mayStartByHand(noDraft, abilitiesOf(DESIGNER))).toBe(true)
+    expect(mayStartByHand(noDraft, abilitiesOf(SALES))).toBe(false)
+    expect(mayStartByHand(style, abilitiesOf(OWNER))).toBe(false)
     expect(startRevisionHeld(noDraft, abilitiesOf(DESIGNER))).toBeNull()
   })
   it('viewing the released revision while a draft is open: no main button (the draft is where the work happens)', () => {
@@ -349,10 +367,10 @@ const summaryOf = (blockers: number) => ({ styleId: 's', code: 'DEMO-JKT-01', re
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
 describe('owr-s4-14b — the band as the design', () => {
-  it('SP-3: both band buttons full size; ✓ Release / + Start with their icon; Release solid while things are open (the check refuses in words)', () => {
+  it('SP-3: the band\'s buttons full size, each with its icon; Release solid while things are open (the check refuses in words)', () => {
     const band = source('./view/StyleRecordView.tsx')
     expect(band).toContain('<Check size={16} aria-hidden /> {t(\'action.release\'')
-    expect(band).toContain('<Plus size={16} aria-hidden /> {t(\'action.startRevision\'')
+    expect(band).toContain('<ShoppingBag size={16} aria-hidden /> {t(\'action.order\'')
     expect(band).not.toMatch(/<Button size="sm" variant="primary"/)
     expect(band).not.toMatch(/<Button size="sm" onClick=\{\(\) => actions\?\.onSheet/)
     expect(band).toContain("held && held.key !== 'held.blockers'")

@@ -1,0 +1,66 @@
+import { createElement } from 'react'
+import { defineDesignScreen } from '../../../../lib/design/design-screen'
+import { FIXED_DEPARTMENTS, type Department } from '../../../../lib/department/model'
+import { WithMessages } from '../../../../record-panels/i18n'
+import type { RoutingView } from '../api'
+import { demoBom, demoRouting, demoStyle } from '../demo/fixtures'
+import { added, changesOf, MADE_NS, NO_CHANGE, type Draft, type Facts, type Tile } from './model'
+import { MadeView, type MadeActions, type MadeModel } from './view/MadeView'
+
+const UNITS: Readonly<Record<string, string>> = { FT2: 'ft²', M: 'm', PCS: 'pcs' }
+
+/** Made-up data of "How it is made": five departments, the demo product's materials, two orders in work. */
+
+export const departments: Department[] = FIXED_DEPARTMENTS.map((one) => ({ ...one, name: `Department ${one.no}`, shortName: `D${one.no}`, id: `d${one.no}` }))
+export const tile = (no: number, stepId: string | null = `s${no}`): Tile => ({ key: stepId ?? `new-${no}`, stepId, departmentId: `d${no}` })
+export const base = [tile(1), tile(2), tile(4), tile(5), tile(6)]
+export const bom = demoBom()
+export const routing = { ...demoRouting(), steps: base.map((one, index) => ({ ...demoRouting().steps[0]!, id: one.stepId!, seq: (index + 1) * 10, department: { id: one.departmentId, number: index + 1 } })) } as RoutingView
+export const facts: Facts = { bom, routing, departments, amount: (value, uom) => `${value} ${uom}` }
+const nothing = () => undefined
+export const actions: MadeActions = { onRetry: nothing, onSelect: nothing, onMove: nothing, onPlace: nothing, onTakeOut: nothing, onAddDepartment: nothing, onTemplates: nothing, onTemplate: nothing, onAmount: nothing, onSizeAmount: nothing, onOut: nothing, onFind: nothing, onAdd: nothing, onDropNew: nothing, onUndoAll: nothing, onSave: nothing, onKeep: nothing, onAgain: nothing }
+export const inUse = demoStyle().revisions.find((one) => one.status === 'RELEASED')!
+export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
+  style: { id: 'style-1', name: 'Made-up suit', archived: false },
+  revision: inUse,
+  prefix: '/w/DEMO',
+  bom: { status: 'ready', value: bom },
+  routing: { status: 'ready', value: routing },
+  route: base,
+  draft: NO_CHANGE,
+  changes: [],
+  wrong: [],
+  who: { inWork: { count: 5, first: [{ id: 'o1', number: 'SO-1' }, { id: 'o2', number: 'SO-2' }, { id: 'o3', number: 'SO-3' }] }, next: { count: 1, first: [{ id: 'o4', number: 'SO-4' }] }, may: { use: true, materials: true, route: true } },
+  departments,
+  templates: null,
+  found: null,
+  selected: null,
+  patterns: [],
+  busy: false,
+  stops: [],
+  amount: (value, uom) => `${value} ${UNITS[uom] ?? uom}`,
+  ...change,
+})
+
+export const draft = (change: Partial<Draft>): Draft => ({ ...NO_CHANGE, ...change })
+export const plain = bom.lines.find((line) => !line.sizeDependent)!
+const change = draft({ route: added(base, 'd3', 'new-1'), amounts: { [plain.id]: '7' } })
+export const changed = model({ draft: change, route: change.route, changes: changesOf(change, facts), selected: 's2' })
+export const old = model({ revision: { ...inUse, status: 'OBSOLETE' } })
+export const started = model({ revision: { ...inUse, status: 'DRAFT' } })
+
+export const designScreen = defineDesignScreen<MadeModel>({
+  screen: 'SCR-041-made',
+  title: 'Product › How it is made',
+  view: ({ model: made }) => createElement(WithMessages, { namespaces: [MADE_NS, 'products'] }, createElement(MadeView, { model: made, actions })),
+  cases: [
+    { id: 'in-use', label: 'The version in use, nothing changed', model: model() },
+    { id: 'changed', label: 'Two changes, a department picked', model: changed, note: 'The press stands at the foot; Undo all beside it.' },
+    { id: 'started', label: 'A started version waits', model: started },
+    { id: 'old', label: 'An old version: read only, with the way back', model: old },
+    { id: 'stopped', label: 'A stop of the server', model: { ...changed, stops: ['Made-up: the certificate does not cover this leather.'] } },
+    { id: 'reader', label: 'Who may change nothing', model: model({ who: { ...model().who!, may: { use: false, materials: false, route: false } } }) },
+    { id: 'empty', label: 'No route and no material yet', model: model({ route: [], bom: { status: 'ready', value: { ...bom, lines: [] } } }) },
+    { id: 'reading', label: 'Reading', model: model({ route: null, bom: { status: 'loading' }, routing: { status: 'loading' }, who: null }) },
+  ],
+})

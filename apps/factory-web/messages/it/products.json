@@ -77,15 +77,17 @@
     }
   },
   "tab": {
-    "overview": "Panoramica e varianti",
-    "sizes": "Taglie e misure",
+    "overview": "Prodotto",
+    "sizes": "Taglie",
     "bom": "Materiali",
     "routing": "Percorso",
     "cost": "Costo",
     "techpack": "Scheda tecnica",
     "compliance": "Conformità",
     "patterns": "Cartamodelli",
-    "versions": "Versioni e modifiche"
+    "versions": "Versioni",
+    "made": "Come si fa",
+    "papers": "Documenti"
   },
   "record": {
     "back": "Prodotti",
@@ -120,14 +122,15 @@
     "lockStart": "Avvia la revisione successiva per cambiarlo."
   },
   "action": {
-    "release": "Rilascia la revisione {revision}",
-    "startRevision": "Avvia la revisione {revision}",
-    "abandon": "Abbandona la bozza della revisione {revision}…",
+    "release": "Usa la versione {revision}…",
+    "startRevision": "Inizia la versione {revision} a mano…",
+    "abandon": "Togli la versione {revision}…",
     "archive": "Archivia il prodotto…",
     "reactivate": "Riattiva il prodotto",
     "copyCode": "Copia il codice",
     "duplicate": "Duplica…",
-    "startProject": "Avvia un progetto…"
+    "startProject": "Avvia un progetto…",
+    "order": "Ordinalo…"
   },
   "save": {
     "saving": "Salvataggio…",

@@ -1,0 +1,244 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useDepartments } from '../../../../lib/department/use-departments'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useOfficeApi } from '../../../../lib/session/context'
+import { ActKeys } from '../../../../lib/team-hand/act-keys'
+import { undoLost } from '../../../../lib/undo/model'
+import { useUndo } from '../../../../lib/undo/use-undo'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { useToast } from '@nexus/ui/components'
+import { stopsSaid } from '../../../production/one-first/model'
+import { findMaterials, type BomView, type MaterialRow, type RoutingView, type StyleView } from '../api'
+import { decimalText, revisionInView } from '../model'
+import type { PatternFileView } from '../record/files-w2b/api'
+import type { Part } from '../record/record-model'
+import { readTemplates, type RouteTemplate } from '../routing/builder/api'
+import { readWhoGetsIt, saveAndUse, versionAgain, type Saved, type WhoGetsIt } from './api'
+import { added, changesOf, MADE_NS, moved, NO_CHANGE, placed, saveOut, taken, tilesOf, without, wrongRows, type Draft } from './model'
+import { MadeView, type MadeActions } from './view/MadeView'
+
+export interface MadeTabProps {
+  readonly style: StyleView
+  readonly revisionId: string | null
+  readonly bom: Part<BomView>
+  readonly routing: Part<RoutingView>
+  /** The version's pattern files; null: not read, or not for this person. */
+  readonly patterns: readonly PatternFileView[] | null
+  readonly prefix: string
+  readonly companyId: string | null
+  /** The product is read again. */
+  readonly onChanged: () => void
+  /** Another version is the one to show: the page goes to the one in use. */
+  readonly onVersion: () => void
+}
+
+/**
+ * "How it is made": the route and the materials of the version in use, changed where they stand and saved in one press (./model.ts holds what is
+ * typed until then). The app makes the new version; Undo puts the one before into use again.
+ */
+export function MadeTab(props: MadeTabProps) {
+  return (
+    <WithMessages namespaces={[MADE_NS, 'products']}>
+      <Made {...props} />
+    </WithMessages>
+  )
+}
+
+/** One press for a version: its key stays after a lost answer, what may be passed asks in the one window, what stops it is said in words. */
+export function useVersionPress() {
+  const t = useT(MADE_NS)
+  const locale = useLocale()
+  const [busy, setBusy] = useState(false)
+  const [stops, setStops] = useState<readonly string[]>([])
+  const [held, setHeld] = useState<{ readonly words: string; readonly warnings: readonly OverrideWarning[]; readonly go: (override: OverrideInput) => void } | null>(null)
+  const keys = useRef(new ActKeys())
+  const press = useCallback(
+    async (name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Saved>, done: (answer: Saved) => void, override: OverrideInput | null = null): Promise<void> => {
+      const request = keys.current.keyed({ method: 'POST' as const, path: name, body: { ...body, override }, schema: undefined as never })
+      setBusy(true)
+      setStops([])
+      try {
+        const answer = await send(request.idempotencyKey, override)
+        keys.current.answered(request, false)
+        setHeld(null)
+        done(answer)
+      } catch (error) {
+        const lost = undoLost(error)
+        keys.current.answered(request, lost)
+        const warnings = overrideWarningsOf(error)
+        if (warnings) {
+          const codes = [...new Set([...(override?.codes ?? []), ...warnings.map((warning) => warning.code)])]
+          return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
+        }
+        setHeld(null)
+        setStops(stopsSaid(error, locale) ?? [t(lost ? 'lost' : 'failed')])
+      } finally {
+        setBusy(false)
+      }
+    },
+    [locale, t],
+  )
+  const window = held ? <DoItAnywayWindow open onClose={() => setHeld(null)} warnings={held.warnings} act={{ words: held.words, busy, run: held.go }} /> : null
+  return { busy, stops, press, window, clear: () => setStops([]) }
+}
+
+/** "Go back to this one", and the Undo of a save: the old version is in use again. */
+export function useVersionAgain(host: { readonly styleId: string; readonly onChanged: () => void }) {
+  const api = useOfficeApi()
+  const t = useT(MADE_NS)
+  const { doneWithUndo } = useUndo()
+  const { busy, stops, press, window } = useVersionPress()
+  const { styleId, onChanged } = host
+  const said = (answer: Saved, revision: number): void => {
+    onChanged()
+    const was = answer.was
+    doneWithUndo({
+      message: t('said.again', { version: revision, now: answer.version.revision }),
+      undo: async (key) => void (was && (await versionAgain(api, styleId, was.id, t('note.again', { version: was.revision }), null, key))),
+      onAnswer: onChanged,
+    })
+  }
+  const again = (version: { readonly id: string; readonly revision: number }) => {
+    const note = t('note.again', { version: version.revision })
+    void press('again', { id: version.id }, t('again'), (key, override) => versionAgain(api, styleId, version.id, note, override, key), (answer) => said(answer, version.revision))
+  }
+  return { busy, stops, again, window }
+}
+
+function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, onChanged, onVersion }: MadeTabProps) {
+  const api = useOfficeApi()
+  const locale = useLocale()
+  const t = useT(MADE_NS)
+  const tp = useT('products')
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
+  const departments = useDepartments(api, { locale }).departments
+  const { busy, stops, press, window: passing, clear } = useVersionPress()
+  const back = useVersionAgain({ styleId: style.id, onChanged: onVersion })
+  const [draft, setDraft] = useState<Draft>(NO_CHANGE)
+  const [who, setWho] = useState<WhoGetsIt | null>(null)
+  const [templates, setTemplates] = useState<readonly RouteTemplate[] | null>(null)
+  const [found, setFound] = useState<readonly MaterialRow[] | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const revision = revisionInView(style.revisions, revisionId)
+  const bomValue = bom.status === 'ready' && bom.value.revision.id === revision?.id ? bom.value : null
+  const routingValue = routing.status === 'ready' && routing.value.revision.id === revision?.id ? routing.value : null
+  const count = bomValue?.revision.version ?? routingValue?.revision.version ?? 0
+  const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${decimalText(value, locale)} ${tp(`uom.${uom}`)}` }), [bomValue, routingValue, departments, locale, tp])
+
+  // Another version, or the same one changed by somebody: what was typed belongs to the old one.
+  useEffect(() => setDraft(NO_CHANGE), [revision?.id])
+  useEffect(() => {
+    const controller = new AbortController()
+    readWhoGetsIt(api, style.id, controller.signal)
+      .then(setWho)
+      .catch(() => (controller.signal.aborted ? undefined : setWho(null)))
+    return () => controller.abort()
+  }, [api, style.id, count, revision?.id])
+
+  const changes = changesOf(draft, facts)
+  const wrong = wrongRows(draft)
+  // A page that is closed with typed changes asks first.
+  const dirty = changes.length > 0 || wrong.length > 0
+  useEffect(() => {
+    if (!dirty) return
+    const stay = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [dirty])
+
+  const base = tilesOf(routingValue)
+  const route = draft.route ?? base
+  const turn = (next: Draft['route']) => setDraft((current) => ({ ...current, route: next }))
+  const serial = useRef(0)
+  const search = useRef(0)
+  const newKey = () => `new-${(serial.current += 1)}`
+
+  const save = (use: boolean) => {
+    if (!revision) return
+    const body = saveOut(draft, facts, { revisionId: revision.id, version: count }, use, t('ask', { name: style.name }))
+    void press('save', { ...body }, use ? t('save') : t('keep'), (key, override) => saveAndUse(api, style.id, body, override, key), (answer) => {
+      setDraft(NO_CHANGE)
+      onVersion()
+      const version = answer.version.revision
+      if (!answer.used) {
+        const words = answer.asked ? t('said.asked', { version, name: answer.asked }) : t('said.kept', { version })
+        return toast(words, answer.askFailed ? 'warning' : 'success')
+      }
+      const words = [t('said.saved', { version }), answer.ordersMoved > 0 ? t('said.orders', { count: answer.ordersMoved }) : ''].filter(Boolean).join(' ')
+      const was = answer.was
+      if (!was) return toast(words, 'success')
+      doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, t('note.again', { version: was.revision }), null, key)), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
+    })
+  }
+
+  const actions: MadeActions = {
+    onRetry: onChanged,
+    onSelect: setSelected,
+    onMove: (key, by) => route && turn(moved(route, key, by)),
+    onPlace: (key, to) => route && turn(placed(route, key, to)),
+    onTakeOut: (key) => route && turn(without(route, key)),
+    onAddDepartment: (id) => route && turn(added(route, id, newKey())),
+    onTemplates: () => void (templates ?? readTemplates(api).then((all) => setTemplates(all.filter((one) => one.status === 'OPEN'))).catch(() => setTemplates([]))),
+    onTemplate: (id) => {
+      const template = templates?.find((one) => one.id === id)
+      if (template && base) turn(taken(base, template.steps.map((step) => step.departmentId), newKey))
+    },
+    onAmount: (lineId, typed) => setDraft((current) => ({ ...current, amounts: { ...current.amounts, [lineId]: typed } })),
+    onSizeAmount: (lineId, size, typed) => setDraft((current) => ({ ...current, sizes: { ...current.sizes, [lineId]: { ...current.sizes[lineId], [size]: typed } } })),
+    onOut: (lineId, out) => setDraft((current) => ({ ...current, out: out ? [...current.out, lineId] : current.out.filter((id) => id !== lineId) })),
+    onFind: (query) => {
+      const mine = (search.current += 1)
+      findMaterials(api, query, companyId)
+        .then((rows) => mine === search.current && setFound(rows))
+        .catch(() => mine === search.current && setFound([]))
+    },
+    onAdd: (row) => {
+      setDraft((current) => ({ ...current, add: [...current.add, { ...row, key: newKey() }] }))
+      setFound(null)
+    },
+    onDropNew: (key) => setDraft((current) => ({ ...current, add: current.add.filter((row) => row.key !== key) })),
+    onUndoAll: () => {
+      setDraft(NO_CHANGE)
+      clear()
+    },
+    onSave: () => save(true),
+    onKeep: () => save(false),
+    onAgain: () => revision && back.again(revision),
+  }
+
+  return (
+    <>
+      <MadeView
+        model={{
+          style: { id: style.id, name: style.name, archived: style.status === 'ARCHIVED' },
+          revision,
+          prefix,
+          bom,
+          routing,
+          route,
+          draft,
+          changes,
+          wrong,
+          who,
+          departments,
+          templates,
+          found,
+          selected,
+          patterns,
+          busy: busy || back.busy,
+          stops: [...stops, ...back.stops],
+          amount: facts.amount,
+        }}
+        actions={actions}
+      />
+      {passing}
+      {back.window}
+    </>
+  )
+}

@@ -83,6 +83,8 @@ export interface StyleAbilities {
    * Materials tab (compliance.certificates.manage: the owner and the quality inspector).
    */
   ceCheck?: boolean
+  /** Takes orders (orders.manage): "Order it…" on a product in use. */
+  ordersTake?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
@@ -118,6 +120,7 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     materialsCost: has('product.materials.cost'), // owr-s4-6 (C6)
     ordersAll: has('orders.view'), // owr-s4-14b (W80)
     ceCheck: has('compliance.certificates.manage'), // owr-s5-f5 (row 8)
+    ordersTake: has('orders.manage'),
   }
 }
 
@@ -157,14 +160,16 @@ export function sizesFrozenFor(style: { readonly status: StyleView['status']; re
 /** A revision's draft parts (the size table, how to measure, protectors): product.bom.manage, or the designer's right on a DRAFT. */
 export const mayEditDraftParts = (can: Pick<StyleAbilities, 'bomManage' | 'draftsEdit'>): boolean => can.bomManage || can.draftsEdit
 
-/** The band's ONE main button by right (design prodBand): Release revision n · Start revision n · Take it back · none. */
-export type BandPrimary = 'release' | 'start' | 'takeBack' | null
-export function bandPrimaryOf(style: { readonly status: StyleView['status']; readonly revisions: readonly RevisionState[] }, revision: RevisionState | null, can: Pick<StyleAbilities, 'manage' | 'bomManage' | 'draftsEdit' | 'release'>): BandPrimary {
+/** The band's ONE main button by right: use the started version · order the product in use · take an archived one back · none. */
+export type BandPrimary = 'release' | 'order' | 'takeBack' | null
+export function bandPrimaryOf(style: { readonly status: StyleView['status']; readonly revisions: readonly RevisionState[] }, revision: RevisionState | null, can: Pick<StyleAbilities, 'manage' | 'release' | 'ordersTake'>): BandPrimary {
   if (style.status === 'ARCHIVED') return can.manage ? 'takeBack' : null
   if (revision?.status === 'DRAFT') return can.release ? 'release' : null
-  if (style.revisions.some((entry) => entry.status === 'DRAFT')) return null
-  return can.manage || can.bomManage || can.draftsEdit ? 'start' : null
+  return can.ordersTake === true && style.revisions.some((entry) => entry.status === 'RELEASED') ? 'order' : null
 }
+/** "Start version n by hand": the full way of a change, beside the one press of "How it is made" (one started version at a time). */
+export const mayStartByHand = (style: { readonly status: StyleView['status']; readonly revisions: readonly RevisionState[] }, can: Pick<StyleAbilities, 'manage' | 'bomManage' | 'draftsEdit'>): boolean =>
+  style.status !== 'ARCHIVED' && !style.revisions.some((entry) => entry.status === 'DRAFT') && (can.manage || can.bomManage || can.draftsEdit)
 // ---- end owb-pd4
 
 // ---- the studio's tabs ------------------------------------------------------------------------------------------------
@@ -177,6 +182,10 @@ export function bandPrimaryOf(style: { readonly status: StyleView['status']; rea
 export type StyleTab =
   | 'overview'
   | 'sizes'
+  // How it is made: the route and the materials on one page; its three parts in full are 'bom', 'routing' and 'patterns'.
+  | 'made'
+  // Papers: 'compliance' (certificates and labels) or 'techpack'.
+  | 'papers'
   | 'bom'
   | 'routing'
   | 'cost'
@@ -193,6 +202,8 @@ export type StyleTab =
 export const STYLE_TABS: readonly StyleTab[] = [
   'overview',
   'sizes',
+  'made',
+  'papers',
   'bom',
   'routing',
   'cost',
@@ -219,8 +230,21 @@ export function tabOf(value: string | null | undefined): StyleTab {
 }
 
 /** The tabs with a wide grid (the SKU matrix, the measurement spec, the BOM, the cost by size): the thread takes one third under 1600 px. */
-export const WIDE_TABS: readonly StyleTab[] = ['overview', 'sizes', 'bom', 'cost']
+export const WIDE_TABS: readonly StyleTab[] = ['overview', 'sizes', 'made', 'bom', 'cost']
 export const isWideTab = (tab: StyleTab): boolean => WIDE_TABS.includes(tab)
+
+/** The six tabs of the page. A part has its own address too (every old link opens it) and stands under its tab. */
+export const STRIP_TABS = ['overview', 'sizes', 'made', 'papers', 'cost', 'versions'] as const satisfies readonly StyleTab[]
+export type StripTab = (typeof STRIP_TABS)[number]
+export const PARTS_OF = Object.freeze({ made: ['routing', 'bom', 'patterns'], papers: ['compliance', 'techpack'] }) satisfies Readonly<Partial<Record<StripTab, readonly StyleTab[]>>>
+/** The tab a place stands under. */
+export function stripTabOf(tab: StyleTab): StripTab {
+  if ((PARTS_OF.made as readonly StyleTab[]).includes(tab)) return 'made'
+  if ((PARTS_OF.papers as readonly StyleTab[]).includes(tab)) return 'papers'
+  return tab as StripTab
+}
+/** "Papers" opens on the certificates and labels; a person who may not read them gets the tech pack. */
+export const placeOfTab = (tab: StyleTab, can: Pick<StyleAbilities, 'complianceTab' | 'bomView'>): StyleTab => (tab === 'papers' ? (can.complianceTab || !can.bomView ? 'compliance' : 'techpack') : tab)
 
 /** Where the range and the colourways sit on Overview & variants: a Fix of a range or colourway problem scrolls there. */
 export const VARIANTS_ANCHOR = 'style-variants'
@@ -236,6 +260,8 @@ export function tabsFor(can: StyleAbilities, grains: Pick<Grains, 'cost'> = { co
   return STYLE_TABS.filter((tab) => {
     if (tab === 'bom') return can.bomView
     if (tab === 'routing') return can.routingView
+    if (tab === 'made') return can.bomView
+    if (tab === 'papers') return can.complianceView || can.view || can.bomView
     if (tab === 'cost') return can.costView && grains.cost
     if (tab === 'compliance') return can.complianceView || can.view
     // B-W2b-95: the pattern pieces (and B-W2b-236's pattern files) read with the BOM's right.

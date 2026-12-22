@@ -77,15 +77,17 @@
     }
   },
   "tab": {
-    "overview": "Overview & variants",
-    "sizes": "Sizes & measurements",
+    "overview": "Product",
+    "sizes": "Sizes",
     "bom": "Materials",
     "routing": "Route",
     "cost": "Cost",
     "techpack": "Tech pack",
     "compliance": "Compliance",
     "patterns": "Patterns",
-    "versions": "Versions & changes"
+    "versions": "Versions",
+    "made": "How it is made",
+    "papers": "Papers"
   },
   "record": {
     "back": "Products",
@@ -120,14 +122,15 @@
     "lockStart": "Start the next revision to change it."
   },
   "action": {
-    "release": "Release revision {revision}",
-    "startRevision": "Start revision {revision}",
-    "abandon": "Abandon draft revision {revision}…",
+    "release": "Use version {revision}…",
+    "startRevision": "Start version {revision} by hand…",
+    "abandon": "Take out version {revision}…",
     "archive": "Archive product…",
     "reactivate": "Reactivate product",
     "copyCode": "Copy code",
     "duplicate": "Duplicate…",
-    "startProject": "Start a project…"
+    "startProject": "Start a project…",
+    "order": "Order it…"
   },
   "save": {
     "saving": "Saving…",

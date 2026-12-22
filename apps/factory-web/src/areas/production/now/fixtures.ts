@@ -1,5 +1,11 @@
+import { createElement } from 'react'
+import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
+import { defineDesignScreen } from '../../../lib/design/design-screen'
+import { WithMessages } from '../../../record-panels/i18n'
 import { CUTTING, dept, PATTERN } from '../baskets/fixtures'
 import type { Now, NowBasket, NowRow } from './api'
+import { departmentsOf, firstPane, firstTicks, NO_ROUTE_CHANGE, NOW_NAMESPACES, nowRights, openRowOf, SHOW_ALL, type NowRights } from './model'
+import { NowView, type NowActions, type NowModel } from './view/NowView'
 
 /** Made-up data for the tests of Production › Now: invented customers, codes and people. */
 
@@ -111,4 +117,29 @@ export const now = (rows: readonly NowRow[], extra: Partial<Now> = {}): Now => (
   holdReasons: { order: [{ code: 'MATERIAL', words: words('Material'), needsNote: false }], basket: [{ code: 'FAULT', words: words('A fault'), needsNote: true }] },
   more: false,
   ...extra,
+})
+
+const rightsOf = (role: string): NowRights => nowRights(ROLE_TEMPLATES.find((one) => one.key === role)!.permissions)
+const nothing = (): void => undefined
+const noActions = new Proxy({}, { get: () => nothing }) as NowActions
+const FIRST_ROW = row('0120', { reason: 'FIRST_YES', act: 'REST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step: 'YES', note: 'Very nice.' } })
+/** The page as a person sees it: the first row open, as it opens by itself. */
+function pageOf(rows: readonly NowRow[], role = 'production_manager', open: NowRow | null = openRowOf(rows, null)): NowModel {
+  const answer = now(rows)
+  const rights = rightsOf(role)
+  return { prefix: '/w/DEMO', now: answer, departments: departmentsOf(answer, 'en'), problem: null, show: SHOW_ALL, rows, row: open, side: open !== null, ticks: open ? firstTicks(open) : [], pane: open ? firstPane(open, rights) : null, route: NO_ROUTE_CHANGE, hold: { whole: false, reason: null, note: '' }, askText: '', busy: false, said: null, restStops: [], rights, siteId: SITE, canBuy: true, canChat: true, read: new Date(answer.asOf) }
+}
+const ALL_ROWS = [LATE_ROW, CALL_ROW, START_ROW, HELD_ROW, FIRST_ROW, READY_ROW]
+
+export const designScreen = defineDesignScreen<NowModel>({
+  screen: 'SCR-080-now',
+  title: 'Production › Now',
+  view: ({ model }) => createElement(WithMessages, { namespaces: [...NOW_NAMESPACES, 'department', 'print-start', 'record-picture'] }, createElement(NowView, { model, actions: noActions })),
+  cases: [
+    { id: 'manager', label: 'The production manager: the late order is open', model: pageOf(ALL_ROWS) },
+    { id: 'start', label: 'An order to start', model: pageOf(ALL_ROWS, 'production_manager', START_ROW) },
+    { id: 'first', label: 'One piece was made first: the customer said yes', model: pageOf(ALL_ROWS, 'production_manager', FIRST_ROW) },
+    { id: 'sales', label: 'Sales', model: pageOf(ALL_ROWS, 'sales') },
+    { id: 'calm', label: 'Nothing to do', model: pageOf([], 'production_manager', null) },
+  ],
 })

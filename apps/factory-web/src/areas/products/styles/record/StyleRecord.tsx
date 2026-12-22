@@ -83,7 +83,9 @@ import {
 import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (C6)
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
-import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
+import { AgainButton } from '../made/AgainButton'
+import { MadeTab } from '../made/MadeTab'
+import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, placeOfTab, tabOf, type StyleTab } from '../model'
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (a PDF, owr-s4-6), How it is made, Where it is used, the agreed prices ----
 import { routeSummaryOf, sheetFileName } from './product-model'
 // ---- end owb-pd4
@@ -154,10 +156,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const tab = tabOf(params?.get('tab'))
   const askedRevision = params?.get('rev') ?? null
   const prefix = pathname.replace(/\/products\/styles\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
+  const tab = placeOfTab(tabOf(params?.get('tab')), can)
   const grains = useMemo(() => grainsOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
   const locale = useLocale()
@@ -460,6 +462,11 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   }
 
   const goToRevision = (id: string) => router.replace(hrefFor(tab, id))
+  /** A version took over (saved, or an old one again): the page shows the one in use, never the address's old one. */
+  const showInUse = () => {
+    if (askedRevision) router.replace(hrefFor(tab, null))
+    reloadAll()
+  }
 
   // B-W2b-95: the Files & patterns tab's pattern pieces (read with the BOM's right; writes through the one queue above).
   const onPiecesVersion = useCallback((next: { id: string; version: number }) => {
@@ -483,7 +490,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // draft too (S4 settle 6: the server checks the draft).
   const mayPictures = value ? mayEditFacts(value, can) : can.manage
   const gallery = useGallery({ api, style: pictureStyle, loadKey: value ? `${value.id}:${value.version}` : null, enabled: can.view, canManage: mayPictures && session.permissions.includes('files.upload'), canArrange: mayPictures, write: run })
-  const patternFiles = usePatternFiles({ api, style: pictureStyle, revisionId, loadKey: versionKey, enabled: tab === 'patterns' && can.bomView, canManage: can.bomManage && session.permissions.includes('files.upload'), canEdit: can.bomManage, write: run })
+  const patternFiles = usePatternFiles({ api, style: pictureStyle, revisionId, loadKey: versionKey, enabled: (tab === 'patterns' || tab === 'made') && can.bomView, canManage: can.bomManage && session.permissions.includes('files.upload'), canEdit: can.bomManage, write: run })
 
   // B-W2b-235: the Operations tab's routing in depth (read while the tab is open; writes through the one queue above, each
   // moving the revision's version; after one the routing and the cost are read again).
@@ -903,6 +910,22 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       <StyleRecordView
         model={model}
         stillOpen={value && value.status !== 'ARCHIVED' ? openCard : null}
+        made={
+          value && tab === 'made' ? (
+            <MadeTab
+              style={value}
+              revisionId={revisionId}
+              bom={bom}
+              routing={can.routingView ? routing : { status: 'idle' }}
+              patterns={patternFiles.model.part.status === 'ready' ? patternFiles.model.part.value.files : null}
+              prefix={prefix}
+              companyId={companyId}
+              onChanged={reloadAll}
+              onVersion={showInUse}
+            />
+          ) : null
+        }
+        again={value && value.status !== 'ARCHIVED' && can.release && (can.bomManage || can.draftsEdit) ? (version) => <AgainButton styleId={styleId} version={version} onChanged={showInUse} /> : undefined}
         thread={thread}
         fields={fields /* B-TH-280 */}
         depth={

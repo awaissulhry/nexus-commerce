@@ -7,6 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OneFirst } from '../api'
 import { ONE_FIRST_NS, restOf, type Pick } from '../model'
+import '../one-first.css'
 
 export interface OneFirstModel {
   /** null: it is being read. */
@@ -64,7 +65,7 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
           ) : null}
           {line && line.sizes.length > 1 ? (
             <Field label={t('size')}>
-              <span role="group" aria-label={t('size')}>
+              <span className="fw-of-sizes" role="group" aria-label={t('size')}>
                 {line.sizes.map((size) => (
                   <FilterChip key={size.size} pressed={pick?.size === size.size} onClick={() => actions.onPick({ salesOrderLineId: line.salesOrderLineId, size: size.size })}>
                     {size.size}

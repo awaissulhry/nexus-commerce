@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Download, FileX, Inbox, Lock, Plus, ShieldOff, Undo2 } from 'lucide-react'
+import { Check, Download, FileX, Inbox, Lock, ShieldOff, ShoppingBag, Undo2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
@@ -12,7 +12,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StyleView } from '../../api'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
-import { bandPrimaryOf, draftOf, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
+import { bandPrimaryOf, draftOf, isWideTab, mayStartByHand, nextRevisionNumber, releaseHeld, releasedOf, placeOfTab, revisionInView, startRevisionHeld, stepRevision, STRIP_TABS, stripTabOf, tabsFor, type StripTab, type StyleTab } from '../../model'
 // owb-pd-lm2 (A3): the status chip and the revision words of the list (one look for a product's state).
 import { revisionWords, thingsBeforeRelease } from '../../list/list-model'
 import { StatusPill } from '../../list/view/StatusPill'
@@ -30,6 +30,9 @@ import { TabBody } from './TabBody'
 // B-W2b-245: Versions & changes, Compare revisions, and the Release modal on B-W2b-231's gate.
 import { VersionsTab } from '../../versions/view/VersionsTab'
 import { NEW_NS } from '../../new/model'
+import { MADE_NS } from '../../made/model'
+import { PlaceBar } from './PlaceBar'
+import type { RevisionLine } from '../../versions/model'
 import { CompareDialog } from '../../versions/view/CompareDialog'
 // owr-s4-6 (follow-up of owr-s4-8): the Versions & changes tab's count of open asks (design prodTabs).
 import { askedCountOf } from '../../versions/asks-model'
@@ -70,6 +73,8 @@ export function StyleRecordView({
   techPack,
   depth,
   stillOpen,
+  made,
+  again,
   costSheets,
 }: {
   model: StyleRecordViewModel
@@ -83,12 +88,16 @@ export function StyleRecordView({
   depth?: StyleDepthSlots
   /** "What is still open", drawn by its own container: the first card of the first tab. */
   stillOpen?: ReactNode
+  /** "How it is made", drawn by its own container while its tab is open. */
+  made?: ReactNode
+  /** "Go back to this one", on a version that is not in use any more. */
+  again?: (version: RevisionLine) => ReactNode
   /** B-W2b-430: the Cost tab's cost sheets (W2b steps, versions and approval, target price, cost by size), after W1's sheet. */
   costSheets?: ReactNode
 }) {
   return (
-    <WithMessages namespaces={['products', NEW_NS, /* owb-pd4 */ PRODUCT_NS, 'orders', 'records', 'lists', 'products-prepacks', /* B-W2b-243 */ 'products-techpack', /* B-W2b-261 */ 'products-samples', /* B-W2b-242 */ 'products-options', /* B-W2b-244 */ 'products-changes', /* B-W2b-237 */ 'products-styles-depth', /* B-W2b-245 */ 'products-versions', /* B-W2b-283 */ 'products-followups-w2b4']}>
-      <StyleRecord model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} stillOpen={stillOpen} costSheets={costSheets} />
+    <WithMessages namespaces={['products', NEW_NS, MADE_NS, /* owb-pd4 */ PRODUCT_NS, 'orders', 'records', 'lists', 'products-prepacks', /* B-W2b-243 */ 'products-techpack', /* B-W2b-261 */ 'products-samples', /* B-W2b-242 */ 'products-options', /* B-W2b-244 */ 'products-changes', /* B-W2b-237 */ 'products-styles-depth', /* B-W2b-245 */ 'products-versions', /* B-W2b-283 */ 'products-followups-w2b4']}>
+      <StyleRecord model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} stillOpen={stillOpen} made={made} again={again} costSheets={costSheets} />
     </WithMessages>
   )
 }
@@ -102,10 +111,14 @@ interface BodyProps {
   depth?: StyleDepthSlots
   /** "What is still open", drawn by its own container: the first card of the first tab. */
   stillOpen?: ReactNode
+  /** "How it is made", drawn by its own container while its tab is open. */
+  made?: ReactNode
+  /** "Go back to this one", on a version that is not in use any more. */
+  again?: (version: RevisionLine) => ReactNode
   costSheets?: ReactNode
 }
 
-function StyleRecord({ model, actions, thread, fields, techPack, depth, stillOpen, costSheets }: BodyProps) {
+function StyleRecord({ model, actions, thread, fields, techPack, depth, stillOpen, made, again, costSheets }: BodyProps) {
   const t = useT('products')
   const listHref = `${model.prefix}/products/styles`
   const loaded = model.style
@@ -157,10 +170,10 @@ function StyleRecord({ model, actions, thread, fields, techPack, depth, stillOpe
       </RecordFrame>
     )
   }
-  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} stillOpen={stillOpen} costSheets={costSheets} />
+  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} stillOpen={stillOpen} made={made} again={again} costSheets={costSheets} />
 }
 
-function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, stillOpen, costSheets }: BodyProps & { style: StyleView }) {
+function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, stillOpen, made, again, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
   // B-W2b-261: the band's links to the style's sample rounds.
   const ts = useT('products-samples')
@@ -181,7 +194,8 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
   const next = nextRevisionNumber(style.revisions)
   // owb-pd4 (step 4.2; design § 5q "Who"): the tabs per person — Cost only with the cost grain too.
   const tabs = tabsFor(model.can, model.grains)
-  const tab: StyleTab = tabs.includes(model.tab) ? model.tab : 'overview'
+  const tab: StyleTab = tabs.includes(model.tab) ? placeOfTab(model.tab, model.can) : 'overview'
+  const strip = STRIP_TABS.filter((item) => tabs.includes(item))
   const { t: to, say } = useProductWords()
   const bandPicture = bandPictureOf(model.gallery?.part.status === 'ready' ? model.gallery.part.value : null)
   const tabHref = (to: StyleTab) => `${recordHref}?tab=${to}${model.revisionId ? `&rev=${model.revisionId}` : ''}`
@@ -214,7 +228,7 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
   // 'A change is asked']`, rec.js:22, v2.css:115 `.tab .n` in the tab's tone): Versions & changes carries the open asks as a YELLOW
   // count with the hint "A change is asked" (never a grey count); no open ask, no mark (a mark would say a change is asked when none is).
   const asked = askedCountOf(model.asks)
-  const tabItems: TabItem[] = tabs.map((item) => ({
+  const tabItems: TabItem[] = strip.map((item: StripTab) => ({
     id: item,
     href: tabHref(item),
     label:
@@ -259,9 +273,12 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
         <Button variant="primary" heldReason={releaseHeldReason} onClick={() => actions?.onDialog?.({ kind: 'release' })} aria-keyshortcuts="r">
           <Check size={16} aria-hidden /> {t('action.release', { revision: revision.revision })}
         </Button>
-      ) : primaryKind === 'start' ? (
-        <Button variant="primary" heldReason={startHeld ? t(startHeld, { revision: draft?.revision ?? next }) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'startRevision' })}>
-          <Plus size={16} aria-hidden /> {t('action.startRevision', { revision: next })}
+      ) : primaryKind === 'order' ? (
+        // The new order's window opens on this product.
+        <Button variant="primary" asChild>
+          <Link href={`${model.prefix}/sales/orders?new=1&product=${encodeURIComponent(style.id)}`}>
+            <ShoppingBag size={16} aria-hidden /> {t('action.order')}
+          </Link>
         </Button>
       ) : primaryKind === 'takeBack' ? (
         <Button variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onReactivate?.()}>
@@ -276,6 +293,8 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
   // owb-pd4 (step 4.2): ⋯ keeps today's acts the person may do (S4 settle 6: the designer never abandons, duplicates or archives); Start
   // revision n and Take it back are the main button now (one path per act).
   const more: MenuItemDef[] = [
+    // The daily way is "Save and use it" on How it is made; a version by hand is for a change of many days.
+    ...(mayStartByHand(style, model.can) ? [{ id: 'start', label: t('action.startRevision', { revision: next }), disabled: startHeld !== null || model.busy, description: startHeld ? t(startHeld, { revision: draft?.revision ?? next }) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'startRevision' }) }] : []),
     ...(revision?.status === 'DRAFT' && draft && model.can.bomManage ? [{ id: 'abandon', label: t('action.abandon', { revision: draft.revision }), onSelect: () => actions?.onDialog?.({ kind: 'abandon' }) }] : []),
     ...(model.can.manage ? [{ id: 'duplicate', label: t('action.duplicate'), onSelect: () => actions?.onDuplicate?.() }] : []),
     // owr-s4-7 (round 38): no "Make tech pack PDF…" here — the design draws ONE path, the Tech pack tab's own button.
@@ -397,7 +416,7 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
         <div className="fw-st">
           {/* owb-pd-wf1 (walk W11): the DS Tabs `sm` with the factory TabLink; owr-s4-11 (look T1): product.css draws it as the design — the
               words 13.5 px, the grey base line, the open tab blue with its 3 px bar on the strip's bottom edge. */}
-          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" linkAs={TabLink} />
+          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={stripTabOf(tab)} size="sm" overflow="scroll" linkAs={TabLink} />
           {/* B-TH-261: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
             {model.notice && (
@@ -436,7 +455,10 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
             )}
           </RecordNotices>
 
-          {tab === 'overview' ? (
+          <PlaceBar tab={tab} tabs={tabs} hrefOf={tabHref} />
+          {tab === 'made' ? (
+            (made ?? null)
+          ) : tab === 'overview' ? (
             // owb-pd4 (step 4.3): the Overview in the section kit — its last, closed section "Variants and markets" holds Sketches and
             // pictures, the colourways and the SKU matrix (B-W2b-236 + B-TH-261: every action kept).
             <OverviewTab style={style} model={model} actions={actions} depth={depth /* B-W2b-237 */} stillOpen={stillOpen} />
@@ -446,11 +468,11 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
             <SizesTab style={style} model={model} actions={actions} />
           ) : tab === 'versions' && model.versions ? (
             // B-W2b-245: Versions & changes (revisions, Compare revisions, change requests and orders, orders on older revisions).
-            <VersionsTab style={style} model={model.versions} record={model} actions={actions?.versions} recordActions={actions} />
+            <VersionsTab style={style} model={model.versions} record={model} actions={actions?.versions} recordActions={actions} again={again} />
           ) : tab === 'versions' ? (
             // owb-pd4 (step 4.2): a reader without the BOM's right (sales) reads the revisions from the product's own read; owr-s4-8: and asks
             // for a change there (walk 66).
-            <RevisionsOnly style={style} model={model} actions={actions} />
+            <RevisionsOnly style={style} model={model} actions={actions} again={again} />
           ) : tab === 'compliance' && !model.can.complianceTab ? (
             // owb-pd4 (step 4.2): a reader without the tab's right (the designer; owb-b-f1d: Sales reads it with product.compliance.view) — the tab says why.
             <HeldCompliance />
