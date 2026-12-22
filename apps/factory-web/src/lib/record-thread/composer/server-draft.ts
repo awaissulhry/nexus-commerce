@@ -6,8 +6,8 @@ import type { ComposerDraft, ComposerMode, DraftLink, NumberSwap } from './model
  * B-TH-287 — the composer's draft on the server (threads plan TH-9, N6 on B-TH-092; T5-F10, T8-F07 "Drafts kept"): ONE draft per
  * person and record, kept until it is sent (the send's own command clears it) or discarded, so the person finds what they typed on
  * another computer — "Draft saved 10:42" in words. The pure part: what a save sends (the box's mode, words, the reply's subject and
- * To / Cc, the files with their audience), what a draft read back puts in the box (every visit still starts safe: a portal message
- * comes back as an office note, a reply only to whoever may still send it), which of the device copy and the server's is newer, and
+ * To / Cc, the files with their audience), what a draft read back puts in the box (the reader it was written for, while the person
+ * may still write to them), which of the device copy and the server's is newer, and
  * the line's words. No React, no API.
  *
  * Brand wall (W08, W37): a draft is its writer's own — the API takes the person from the session, never from what is sent; nothing
@@ -89,14 +89,15 @@ function linkOf(value: unknown): DraftLink | undefined {
 }
 
 /**
- * What a draft read back puts in the box. The mode is safe by default (P3): an office note stays one; a reply comes back as a reply
- * only to whoever may still send mail to the record's customer (else an office note, the words kept); a message for the portal comes
- * back as an office note (as the device copy does: the box starts there) — nothing reaches a customer without the person choosing it.
+ * What a draft read back puts in the box: for the reader it was written for, while the person may still write to that reader. An office note stays
+ * one; a reply comes back as a reply only to whoever may still send mail to the record's customer; a message for the customer comes back as one
+ * in the chat, where the box names its reader (`portal`) — sent from "Office only" it would never reach the customer, and nobody would see that.
+ * Else an office note, the words kept: nothing reaches a customer that was not written for the customer.
  * Files: those the person may still open, with the audience they had (a sheet locked for them, or a file gone, is left out).
  */
-export function draftFromServer(server: ServerDraftIn, can: { readonly reply: boolean }): DraftParts & { readonly mode: ComposerMode } {
+export function draftFromServer(server: ServerDraftIn, can: { readonly reply: boolean; readonly portal?: boolean }): DraftParts & { readonly mode: ComposerMode } {
   const saved = text(server.fields.mode)
-  const mode: ComposerMode = server.audience === 'PARTNER' && saved === 'reply' && can.reply ? 'reply' : 'note'
+  const mode: ComposerMode = server.audience !== 'PARTNER' ? 'note' : saved === 'reply' && can.reply ? 'reply' : saved === 'portal' && can.portal === true ? 'portal' : 'note'
   const link = linkOf(server.fields.link)
   // A link that goes another way than the box now does is let go (a correction keeps the way of the message it corrects).
   const keptLink = link && !(link.kind === 'correct' && link.way && link.way !== mode) ? link : undefined

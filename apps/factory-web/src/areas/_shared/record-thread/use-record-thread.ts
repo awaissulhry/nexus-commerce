@@ -14,7 +14,7 @@ import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1
 import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // session 5 N23
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
-import { startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
+import { composerModes, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
 // owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
@@ -391,17 +391,21 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     }
   }
   const personId = session.user.id
+  /** The chat, with the customer offered. */
+  const toCustomerHere = () => inChat.current && composerModes(contextRef.current).includes('portal')
+  const keptForCustomer = useRef<string | null>(null)
   useEffect(() => {
     const now = Date.now()
     const note = readDraft(storage(), draftKey(personId, key, 'note'), now)
     const reply = note ? null : readDraft(storage(), draftKey(personId, key, 'reply'), now)
-    // B-TH-237: a message for the portal kept on this device comes back as an office note (the box always starts there).
+    // What was written for the customer comes back for the customer in the chat (its box names the reader); a page's own column starts on a note.
     const portal = note || reply ? null : readDraft(storage(), draftKey(personId, key, 'portal'), now)
     const found = note ?? reply ?? portal
     arrivalLocal.current = found // B-TH-287: compared with the server's draft when it is read
     if (!found) return
     setKept(found)
-    setWork((latest) => (latest.draft.body === '' ? { ...latest, draft: { ...latest.draft, mode: reply && can.email && partyId ? 'reply' : 'note', body: found.text } } : latest))
+    keptForCustomer.current = portal ? portal.text : null
+    setWork((latest) => (latest.draft.body === '' ? { ...latest, draft: { ...latest.draft, mode: reply && can.email && partyId ? 'reply' : portal && toCustomerHere() ? 'portal' : 'note', body: found.text } } : latest))
     // Only on arrival: the record's draft.
   }, [personId, key])
   useEffect(() => {
@@ -521,7 +525,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         const now = workRef.current
         const untouched = (now.draft.body === '' || now.draft.body === (local?.text ?? '')) && now.files.length === 0
         if (found && choice === 'server' && untouched) {
-          const parts = draftFromServer(found, { reply: canReplyRef.current })
+          const parts = draftFromServer(found, { reply: canReplyRef.current, portal: toCustomerHere() })
+          keptForCustomer.current = found.audience === 'PARTNER' && found.fields.mode === 'portal' ? parts.draft.body : null
           setWork((latest) => ({ ...latest, draft: parts.draft, notes: [], to: [...parts.to], cc: [...parts.cc], subject: parts.subject, files: [...parts.files] }))
           const restored = draftToSave(parts)
           lastSaved.current = restored ? JSON.stringify(restored) : ''
@@ -1264,6 +1269,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onChatStart: () => {
       inChat.current = true
       setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))
+      // A text kept for the customer, read back before the chat stood here: for the customer again.
+      const kept = keptForCustomer.current
+      if (kept !== null && toCustomerHere()) setWork((now) => (now.draft.mode === 'note' && !now.draft.forFloor && now.draft.body === kept ? { ...now, draft: { ...now.draft, mode: 'portal' } } : now))
     },
     onReopen: async () => {
       if (!server.thread) return

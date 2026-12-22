@@ -138,7 +138,15 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
     })
     observer.observe(feed)
     for (const child of Array.from(feed.children)) observer.observe(child)
-    return () => observer.disconnect()
+    // What stands after the messages (a question as a card, its picture) comes on its own time: watched from when it stands there.
+    const added = typeof MutationObserver === 'undefined' ? null : new MutationObserver((changes) => {
+      for (const change of changes) for (const node of Array.from(change.addedNodes)) if (node instanceof Element) observer.observe(node)
+    })
+    added?.observe(feed, { childList: true })
+    return () => {
+      observer.disconnect()
+      added?.disconnect()
+    }
   }, [model.state, rows])
 
   // B-TH-229 (T1-F04): what the person has seen — the newest message on screen for a second while the page is in view — goes to

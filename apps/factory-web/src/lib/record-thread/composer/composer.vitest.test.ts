@@ -303,13 +303,18 @@ describe('B-TH-287 — the draft on the server', () => {
     expect(worthKeeping(parts({ draft: { mode: 'note', body: '', forFloor: false }, files: [done('f-1', 'OFFICE')] }))).toBe(true)
   })
 
-  it('a read restores the box safely: a portal message comes back as an office note, a reply only to who may still send it', () => {
+  it('a read restores the box for the reader it was written for: the customer in the chat, a reply only to who may still send it, else the office', () => {
     expect(draftFromServer(server(), { reply: true }).draft).toEqual({ mode: 'note', body: 'Kept words', forFloor: false })
     const reply = server({ audience: 'PARTNER', fields: { mode: 'reply', subject: 'S', to: ['Buyer@Example.com'], cc: [] } })
     expect(draftFromServer(reply, { reply: true })).toMatchObject({ mode: 'reply', subject: 'S', to: [{ address: 'buyer@example.com' }] })
     // No right to mail (or no customer any more): the words stay, as an office note, with no recipients.
     expect(draftFromServer(reply, { reply: false })).toMatchObject({ mode: 'note', to: [], subject: '' })
-    expect(draftFromServer(server({ audience: 'PARTNER', fields: { mode: 'portal' } }), { reply: true }).mode).toBe('note')
+    // Written for the customer: for the customer again in the chat; where the customer is not offered (any more), an office note.
+    const customer = server({ audience: 'PARTNER', fields: { mode: 'portal' } })
+    expect(draftFromServer(customer, { reply: true, portal: true })).toMatchObject({ mode: 'portal', draft: { mode: 'portal', body: 'Kept words', forFloor: false } })
+    expect(draftFromServer(customer, { reply: true, portal: false }).mode).toBe('note')
+    expect(draftFromServer(customer, { reply: true }).mode).toBe('note')
+    expect(draftFromServer(server({ audience: 'OFFICE', fields: { mode: 'portal' } }), { reply: true, portal: true }).mode).toBe('note')
   })
 
   it('restores the files the person may still open with their audience; a locked sheet or a file gone stays out', () => {
