@@ -512,6 +512,9 @@ export function PackPhone() {
   const openAgain = async (boxId: string) => {
     if (!shipmentId || busy) return
     setBusy(true)
+    // Before the press: the live change may show the open box before its answer is here, and the weight would jump up over it.
+    const shut = page?.bench.cartons.find((carton) => carton.id === boxId)
+    if (shut) weightLeft.current = `${shut.id}|${shut.garments}`
     const answer = await openBoxAgain(api, shipmentId, boxId, newIdempotencyKey())
     setBusy(false)
     setBack(null)
