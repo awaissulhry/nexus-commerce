@@ -13,6 +13,7 @@ import { pdfViewerLabels } from '../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { orderedChecks, parseCc, sendHeld, type DocumentSendActions, type DocumentSendModel, type SendCheckItem } from '../model'
 import '../document-send.css'
+import { MailNowConnect, MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 
 export type { DocumentSendModel, DocumentSendActions } from '../model'
 
@@ -202,7 +203,13 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
 
               <p className="fw-send-freeze">{model.freezeNote}</p>
               {/* gh-s1-mail-links (glitch hunt T1): mail off — said before the button, not found out after. */}
-              {model.noMail && <Banner tone="warning" title={t('noMail.title')}>{t('noMail.body')}</Banner>}
+              {model.noMail ? (
+                <Banner tone="warning" title={t('noMail.title')}>
+                  {t('noMail.body')} <MailNowConnect />
+                </Banner>
+              ) : (
+                <MailNowLine hand="paper" />
+              )}
               {model.problem && <Banner tone="danger" title={model.problem} />}
               {model.outside && (
                 // B-TH-202 (the brand wall): an address of another customer is refused by the send itself; the tick is recorded.

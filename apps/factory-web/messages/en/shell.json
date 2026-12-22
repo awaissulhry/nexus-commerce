@@ -609,5 +609,22 @@
       "heldNoChange": "Nothing changed",
       "heldPickView": "Choose a saved view first"
     }
+  },
+  "mailNow": {
+    "from": "Goes from {from}.",
+    "fromMailbox": "Goes from {from}. Answers come to the same mailbox.",
+    "not": {
+      "NOT_CONNECTED": "No mail can go: it is not sent",
+      "PAUSED": "Mail is paused: it is not sent",
+      "STOPPED": "The mailbox does not work: it is not sent"
+    },
+    "hand": {
+      "link": "Copy the link, or send it with WhatsApp.",
+      "paper": "Download the paper and give it by hand, or send it with WhatsApp.",
+      "message": "Tell them another way."
+    },
+    "connect": "Connect your mailbox",
+    "goOn": "Let mail go on",
+    "ask": "The Owner or an administrator can connect the mailbox."
   }
 }

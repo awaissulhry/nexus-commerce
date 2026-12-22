@@ -13,6 +13,7 @@ import { ListSearch } from '../../../../admin/shared/view/parts'
 import type { Login, LoginBrand, Logins } from '../api'
 import { daysUntil, NS, rowActs, type Act, type Filter, type LoginWindow } from '../model'
 import '../logins.css'
+import { MailNowConnect } from '../../../../../lib/mail-now/view/MailNowLine'
 
 /**
  * Who can sign in, as rows: the list of every brand (Customers › Logins) and the card of one organisation (a customer's People, a
@@ -243,7 +244,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           {newBrand}
         </span>
       </div>
-      {model.answer && !model.answer.mailReady && <Banner tone="warning" title={t('mailOff.title')}>{t('mailOff.body')}</Banner>}
+      {model.answer && !model.answer.mailReady && <Banner tone="warning" title={t('mailOff.title')}>{t('mailOff.body')} <MailNowConnect /></Banner>}
       {model.problem && <Failed problem={model.problem} onRetry={actions?.onRetry} />}
       {!model.answer ? (
         model.problem ? null : <Reading />

@@ -609,5 +609,22 @@
       "heldNoChange": "Nulla è cambiato",
       "heldPickView": "Prima scegli una vista salvata"
     }
+  },
+  "mailNow": {
+    "from": "Parte da {from}.",
+    "fromMailbox": "Parte da {from}. Le risposte arrivano nella stessa casella.",
+    "not": {
+      "NOT_CONNECTED": "Nessuna email può partire: non viene inviata",
+      "PAUSED": "La posta è in pausa: non viene inviata",
+      "STOPPED": "La casella non funziona: non viene inviata"
+    },
+    "hand": {
+      "link": "Copia il link, o mandalo con WhatsApp.",
+      "paper": "Scarica il documento e dallo a mano, o mandalo con WhatsApp.",
+      "message": "Avvisali in un altro modo."
+    },
+    "connect": "Collega la tua casella",
+    "goOn": "Fai riprendere la posta",
+    "ask": "Il titolare o un amministratore può collegare la casella."
   }
 }

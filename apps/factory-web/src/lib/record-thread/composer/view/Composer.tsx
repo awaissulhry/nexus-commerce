@@ -52,6 +52,7 @@ import { CameraButton } from '../../attachments/view/AttachmentTray'
 import { RepliesInBoxContext } from '../../helpers/view/SavedReplies'
 import '../../parts/parts.css'
 import '../composer.css'
+import { MailNowLine } from '../../../mail-now/view/MailNowLine'
 
 export interface ComposerProps {
   context: ComposerContext
@@ -463,7 +464,15 @@ export function Composer(props: ComposerProps) {
     <ComposerRow
       data={{ 'data-mode': draft.mode }}
       bar={bar}
-      fields={draft.mode === 'reply' && props.recipients}
+      fields={
+        draft.mode === 'reply' &&
+        props.recipients && (
+          <>
+            {props.recipients}
+            <MailNowLine hand="message" />
+          </>
+        )
+      }
       chips={chips}
       plus={plus}
       camera={props.onFiles ? <CameraButton canUpload onFiles={props.onFilesNow ?? props.onFiles} label={t('photo.office')} /> : null}

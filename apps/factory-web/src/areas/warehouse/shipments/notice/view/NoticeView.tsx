@@ -12,6 +12,7 @@ import type { Notice } from '../api'
 import { automaticWords, MAIL_TONE, mailState, sendHeld, sentWords, type NoticeActions, type NoticeModel } from '../model'
 import '../../shipments.css'
 import '../../queue/shared/depth.css'
+import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 
 /**
  * SCR-598 — Tracking & delivery › Customer notice (design sh-notice "The shipping mail to the customer in their language
@@ -81,6 +82,7 @@ function NoticeCard({ model, actions }: { model: NoticeModel; actions?: NoticeAc
           })}
         </ul>
       )}
+      <MailNowLine hand="message" />
       <span className="fw-shd-actions">
         <Button size="sm" heldReason={say(blocked)} onClick={() => actions?.onDialog?.({ contactIds: notice.recipients.map((recipient) => recipient.contactId) })}>
           <Send size={14} aria-hidden /> {t('notice.sendAgain')}

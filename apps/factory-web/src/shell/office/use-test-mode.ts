@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { browserApi } from '../../lib/api/browser'
 import type { ApiClient } from '../../lib/api/client'
+import type { MailNow } from '../../lib/mail-now/context'
 import { useLiveChanges } from '../../record-panels/live'
 import { NO_TEST_MODES, TEST_MODE_EVENTS, testModeBanner, type TestModeNotices, type TestModeRights } from './test-mode'
 import type { SystemBanner } from './view/OfficeShellView'
@@ -20,15 +21,18 @@ const noticesSchema = z.object({
   }),
   // B-W2b-F58: the API keeps a local mailbox (FACTORY_ENV=local only).
   localMailbox: z.boolean().default(false),
+  // Can mail go now, and from which address (null from an API without it: nothing is said).
+  mail: z.object({ ready: z.boolean(), from: z.string().nullable(), ownMailbox: z.boolean(), because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED']).nullable(), canConnect: z.boolean() }).nullable().default(null),
 })
 
 /** What the shell's notices say: the test modes, and whether this API keeps a local mailbox (B-W2b-F58). */
 export interface ShellNotices {
   testModes: TestModeNotices
   localMailbox: boolean
+  mail: Omit<MailNow, 'href'> | null
 }
 
-const NO_NOTICES: ShellNotices = Object.freeze({ testModes: NO_TEST_MODES, localMailbox: false })
+const NO_NOTICES: ShellNotices = Object.freeze({ testModes: NO_TEST_MODES, localMailbox: false, mail: null })
 
 /** B-W2b-F49: GET /shell/notices?companyId (any signed-in office person): what is in test mode where the person works. */
 export const readShellNotices = (api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<ShellNotices> =>
@@ -44,7 +48,7 @@ export const readShellNotices = (api: ApiClient, companyId: string | null, signa
  * B-W2b-F58: the same read says when the Owner's local test server hides the bar, and whether the API keeps a local mailbox
  * (the person menu then offers its page).
  */
-export function useShellNotices(company: string, companyId: string | null, rights: TestModeRights): { testMode: SystemBanner | null; localMailbox: boolean } {
+export function useShellNotices(company: string, companyId: string | null, rights: TestModeRights): { testMode: SystemBanner | null; localMailbox: boolean; mail: ShellNotices['mail'] } {
   const api = useMemo(() => browserApi({ company }), [company])
   const [notices, setNotices] = useState<ShellNotices>(NO_NOTICES)
   const seq = useRef(0)
@@ -67,7 +71,7 @@ export function useShellNotices(company: string, companyId: string | null, right
   useEffect(() => {
     void read()
   }, [read])
-  useLiveChanges({ onChange: (change) => TEST_MODE_EVENTS.includes(change.type) && soon(), onReconnect: soon })
+  useLiveChanges({ onChange: (change) => (TEST_MODE_EVENTS.includes(change.type) || change.type === 'email.mailbox_changed') && soon(), onReconnect: soon })
 
-  return { testMode: testModeBanner({ notices: notices.testModes, rights }), localMailbox: notices.localMailbox }
+  return { testMode: testModeBanner({ notices: notices.testModes, rights }), localMailbox: notices.localMailbox, mail: notices.mail }
 }

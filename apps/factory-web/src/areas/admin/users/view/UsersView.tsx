@@ -56,6 +56,7 @@ import { floorColumns, officeColumns } from './columns'
 import { CopyLink } from './CopyLink'
 import { addDays, dayOf } from '../partners/model'
 import { PartnersPeople, partnersCount, type PartnersAudienceActions } from '../partners/view/PartnersPeople'
+import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 
 export type { UsersViewModel } from '../model'
 
@@ -504,6 +505,7 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
           </p>
         )}
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
+        {!results && <MailNowLine />}
         {results && (
           <Banner
             tone={!results.every(inviteWent) ? 'warning' : results.some(inviteByHand) ? 'info' : 'success'}
