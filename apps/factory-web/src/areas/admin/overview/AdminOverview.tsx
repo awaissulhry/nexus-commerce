@@ -12,14 +12,13 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '../../products/styles/routing/builder/departments-api'
 import { refusalOf } from '../../products/styles/routing/builder/model'
-import { listAccounts } from '../connections/api'
 import { readAttention, type Attention } from '../security/api'
 import type { Read as SecurityRead } from '../security/model'
-import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
-import { fillIn, readSetup, type FillBody } from './api'
+import { fillIn, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
 import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type Read, type ReadName, type SetupNotice } from './model'
+import { overviewReads } from './reads'
 import { AdminOverviewView } from './view/AdminOverviewView'
 import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } from './view/DepartmentWindow'
 import { FillWindow } from './view/FillWindow'
@@ -65,16 +64,7 @@ export function AdminOverview() {
         return
       }
       if (!quiet) setFacts((current) => ({ ...current, [name]: CHECKING }))
-      const work: Record<ReadName, () => Promise<unknown>> = {
-        companies: () => listCompanies(api),
-        setup: () => readSetup(api),
-        identities: () => listIdentities(api),
-        devices: () => listDevices(api),
-        printers: () => listPrinters(api),
-        privacy: () => privacyOverview(api),
-        accounts: () => listAccounts(api, { provider: 'SDI' }),
-        workers: () => listWorkers(api),
-      }
+      const work = overviewReads(api)
       try {
         const value = await work[name]()
         setFacts((current) => ({ ...current, [name]: { state: 'ok', value } }))

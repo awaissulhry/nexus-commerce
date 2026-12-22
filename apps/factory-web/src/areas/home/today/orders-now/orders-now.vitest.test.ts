@@ -210,18 +210,19 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
 })
 
 describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the department tiles numbered, an empty tile "—"', () => {
-  it('who does the orders’ next acts: Needs you = these only — the queue is read and drawn for everyone else', () => {
+  it('who does the orders’ next acts: these first, then what only this person can solve — the whole queue is drawn for everyone else', () => {
     expect([readsTodayQueue(true), readsTodayQueue(false)]).toEqual([false, true])
     const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
     expect(part).toContain('const acts = orders && doesOrderActs(session.permissions)')
     expect(part).toContain('const queued = readsTodayQueue(acts)')
     // the queue's read waits for a reader of no order; its rows and its "Show more" follow it
     expect(part).toMatch(/useEffect\(\(\) => \{\s*if \(!queued\) return\s*const control = new AbortController\(\)\s*fetchToday\(/)
-    expect(part).toContain("const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []")
+    // … and beside the orders' acts, what only this person can solve (needs-all.vitest.test).
+    expect(part).toContain("const rowsNeeding = (queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []).map((item) => queueItem(item, prefix))")
     expect(part).toContain("{queued && queue.status === 'ready' && queue.value.cursor ? (")
     // ready and failed by what the reader reads: the sheet + the board, or the queue
-    expect(part).toContain("const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'")
-    expect(part).toContain("const needsFailed = acts ? first.status === 'failed' : queue.status === 'failed'")
+    expect(part).toContain("const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null")
+    expect(part).toContain("const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'")
     // pin moved: under Needs you no "The last changes could not be read now." line (Last changes says its own failure)
     expect(part).not.toContain("orders && first.status === 'failed' ? <p className=\"fw-onow-quiet\">{t('orders.changesFailed')}</p>")
   })

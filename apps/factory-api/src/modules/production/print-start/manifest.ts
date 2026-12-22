@@ -6,6 +6,8 @@ import { defineManifest } from '../../../core/manifest'
  * customer (`record`): another customer's order answers as an unknown one.
  */
 export const manifest = defineManifest({
+  // Today's cards: the handler answers only what the reader's own rights solve (certificates, releases, buying), over their reach.
+  'GET /production/print-start/needs': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'GET /production/orders/:orderId/print-start': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
   'GET /production/orders/:orderId/print-start/materials': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
   'POST /production/orders/:orderId/print-start/take-back': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },

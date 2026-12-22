@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { notMoney } from '@nexus/factory-domain/money/marked'
 import { CHECK_CLASSES } from '@nexus/factory-domain/production/print-start/checks'
 import { PRINT_AGAIN_REASONS } from '@nexus/factory-domain/production/print-start/prints'
 
@@ -79,6 +80,23 @@ export const materialsAtPrintContract = defineContract({
       planned: z.boolean(),
       missing: z.array(
         output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()) }),
+      ),
+    }),
+  },
+})
+
+/** What confirmed orders lack before their print, for who solves it (./needs). */
+export const printNeedsContract = defineContract({
+  response: {
+    200: output({
+      rows: z.array(
+        output({
+          kind: z.enum(['CERTIFICATE', 'PRODUCT', 'MATERIAL']),
+          on: output({ id: z.string(), name: z.string() }),
+          amount: notMoney(output({ quantity: z.string(), uom: z.string() }).nullable()), // of a material: 12.5 m²
+          orders: z.array(output({ id: id(), number: z.string() })),
+          count: z.number().int(),
+        }),
       ),
     }),
   },

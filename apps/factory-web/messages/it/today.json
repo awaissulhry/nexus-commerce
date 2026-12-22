@@ -38,6 +38,32 @@
     },
     "changesNone": "Ancora nessuna modifica.",
     "whoDepartment": "Reparto {name}",
-    "deptTile": "{no} · {name}"
+    "deptTile": "{no} · {name}",
+    "lacks": {
+      "CERTIFICATE": "{name}: manca il certificato",
+      "PRODUCT": "{name}: non ancora rilasciato",
+      "MATERIAL": "{name}: {amount} da ordinare",
+      "waits_one": "{orders} lo aspetta prima della stampa",
+      "waits_other": "{orders} lo aspettano prima della stampa",
+      "waitsMore_one": "{orders} e {count} altro lo aspettano prima della stampa",
+      "waitsMore_other": "{orders} e altri {count} lo aspettano prima della stampa",
+      "press": {
+        "CERTIFICATE": "Aggiungi il certificato",
+        "PRODUCT": "Apri il prodotto",
+        "MATERIAL": "Ordinalo"
+      }
+    },
+    "bell_one": "{count} riga nuova nella campanella",
+    "bell_other": "{count} righe nuove nella campanella",
+    "bellOpen": "Leggi",
+    "alerts_one": "{count} avviso per tutti",
+    "alerts_other": "{count} avvisi per tutti",
+    "moreMine": "Altro per te",
+    "ready": {
+      "title": "Prepara la fabbrica",
+      "sub_one": "{count} cosa da fare prima del primo ordine",
+      "sub_other": "{count} cose da fare prima del primo ordine",
+      "press": "Continua"
+    }
   }
 }
