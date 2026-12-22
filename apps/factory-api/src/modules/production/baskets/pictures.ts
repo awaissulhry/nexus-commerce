@@ -85,9 +85,14 @@ export async function piecePicturesOf(db: Reader, lineIds: readonly string[]): P
 }
 
 /** The same, only those whose file this person may open: files.read over the FILE's company (a right in another company opens nothing here). */
-export async function openPiecePicturesOf(db: Reader, reader: Actor, lineIds: readonly string[]): Promise<Map<string, BasketPicture>> {
-  if (lineIds.length === 0 || !holds(reader, FILES_READ)) return new Map()
-  const pictures = await piecePicturesOf(db, lineIds)
+export const openPiecePicturesOf = async (db: Reader, reader: Actor, lineIds: readonly string[]): Promise<Map<string, BasketPicture>> =>
+  lineIds.length === 0 || !holds(reader, FILES_READ) ? new Map() : onlyOpen(db, reader, await piecePicturesOf(db, lineIds))
+
+/** Of baskets, by their cell, for a page of the office that shows files by the reader's file right (the Design desk). */
+export const openBasketPicturesOf = async (db: Reader, reader: Actor, cellIds: readonly string[]): Promise<Map<string, BasketPicture>> =>
+  cellIds.length === 0 || !holds(reader, FILES_READ) ? new Map() : onlyOpen(db, reader, await basketPicturesOf(db, cellIds, 'office'))
+
+async function onlyOpen(db: Reader, reader: Actor, pictures: Map<string, BasketPicture>): Promise<Map<string, BasketPicture>> {
   const ids = [...new Set([...pictures.values()].map((picture) => picture.fileId))]
   if (ids.length === 0) return pictures
   const open = await db.storedFile.findMany({
@@ -118,11 +123,15 @@ async function linePicturesOf(db: Reader, lineIds: readonly string[]): Promise<M
   )
 }
 
-/** Of orders as a whole, for the office: the newest version of the picture chosen for each. An order without one is left out. */
+/**
+ * Of orders as a whole, for the office: the newest version of the picture chosen for each. An order without one is left out, and so is a file that shows
+ * prices or a person's measures: who sees the work of an order may have no right to those. It asks no file right: only after the caller's own check of
+ * who may see the order.
+ */
 export async function orderPicturesOf(db: Reader, orderIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   const orders = orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderIds)] }, pictureFileId: { not: null } }, select: { id: true, pictureFileId: true } })
   const current = await currentPictures(db, orders.map((order) => order.pictureFileId!))
-  const files = new Map((current.size === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: [...current.values()] } }, select: { id: true, contentType: true } })).map((file) => [file.id, file.contentType]))
+  const files = new Map((current.size === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: [...current.values()] } }, select: PICTURE_FILE })).filter(mayReachFloor).map((file) => [file.id, file.contentType]))
   return new Map(
     orders.flatMap((order) => {
       const fileId = current.get(order.pictureFileId!)

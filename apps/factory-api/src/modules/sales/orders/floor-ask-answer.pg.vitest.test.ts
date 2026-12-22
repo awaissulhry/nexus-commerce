@@ -113,6 +113,16 @@ describe("the answer to a worker's question", () => {
     expect((await basket(day.ids.bundle1)).ask).toMatchObject({ callId: call, state: 'SENT' })
   })
 
+  it('an order’s picture that shows prices is on no list of the work, a plain one is', async () => {
+    const onNow = async (): Promise<Json> => ((await day.ok('sales', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === day.ids.orderId)!
+    const named = async (fileId: string) => day.replica('UPDATE "SalesOrder" SET "pictureFileId" = $1 WHERE id = $2', [fileId, day.ids.orderId])
+    const plain = await file()
+    await named(plain)
+    expect((await onNow()).picture).toMatchObject({ fileId: plain })
+    await named(await file({ priced: true }))
+    expect((await onNow()).picture).toBeNull()
+  })
+
   it('the picture beside a question is for who may open that file: files.read in another company shows nothing of it', async () => {
     const call = await ask(blue.id)
     const picture = await file()
@@ -124,6 +134,10 @@ describe("the answer to a worker's question", () => {
     const other = await seenBy('elsewhere')
     expect(other.picture).toBeNull()
     expect(JSON.stringify(other)).not.toContain(picture)
+    // The Design desk shows the same question by the same rule.
+    const onDesk = async (who: string): Promise<Json> => ((await day.ok(who, 'GET', '/design-desk')).floor as Json[]).find((row) => row.callId === call)!
+    expect((await onDesk('sales')).picture).toMatchObject({ fileId: picture })
+    expect((await onDesk('elsewhere')).picture).toBeNull()
     await day.ok('dina', 'POST', answerUrl(call), { answer: 'Seen.' })
   })
 
