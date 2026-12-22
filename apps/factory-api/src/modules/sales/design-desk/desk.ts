@@ -8,6 +8,7 @@ import { orderLifeOf } from '@nexus/factory-domain/sales/order-life' // owr-s1-f
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { hasSmallPreview } from '../../../platform/files/thumbs/small'
 import { openDesignerAsks } from '../../production/calls/asks'
 import { placedOf } from '../../production/prints/placements'
@@ -17,7 +18,8 @@ import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-orde
 import { mayAskCustomer, mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import { readsCustomerWords, wallScopesOf } from '../../../platform/threads/records' // the designer's wall
 import { designsSomewhere, seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
-import { passedChanges, waitingDesigns } from '../../../platform/threads/designer/passes'
+import { passedChanges, passedWords, sentBack, waitingDesigns, type PassedWord, type WaitingDesign } from '../../../platform/threads/designer/passes'
+import { deskFilesOf, type DeskPlace } from './cards'
 import type { DesignDeskView } from './contract'
 import { basketNameOfCode } from '../../production/baskets/name'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
@@ -44,6 +46,9 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
  *              OrderPrint FIRST row), newest first, 200 at most, each with S3's count (production/prints/placements.ts `placedOf`, ONE
  *              call: page 1 of each goods line with a design file, and how many carry a place); an order with no design page is left
  *              out (nothing to place). Never null now.
+ *   done       the designs the customers approved in the last seven days (the newest request of each record), newest first, each with its scan codes
+ *   a card     says who gave the work, the newest word of the customer the office passed on to this designer (passes.ts passedWords), and the files to
+ *              work from (./cards.ts)
  *   floor      the floor's open asks to the designer (ASK_LOGO · ASK_PATCH · ASK_UNCLEAR), read ONLY through S5's openDesignerAsks over
  *              the orders the caller sees, oldest first; owr-s2-5: each with its order's id and its basket's number (the card's Chat,
  *              Mockup and picture), never the worker who asked
@@ -54,6 +59,8 @@ type Reader = FactoryClient
 const DESK_ORDER_STATUSES: readonly SalesOrderStatus[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']
 const SEEN_MAX = 2000
 const ASKED_MAX = 200
+/** How long a design the customer approved stays on the desk. */
+const DONE_DAYS = 7
 /** gh-s1-desk (E4): the newest design request's states that make a desk card: waits (OPEN), or a change is asked. */
 const DESK_STATES: ReadonlySet<string> = new Set(['OPEN', 'REFUSED', 'APPROVED_WITH_CHANGES'])
 const WHY_RANK = { HELP_ASKED: 0, GIVEN: 1, ON_IT: 2, CONFIRMED: 3 } as const
@@ -78,7 +85,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const own = await ownOrdersOf(client, context)
     const orders = await client.salesOrder.findMany({
       where: { AND: [seenOrdersWhere(context, own), { status: { in: [...DESK_ORDER_STATUSES] } }] },
-      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, language: true /* owr-s1-f12b */, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
+      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, language: true /* owr-s1-f12b */, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { id: true, subject: true }, orderBy: { createdAt: 'asc' } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: SEEN_MAX,
     })
@@ -109,19 +116,19 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const follows = watchers.length > 0
       ? await client.recordFollower.findMany({
           where: { userId: { in: watchers }, OR: [{ recordType: ORDER_RECORD, recordId: { in: orderIds } }, { recordType: REQUEST_RECORD, recordId: { in: requests.map((request) => request.id) } }] },
-          select: { recordType: true, recordId: true, userId: true, reason: true, createdAt: true },
+          select: { recordType: true, recordId: true, userId: true, reason: true, createdAt: true, createdById: true },
         })
       : []
     const partyOfRecord = new Map<string, string>([...orders.map((order) => [order.id, order.partyId] as const), ...requests.map((request) => [request.id, request.partyId] as const)])
-    const asked = new Map<string, { kind: 'ORDER' | 'REQUEST'; why: Why; since: Date }>()
-    const keep = (recordId: string, kind: 'ORDER' | 'REQUEST', why: Why, since: Date) => {
+    const asked = new Map<string, { kind: 'ORDER' | 'REQUEST'; why: Why; since: Date; byId: string | null }>()
+    const keep = (recordId: string, kind: 'ORDER' | 'REQUEST', why: Why, since: Date, byId: string | null = null) => {
       const before = asked.get(recordId)
-      if (!before || WHY_RANK[why] < WHY_RANK[before.why]) asked.set(recordId, { kind, why, since })
+      if (!before || WHY_RANK[why] < WHY_RANK[before.why]) asked.set(recordId, { kind, why, since, byId })
     }
     for (const follow of follows) {
       // For Sales: a follow counts only when it is the record's own customer's designer (or backup).
       if (own === null && !(designersOf.get(partyOfRecord.get(follow.recordId) ?? '') ?? []).includes(follow.userId)) continue
-      keep(follow.recordId, follow.recordType === ORDER_RECORD ? 'ORDER' : 'REQUEST', whyOf(follow.reason), follow.createdAt)
+      keep(follow.recordId, follow.recordType === ORDER_RECORD ? 'ORDER' : 'REQUEST', whyOf(follow.reason), follow.createdAt, follow.createdById === follow.userId ? null : follow.createdById)
     }
     if (own !== null) {
       // Every confirmed order they are on is on the desk: one they were given while it was a sent order holds no follow row of its own.
@@ -141,7 +148,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const requestDesignRows = requests.length > 0
       ? await client.approvalRequest.findMany({
           where: { kind: 'ARTWORK', recordType: REQUEST_RECORD, recordId: { in: requests.map((request) => request.id) } },
-          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, createdAt: true },
+          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, answeredAt: true, createdAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
       : []
@@ -170,7 +177,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const designRows = orderIds.length > 0
       ? await client.approvalRequest.findMany({
           where: { kind: { in: ['PROOF', 'ARTWORK'] }, OR: designRecords.where },
-          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, createdAt: true },
+          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, answeredAt: true, createdAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
       : []
@@ -186,7 +193,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       if (order) return placeOf(order)
       return requestPlaceOf(requests.find((entry) => entry.id === row.recordId)!)
     }
-    const waiting = designsSomewhere(actor) ? await waitingDesigns(client, context.actorId, [...orderIds, ...requests.map((request) => request.id)]) : new Map<string, { readonly passId: string; readonly version: number }>()
+    const waiting = designsSomewhere(actor) ? await waitingDesigns(client, context.actorId, [...orderIds, ...requests.map((request) => request.id)]) : new Map<string, WaitingDesign>()
     const passed = await passedChanges(client, context.actorId, designsSomewhere(actor) ? [...newestOf.values()].map((row) => row.id) : [])
     const approvals = [...newestOf.values()]
       .filter((row) => DESK_STATES.has(row.status) && seesDesignAnswer(row.status, { words: !toOffice(placeOfDesign(row)).toOffice, passed: passed.has(row.id) }))
@@ -195,12 +202,44 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     // The words of the change, for a card this reader has (the designer's wall left the others out above).
     const changeOf = (row: (typeof designRows)[number]): string | null => (row.status === 'REFUSED' || row.status === 'APPROVED_WITH_CHANGES' ? row.answer : null)
     const orderOf = new Map(orders.map((order) => [order.id, order]))
+    // The customer said yes in the last seven days: what is left is the scan code.
+    const lately = serverClock.now().getTime() - DONE_DAYS * 86_400_000
+    const done = [...newestOf.values()].filter((row) => row.status === 'APPROVED' && row.answeredAt !== null && row.answeredAt.getTime() >= lately).sort((a, b) => b.answeredAt!.getTime() - a.answeredAt!.getTime() || a.id.localeCompare(b.id)).slice(0, ASKED_MAX)
+
+    // ---- what a card carries to work from: who gave it, the customer's word the office passed on, the files ----
+    const placeAt = (kind: 'ORDER' | 'REQUEST', id: string): DeskPlace | null => {
+      const order = kind === 'ORDER' ? orderOf.get(id) : undefined
+      if (order) return { id, type: ORDER_RECORD, requestIds: order.portalOrderRequests.map((request) => request.id), scope: wordsOf(placeOf(order)) }
+      const request = requests.find((entry) => entry.id === id)
+      return request ? { id, type: REQUEST_RECORD, requestIds: [], scope: wordsOf(requestPlaceOf(request)) } : null
+    }
+    const workOf = (row: (typeof designRows)[number]): DeskPlace | null => {
+      const orderId = designRecords.orderOf(row)
+      return orderId !== null && orderOf.has(orderId) ? placeAt('ORDER', orderId) : placeAt('REQUEST', row.recordId)
+    }
+    const places = new Map([...askedRows.map(([id, row]) => placeAt(row.kind, id)), ...approvals.map(workOf)].filter((place): place is DeskPlace => place !== null).map((place) => [place.id, place]))
+    const files = await deskFilesOf(client, actor, [...places.values()])
+    const said = await passedWords(client, context.actorId, designsSomewhere(actor) ? [...places.values()].flatMap((place) => [place.id, ...place.requestIds]) : [])
+    const back = await sentBack(client, context.actorId, designsSomewhere(actor) ? [...places.keys()] : [])
+    // A word passed on while it was a sent order stays with the order made from it; the newest of both stands.
+    const saidOf = (id: string): PassedWord | null => [id, ...(places.get(id)?.requestIds ?? [])].flatMap((one) => (said.has(one) ? [said.get(one)!] : [])).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null
+    const givers = unique([...asked.values()].flatMap((row) => (row.byId ? [row.byId] : [])))
+    const nameOf = new Map((givers.length > 0 ? await client.user.findMany({ where: { id: { in: givers } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
+    // When the customer approved the newest design of each order (absent: it did not, or a newer design went since).
+    const lastDesign = new Map<string, (typeof designRows)[number]>()
+    for (const row of [...newestOf.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) lastDesign.set(designRecords.orderOf(row) ?? row.recordId, row)
+    const yesOf = (id: string): string | null => {
+      const last = lastDesign.get(id)
+      return last?.status === 'APPROVED' && last.answeredAt ? toUtcIso(last.answeredAt) : null
+    }
+    const workingOn = (id: string) => ({ passed: saidOf(id), sentBack: back.get(id) ?? null, files: [...(files.get(id)?.files ?? [])], fileCount: files.get(id)?.count ?? 0 })
     // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what "Send the design for approval" sends at once from an order's card — the order's
     // own picture (the mockup the customer approves) and its language; null: no picture yet (the card holds the send, as the order page).
     const sendOf = (order: { readonly pictureFileId: string | null; readonly language: string }) => (order.pictureFileId ? { pictureFileId: order.pictureFileId, language: order.language === 'en' ? ('en' as const) : ('it' as const) } : null)
     // owr-s1-r5-3 (P office.js:84 `send` on every help / change card): a Draft / Sent order's send — its own picture, its customer's language.
     const requestSendOf = (request: (typeof requests)[number]) => sendOf({ pictureFileId: request.pictureFileId, language: request.party.language })
     const requestOf = new Map(requests.map((request) => [request.id, request]))
+    const languageOf = (language: string | null | undefined): 'it' | 'en' => (language === 'en' ? 'en' : 'it')
 
     // ---- (c) the scan codes: the confirmed orders not printed yet, "n of m placed" through S3's placedOf (one call) ----
     const unprinted = orders.filter((order) => order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')
@@ -227,6 +266,10 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         floor.push({
           callId: ask.callId,
           orderId: order?.id ?? null,
+          companyId: order?.companyId ?? null,
+          // Where the answer goes: a file for the worker lands on their basket (POST /chat/threads/SalesOrder/:id/floor-notes).
+          workOrderId: ask.workOrderId,
+          basketId: ask.bundleId,
           orderNumber: order?.number ?? null,
           // owr-s5-f1 (look18 N4; P office.js:86 "B-0405"): the basket's NAME, as the order page (orders/floor-asks.ts, owr-s5-38), never
           // its card code "BN-…" (display only; the field keeps its old key).
@@ -248,11 +291,16 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         return [{
           kind: record.row.kind,
           id: record.id,
+          companyId: (record.order ?? record.request)!.companyId,
+          language: languageOf(record.order?.language ?? record.request?.party.language),
           number: record.order?.number ?? record.request?.number ?? null,
           subject: record.order ? (record.order.portalOrderRequests[0]?.subject ?? null) : (record.request?.subject ?? null),
           party: { code: party.code, name: party.legalName },
           why: record.row.why,
           since: toUtcIso(record.row.since),
+          givenBy: record.row.byId ? (nameOf.get(record.row.byId) ?? null) : null,
+          approvedAt: yesOf(record.id),
+          ...workingOn(record.id),
           picture: pictures.get(record.id) ?? null,
           // owr-s1-f12a (P office.js:81): the card's "N pieces · state" — office only (the desk is an office page), no money.
           pieces: record.order ? (orderPieces.get(record.id) ?? 0) : (requestPieces.get(record.id) ?? 0),
@@ -266,15 +314,24 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         // owr-s1-r5-3: a Draft / Sent order's own design request — its card names the request (record REQUEST; `orderId` is its id).
         const request = approval.recordType === REQUEST_RECORD ? requestOf.get(approval.recordId) : undefined
         if (request) {
-          return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, number: request.number ?? '', subject: request.subject, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
-            party: { code: request.party.code, name: request.party.legalName }, pieces: requestPieces.get(request.id) ?? 0, life: orderLifeOf({ request: { status: request.status } }).life, send: requestSendOf(request), ...toOffice(requestPlaceOf(request)), change: changeOf(approval), waits: waiting.get(request.id) ?? null }]
+          return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, companyId: request.companyId, language: languageOf(request.party.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: request.number ?? '', subject: request.subject, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+            party: { code: request.party.code, name: request.party.legalName }, pieces: requestPieces.get(request.id) ?? 0, life: orderLifeOf({ request: { status: request.status } }).life, send: requestSendOf(request), ...toOffice(requestPlaceOf(request)), change: changeOf(approval), waits: waiting.get(request.id) ?? null, ...workingOn(request.id) }]
         }
         const orderId = designRecords.orderOf(approval) // owr-s1-r5-2
         const order = orderId ? orderOf.get(orderId) : undefined
         if (!order) return []
-        return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+        return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, companyId: order.companyId, language: languageOf(order.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
-          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */, ...toOffice(placeOf(order)), change: changeOf(approval), waits: waiting.get(order.id) ?? null }]
+          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */, ...toOffice(placeOf(order)), change: changeOf(approval), waits: waiting.get(order.id) ?? null, ...workingOn(order.id) }]
+      }),
+      done: done.flatMap((row): DesignDeskView['done'] => {
+        const place = workOf(row)
+        const order = place?.type === ORDER_RECORD ? orderOf.get(place.id) : undefined
+        const request = place?.type === REQUEST_RECORD ? requestOf.get(place.id) : undefined
+        const card = order ? { number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, party: order.party } : request ? { number: request.number ?? '', subject: request.subject, party: request.party } : null
+        if (!place || !card) return []
+        const code = codes.find((one) => one.orderId === place.id)
+        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: card.party.legalName }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null }]
       }),
       codes,
       floor,

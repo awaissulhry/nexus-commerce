@@ -14,10 +14,13 @@ import { useLiveChanges } from '../../../record-panels/live' // gh-s1-desk (E6)
 import { askFloorCustomer, giveFloorAnswer } from '../../sales/orders/record/production/use-floor-asks'
 import { answerProblemOf, type FloorAnswering } from '../../sales/orders/record/production/floor-asks'
 import { writeProblem } from '../../sales/orders/model'
-import { DESK_NS, DesignDeskView, type DesignDeskModel, type DeskSendCard } from './view/DesignDeskView'
+import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
+import { useDeskSend } from './use-desk-send'
+import type { DeskWork } from './work'
+import { useCellFiles } from '../../../lib/files-cell/use-cell-files'
+import { FILES_CELL_NS } from '../../../lib/files-cell/model'
 // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): "Send the design for approval" at once — the order page's ONE send body and window.
 import { useToast } from '@nexus/ui/components'
-import { askApproval } from '../../../record-panels/approvals/api'
 import { designAskBodyOf, flowProblemOf, maySendDesign } from '../../sales/orders/record/band/model'
 import { flowWordsFor, useFlowWords } from '../../sales/orders/record/flow-words'
 import { romeToday } from '../../sales/orders/model'
@@ -32,11 +35,14 @@ import { designerContactApiOf } from '../../../lib/designer-contact/api'
  */
 export function DesignDeskPage() {
   return (
-    <WithMessages namespaces={[DESK_NS, 'orders', 'stock' /* the kit's unit words */]}>
+    <WithMessages namespaces={[DESK_NS, FILES_CELL_NS, 'orders', 'stock' /* the kit's unit words */]}>
       <DeskContainer />
     </WithMessages>
   )
 }
+
+/** The card names its files; no small picture is read before a file is opened. */
+const NO_ROWS: readonly [] = []
 
 function DeskContainer() {
   const api = useOfficeApi()
@@ -44,7 +50,7 @@ function DeskContainer() {
   const t = useT(DESK_NS)
   const prefix = companyPrefix(session.company?.code ?? '')
   const [read, setRead] = useState<DesignDeskModel['read']>({ status: 'loading' })
-  const [answer, setAnswer] = useState<DesignDeskModel['answer']>(null)
+  const [files, setFiles] = useState<DesignDeskModel['files']>(null) // a card's files window
   const [taking, setTaking] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [linkOnce, setLinkOnce] = useState<string | null>(null) // gh-s1-ask-links (E1): the design ask's link, once
@@ -58,7 +64,7 @@ function DeskContainer() {
   // ---- owr-s1-f12b: the design's send from an order's card (the order page's rule: designAskBodyOf; its "Do it anyway…" window) ----
   const office = useFlowWords()
   const { toast } = useToast()
-  const [sending, setSending] = useState<string | null>(null)
+  const [takingBack, setTakingBack] = useState<string | null>(null)
   // The designer's wall: a designer's own press gives the design to the office at once; the office looks first, then sends (one way to the customer).
   const designSend = useDesignSend({
     api,
@@ -71,40 +77,36 @@ function DeskContainer() {
     },
     onMoved: () => load(),
   })
-  const sendDesign = (card: DeskSendCard) => {
-    if (sending) return
-    setProblem(null)
-    setLinkOnce(null)
-    // owr-s1-r5-3: a Draft / Sent order's card asks on its request (a draft has no number yet: the words name the order without one).
-    const record = { type: card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.orderId }
-    if (!card.toOffice) return designSend.look({ record, number: card.number, fileId: card.send.pictureFileId, language: card.send.language, customer: card.customer, partyId: null, order: card.number })
-    setSending(card.orderId)
-    const say = flowWordsFor(card.send.language, 'outside')
-    askApproval(api, designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }))
-      .then((answer) => {
-        toast(t(answer.request === null ? 'design.withOffice' : 'design.sent'), 'success')
-        load()
-      })
-      .catch((error: unknown) => {
-        // gh-s1-words-2 (glitch hunt 12-07, E8): the order page's words by kind, never the API's English; the desk reads itself again when
-        // the order moved on or ended.
-        const said = flowProblemOf(error, 'design.failed')
-        setProblem(office(said.key))
-        if (said.reread) load()
-      })
-      .finally(() => setSending(null))
-  }
+  const recordOf = (card: DeskWork) => ({ type: card.kind === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.id })
+  const nameOf = (card: DeskWork) => card.subject ?? card.number ?? t('asked.newOrder')
+  const desk = useDeskSend({
+    api,
+    words: { gone: (name) => t('work.gone', { name }), takenBack: t('design.takenBack'), badFile: (why) => t(`work.bad.${why}`), floorFile: (name) => t('floor.fileSent', { name }), name: nameOf },
+    bodyOf: (card, fileId) => {
+      const record = recordOf(card)
+      const language = card.language
+      const say = flowWordsFor(language, 'outside')
+      return designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: fileId, language, today: romeToday(), question: (number) => (number ? say('design.question', { number }) : say('design.questionNew')) })
+    },
+    onLook: (card, fileId) => designSend.look({ record: recordOf(card), number: card.number, fileId, language: card.language, customer: card.party, partyId: null, order: card.number ?? nameOf(card) }),
+    // gh-s1-words-2 (glitch hunt 12-07, E8): the order page's words by kind, never the API's English.
+    refused: (error) => {
+      const said = flowProblemOf(error, 'design.failed')
+      return { words: office(said.key), reread: said.reread === true }
+    },
+    reload: () => load(),
+  })
   /** "Take it back": the design waits no more; the office reads that it was taken back. */
   const takeBack = (waits: { readonly passId: string; readonly version: number }) => {
-    if (sending) return
-    setSending(waits.passId)
+    if (takingBack) return
+    setTakingBack(waits.passId)
     setProblem(null)
     designerContactApiOf(api)
       .takeBack({ id: waits.passId, version: waits.version })
       .then(() => toast(t('design.takenBack'), 'success'))
       .catch((error: unknown) => setProblem(words(error)))
       .finally(() => {
-        setSending(null)
+        setTakingBack(null)
         load()
       })
   }
@@ -143,11 +145,12 @@ function DeskContainer() {
   }, [])
   useLiveChanges({ onChange: (change) => (movesDesk(change.type) ? again() : undefined), onReconnect: again })
   const pictures = useMemo(() => pictureReader(api), [api])
+  const { door } = useCellFiles(api, NO_ROWS)
 
   return (
     <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending: sending ?? designSend.busy }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer: desk.answer, drafts: desk.drafts, files, fileDoor: door, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions), takingBack }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -162,19 +165,23 @@ function DeskContainer() {
             .catch((error: unknown) => setProblem(words(error)))
             .finally(() => setTaking(null))
         },
-        onAnswerOpen: (callId) => setAnswer({ callId, words: '', busy: false, failed: null }),
-        onAnswerWords: (value) => setAnswer((now) => (now ? { ...now, words: value } : now)),
+        onAnswerOpen: desk.openAnswer,
+        onAnswerWords: (words) => desk.changeAnswer({ words }),
+        onAnswerFile: (file) => desk.changeAnswer({ file }),
         onAnswerSend: () => {
-          if (!answer || answer.busy) return
-          setAnswer({ ...answer, busy: true, failed: null })
-          answerAsk(api, answer.callId, answer.words)
-            .then(() => {
-              setAnswer(null)
-              load()
-            })
-            .catch((error: unknown) => setAnswer((now) => (now ? { ...now, busy: false, failed: words(error) } : now)))
+          const row = read.status === 'ready' ? read.value.floor.find((one) => one.callId === desk.answer?.callId) : undefined
+          if (row) void desk.sendAnswer(row)
         },
-        onAnswerClose: () => setAnswer((now) => (now?.busy ? now : null)),
+        onAnswerClose: desk.closeAnswer,
+        onFile: (card, file) => desk.drop(card.key, file),
+        onWords: (card, words) => desk.say(card.key, words),
+        onSend: (card) => void desk.send(card),
+        onFiles: setFiles,
+        // One after the other: a zip waits for the server, the first file does not.
+        onDownloadAll: (card) => {
+          setProblem(null)
+          void card.files.reduce((before, file) => before.then(() => door.onDownload?.({ ...file, status: 'AVAILABLE' })), Promise.resolve() as Promise<void>).catch(() => setProblem(t('work.downloadFailed')))
+        },
         onPlace: (orderId) => setPlace(orderId),
         onPrint: (orderId) => setPrint(orderId),
         onMockup: (target) => setMockup(target),
@@ -224,7 +231,6 @@ function DeskContainer() {
             })
         },
         onGiveClose: () => setRelayAnswer((now) => (now?.sending ? now : null)),
-        onSendDesign: (card) => sendDesign(card), // owr-s1-f12b
         onTakeBack: (waits) => takeBack(waits),
       }}
     />

@@ -409,22 +409,25 @@ async function linkedTo(client: Client, at: Place): Promise<{ recordType: string
 // ---- the finished design (../../approvals-out) ----------------------------------------------------------------------------------------------
 
 /** A designer's finished design waits for the office's look, beside its note in the chat. */
-export async function designWaits(tools: CommandTools, input: { readonly at: Place; readonly partyId: string; readonly companyId: string | null; readonly userId: string; readonly threadId: string; readonly noteId: string; readonly fileIds: readonly string[] }): Promise<string> {
+export async function designWaits(tools: CommandTools, input: { readonly at: Place; readonly partyId: string; readonly companyId: string | null; readonly userId: string; readonly threadId: string; readonly noteId: string; /** Their word to the office beside it. */ readonly words?: string; readonly fileIds: readonly string[] }): Promise<string> {
   // A newer design of the same person takes the place of the one that waits.
   for (const row of await tools.tx.designerPass.findMany({ where: { recordType: input.at.type, recordId: input.at.id, userId: input.userId, kind: 'DESIGN', state: 'WAITS' }, select: PASS })) await moveIn(tools, row, input.companyId, input.userId, { state: 'TAKEN_BACK' })
   const id = newId()
-  await tools.tx.designerPass.create({ data: { id, partyId: input.partyId, userId: input.userId, recordType: input.at.type, recordId: input.at.id, kind: 'DESIGN', state: 'WAITS', attachmentFileIds: [...input.fileIds], threadId: input.threadId, messageId: input.noteId, createdById: input.userId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
+  await tools.tx.designerPass.create({ data: { id, partyId: input.partyId, userId: input.userId, recordType: input.at.type, recordId: input.at.id, kind: 'DESIGN', state: 'WAITS', bodyText: input.words ?? '', attachmentFileIds: [...input.fileIds], threadId: input.threadId, messageId: input.noteId, createdById: input.userId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
   tools.emit({ type: 'thread.designer_waits', subject: input.at.id, companyId: input.companyId, payload: { passId: id, kind: 'DESIGN', recordType: input.at.type, recordId: input.at.id, userId: input.userId, partyId: input.partyId } })
   return id
 }
 
-/** The office asked the customer to approve a design of this order: the designs that waited are sent with it. */
-export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<void> {
+/** The office asked the customer to approve a design of this order: the designs that waited are sent with it. Answers their files, the newest design first. */
+export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<string[]> {
   const linked = await linkedTo(tools.tx, at)
-  for (const row of await tools.tx.designerPass.findMany({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...linked], kind: 'DESIGN', state: 'WAITS' }, select: PASS })) {
+  const files: string[] = []
+  for (const row of await tools.tx.designerPass.findMany({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...linked], kind: 'DESIGN', state: 'WAITS' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PASS })) {
+    files.push(...row.attachmentFileIds)
     const moved = await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'SENT', approvalRequestId: requestId, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
     if (moved.count > 0) tools.emit({ type: 'thread.designer_answered', subject: row.recordId, payload: { passId: row.id, kind: 'DESIGN', state: 'SENT', recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
   }
+  return files
 }
 
 /** A designer the office lets write sent a design to the customer: the office reads it in the order's chat, and who follows the order is told. */
@@ -443,11 +446,18 @@ export async function designWithdrawn(tools: CommandTools, requestId: string, by
   }
 }
 
+export interface WaitingDesign {
+  readonly passId: string
+  readonly version: number
+  /** Since when the office has it. */
+  readonly since: string
+}
+
 /** The designs of this person that wait for the office, by their order or sent order: "waits for the office", "take it back". */
-export async function waitingDesigns(client: Client, userId: string, recordIds: readonly string[]): Promise<Map<string, { readonly passId: string; readonly version: number }>> {
+export async function waitingDesigns(client: Client, userId: string, recordIds: readonly string[]): Promise<Map<string, WaitingDesign>> {
   if (recordIds.length === 0) return new Map()
-  const rows = await client.designerPass.findMany({ where: { userId, kind: 'DESIGN', state: 'WAITS', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, version: true, recordId: true } })
-  return new Map(rows.map((row) => [row.recordId, { passId: row.id, version: row.version }]))
+  const rows = await client.designerPass.findMany({ where: { userId, kind: 'DESIGN', state: 'WAITS', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, version: true, recordId: true, createdAt: true } })
+  return new Map(rows.map((row) => [row.recordId, { passId: row.id, version: row.version, since: toUtcIso(row.createdAt) }]))
 }
 
 /** Of these approvals, the ones whose change the office passed on to this designer. */
@@ -455,6 +465,51 @@ export async function passedChanges(client: Client, userId: string, requestIds: 
   if (requestIds.length === 0) return new Set()
   const rows = await client.designerPass.findMany({ where: { userId, kind: 'SHOWN', state: 'SENT', approvalRequestId: { in: [...requestIds] } }, select: { approvalRequestId: true } })
   return new Set(rows.map((row) => row.approvalRequestId!))
+}
+
+export interface PassedWord {
+  readonly by: string | null
+  readonly at: string
+  readonly words: string
+}
+
+/**
+ * The newest word of the customer the office passed on to this designer on each of these orders or sent orders, and who passed it on: a message (theirs to
+ * read, that one alone), or the change asked on a design. What the desk's card says over the work.
+ */
+export async function passedWords(client: Client, userId: string, recordIds: readonly string[]): Promise<Map<string, PassedWord>> {
+  if (recordIds.length === 0) return new Map()
+  const rows = await client.designerPass.findMany({ where: { userId, kind: 'SHOWN', state: 'SENT', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1000, select: { recordId: true, messageId: true, approvalRequestId: true, createdById: true, createdAt: true } })
+  if (rows.length === 0) return new Map()
+  const idsOf = (values: readonly (string | null)[]) => [...new Set(values.filter((id): id is string => id !== null))]
+  const [messages, changes, people] = await Promise.all([
+    client.message.findMany({ where: { id: { in: idsOf(rows.map((row) => row.messageId)) } }, select: { id: true, bodyText: true } }),
+    client.approvalRequest.findMany({ where: { id: { in: idsOf(rows.map((row) => row.approvalRequestId)) } }, select: { id: true, answer: true } }),
+    client.user.findMany({ where: { id: { in: idsOf(rows.map((row) => row.createdById)) } }, select: { id: true, displayName: true } }),
+  ])
+  const said = new Map(messages.map((message) => [message.id, message.bodyText.trim()]))
+  const asked = new Map(changes.map((change) => [change.id, change.answer?.trim() ?? '']))
+  const names = new Map(people.map((person) => [person.id, person.displayName]))
+  const out = new Map<string, PassedWord>()
+  for (const row of rows) {
+    // The change's own words before the message that carries them; a picture alone has none.
+    const words = (row.approvalRequestId ? asked.get(row.approvalRequestId) : '') || (row.messageId ? said.get(row.messageId) : '') || ''
+    if (words && !out.has(row.recordId)) out.set(row.recordId, { by: row.createdById ? (names.get(row.createdById) ?? null) : null, at: toUtcIso(row.createdAt), words })
+  }
+  return out
+}
+
+/** The design the office did not send, by its order or sent order: who said so, and why. Only while no newer design of this person went to the office. */
+export async function sentBack(client: Client, userId: string, recordIds: readonly string[]): Promise<Map<string, { readonly by: string | null; readonly at: string; readonly words: string | null }>> {
+  if (recordIds.length === 0) return new Map()
+  const rows = await client.designerPass.findMany({ where: { userId, kind: 'DESIGN', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1000, select: { recordId: true, state: true, movedById: true, movedAt: true, movedWords: true } })
+  const newest = new Map<string, (typeof rows)[number]>()
+  for (const row of rows) if (!newest.has(row.recordId)) newest.set(row.recordId, row)
+  const back = [...newest.values()].filter((row) => row.state === 'DECLINED' && row.movedAt !== null)
+  if (back.length === 0) return new Map()
+  const people = await client.user.findMany({ where: { id: { in: [...new Set(back.flatMap((row) => (row.movedById ? [row.movedById] : [])))] } }, select: { id: true, displayName: true } })
+  const names = new Map(people.map((person) => [person.id, person.displayName]))
+  return new Map(back.map((row) => [row.recordId, { by: row.movedById ? (names.get(row.movedById) ?? null) : null, at: toUtcIso(row.movedAt!), words: row.movedWords }]))
 }
 
 /** Of these messages the customer reads, the ones the office sent for a designer ("from our designer"); read in the tenant's scope. */

@@ -645,7 +645,7 @@ describe('owb-b8: the office designer hands a design to the office on an order i
     expect((await noteOf(withSheet.withOffice.messageId)).attachmentFileIds).toEqual([photo])
     // The way that was open: free words and a typed address (a real mail left). Now neither leaves: no mail, no link, no request, no task.
     const mailed = await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), send: true, email: 'someone@brand-made-up.example', question: 'Made-up: write to me at dora@my-own-mail.example, not in the app.' }, 201)
-    expect(mailed).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number) } })
+    expect(mailed).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number), passId: expect.any(String), version: 1 } })
     expect(await counts()).toEqual(before)
     const note = await noteOf(mailed.withOffice.messageId)
     expect(note).toMatchObject({ audience: 'OFFICE', direction: 'INTERNAL_NOTE', authorId: designerId, attachmentFileIds: [photo] })

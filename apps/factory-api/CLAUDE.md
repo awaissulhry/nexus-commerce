@@ -827,6 +827,18 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - The email steps write through the same seam inside their own command: `ensureThread`, `attachmentProblems(…,
   'PARTNER')`, `writeMessage` with direction OUTBOUND (the mail's delivery state is their own table; Message never
   changes) or INBOUND (`bodyHtml` sanitised, `emailMessageId` unique per tenant). The seam checks no permission.
+- Ten seconds before a message goes to the other side (`platform/threads/chat/{waiting,portal-waiting}.ts`, model ChatWait, factory-domain
+  `threads/chat/waiting`): every check of the send runs at the press, then the row waits; the worker (`threads.chatWait`, a delayed `thread.message_waits`)
+  or the writer's open page (`…/waiting/:id/send`), whoever is first, sends it ONCE as the writer's own message, with their rights and every wall asked
+  again; the office's files are shown to the customer only then. No read of another person ever names one that waits. A new send to the customer goes
+  through it (Reply to several and mail keep their own ways). Everybody deletes their OWN message (`chat/deletions.ts`, the floor's `deleteFloorMessage`).
+- `platform/threads/chat/cards.ts` — the open questions of the customer's chat as cards (`GET /portal/chat/threads/…/cards`), each by who may answer it: without the
+  price right no sum, no words of the question, no button; the one-tap yes (`…/cards/yes`, portal.approve) waits its ten seconds and is then given by
+  `approvals-out/answer.ts giveYes`, every check asked again. `chat/oks.ts` (MessageOk): one word per person under a message that is not theirs, three doors.
+- The Design desk (`modules/sales/design-desk`): a card carries what the office passed on to THIS designer (`threads/designer/passes.ts passedWords`, `sentBack`)
+  and the order's files behind the same walls as its Files (`cards.ts deskFilesOf`), stricter: never a priced file, a measurement sheet or a voice message. A
+  designer's word beside a design (`officeNote` of POST /approvals-out) is the office's alone; the design becomes the order's picture when the office sends it
+  (`orders/picture-set.ts designIsThePicture`), never before.
 - The designer's wall (factory-domain `threads/designer/contact`, THE one rule; `platform/threads/designer-wall.ts` + `records.ts`
   `readsCustomerWords`): a factory designer (orders.view.own without orders.view over the place) has no contact with a customer. Every
   read of messages takes `wordsWhere` / `heldThreadIds` / `readsMessage` (the office's words, the quiet lines and their own only), every way

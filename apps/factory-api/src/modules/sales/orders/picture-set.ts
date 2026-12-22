@@ -273,3 +273,27 @@ export async function setRequestPicture(writer: DraftWriter, requestId: string, 
   await writeQuietLineAfter(writer.request, writer.tenantId, { record: { type: 'PortalOrderRequest', id: row.id }, by: portal ? 'CUSTOMER' : 'FACTORY', eventKey: 'quiet.pictureSet', eventArgs: { fileId: body.fileId ?? '' } }) // owb- po2.3 (S1): a Sent order's only (a draft is silent)
   return outcome.result
 }
+
+// ---- a designer's design goes to the customer ---------------------------------------------------------------------------------------
+
+/**
+ * The design that just went to the customer is the picture of its order (platform/approvals-out: the ask's own command). It is a look, never a reason to
+ * stop the ask: a file that cannot be a picture (a priced one, another type), a closed order or the picture it has already change nothing.
+ */
+export async function designIsThePicture(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'record' | 'emit'>, at: { readonly type: string; readonly id: string }, fileId: string, userId: string): Promise<void> {
+  const file = await tools.tx.storedFile.findUnique({ where: { id: fileId }, select: FILE_FACTS })
+  if (at.type === 'SalesOrder') {
+    const order = await tools.tx.salesOrder.findUnique({ where: { id: at.id }, select: { companyId: true, status: true, pictureFileId: true, version: true } })
+    if (!order || order.pictureFileId === fileId || order.status === 'CLOSED' || order.status === 'CANCELLED') return
+    if (pictureFileProblem(file, { companyId: order.companyId, recordIds: await orderOwnRecords(tools.tx, at.id) })) return
+    await tools.tx.salesOrder.update({ where: { id: at.id }, data: { version: { increment: 1 } } })
+    await writeOrderPicture(tools, at.id, fileId, userId)
+    return
+  }
+  const request = await tools.tx.portalOrderRequest.findUnique({ where: { id: at.id }, select: { companyId: true, partyId: true, status: true, pictureFileId: true } })
+  if (!request || request.pictureFileId === fileId || (request.status !== 'DRAFT' && request.status !== 'SENT')) return
+  if (pictureFileProblem(file, { companyId: request.companyId, recordIds: await requestOwnRecords(tools.tx, at.id) })) return
+  await tools.tx.portalOrderRequest.update({ where: { id: at.id }, data: { ...columnsOf(fileId, tools.now, userId), version: { increment: 1 } } })
+  tools.audit({ action: PICTURE_SET_ACTION, recordType: 'PortalOrderRequest', recordId: at.id, companyId: request.companyId, before: { pictureFileId: request.pictureFileId }, after: { pictureFileId: fileId } })
+  tools.emit({ type: 'portal_order_request.picture_set', subject: at.id, companyId: request.companyId, payload: { requestId: at.id, sent: request.status === 'SENT', partyId: request.partyId } })
+}

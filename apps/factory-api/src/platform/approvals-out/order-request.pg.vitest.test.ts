@@ -192,7 +192,7 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     for (const id of [raceKit, sent]) await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'ADDED', $5)`, [newId(), world.tenantId, id, designer.id, owner.id])
     // The designer's wall: the design goes to the office, in one office-only note that names who may send it; the customer has nothing.
     const ready = await as(designer.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 201)
-    expect(ready).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number) } })
+    expect(ready).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number), passId: expect.any(String), version: 1 } })
     expect(await one('SELECT count(*)::int AS n FROM "ApprovalRequest" WHERE "recordId" = $1', [raceKit])).toEqual({ n: 0 })
     const note = await one<{ audience: string; authorId: string; attachmentFileIds: string[]; mentionedUserIds: string[] }>('SELECT audience::text AS audience, "authorId", "attachmentFileIds", "mentionedUserIds" FROM "Message" WHERE id = $1', [ready.withOffice.messageId])
     expect(note).toMatchObject({ audience: 'OFFICE', authorId: designer.id, attachmentFileIds: [photo] })
@@ -316,10 +316,12 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
 
 describe('owr-s1-r5-3 the office doors of a Draft order’s design', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('R5-3 the designer’s desk: the Draft order’s help card sends (its own picture, its language) and its waiting design is a card of the request', async () => {
-    // raceKit: the designer is on it (R5-1c's follow) and its artwork waits (sent by the office in R5-1c); no picture yet.
+    // raceKit: the designer is on it (R5-1c's follow) and its artwork waits: the design the office sent for them in R5-1c is the order's picture.
+    const designed = (await one<{ id: string }>(`SELECT "pictureFileId" AS id FROM "PortalOrderRequest" WHERE id = $1`, [raceKit])).id
+    expect(designed).toEqual(expect.any(String))
     const before = await as(designer.browser, 'GET', '/design-desk')
-    expect(before.asked.find((row: Json) => row.id === raceKit)).toMatchObject({ kind: 'REQUEST', send: null })
-    expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/band`)).send).toBeNull()
+    expect(before.asked.find((row: Json) => row.id === raceKit)).toMatchObject({ kind: 'REQUEST', send: { pictureFileId: designed } })
+    expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/band`)).send).toMatchObject({ pictureFileId: designed })
     // The office chooses the request's picture (a file of the request): the send now carries it, in the customer's language.
     const photo = await photoOf('PortalOrderRequest', raceKit, 'Made-up race kit mockup.png')
     const version = (await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [raceKit])).version

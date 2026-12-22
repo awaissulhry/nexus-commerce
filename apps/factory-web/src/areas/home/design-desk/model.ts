@@ -1,6 +1,7 @@
 import { FLOOR_ASK_CODES } from '@nexus/factory-domain/production/baskets/signals'
 import type { FloorAsk } from '../../sales/orders/record/production/floor-asks'
 import type { DeskRead } from './api'
+import { deskWayOf, deskWorkOf } from './work'
 
 /**
  * owb-of7 step 1 (design plan § 5f, § 5zl "a counter tile is a button: it goes to its part of the page"; prototype office.js
@@ -10,34 +11,25 @@ import type { DeskRead } from './api'
 export const DESK_SECTIONS = ['floor', 'asked', 'approvals', 'codes'] as const
 export type DeskSection = (typeof DESK_SECTIONS)[number]
 
-/** owb-of-lm1 (LOOK MATCH, prototype designDesk): a tile's key; "A change is asked" and "Ready for the print" go to a section too. */
-export type DeskTileKey = DeskSection | 'change' | 'print'
-
-/** The design's answers: a change is asked (refused, or approved with changes) · waits (open) · approved (not on the desk). */
-export const changeAsked = (state: string): boolean => state === 'REFUSED' || state === 'APPROVED_WITH_CHANGES'
-export const waitsForApproval = (state: string): boolean => state === 'OPEN'
+/** A tile of the day: to draw, at the office, at the customer, asked by the floor. */
+export type DeskTileKey = 'draw' | 'office' | 'customer' | 'floor'
 
 /**
  * gh-s1-desk (glitch hunt 12-07, E6): the live changes that move the desk — a design request asked or answered, a floor ask raised or
  * answered, an order confirmed, printed or closed. The desk reads itself again on them (and on the tab's resync: the stream back, or
  * its fallback poll); before, it was read once and only after its own acts.
  */
-export const DESK_EVENTS = ['approval_request.', 'help_call.', 'sales_order.'] as const
+export const DESK_EVENTS = ['approval_request.', 'help_call.', 'sales_order.', /* the office passed a word on, sent a design or gave it back */ 'thread.designer_'] as const
 export const movesDesk = (type: string): boolean => DESK_EVENTS.some((prefix) => type.startsWith(prefix))
 
-/**
- * The tiles, in the prototype's order (office.js designDesk): The floor asks you · Asked for graphics help · A change is asked ·
- * Waits for approval · Place the scan code (the orders not yet all placed; null before S3's placements) · Ready for the print (only
- * for one who prints: the confirmed orders before the print). Each goes to its section.
- */
-export function deskTilesOf(read: DeskRead, prints = false): { readonly key: DeskTileKey; readonly to: DeskSection; readonly count: number | null }[] {
+/** The tiles of the day, each a button to its part of the page. The counts are the cards of that part (./work.ts), so a number never says another thing than the page. */
+export function deskTilesOf(read: DeskRead): { readonly key: DeskTileKey; readonly to: DeskSection; readonly count: number }[] {
+  const way = deskWayOf(read)
   return [
+    { key: 'draw', to: 'asked', count: deskWorkOf(read).length },
+    { key: 'office', to: 'approvals', count: way.filter((row) => row.who === 'OFFICE').length },
+    { key: 'customer', to: 'approvals', count: way.filter((row) => row.who === 'CUSTOMER').length },
     { key: 'floor', to: 'floor', count: read.floor.length },
-    { key: 'asked', to: 'asked', count: read.asked.length },
-    { key: 'change', to: 'asked', count: read.approvals.filter((row) => changeAsked(row.state)).length },
-    { key: 'approvals', to: 'approvals', count: read.approvals.filter((row) => waitsForApproval(row.state)).length },
-    { key: 'codes', to: 'codes', count: read.codes ? read.codes.filter((row) => row.placed < row.pages).length : null },
-    ...(prints ? [{ key: 'print' as const, to: 'codes' as const, count: read.codes ? read.codes.length : null }] : []),
   ]
 }
 
@@ -50,9 +42,6 @@ export const deskAnchorOf = (section: DeskSection): string => `desk-${section}`
 /** Where a row opens: a confirmed order its page, a Draft or Sent order the office's draft page (L3). */
 export const deskHrefOf = (prefix: string, row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }): string =>
   row.kind === 'ORDER' ? `${prefix}/sales/orders/${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}`
-
-/** "2 of 3 placed" and its tone: all placed → success; else warning. */
-export const placedOf = (row: { readonly placed: number; readonly pages: number }): { readonly done: boolean; readonly placed: number; readonly pages: number } => ({ done: row.pages > 0 && row.placed >= row.pages, placed: Math.min(row.placed, row.pages), pages: row.pages })
 
 /** Who may place a code here: production.print.start, or the designer (on his orders: the read lists only those). */
 export const mayPlaceCode = (permissions: readonly string[]): boolean => permissions.includes('production.print.start') || permissions.includes('orders.view.own')
@@ -123,11 +112,3 @@ export const deskMockupOf = (prefix: string, row: { readonly kind: 'ORDER' | 'RE
 
 /** O5 (Chat): the record a card's Chat opens the office chat panel at (lib/record-frame chat-panel: the order frame's own record). */
 export const deskChatOf = (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, label: string): { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string; readonly label: string } => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id, label })
-
-// ---- owr-s1-f12a (OFFICE-ORDERS 45; prototype office.js:81 `custOf(o).name · plural(piecesOf(o), 'piece') · LIFE_WORD[o.life]`) ----------------
-/** A design card's sub-line: "customer · N pieces · state"; null when the read does not say them (an older answer: the card's former line). */
-export function deskJobSubOf(row: { readonly party?: { readonly name: string } | null; readonly pieces?: number | undefined; readonly life?: string | undefined }, words: { readonly pieces: (count: number) => string; readonly life: (life: string) => string }): string | null {
-  if (!row.party || row.pieces === undefined || row.life === undefined) return null
-  return `${row.party.name} · ${words.pieces(row.pieces)} · ${words.life(row.life)}`
-}
-// ---- end owr-s1-f12a
