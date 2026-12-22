@@ -429,8 +429,8 @@ function HandStep({
         <FloorCard
           icon={hand.kind === 'HIDE' || hand.kind === 'REMNANT' ? <Layers /> : <Package />}
           kind={t('hand.title', { kind: t(`scanned.${hand.kind}`) })}
-          code={code}
-          title={[hand.item.code, hand.item.name, hand.colour?.name].filter(Boolean).join(' · ')}
+          code={phone ? [hand.item.name, hand.colour?.name].filter(Boolean).join(' · ') : code}
+          title={phone ? code : [hand.item.code, hand.item.name, hand.colour?.name].filter(Boolean).join(' · ')}
           status={{ label: t(`quality.${hand.quality}`), tone: QUALITY_TONE[hand.quality] }}
           facts={[
             { id: 'onHand', label: t('hand.fact.onHand'), value: amount(hand.onHand, hand.uom) },
@@ -532,7 +532,7 @@ function LastLine({ last, undo, online, t, amount, send }: { last: MoveLast | nu
   if (last.kind === 'undone') {
     return (
       <TaskLine tone="info" icon={<Undo2 />}>
-        {t('last.undone', { code: last.code, from: last.from ?? '' })}
+        {last.from ? t('last.undone', { code: last.name ?? last.code, from: last.from }) : t('last.notSent', { code: last.name ?? last.code })}
       </TaskLine>
     )
   }
@@ -562,13 +562,15 @@ function LastLine({ last, undo, online, t, amount, send }: { last: MoveLast | nu
       </div>
     )
   }
-  const what = last.quantity ? t('last.moved', { code: last.code, quantity: amount(last.quantity, last.uom) ?? '', to: last.to }) : t('last.movedWhole', { code: last.code, to: last.to })
+  const name = last.name ?? last.code
+  const what = last.quantity ? t('last.moved', { code: name, quantity: amount(last.quantity, last.uom) ?? '', to: last.to }) : t('last.movedWhole', { code: name, to: last.to })
   return (
     <UndoStrip
-      text={last.purpose ? `${t(`purpose.${last.purpose}`)}: ${what}` : what}
+      text={what}
+      note={[last.purpose ? t(`purpose.${last.purpose}`) : null, last.name ? last.code : null].filter(Boolean).join(' · ') || null}
       ticks={last.ticks}
       onUndo={undo ? () => send({ type: 'undo' }) : null}
-      undoHeld={!online ? t('undo.held.offline') : undo === 'busy' ? t('undo.held.busy') : null}
+      undoHeld={!online && last.ticks !== 'saved' ? t('undo.held.offline') : undo === 'busy' ? t('undo.held.busy') : null}
       undoLabel={t('undo.label')}
     />
   )

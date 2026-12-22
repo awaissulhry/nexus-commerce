@@ -448,3 +448,13 @@ div.fw-wh-line-press {
 [dir='rtl'] .fw-wh-shelf > small {
   padding-block-end: var(--nds-space-4);
 }
+
+/* The ready answers beside the keypad. */
+.fw-wh-ready {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-wh-ready:empty {
+  display: none;
+}

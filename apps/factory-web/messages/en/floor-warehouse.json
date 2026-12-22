@@ -220,6 +220,7 @@
     "sub": "Something came? Scan its paper"
   },
   "pad": {
+    "half": "Half",
     "separator": "Decimal",
     "clear": "Clear",
     "back": "Back one digit",

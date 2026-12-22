@@ -85,6 +85,8 @@ export class FloorQueue {
   private sends = 0
   /** When the refused list was last read from the server (ms). */
   private refreshedAt = 0
+  /** The actions a send has named: the office may hold them, whatever became of its answer. */
+  private readonly named = new Set<string>()
   private readonly now: () => Date
   private readonly newId: () => string
   private readonly lock: <T>(work: () => Promise<T>) => Promise<T>
@@ -261,6 +263,20 @@ export class FloorQueue {
     return item
   }
 
+  /**
+   * Takes an action out again that never left this phone (its Undo before the network came back): true, and it is gone. False once a send
+   * named it, also when no answer came: the office may have it, so only the act's own Undo there is true.
+   */
+  takeOut(clientEventId: string): Promise<boolean> {
+    return this.lock(async () => {
+      const item = this.snapshot.items.find((entry) => entry.clientEventId === clientEventId)
+      if (!item || item.state !== 'waiting' || item.attempts > 0 || this.named.has(clientEventId)) return false
+      this.set({ items: this.snapshot.items.filter((entry) => entry !== item) })
+      await this.storage.remove([clientEventId])
+      return true
+    })
+  }
+
   /** Sends the queue now: the calls for a person hurt at once and beside everything, the rest one send at a time. */
   sync(): Promise<void> {
     return Promise.all([this.sendHurt(), this.sendRest()]).then(() => undefined)
@@ -362,6 +378,7 @@ export class FloorQueue {
         if (batch.length === 0 && (rest > 0 || blocks.length === 0)) break
         if (calls) for (const item of batch) called.add(item.clientEventId)
         else rest++
+        for (const item of batch) this.named.add(item.clientEventId)
         const sent = sendQueue(this.api, {
           sentAt: this.now().toISOString(),
           events: batch.map(eventOf),

@@ -39,7 +39,7 @@ export interface GiveViewModel {
   readonly told: Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>
   readonly online: boolean
   /** The last one given, while it can be taken back; `waits`: it is still on this phone. */
-  readonly last: { readonly words: string; readonly waits: boolean; readonly busy: boolean } | null
+  readonly last: { readonly words: string; readonly waits: boolean; readonly unsent?: boolean; readonly busy: boolean } | null
 }
 
 export type GiveAction =
@@ -73,10 +73,10 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
               {model.last.waits ? <CloudUpload aria-hidden="true" /> : <Check aria-hidden="true" />}
               <span>
                 <strong>{t(model.last.waits ? 'undo.saved' : 'undo.given')}</strong> <bdi>{model.last.words}</bdi>
-                {model.last.waits || !model.online ? <small>{t('undo.needsNetwork')}</small> : null}
+                {!model.last.unsent && (model.last.waits || !model.online) ? <small>{t('undo.needsNetwork')}</small> : null}
               </span>
             </span>
-            <FloorButton size="md" variant="secondary" icon={<RotateCcw />} heldReason={model.last.waits || !model.online ? t('undo.needsNetwork') : model.last.busy ? t('busy') : null} onClick={() => onAction({ type: 'undo' })}>
+            <FloorButton size="md" variant="secondary" icon={<RotateCcw />} heldReason={!model.last.unsent && (model.last.waits || !model.online) ? t('undo.needsNetwork') : model.last.busy ? t('busy') : null} onClick={() => onAction({ type: 'undo' })}>
               {fw('undo.label')}
             </FloorButton>
           </div>

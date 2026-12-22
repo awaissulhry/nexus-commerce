@@ -151,6 +151,7 @@
     }
   },
   "last": {
+    "notSent": "Annullato: {code}. Non era stato inviato",
     "moved": "{code} · {quantity} → {to}",
     "movedWhole": "{code} → {to}",
     "movedFrom": "{quantity} da {from}",

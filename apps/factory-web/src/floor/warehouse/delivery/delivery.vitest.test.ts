@@ -8,7 +8,7 @@ import { FLOOR_NAMESPACES } from '../../tasks/routes'
 import { phoneFrame } from '../fixtures'
 import type { DeliveryLine, DeliveryPage } from './api'
 import { DeliveryView, type DeliveryViewModel } from './DeliveryView'
-import { asOrdered, cameState, setBad, setCount, stepCount, takeInBody } from './model'
+import { asOrdered, cameState, setBad, setCount, stepCount, takeInBody, readyCounts } from './model'
 
 const line = (id: string, extra: Partial<DeliveryLine> = {}): DeliveryLine => ({ id, name: 'Zip 60 cm', colour: null, tracking: 'NONE', uom: 'PCS', ordered: '200.0000', open: '200.0000', hides: null, waits: false, ...extra })
 const ZIPS = line('zip')
@@ -82,5 +82,14 @@ describe('the page says only what is true', () => {
     expect(text({}, 'it')).toContain('C’è tutto')
     expect(text({}, 'ur')).toContain('سب آ گیا')
     for (const locale of ['en', 'it', 'ur'] as const) for (const extra of [{}, { done, undoOpen: true }, { bad: { lineId: null } }, { pad: 'zip' }]) expect(text(extra, locale)).not.toMatch(/\b(delivery|tell|pad|one)\.[a-z]/)
+  })
+})
+
+describe('the ready answers beside the keypad', () => {
+  it('only what is shorter than "−": three, five, ten less, and half when it is a whole one', () => {
+    expect(readyCounts(line('l', { open: '200.0000' })).map((entry) => entry.count)).toEqual([197, 195, 190, 100])
+    expect(readyCounts(line('l', { open: '5.0000' }))).toEqual([{ less: 3, count: 2 }])
+    expect(readyCounts(line('l', { open: '2.0000' }))).toEqual([{ less: 'half', count: 1 }])
+    expect(readyCounts(line('l', { tracking: 'HIDE', hides: null }))).toEqual([])
   })
 })

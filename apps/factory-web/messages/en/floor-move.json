@@ -151,6 +151,7 @@
     }
   },
   "last": {
+    "notSent": "Taken back: {code}. It was not sent",
     "moved": "{code} · {quantity} → {to}",
     "movedWhole": "{code} → {to}",
     "movedFrom": "{quantity} from {from}",

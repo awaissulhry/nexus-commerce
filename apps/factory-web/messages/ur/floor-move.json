@@ -151,6 +151,7 @@
     }
   },
   "last": {
+    "notSent": "واپس لے لیا: {code}۔ یہ بھیجا نہیں گیا تھا",
     "moved": "{code} · {quantity} → {to}",
     "movedWhole": "{code} → {to}",
     "movedFrom": "{from} سے {quantity}",

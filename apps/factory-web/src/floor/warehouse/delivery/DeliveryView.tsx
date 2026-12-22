@@ -12,7 +12,7 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/v
 import { FloorState } from '../../frame/view/FloorState'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import type { DeliveryLine, DeliveryPage, TakenIn } from './api'
-import { cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, unitOf, type Came, type NotGoodFault } from './model'
+import { cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, readyCounts, unitOf, type Came, type NotGoodFault } from './model'
 
 /**
  * A delivery at the door: who it is from, one row for each thing with the number the order speaks of, − and + for what is different, and one
@@ -218,6 +218,13 @@ function PadWindow({ line, count, locale, onAction, onClose }: { readonly line: 
   return (
     <Modal open onClose={onClose} title={nameOf(line)} size="sm" sheet className="fw-floor-dialog" labels={labels}>
       <div className="fw-floor-dialog-body">
+        <div className="fw-wh-ready">
+          {readyCounts(line).map((entry) => (
+            <FloorButton key={entry.less} size="md" variant="secondary" onClick={() => onAction({ type: 'count', lineId: line.id, count: entry.count })}>
+              {entry.less === 'half' ? t('pad.half') : t('delivery.less', { quantity: floorNumber(entry.less, locale) })}
+            </FloorButton>
+          ))}
+        </div>
         <QuantityPad
           label={t('one.quantity')}
           value={value}

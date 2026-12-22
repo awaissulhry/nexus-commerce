@@ -40,6 +40,8 @@ interface Last {
   /** The office's move; null while it still waits on the phone. */
   readonly moveId: string | null
   readonly clientEventId: string | null
+  /** Kept with no network at all: nobody was asked, so Undo takes it out of the phone again. */
+  readonly unsent?: boolean
   readonly at: number
 }
 
@@ -143,7 +145,7 @@ export function GivePage() {
       if (outcome.kept) {
         feedback('success')
         say('saved', t('said.saved'), words)
-        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, at: Date.now() })
+        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, at: Date.now() })
       }
       if (!outcome.answer.ok) return refused(outcome.answer.problem)
       feedback('success')
@@ -166,7 +168,7 @@ export function GivePage() {
     try {
       const outcome = await pickOrKeep(api, queue, online, deviceId, work, { code })
       setOther(null)
-      if (outcome.kept) return setLast({ words: code, moveId: null, clientEventId: outcome.kept.clientEventId, at: Date.now() })
+      if (outcome.kept) return setLast({ words: code, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, at: Date.now() })
       if (!outcome.answer.ok) return refused(outcome.answer.problem)
       feedback('success')
       say('good', t('said.given'), code)
@@ -208,7 +210,14 @@ export function GivePage() {
   }, [refusedLate, read, say, t])
 
   const undo = async () => {
-    if (!lastMove || undoing) return
+    if (undoing) return
+    // Never sent: out of the phone, no network needed. Once a send named it, only the office's own Undo is true.
+    if (!lastMove && last?.unsent && last.clientEventId && (await queue.takeOut(last.clientEventId))) {
+      feedback('success')
+      say('good', t('said.back'), last.words)
+      return setLast(null)
+    }
+    if (!lastMove) return
     setUndoing(true)
     const answer = await takeBack(api, lastMove, newIdempotencyKey())
     setUndoing(false)
@@ -275,7 +284,7 @@ export function GivePage() {
     other,
     told,
     online,
-    last: last && undoLeft > 0 && !refusedLate ? { words: last.words, waits: lastMove === null, busy: undoing } : null,
+    last: last && undoLeft > 0 && !refusedLate ? { words: last.words, waits: lastMove === null, unsent: lastMove === null && last.unsent === true && queued?.ticks === 'saved', busy: undoing } : null,
   }
   return <GiveView key={work} model={model} onAction={onAction} onFrame={onFrame} camera={zxingCamera} />
 }

@@ -430,7 +430,7 @@ function BinStep({
           <>
             <FloorList label={t('lines.title')}>
               {bin.lines.map((line) => (
-                <LineRow key={line.lineId} line={line} kept={kept} t={t} amount={amount} selected={padLine?.lineId === line.lineId} onType={typed.has(line.lineId) && !pad && !model.busy && !model.held ? () => send({ type: 'line', lineId: line.lineId }) : undefined} />
+                <LineRow key={line.lineId} nameFirst={Boolean(model.frame.phone)} line={line} kept={kept} t={t} amount={amount} selected={padLine?.lineId === line.lineId} onType={typed.has(line.lineId) && !pad && !model.busy && !model.held ? () => send({ type: 'line', lineId: line.lineId }) : undefined} />
               ))}
             </FloorList>
             {kept.some((unit) => unit.lineId === null) ? <p className="fw-floor-muted">{t('lines.keptUnknown', { count: kept.filter((unit) => unit.lineId === null).length })}</p> : null}
@@ -449,12 +449,12 @@ function BinStep({
   )
 }
 
-function LineRow({ line, kept, t, amount, selected, onType }: { line: BinLine; kept: readonly KeptUnit[]; t: Translate; amount: Amount; selected: boolean; onType?: () => void }) {
+function LineRow({ line, kept, t, amount, selected, nameFirst, onType }: { line: BinLine; nameFirst: boolean; kept: readonly KeptUnit[]; t: Translate; amount: Amount; selected: boolean; onType?: () => void }) {
   const tally = lineTally(line, kept)
   const tag = line.hide !== null
   const meta = [
-    line.item.code !== unitName(line) ? line.item.code : null,
-    line.item.name,
+    nameFirst ? unitName(line) : line.item.code !== unitName(line) ? line.item.code : null,
+    nameFirst ? null : line.item.name,
     line.origin === 'ADDED' ? t('lines.added') : null,
     line.pass === 'RECOUNT' ? t('pass.RECOUNT') : null,
     tally.kept > 0 ? t('lines.kept', { count: tally.kept }) : null,
@@ -468,7 +468,7 @@ function LineRow({ line, kept, t, amount, selected, onType }: { line: BinLine; k
     <FloorListRow
       icon={line.pass === null ? <Check /> : tag ? <Layers /> : <Package />}
       tone={tone}
-      title={<span className="fw-floor-code">{unitName(line)}</span>}
+      title={nameFirst ? line.item.name : <span className="fw-floor-code">{unitName(line)}</span>}
       meta={meta}
       status={status}
       count={tally.scans > 0 && line.pass !== null ? amount(tally.scanned, line.item.uom) : undefined}

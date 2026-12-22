@@ -73,3 +73,15 @@ export function takeInBody(page: DeliveryPage, came: Came): TakeInBody {
 
 /** Leather is told hide by hide in the office, by its tag: at the door no hide is named bad. */
 export const mayBeBad = (line: DeliveryLine): boolean => line.tracking !== 'HIDE'
+
+/**
+ * The ready answers beside the keypad, each one press: so many less than expected, or half of it. One or two less are one or two presses of
+ * "−" already, so they are not here; nor what leaves nothing, or is not a whole one.
+ */
+export function readyCounts(line: DeliveryLine): readonly { readonly less: number | 'half'; readonly count: number }[] {
+  const expected = openCount(line)
+  if (expected === null) return []
+  const less = ([3, 5, 10] as const).filter((by) => by < expected).map((by) => ({ less: by, count: round(expected - by) }))
+  const half = expected / 2
+  return half > 0 && (decimalsOf(line) > 0 || Number.isInteger(half)) && !less.some((entry) => entry.count === half) ? [...less, { less: 'half' as const, count: round(half) }] : less
+}
