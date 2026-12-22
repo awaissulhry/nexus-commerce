@@ -199,7 +199,7 @@ export const basketReadSchema = z.object({
       problem: callFlagSchema.nullable(),
       ask: callFlagSchema.nullable(),
       // owr-s5-14: `callId` — the ask it answers (its words stand in that ask's card). Optional: an older server sends none.
-      answer: z.object({ callId: z.string().optional(), words: z.string(), at: z.string() }).nullable(),
+      answer: z.object({ callId: z.string().optional(), words: z.string(), at: z.string(), /** The pictures sent with it (an older server: none). */ pictures: z.array(z.object({ fileId: z.string(), src: z.string() })).optional() }).nullable(),
     })
     .nullable()
     .optional()

@@ -48,6 +48,7 @@ import { lineOwnFactsOf } from './own-facts'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
+import { answerPicturesOf } from '../calls/answer-pictures'
 import { heardOfCall, type HeardWords } from '../calls/heard'
 import { askOf, flagOf } from './ask-flag'
 import { basketPhotoCount } from './photo-count'
@@ -473,7 +474,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       late: facts.late ? { days: facts.late.days, reason: facts.late.reason } : null,
       problem: await withHeard(caller, callOf(facts.calls, 'PROBLEM', now)),
       ask: await withHeard(caller, askOf(facts.calls, now)),
-      answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
+      answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!), pictures: hidden ? [] : await answerPicturesOf(caller, answer.id, card.workOrder.siteId) } : null,
     },
     restricted,
     access,

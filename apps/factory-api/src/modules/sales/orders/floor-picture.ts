@@ -36,7 +36,7 @@ import type { Reader } from './log'
 const NEVER_ON_THE_FLOOR_CATEGORIES: readonly string[] = ['MEASUREMENTS', 'BODY_PHOTO', 'MTM_PHOTO', 'FITTING_PHOTO']
 const NEVER_ON_THE_FLOOR_KINDS: readonly string[] = ['FISCAL_ARCHIVE', 'AUDIO']
 
-interface PictureFile {
+export interface PictureFile {
   readonly id: string
   readonly contentType: string
   readonly status: string
@@ -47,10 +47,13 @@ interface PictureFile {
   readonly floorSiteId: string | null
 }
 
-const mayReachFloor = (file: PictureFile): boolean =>
+export const mayReachFloor = (file: PictureFile): boolean =>
   file.status === 'AVAILABLE' && !file.priced && !NEVER_ON_THE_FLOOR_KINDS.includes(file.kind) && !(file.category !== null && NEVER_ON_THE_FLOOR_CATEGORIES.includes(file.category)) && !isMeasurementSheet(file)
 
-const PICTURE_FILE = { id: true, contentType: true, status: true, kind: true, category: true, priced: true, visibility: true, floorSiteId: true } as const
+export const PICTURE_FILE = { id: true, contentType: true, status: true, kind: true, category: true, priced: true, visibility: true, floorSiteId: true } as const
+
+/** The floor of `siteId` has this file: it may be there, and it was shared with it. */
+export const isOnFloor = (file: PictureFile, siteId: string): boolean => mayReachFloor(file) && file.visibility.includes('FLOOR') && file.floorSiteId === siteId
 
 /** The order's chosen picture as the floor of `siteId` may see it, or null (see the file's head). */
 export async function floorOrderPicture(db: Reader, input: { readonly salesOrderId: string; readonly siteId: string }): Promise<{ readonly fileId: string; readonly contentType: string } | null> {
