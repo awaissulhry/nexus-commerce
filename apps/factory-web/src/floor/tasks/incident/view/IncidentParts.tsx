@@ -1,8 +1,9 @@
 'use client'
 
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
+import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
+import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
@@ -12,6 +13,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
 import type { HeardWords } from '../../../calls/heard'
+import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
@@ -40,7 +42,7 @@ export type HelpButton =
   /** Somebody else closed it: who, as a role. */
   | { readonly kind: 'closed'; readonly label: string; readonly by: CallCloser }
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
-  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null }
+  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null }
 
 /** Where the page says what became of the red button. */
 export const HURT_STATE_ID = 'fw-in-hurt-state'
@@ -60,7 +62,7 @@ export interface EmergencyModel {
   readonly online?: boolean
 }
 
-export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string }
+export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
 
 /** "Someone badly hurt?": 112 first, the first aiders by name, and the call for help. Before any form. */
 export function EmergencyBanner({ model, t, locale, onAction, headingId }: { model: EmergencyModel; t: Translate; locale: Locale; onAction: (action: EmergencyAction) => void; headingId: string }) {
@@ -84,7 +86,7 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
           </strong>
         </p>
         {model.dials ? (
-          <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={`tel:${model.number.replace(/[^+\d]/g, '')}`}>
+          <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={emergencyLink(model.number)}>
             {t('emergency.callNow')}
           </FloorButton>
         ) : null}
@@ -116,6 +118,8 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
 
 function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate; onAction: (action: EmergencyAction) => void }) {
   const th = useT('floor-help')
+  const tc = useT('floor-calls')
+  const tb = useT('floor-help2')
   const { help } = model
   const sendButton = (label: string, busy = false) => (
     <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
@@ -167,11 +171,20 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
+          <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} /> : null}
           {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
+          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
+            {tc('callAgain')}
+          </FloorButton>
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
+          {help.status === 'ON_THE_WAY' ? null : (
+            <FloorButton size="md" variant="quiet" icon={<X />} onClick={() => onAction({ type: 'hurtMistake' })}>
+              {tb('card.mistake')}
+            </FloorButton>
+          )}
         </div>
       )
   }

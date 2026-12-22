@@ -208,7 +208,6 @@
     "evidenceKind": "The evidence trail is for garments: a work order with its batch, or a garment serial.",
     "evidenceNoBatch": "The work order has no batch number yet: the evidence trail opens from its batch.",
     "evidenceOpen": "Open the hold: its work order's batch is read there.",
-    "later": "Comes later",
     "noNcr": "You do not raise NCRs.",
     "noPlace": "You do not place or change holds: a quality inspector, a production manager or a floor supervisor does.",
     "noRelease": "Only quality releases a hold: ask a quality inspector.",
@@ -269,7 +268,6 @@
   },
   "move": {
     "asked": "Asked at",
-    "later": "The floor's move task and its confirmation come later: until then the warehouse moves the stock and says so here.",
     "movedAt": "Moved on {at}",
     "noPlace": "No quarantine place named",
     "notConfirmed": "Not confirmed yet",
@@ -277,7 +275,7 @@
     "title": "Quarantine move",
     "to": "To",
     "trigger": "Quarantine move: {state}",
-    "office": "Until the tablet scan arrives, the office confirms the move with the place code.",
+    "office": "The office confirms the move with the place code.",
     "confirm": "Confirm the move…",
     "otherPlace": "Ask another place…"
   },
@@ -828,7 +826,7 @@
     "askTitle": "Ask the move to quarantine",
     "askGo": "Ask the move",
     "askHint": "The quarantine place of the hold's site the stock goes to.",
-    "askAfter": "The move waits to be confirmed: the office types or scans the place's code once the goods lie there (the tablet's scan comes later).",
+    "askAfter": "The move waits to be confirmed: the office types or scans the place’s code once the goods lie there.",
     "confirmTitle": "Confirm the move to quarantine",
     "confirmGo": "Confirm the move",
     "askedTo": "Asked to {code} · {name}.",

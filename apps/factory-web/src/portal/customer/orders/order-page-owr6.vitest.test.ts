@@ -56,7 +56,6 @@ function viewModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,
@@ -111,10 +110,7 @@ describe('P11 — the mockup viewer: file name + "A4 page · front and back on o
 
   it('the word "product" in the customer’s words (R6 C12) — never "style" on the order page’s change words', () => {
     const en = CATALOGUE.en['portal-orders']!
-    expect(en['change.colourwayHint']).toContain('this product')
-    expect(en['ask.colourPick']).toContain('of the product')
     expect(en['lines.col.style']).toBe('Product')
-    expect(CATALOGUE.it['portal-orders']!['change.colourwayHint']).toContain('questo prodotto')
   })
 
   it('brand wall: Brand Beta’s viewer holds nothing of Brand Alpha (made-up names, its own pictures only)', () => {
@@ -223,7 +219,7 @@ describe('P7 — "Report a complaint or a return": the order’s window on the R
     expect(page).toContain('written = reportComplaint(api, body, keyFor(body))')
     expect(page).toContain('written = requestReturn(api, body, keyFor(body))')
     expect(page).not.toContain('/returns?start=CHOOSE')
-    expect(page).toContain("setNotice({ tone: 'success', key: 'notice.claimSent' })")
+    expect(page).toContain("{ tone: 'success', key: 'notice.claimSent' }")
   })
 
   it('wall: the window names only this customer’s order (its own number), never an office series or another brand', () => {

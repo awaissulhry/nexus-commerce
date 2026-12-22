@@ -48,7 +48,7 @@ import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
  * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110): the FIRST row "Remake of <number> ›" — the order this one remakes (the order read's
  * remakeOf: its office number only when this reader may see it; none: no row, never a door from an id alone), counted as P counts it.
  */
-export function LinkedCard({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+export function LinkedCard({ order, model, actions, bare = false }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; /** Only the rows, inside another card (Order facts of the real page). */ bare?: boolean }) {
   const t = useT('orders')
   const words = useOverviewWords() // F-CO-K2
   const search = useSearchParams()?.toString() ?? '' // F-OP-104: the order's own tabs keep the dock's scope
@@ -78,42 +78,44 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   const { rows, quiet } = design ? designLinkedOf(view) : view
   const remake = remakeLinkOf(model.prefix, order.remakeOf) // owr-buildc-f5f6s (row 13)
   const remakeWords = remakeOfWordsOf(f)
+  // The real page's rows (the ONE Linked row of both order pages); designLinkedOf keeps only the rows with no other door on the page.
+  const flowRows = (
+    <>
+      {remake ? <RemakeLinkRow remake={remake} words={remakeWords} /> : null}
+      {/* designLinkedOf keeps only the Work orders row (with its door: the first DRAFT work order, else the Production tab). */}
+      {rows.map((row) => (
+        <LinkRow key={row.kind} icon={Factory} href={row.href} tab>
+          {label(row.kind)} <b>{rowValueOf(row, t)}</b>
+        </LinkRow>
+      ))}
+      {order.party && !bare /* inside Order facts the customer stands above */ ? (
+        <LinkRow icon={Users} href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
+          {f('linked.customer')} <b>{customerNameOf(order.party)}</b>
+        </LinkRow>
+      ) : null}
+      {model.deliverTo ? (
+        <LinkRow icon={MapPin} sub={model.deliverTo.line}>
+          {f('linked.deliverTo')} <b>{model.deliverTo.name}</b>
+        </LinkRow>
+      ) : null}
+      {model.can.price && model.can.pricelists ? <AgreedPricesLinkRow prefix={model.prefix} /> : null}
+      {quiet.length > 0 && (
+        <p className="fw-ro-hint">
+          {quiet.map((part, index) => (
+            <Fragment key={`${part.kind}-${index}`}>
+              {index > 0 ? ' · ' : null}
+              <QuietPart part={part} />
+            </Fragment>
+          ))}
+        </p>
+      )}
+    </>
+  )
+  if (bare) return flowRows
   return (
     <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: rows.length + (order.party ? 1 : 0) + bookRows + (remake ? 1 : 0), aside: <CardInfo title={t('overview.linked.title')}>{f('owr.info.linked')}</CardInfo> } : {}) /* owb-of-lm2 (prototype rec.js "Linked records"); owr-s2-16: its ⓘ */}>
       {design ? (
-        // owr-buildc-lk1 (the last walk, look/BUILD-C.md difference 1; P rec.js:110-113 `.linkrow`): the real page draws the Draft / Sent
-        // page's rows — the ONE Linked row of both order pages (FlowParts LinkRow: icon · words with the record bold · ›), in the card's own
-        // column; the orders of the same quote stay its one quiet line. The older face (below) keeps the kit's list.
-        <>
-          {remake ? <RemakeLinkRow remake={remake} words={remakeWords} /> : null}
-          {/* designLinkedOf keeps only the Work orders row (with its door: the first DRAFT work order, else the Production tab). */}
-          {rows.map((row) => (
-            <LinkRow key={row.kind} icon={Factory} href={row.href} tab>
-              {label(row.kind)} <b>{rowValueOf(row, t)}</b>
-            </LinkRow>
-          ))}
-          {order.party ? (
-            <LinkRow icon={Users} href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
-              {f('linked.customer')} <b>{customerNameOf(order.party)}</b>
-            </LinkRow>
-          ) : null}
-          {model.deliverTo ? (
-            <LinkRow icon={MapPin} sub={model.deliverTo.line}>
-              {f('linked.deliverTo')} <b>{model.deliverTo.name}</b>
-            </LinkRow>
-          ) : null}
-          {model.can.price && model.can.pricelists ? <AgreedPricesLinkRow prefix={model.prefix} /> : null}
-          {quiet.length > 0 && (
-            <p className="fw-ro-hint">
-              {quiet.map((part, index) => (
-                <Fragment key={`${part.kind}-${index}`}>
-                  {index > 0 ? ' · ' : null}
-                  <QuietPart part={part} />
-                </Fragment>
-              ))}
-            </p>
-          )}
-        </>
+        flowRows
       ) : (
         <RowList label={t('overview.linked.title')}>
           {/* owr-buildc-f5f6s (row 13; prototype rec.js:110 "Remake of <b>SEED-SO-0013</b>" ›): the order this one remakes, a door to its page. */}

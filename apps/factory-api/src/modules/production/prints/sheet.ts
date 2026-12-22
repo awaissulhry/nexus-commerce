@@ -5,11 +5,13 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { cardPrintNo, cardShipped, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { cardPicturesOf } from '../baskets/pictures'
+import { readEdits } from '../baskets/store'
 import { toMeasureOf } from '../baskets/to-measure'
 import { designFilesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { printBasketsOf } from './again'
@@ -39,14 +41,18 @@ import { measurementPlacementsOf, placeKey, placementsOf } from './placements' /
  *                     line it makes and `pageLost` (an open PAPER help call: "Page lost or damaged")
  * 404 in words before the FIRST print, and for a print of another order.
  */
-export async function printSheet(caller: CommandCaller, orderId: string, query: { readonly printId?: string | undefined }) {
+export async function printSheet(caller: CommandCaller, orderId: string, query: { readonly printId?: string | undefined; /** "Make one first": the page and the card of that one piece (../one-first). */ readonly firstPieceId?: string | undefined }) {
   const { order, context } = await printOrder(caller, orderId)
   // A measurement sheet is body data: its page only for a reader of measurements over the order's company and customer.
   const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   return caller.withClient(async (client) => {
     const db = client as unknown as CommandTx
     const prints = await printsOf(db, order.id)
-    const first = prints.find((row) => row.kind === 'FIRST')
+    // One piece made first has its own work order and papers; they are no print of the order (it is not started).
+    const pieces = await db.firstPiece.findMany({ where: { salesOrderId: order.id, state: { not: 'TAKEN_BACK' } }, select: { id: true, salesOrderLineId: true, workOrderId: true, createdAt: true } })
+    const piece = query.firstPieceId === undefined ? null : (pieces.find((row) => row.id === query.firstPieceId) ?? null)
+    if (query.firstPieceId !== undefined && !piece) throw new NotFoundError('Print not found.')
+    const first = prints.find((row) => row.kind === 'FIRST') ?? (piece ? { id: piece.id, kind: 'FIRST' as const, reason: null, note: null, pages: [], cards: [], createdAt: piece.createdAt, createdById: null } : undefined)
     if (!first) throw new NotFoundError('Nothing was printed yet: Print and start the work first.')
     const asked = query.printId !== undefined ? (isUuid(query.printId) ? prints.find((row) => row.id === query.printId) : undefined) : null
     if (asked === undefined) throw new NotFoundError('Print not found.')
@@ -54,13 +60,15 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // The print numbers count the prints up to the one shown (the current sheet: all of them).
     const upTo = asked ? prints.slice(0, prints.indexOf(asked) + 1) : prints
 
-    const lines = await goodsLinesOf(db, order.id)
+    const lines = (await goodsLinesOf(db, order.id)).filter((line) => !piece || line.id === piece.salesOrderLineId)
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const files = await designFilesOf(db, lines)
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
-    const workOrders = await workOrdersOf(db, lines.map((line) => line.id))
+    // The order's own papers name the work of the rest; the one piece has its own.
+    const ofPieces = new Set(pieces.map((row) => row.workOrderId))
+    const workOrders = (await workOrdersOf(db, lines.map((line) => line.id))).filter((workOrder) => (piece ? workOrder.id === piece.workOrderId : asked?.kind !== 'FIRST' || !ofPieces.has(workOrder.id)))
     const workOrderOfLine = new Map<string, (typeof workOrders)[number]>()
-    for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder)
+    for (const workOrder of [...workOrders].sort((a, b) => Number(ofPieces.has(a.id)) - Number(ofPieces.has(b.id)))) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder)
     const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
     const customerCode = floorCustomer(party ? [party] : []) ?? ''
     const due = order.promiseDate ?? order.requestedDate
@@ -112,7 +120,7 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // Cards: FIRST — every basket made at print; the current sheet — every ACTIVE one; AGAIN — the ones it names.
     const named = shown.kind === 'AGAIN' && asked ? new Set(shown.cards.map((card) => card.bundleId)) : null
     const chosen = baskets.filter((basket) => (named ? named.has(basket.id) : asked ? true : basket.status === 'ACTIVE'))
-    const steps = await stepsOfWorkOrders(db, order.companyId, [...new Set(chosen.map((basket) => basket.workOrderId))])
+    const steps = await stepsOfBaskets(db, order.companyId, chosen)
     const cellOf = new Map(workOrders.flatMap((workOrder) => workOrder.cells.map((cell) => [cell.id, { ...cell, workOrder }] as const)))
     // owr-s3-25 (26A): each card's picture — the product's front first, else the design of its line (not the order of the phone).
     const pictures = await cardPicturesOf(db, chosen.map((basket) => basket.workOrderSizeId))
@@ -138,7 +146,7 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           customerCode,
           dueDate,
           printNo: cardPrintNo(upTo, basket.id),
-          steps: steps.get(basket.workOrderId) ?? [],
+          steps: steps.get(basket.id) ?? [],
           shipped: cardShipped(basket.workOrderStatus, basket.shipped),
           salesOrderLineId: cell.salesOrderLineId ?? null,
           pageLost: pageLost.has(basket.id),
@@ -162,22 +170,28 @@ function basketNoOf(code: string): string {
   return parts.length >= 3 ? `B-${parts[2]}` : code
 }
 
-/** Each work order's route steps as the card prints them: the department's number, short name, names (Urdu too) and look. */
-async function stepsOfWorkOrders(db: CommandTx, companyId: string, workOrderIds: readonly string[]) {
+/**
+ * Each basket's route steps as the card prints them: the department's number, short name, names (Urdu too) and look. The basket's OWN route: a step
+ * it skips is not on its card, one it has more stands at its place (its order's own way, or a change on the floor before a print again).
+ */
+async function stepsOfBaskets(db: CommandTx, companyId: string, baskets: readonly { readonly id: string; readonly workOrderId: string }[]) {
   const out = new Map<string, { departmentNumber: number; shortName: string; name: string; nameUr: string | null; tone: string; icon: string }[]>()
-  if (workOrderIds.length === 0) return out
+  if (baskets.length === 0) return out
   const departments = await db.department.findMany({ where: { OR: [{ companyId: null }, { companyId }] }, select: { id: true, number: true, name: true, shortName: true, nameI18n: true, tone: true, icon: true } })
   const byNumber = new Map(departments.map((department) => [department.number, department]))
   const operations = await db.workOrderOperation.findMany({
-    where: { workOrderId: { in: [...workOrderIds] } },
-    select: { id: true, workOrderId: true, seq: true, code: true, name: true, operationId: true, parallelGroup: true, workCentre: { select: { kind: true } }, routingOperation: { select: { departmentId: true, operationId: true } } },
+    where: { workOrderId: { in: [...new Set(baskets.map((basket) => basket.workOrderId))] } },
+    select: { id: true, workOrderId: true, seq: true, code: true, name: true, operationId: true, parallelGroup: true, scanRequired: true, routingSeq: true, workCentre: { select: { kind: true } }, routingOperation: { select: { departmentId: true, operationId: true } }, libraryOperation: { select: { departmentId: true } } },
     orderBy: [{ workOrderId: 'asc' }, { seq: 'asc' }],
   })
-  for (const workOrderId of workOrderIds) {
+  const edits = await readEdits(db, baskets.map((basket) => basket.id))
+  for (const basket of baskets) {
+    const own = basketRoute(operations.filter((operation) => operation.workOrderId === basket.workOrderId).map((operation) => ({ ...operation, unplanned: operation.routingSeq === null })), edits.get(basket.id) ?? [])
     const route = routeOfLine({
-      steps: operations
-        .filter((operation) => operation.workOrderId === workOrderId)
-        .map((operation) => ({ id: operation.id, seq: operation.seq, operationId: operation.routingOperation?.operationId ?? operation.operationId ?? '', code: operation.code, name: operation.name, workCentreKind: operation.workCentre.kind, departmentId: operation.routingOperation?.departmentId ?? null, parallelGroup: operation.parallelGroup })),
+      // An extra step nobody of this basket takes, and a step it skips, are not on its way.
+      steps: own
+        .filter((operation) => !operation.skipped && (operation.scanRequired || !operation.unplanned))
+        .map((operation) => ({ id: operation.id, seq: operation.seq, operationId: operation.routingOperation?.operationId ?? operation.operationId ?? '', code: operation.code, name: operation.name, workCentreKind: operation.workCentre.kind, departmentId: operation.routingOperation?.departmentId ?? operation.libraryOperation?.departmentId ?? null, parallelGroup: operation.parallelGroup })),
       departments: departments.map((department) => ({ id: department.id, number: department.number })),
     })
     const seen = new Set<number>()
@@ -190,7 +204,7 @@ async function stepsOfWorkOrders(db: CommandTx, companyId: string, workOrderIds:
       const names = department.nameI18n !== null && typeof department.nameI18n === 'object' ? (department.nameI18n as Record<string, unknown>) : {}
       steps.push({ departmentNumber: department.number, shortName: department.shortName, name: department.name, nameUr: typeof names.ur === 'string' ? names.ur : null, tone: department.tone, icon: department.icon })
     }
-    out.set(workOrderId, steps)
+    out.set(basket.id, steps)
   }
   return out
 }

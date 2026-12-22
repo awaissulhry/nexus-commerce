@@ -136,6 +136,8 @@ function draft(input: Omit<PartnerDraft, 'forReader'>, forReader: (draft: { comp
   return { ...input, forReader: forReader(input) }
 }
 
+const PART_TOLD = { partyId: true, companyId: true, shipmentId: true, carrierName: true, sentAt: true, takenBackAt: true, shipment: { select: { salesOrder: { select: { id: true, customerSeq: true } } } } } as const
+
 export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
   {
     name: 'portalNews.purchaseOrderSent',
@@ -194,6 +196,19 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.waiting_again', anchor: null })]
     },
   },
+  // A cancel the customer had asked for and was told of, taken back: the order goes on. A cancel nobody of the customer was told of says nothing.
+  {
+    name: 'portalNews.salesOrderGoesOn',
+    events: ['sales_order.status_changed'],
+    async drafts(context, raw) {
+      const event = payload<{ orderId: string; from: string; to: string }>(salesEvents, 'sales_order.status_changed', raw)
+      if (event.from !== 'CANCELLED') return []
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, companyId: true, partyId: true, status: true, customerSeq: true } })
+      if (!order || order.status === 'CANCELLED') return []
+      const last = await context.tx.notification.findFirst({ where: { recordType: 'SalesOrder', recordId: order.id, messageKey: { in: ['portal.order.cancel_accepted', 'portal.order.goes_on'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+      return last?.messageKey === 'portal.order.cancel_accepted' ? [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.goes_on', anchor: null })] : []
+    },
+  },
   {
     name: 'portalNews.promiseChanged',
     events: ['sales_order.promise_changed'],
@@ -226,6 +241,47 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       const named = orderNamed(shipment.salesOrder)
       return [draft({ partyId: shipment.partyId, companyId: shipment.companyId, record: { type: 'Shipment', id: shipment.id, label: named.record.label }, messageKey: 'portal.shipment.shipped', params: named.params, anchor: null })]
       // ── end th3b follow-up 5
+    },
+  },
+  {
+    // It was marked as left and is here still: who was told "shipped" hears it. A leaving undone before it was told says nothing at all.
+    name: 'portalNews.notLeft',
+    events: ['shipment.status_changed'],
+    async drafts(context, raw) {
+      const event = payload<{ shipmentId: string; from: string; to: string }>(shippingEvents, 'shipment.status_changed', raw)
+      if (event.from !== 'SHIPPED' || event.to !== 'PACKED') return []
+      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { id: true, companyId: true, partyId: true, status: true, shippedAt: true, packageId: true, salesOrder: { select: { id: true, customerSeq: true } } } })
+      if (!shipment || shipment.packageId || shipment.shippedAt !== null) return []
+      const last = await context.tx.notification.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, partyId: { not: null }, messageKey: { in: ['portal.shipment.shipped', 'portal.shipment.not_left'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+      if (last?.messageKey !== 'portal.shipment.shipped') return []
+      const named = orderNamed(shipment.salesOrder)
+      return [draft({ partyId: shipment.partyId, companyId: shipment.companyId, record: { type: 'Shipment', id: shipment.id, label: named.record.label }, messageKey: 'portal.shipment.not_left', params: named.params, anchor: null })]
+    },
+  },
+  {
+    // Some pieces left our warehouse on their own; one taken back inside the Undo's seconds is never told.
+    name: 'portalNews.partSent',
+    events: ['shipment.part_sent'],
+    async drafts(context, raw) {
+      const event = payload<{ partId: string }>(shippingEvents, 'shipment.part_sent', raw)
+      const part = await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
+      if (!part || part.takenBackAt !== null) return []
+      const named = orderNamed(part.shipment.salesOrder)
+      return [draft({ partyId: part.partyId, companyId: part.companyId, record: { type: 'Shipment', id: part.shipmentId, label: named.record.label }, messageKey: 'portal.shipment.part_sent', params: { ...named.params, carrier: part.carrierName }, anchor: null })]
+    },
+  },
+  {
+    // Marked too early: only for who was told that pieces left, and once.
+    name: 'portalNews.partNotSent',
+    events: ['shipment.part_taken_back'],
+    async drafts(context, raw) {
+      const event = payload<{ partId: string }>(shippingEvents, 'shipment.part_taken_back', raw)
+      const part = await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
+      if (!part) return []
+      const told = await context.tx.notification.findFirst({ where: { recordType: 'Shipment', recordId: part.shipmentId, partyId: { not: null }, messageKey: 'portal.shipment.part_sent', createdAt: { gte: part.sentAt } }, select: { id: true } })
+      if (!told) return []
+      const named = orderNamed(part.shipment.salesOrder)
+      return [draft({ partyId: part.partyId, companyId: part.companyId, record: { type: 'Shipment', id: part.shipmentId, label: named.record.label }, messageKey: 'portal.shipment.part_not_sent', params: named.params, anchor: null })]
     },
   },
   {

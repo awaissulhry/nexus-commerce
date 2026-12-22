@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
-import { automationAddress, BUILT, viewOf } from '../model'
+import { automationAddress, viewOf, VIEWS } from '../model'
 import { approvalRulesModel, DEMO_APPROVAL_RULES, DEMO_HELD_RULE, DEMO_KINDS, DEMO_RETIRED_RULE } from './demo'
 import { bodyOf, builderOf, changesOf, conditionOf, draftOf, fieldsOf, isRetired, newDraft, newHeld, offeredKinds, saveHeld, sortedRules, stateWords, switchHeld } from './model'
 import { newRuleKindOf } from './new-kind/new-kind'
@@ -15,7 +15,7 @@ const free = { manage: true, offline: false, busy: false, rule: null, builderHel
 
 describe('the list of rules', () => {
   it('is built in Admin › Automation (`?view=approvals`), its pop-up in the address', () => {
-    expect(BUILT.has('approvals')).toBe(true)
+    expect(VIEWS).toEqual(['approvals', 'timers'])
     expect(viewOf('approvals')).toBe('approvals')
     expect(automationAddress({ view: 'approvals', rule: ON.id })).toBe(`?view=approvals&rule=${ON.id}`)
   })

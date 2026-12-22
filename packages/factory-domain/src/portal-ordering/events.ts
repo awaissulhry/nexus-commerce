@@ -12,13 +12,17 @@ import { defineEvent } from '../events/define'
  *   portal_order_request.sent       a customer sent a request: it waits for the office in Home › Approvals
  *   portal_order_request.accepted   the office made the order or a quote from it
  *   portal_order_request.refused    the office refused it in words
+ *   portal_order_request.open_again  the office took that no back
  *   portal_order_request.withdrawn  the customer withdrew it before the office decided
  *   portal_order_request.draft_changed  B-CP-071: a customer changed one of its drafts (the office reads drafts, read-only)
+ *   portal_order_request.discard_held  the customer deleted a draft and may still bring it back for some seconds: the worker deletes
+ *                                    it at `discardAt`; no screen of the office hears it
  *   portal_order_request.taken_back  owb- po1.2: the customer took a sent request back to its draft (number kept) before the
  *                                    office decided it
  *   portal_order_request.picture_set  N9: the order's picture was chosen or cleared on a Draft or Sent order, from either door
  *   payment_notice.sent              owb- po2.2: a customer said it paid for one of its orders ("I paid": a notice, nothing owed moves)
  *   customer_file_ask.withdrawn      next round PR-11b: the customer cancelled its ask for a file (its office notice is settled)
+ *   open_order_point.reminded        a colleague of the office was reminded of an order's missing price or design
  *   delivery_address.checked        the office approved or refused an address the customer added (B-W2b-F15)
  *
  * Reach the office's Home › Approvals and sales screens (orders.view over the request's company and customer): ids,
@@ -53,6 +57,13 @@ export const events = [
     live,
   }),
   defineEvent({
+    type: 'portal_order_request.open_again',
+    context: 'portal-ordering',
+    description: 'The office took its no back: the request waits for its answer again.',
+    payload: z.strictObject(ids),
+    live,
+  }),
+  defineEvent({
     type: 'portal_order_request.withdrawn',
     context: 'portal-ordering',
     description: 'The customer withdrew a portal order request before the office decided it.',
@@ -69,6 +80,12 @@ export const events = [
     live: { permission: 'orders.view', fields: ['requestId'] },
   }),
   // ---- end B-CP-071
+  defineEvent({
+    type: 'portal_order_request.discard_held',
+    context: 'portal-ordering',
+    description: 'A customer deleted a draft order in its portal and can bring it back for some seconds; the worker deletes it at `discardAt`.',
+    payload: z.strictObject({ requestId: z.uuid(), partyId: z.uuid(), discardAt: z.string() }),
+  }),
   // ---- owb- po1.2 (order workflow, "Take it back"; design § 5zi): a SENT request went back to its DRAFT before the office decided it
   // (its number kept). The office's Incoming reads it again (it lists no draft) and the customer's sheet and draft page read again.
   // Ids only; the party only ROUTES the message (as draft_changed).
@@ -137,6 +154,14 @@ export const events = [
     live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
   }),
   // ---- end PR-11b
+  // Somebody of the office asks a colleague once more for what an order still needs before it can be made: its price, its design.
+  defineEvent({
+    type: 'open_order_point.reminded',
+    context: 'portal-ordering',
+    description: 'A colleague was reminded of what an order still needs from them: its price or its design.',
+    payload: z.strictObject({ recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid(), what: z.enum(['PRICE', 'DESIGN']) }),
+    live: { permission: 'orders.view', fields: ['recordType', 'recordId', 'what'] },
+  }),
   // B-W2b-F15: the office decided a delivery address a customer added in the portal (sales/portal-ordering address-check.ts:
   // approved or refused by hand, or approved by accepting a request that names it). The customer's person who asked hears it
   // (platform/portal/notifications rules/addresses.ts). Ids and the decision only: never the address, the reason or a name.

@@ -6,9 +6,9 @@ import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factor
 import { DIGEST_ITEMS, SECTION_NEEDS, WIP_STUCK_DAYS, sectionsInOrder, type DigestContent, type DigestItem, type DigestSection, type DigestSectionContent } from '@nexus/factory-domain/insights-digest/digest'
 import { kpiFileOf } from '@nexus/factory-domain/insights/kpis/registry'
 import { periodOf } from '@nexus/factory-domain/insights/periods/periods'
-import { daysLate, OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
+import { floorSaysOf, lateWhere, orderLateOf } from '../../sales/orders/late'
 import { kpiReading } from '../kpis/value'
 import { wipDrill } from '../kpis/drills/wip'
 import { dayOrNull } from '../sources/common'
@@ -21,7 +21,7 @@ import { today } from '../today'
  *
  *   SHIPPED      the shipments that left yesterday (SHIPPED or DELIVERED, by the day they left) of the orders the person reads,
  *                with yesterday's "shipped on time" from the metric layer (KPI delivery.shipped_on_time through kpiReading)
- *   LATE         the open orders past their promise date today (the orders list's own daysLate), the latest first
+ *   LATE         the orders that are late today by the orders list's own rule (sales/orders/late), the latest first
  *   NEW_ORDERS   the orders dated yesterday (cancelled ones left out: the orders source's rule), their value from the metric layer
  *                (KPI sales.orders_in: price, in one currency; null without the price grain or before the facts are built)
  *   WIP_STUCK    the work orders nothing was reported on for more than WIP_STUCK_DAYS days (the WIP drill of B-W2b-429, the same
@@ -73,12 +73,13 @@ async function shipped(person: CommandCaller, actor: Actor, scope: DigestScope, 
 }
 
 async function late(person: CommandCaller, actor: Actor, scope: DigestScope, today: BusinessDate): Promise<DigestSectionContent> {
+  const floor = await person.withClient((db) => floorSaysOf(db))
   const found = await person.withClient((db) =>
     db.salesOrder.findMany({
       where: {
         AND: [
           scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput,
-          { companyId: { in: [...scope.companyIds] }, status: { in: [...OPEN_STATUSES] }, promiseDate: { lt: new Date(`${today}T00:00:00Z`) } },
+          { companyId: { in: [...scope.companyIds] }, ...lateWhere(today, floor) },
         ],
       },
       take: LIMIT,
@@ -86,7 +87,7 @@ async function late(person: CommandCaller, actor: Actor, scope: DigestScope, tod
     }),
   )
   const rows = found
-    .map((row) => ({ row, days: daysLate(row.status, dayOrNull(row.promiseDate), today) ?? 0 }))
+    .map((row) => ({ row, days: orderLateOf({ id: row.id, status: row.status, promiseDate: dayOrNull(row.promiseDate) }, today, floor)?.days ?? 0 }))
     .filter((entry) => entry.days > 0)
     .sort((a, b) => b.days - a.days || (a.row.number < b.row.number ? -1 : 1))
   return ready('LATE', { count: rows.length, items: rows.slice(0, DIGEST_ITEMS).map((entry) => item(entry.row.number, { type: 'SalesOrder', id: entry.row.id }, entry.days)) })

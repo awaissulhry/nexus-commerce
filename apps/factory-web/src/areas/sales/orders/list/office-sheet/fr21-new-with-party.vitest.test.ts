@@ -40,6 +40,9 @@ describe('FR-11 — ?new=1&party opens New order with that customer chosen', () 
   it('without a customer, or with a party that is no id: the window as before (the person picks)', () => {
     expect(newOrderWindowOf(params('new=1'), true)).toEqual({ kind: 'pick', seed: { column: 'customer', value: '' }, party: null })
     expect(newOrderWindowOf(params('new=1&party=SEED-C1'), true)?.party).toBeNull()
+    // "Order it…" on a product's page: the product goes into the first line; a word that is no id is none.
+    expect(newOrderWindowOf(params(`new=1&product=${P1}`), true)).toEqual({ kind: 'pick', seed: { column: 'customer', value: '' }, party: null, product: P1 })
+    expect(newOrderWindowOf(params('new=1&product=SEED-JKT'), true)).not.toHaveProperty('product')
   })
 
   it('no window without new=1, and none for a person who may not start an order', () => {
@@ -80,11 +83,11 @@ describe('FR-11 — no POST until the press', () => {
     expect(await readChosenCustomer(api, P1, control.signal)).toBeNull()
   })
 
-  it('the window makes the draft only from a press: createOfficeDraft is called in `start` alone, and `start` only from a button', () => {
+  it('the window makes the draft only from a press: startOrderOf (createOfficeDraft) is called in `start` alone, and `start` only from a button', () => {
     const source = read('./windows/PickCustomerWindow.tsx')
-    expect(source.match(/createOfficeDraft\(/g)).toHaveLength(1)
+    expect(source.match(/startOrderOf\(/g)).toHaveLength(1)
     const body = source.slice(source.indexOf('const start = async'))
-    expect(body.indexOf('createOfficeDraft(')).toBeLessThan(body.indexOf('\n  }\n'))
+    expect(body.indexOf('startOrderOf(')).toBeLessThan(body.indexOf('\n  }\n'))
     // Every call of start is a button's onClick: the chosen customer's "Start the order" and a searched row.
     const calls = [...source.matchAll(/(.{0,40})\bstart\((?!customer)/g)].map((match) => match[1])
     expect(calls.length).toBeGreaterThanOrEqual(2)

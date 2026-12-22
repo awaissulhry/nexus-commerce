@@ -3,10 +3,11 @@ import { FLOOR_SESSION, floorIdleEnded, idleSlide, idleSlideEveryMs, sessionStat
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import type { Authenticator, SessionContext } from '../../../core/context'
 import { assertCsrf, isUnsafeMethod } from '../sessions/cookies'
-import { deviceCookieOf, floorCookieOf } from './cookies'
+import { deviceCookieOf, floorCookieOf, setDeviceCookie } from './cookies'
 import { slideCrew } from './crew-store'
-import { floorGrantsOf, liveDevice, SESSION_SELECT, siteScope, siteTiming, type FloorCore, type FloorDevice } from './store'
+import { deviceTiming, floorGrantsOf, liveDevice, SESSION_SELECT, siteScope, type FloorCore, type FloorDevice } from './store'
 import { floorHash, parseSessionToken, parseSiteToken } from './tokens'
+import { admitted, wasRight } from '../token-gate'
 
 /**
  * The Authenticator for floor sessions (plan A1 §3.2 step 1, §3.10 "Floor"). A request is a floor request when it
@@ -62,12 +63,13 @@ export const isFloorRequest = (request: FastifyRequest): boolean => floorCookieO
 
 export function floorAuthenticator(core: FloorCore): Authenticator {
   return async (request): Promise<SessionContext | null> => {
-    const deviceToken = parseSiteToken(deviceCookieOf(request))
+    const deviceToken = admitted(request, parseSiteToken(deviceCookieOf(request)), 'device')
     const sessionToken = parseSessionToken(floorCookieOf(request))
     if (!deviceToken || !sessionToken) return null
     const now = core.clock.now()
     return core.database.withScope(siteScope(deviceToken), async (client) => {
       const device = await liveDevice(client, deviceToken)
+      if (device) wasRight(request, deviceToken, (reply) => setDeviceCookie(reply, deviceToken.value))
       if (!device || device.currentSessionId === null) return null
       const row = await client.floorSession.findUnique({
         where: { tokenHash: floorHash(sessionToken) },
@@ -95,7 +97,7 @@ export function floorAuthenticator(core: FloorCore): Authenticator {
       let idleExpiresAt = row.idleExpiresAt
       const sinceMove = now.getTime() - row.lastSeenAt.getTime()
       if (sinceMove >= idleSlideEveryMs(FLOOR_SESSION.minIdleMinutes)) {
-        const timing = await siteTiming(client, device.siteId)
+        const timing = await deviceTiming(client, device)
         const next = idleSlide(row, now, timing.idleMinutes)
         if (next !== null) {
           idleExpiresAt = next

@@ -3,13 +3,14 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { INVOICED_STATES, type InvoicedState } from '@nexus/factory-domain/sales/orders/invoiced'
 import { atRiskOf, openUnitsOf, riskDaysFor } from '@nexus/factory-domain/sales/orders/later-columns'
-import { daysLate, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from './access'
 import { limitedToSomeCustomers } from './customers'
 import { viewWhere, type ListFilters } from './orders'
+import { floorSaysOf, orderLateOf, type FloorSays } from './late'
 import { dayOrNull } from './store'
 import { invoicedByOrder, piecesOf, riskRulesOf, type OrderPieces, type RiskRule } from './view-facts'
 
@@ -42,9 +43,9 @@ export interface SummaryQuery extends ListFilters {
 type Terms = Readonly<Record<string, string>>
 
 /** The list's row terms, as the address names them (the door filters are made of these). */
-const VIEW_KEYS = ['status', 'open', 'late', 'deposit', 'reaccept', 'companyId', 'partyId', 'promiseFrom', 'promiseTo', 'q', 'brand', 'cf', 'invoiced', 'atRisk', 'customerUrgency', 'currency', 'shippedNotInvoiced' /* B-TH-244 */, 'kind' /* B-SA-020 */, 'profile' /* B-SA-021 */, 'waiting' /* B-SA-070 */, 'phase' /* B-CW-002 */, 'priority' /* B-CL-005 */, 'f' /* N33 */] as const
+const VIEW_KEYS = ['status', 'open', 'late', 'deposit', 'reaccept', 'ours', 'companyId', 'partyId', 'promiseFrom', 'promiseTo', 'q', 'brand', 'cf', 'invoiced', 'atRisk', 'customerUrgency', 'currency', 'shippedNotInvoiced' /* B-TH-244 */, 'kind' /* B-SA-020 */, 'profile' /* B-SA-021 */, 'waiting' /* B-SA-070 */, 'phase' /* B-CW-002 */, 'priority' /* B-CL-005 */, 'f' /* N33 */] as const
 /** Flags whose `false` narrows nothing (a door's `true` takes its place). */
-const FLAGS: ReadonlySet<string> = new Set(['open', 'late', 'reaccept', 'atRisk', 'shippedNotInvoiced' /* B-TH-244 */])
+const FLAGS: ReadonlySet<string> = new Set(['open', 'late', 'reaccept', 'ours', 'atRisk', 'shippedNotInvoiced' /* B-TH-244 */])
 
 function termsOf(query: SummaryQuery): Terms {
   const out: Record<string, string> = {}
@@ -81,6 +82,7 @@ interface Facts {
   readonly invoiced: ReadonlyMap<string, { readonly state: InvoicedState }>
   readonly rules: readonly RiskRule[]
   readonly today: BusinessDate
+  readonly floor: FloorSays
   readonly withPrice: boolean
 }
 
@@ -110,7 +112,7 @@ function figuresOf(rows: readonly ViewRow[], terms: Terms, facts: Facts) {
         { open: 'true' },
       ),
     },
-    late: door(rows.filter((row) => (daysLate(row.status, row.promiseDate, facts.today) ?? 0) > 0).length, { late: 'true' }),
+    late: door(rows.filter((row) => orderLateOf(row, facts.today, facts.floor) !== null).length, { late: 'true' }),
     atRisk: door(rows.filter((row) => atRiskOf(row.status, row.promiseDate, facts.today, riskDaysFor(facts.rules, row.companyId)) !== null).length, { atRisk: 'true' }),
     invoiced: Object.fromEntries(INVOICED_STATES.map((state) => [state, door(rows.filter((row) => stateOf(row) === state).length, { invoiced: state })])) as Record<InvoicedState, { count: number; filter: Terms | null }>,
     net: asMoney(
@@ -137,6 +139,7 @@ export async function orderSummary(caller: CommandCaller, query: SummaryQuery) {
       invoiced: await invoicedByOrder(client, where),
       rules: await riskRulesOf(client),
       today,
+      floor: await floorSaysOf(client),
       withPrice: heldGrains(actorOf(context)).has('price'),
     }
     const terms = termsOf(query)

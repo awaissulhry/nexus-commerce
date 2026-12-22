@@ -18,6 +18,7 @@ import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-pl
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
 import { waitsField } from '../../../lib/order-waits/schema' // N14
+import { lateSchema } from '../../../lib/production/late'
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -35,7 +36,7 @@ export type CustomerUrgency = (typeof CUSTOMER_URGENCIES)[number]
 export const ORDER_PRIORITY_LEVELS = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
 export type OrderPriorityLevel = (typeof ORDER_PRIORITY_LEVELS)[number] // F-CW-105
 // F-SA-214: why a waiting order waits (factory-domain sales/orders-depth WAIT_WORDS' codes, the row's `waits`).
-export const WAIT_REASONS = ['REQUEST_PENDING', 'NO_REQUEST', 'CREDIT_HOLD', 'MEASUREMENTS'] as const
+export const WAIT_REASONS = ['REQUEST_PENDING', 'NO_REQUEST', 'CREDIT_HOLD', 'MEASUREMENTS', 'MORE_MEASURES'] as const
 export type WaitReason = (typeof WAIT_REASONS)[number]
 // ---- F-SA-275 (the API's B-SA-070, `production=true`): the production part of a row — factory-domain production-brand's codes ----
 export { BRAND_STAGES, type BrandStage } from '@nexus/factory-domain/production-brand/stages'
@@ -72,7 +73,7 @@ export type DepositRequestStatus = (typeof DEPOSIT_REQUEST_STATUSES)[number]
 // F-OM-103 (M3-B9): + CAPARRA_PENITENZIALE, the kind the DB stores (db/sales.prisma DepositKind): an order that carries one parses.
 export const DEPOSIT_KINDS = ['ACCONTO', 'CAPARRA', 'CAPARRA_PENITENZIALE'] as const
 export const LINK_STATES = ['LIVE', 'REVOKED', 'USED_UP', 'EXPIRED'] as const
-export const ORDER_ACTIONS = ['changePromise', 'markReady', 'cancel', 'close'] as const
+export const ORDER_ACTIONS = ['changePromise', 'markReady', 'cancel', 'close', 'openAgain'] as const
 export type OrderAction = (typeof ORDER_ACTIONS)[number]
 /** B-W2a-30: the record's daily actions (factory-domain sales/orders/daily DAILY_ORDER_ACTIONS). */
 export const DAILY_ORDER_ACTIONS = ['amend', 'closeLines', 'reopenLines', 'copyAsQuote'] as const
@@ -161,6 +162,8 @@ export const orderRowSchema = z.object({
   requestedDate: z.string().nullable(),
   promiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   currency: z.string(),
   netAmount: z.number().optional(),
   grossAmount: z.number().optional(),
@@ -284,6 +287,8 @@ export interface OrderQuery {
   deposit?: 'OPEN' | null
   /** B-W2b-323: only orders whose change waits for the customer to accept it. */
   reaccept?: boolean
+  /** The orders that wait for OUR yes (less those that wait for more of the customer's measures). */
+  ours?: boolean
   /** B-TH-201: one customer's orders (`?party=` on the page). */
   partyId?: string | null
   /** B-TH-225: the label on the garment (a brand party's id, or `own`), and one company (`?brand=`, `?company=`). */
@@ -345,7 +350,8 @@ export function listOrders(api: ApiClient, query: OrderQuery, signal?: AbortSign
       open: query.open ? 'true' : undefined,
       late: query.late ? 'true' : undefined,
       deposit: query.deposit ?? undefined,
-      reaccept: query.reaccept ? 'true' : undefined, // B-W2b-323
+      reaccept: query.reaccept ? 'true' : undefined,
+      ours: query.ours ? 'true' : undefined, // B-W2b-323
       partyId: query.partyId ?? undefined, // B-TH-201
       brand: query.brand ?? undefined, // B-TH-225
       companyId: query.companyId ?? undefined, // B-TH-225
@@ -440,6 +446,7 @@ export function getOrderSummary(api: ApiClient, query: OrderQuery, group: 'party
       late: query.late ? 'true' : undefined,
       deposit: query.deposit ?? undefined,
       reaccept: query.reaccept ? 'true' : undefined,
+      ours: query.ours ? 'true' : undefined,
       partyId: query.partyId ?? undefined,
       brand: query.brand ?? undefined,
       companyId: query.companyId ?? undefined,
@@ -672,6 +679,8 @@ export const orderSchema = z.object({
   promiseDate: z.string().nullable(),
   originalPromiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   priority: z.number(),
   noWithdrawal: z.boolean(),
   depositRequired: z.boolean(),
@@ -863,14 +872,19 @@ export async function getOrder(api: ApiClient, id: string, signal?: AbortSignal)
 /** A new promise date with its reason, for the order or some of its lines (the first promise never changes). */
 // F-OO-142 (B-OO-009): why = `reasonCode`, the curated reason the customer reads; `reason` = the office's own note (may be empty).
 // F-OL-01: the reason is optional (ol-s1, B-OL-004: empty → the server writes its automatic words); so is the code.
-export async function changePromise(api: ApiClient, id: string, body: { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; /** owr-s4-f7 (row 33): a past day's "Save it anyway" */ override?: { reason: string; codes: string[] } }): Promise<Order> {
-  return (await api.request('PUT', `${orderPath(id)}/promise`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
+export async function changePromise(api: ApiClient, id: string, body: { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; /** owr-s4-f7 (row 33): a past day's "Save it anyway" */ override?: { reason: string; codes: string[] } }, idempotencyKey: string = newIdempotencyKey()): Promise<Order> {
+  return (await api.request('PUT', `${orderPath(id)}/promise`, { body, schema: one, idempotencyKey })).order
 }
 
 export async function markReady(api: ApiClient, id: string, body: { version: number; reason: string }): Promise<Order> {
   return (await api.post(`${orderPath(id)}/ready`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
 }
 
+
+/** A closed order opened again, with why (from then on a person closes it). */
+export async function openOrderAgain(api: ApiClient, id: string, body: { version: number; reason: string }): Promise<Order> {
+  return (await api.post(`${orderPath(id)}/open-again`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
+}
 
 export async function closeOrder(api: ApiClient, id: string, body: { version: number; reason?: string | null }): Promise<Order> {
   return (await api.post(`${orderPath(id)}/close`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order

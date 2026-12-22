@@ -52,6 +52,7 @@ import type { OrderView } from './views'
 import { planOrderCredit, recordOrderCredit, type OrderStep } from '../credit/check'
 // B-W2b-303 (SAL-205, SAL-207, SAL-277): a SALES_ORDER rule may make it wait; its priority; its season.
 import { priorityOf, type SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
+import type { OrderShape } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { askOrderApproval, planOrderApproval } from '../orders-depth/approval'
 import { assertOpenSeason } from '../seasons/store'
 // B-W2b-360 (SAL-353): a remake order's made-to-measure units wait for the factory review like any unit.
@@ -377,6 +378,16 @@ const invalid = (issues: Issue[]): Error =>
     return kit.every((check) => check !== null) ? new OverrideNeededError(kit as CheckResult[]) : new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be made like this.', all)
   })
 
+/** The order as a rule for a second person reads it, before it is made. */
+export const shapeOfPlan = (plan: Pick<ManualPlan, 'currency' | 'priced' | 'party'>, priorityLevel: OrderShape['priorityLevel']): OrderShape => ({
+  currency: plan.currency,
+  netAmount: plan.priced.netAmount,
+  customerCode: plan.party.row.code,
+  priorityLevel,
+  fromQuote: false,
+  lines: plan.priced.lines.map((line) => ({ kind: 'SIZE_GRID', quantity: line.quantity, unitPrice: line.unitPrice, priceSteps: null })),
+})
+
 /** orders.manage: "Confirm order" — the order typed by the office, made in ONE command (see the module's head). */
 export async function createManualOrder(caller: CommandCaller, body: ManualOrderBody, idempotencyKey?: string): Promise<{ order: OrderView }> {
   const context = officeContextOf(caller)
@@ -424,7 +435,7 @@ export async function makeManualOrderInCommand(tools: CommandTools, sent: Manual
   // B-W2b-303 (SAL-205): a SALES_ORDER rule that holds makes the order wait (a replacement of returned goods is not a sale:
   // creditStep null, no rule).
   const approval = creditStep
-    ? await planOrderApproval(tools, { ...(options.requesterId !== undefined ? { requesterId: options.requesterId } : {}), companyId: body.companyId, shape: { currency: plan.currency, netAmount: plan.priced.netAmount, customerCode: plan.party.row.code, priorityLevel: priority.priorityLevel, fromQuote: false, lines: plan.priced.lines.map((line) => ({ kind: 'SIZE_GRID', quantity: line.quantity, unitPrice: line.unitPrice, priceSteps: null })) } })
+    ? await planOrderApproval(tools, { ...(options.requesterId !== undefined ? { requesterId: options.requesterId } : {}), companyId: body.companyId, shape: shapeOfPlan(plan, priority.priorityLevel) })
     : null
   if (approval?.waits) status = 'PENDING_APPROVAL'
   // B-W2b-374 (XF3:02): options only on an order made CONFIRMED (the database's states), else refused in words.

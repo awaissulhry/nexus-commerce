@@ -243,6 +243,24 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
     expect(await workOrdersOf(ids.honest)).toEqual([])
   })
 
+  it('what of the material is missing, by name: needed, there, the lines it is for; no money, no supplier; nothing is written', async () => {
+    const before = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog"`)
+    const read = await ok('sales', 'GET', `/production/orders/${ids.honest}/print-start/materials`)
+    expect(read).toMatchObject({ orderId: ids.honest, planned: true })
+    expect(read.missing.length).toBeGreaterThan(0)
+    const seqs = (await admin<{ seq: number }>(`SELECT seq FROM "SalesOrderLine" WHERE "orderId" = $1`, [ids.honest])).map((row) => row.seq)
+    for (const row of read.missing as Json[]) {
+      expect(row.name, JSON.stringify(row)).toBeTruthy()
+      expect(Number(row.missing)).toBeGreaterThan(0)
+      expect(Number(row.needed)).toBeCloseTo(Number(row.there) + Number(row.missing), 3)
+      expect(row.lines.length, JSON.stringify(row)).toBeGreaterThan(0)
+      expect(seqs).toEqual(expect.arrayContaining(row.lines))
+    }
+    expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
+    expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)
+  })
+
   it('an order the press prints: the preview says READY, not refused, and nothing but a warning', async () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
     expect(preview).toMatchObject({ state: 'READY', refused: false })
@@ -392,8 +410,13 @@ describe('2.2 print and start (sales, without workorders.manage)', () => {
   })
 
   it('switch off: the work orders released, no basket', async () => {
-    const printed = await ok('sales', 'POST', start(ids.off), { version: await versionOf(ids.off), materialReason: 'Test: leather on its way' })
+    // "Start anyway": a tick, no words; the history says that it was ticked.
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
+    expect(preview.needsMaterialReason).toBe(true)
+    const printed = await ok('sales', 'POST', start(ids.off), { version: await versionOf(ids.off), override: { reason: '', codes: ['MATERIAL', ...preview.overrideCodes], ticked: ['MATERIAL', ...preview.overrideCodes] } })
     expect(printed.baskets).toBe(0)
+    const [history] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [ids.off])
+    expect(history!.after.overridden).toMatchObject({ reason: '', ticked: expect.arrayContaining(['MATERIAL']) })
     expect((await workOrdersOf(ids.off)).every((row) => row.status === 'RELEASED')).toBe(true)
     expect(await basketsOf(ids.off)).toEqual([])
   })
@@ -881,7 +904,6 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
  */
 describe('vid PR-17 — each refusal of the print\'s work orders in its own words; a size out of the range warns, per line', () => {
   type Problem = { code: string; class: string; workOrderNumber: string | null; words: string; params?: Record<string, string | number> }
-  const REASON = 'Test: the customer asked this size; the pattern is graded by hand (made up)'
   const JKT02 = 'SEED-JKT-02'
 
   it('a size out of the style\'s range: a SIZE_RANGE warning per line and size, with the range (never WORK_ORDERS); the press asks why, then makes and releases it', async () => {
@@ -918,8 +940,8 @@ describe('vid PR-17 — each refusal of the print\'s work orders in its own word
       expect(asked.issues.map((issue: Json) => issue.path)).toContain('problem/SIZE_RANGE')
       expect(await workOrdersOf(order)).toEqual([])
 
-      // With the reason: printed — the cells of the dropped size made and released, the release keeps what it went past.
-      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+      // With its tick: printed — the cells of the dropped size made and released, the release keeps what it went past.
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: '', codes: preview.overrideCodes, ticked: preview.overrideCodes } })
       const made = await workOrdersOf(order)
       expect(made.length).toBeGreaterThan(0)
       expect(made.every((row) => row.status === 'RELEASED')).toBe(true)
@@ -1005,7 +1027,8 @@ describe('vid PR-17 — each refusal of the print\'s work orders in its own word
  * FR-2 (fix round 2026-12-21, R2 #16): the two rare causes of a work order the print cannot make were WORK_ORDERS, the create's
  * English inside the Italian words. Each has its own code now, picked by the create's issue path (never its English):
  *   - the lines' making site is not an active plant (archived since the order was taken): MAKING_SITE_INACTIVE;
- *   - the lines are ordered to a revision that is OBSOLETE now: REVISION_OBSOLETE, with the revision's number.
+ *   - the lines are ordered to a revision that is OBSOLETE now and never was in use: REVISION_OBSOLETE, with the revision's number. One that WAS
+ *     in use is whole: the order keeps it with a tick (OLD_VERSION).
  * The preview and the press say the same; no work order is made. Every name and number is made up.
  * WRITTEN, NOT RUN (Owner rule: tests at the end).
  */
@@ -1038,7 +1061,7 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
     const [line] = await admin<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
     // Revision 99 of the style, obsolete (a copy of one of its revisions, made up); every line of the style is ordered to it.
     const old = newId()
-    await force(`INSERT INTO "StyleRevision" SELECT * FROM jsonb_populate_record(NULL::"StyleRevision", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'revision', 99, 'status', 'OBSOLETE') FROM "StyleRevision" r WHERE "styleId" = $2 ORDER BY revision DESC LIMIT 1))`, [old, line!.styleId])
+    await force(`INSERT INTO "StyleRevision" SELECT * FROM jsonb_populate_record(NULL::"StyleRevision", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'revision', 99, 'status', 'OBSOLETE', 'releasedAt', NULL, 'releasedById', NULL) FROM "StyleRevision" r WHERE "styleId" = $2 ORDER BY revision DESC LIMIT 1))`, [old, line!.styleId])
     await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $3 WHERE "orderId" = $1 AND "styleId" = $2`, [order, line!.styleId, old])
     const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
     const problems = preview.problems as Problem[]
@@ -1056,6 +1079,12 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
     expect(pressed.issues.map((issue: Json) => issue.path)).toContain('problem/REVISION_OBSOLETE')
     expect(pressed.issues.map((issue: Json) => issue.path)).not.toContain('problem/WORK_ORDERS')
     expect(await workOrdersOf(order)).toEqual([])
+    // The same revision, but it was in use once: a warning in both languages, no stop.
+    await force(`UPDATE "StyleRevision" SET "releasedAt" = now() WHERE id = $1`, [old])
+    const kept = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    expect(kept.overrideCodes).toContain('OLD_VERSION')
+    const warning = (kept.problems as (Problem & { said?: { en: string; it: string } })[]).find((problem) => problem.code === 'OLD_VERSION')!
+    expect(warning).toMatchObject({ class: 'WARN', said: { en: expect.stringContaining('This order is made to version 99.'), it: expect.stringContaining('versione 99') } })
   })
 })
 // ── end FR-2 ──

@@ -78,7 +78,8 @@
     "sentence": {
       "sign": "Signing the result is an e-signature: confirm it with a fresh code.",
       "release": "Releasing garments is an e-signature: confirm it with a fresh code.",
-      "loosenRule": "Loosening a quality rule needs a fresh code."
+      "loosenRule": "Loosening a quality rule needs a fresh code.",
+      "closeProblem": "Closing a problem is your signature: confirm it with a fresh code."
     },
     "cancelled": "Nothing was done: the code was not given."
   },
@@ -453,11 +454,11 @@
       "FINAL": "Final",
       "FINALHint": "The finished garments of a work order.",
       "INLINE": "In-line",
-      "INLINEHint": "During production; comes with a later wave.",
+      "INLINEHint": "During production: ticks on the basket do it",
       "RETURN": "Return",
       "RETURNHint": "Garments a customer sent back: grade each one.",
       "held": {
-        "inline": "In-line inspections come later.",
+        "inline": "You cannot start an in-line inspection.",
         "return": "Inspecting returns needs the rights to see customer returns and to grade them.",
         "lot": "Lots need the right to see a lot's quality record."
       },
@@ -981,7 +982,7 @@
     "subjectBatch": "Batch {batch}",
     "subjectSerial": "Garment {serial}",
     "print": "Print",
-    "noMoney": "Read only. Costs, prices and wages never appear here. The PDF pack and the link for authorities come later.",
+    "noMoney": "Read only. Costs, prices and wages never appear here.",
     "loading": "Reading the evidence…",
     "failed": "The evidence could not be read",
     "notFound": {

@@ -8,6 +8,7 @@ import {
   boardContract,
   floorLineContract,
   giveGroupUndoContract,
+  giveManyContract,
   handoverContract,
   mineContract,
   moveContract,
@@ -35,6 +36,7 @@ import { myWorkPoll, myWorkPollContract } from './mywork-read'
 import { dispatchOperators } from './operators'
 import { printedPaper, printedPdf } from './print'
 import { takeBackGive } from './take-back'
+import { giveBaskets } from './give-many'
 import { giveOrder, undoGiveGroup } from './order-give'
 import { withdrawGive, withdrawOrder } from './withdraw'
 
@@ -63,6 +65,8 @@ export default defineRoutes('production.dispatch', manifest, async (app) => {
   app.post('/production/dispatch/assignments/:assignmentId/take-back', { schema: takeBackContract }, async (request) => takeBackGive(request, request.params.assignmentId, request.body))
   // S5 N25: take back any time (the office and the team leader), a whole order given or taken back at once, its one Undo.
   app.post('/production/dispatch/assignments/:assignmentId/withdraw', { schema: withdrawContract }, async (request) => withdrawGive(request, request.params.assignmentId, request.body, idempotencyKeyFrom(request)))
+  // The baskets named, whatever their steps and work orders: one press, one group, the same Undo as a whole order's.
+  app.post('/production/dispatch/give', { schema: giveManyContract }, async (request, reply) => reply.code(201).send(await giveBaskets(request, request.body, idempotencyKeyFrom(request))))
   app.post('/production/dispatch/orders/:salesOrderId/give', { schema: orderGiveContract }, async (request, reply) => reply.code(201).send(await giveOrder(request, request.params.salesOrderId, request.body, idempotencyKeyFrom(request))))
   app.post('/production/dispatch/orders/:salesOrderId/withdraw', { schema: orderWithdrawContract }, async (request) => withdrawOrder(request, request.params.salesOrderId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/dispatch/give-groups/:groupId/undo', { schema: giveGroupUndoContract }, async (request) => undoGiveGroup(request, request.params.groupId, idempotencyKeyFrom(request)))

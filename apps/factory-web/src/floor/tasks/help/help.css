@@ -38,6 +38,81 @@
   padding-bottom: var(--nds-space-12);
 }
 
+/* ── "What is wrong?": someone hurt first, then six pictures, two a row; the words are never broken inside ─────────────── */
+.fw-six-hurt.nds-floor-btn {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 5.5rem;
+  padding: var(--nds-space-12) var(--nds-space-16);
+  text-align: start;
+}
+.fw-six-hurt .nds-floor-btn-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-six-hurt-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-six-hurt-title {
+  font-size: var(--nds-density-font-numeral);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-six-hurt-line {
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-medium);
+}
+.fw-six {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--nds-density-gap);
+}
+.fw-six-tile.nds-floor-btn {
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 7rem;
+  padding: var(--nds-space-12) var(--nds-space-8);
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  text-align: center;
+}
+.fw-six-tile .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
+}
+.fw-six-tile .nds-floor-icon > svg {
+  width: 2rem;
+  height: 2rem;
+}
+.fw-six-tile .nds-floor-btn-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  max-width: 100%;
+  white-space: normal;
+}
+.fw-six-word {
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.25;
+  text-wrap: balance;
+  hyphens: none;
+  overflow-wrap: normal;
+}
+.fw-six-state {
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-medium);
+}
+
 /* "Where are you?": every place of the factory in one look at 390 px, the icon beside its word. */
 .fw-hp-where .nds-floor-tiles {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));

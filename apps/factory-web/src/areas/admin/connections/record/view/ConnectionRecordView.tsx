@@ -265,7 +265,6 @@ function SettingsTab({ model, account }: { model: ConnectionRecordModel; account
           <SecretField label={t('conn.secrets.webhook')} state={account.webhookSecret} replaceHeld={t('conn.secret.replaceHeld')} />
         </div>
       </Card>
-      <p className="fw-adm-hint">{t('conn.settings.later')}</p>
     </div>
   )
 }

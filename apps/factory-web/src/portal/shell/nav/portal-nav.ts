@@ -134,9 +134,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       // B-W2b-194: New order & reorder (SCR-185). F-CP-152: the draft order's start for who keeps drafts, the request like an
       // e-mail for who may order. owb-po4.2: a tab of the phone's bottom bar.
       { id: 'orders.new', label: 'nav.newOrder', href: '/orders/new', icon: Plus, permission: 'portal.orderDrafts.edit', anyOf: ['portal.orderDrafts.edit', 'portal.orderRequests.manage'], phone: 'tab', built: true },
-      // F-PR-11: My production — owb-po4.1 (plan § 5 F): a row under Orders (and the order's Overview, owb-po5). Its id and its key
-      // `g p` stay (owr-s1-19: no count — the menu counts only Orders and Prices).
-      { id: 'production', label: 'nav.production', href: '/production', icon: Factory, permission: 'portal.production.view', key: 'p', built: true },
+      // The orders in production are the Orders page's look "Where it is": no row of its own; its address and its key `g p` open it there.
+      { id: 'production', label: 'nav.production', href: '/production', icon: Factory, permission: 'portal.production.view', key: 'p', menu: false, built: true },
       // B-W2b-197: Returns & claims (SCR-187) — owb-po4.1: a row under Orders (and "Report a complaint or a return…" on the
       // order's Shipments, owb-po6). Its id stays (owr-s1-19: no count).
       { id: 'returns', label: 'nav.returns', href: '/returns', icon: RotateCcw, permission: 'portal.returns.view', built: true },
@@ -364,9 +363,10 @@ export function portalPlace(nav: AreaNav, path: string, defs: readonly PortalAre
 
 /**
  * The `g` chords of the person's areas (`g h` Home, `g o` Orders or Jobs, `g d` Documents): key → address. owb-po4.1: + a page
- * that moved inside an area keeps its key (`g p` Production, a row under Orders), after the areas' own.
+ * that moved inside an area keeps its key, after the areas' own. A page with no row keeps its key too (`g p`: where the pieces are) for a
+ * person who may open it (`can`).
  */
-export function portalChords(nav: AreaNav, defs: readonly PortalAreaDef[] = PORTAL_AREAS): Record<string, string> {
+export function portalChords(nav: AreaNav, can: (permission: string) => boolean = () => false, defs: readonly PortalAreaDef[] = PORTAL_AREAS): Record<string, string> {
   const keyOf = new Map<string, string | undefined>(defs.flatMap((def) => [[def.id, def.key] as const, ...(def.pages ?? []).map((page) => [page.id, page.key] as const)]))
   const chords: Record<string, string> = {}
   for (const area of nav.areas) {
@@ -378,18 +378,19 @@ export function portalChords(nav: AreaNav, defs: readonly PortalAreaDef[] = PORT
       const key = keyOf.get(item.id)
       if (key && !chords[key]) chords[key] = item.href
     }
+    for (const page of defs.find((def) => def.id === area.id)?.pages ?? []) if (page.menu === false && page.built && page.key && !chords[page.key] && can(page.permission)) chords[page.key] = page.href
   }
   return chords
 }
 
 /** owb-po4.1: the label of the area or row a chord opens (the shortcuts list names it: "Go to Production"). */
-export function portalChordLabel(nav: AreaNav, href: string): string | null {
+export function portalChordLabel(nav: AreaNav, href: string, defs: readonly PortalAreaDef[] = PORTAL_AREAS): string | null {
   for (const area of nav.areas) {
     const item = area.sections?.flatMap((section) => section.items).find((row) => row.href === href)
     if (item) return item.label
     if (area.href === href) return area.label
   }
-  return null
+  return defs.flatMap((def) => def.pages ?? []).find((page) => page.menu === false && page.href === href)?.label ?? null
 }
 
 /** Where a record opens for this person: its own page once built, else null (the frame's record page). */

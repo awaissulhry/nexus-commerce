@@ -16,6 +16,7 @@ export const manifest = defineManifest({
   'POST /plant/machines': { audiences: ['office'], permission: 'plant.machines.manage', scope: 'record' },
   'PATCH /plant/machines/:machineId': { audiences: ['office'], permission: 'plant.machines.manage', scope: 'record' },
   'POST /plant/machines/:machineId/retire': { audiences: ['office'], permission: 'plant.machines.manage', scope: 'record' },
+  'POST /plant/machines/:machineId/back-in-use': { audiences: ['office'], permission: 'plant.machines.manage', scope: 'record' },
   // B-W2b-136: machines in depth.
   'GET /plant/machines/depth': { audiences: ['office'], permission: 'plant.view', scope: 'record' },
   'GET /plant/machines/attention': { audiences: ['office'], permission: 'plant.view', scope: 'record' },

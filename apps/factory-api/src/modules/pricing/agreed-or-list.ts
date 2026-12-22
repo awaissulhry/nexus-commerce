@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { countingPrice } from '@nexus/factory-domain/pricing/standing'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -65,13 +66,13 @@ export async function agreedSourcesOf(db: Reader, input: { readonly companyId: s
   if (styleIds.length === 0 || !isUuid(input.companyId) || !isUuid(input.partyId)) return { agreed: [], steps: [] }
   const rows = await db.agreedPrice.findMany({
     where: { companyId: input.companyId, partyId: input.partyId, year: { lte: yearOfDay(input.day) }, styleId: { in: styleIds } },
-    select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, step: { select: { fromQty: true } } },
+    select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, standingPrice: true, step: { select: { fromQty: true } } },
   })
   if (rows.length === 0) return { agreed: [], steps: [] }
   const years = [...new Set(rows.map((row) => row.year))]
   const steps = await db.agreedPriceStep.findMany({ where: { partyId: input.partyId, year: { in: years } }, select: { year: true, fromQty: true } })
   return {
-    agreed: rows.map((row) => ({ styleId: row.styleId, materialValueId: row.materialValueId, year: row.year, fromQuantity: row.step.fromQty, unitPrice: row.unitPrice.toString(), state: row.state })),
+    agreed: rows.map((row) => ({ styleId: row.styleId, materialValueId: row.materialValueId, year: row.year, fromQuantity: row.step.fromQty, ...countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }) })),
     steps: steps.map((step) => ({ year: step.year, fromQuantity: step.fromQty })),
   }
 }

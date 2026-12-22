@@ -1,0 +1,201 @@
+{
+  "title": "Problems",
+  "tab": {
+    "decide": "To decide",
+    "hold": "On hold",
+    "work": "Rework & scrap",
+    "done": "Done",
+    "floor": "From the floor"
+  },
+  "more": {
+    "label": "More",
+    "all": "All problems, with cost and cause",
+    "holds": "All holds and their tags"
+  },
+  "loading": "Reading…",
+  "retry": "Try again",
+  "cancel": "Cancel",
+  "many": "There are more than this list can show. Pick a plant at the top.",
+  "show": {
+    "label": "Show",
+    "all": "All",
+    "mine": "Mine",
+    "floor": "Floor",
+    "customer": "Customer",
+    "supplier": "Supplier"
+  },
+  "empty": {
+    "decide": "No problem waits for you.",
+    "done": "No problem was finished yet.",
+    "hold": "Nothing stands still.",
+    "floor": "Nothing new from the floor.",
+    "floorSub": "What a worker sends with “Tell the office” comes here."
+  },
+  "going_one": "{count} has its answer: the work goes on",
+  "going_other": "{count} have their answer: the work goes on",
+  "nobody": "Nobody yet",
+  "critical": "Not safe to use",
+  "stopped": "Stopped",
+  "state": {
+    "waits": "Waits for a yes",
+    "answered": "Answered"
+  },
+  "ended": {
+    "CLOSED": "Closed",
+    "CANCELLED": "It was no problem"
+  },
+  "pane": {
+    "pick": "Pick a problem on the left.",
+    "pickDone": "Pick one to see how it ended.",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "toldBy": "told by {who}, {at}",
+    "toldNoName": "told on the floor, {at}",
+    "photo": "Photo {n}",
+    "more": "More about it: cost, cause, report",
+    "askCustomer": "Ask the customer…",
+    "mistake": "It is no problem"
+  },
+  "ask": {
+    "title": "What do we do?",
+    "place": "Where does it go back to?",
+    "wordFor": "A word for {place} (you may leave it empty)",
+    "word": "A word about it (you may leave it empty)",
+    "second2": "A second person says yes before anything happens.",
+    "notYou": "You can read this problem. The people on the cards can answer it.",
+    "material": "Material: back to the supplier, or a lower grade…",
+    "second": "Sell it as second quality…"
+  },
+  "answer": {
+    "REPAIR": "Repair it",
+    "REPAIRsub": "Back to {place}. It is checked again after.",
+    "MAKE_AGAIN": "Make it again",
+    "MAKE_AGAINsub": "This one is scrap. A new one is cut.",
+    "AS_IS": "Take it as it is",
+    "AS_ISsub": "Asks a second person.",
+    "SCRAP": "Scrap",
+    "SCRAPsub": "Asks a second person."
+  },
+  "held": {
+    "busy": "One moment…",
+    "NOT_IN_WORK": "Only for goods in work.",
+    "NOT_WHOLE": "Only for whole pieces.",
+    "CRITICAL": "Not for something that is not safe.",
+    "NO_WORDS": "The factory’s list has no such decision yet.",
+    "ask": "Ask {who}",
+    "nobody": "Nobody here may do this yet."
+  },
+  "answered": {
+    "title": "The answer",
+    "by": "{who}, {at}",
+    "elsewhere": "Decided on the problem’s own page."
+  },
+  "yes": {
+    "note": "This throws goods away or takes them as they are. Say yes only when you have seen it.",
+    "waitsFor": "Waits for the yes of {who}.",
+    "waits": "Waits for the yes of {who}.",
+    "nobody": "a second person"
+  },
+  "carry": {
+    "note": "It has its yes. Press to make the work.",
+    "elsewhere": "It goes on on the problem’s own page."
+  },
+  "close": {
+    "waits": "The work is made. {who} closes the problem."
+  },
+  "open": {
+    "words": "Somebody still has a task for this problem. It is finished first, then you answer.",
+    "go": "Open the task"
+  },
+  "press": {
+    "yes": "Yes, do it",
+    "no": "No, answer again",
+    "takeBack": "Take it back",
+    "carry": "Make the work",
+    "close": "Close it…",
+    "andClose": "…and close it",
+    "again": "Open it again"
+  },
+  "hold": {
+    "since": "since {at}",
+    "decide": "Decide…",
+    "letGo": "Let it go",
+    "letGoQuality": "Let it go…",
+    "open": "Open the work order",
+    "byQuality": "Quality lets it go",
+    "reason": "Let go from Problems."
+  },
+  "told": {
+    "kind": {
+      "IDEA": "An idea",
+      "WRONG": "Something is wrong",
+      "THANKS": "A thank you"
+    },
+    "only": {
+      "IDEA": "An idea, without words",
+      "WRONG": "Something is wrong, without words",
+      "THANKS": "Thank you!"
+    },
+    "voice": "A voice message",
+    "noName": "without a name",
+    "listen": "Listen",
+    "toProblem": "Make it a problem…",
+    "putAway": "I read it",
+    "bringBack": "Bring it back",
+    "away": "Read by {who}, {at}",
+    "awayToo_one": "Show the {count} that was read",
+    "awayToo_other": "Show the {count} that were read"
+  },
+  "raise": {
+    "open": "New problem…",
+    "title": "New problem",
+    "what": "What is wrong?",
+    "code": "Code of the basket, order or lot",
+    "codeHint": "Scan it or type it. Leave it empty when there is none.",
+    "quantity": "How many are wrong?",
+    "quantityHint": "Empty: all of the basket.",
+    "words": "More words (you may leave it empty)",
+    "photo": "A photo",
+    "photoOther": "Another photo",
+    "photoLost": "The problem is there, but the photo did not arrive. Add it on the problem’s page.",
+    "stop": "Stop it until somebody decides",
+    "critical": "It is not safe to use",
+    "send": "Send",
+    "sendStop": "Send and stop it",
+    "heldTitle": "Say what is wrong first.",
+    "heldCode": "To stop it, give its code.",
+    "heldQuantity": "Type a whole number."
+  },
+  "said": {
+    "WAITS_FOR_YES": "Your answer stands. It waits for a second person.",
+    "DECIDED": "Done. The work is made.",
+    "CLOSED": "Done. The problem is closed.",
+    "TAKEN_BACK": "The answer was taken back.",
+    "mistake": "Taken off: it was no problem.",
+    "again": "The problem is open again, with a new number.",
+    "raised": "The problem is in the list.",
+    "raisedStopped": "The problem is in the list, and the goods stand still.",
+    "letGo": "{what}: hold taken off.",
+    "heldAgain": "{what} is on hold again.",
+    "putAway": "Read.",
+    "broughtBack": "It is in the list again."
+  },
+  "problem": {
+    "read": "The list could not be read.",
+    "forbidden": "Your role may not do this.",
+    "moved": "Somebody changed it in the meantime. Look again.",
+    "offline": "No connection. Nothing was changed.",
+    "other": "That did not work. Try again.",
+    "code": "Nothing here has this code. Check it, or leave it empty.",
+    "voice": "The voice message did not open.",
+    "PROBLEM_NOT_NOW": "It has an answer already.",
+    "PROBLEM_NOT_IN_WORK": "This is only for goods in work.",
+    "PROBLEM_NOT_WHOLE": "This is only for whole pieces.",
+    "PROBLEM_CRITICAL": "Something that is not safe is never taken as it is.",
+    "PROBLEM_NO_WORDS": "The factory’s list has no such decision yet. Add it under Defects & dispositions.",
+    "PROBLEM_OPEN_ACTION": "Somebody still has a task for this problem. It is finished first.",
+    "PROBLEM_NO_STEP": "Pick where it goes back to.",
+    "PROBLEM_WAITS": "It waits for the yes of a second person.",
+    "PROBLEM_OWN_ANSWER": "The yes comes from another person than the answer."
+  }
+}

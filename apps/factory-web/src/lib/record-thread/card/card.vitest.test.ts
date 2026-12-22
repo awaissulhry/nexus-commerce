@@ -61,16 +61,21 @@ describe('each kind of bubble says who reads it in words and icons, never by sid
     expect(emailDetailsOf(OURS)).toMatchObject({ to: [BRAND_ALPHA.contact.email], sent: true, status: 'DELIVERED' })
   })
 
-  it('an Office note: the one yellow, the lock with "Office only", the @name coloured in its words (no "Mentioned:" line)', () => {
+  it('an Office note: the one yellow, "Office only" once with its lock, the @name coloured in its words (no "Mentioned:" line)', () => {
     const html = card(NOTE)
     expect(html).toContain('fw-rt-msg is-note')
     expect(html).not.toContain('is-theirs')
     expect(html).not.toContain('is-ours')
-    expect(html).toContain('class="fw-rt-mi fw-rt-lock" title="Office only"')
+    // Its label says it; the foot says nothing twice. Later in a run the label is gone and the foot keeps the lock.
+    expect(html).toMatch(/class="fw-rt-waud is-yellow">.*?Office only/)
+    expect(html).not.toContain('class="fw-rt-mi fw-rt-lock"')
+    const later = render(createElement(MessageCard, { message: NOTE, context: CONTEXT, run: { side: 'others', first: false, last: true, showName: false, showReader: false } }))
+    expect(later).not.toContain('fw-rt-waud')
+    expect(later).toContain('class="fw-rt-mi fw-rt-lock" title="Office only"')
     expect(html).toContain('<span class="fw-rt-mention">@Alex Demo</span>')
     expect(textOf(html)).not.toContain('Mentioned:')
     expect(html).toContain('aria-label="Bea Esempio, Office note, office only, 17:30"')
-    expect(card(NOTE, CONTEXT, 'it')).toContain('title="Solo ufficio"')
+    expect(textOf(card(NOTE, CONTEXT, 'it'))).toContain('Solo ufficio')
   })
 
   it('the floor: a ticked note says "Also on the floor"; a station’s comment "From the floor" with the "?" tile and no worker name', () => {
@@ -79,7 +84,7 @@ describe('each kind of bubble says who reads it in words and icons, never by sid
     expect(textOf(station)).toContain('A person on the floor')
     expect(station).toContain('<span class="fw-rt-av is-run is-hidden" aria-hidden="true">?</span>')
     expect(station).toContain('title="From the floor"')
-    expect(footMarks(STATION)).toEqual([{ key: 'foot.office', icon: 'lock' }, { key: 'foot.fromFloor', icon: 'tablet' }])
+    expect(footMarks(STATION)).toEqual([{ key: 'foot.fromFloor', icon: 'tablet' }]) // the lock means the office alone
     expect(audienceKey(STATION)).toBe('audience.floor')
   })
 
@@ -99,9 +104,9 @@ describe('each kind of bubble says who reads it in words and icons, never by sid
     expect(html).toContain('class="fw-rt-mi is-bad" title="Bounced"')
   })
 
-  it('every delivery state has its word in both languages; delivered is two ticks in the time’s grey — never blue, never "read"', () => {
+  it('every delivery state has its word in both languages; a mail is never two ticks: they say that somebody opened the chat, which no mail tells', () => {
     for (const locale of ['en', 'it'] as const) for (const state of DELIVERY_STATES) expect(CATALOGUE[locale]['record-thread-card'][`delivery.${state}`]).toBeTruthy()
-    expect(DELIVERY_STATES.filter((state) => deliveryMark(state).icon === 'checks')).toEqual(['DELIVERED'])
+    expect(DELIVERY_STATES.filter((state) => deliveryMark(state).icon === 'checks')).toEqual([])
     expect(deliveryMark('DELIVERED').tone).toBe('plain')
     for (const state of ['BOUNCED', 'COMPLAINED', 'FAILED'] as const) expect(deliveryMark(state)).toEqual({ icon: 'alert', tone: 'bad' })
     expect(CATALOGUE.en['record-thread-card']['delivery.QUEUED']).toBe('Waiting to send')
@@ -279,10 +284,10 @@ describe('B-TH-236: Correct, “In reply to”, “Corrected below”, the amoun
     expect(textOf(card(corrected, CONTEXT, 'it'))).toContain('Corretto')
     expect(jumping(corrected)).toContain('<button type="button" class="fw-rt-corrected">Corrected</button>')
     expect(card(corrected)).not.toContain('href="#message-')
-    // A corrected floor note: "Correction of" on top, the lock and the tablet with their words in the foot.
+    // A corrected floor note: "Correction of" on top, the tablet with its words in the foot (the lock means the office alone).
     const floorFix = card({ ...FLOOR_NOTE, corrects: { id: 'n-1', author: 'Carlo Prova', excerpt: 'grey mesh', at: FLOOR_NOTE.at } })
     expect(textOf(floorFix)).toContain('Correction of')
-    expect(floorFix).toContain('title="Office only"')
+    expect(floorFix).not.toContain('title="Office only"')
     expect(floorFix).toContain('title="Also on the floor"')
   })
 
@@ -768,7 +773,7 @@ describe('pt-w1 W1.1 — the shared message row', () => {
 
   it('RowModel has no audience, note, author id or office field (the narrow row both doors fill)', () => {
     // owr-s1-7b: `atMe` (the reader's own @name, highlighted) beside `names`.
-    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system'>()
+    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system' | 'seen'>()
     const start = row.indexOf('export interface RowModel {')
     const model = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(model).toContain('readonly kindClass: string')

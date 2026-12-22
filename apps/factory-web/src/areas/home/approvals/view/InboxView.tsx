@@ -333,9 +333,6 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
         </div>
         <div className="fw-apv-actions">
           {mailSwitch}
-          <Button size="sm" heldReason={t('later.W3')}>
-            {t('band.outOfOffice')}
-          </Button>
           <Menu
             label={<MoreHorizontal size={16} aria-hidden />}
             align="right"

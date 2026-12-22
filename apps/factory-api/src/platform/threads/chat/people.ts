@@ -105,6 +105,17 @@ async function orderPortalPeopleOf(client: Reader, pair: { orderIds: string[]; r
   return unique((await client.orderPortalPerson.findMany({ where: { endedAt: null, OR: where }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
 }
 
+/** The people somebody put into this chat (an order's followers and portal people, a group's members, a customer's general one). In the tenant's scope. */
+export async function chatPeopleIdsOf(client: Reader, type: ChatRecordType, id: string): Promise<string[]> {
+  if (type === 'ChatGroup') return unique((await client.chatGroupMember.findMany({ where: { groupId: id, endedAt: null }, select: { userId: true } })).map((row) => row.userId))
+  if (type === 'Party') {
+    const portal = await client.user.findMany({ where: { partyId: id, audience: 'PARTNER', status: 'ACTIVE' }, select: { id: true } })
+    return unique([...portal.map((row) => row.id), ...(await factoryPeopleOf(client, id)).map((person) => person.userId)])
+  }
+  const pair = await orderPairOf(client, type, id)
+  return unique([...(await officeFollowersOf(client, pair)), ...(await orderPortalPeopleOf(client, pair))])
+}
+
 /** The answer from the people's ids (in order, once each), the faces book and the rights. */
 function answerOf(kind: ChatKind, userIds: readonly string[], book: FaceBook, options: { readonly makerId: string | null; readonly addPeople: boolean }): ChatPeopleAnswer {
   const people: ChatPerson[] = []

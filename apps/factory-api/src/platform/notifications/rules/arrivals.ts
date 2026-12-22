@@ -1,0 +1,80 @@
+import { can } from '@nexus/factory-domain/core/permissions'
+import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/events'
+import { events as returnEvents } from '@nexus/factory-domain/portal-returns/events'
+import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
+import { priceFactsOf, priceRecordOf } from '../../../modules/sales/order-price/facts'
+import { setsPrices } from '../../../modules/sales/order-price/read'
+import { whoHas } from '../../../modules/sales/orders/before-work'
+import type { Draft, FanOutRule, RuleContext } from '../fan-out'
+import { officeActorOf } from '../view-follow/rules'
+import { customerOf, orderManagersOf } from './brand-production'
+
+/**
+ * What a customer sends us rings at once (a bell, "Assigned to me"), one bell for a person and an act:
+ *
+ *   portal_order_request.sent   a new order, sent by the customer (an order the office typed and confirmed itself rings nobody): whoever takes
+ *                               its orders (orders.manage over the company and the customer). Has a line no price yet, whoever of them sees
+ *                               prices reads that they set it — the same card stands on their Today (modules/sales/order-price/read).
+ *   open_order_point.reminded   a colleague asks once more: whoever sets prices, or the designers on the order, hear what is still open.
+ *   return_request.sent         the customer wants to send something back: whoever keeps returns (sales.returns.manage), over the same place.
+ *
+ * The customer's name and our number only: never an amount, never the customer's words. Somebody limited to other customers hears nothing.
+ */
+
+const payloadOf = <T>(type: string, raw: unknown): T => [...orderingEvents, ...returnEvents].find((event) => event.type === type)!.payload.parse(raw) as T
+
+export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
+  {
+    name: 'orders.cameIn',
+    events: ['portal_order_request.sent'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const { requestId } = payloadOf<{ requestId: string }>('portal_order_request.sent', raw)
+      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: requestId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, sentById: true } })
+      // Taken back or decided meanwhile, or sent by the office's own Confirm: it waits for nobody.
+      if (!row || row.status !== 'SENT') return []
+      const sender = row.sentById ? await context.tx.user.findUnique({ where: { id: row.sentById }, select: { audience: true } }) : null
+      const customer = sender?.audience === 'PARTNER' ? await customerOf(context, row.partyId) : null
+      if (!customer) return []
+      const priced = await priceRecordOf(context.tx, 'REQUEST', row.id)
+      const unpriced = priced !== null && (await priceFactsOf(context.tx, priced, context.now)).state === 'MISSING'
+      const out: Draft[] = []
+      for (const userId of await orderManagersOf(context, 'PortalOrderRequest', row.companyId, row.partyId)) {
+        const reader = await context.reader(userId)
+        const sets = unpriced && !!reader && setsPrices({ companyId: row.companyId, partyId: row.partyId })(reader.actor)
+        out.push({ userId, category: 'ASSIGNMENT', record: { type: 'PortalOrderRequest', id: row.id, label: row.number ?? '—' }, companyId: row.companyId, anchor: null, messageKey: sets ? 'notifications.orders.cameWithoutPrice' : 'notifications.orders.cameIn', params: { customer: customer.name }, actorId: null })
+      }
+      return out
+    },
+  },
+  {
+    name: 'orders.pointReminded',
+    events: ['open_order_point.reminded'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const { recordType, recordId, what } = payloadOf<{ recordType: 'SalesOrder' | 'PortalOrderRequest'; recordId: string; what: 'PRICE' | 'DESIGN' }>('open_order_point.reminded', raw)
+      const kind = recordType === 'SalesOrder' ? 'ORDER' : 'REQUEST'
+      const record = await priceRecordOf(context.tx, kind, recordId)
+      const customer = record ? await customerOf(context, record.partyId) : null
+      if (!record || !customer) return []
+      const actorId = await officeActorOf(context, recordType, recordId)
+      const who = await whoHas(context.tx, context.tenantId, { kind, recordId, what }, context.now)
+      return who.filter((person) => person.id !== actorId).map((person): Draft => ({ userId: person.id, category: 'ASSIGNMENT', record: { type: recordType, id: record.id, label: record.number ?? '—' }, companyId: record.companyId, anchor: null, messageKey: what === 'PRICE' ? 'notifications.orders.remindPrice' : 'notifications.orders.remindDesign', params: { customer: customer.name }, actorId }))
+    },
+  },
+  {
+    name: 'returns.asked',
+    events: ['return_request.sent'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const { returnId } = payloadOf<{ returnId: string }>('return_request.sent', raw)
+      const row = await context.tx.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, companyId: true, partyId: true, status: true } })
+      const customer = row && row.status === 'REQUESTED' ? await customerOf(context, row.partyId) : null
+      if (!row || !customer) return []
+      const out: Draft[] = []
+      for (const userId of await context.people()) {
+        const reader = await context.reader(userId)
+        if (!reader || !can(reader.actor, SALES_RETURNS_MANAGE, { companyId: row.companyId, partyId: row.partyId })) continue
+        out.push({ userId, category: 'ASSIGNMENT', record: { type: 'ReturnAuthorisation', id: row.id, label: row.number }, companyId: row.companyId, anchor: null, messageKey: 'notifications.returns.customerAsks', params: { customer: customer.name }, actorId: null })
+      }
+      return out
+    },
+  },
+])

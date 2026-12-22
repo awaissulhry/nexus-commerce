@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
@@ -62,6 +62,15 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     const warehouse = readRow({ id: 'w1', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'RECEIVED' } })
     expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
+  })
+  it('"Needs you" says that a design waits for the customer, or that they want another one, until the work is ready', () => {
+    const design = (id: string, life: 'SENT' | 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_TO_SHIP', word: 'WAITS' | 'APPROVED' | 'CHANGE' | null) => readRow({ id, life, news: { ...PRODUCTION_ROW.news, problems: 0, design: word } })
+    const kinds = (rows: Parameters<typeof needsOf>[0]) => needsOf(rows).map((need) => `${need.kind}:${need.row?.id}`)
+    expect(kinds([design('w1', 'CONFIRMED', 'WAITS'), design('c1', 'IN_PRODUCTION', 'CHANGE'), design('s1', 'SENT', 'WAITS')])).toEqual(['confirm:s1', 'designChange:c1', 'print:w1', 'designWaits:w1', 'designWaits:s1'])
+    expect(kinds([design('a1', 'IN_PRODUCTION', 'APPROVED'), design('n1', 'IN_PRODUCTION', null)])).toEqual([])
+    expect(kinds([design('r1', 'READY_TO_SHIP', 'WAITS')])).toEqual(['ship:r1'])
+    // Who does not manage orders does not read it.
+    expect(needsOfReader(needsOf([design('w2', 'IN_PRODUCTION', 'WAITS')]), ['orders.view', 'shipping.manage'])).toEqual([])
   })
   it('"Needs you" holds a card only for who may do its act, by the real roles: nobody reads "Confirm the order" who may not confirm', () => {
     const all = needsOf([
@@ -210,18 +219,19 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
 })
 
 describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the department tiles numbered, an empty tile "—"', () => {
-  it('who does the orders’ next acts: Needs you = these only — the queue is read and drawn for everyone else', () => {
+  it('who does the orders’ next acts: these first, then what only this person can solve — the whole queue is drawn for everyone else', () => {
     expect([readsTodayQueue(true), readsTodayQueue(false)]).toEqual([false, true])
     const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
     expect(part).toContain('const acts = orders && doesOrderActs(session.permissions)')
     expect(part).toContain('const queued = readsTodayQueue(acts)')
     // the queue's read waits for a reader of no order; its rows and its "Show more" follow it
     expect(part).toMatch(/useEffect\(\(\) => \{\s*if \(!queued\) return\s*const control = new AbortController\(\)\s*fetchToday\(/)
-    expect(part).toContain("const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []")
+    // … and beside the orders' acts, what only this person can solve (needs-all.vitest.test).
+    expect(part).toContain("const rowsNeeding = (queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []).map((item) => queueItem(item, prefix))")
     expect(part).toContain("{queued && queue.status === 'ready' && queue.value.cursor ? (")
     // ready and failed by what the reader reads: the sheet + the board, or the queue
-    expect(part).toContain("const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'")
-    expect(part).toContain("const needsFailed = acts ? first.status === 'failed' : queue.status === 'failed'")
+    expect(part).toContain("const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null")
+    expect(part).toContain("const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'")
     // pin moved: under Needs you no "The last changes could not be read now." line (Last changes says its own failure)
     expect(part).not.toContain("orders && first.status === 'failed' ? <p className=\"fw-onow-quiet\">{t('orders.changesFailed')}</p>")
   })
@@ -300,5 +310,15 @@ describe('L1 row 0 — "The factory now" asks the Baskets board only with its ri
     expect(part).toMatch(/if \(boardRight\)\s*readBoard\(api, \{\}, control\.signal\)[^]*?\.catch\(\(\) => !control\.signal\.aborted && noBoard\(\)\)\s*else noBoard\(\)/)
     expect(part).toMatch(/const noBoard = \(\) => \{\s*setBoard\(\{ status: 'failed' \}\)\s*readSheet\(api, \{ life: 'production'/)
     expect(part).toContain('}, [api, orders, boardRight])')
+  })
+})
+
+describe('the mailbox that lets no mail out', () => {
+  it('is a card for who can repair it, and for nobody else; a pause, or no mailbox yet, is no alarm', () => {
+    const mail = { because: 'STOPPED' as const, canConnect: true, href: '/w/SCA/admin/connections' }
+    expect(mailCardOf(mail, true)).toEqual({ href: '/w/SCA/admin/connections?connect=1', silent: false })
+    // Nobody answers there: seen too, with nothing to repair at once.
+    expect(mailCardOf({ ...mail, because: 'NO_ANSWER' }, true)).toEqual({ href: '/w/SCA/admin/connections', silent: true })
+    expect([mailCardOf(mail, false), mailCardOf({ ...mail, canConnect: false }, true), mailCardOf({ ...mail, because: 'NOT_CONNECTED' }, true), mailCardOf({ ...mail, because: 'PAUSED' }, true), mailCardOf(null, true)]).toEqual([null, null, null, null, null])
   })
 })

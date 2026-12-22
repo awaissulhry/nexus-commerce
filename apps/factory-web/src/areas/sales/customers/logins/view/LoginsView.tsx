@@ -15,6 +15,7 @@ import { RulesBanner } from '../../new-brand/view/RulesBanner'
 import type { Login, LoginBrand, Logins } from '../api'
 import { daysUntil, NS, rowActs, type Act, type Filter, type LoginWindow } from '../model'
 import '../logins.css'
+import { MailNowConnect } from '../../../../../lib/mail-now/view/MailNowLine'
 
 /**
  * Who can sign in, as rows: the list of every brand (Customers › Logins) and the card of one organisation (a customer's People, a
@@ -264,7 +265,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
       {model.rules.map((rules) => (
         <RulesBanner key={rules.companyId} rules={rules} onAsk={() => actions?.onAskRules?.(rules.companyId)} />
       ))}
-      {model.answer && !model.answer.mailReady && <Banner tone="warning" title={t('mailOff.title')}>{t('mailOff.body')}</Banner>}
+      {model.answer && !model.answer.mailReady && <Banner tone="warning" title={t('mailOff.title')}>{t('mailOff.body')} <MailNowConnect /></Banner>}
       {model.problem && <Failed problem={model.problem} onRetry={actions?.onRetry} />}
       {!model.answer ? (
         model.problem ? null : <Reading />

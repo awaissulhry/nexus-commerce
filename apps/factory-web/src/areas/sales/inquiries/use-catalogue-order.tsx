@@ -15,6 +15,7 @@ import { acceptBodyOf, acceptDone, acceptDraftOf, type CatalogueActions, type Ca
 import { findCustomerStyles } from './api'
 import { intoOf, linesToMap, mapStylesOf, MAP_INTO_MAX, type MapInto } from './catalogue-model'
 import { useStyleDetails } from './use-style-details'
+import { useEndUndo } from '../orders/record/take-back/use-end-undo'
 // ---- end F-CP-157
 import { fieldLines, inquiriesCan, readProblem, writeProblem, type Loaded, type Notice } from './model'
 
@@ -42,6 +43,8 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<CatalogueDialog | null>(null)
   const [handled, setHandled] = useState<string | null>(null)
+  const again = useRef<() => void>(() => undefined)
+  const ended = useEndUndo(useCallback(() => again.current(), []))
   const readId = useRef(0)
   const keyRef = useRef<string | null>(null)
   const ownWrite = useRef(0)
@@ -69,6 +72,12 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
     [api, requestId, mayRead],
   )
 
+  // The no taken back: this order and the list read again.
+  again.current = () => {
+    ownWrite.current = Date.now()
+    void load(true)
+    told.current.onChanged?.()
+  }
   useEffect(() => {
     setDialog(null)
     setNotice(null)
@@ -116,7 +125,7 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
       } else {
         const value = await refuseCatalogueOrder(api, now.request.id, { version: now.request.version, reason: dialog.reason.trim() }, keyRef.current)
         setLoaded({ status: 'ready', value })
-        setNotice({ key: 'catalogue.done.refused', params: { number }, tone: 'success' })
+        ended({ kind: 'REFUSE', id: now.request.id, number })
       }
       keyRef.current = null
       setDialog(null)

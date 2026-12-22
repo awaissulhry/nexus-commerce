@@ -8,7 +8,7 @@
     "picked_one": "{count} ordine spuntato · {pieces} capi",
     "picked_other": "{count} ordini spuntati · {pieces} capi",
     "readOnly": "Il tuo ruolo legge questo elenco; le vendite e chi spedisce pianificano le spedizioni.",
-    "empty": "Niente è pronto da spedire ora.",
+    "empty": "Nulla è pronto da spedire. Arriva qui quando la qualità passa l'ultimo pezzo.",
     "together": "Questi ordini possono partire in una spedizione.",
     "pieces_one": "{count} capo pronto",
     "pieces_other": "{count} capi pronti",
@@ -20,7 +20,8 @@
     "bulk": "Azioni per gli ordini spuntati",
     "selected_one": "{count} scelto",
     "selected_other": "{count} scelti",
-    "clear": "Togli"
+    "clear": "Togli",
+    "nobody": "Pronti, nessuno li ha chiesti"
   },
   "act": {
     "makeShipment": "Crea una spedizione…",
@@ -29,7 +30,16 @@
     "addTo": "Aggiungi a {number}",
     "ship": "Spedisci…",
     "shipReady": "Spedisci i capi pronti…",
-    "plan": "Pianifica una spedizione…"
+    "plan": "Pianifica una spedizione…",
+    "left": "È partita",
+    "together_one": "Spedisci {count} ordine…",
+    "together_other": "Spedisci {count} ordini insieme…",
+    "theyLeft": {
+      "COURIER": "Partite tutte e {count} con {name}",
+      "COURIER_none": "Partite tutte e {count} senza corriere",
+      "OUR_DRIVER": "Partite tutte e {count} con il nostro autista",
+      "THEY_COLLECT": "{name} ha ritirato tutte e {count}"
+    }
   },
   "held": {
     "noRight": "Il tuo ruolo non pianifica spedizioni",
@@ -65,7 +75,7 @@
     "noCarrier": "Corriere non scelto",
     "carries": "Porta {orders}",
     "left": "Partita il {day}",
-    "pack": "Imballala…",
+    "pack": "Prepara…",
     "openPlan": "Apri il piano…",
     "open": "Apri la spedizione {number}",
     "sentOn": "inoltrata al cliente",
@@ -75,11 +85,52 @@
     "onHold": "Ferma",
     "shipIt": "Spedisci",
     "arrivedAct": "È arrivata al magazzino",
-    "deliveredAct": "Segna come consegnata"
+    "deliveredAct": "Segna come consegnata",
+    "started": "Iniziate, non ancora imballate",
+    "packed": "Imballate, aspettano l'autista",
+    "package": "Pacco",
+    "packageNo": "Pacco {seq}",
+    "boxes_one": "{count} scatola",
+    "boxes_other": "{count} scatole",
+    "paperAt": "documento ed etichetta del {day}",
+    "noPaper": "manca il documento",
+    "waitsDriver": "aspetta l'autista",
+    "makePaper": "Fai il documento…",
+    "openIt": "Apri la spedizione",
+    "papers": "Di nuovo documento ed etichetta (PDF)",
+    "takeBackPaper": "Annulla il documento, riapri la scatola",
+    "takeBack": "Riprendi…",
+    "more": "Altro di {number}",
+    "older": "Le più vecchie sono nell'elenco completo",
+    "no": {
+      "way": "Nulla è in viaggio.",
+      "arrived": "Nulla è ancora arrivato.",
+      "all": "Ancora nessuna spedizione."
+    },
+    "invoiceTravels": "viaggia con la sua fattura: una volta partita, torna solo come reso",
+    "notArrived": "Non è arrivata…",
+    "track": "Seguila da {name}"
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova",
   "filter": {
     "promised": "Promesso"
+  },
+  "tab": {
+    "label": "Spedizioni",
+    "send": "Da mandare",
+    "way": "In viaggio",
+    "warehouse": "Nel nostro magazzino",
+    "arrived": "Arrivate",
+    "all": "Tutte"
+  },
+  "find": {
+    "label": "Cerca un ordine, una spedizione o un cliente",
+    "placeholder": "Cerca…"
+  },
+  "more": {
+    "label": "Altro di Spedizioni",
+    "list": "L'elenco completo: filtri, ritiri, chiusura del giorno, esportazione",
+    "settings": "Corrieri, stampanti e indirizzi"
   }
 }

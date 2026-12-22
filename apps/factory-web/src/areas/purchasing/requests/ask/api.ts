@@ -62,7 +62,8 @@ export function askOptions(api: ApiClient, query: { siteId?: string | null; q?: 
 
 export interface AskBody {
   siteId: string
-  itemId: string
+  /** null: not in the list of materials; the description says what. */
+  itemId: string | null
   itemColourId: string | null
   description: string | null
   quantity: string
@@ -156,4 +157,9 @@ export function cancelAsked(api: ApiClient, body: ManyBody, idempotencyKey: stri
 /** Refuse requests with the reason (a buyer). */
 export function rejectAsked(api: ApiClient, body: ManyBody, idempotencyKey: string) {
   return api.post('/purchasing/ask-to-buy/reject', { body, schema: manySchema, idempotencyKey })
+}
+
+/** The buyer says which material an open request for something that was not in the list is. */
+export async function nameMaterial(api: ApiClient, request: { readonly id: string; readonly version: number }, body: { readonly itemId: string; readonly itemColourId: string | null; readonly quantity: string; readonly uom: Uom }, idempotencyKey: string): Promise<void> {
+  await api.post(`/purchasing/ask-to-buy/${encodeURIComponent(request.id)}/material`, { body: { version: request.version, ...body }, schema: z.unknown(), idempotencyKey })
 }

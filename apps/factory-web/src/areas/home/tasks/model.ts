@@ -16,7 +16,7 @@ import { TASK_TILES, type Assignable, type TaskItem, type TaskTile } from '../..
  */
 
 /** Whose tasks: mine (assigned to me) or made by me. "My team's" waits for teams (People, W2b): drawn, held with why. */
-export const TASK_SCOPES = ['MINE', 'TEAM', 'CREATED'] as const
+export const TASK_SCOPES = ['MINE', 'CREATED'] as const
 export type TasksScope = 'MINE' | 'CREATED'
 
 export const scopeOf = (value: string | null | undefined): TasksScope => (value === 'CREATED' ? 'CREATED' : 'MINE')

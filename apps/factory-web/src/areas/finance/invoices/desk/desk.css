@@ -1,0 +1,301 @@
+/* Finance › Invoices: the numbers, one card with the lists, the side with the paper. DS tokens only; the paper keeps its own colours. */
+.fw-ivd-card > :last-child {
+  padding: 0;
+}
+
+.fw-ivd-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: 0 var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-ivd-tools,
+.fw-ivd-acts,
+.fw-ivd-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-ivd-tools {
+  padding: var(--nds-space-6) 0;
+}
+
+.fw-ivd-tools form {
+  width: 15rem;
+  max-width: 100%;
+}
+
+/* The list and its side: more room for the list than an open record takes elsewhere. */
+.fw-ivd-body .fw-split {
+  gap: 0;
+}
+
+.fw-ivd-body .fw-split.is-open {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+}
+
+.fw-ivd-body .fw-split-back {
+  display: none;
+}
+
+.fw-ivd-list {
+  position: relative;
+  min-width: 0;
+}
+
+.fw-ivd-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-height: 34px;
+  padding: 0 var(--nds-space-12);
+  background: var(--nds-surface-sunken);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-ivd-group h2,
+.fw-ivd-side-head h2 {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-ivd-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-ivd-row > .nds-prow {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+
+.fw-ivd-tick {
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  width: 34px;
+  padding-left: var(--nds-space-8);
+}
+
+.fw-ivd-what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fw-ivd-what > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fw-ivd-sum {
+  min-width: 6.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-ivd-until {
+  width: 9rem;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-ivd-until.is-late,
+.fw-ivd-owing .is-late {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-ivd-more {
+  padding: var(--nds-space-12);
+}
+
+.fw-ivd-bar,
+.fw-ivd-side-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border);
+  padding: var(--nds-space-12);
+}
+
+.fw-ivd-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* ---- the side ---- */
+.fw-ivd-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  border-left: 1px solid var(--nds-border);
+}
+
+.fw-ivd-side-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-ivd-back {
+  display: none;
+}
+
+.fw-ivd-side-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+}
+
+.fw-ivd-side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.fw-ivd-ticks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.fw-ivd-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
+.fw-ivd-go > :first-child:not(:only-child) {
+  margin-right: auto;
+}
+
+.fw-ivd-paper {
+  padding: var(--nds-space-12);
+  background: var(--nds-surface-sunken);
+}
+
+.fw-ivd-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.fw-ivd-letter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.fw-ivd-quote {
+  margin: 0;
+  padding-left: var(--nds-space-12);
+  border-left: 3px solid var(--nds-border);
+}
+
+/* ---- who has not paid; the papers of an order ---- */
+.fw-ivd-owing {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-ivd-owing th,
+.fw-ivd-owing td {
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+  text-align: left;
+  font-weight: inherit;
+}
+
+.fw-ivd-owing th[scope='row'] > * {
+  display: block;
+}
+
+.fw-ivd-owing td {
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-ivd-hide {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.fw-ivd-papers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-ivd-papers > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+@media (max-width: 1023px) {
+  .fw-ivd-body .fw-split.is-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-ivd-side {
+    border-left: 0;
+  }
+
+  .fw-ivd-back {
+    display: flex;
+    flex-basis: 100%;
+  }
+
+  .fw-ivd-side-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 639px) {
+  .fw-ivd-row .fw-ivd-until {
+    width: auto;
+  }
+
+  .fw-ivd-row .fw-ivd-sum {
+    min-width: 0;
+  }
+
+  .fw-ivd-row .nds-prow {
+    flex-wrap: wrap;
+  }
+
+  .fw-ivd-tools,
+  .fw-ivd-tools form {
+    width: 100%;
+  }
+}

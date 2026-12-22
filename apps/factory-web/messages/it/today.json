@@ -15,10 +15,16 @@
     "factoryPieces": "I pezzi degli ordini in produzione, per reparto.",
     "openBoard": "Apri la bacheca dei cesti",
     "needs": "Serve a te",
+    "mailStopped": "Dalla fabbrica non parte più nessuna email",
+    "mailStoppedDo": "Ricollega la casella…",
+    "mailSilent": "Il servizio di posta non risponde: ora non parte nessuna email",
+    "mailSilentDo": "Guarda",
     "needsNone": "Nulla attende.",
     "need": {
       "confirm": "Conferma l’ordine",
       "print": "Stampa e avvia il lavoro",
+      "designChange": "Il cliente vuole un altro disegno",
+      "designWaits": "Il disegno aspetta il cliente",
       "problem_one": "Un problema in reparto",
       "problem_other": "{count} problemi in reparto",
       "ship": "Scegli come spedire",
@@ -38,6 +44,32 @@
     },
     "changesNone": "Ancora nessuna modifica.",
     "whoDepartment": "Reparto {name}",
-    "deptTile": "{no} · {name}"
+    "deptTile": "{no} · {name}",
+    "lacks": {
+      "CERTIFICATE": "{name}: manca il certificato",
+      "PRODUCT": "{name}: non ancora rilasciato",
+      "MATERIAL": "{name}: {amount} da ordinare",
+      "waits_one": "{orders} lo aspetta prima della stampa",
+      "waits_other": "{orders} lo aspettano prima della stampa",
+      "waitsMore_one": "{orders} e {count} altro lo aspettano prima della stampa",
+      "waitsMore_other": "{orders} e altri {count} lo aspettano prima della stampa",
+      "press": {
+        "CERTIFICATE": "Aggiungi il certificato",
+        "PRODUCT": "Apri il prodotto",
+        "MATERIAL": "Ordinalo"
+      }
+    },
+    "bell_one": "{count} riga nuova nella campanella",
+    "bell_other": "{count} righe nuove nella campanella",
+    "bellOpen": "Leggi",
+    "alerts_one": "{count} avviso per tutti",
+    "alerts_other": "{count} avvisi per tutti",
+    "moreMine": "Altro per te",
+    "ready": {
+      "title": "Prepara la fabbrica",
+      "sub_one": "{count} cosa da fare prima del primo ordine",
+      "sub_other": "{count} cose da fare prima del primo ordine",
+      "press": "Continua"
+    }
   }
 }

@@ -178,8 +178,8 @@ describe('owr-s5-ov-c3b-web (C23) — the same join again with the reason', () =
     const join = screen.slice(screen.indexOf('const joinAnyway'))
     expect(join.indexOf('setAnyway(null)')).toBeGreaterThan(-1)
     expect(join.indexOf('setAnyway(null)')).toBeLessThan(join.indexOf('store.crewDone(true)'))
-    // While the window is open, Esc is the window's Cancel only and a badge scan is held.
-    expect(screen).toContain("escape: !anyway && (step.kind === 'pin' || step.kind === 'names')")
+    // While the window is open, Esc is the window's Cancel only and a badge scan is held (an own phone has no step before its PIN).
+    expect(screen).toContain("escape: !anyway && !own && (step.kind === 'pin' || step.kind === 'names')")
     expect(readFileSync(new URL('./view/SignInView.tsx', import.meta.url), 'utf8')).toContain('disabled={model.busy || Boolean(model.anyway)}')
   })
 })

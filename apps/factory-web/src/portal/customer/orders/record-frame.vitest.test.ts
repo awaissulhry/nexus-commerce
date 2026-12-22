@@ -124,7 +124,6 @@ function betaModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf().map((item) => ({ ...item, orderNumber: BRAND_BETA.numbers.order, customerRef: BRAND_BETA.customerRef })) },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,
@@ -303,9 +302,9 @@ describe('w1.4 — the notices: one slot, the most serious first, the rest behin
     const offline = slot.indexOf('No connection — showing what was loaded at')
     expect(failed).toBeGreaterThan(0)
     expect(offline).toBeGreaterThan(failed)
-    const sent = draw(betaCase(betaRecord(), 'overview', { offlineSince: '2026-11-25T08:00:00Z', notice: { tone: 'success', key: 'notice.changeSent' } }), 'en')
+    const sent = draw(betaCase(betaRecord(), 'overview', { offlineSince: '2026-11-25T08:00:00Z', notice: { tone: 'success', key: 'notice.asked' } }), 'en')
     const after = sent.slice(sent.indexOf('fw-rcf-notices-list'))
-    expect(after.indexOf('No connection')).toBeLessThan(after.indexOf('Your change request was sent.'))
+    expect(after.indexOf('No connection')).toBeLessThan(after.indexOf('Asked: the factory has it.'))
     const view = readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')
     expect(view).toContain("import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'")
   })

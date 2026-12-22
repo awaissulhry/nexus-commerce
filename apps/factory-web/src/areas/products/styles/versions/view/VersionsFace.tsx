@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Check, FileText, History } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
@@ -30,7 +31,7 @@ export function VersionsAnswer({ style }: { style: StyleView }) {
   )
 }
 
-export function RevisionsSection({ lines, onRetry }: { lines: Read<readonly RevisionLine[]>; onRetry?: () => void }) {
+export function RevisionsSection({ lines, onRetry, again }: { lines: Read<readonly RevisionLine[]>; onRetry?: () => void; /** "Go back to this one", on a version that is not in use any more. */ again?: (version: RevisionLine) => ReactNode }) {
   const { t } = useProductWords()
   const tv = useT(VERSIONS_NS)
   const { say, locale } = useWords()
@@ -61,6 +62,7 @@ export function RevisionsSection({ lines, onRetry }: { lines: Read<readonly Revi
                 {/* owr-s4-14b (SP-22 / SP-23; prod.js:109 `fmtT(r.t).slice(0, 5)`): the day as the design, "17/10". */}
                 <small>{[row.who === null ? null : 'name' in row.who ? row.who.name : say(row.who), shortDay(row.at, locale), row.note].filter(Boolean).join(' · ')}</small>
               </span>
+              {row.status === 'OBSOLETE' && again?.(row)}
               <Pill tone={REVISION_FLAG_TONE[row.status]}>{t(`versions.flag.${row.status}`)}</Pill>
             </li>
           ))}

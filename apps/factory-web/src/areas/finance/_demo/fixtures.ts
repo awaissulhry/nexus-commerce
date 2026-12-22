@@ -19,7 +19,7 @@ import { abilitiesOf, type FinanceAbilities } from '../_shared/model'
 export const PREFIX = '/w/DEMO'
 export const TODAY = '2026-10-29'
 export const at = (day: number, hour: number, minute = 0, month = 10) => new Date(Date.UTC(2026, month - 1, day, hour, minute)).toISOString()
-const uid = (block: string, n: number) => `0190f0e2-${block}-7000-8000-${String(n).padStart(12, '0')}`
+export const uid = (block: string, n: number) => `0190f0e2-${block}-7000-8000-${String(n).padStart(12, '0')}`
 export const COMPANY = DEMO_COMPANIES[0].id
 
 // ---- roles ------------------------------------------------------------------------------------------------------------------

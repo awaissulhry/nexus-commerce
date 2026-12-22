@@ -37,9 +37,9 @@ export type ProblemResult = z.infer<typeof problemResultSchema>
 export const problemAnswerSchema = z.object({ batchId: z.string(), results: z.array(problemResultSchema), notFound: z.number(), replayed: z.boolean() })
 export type ProblemAnswer = z.infer<typeof problemAnswerSchema>
 
-/** One report: the same text in each named order's thread (1 to 50 of its own orders, each once). */
-export const reportProblem = (api: ApiClient, body: { readonly orderIds: readonly string[]; readonly body: string }, idempotencyKey: string = newIdempotencyKey()): Promise<ProblemAnswer> =>
-  api.post('/portal/production/problems', { body: { orderIds: [...body.orderIds], body: body.body }, schema: problemAnswerSchema, idempotencyKey })
+/** One report: the same text in each named order's thread (1 to 50 of its own orders, each once); photos for ONE order only. */
+export const reportProblem = (api: ApiClient, body: { readonly orderIds: readonly string[]; readonly body: string; readonly fileIds?: readonly string[] }, idempotencyKey: string = newIdempotencyKey()): Promise<ProblemAnswer> =>
+  api.post('/portal/production/problems', { body: { orderIds: [...body.orderIds], body: body.body, ...(body.fileIds?.length ? { fileIds: [...body.fileIds] } : {}) }, schema: problemAnswerSchema, idempotencyKey })
 
 /** What one order's message may point to: the files we shared on it, and the messages of its conversation (newest first). */
 export interface PointerSources {

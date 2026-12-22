@@ -27,6 +27,7 @@ import { attachStateProblem } from './attach'
 import { contactsOf, documentsClock, documentsCommand, lockShipmentDocuments, readDocuments } from './read'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * The shipment's documents link (B-W1-49; SAL-099, LOG-020; A2 SCR-101 "Download a document", links.frame "Ask for a new
@@ -356,7 +357,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
  * logged by kind only (never the token, the link or the address).
  */
 export async function renewDocumentLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

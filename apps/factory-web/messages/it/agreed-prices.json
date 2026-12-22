@@ -66,7 +66,8 @@
     },
     "yesAll_one": "Sì al nuovo prezzo",
     "yesAll_other": "Sì a tutti i {count} nuovi prezzi",
-    "step": "Scaglione di quantità"
+    "step": "Scaglione di quantità",
+    "add": "Nuovo prezzo concordato"
   },
   "cell": {
     "agreed": "concordato",
@@ -85,7 +86,19 @@
     "ask": "Chiedete",
     "wish": "prezzo desiderato",
     "wishLabel": "Il prezzo che desiderate (o lasciate vuoto)",
-    "askSend": "Chiedete"
+    "askSend": "Chiedete",
+    "counts": {
+      "yes": {
+        "office": "fino ad allora vale {price}",
+        "portal": "fino al vostro sì vale {price}"
+      },
+      "answer": {
+        "office": "fino alla tua risposta vale {price}",
+        "portal": "fino alla risposta della fabbrica vale {price}"
+      }
+    },
+    "takeBack": "Riprendi",
+    "sayYes": "Di’ sì a {price}"
   },
   "add": {
     "product": "Prodotto",
@@ -153,7 +166,9 @@
     "noOffer": "Nessun nuovo prezzo in attesa.",
     "asked": "Chiesto. La fabbrica risponde. Nessun prezzo cambia prima.",
     "askedMany": "{count} chiesti. La fabbrica risponde.",
-    "nothingToAsk": "Niente da chiedere nella selezione."
+    "nothingToAsk": "Niente da chiedere nella selezione.",
+    "takenBack": "Ripreso. Vale il prezzo concordato prima.",
+    "undone": "Annullato. La richiesta aspetta di nuovo."
   },
   "refused": {
     "price": "Serve un numero, o una somma come =500+20.",

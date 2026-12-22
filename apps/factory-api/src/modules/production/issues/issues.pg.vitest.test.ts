@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -857,3 +858,35 @@ describe('B-PT-010b an office ask names the other orders it is answered together
   })
 })
 // ── end B-PT-010b ──
+
+// Last on purpose: it reports one more problem, which the counts above do not know.
+describe('photos with a problem', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('photos go with a problem of ONE order: files of that order only — another order’s or another brand’s file sends nothing', async () => {
+    const file = async (orderId: string, partyId: string): Promise<string> => {
+      const id = newId()
+      const store = (await one<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [T]))!.id
+      await admin(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt")
+         VALUES ($1, $2, $3, 'SalesOrder', $4, 'DOCUMENT', $5, 'image/jpeg', 100, $6, $7, $8, 'AVAILABLE', $9::"FileAudience"[], $10, now())`,
+        [id, T, w.companyId, orderId, `Made-up ${id.slice(-4)}.jpg`, createHash('sha256').update(id).digest('hex'), store, `t/${T}/c/${w.companyId}/2026/${newId()}`, ['OFFICE', 'PARTNER'], partyId],
+      )
+      return id
+    }
+    const send = (orderIds: readonly string[], fileIds: readonly string[], body: string) => browsers.betaProd.post('/portal/production/problems', { orderIds, body, fileIds }, { headers: { 'idempotency-key': newId() } })
+    const photo = await file(beta2.orderId, ids.b)
+    const answer = await send([beta2.orderId], [photo], 'Made-up: the seam is open, see the photo.')
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    const [issue] = await issuesOfBatch((answer.body as Json).batchId)
+    expect((await one<{ files: string[] }>(`SELECT "attachmentFileIds"::text[] AS files FROM "Message" WHERE id = $1`, [issue!.messageId]))!.files).toEqual([photo])
+
+    const messages = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "tenantId" = $1`, [T]))!.n
+    const before = await messages()
+    expect((await send([w.b.salesOrderId, beta2.orderId], [photo], 'Made-up: two orders.')).status).toBe(400)
+    for (const foreign of [await file(w.b.salesOrderId, ids.b), await file(w.a.salesOrderId, ids.a)]) {
+      const refused = await send([beta2.orderId], [foreign], 'Made-up: a file of another order.')
+      expect(refused.status).toBe(409)
+      expect(findMarkers(refused.body, aMarkers)).toEqual([])
+    }
+    expect(await messages()).toBe(before)
+  })
+})

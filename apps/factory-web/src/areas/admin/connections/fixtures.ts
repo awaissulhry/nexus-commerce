@@ -141,6 +141,7 @@ export const INBOUND: InboundDelivery[] = [
 const identity = (n: number, extra: Partial<SendingIdentity> & Pick<SendingIdentity, 'domain' | 'companyId'>): SendingIdentity => ({
   id: uid(300 + n),
   kind: 'CONVERSATION',
+  ownMailbox: false,
   fromAddress: `noreply@${extra.domain}`,
   displayName: 'Officina Demo',
   displayNamePolicy: 'PERSON_VIA_COMPANY',

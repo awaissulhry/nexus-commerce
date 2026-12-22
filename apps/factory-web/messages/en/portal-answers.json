@@ -1,0 +1,92 @@
+{
+  "order": "Your order {n}",
+  "kind": {
+    "CONCESSION": "Concession",
+    "SAMPLE": "Sample",
+    "COLOUR": "Colour",
+    "LEATHER": "Leather",
+    "ARTWORK": "Design",
+    "PROOF": "Design",
+    "REVISED_ORDER": "Changed order",
+    "SIGNATURE": "Document to sign",
+    "FABRIC": "Fabric",
+    "TRIM": "Trim",
+    "REPROMISE": "New date",
+    "COUNTER_OFFER": "Our suggestion"
+  },
+  "strip": {
+    "open": "Look at {name}, {about}",
+    "design_one": "{count} design needs your yes.",
+    "design_other": "{count} designs need your yes.",
+    "sample_one": "{count} sample needs your yes.",
+    "sample_other": "{count} samples need your yes.",
+    "material_one": "{count} material needs your yes.",
+    "material_other": "{count} materials need your yes.",
+    "thing_one": "{count} thing needs your yes.",
+    "thing_other": "{count} things need your yes.",
+    "waits": "The factory waits for it.",
+    "look": "Look…",
+    "lookAll": "Look at all {count}…"
+  },
+  "row": {
+    "REPROMISE": "A new date: is it fine for you?",
+    "COUNTER_OFFER": "Our suggestion: is it fine for you?",
+    "REVISED_ORDER": "Your order changed: is it right so?",
+    "CONCESSION": "A question about quality",
+    "SIGNATURE": "A document to sign",
+    "look": "Look…"
+  },
+  "window": {
+    "titleOne": "{name}: your yes?",
+    "title": {
+      "design_one": "{count} design: your yes?",
+      "design_other": "{count} designs: your yes?",
+      "sample_one": "{count} sample: your yes?",
+      "sample_other": "{count} samples: your yes?",
+      "material_one": "{count} material: your yes?",
+      "material_other": "{count} materials: your yes?",
+      "thing_one": "{count} thing: your yes?",
+      "thing_other": "{count} things: your yes?"
+    },
+    "how": "Take the tick off what is not right yet.",
+    "signed": "Signed as {name}.",
+    "signedMade": "Signed as {name}. The factory makes it as shown here.",
+    "later": "Later",
+    "yesOne": "Yes",
+    "yesThese_one": "Yes to this {count}",
+    "yesThese_other": "Yes to these {count}",
+    "changeOnly_one": "Send what to change",
+    "changeOnly_other": "Send {count} changes",
+    "both": "Yes to {yes}, change {change}",
+    "nothing": "Tick one, or say what to change.",
+    "sending": "Sending…",
+    "tick": "Yes",
+    "isYes": "{name}, {about}: yes",
+    "isOpen": "{name}, {about}: not yet",
+    "big": "See it big",
+    "all": "Back to all",
+    "change": "Say what to change…",
+    "notSo": "No, because…",
+    "changeWhat": "What must change?",
+    "itIsRight": "It is right",
+    "fileFailed": "{name} could not be opened.",
+    "again": "Try again",
+    "reading": "Reading…",
+    "readFailed": "It could not be read."
+  },
+  "said": {
+    "yesTo": "You said yes to {name}. The factory gets it in 10 seconds.",
+    "changeTo": "You asked for a change of {name}. The factory gets it in 10 seconds.",
+    "yes_one": "You said yes. The factory gets it in 10 seconds.",
+    "yes_other": "You said yes to {count}. The factory gets it in 10 seconds.",
+    "change_one": "You asked for a change. The factory gets it in 10 seconds.",
+    "change_other": "You asked for {count} changes. The factory gets them in 10 seconds.",
+    "both": "Yes to {yes}, change {change}. The factory gets it in 10 seconds.",
+    "undone": "Taken back. It waits for you again.",
+    "some": "{count} could not be sent: {why}"
+  },
+  "error": {
+    "send": "It did not go. Try again.",
+    "gone": "This no longer waits for you."
+  }
+}

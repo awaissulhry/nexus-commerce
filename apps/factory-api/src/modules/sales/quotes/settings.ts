@@ -6,7 +6,7 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { QUOTES_VIEW, SALES_SETTINGS_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { QUOTE_RULE_DEFAULTS, quoteRuleProblems, type QuoteRules } from '@nexus/factory-domain/sales/quotes/rules'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import { rulesInForce, SALES_SETTINGS_COLUMNS, settingsRowsFor, type SalesSettingsRow } from './rules'
@@ -144,6 +144,40 @@ export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSe
     throw error
   })
   return result
+}
+
+/**
+ * A company's own sales settings made inside another command, with everything it followed until now as it is: the quote rules and the
+ * reminders in force, and the fee of a cancel. The caller has asked the right to change them, and writes its own fields on the row.
+ */
+export async function ownSettingsInCommand(tools: CommandTools, companyId: string): Promise<void> {
+  const { tx, now, context } = tools
+  const rows = await settingsRowsFor(tx, companyId)
+  const rules = rulesInForce(rows, companyId)
+  const reminders = await reminderSwitchesFor(tx, null)
+  const tenant = await tx.salesSettings.findFirst({ where: { companyId: null }, select: { cancelFeePct: true } })
+  await tx.salesSettings
+    .create({
+      data: {
+        id: companyId,
+        companyId,
+        marginFloorPct: String(rules.marginFloorPct),
+        discountLimitPct: String(rules.discountLimitPct),
+        defaultValidityDays: rules.defaultValidityDays,
+        defaultDepositPct: rules.defaultDepositPct === null ? null : String(rules.defaultDepositPct),
+        quoteRemindersEnabled: reminders.quoteRemindersEnabled,
+        fittingRemindersEnabled: reminders.fittingRemindersEnabled,
+        cancelFeePct: tenant?.cancelFeePct ?? null,
+        createdAt: now,
+        updatedAt: now,
+        createdById: context.audience === 'office' ? context.actorId : null,
+      },
+      select: { id: true },
+    })
+    .catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.')
+      throw error
+    })
 }
 
 // ---- B-W2b-F38: the reminder switches ----------------------------------------------------------------------------------

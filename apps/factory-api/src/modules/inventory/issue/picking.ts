@@ -21,7 +21,7 @@ import { activeHoldsOf, type ActiveHold } from '../../quality/holds/checks'
 // B-W2b-100: choose hides at the pick (SCM-214): each hide's shade lot and remnant tag; the site's shade rule (SCM-206).
 import { liveTagsOf } from '../remnants/lifecycle'
 import { shadeFactsOf, shadeRuleFor } from '../reservations/shade'
-import { heldByQualityHolds } from '../../quality/holds/stock'
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 import {
   pickHideOf,
   pickItemOf,
@@ -251,10 +251,11 @@ export interface QualityHeldEntry {
  * The site's balances split by the quality holds (B-W2a-26; QHS-074): `free` is what the pick list may offer (a balance a
  * lot status already holds stays there: the pick list says that reason itself), `held` the entries of the lots and hides
  * an ACTIVE hold holds, with the hold in words ("Lot … is on hold (Supplier check, since 21 Nov 2026): …", the issue's
- * own refusal). Releasing the hold offers the stock again on the next read.
+ * own refusal). Releasing the hold offers the stock again on the next read. What lies without a lot at a hold place is not offered either;
+ * it has no hold to name, so no entry says it.
  */
 export async function qualityHeldOf(db: Reader, stock: readonly Balance[], lots: ReadonlyMap<string, LotRow>, hides: ReadonlyMap<string, HideRow>): Promise<{ free: Balance[]; held: QualityHeldEntry[] }> {
-  const quality = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId) })
+  const quality = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId), placeIds: placesWithoutLot(stock) })
   const offered = (row: Balance) => usabilityOf(row.lotId ? (lots.has(row.lotId) ? pickLotOf(lots.get(row.lotId)!) : null) : null).usable
   const isHeld = (row: Balance) => quality.holds(row) && offered(row)
   const heldRows = stock.filter(isHeld)

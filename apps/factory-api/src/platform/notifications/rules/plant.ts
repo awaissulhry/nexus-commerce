@@ -1,7 +1,7 @@
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { events as plantEvents } from '@nexus/factory-domain/plant/events'
-import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE } from '@nexus/factory-domain/plant/permissions'
+import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
 
 /**
@@ -12,6 +12,8 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
  *                                  Plant settings (W2b).
  *   maintenance_job.assigned       ASSIGNMENT to the office technician a job was given to (not when they took it
  *                                  themselves); a floor technician sees it on the tablet's My jobs.
+ *   maintenance_job.moved          handed back running: SYSTEM "it works again" to the office people who reported the machine, not
+ *                                  the technician who handed it back.
  * Each re-checks that the person still reaches Home (home.view: the bell) and may do it now.
  */
 
@@ -25,13 +27,14 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['maintenance_request.reported'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = payloadOf('maintenance_request.reported').parse(raw) as unknown as { requestId: string; machineId: string; assetNumber: string; unsafe: boolean; down: boolean }
-      const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, reportedById: true, description: true, symptom: { select: { labelEn: true } } } })
+      const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, reportedById: true, onTheWayById: true, description: true, symptom: { select: { labelEn: true } } } })
       if (!request) return []
       const scope = { companyId: request.companyId, siteId: request.siteId }
       const title = (request.symptom?.labelEn ?? request.description ?? 'a problem').slice(0, TITLE_MAX)
       const drafts: Draft[] = []
       for (const userId of await context.people()) {
-        if (userId === request.reportedById) continue
+        // Never the person who reported it, nor the one who answers it already (a call for help they took themselves).
+        if (userId === request.reportedById || userId === request.onTheWayById) continue
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, PLANT_REQUESTS_TRIAGE, scope)) continue
         drafts.push({
@@ -71,6 +74,37 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
           actorId: payload.assignedById,
         },
       ]
+    },
+  },
+  {
+    name: 'plant.worksAgain',
+    events: ['maintenance_job.moved'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const payload = payloadOf('maintenance_job.moved').parse(raw) as unknown as { jobId: string; machineId: string; move: string; machineAfter: string | null }
+      if (payload.move !== 'handBack' || payload.machineAfter !== 'RUNNING') return []
+      const job = await context.tx.maintenanceJob.findUnique({
+        where: { id: payload.jobId },
+        select: { companyId: true, siteId: true, status: true, problem: true, handedBackById: true, machine: { select: { assetNumber: true } }, requests: { select: { reportedById: true, merged: { select: { reportedById: true } } } } },
+      })
+      // Opened again meanwhile: nothing to tell.
+      if (!job || (job.status !== 'HANDED_BACK' && job.status !== 'CLOSED')) return []
+      const reporters = new Set(job.requests.flatMap((request) => [request.reportedById, ...request.merged.map((one) => one.reportedById)]).filter((id): id is string => id !== null && id !== job.handedBackById))
+      const drafts: Draft[] = []
+      for (const userId of reporters) {
+        const reader = await context.reader(userId)
+        if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, PLANT_VIEW, { companyId: job.companyId, siteId: job.siteId })) continue
+        drafts.push({
+          userId,
+          category: 'SYSTEM',
+          record: { type: 'Machine', id: payload.machineId, label: job.machine.assetNumber },
+          companyId: job.companyId,
+          anchor: `job:${payload.jobId}`,
+          messageKey: 'notifications.plant.worksAgain',
+          params: { title: job.problem.slice(0, TITLE_MAX), jobId: payload.jobId },
+          actorId: job.handedBackById,
+        })
+      }
+      return drafts
     },
   },
 ])

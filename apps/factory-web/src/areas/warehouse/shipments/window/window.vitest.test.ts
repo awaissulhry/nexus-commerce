@@ -179,6 +179,11 @@ describe('the hold and the foot', () => {
   it('the foot: Mark as packed + Ship it now · Unpack + Ship it · It arrived / Mark delivered · a planner reads who sends · held: Close', () => {
     const input = { held: false, rights: SEND, toOurWarehouse: false, arrivedMay: false, deliveredMay: true, warnings: null }
     expect(footOf('draft', input)).toEqual({ act: { kind: 'ship', words: 'shipNow' }, more: 'pack', planner: false })
+    // who packs has the one window: Pack… on a draft, Make the paper… on a packed one without its note
+    expect(footOf('draft', { ...input, packs: true })).toEqual({ act: { kind: 'pack' }, more: null, planner: false })
+    expect(footOf('draft', { ...input, packs: true, held: true })).toEqual({ act: null, more: null, planner: false })
+    expect(footOf('packed', { ...input, packs: true, noPaper: true })).toEqual({ act: { kind: 'paper' }, more: 'unpack', planner: false })
+    expect(footOf('packed', { ...input, packs: true })).toEqual({ act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false })
     expect(footOf('packed', input)).toEqual({ act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false })
     expect(footOf('packed', { ...input, warnings: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ act: { kind: 'ship', words: 'anyway' }, more: 'unpack', planner: false })
     expect(footOf('shipped', input)).toEqual({ act: { kind: 'delivered' }, more: null, planner: false })
@@ -384,7 +389,7 @@ describe('owr-s3-17: how it travels, the holds, the leg to our warehouse — a f
     // before it leaves the leg chooses no act: pack and ship stay
     expect(footOf('draft', { ...input, legUnknown: true })).toEqual({ act: { kind: 'ship', words: 'shipNow' }, more: 'pack', planner: false })
     expect(footOf('packed', { ...input, legUnknown: true })).toEqual({ act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false })
-    expect(container).toContain('legUnknown: Boolean(reads?.legFailed) }),')
+    expect(container).toContain('legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),')
   })
 
   it('the words: one per read (en + it)', () => {

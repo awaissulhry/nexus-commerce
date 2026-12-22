@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { EMAIL_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { EMAIL_MANAGE, EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
@@ -19,6 +19,7 @@ import {
   DELIVERY_STATES,
   type DeliveryState,
 } from '@nexus/factory-domain/email-delivery/rules'
+import { failureCodeOf, isNotTrueAnyMore, MAX_AGAIN_AGE_MS } from '@nexus/factory-domain/email/mailbox'
 import type { OutboundStatus, SuppressionReason } from '@nexus/factory-domain/email/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
@@ -27,6 +28,8 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/where'
 import { recordLabelOf } from '../../threads/labels'
+import { suppressedAmong } from '../outbound'
+import { canGoAgain } from './again'
 import type { BlockedView, DeliveryView } from './contract'
 
 /**
@@ -67,7 +70,7 @@ const actorOfCaller = (caller: CommandCaller): Actor => actorOf(contextOf(caller
  * only for some customers shows nothing here, and a person with no such grant of email.delivery.view is refused in words that
  * name none of them (EVERY_PARTY_WORDS, as the warehouse and the planning views).
  */
-function everyCustomerActor(caller: CommandCaller): Actor {
+export function everyCustomerActor(caller: CommandCaller): Actor {
   const actor = actorOfCaller(caller)
   const wide: Actor = { ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') }
   if (holds(actor, EMAIL_DELIVERY_VIEW) && !holds(wide, EMAIL_DELIVERY_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
@@ -84,6 +87,7 @@ const OUTBOUND = {
   to: true,
   cc: true,
   bcc: true,
+  textKept: true,
   status: true,
   attempts: true,
   lastError: true,
@@ -93,6 +97,10 @@ const OUTBOUND = {
   bouncedAt: true,
   complainedAt: true,
   failedAt: true,
+  failureCode: true,
+  waitingFor: true,
+  messageId: true,
+  sesMessageId: true,
   withdrawnAt: true, // B-TH-048: a mail taken back is at the time it was
 } as const satisfies Prisma.EmailOutboundSelect
 type OutboundRow = Prisma.EmailOutboundGetPayload<{ select: typeof OUTBOUND }>
@@ -194,6 +202,7 @@ export interface DeliveryQuery {
   readonly recordType?: string | undefined
   readonly recordId?: string | undefined
   readonly about?: 'INVOICES' | 'LINKS' | undefined
+  readonly notGone?: 'true' | undefined
   readonly companyId?: string | undefined
   readonly from?: string | undefined
   readonly to?: string | undefined
@@ -214,8 +223,23 @@ async function linksOf(client: Client, rows: readonly OutboundRow[]): Promise<Ma
   return out
 }
 
+/** Mails that reached nobody: failed, came back, or wait for the factory's own mailbox. */
+const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
+
+const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...row.bcc]
+
+/** What a person can do about it (again.ts): a mail on a record is kept with its text; a sign-in mail is not, so its person gets a new link. */
+function againOf(actor: Actor, row: OutboundRow, blocked: ReadonlySet<string>, now: Date): DeliveryView['again'] {
+  if (row.status !== 'FAILED') return null
+  // What it says is not true any more, or it is too old: a person writes a new one from the record.
+  if (row.messageId !== null && (isNotTrueAnyMore(row.failureCode) || now.getTime() - row.queuedAt.getTime() > MAX_AGAIN_AGE_MS)) return null
+  const act = canGoAgain(row) ? (can(actor, EMAIL_SEND, { companyId: row.companyId }) ? 'SEND' : null) : row.templateKey === 'auth.invitation' ? 'NEW_LINK' : null
+  // It would fail again while one of its addresses is blocked: that comes first.
+  return act && recipientsOf(row).some((address) => blocked.has(address.toLowerCase())) ? 'UNBLOCK' : act
+}
+
 /** GET /email/delivery. */
-export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, now: Date = new Date()): Promise<{ mails: DeliveryView[]; nextBefore: string | null; counts: Record<DeliveryState, number>; blocked: number }> {
+export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, now: Date = new Date()): Promise<{ mails: DeliveryView[]; nextBefore: string | null; counts: Record<DeliveryState, number>; notGone: number; blocked: number }> {
   const actor = everyCustomerActor(caller) // fix-pr-7
   if (query.companyId && !can(actor, EMAIL_DELIVERY_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
   const scope = scopeWhere(actor, EMAIL_DELIVERY_VIEW, SCOPE) as Prisma.EmailOutboundWhereInput
@@ -234,6 +258,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
       query.recordId ? { recordId: query.recordId } : {},
       query.about === 'INVOICES' ? { recordType: 'Invoice' } : {},
       linkWhere,
+      query.notGone ? NOT_GONE : {},
       await logBarWhere(client, actor, query.f, now), // N33
       atBetween(query.from ? new Date(query.from) : undefined, query.to ? new Date(query.to) : undefined),
     ]
@@ -250,6 +275,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     const digests = shown.filter((row) => row.templateKey === 'notifications.digest').map((row) => row.id)
     const carried = digests.length === 0 ? [] : await client.notificationDelivery.groupBy({ by: ['emailOutboundId'], where: { emailOutboundId: { in: digests } }, _count: { _all: true } })
     const carriedBy = new Map(carried.map((row) => [row.emailOutboundId, row._count._all]))
+    const blockedOf = await suppressedAmong(client, shown.filter((row) => row.status === 'FAILED').flatMap((row) => recipientsOf(row).map((address) => address.toLowerCase())))
     const mails: DeliveryView[] = []
     for (const row of shown) {
       const full = can(actor, EMAIL_MANAGE, { companyId: row.companyId })
@@ -270,6 +296,10 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         queuedAt: toUtcIso(row.queuedAt),
         attempts: row.attempts,
         problem: row.status === 'FAILED' || row.status === 'BOUNCED' || row.status === 'COMPLAINED' || row.lastError ? row.lastError : null,
+        code: row.status === 'FAILED' ? failureCodeOf(row) : null,
+        waitingFor: row.waitingFor,
+        again: againOf(actor, row, blockedOf, now),
+        mayStop: row.status === 'QUEUED' && row.waitingFor !== null && can(actor, EMAIL_SEND, { companyId: row.companyId }),
         link,
         notifications: row.templateKey === 'notifications.digest' ? (carriedBy.get(row.id) ?? 0) : null,
       })
@@ -281,7 +311,8 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     const counts = Object.fromEntries(DELIVERY_STATES.map((state) => [state, 0])) as Record<DeliveryState, number>
     for (const row of grouped) counts[deliveryStateOf(row.status as OutboundStatus)] += row._count._all
     const blocked = await client.suppression.count({ where: IN_FORCE })
-    return { mails, nextBefore: more ? shown[shown.length - 1]!.id : null, counts, blocked }
+    const notGone = await client.emailOutbound.count({ where: { AND: [scope, query.companyId ? { companyId: query.companyId } : {}, NOT_GONE, { queuedAt: { gte: since } }] } })
+    return { mails, nextBefore: more ? shown[shown.length - 1]!.id : null, counts, notGone, blocked }
   })
 }
 

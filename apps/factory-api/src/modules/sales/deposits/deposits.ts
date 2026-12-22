@@ -171,6 +171,26 @@ export async function markDepositPaid(
   tools.emit({ type: 'payment.deposit_paid', subject: request.id, companyId: request.companyId, payload: { depositRequestId: request.id, partyId: request.partyId, orderId: request.orderId } })
 }
 
+/**
+ * A deposit said paid by mistake is asked for again (its money comes off it in the same command, and no deposit invoice of it stands: the
+ * database holds both). Called before the money's rows are written: money only comes off a deposit that is not PAID. Its steps on the
+ * order's plan open again with it. The step follows here, not by the worker: nobody reads a paid step of an unpaid deposit in between.
+ */
+export async function reopenDepositInCommand(tools: CommandTools, requestId: string, reason: string): Promise<boolean> {
+  const request = await tools.tx.depositRequest.findUnique({ where: { id: requestId }, select: { id: true, companyId: true, partyId: true, orderId: true, status: true, paidAt: true } })
+  if (!request || request.status !== 'PAID') return false
+  await tools.tx.depositRequest.update({ where: { id: request.id }, data: { status: 'OPEN', paidAt: null, version: { increment: 1 } }, select: { id: true } })
+  tools.audit({ action: 'payments.depositReopened', recordType: 'DepositRequest', recordId: request.id, companyId: request.companyId, reason, before: { status: 'PAID', paidAt: request.paidAt ? toUtcIso(request.paidAt) : null }, after: { status: 'OPEN' } })
+  tools.emit({ type: 'payment.deposit_reopened', subject: request.id, companyId: request.companyId, payload: { depositRequestId: request.id, partyId: request.partyId, orderId: request.orderId } })
+  const steps = await tools.tx.salesOrderMilestone.findMany({ where: { depositRequestId: request.id, status: 'PAID' }, select: { id: true, orderId: true, companyId: true, partyId: true, order: { select: { number: true } } }, orderBy: { id: 'asc' } })
+  for (const step of steps) {
+    await tools.tx.salesOrderMilestone.update({ where: { id: step.id }, data: { status: 'OPEN', paidAt: null, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'orders.scheduleReopened', recordType: 'SalesOrder', recordId: step.orderId, companyId: step.companyId, reason, before: { milestoneId: step.id, status: 'PAID' }, after: { milestoneId: step.id, status: 'OPEN', depositRequestId: request.id } })
+    tools.emit({ type: 'sales_order.schedule_changed', subject: step.orderId, companyId: step.companyId, payload: { orderId: step.orderId, number: step.order.number, change: 'REOPENED', milestoneIds: [step.id], partyId: step.partyId } })
+  }
+  return true
+}
+
 // ---- how to pay it -------------------------------------------------------------------------------------------------
 
 /**

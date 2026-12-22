@@ -86,6 +86,7 @@ export const NAV_COUNT_EVENTS: readonly string[] = Object.freeze([
   'portal_order_request.sent',
   'portal_order_request.accepted',
   'portal_order_request.refused',
+  'portal_order_request.open_again',
   'portal_order_request.withdrawn',
   'order_change_request.asked',
   'order_change_request.withdrawn',

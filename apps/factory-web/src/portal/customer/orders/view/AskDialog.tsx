@@ -7,28 +7,25 @@ import { Button, CheckboxCard, RadioCard, Select, Spinner } from '@nexus/ui/prim
 import { DateField, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { ChangeRules, ProductionAskKind } from '../api'
-import { askBodyOf, sampleKindsOf, splitCells, splitLines, takesDate, type AskChoice, type AskDraft, type AskPick } from '../ask-model'
+import { askBodyOf, sampleKindsOf, splitCells, splitLines, takesDate, type AskDraft } from '../ask-model'
 // F-SA-246: the design change — its lines, their words, its files (from the device through the order's conversation, or already on it).
-import { designBodyOf, MAX_DESIGN_FILES, MAX_DESIGN_WORDS, takesSteps, type PickableFile } from '../ask-model'
+import { designBodyOf, MAX_DESIGN_FILES, MAX_DESIGN_WORDS, type PickableFile, type StepKind } from '../ask-model'
 // B-SA-046b: which pieces a design change is for.
 import { appliesToOf, APPLIES_TO_CHOICES } from '../ask-model'
 import { ComposeFiles, type ComposeFilesModel } from '../../../../lib/request-compose/view/ComposeFiles'
 import { MAX_NOTE } from '../model'
 import { useOrderWords, type OrderWords } from '../words'
 import { AskImpact, type AskImpactModel } from './AskImpact'
-import { ChangeDiscard, ChangeStep, ChangeStepFooter, type ChangeDialogActions, type ChangeDialogModel } from './Dialogs' // pp-fx4 (walk W-05)
 import { Loading, ReadFailed } from './parts'
 // B-SA-046d: the line's picture, the ONE picture part (src/lib), drawn from the address the portal's own read holds.
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { RowPicture } from '../../../../lib/record-picture/model'
 
 /**
- * F-PR-13 — the portal Ask dialog (production plan §3, §5; 06-tree B.2 P-ORD-ask; design: a DS Modal, a full-screen sheet on a
- * phone): step 1 what (change, cancel, and the production asks the customer's limits open — make it urgent, pause, resume, ship
- * what is ready, another sample), step 2 the details of a production ask, step 3 what it means before Send (AskImpact). A change
- * goes on in this same pop-up (pp-fx4, walk W-05: its sizes are step 2); a cancel in its own (the lines and reasons), with the same
- * step 3. A kind whose request waits is not asked twice: Withdraw it here, or answer our counter-offer in Waiting for you. Every button that cannot act says
- * why; Esc closes; Ctrl/⌘ + Enter sends on step 3.
+ * One ask of an order, in one window (a full-screen sheet on a phone): the form of that ask, then "Ask the factory". What it means (a cost,
+ * something that is fixed already, a later day) is read at that press: with nothing to say the ask goes at once, else a second step shows it
+ * before it goes. Which asks there are stands in "Ask the factory" (./AskChangeWindow); a cancel has its own window (the lines, the reason)
+ * with the same second step. Every button that cannot act says why; Esc closes; Ctrl/⌘ + Enter sends.
  */
 
 export interface AskDialogModel {
@@ -36,15 +33,8 @@ export interface AskDialogModel {
   /** The customer's own name of the order ("Your order 12"). */
   number: string
   rules: ChangeRules | null
-  step: 'what' | 'details' | 'impact'
-  /** owr-s2-6 (P2): an ask, or "Report a problem" (it goes on in its own window). */
-  kind: AskPick | null
-  choices: readonly AskChoice[]
-  /**
-   * owr-s2-6 (P2; R5: the design's order band has no "…"): "Report a problem" is offered as step 1's last choice (the order in
-   * production, a person who writes to us); absent or false: not drawn. A person who may report but not ask sees it alone (no rules).
-   */
-  reportProblem?: boolean
+  step: 'details' | 'impact'
+  kind: StepKind
   draft: AskDraft
   /** Why the step's main button cannot act (a key), or null. */
   held: string | null
@@ -52,11 +42,6 @@ export interface AskDialogModel {
   busy: boolean
   /** A refusal in our words (a key). */
   problem: string | null
-  /** Waiting for you (our counter-offer is answered there). */
-  waitingHref: string
-  /** Why Withdraw cannot act (words), or null; the request being withdrawn now. */
-  withdrawHeld: string | null
-  withdrawing: string | null
   /** Today (Europe/Rome): the earliest day to ask for. */
   today: string
   /** F-SA-246: a design change's files (absent or null: not a design change, or not read yet). */
@@ -77,13 +62,10 @@ export interface DesignAskModel {
 // ---- end F-SA-246
 
 export interface AskDialogActions {
-  onKind?: (kind: AskPick) => void
-  onNext?: () => void
   onBack?: () => void
   onReview?: () => void
   onSend?: () => void
   onDraft?: (draft: AskDraft) => void
-  onWithdraw?: (requestId: string) => void
   onClose?: () => void
   onRetry?: () => void
   onRetryImpact?: () => void
@@ -94,69 +76,35 @@ export interface AskDialogActions {
   onRetryOrderFiles?: () => void
 }
 
-const STEP_KEY = { what: 'ask.step.what', details: 'ask.step.details', impact: 'ask.step.impact' } as const
-
-/**
- * pp-fx4 (walk W-05): the ONE Ask pop-up — the band's "Ask for a change…" and a line's ⋯ open it. A change is its steps 2 and 3 (the
- * sizes, then what it means: `ChangeStep`), drawn in this same frame and Modal, so the pop-up stays one as it moves between its steps.
- */
-export type AskFlow = { kind: 'ask'; model: AskDialogModel; actions?: AskDialogActions } | { kind: 'change'; model: ChangeDialogModel; actions?: ChangeDialogActions }
-
-export function AskDialog({ flow }: { flow: AskFlow }) {
-  const { t, locale } = useOrderWords()
-  const change = flow.kind === 'change' ? flow : null
-  const step: AskDialogModel['step'] = change ? (change.model.draft.step === 'review' ? 'impact' : 'details') : flow.kind === 'ask' ? flow.model.step : 'what'
-  const heldKey = flow.model.held
-  const held = heldKey ? (change ? t(heldKey, { words: change.model.rules?.change.words[locale] ?? '' }) : t(heldKey)) : null
-  const close = () => flow.actions?.onClose?.()
-  const send = () => flow.actions?.onSend?.()
+export function AskDialog({ model, actions }: { model: AskDialogModel; actions?: AskDialogActions }) {
+  const { t } = useOrderWords()
+  const held = model.held ? t(model.held) : null
+  const go = () => (model.step === 'impact' ? actions?.onSend?.() : actions?.onReview?.())
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (step === 'impact' && event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !held) {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !held) {
       event.preventDefault()
-      send()
+      go()
     }
   }
-  const footer = change ? <ChangeStepFooter model={change.model} actions={change.actions} held={held} /> : flow.kind === 'ask' ? <AskFooter model={flow.model} actions={flow.actions} held={held} /> : null
   return (
-    <>
-      <Modal open sheet size="lg" onClose={close} title={t('ask.title', { number: flow.model.number })} subtitle={t(STEP_KEY[step])} footer={footer} closeHeld={flow.model.busy ? t('held.busy') : null}>
-        <div className="fw-pord-dialog" onKeyDown={onKey}>
-          {change ? <ChangeStep model={change.model} actions={change.actions} /> : flow.kind === 'ask' ? <AskDialogBody model={flow.model} actions={flow.actions} /> : null}
-          {flow.model.problem ? <Banner tone="danger" title={t(flow.model.problem)} /> : null}
-        </div>
-      </Modal>
-      {change?.model.discard ? <ChangeDiscard actions={change.actions} /> : null}
-    </>
+    <Modal open sheet size="lg" onClose={() => actions?.onClose?.()} title={t(`ask.kind.${model.kind}.title`)} subtitle={model.number} footer={<AskFooter model={model} actions={actions} held={held} />} closeHeld={model.busy ? t('held.busy') : null}>
+      <div className="fw-pord-dialog" onKeyDown={onKey}>
+        <AskDialogBody model={model} actions={actions} />
+        {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
+      </div>
+    </Modal>
   )
 }
 
 function AskFooter({ model, actions, held }: { model: AskDialogModel; actions?: AskDialogActions; held: string | null }) {
   const { t } = useOrderWords()
-  if (model.state !== 'ready' || (!model.rules && !model.reportProblem)) return <Button onClick={() => actions?.onClose?.()}>{t('dialog.close')}</Button>
-  if (model.step === 'what')
-    return (
-      <>
-        <Button onClick={() => actions?.onClose?.()}>{t('dialog.cancel')}</Button>
-        <Button variant="primary" heldReason={held} onClick={() => actions?.onNext?.()}>
-          {t('ask.next')}
-        </Button>
-      </>
-    )
-  if (model.step === 'details')
-    return (
-      <>
-        <Button onClick={() => actions?.onBack?.()}>{t('change.back')}</Button>
-        <Button variant="primary" heldReason={held} onClick={() => actions?.onReview?.()}>
-          {t('ask.review.go')}
-        </Button>
-      </>
-    )
+  if (model.state !== 'ready' || !model.rules) return <Button onClick={() => actions?.onClose?.()}>{t('dialog.close')}</Button>
   return (
     <>
       <Button onClick={() => actions?.onBack?.()} heldReason={model.busy ? t('held.busy') : null}>
         {t('change.back')}
       </Button>
-      <Button variant="primary" heldReason={held} onClick={() => actions?.onSend?.()}>
+      <Button variant="primary" heldReason={held} onClick={() => (model.step === 'impact' ? actions?.onSend?.() : actions?.onReview?.())}>
         {model.busy ? <Spinner size={14} /> : null} {t('ask.send')}
       </Button>
     </>
@@ -167,78 +115,10 @@ function AskFooter({ model, actions, held }: { model: AskDialogModel; actions?: 
 export function AskDialogBody({ model, actions }: { model: AskDialogModel; actions?: AskDialogActions }) {
   const words = useOrderWords()
   if (model.state === 'loading') return <Loading rows={3} height={56} />
-  // owr-s2-6 (P2): a person who may report a problem but not ask reads no rules — step 1 holds "Report a problem" alone.
-  if (model.state === 'error' || (!model.rules && !model.reportProblem)) return <ReadFailed title={words.t('ask.failed')} onRetry={actions?.onRetry} />
-  // F-SA-246: the production asks and the design change have their own steps 2 and 3 here.
-  if (model.step === 'what' || model.kind === null || !takesSteps(model.kind) || !model.rules) return <AskWhat model={model} actions={actions} words={words} />
+  if (model.state === 'error' || !model.rules) return <ReadFailed title={words.t('ask.failed')} onRetry={actions?.onRetry} />
   if (model.kind === 'DESIGN') return model.step === 'details' ? <DesignDetails model={model} rules={model.rules} actions={actions} words={words} /> : <DesignReview model={model} rules={model.rules} actions={actions} words={words} />
   if (model.step === 'details') return <AskDetails model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />
   return <AskReview model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />
-}
-
-// ── step 1: what ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-function AskWhat({ model, actions, words }: { model: AskDialogModel; actions?: AskDialogActions; words: OrderWords }) {
-  const { t, locale, day } = words
-  const heldText = (choice: AskChoice): string | null => {
-    if (!choice.held) return null
-    if ('words' in choice.held) return choice.held.words[locale]
-    const params = choice.held.params?.day ? { day: day(choice.held.params.day) } : undefined
-    return t(choice.held.key, params)
-  }
-  return (
-    <div className="fw-pord-stack">
-      <p className="fw-pord-hint">{t('ask.hint')}</p>
-      <div className="fw-pord-stack" role="radiogroup" aria-label={t('ask.what')}>
-        {model.choices.map((choice) => {
-          const held = heldText(choice)
-          return (
-            <div key={choice.kind} className="fw-pord-stack">
-              <RadioCard
-                name="ask-kind"
-                value={choice.kind}
-                checked={model.kind === choice.kind}
-                selected={model.kind === choice.kind}
-                disabled={!choice.possible}
-                onChange={() => actions?.onKind?.(choice.kind)}
-                title={t(`ask.kind.${choice.kind}.title`)}
-                description={held ?? t(`ask.kind.${choice.kind}.hint`)}
-              />
-              {choice.waiting ? (
-                <div className="fw-pord-request-head">
-                  <span className="fw-pord-sub">{choice.waiting.day ? t('ask.waiting', { day: day(choice.waiting.day) }) : t('ask.waitingNoDay')}</span>
-                  {choice.waiting.status === 'COUNTERED' ? (
-                    <Button asChild size="sm" variant="quiet" className="fw-pord-push">
-                      <a href={model.waitingHref}>{t('ask.counter')}</a>
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="quiet" className="fw-pord-push" heldReason={model.withdrawing === choice.waiting.requestId ? t('held.busy') : model.withdrawHeld} onClick={() => choice.waiting && actions?.onWithdraw?.(choice.waiting.requestId)}>
-                      {t('requests.withdraw')}
-                    </Button>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          )
-        })}
-        {/* owr-s2-6 (P2): "Report a problem" — the last choice, as Cancel is one; Next opens its own window (our answer comes in the chat). */}
-        {model.reportProblem ? (
-          <RadioCard
-            name="ask-kind"
-            value="PROBLEM"
-            checked={model.kind === 'PROBLEM'}
-            selected={model.kind === 'PROBLEM'}
-            onChange={() => actions?.onKind?.('PROBLEM')}
-            title={t('ask.kind.PROBLEM.title')}
-            description={t('ask.kind.PROBLEM.hint')}
-          />
-        ) : null}
-      </div>
-      {/* owr-s2-6 (P2): a person who may not ask reads why, under the one choice it has. */}
-      {!model.rules ? <p className="fw-pord-sub">{t('held.mayAsk')}</p> : null}
-      {/* F-PR-23b (B-PR-27a): a colour is asked in the change, per line, where the style has another colourway; else write to us. */}
-      {model.choices.some((choice) => choice.kind === 'CHANGE') ? <p className="fw-pord-sub">{t(model.rules?.lines.some((line) => (line.colourways?.length ?? 0) > 0) ? 'ask.colourPick' : 'ask.colourNote')}</p> : null}
-    </div>
-  )
 }
 
 /** The DS size grid's words for the first part of a ship-what-is-ready. */
@@ -283,7 +163,7 @@ function LineTitle({ line, t }: { line: ChangeRules['lines'][number]; t: OrderWo
 }
 // ── end B-SA-046d ──
 
-// ── step 2: the details of a production ask ─────────────────────────────────────────────────────────────────────────────
+// ── the form of a production ask ─────────────────────────────────────────────────────────────────────────────
 function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogModel; rules: ChangeRules; kind: ProductionAskKind; actions?: AskDialogActions; words: OrderWords }) {
   const { t, locale, day } = words
   const copy = useSplitCopy(t)
@@ -350,7 +230,7 @@ function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogMo
           </Field>
         </div>
       ) : null}
-      <div className="fw-pord-note">
+      <div className="fw-pord-words">
         <Field label={t(noteRequired ? 'ask.note.why' : 'ask.note.label')} required={noteRequired} hint={t(noteRequired ? 'ask.note.whyHint' : 'ask.note.hint')} error={draft.note.length > MAX_NOTE ? t('ask.problem.long') : undefined}>
           <Textarea value={draft.note} rows={3} maxLength={MAX_NOTE + 200} onChange={(event) => set({ note: event.target.value })} />
         </Field>
@@ -359,7 +239,7 @@ function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogMo
   )
 }
 
-// ── step 3: what it means, before Send ──────────────────────────────────────────────────────────────────────────────────
+// ── what it means, before it goes ──────────────────────────────────────────────────────────────────────────────────
 function AskReview({ model, rules, kind, actions, words }: { model: AskDialogModel; rules: ChangeRules; kind: ProductionAskKind; actions?: AskDialogActions; words: OrderWords }) {
   const { t, day } = words
   const body = askBodyOf(kind, rules, model.draft)
@@ -417,7 +297,7 @@ function DesignDetails({ model, rules, actions, words }: { model: AskDialogModel
           )
         })}
       </div>
-      <div className="fw-pord-note">
+      <div className="fw-pord-words">
         <Field label={t('ask.design.what')} required hint={t('ask.design.whatHint')} error={draft.note.trim().length > MAX_DESIGN_WORDS ? t('ask.design.problem.long') : undefined}>
           <Textarea value={draft.note} rows={5} maxLength={MAX_DESIGN_WORDS + 200} onChange={(event) => set({ note: event.target.value })} />
         </Field>

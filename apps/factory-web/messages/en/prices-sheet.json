@@ -317,6 +317,7 @@
       "portal": "Prices are not part of your access."
     },
     "stale": "Somebody changed these prices just now. They are read again.",
+    "held": "This does not go now. The price stays in the cell.",
     "gone": "This line is not here any more. The prices are read again.",
     "offline": "No connection. Try again in a moment.",
     "failed": "It did not work. Try again.",
@@ -327,5 +328,13 @@
   },
   "where": {
     "problem": "A basket of this piece has a problem"
+  },
+  "free": {
+    "title": "Why is it free?",
+    "label": "Why is this line free?",
+    "hint": "It is invoiced at 0. These words stay in the history, for who sees prices.",
+    "example": "For example: a gift, or a repair we owe",
+    "held": "Write why first.",
+    "save": "Save the price of 0"
   }
 }

@@ -1,6 +1,6 @@
 import { defineRoutes } from '../../../core/manifest'
 import { AUTH_RATE_LIMITS, officeAuthOf, type AuthRateLimit } from '../sessions/office-auth'
-import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, startTotpReplace, startTotpSetup } from './account'
+import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, setStartPage, startTotpReplace, startTotpSetup } from './account'
 import {
   localeContract,
   meContract,
@@ -9,6 +9,7 @@ import {
   resetRequestContract,
   signInContract,
   signOutContract,
+  startPageContract,
   stepUpContract,
   recoveryCodesContract,
   totpConfirmContract,
@@ -32,6 +33,7 @@ import { proveStepUp } from './step-up-policy'
  * POST /auth/office/totp/setup|confirm|disable  two-factor on this account (recovery codes shown once at confirm)
  * POST /auth/office/password                the signed-in person's new password (the current one first); other sessions end
  * POST /auth/office/locale                  the signed-in person's interface language
+ * POST /auth/office/start-page              the page they begin with (null: Today)
  *
  * The routes that take a secret have their own, lower rate limit per client address (sessions/office-auth.ts).
  */
@@ -69,4 +71,5 @@ export default defineRoutes('auth-office', manifest, async (app) => {
     changePassword(officeAuthOf(app), request, request.body),
   )
   app.post('/auth/office/locale', { schema: localeContract }, (request) => setLocale(officeAuthOf(app), request, request.body.locale))
+  app.post('/auth/office/start-page', { schema: startPageContract }, (request) => setStartPage(officeAuthOf(app), request, request.body.page))
 })

@@ -17,6 +17,18 @@ import type { OrderTask } from './order-tasks'
  * page reads it, once — never in the office's preview of the portal) and the window "Things that wait" with a door for every kind. The
  * order read carries the facts; this hook asks nothing but the files' links and the mark.
  */
+/** The approvals of this order that this person can answer together (never one of them alone). */
+export interface YesTogether {
+  readonly ids: ReadonlySet<string>
+  /** "3 designs need your yes." */
+  readonly words: string
+  /** "The factory waits for it." */
+  readonly under: string
+  /** "Look at all 3…" */
+  readonly act: string
+  readonly onOpen: () => void
+}
+
 export interface PortalOrderPageModel {
   readonly message: { readonly model: MessageCardModel | null; readonly actions: MessageCardActions }
   /** "Mark as not read" / "Mark as read"; null: none here (a preview, a draft nobody sent). */
@@ -28,6 +40,8 @@ export interface PortalOrderPageModel {
     readonly onShow: () => void
     readonly onClose: () => void
     readonly doors: WaitDoors
+    /** More than one yes of this person waits here: one row and one window for all of them. */
+    readonly together?: YesTogether | null
     /** "All changes": the window "Asks & changes". */
     readonly onAllChanges: () => void
   }
@@ -45,6 +59,8 @@ export function portalWaitDoorsOf(input: {
   readonly waitingHref: string
   /** Waiting for you is this reader's (portal.approvals.view). */
   readonly readsApprovals: boolean
+  /** An approval this person can answer now: the ONE answer window, on this page; null: another door. */
+  readonly yes?: (approvalId: string) => (() => void) | null
   /** The design that waits: its approval's id and its window. */
   readonly design: { readonly id: string | null; readonly open: (() => void) | null }
   /** The changed order that waits: its approval's id and "Accept the new order". */
@@ -64,6 +80,8 @@ export function portalWaitDoorsOf(input: {
   return {
     APPROVAL: (row) => {
       const { id } = row.door
+      const yes = input.yes?.(id) ?? null
+      if (yes) return { run: yes }
       if (input.design.open && input.design.id === id) return { run: input.design.open }
       if (input.accept && input.accept.id === id) return { run: input.accept.open }
       return input.readsApprovals ? { href: `${input.waitingHref}?decide=${encodeURIComponent(id)}` } : changes()
@@ -86,6 +104,7 @@ export function portalWaitDoorsOf(input: {
     ACCEPTANCE: changes,
     PROMISE: changes,
     FLOOR_ASK: changes, // the office's own: a customer's read never has one
+    PRICE: () => at(input.tab('lines')),
   }
 }
 
@@ -108,6 +127,7 @@ export function usePortalOrderPage(input: {
   readonly doors: WaitDoors
   /** The order's chat; null: the reader has none (no Reply). */
   readonly chat: (() => void) | null
+  readonly together?: YesTogether | null
   readonly onAllChanges: () => void
 }): PortalOrderPageModel {
   const api = usePortalApi()
@@ -127,6 +147,6 @@ export function usePortalOrderPage(input: {
     message,
     mark: seen.mark,
     unread: seen.unread,
-    waits: { rows: facts?.waits ?? null, open: shown.open, onShow: shown.show, onClose: shown.close, doors: input.doors, onAllChanges: input.onAllChanges },
+    waits: { rows: facts?.waits ?? null, open: shown.open, onShow: shown.show, onClose: shown.close, doors: input.doors, together: input.together ?? null, onAllChanges: input.onAllChanges },
   }
 }

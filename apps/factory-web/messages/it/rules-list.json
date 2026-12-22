@@ -1,0 +1,246 @@
+{
+  "title": "Regole",
+  "back": "Impostazioni",
+  "who": "Chi ha cambiato cosa",
+  "site": "Stabilimento",
+  "show": "Mostra",
+  "all": "Tutte",
+  "changed": "Cambiate da noi",
+  "find": "Trova una regola…",
+  "findLabel": "Trova una regola",
+  "tabs": "Tipi di regole",
+  "loading": "Leggo le regole…",
+  "failed": "Non è stato possibile leggere le regole.",
+  "retry": "Riprova",
+  "nothing": {
+    "found": "Nessuna regola ha queste parole. Prova un’altra parola.",
+    "changed": "Non hai cambiato niente. Ogni regola ha la risposta abituale.",
+    "yours": "Qui non c’è nessuna regola che puoi leggere."
+  },
+  "tab": {
+    "selling": "Vendite e denaro",
+    "making": "Produzione",
+    "stock": "Magazzino e spedizioni",
+    "people": "Persone",
+    "papers": "Documenti dei prodotti"
+  },
+  "group": {
+    "quotes": "Preventivi",
+    "returns": "Resi",
+    "buying": "Acquisti",
+    "money": "E-mail sui pagamenti",
+    "floor": "In reparto",
+    "quality": "Qualità",
+    "products": "Prodotti",
+    "machines": "Macchine",
+    "stock": "Scorte",
+    "sending": "Spedizioni",
+    "planning": "Pianificazione",
+    "hours": "Ore",
+    "figures": "Dati sulle persone",
+    "leather": "Pelle",
+    "orders": "Ordini",
+    "sums": "Somme e costi"
+  },
+  "groupLine_one": "{count} regola",
+  "groupLine_other": "{count} regole",
+  "groupChanged": "{count} cambiate",
+  "col": {
+    "question": "Domanda",
+    "now": "Ora",
+    "usual": "Abituale",
+    "changed": "Cambiata",
+    "act": "Cambiala"
+  },
+  "never": "Mai cambiata",
+  "isChanged": "Cambiata",
+  "by": "{name} · {day}",
+  "someone": "Non sappiamo chi",
+  "change": "Cambia…",
+  "look": "Guarda…",
+  "toUsual": "Torna al solito",
+  "usualOf": "Torna alla risposta abituale: {question}",
+  "undo": "Annulla",
+  "undoOf": "Annulla: {question}",
+  "saving": "Salvataggio in corso",
+  "refused": {
+    "changed": "Qualcuno l’ha appena cambiata. È stata riletta.",
+    "right": "Il tuo ruolo non può cambiarla.",
+    "other": "Non è stata salvata. Riprova."
+  },
+  "changeOf": "Cambia: {question}",
+  "lookOf": "Guarda: {question}",
+  "technician": "Per un tecnico",
+  "technicianBody_one": "{count} regola che serve a pochi",
+  "technicianBody_other": "{count} regole che servono a pochi",
+  "also": "Quale documento blocca cosa: certificati, dichiarazioni e prove di laboratorio",
+  "always": {
+    "title": "Sempre così",
+    "body": "Nessuno può disattivarlo.",
+    "brands": "Un marchio non vede mai un altro marchio",
+    "ownAsk": "Nessuno dà il sì alla propria richiesta, nemmeno il titolare",
+    "numbers": "Un documento con un numero non si cancella mai. Lo correggi con un secondo documento"
+  },
+  "window": {
+    "usual": "Abituale: {usual}",
+    "close": "Fatto",
+    "unsaved": "Hai cambiato qualcosa e non l’hai salvato. Salvalo, o premi di nuovo per lasciarlo com’era."
+  },
+  "yes": "Sì",
+  "no": "No",
+  "above": "Oltre {amount}",
+  "unit": {
+    "percent": "{value} %",
+    "days_one": "{count} giorno",
+    "days_other": "{count} giorni",
+    "hours_one": "{count} ora",
+    "hours_other": "{count} ore",
+    "minutes_one": "{count} minuto",
+    "minutes_other": "{count} minuti",
+    "seconds_one": "{count} secondo",
+    "seconds_other": "{count} secondi",
+    "weeks_one": "{count} settimana",
+    "weeks_other": "{count} settimane",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "people_one": "{count} persona",
+    "people_other": "{count} persone",
+    "bundles_one": "{count} cesto",
+    "bundles_other": "{count} cesti",
+    "states_one": "{count} stato ha una regola sua",
+    "states_other": "{count} stati hanno una regola loro"
+  },
+  "none": {
+    "any": "Non impostato",
+    "quoteDeposit": "Niente",
+    "returnFee": "Niente",
+    "supplierAnswerHours": "Nessun limite",
+    "scrapLimit": "Nessun limite",
+    "backDays": "Nessun limite",
+    "adjustYes": "Nessuna",
+    "cutOff": "Nessun orario",
+    "morningRun": "Solo a mano",
+    "closeOpenClock": "Mai",
+    "cancelUntil": "Nessun limite",
+    "cancelDays": "Nessun limite",
+    "changeUntil": "Nessun limite",
+    "cancelFee": "Niente",
+    "smallRest": "Nessuno"
+  },
+  "zero": {
+    "lateMinutes": "Nessuno",
+    "roundTimes": "No",
+    "checkUndo": "Mai",
+    "productStates": "Come al solito in ogni stato",
+    "backDays": "Nessuno",
+    "invoiceQuantity": "Neanche un pezzo",
+    "invoicePrice": "Neanche un centesimo"
+  },
+  "is": {
+    "returnFreight": {
+      "CUSTOMER": "Il cliente",
+      "COMPANY": "Noi",
+      "BY_CAUSE": "Chi ha sbagliato"
+    },
+    "tooMany": {
+      "FREE": "Niente",
+      "WARN": "Lo dice",
+      "STRICT": "Ferma"
+    },
+    "stepSkipped": {
+      "FREE": "Niente",
+      "WARN": "Lo dice",
+      "STRICT": "Ferma"
+    },
+    "noSkill": {
+      "FREE": "Niente",
+      "WARN": "Lo dice",
+      "STRICT": "Ferma"
+    },
+    "oneShade": {
+      "ORDER": "Sì, tutto l’ordine",
+      "GARMENT": "Solo ogni capo",
+      "OFF": "No"
+    },
+    "bundleCodes": {
+      "ONE_CODE": "Un codice",
+      "COUPON_PER_OPERATION": "Uno per ogni fase"
+    },
+    "whoReleases": {
+      "WHEN_REQUIRED": "Solo quando serve",
+      "ALWAYS": "Sempre"
+    },
+    "whoLetsGo": {
+      "true": "Anche chi l’ha fermato",
+      "false": "Qualcun altro"
+    },
+    "materialMore": {
+      "MATCH": "No",
+      "MAY_DIFFER": "Sì",
+      "WARN_ABOVE": "Sì, e lo dice oltre un limite"
+    },
+    "countYes": {
+      "true": "Qualcun altro",
+      "false": "Anche chi ha contato"
+    },
+    "receiveYes": {
+      "true": "Qualcun altro",
+      "false": "Anche chi ha ricevuto la merce"
+    },
+    "carriedBy": {
+      "SENDER": "Noi",
+      "RECIPIENT": "Il cliente",
+      "CARRIER": "Un corriere"
+    },
+    "sizeRuns": {
+      "ONE_GRID": "Sì",
+      "SIZE_GROUPS": "A gruppi di taglie"
+    },
+    "earlyIn": {
+      "true": "Dall’inizio del turno",
+      "false": "Da quando timbra"
+    },
+    "leatherReport": {
+      "SUPPLIER_REPORT_ACCEPTED": "Quello del fornitore",
+      "LOT_REPORT_REQUIRED": "Uno per ogni lotto"
+    },
+    "cancelUntil": {
+      "CONFIRMED": "Finché non lo confermiamo",
+      "IN_PRODUCTION": "Finché non inizia il lavoro",
+      "READY": "Finché non è pronto"
+    },
+    "changeUntil": {
+      "CONFIRMED": "Finché non lo confermiamo",
+      "IN_PRODUCTION": "Finché non inizia il lavoro",
+      "READY": "Finché non è pronto"
+    }
+  },
+  "upTo": "Fino a {amount}",
+  "onlyShown": "Si cambia in Amministrazione",
+  "own": {
+    "none": "Nessun limite",
+    "percent": "Percentuale",
+    "days": "Giorni",
+    "cutoffs": {
+      "title": "Quando un cliente annulla o cambia un ordine",
+      "body": "Dopo, il cliente scrive a voi e decidete voi. Voi potete sempre annullare o cambiare un ordine.",
+      "followed": "Questa società non ha ancora una risposta sua: segue quella valida per tutte le società."
+    },
+    "invoices": {
+      "title": "Quando la fattura di un fornitore chiede più dell’ordine",
+      "body": "Entro questi limiti una fattura si può pagare. Oltre, prima qualcuno deve dire sì.",
+      "amount": "Una differenza fino a questa somma va sempre bene",
+      "amountHint": "Per gli arrotondamenti di una fattura lunga. In {currency}."
+    },
+    "save": "Salva",
+    "saved": "Salvato.",
+    "unsaved_one": "{count} modifica non salvata",
+    "unsaved_other": "{count} modifiche non salvate",
+    "wrong": {
+      "percent": "Indica una percentuale da 0 a 100.",
+      "days": "Indica da 1 a 365 giorni, o lascia vuoto.",
+      "amount": "Indica una somma di 0 o più."
+    },
+    "failed": "Non è stato possibile leggerlo."
+  }
+}

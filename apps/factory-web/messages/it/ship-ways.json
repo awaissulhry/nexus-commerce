@@ -85,7 +85,8 @@
     "transferWhy": "La merce verso il nostro magazzino viaggia come trasferimento.",
     "done": {
       "arrived": "È al magazzino.",
-      "sendOn": "Inoltrata al cliente."
+      "sendOn": "Inoltrata al cliente.",
+      "sendOnEu": "Mandata avanti. Va in {country}: tieni la prova che è arrivata."
     },
     "paymentDue": {
       "title": "Un pagamento dovuto è ancora aperto",

@@ -10,16 +10,18 @@
       "open": "Connect a service",
       "title": "Connect a service",
       "subtitle": "What each service does for the factory, and which ones are connected.",
-      "heldTitle": "Connecting a service from this page comes later",
-      "heldBody": "Today Nexus support connects a service for you: it stores the keys sealed on the server, in test mode first. Once connected, the service appears in the list, where you can follow it, pause it and resume it.",
+      "heldTitle": "Services are connected on the server, not on this page",
+      "heldBody": "The person who looks after the server stores the keys there, first in test mode. Then the service stands in the list: you can follow it, pause it and start it again.",
       "listLabel": "Services the factory can use",
       "connected_one": "1 connected",
-      "connected_other": "{count} connected",
-      "later": "Later",
-      "held": "Not available yet: ask Nexus support to connect this service.",
-      "go": "Continue"
+      "connected_other": "{count} connected"
     },
     "provider": {
+      "MAILBOX": {
+        "name": "Mail (your own mailbox)",
+        "for": "Invitations, links and papers leave from your own mail address; answers come to the same mailbox.",
+        "how": "One for every company: connect it on the page Connections."
+      },
       "SES": {
         "name": "Sending e-mail (Amazon SES)",
         "for": "Quotes, purchase orders and notifications leave from your own domain; replies come back to their record.",
@@ -52,7 +54,7 @@
       },
       "ERROR_TRACKING": {
         "name": "Error tracking (EU)",
-        "for": "Tells Nexus support about unexpected errors, with personal data and amounts removed first.",
+        "for": "Collects unexpected errors of the app, with personal data and amounts removed first.",
         "how": "One for every company. Not running yet: it waits for the Owner's yes with its cost and the processor agreement."
       },
       "PAYMENT_FAKE": {
@@ -70,11 +72,6 @@
         "for": "Reads the European Central Bank's daily euro reference rates, so documents in another currency keep the day's rate.",
         "how": "One for every company. A free public file: nothing to buy."
       }
-    },
-    "laterService": {
-      "payroll": "Payroll export",
-      "edi": "EDI with customers",
-      "ai": "AI provider"
     },
     "mode": {
       "LIVE": "Live",
@@ -171,14 +168,12 @@
       "calls": "Calls 24 h",
       "region": "Region"
     },
-    "later": "API keys for other systems are not available yet.",
     "residency": {
       "title": "Where your data lives",
       "intro": "Only what each connection’s own settings say: Nexus never guesses a region.",
       "none": "No service is connected yet.",
       "account": "Connection",
-      "unknown": "Not stated",
-      "later": "The list of sub-processors and their regions, as a PDF, comes later."
+      "unknown": "Not stated"
     },
     "reasonShort": "Write at least 3 characters, or leave it empty.",
     "done": {
@@ -189,7 +184,7 @@
       "action": "Test connection",
       "title": "Test the connection",
       "body": "One harmless call to the service, with the answer in words.",
-      "held": "Not available yet: the service’s adapter has no harmless test call (ping) yet."
+      "held": "This service has no test call."
     },
     "pausedBanner": "Paused: no call reaches this service until someone resumes it.",
     "disabledBanner": "No longer used: kept for its history.",
@@ -216,14 +211,13 @@
     "readOnly": "You can see this connection; pausing it needs the right to manage outside services.",
     "settings": {
       "title": "Settings",
-      "intro": "What is not secret, as it was set up. Changing it from here comes later.",
+      "intro": "What is not secret, as it was set up on the server. Here you can only read it.",
       "label": "Name",
       "code": "Code",
       "created": "Connected on",
       "changed": "Last changed",
       "none": "No other settings.",
-      "inboundPath": "Where this service posts its messages (for its own set-up):",
-      "later": "Changing the settings and the mode (going live) comes later; going live will ask for the company code typed."
+      "inboundPath": "Where this service posts its messages (for its own set-up):"
     },
     "setting": {
       "region": "Region",
@@ -243,7 +237,7 @@
       "savedNoDate": "Saved · sealed, never shown",
       "notSaved": "Not saved: the fake and test modes need none",
       "replace": "Replace",
-      "replaceHeld": "Not available yet: replacing a key from this page comes later (Nexus support replaces it today)."
+      "replaceHeld": "A key is changed on the server, not on this page."
     },
     "reason": {
       "account_paused": "Refused: the service was paused.",

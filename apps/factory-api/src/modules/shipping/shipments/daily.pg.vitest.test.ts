@@ -871,14 +871,14 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
     expect((await refused('reverser', 'POST', `/inventory/moves/${moved}/reverse`, { note: 'Mistake' }, 409)).message).toMatch(/^This move was reversed already|^A shipment's move out of finished goods is not reversed/)
   })
 
-  it('D44: SB leaves again with its live DDT (moves of their own); a day later it is no longer taken back', async () => {
+  it('D44: SB leaves again with its live DDT (moves of their own); two days later it may still be taken back, and the warning says when it left', async () => {
     const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ship`, {})
     expect(left.shipment.status).toBe('SHIPPED')
     const moves = await admin<{ key: string }>(`SELECT "idempotencyKey" AS key FROM "StockMove" WHERE reason = 'SHIPMENT' AND "shipmentLineId" = $1 AND "reversalOfId" IS NULL ORDER BY "createdAt"`, [S.sbLine])
     expect(moves.map((move) => move.key)).toEqual([`shipping.fromStock:${S.sb}:1`, expect.stringMatching(new RegExp(`^shipping\\.fromStock:${S.sb}:again1:`))])
     await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '2 days' WHERE id = $1`, [S.sb])
     try {
-      expect((await refused('undoer', 'POST', undoShipped(), { override: { reason, codes: ['SHIP_UNDO'] } }, 409)).message).toMatch(/ left on \d{4}-\d{2}-\d{2}: it is taken back only on the day it left\.$/)
+      expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/ back to packed: it left on \d{4}-\d{2}-\d{2}; its garments come back/) }])
     } finally {
       await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" + interval '2 days' WHERE id = $1`, [S.sb])
     }
@@ -888,10 +888,10 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
     const doors = (session: string) => ok(session, 'GET', `/shipping/shipments/${S.sb}/undo`)
     expect((await row()).status).toBe('SHIPPED')
     expect(await doors('warehouse')).toEqual({ shipped: { offered: false, held: null }, delivered: { offered: false, held: null } })
-    expect(await doors('undoer')).toEqual({ shipped: { offered: true, held: null }, delivered: { offered: false, held: null } })
+    expect(await doors('undoer')).toEqual({ shipped: { offered: true, held: null, leftOn: null, told: false }, delivered: { offered: false, held: null } })
     await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '2 days' WHERE id = $1`, [S.sb])
     try {
-      expect((await doors('undoer')).shipped).toEqual({ offered: true, held: expect.stringMatching(/ left on \d{4}-\d{2}-\d{2}: it is taken back only on the day it left\.$/) })
+      expect((await doors('undoer')).shipped).toEqual({ offered: true, held: null, leftOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), told: false })
     } finally {
       await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" + interval '2 days' WHERE id = $1`, [S.sb])
     }

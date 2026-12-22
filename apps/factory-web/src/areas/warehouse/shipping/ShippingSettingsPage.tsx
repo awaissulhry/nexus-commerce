@@ -10,6 +10,7 @@ import { abilitiesOf, bodyOf, chosenSite, readProblem, saveProblem, serverProble
 import { ShippingSettingsView, type Part, type ShippingSettingsViewModel } from './view/ShippingSettingsView'
 // B-W2b-412
 import { ShippingDepth } from './test-mode/ShippingDepth'
+import { companyPrefix } from '../../../lib/session/session'
 
 /**
  * `/w/<company>/warehouse/shipping` (SCR-068): reads the company's sites with their shipping settings
@@ -37,7 +38,7 @@ function Container() {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const prefix = pathname.replace(/\/warehouse\/shipping\/?$/, '')
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   const siteId = params?.get('site') ?? null
   const companyId = session.company?.id ?? null

@@ -28,7 +28,7 @@ import { STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehou
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { PARTY_SELECT, partyName } from './read-kit'
 // B-W2a-26: stock under an ACTIVE quality hold is held too.
-import { heldByQualityHolds, heldForTotals, NOTHING_HELD } from '../../quality/holds/stock'
+import { heldByQualityHolds, heldForTotals, NOTHING_HELD, placesWithoutLot } from '../../quality/holds/stock'
 
 /**
  * The stock overview, the stock card and the ledger check (SCM-190, SCM-191, SCM-198, SCM-258, SCM-280, QHS-073; A2
@@ -151,7 +151,10 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
     const locationOf = named(locations)
     const siteOf = named(sites)
     const statusOf = (lotId: string) => lotOf.get(lotId)?.qualityStatus as LotQualityStatus | undefined
-    const quality = asOf ? NOTHING_HELD : await heldByQualityHolds(client, { lotIds: balances.map((balance) => balance.lotId), hideIds: balances.map((balance) => balance.hideId) })
+    // Materials only: a garment that came back and waits at such a place has its own rules (its returns, its release).
+    const quality = asOf
+      ? NOTHING_HELD
+      : await heldByQualityHolds(client, { lotIds: balances.map((balance) => balance.lotId), hideIds: balances.map((balance) => balance.hideId), placeIds: placesWithoutLot(balances.filter((balance) => itemOf.get(balance.itemId)?.kind !== 'FINISHED')) })
     const shown = balances.filter(
       (balance) => (!query.held || (balance.lotId && statusOf(balance.lotId) !== 'RELEASED') || quality.holds(balance)) && (!query.reserved || (reservedNow?.bySite.get(keyOfSite(balance))?.greaterThan(0) ?? false)),
     )

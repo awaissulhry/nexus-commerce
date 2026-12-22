@@ -15,7 +15,7 @@ const ddtOf: RecordsOf = (event) => {
   return typeof id === 'string' ? [id] : []
 }
 
-type SourceType = 'SubcontractOrder' | 'SupplierClaim' | 'RepairOrder' | 'ReturnAuthorisation'
+type SourceType = 'SubcontractOrder' | 'SupplierClaim' | 'RepairOrder' | 'ReturnAuthorisation' | 'ShipmentWarehousePart'
 
 /** The numbers of the sources the DDTs went with, by id (one query per kind of source on the page). */
 async function sourceNumbers(tx: CommandTx, sources: readonly { readonly sourceType: string | null; readonly sourceId: string | null }[]): Promise<Map<string, string>> {
@@ -27,6 +27,7 @@ async function sourceNumbers(tx: CommandTx, sources: readonly { readonly sourceT
   if (ids('SupplierClaim').length > 0) add(await tx.supplierClaim.findMany({ where: { id: { in: ids('SupplierClaim') } }, select: { id: true, number: true } }))
   if (ids('RepairOrder').length > 0) add(await tx.repairOrder.findMany({ where: { id: { in: ids('RepairOrder') } }, select: { id: true, number: true } }))
   if (ids('ReturnAuthorisation').length > 0) add(await tx.returnAuthorisation.findMany({ where: { id: { in: ids('ReturnAuthorisation') } }, select: { id: true, number: true } }))
+  if (ids('ShipmentWarehousePart').length > 0) add((await tx.shipmentWarehousePart.findMany({ where: { id: { in: ids('ShipmentWarehousePart') } }, select: { id: true, shipment: { select: { number: true } } } })).map((row) => ({ id: row.id, number: row.shipment.number })))
   return numbers
 }
 

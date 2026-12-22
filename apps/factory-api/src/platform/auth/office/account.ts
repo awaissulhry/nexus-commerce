@@ -14,6 +14,7 @@ import type { OfficeAuth } from '../sessions/office-auth'
 import { endSessions, STEP_UP_VALID_MS } from '../sessions/session-store'
 import { checkSecondFactor, markSession, newRecoveryCodes, newTotpSecret, otpauthUri, recordWrongSecret } from './second-factor'
 import { stepUpStateOf, stepUpSwitchedOff } from './step-up-policy'
+import { partsOn } from '../../admin/parts/parts'
 
 /**
  * The signed-in person's own account (features PLT-048, PLT-063, PLT-070, PLT-127): who am I, two-factor set-up,
@@ -95,7 +96,7 @@ async function sitesOf(client: FactoryClient, held: readonly HeldAssignment[], c
 export async function me(auth: OfficeAuth, request: FastifyRequest) {
   const context = officeContextOf(request)
   const session = officeSessionOf(request)
-  const { tenant, company, companies, place, user, staffNotice, stepUp } = await request.withClient(async (client) => {
+  const { tenant, company, companies, place, parts, user, staffNotice, stepUp } = await request.withClient(async (client) => {
     const held = await heldRoles(client, context.actorId, auth.clock.now())
     return {
       tenant: await client.tenant.findUniqueOrThrow({ where: { id: context.tenantId }, select: { id: true, slug: true, name: true } }),
@@ -103,7 +104,8 @@ export async function me(auth: OfficeAuth, request: FastifyRequest) {
       companies: await companiesOf(client, held),
       // B-W2b-05: the screen company's sites this person reaches (the top bar's switcher).
       place: context.companyId ? await sitesOf(client, held, context.companyId) : { sites: [], allSites: false },
-      user: await client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { recoveryCodeHashes: true } }),
+      parts: context.companyId ? await partsOn(client, context.companyId) : [],
+      user: await client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { recoveryCodeHashes: true, startPage: true } }),
       // The screen's company's staff notice in force (B-W1-36): the web shows it once per version (GET /privacy/staff-notice).
       staffNotice: await staffNoticeState(client, context.companyId, context.actorId),
       // B-W2b-404: whether step-up is locked and how many wrong codes in a row lock it (the StepUpModal says so).
@@ -134,6 +136,8 @@ export async function me(auth: OfficeAuth, request: FastifyRequest) {
       recoveryCodesLeft: user.recoveryCodeHashes.length,
     },
     staffNotice,
+    startPage: user.startPage,
+    partsOn: [...parts],
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
   }
 }
@@ -304,6 +308,18 @@ export async function changePassword(
 }
 
 /** The signed-in person's interface language (PLT-127): the office layout reads it on every page. */
+/** "Start with this page": kept with the person; null goes back to Today. */
+export async function setStartPage(auth: OfficeAuth, request: FastifyRequest, startPage: string | null): Promise<{ startPage: string | null }> {
+  const context = officeContextOf(request)
+  await auth.command(context, { name: 'auth.setStartPage', input: { startPage } }, async ({ tx, audit }) => {
+    const before = await tx.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { startPage: true } })
+    await tx.user.update({ where: { id: context.actorId }, data: { startPage } })
+    audit({ recordType: 'User', recordId: context.actorId, before: { startPage: before.startPage }, after: { startPage } })
+    return null
+  })
+  return { startPage }
+}
+
 export async function setLocale(auth: OfficeAuth, request: FastifyRequest, locale: Locale): Promise<{ locale: Locale }> {
   const context = officeContextOf(request)
   await auth.command(context, { name: 'auth.setLocale', input: { locale } }, async ({ tx, audit }) => {

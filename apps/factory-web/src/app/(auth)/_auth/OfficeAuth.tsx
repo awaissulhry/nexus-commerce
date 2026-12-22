@@ -5,8 +5,9 @@ import { browserApi } from '../../../lib/api/browser'
 import { readCookie, writeCookie } from '../../../lib/cookies'
 import { LOCALE_COOKIE } from '../../../lib/i18n/locales'
 import { SCOPE_COOKIE } from '../../../lib/session/scope-memory'
+import { forgetInAddress } from '../../../lib/links/forget-in-address'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
-import { signedInDestination, TENANT_COOKIE, tokenFromFragment } from './auth-model'
+import { signedInDestination, TENANT_COOKIE, linkAsksCode, tokenFromFragment } from './auth-model'
 import { OfficeAuthView, type AuthAction, type AuthScreen, type OfficeAuthViewModel } from './view/OfficeAuthView'
 
 /**
@@ -52,7 +53,7 @@ interface Held {
  * `company`: the sign-in name remembered on this device (the page reads its cookie on the server). `next`: the office page
  * a signed-out person asked for (`/sign-in?next=`, glitch hunt B25): a session the sign-in opens goes there.
  */
-export function OfficeAuth({ start, company = '', next = null }: { start: AuthStart; company?: string; next?: string | null }) {
+export function OfficeAuth({ start, company = '', next = null, reads = null }: { start: AuthStart; company?: string; next?: string | null; /** The language the reader chose (an invitation): the app stays in it. */ reads?: string | null }) {
   const api = useMemo(() => browserApi(), [])
   const [model, setModel] = useState<OfficeAuthViewModel>(() => ({ screen: firstScreen(start, company), autoFocus: true }))
   const held = useRef<Held>({})
@@ -122,10 +123,12 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
     if (started.current || (start !== 'reset' && start !== 'invite')) return
     started.current = true
     const token = tokenFromFragment(window.location.hash)
-    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    const asksCode = linkAsksCode(window.location.hash)
+    forgetInAddress('fragment')
     if (!token) return show({ kind: 'link-missing' })
     held.current.linkToken = token
     if (start === 'invite') readInvitation(token)
+    else if (asksCode) show({ kind: 'reset', code: true })
   }, [readInvitation, show, start])
 
   const onAction = async (action: AuthAction) => {
@@ -152,7 +155,7 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
           held.current.password = action.password
           return follow(await chooseRequiredPassword(api, { resetToken, company, email, password: action.password }, scope))
         }
-        const answer = await confirmReset(api, { token: held.current.linkToken ?? '', password: action.password })
+        const answer = await confirmReset(api, { token: held.current.linkToken ?? '', password: action.password, ...(action.code ? { code: action.code } : {}) })
         if (answer.kind === 'done') {
           held.current = {}
           return show({ kind: 'reset-done' })
@@ -174,7 +177,7 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
       }
       case 'accept': {
         wait()
-        const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password }, scope)
+        const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password, locale: reads }, scope)
         if (answer.kind === 'link-invalid') return show({ kind: 'link-invalid', link: 'invite' })
         // B31: joined (the link is used now), only the read after it failed: the form does not come back.
         if (answer.kind === 'joined') {

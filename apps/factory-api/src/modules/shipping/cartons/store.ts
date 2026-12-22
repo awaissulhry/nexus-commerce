@@ -193,7 +193,29 @@ export async function settleBoxes(tools: Pick<CommandTools, 'tx'>, shipmentId: s
     await tx.parcel.update({ where: { id: parcel.id }, data: { ...(whole ? {} : { cartonNumber: null, cartonCount: null }), marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
     changed[whole ? 'labelsDue' : 'reopened'].push(parcel.id)
   }
+  await settleBaskets(tx, shipmentId)
   return changed
+}
+
+/**
+ * After garments left a carton in another way than by their basket's card or label (one of a batch by its SKU, a line moved or shrunk in
+ * the office): a carton never lists more garments of a cell in baskets than were scanned into it. The baskets scanned last go first.
+ */
+export async function settleBaskets(tx: CommandTx, shipmentId: string): Promise<void> {
+  const rows = await tx.parcelBasket.findMany({ where: { shipmentId }, select: { id: true, parcelId: true, workOrderSizeId: true, quantity: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  if (rows.length === 0) return
+  const { lines, contents } = await readBench(tx, shipmentId)
+  const cellOf = new Map(lines.map((line) => [line.id, line.workOrderSizeId]))
+  const inside = (parcelId: string, cellId: string) => contents.filter((content) => content.parcelId === parcelId && cellOf.get(content.shipmentLineId) === cellId).reduce((sum, content) => sum + content.quantity, 0)
+  const listed = new Map<string, number>()
+  const keyOf = (row: (typeof rows)[number]) => `${row.parcelId}|${row.workOrderSizeId}`
+  for (const row of rows) listed.set(keyOf(row), (listed.get(keyOf(row)) ?? 0) + row.quantity)
+  for (const row of rows) {
+    const count = listed.get(keyOf(row))!
+    if (count <= inside(row.parcelId, row.workOrderSizeId)) continue
+    await tx.parcelBasket.delete({ where: { id: row.id }, select: { id: true } })
+    listed.set(keyOf(row), count - row.quantity)
+  }
 }
 
 /** The hold in force on the shipment (the oldest), its reason only (the floor never reads the words). */

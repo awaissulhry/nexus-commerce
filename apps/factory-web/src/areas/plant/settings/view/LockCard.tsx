@@ -1,11 +1,9 @@
 'use client'
 
-import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { RadioCard, Toggle } from '@nexus/ui/primitives'
-import { H1_SETTINGS } from '@nexus/factory-domain/plant/requests/lock'
+import { Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, useDsWords } from '../../../../lib/i18n/ds-parts'
-import { LOCK_BY, SIGN_SAFE_BY } from '../depth-api'
 import { lockChangeCount, lockDraftOf, lockHeld, lockLoosens } from '../depth-model'
 import type { DepthActions, DepthModel } from '../depth-view-model'
 import { CardHead, say, SectionState, useSettingsWords } from './parts'
@@ -14,10 +12,9 @@ import { CardHead, say, SectionState, useSettingsWords } from './parts'
 export const LOCK_LAW = 'D.Lgs. 81/2008 art. 71'
 
 /**
- * Unsafe lock (design plant.settings sec:lock, QHS-183, Owner answer H1): who may lock a machine as unsafe and who signs it
- * safe again, as radio cards, and whether a lock asks for a hazard report in Plant › Incidents — one card of the site,
- * saved with the EditModeBar (⌘S). H1 holds: the other choices are drawn so the reader sees what the design offers, and
- * choosing one holds Apply with the reason (the API answers the same: 409 refusal/H1_HELD). Switching the hazard report off
+ * Unsafe lock (design plant.settings sec:lock, QHS-183): who may lock a machine as unsafe and who signs it safe again, said as
+ * facts (the API refuses any other choice: 409 refusal/H1_HELD), and whether a lock asks for a hazard report in Plant ›
+ * Incidents — one card of the site, saved with the EditModeBar (⌘S). Switching the hazard report off
  * loosens a safety rule: Apply asks the office's fresh code (DS StepUpModal) at the moment of the save, never before.
  */
 export function LockCard({ depth, actions }: { depth: DepthModel; actions?: DepthActions }) {
@@ -55,43 +52,14 @@ export function LockCard({ depth, actions }: { depth: DepthModel; actions?: Dept
                   {value.version === null && <p className="fw-pls-hint">{t('lock.defaults')}</p>}
                   {!manage && <p className="fw-pls-hint">{t('lock.readOnly')}</p>}
                   {problem && <Banner tone="danger" title={say(t, problem) ?? ''} />}
-                  <fieldset className="fw-pls-fieldset" disabled={!manage}>
-                    <legend>{t('lock.lockBy')}</legend>
-                    <div className="fw-pls-radios">
-                      {LOCK_BY.map((choice) => (
-                        <RadioCard
-                          key={choice}
-                          name="fw-pls-lock-by"
-                          value={choice}
-                          checked={shown.lockBy === choice}
-                          selected={shown.lockBy === choice}
-                          disabled={!manage}
-                          onChange={() => set({ lockBy: choice })}
-                          title={t(`lock.by.${choice}`)}
-                          description={t(choice === H1_SETTINGS.lockBy ? `lock.by.${choice}Hint` : 'lock.heldByH1')}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                  <fieldset className="fw-pls-fieldset" disabled={!manage}>
-                    <legend>{t('lock.signSafeBy')}</legend>
-                    <div className="fw-pls-radios">
-                      {SIGN_SAFE_BY.map((choice) => (
-                        <RadioCard
-                          key={choice}
-                          name="fw-pls-sign-safe"
-                          value={choice}
-                          checked={shown.signSafeBy === choice}
-                          selected={shown.signSafeBy === choice}
-                          disabled={!manage}
-                          onChange={() => set({ signSafeBy: choice })}
-                          title={t(`lock.sign.${choice}`)}
-                          description={t(choice === H1_SETTINGS.signSafeBy ? `lock.sign.${choice}Hint` : 'lock.heldByH1')}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                  {(held === 'held.h1Lock' || held === 'held.h1SignSafe') && <Banner tone="info" title={t('lock.h1Title')}>{t('lock.h1Body')}</Banner>}
+                  <KeyValue
+                    columns={2}
+                    labelCase="sentence"
+                    items={[
+                      { label: t('lock.lockBy'), value: t(`lock.by.${shown.lockBy}`), hint: t('lock.always') },
+                      { label: t('lock.signSafeBy'), value: t(`lock.sign.${shown.signSafeBy}`), hint: t('lock.always') },
+                    ]}
+                  />
                   <Field label={t('lock.hazard')} hint={t('lock.hazardHint')}>
                     <Toggle checked={shown.hazardReportOnLock} disabled={!manage} aria-label={t('lock.hazard')} onChange={(next) => set({ hazardReportOnLock: next })} />
                   </Field>

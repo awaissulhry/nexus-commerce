@@ -34,8 +34,10 @@ import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
+import { useConfirmUndo } from './use-confirm-undo'
+import { RefusedBack } from './RefusedBack'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
-import { OfficeDraftView } from './view/OfficeDraftView'
+import { BEFORE_CONFIRM_TABS, OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { officeFileRoutes } from '../../../_shared/record-thread/file-acts-api'
 // ---- owb-of5 step 1 (L3: Draft and Sent keep this page; of5 puts the order band on it): the band's read (owb-of1 Shape) and the picture's ports
@@ -47,6 +49,9 @@ import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · o
 import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 item 3: the chat's title = the band's (ONE rule)
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs, type RecordTab } from '../model' // owr-s2-4 (C-O7)
+import { useSetPrice } from '../price/use-set-price'
+import { BeforeWorkCard } from '../before-work/BeforeWorkCard'
+import { requestPiecesOf } from '../before-work/pieces'
 import { officeWaitDoorsOf, useOrderPage, withPageFacts } from '../record/page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
@@ -629,6 +634,7 @@ function OfficeDraftContainer() {
   // ── Confirm (send if still a draft + the existing accept, ONE office command) ────────────────────────────────────────
   // owb-of5 step 4: the ONE window's hook (the sheet and Incoming mount the same window through ConfirmOrderWindow): the promised day,
   // a line without a product held (A-5); after it, the draft is read again and the page says what was made.
+  const confirmed = useConfirmUndo()
   const confirmOrder = useConfirmOrder({
     api,
     record,
@@ -642,6 +648,11 @@ function OfficeDraftContainer() {
       return enqueue(() => confirmDraft(api, current.request.id, { version: recordRef.current!.request.version, ...body }, keyFor('confirm', { id: current.request.id, body })))
     },
     onDone: (made) => {
+      if (made.as === 'ORDER' && made.salesOrderId !== null) {
+        // The order's own page, with the message and its Undo at its foot; only what the order made has to say is read here first.
+        confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told, confirmed: made.confirmed, waitsFor: made.waitsFor })
+        if (made.warnings.length + made.dropped.length === 0) return router.replace(`${prefix}/sales/orders/${encodeURIComponent(made.salesOrderId)}`)
+      }
       setDone(made)
       const id = recordRef.current?.request.id
       if (id)
@@ -851,12 +862,14 @@ function OfficeDraftContainer() {
   // ---- end owr-s2-fl1 row 1
   // ---- N14, N15, N32 (owner round 2026-12-17, Session 3): the message card, "not read" and "Things that wait" of a Draft / Sent order — the
   // confirmed order's own parts; a row opens this page's Files or Changes tab (a tab this reader has), else its words.
-  const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])
+  const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)).filter((tab) => BEFORE_CONFIRM_TABS.includes(tab)), [session.permissions])
   const toTab = useCallback((tab: RecordTab) => (requestId ? router.replace(`${officeDraftHref(prefix, requestId)}${tab === 'overview' ? '' : `&tab=${tab}`}`, { scroll: false }) : undefined), [router, prefix, requestId])
+  // The price of a sent order: its window over the page, for who sets prices.
+  const { open: setPrice, window: priceWindow } = useSetPrice({ kind: 'REQUEST', recordId: record?.request.status === 'SENT' ? record.request.id : null, permissions: session.permissions, onDone: () => void read() })
   const waitDoors = useMemo(() => {
-    const doors = officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null })
-    return { ...doors, APPROVAL: doors.CHANGE_REQUEST } // a Draft / Sent order has no Production dates: every yes waits in Changes
-  }, [tabsOfReader, toTab])
+    // Before the Confirm there are three tabs; a question to the customer stands in "Before the work starts" on the Overview.
+    return { ...officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice }), APPROVAL: () => ({ run: () => toTab('overview') }) }
+  }, [tabsOfReader, toTab, setPrice])
   const page = useOrderPage({
     api,
     kind: 'REQUEST',
@@ -868,9 +881,30 @@ function OfficeDraftContainer() {
     permissions: session.permissions,
     search,
     doors: waitDoors,
-    onAllChanges: tabsOfReader.includes('changes') ? () => toTab('changes') : null,
+    onAllChanges: null, // what changed begins with the Confirm
   })
   // ---- end N14
+  // "Before the work starts": the four things of an order that is not confirmed yet, each with who has it.
+  const piecesNow = useMemo(() => (record ? requestPiecesOf(record.request, t) : null), [record, t])
+  const beforeWork =
+    record && requestId && piecesNow && (record.request.status === 'DRAFT' || record.request.status === 'SENT') ? (
+      <BeforeWorkCard
+        requestId={record.request.id}
+        customer={office?.request.party.name ?? band?.party.name ?? ''}
+        version={`${record.request.version}:${band?.version ?? 0}:${design.model?.state ?? ''}`}
+        pieces={piecesNow}
+        linesHref={`${officeDraftHref(prefix, record.request.id)}&tab=lines`}
+        holdHref={band?.customerOnHold && office ? `${prefix}/sales/customers/${encodeURIComponent(office.request.party.id)}?tab=terms` : null}
+        setPrice={setPrice}
+        look={design.model?.send ? { held: design.model.send.held, onLook: design.model.send.onSend } : null}
+        onChanged={() => {
+          design.reread()
+          readOffice(record.request.id)
+        }}
+      />
+    ) : record?.request.status === 'REFUSED' ? (
+      <RefusedBack requestId={record.request.id} version={record.request.version} number={draftMailName(record.request, t)} reason={record.request.refuseReason ?? null} onDone={() => recheck()} />
+    ) : null
   const view = (
     <OfficeDraftView
       thread={thread}
@@ -898,10 +932,12 @@ function OfficeDraftContainer() {
         person,
         confirm,
         confirmLines: confirm ? confirmOrder.lines : null,
+        confirmAhead: confirmOrder.ahead,
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
         page: record ? page : null, // N14, N15, N32 (Session 3)
+        beforeWork,
         design: design.model, // owr-s1-r5-3
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
@@ -1061,6 +1097,7 @@ function OfficeDraftContainer() {
         {view}
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
+      {priceWindow}
       <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} replaces={design.look.replaces} onSend={design.look.onSend} onClose={design.look.onClose} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {ownWin && record ? (

@@ -47,23 +47,23 @@ describe('vid PR-17 — a size out of the style\'s range: a warning per line, it
   const line3 = problem('SIZE_RANGE', { class: 'WARN', words: 'BLK 60: the size is not in the style’s size range.', params: { line: 3, size: '60', range: '44, 46, 48, 50' } })
   const noRange = problem('SIZE_RANGE', { class: 'WARN', words: 'BLK 52: the size is not in the style’s size range.', params: { line: 1, size: '52', range: '' } })
 
-  it('a warning (it goes on with a reason), one row a line and size', () => {
+  it('a warning (it goes on with a tick), one row a line and size', () => {
     const groups = problemGroupsOf([line2, line3, line2])
     expect(groups.mustFix).toEqual([])
     expect(groups.warnings.map((row) => row.params)).toEqual([line2.params, line3.params])
   })
 
-  it('English and Italian name the line, the size and the range, and say how to go on or fix it', () => {
+  it('English and Italian name the line, the size and the range, in plain words', () => {
     const en = body([line2, line3])
-    expect(en).toContain('Line 2: size 52 is not in the style&#x27;s size range (44, 46, 48, 50). Go on with a reason, or add the size to the range on the product&#x27;s Overview &amp; variants.')
-    expect(en).toContain('Line 3: size 60 is not in the style&#x27;s size range (44, 46, 48, 50).')
+    expect(en).toContain('Line 2: size 52 is not one of the product’s sizes (44, 46, 48, 50).')
+    expect(en).toContain('Line 3: size 60 is not one of the product’s sizes (44, 46, 48, 50).')
     const it_ = body([line2], 'it')
-    expect(it_).toContain('Riga 2: la taglia 52 non è nella gamma taglie del modello (44, 46, 48, 50). Vai avanti con un motivo, o aggiungi la taglia alla gamma in Panoramica e varianti del prodotto.')
+    expect(it_).toContain('Riga 2: la taglia 52 non è tra quelle del prodotto (44, 46, 48, 50).')
   })
 
   it('a style with no size range yet says so', () => {
-    expect(body([noRange])).toContain('Line 1: size 52 — the style has no size range yet. Go on with a reason, or set its sizes on the product&#x27;s Overview &amp; variants.')
-    expect(body([noRange], 'it')).toContain('Riga 1: taglia 52 — il modello non ha ancora una gamma taglie. Vai avanti con un motivo, o imposta le taglie in Panoramica e varianti del prodotto.')
+    expect(body([noRange])).toContain('Line 1: size 52. The product has no sizes of its own yet.')
+    expect(body([noRange], 'it')).toContain('Riga 1: taglia 52. Il prodotto non ha ancora taglie sue.')
   })
 
   it('without its numbers (an older answer): the warning\'s own general words', () => {

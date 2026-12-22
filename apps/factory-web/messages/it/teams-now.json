@@ -1,0 +1,75 @@
+{
+  "busy": "Un momento…",
+  "head": {
+    "free_one": "{count} persona ora non ha cesti.",
+    "free_other": "{count} persone ora non hanno cesti."
+  },
+  "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori: vedi solo le squadre. Il capo squadra dà i cesti dal telefono.",
+  "person": {
+    "since": "dalle {when}",
+    "paused": "in pausa, {when}",
+    "given": "non ancora iniziato",
+    "free": "non ha cesti",
+    "elsewhere": "fa un altro lavoro",
+    "unknown": "non ha un accesso al reparto",
+    "more_one": "{count} altro",
+    "more_other": "altri {count}",
+    "loan": "in prestito a {line} fino al {day}",
+    "give": "Dai…",
+    "giveTo": "Dai un cesto a {name}"
+  },
+  "give": {
+    "title": "Dai un cesto a {name}",
+    "line": "Questi aspettano a {places}. Prima i ritardi.",
+    "lineAll": "Questi aspettano adesso. Prima i ritardi.",
+    "none": "Adesso non aspetta nessun cesto",
+    "noneLine": "Un cesto compare qui quando la sua fase è libera e non ce l’ha nessuno.",
+    "since": "aspetta dal {when}",
+    "ofTeam": "di {name}",
+    "first": "Primo",
+    "size": "taglia {size}",
+    "act": "Dai {code} a {name}",
+    "showAll_one": "Mostra {count} in un altro reparto",
+    "showAll_other": "Mostra {count} in altri reparti"
+  },
+  "late": {
+    "dayOver_one": "{count} giorno di ritardo",
+    "dayOver_other": "{count} giorni di ritardo",
+    "floorSays_one": "sarà in ritardo: {count} giorno",
+    "floorSays_other": "sarà in ritardo: {count} giorni"
+  },
+  "share": {
+    "open": "Distribuisci…",
+    "title": "Distribuisci",
+    "line": "Chi non ha cesti ne riceve uno. Cambia quello che vuoi, poi premi una volta.",
+    "act_one": "Dai {count} cesto",
+    "act_other": "Dai {count} cesti",
+    "pickOne": "Prima scegli un cesto per una persona.",
+    "none": "nessun cesto",
+    "nothing": "ora non riceve niente",
+    "nothingGiven": "Non è stato dato niente. Cambia quella riga e premi di nuovo."
+  },
+  "team": {
+    "title": "Una squadra per {order}",
+    "line": "Un tocco dà tutto l’ordine.",
+    "share": "Dividilo tra le squadre…",
+    "leader": "Capo squadra: {name}",
+    "noLeader": "Ancora nessun capo squadra",
+    "has": "ce l’ha",
+    "noNew": "non prende nuovi ordini",
+    "done": "{order}: adesso ce l’ha {team}."
+  },
+  "newTeam": {
+    "ask": "Chiedi una nuova squadra…",
+    "title": "Per favore crea una nuova squadra: {site}",
+    "asked": "{name} ha la tua domanda nel suo Oggi.",
+    "askedNobody": "La domanda aspetta. Nessuno può ancora creare una squadra."
+  },
+  "said": {
+    "gave": "{code}: adesso ce l’ha {name}.",
+    "shared_one": "{count} persona ha adesso un cesto.",
+    "shared_other": "{count} persone hanno adesso un cesto.",
+    "undonePart_one": "Annullato. {count} cesto è cambiato dopo: resta così.",
+    "undonePart_other": "Annullato. {count} cesti sono cambiati dopo: restano così."
+  }
+}

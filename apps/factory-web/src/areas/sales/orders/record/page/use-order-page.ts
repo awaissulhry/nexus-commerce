@@ -37,7 +37,7 @@ export interface OrderPageModel {
 }
 
 /** The office's doors of a waiting row (contract § 9.1), each to the tab or window that exists; a tab this reader has not: words only. */
-export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; readonly toTab: (tab: RecordTab, anchor?: string) => void; readonly openRequest: ((id: string) => void) | null }): WaitDoors {
+export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; readonly toTab: (tab: RecordTab, anchor?: string) => void; readonly openRequest: ((id: string) => void) | null; /** Opens "Set the price"; null: this reader does not set prices. */ readonly setPrice?: (() => void) | null }): WaitDoors {
   const tab = (to: RecordTab, anchor?: string) => (): WaitAct => (input.tabs.includes(to) ? { run: () => input.toTab(to, anchor) } : null)
   return {
     // The customer's yes to new dates is on Production with the dates; every other yes waits in Changes.
@@ -56,6 +56,8 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     PROMISE: tab('production', 'dates'),
     // A worker's question to the designer: its row (Give it to …, the answer) stands in Asks & changes.
     FLOOR_ASK: tab('changes'),
+    // Who sets prices opens the window; anyone else reads the words (the order's lines say who has it).
+    PRICE: () => (input.setPrice ? { run: input.setPrice } : null),
   }
 }
 

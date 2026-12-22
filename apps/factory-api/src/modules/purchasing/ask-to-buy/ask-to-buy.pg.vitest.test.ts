@@ -252,11 +252,15 @@ describe('the buyer drafts it, or refuses it with the reason', { timeout: 120_00
     expect(row.asked.purchaseOrder.id).toBe(line.purchaseOrderId)
     // Drafted once: a second conversion is held.
     await no('buyer', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'ASKED', id: asked.id, version: after.version }] }, 409)
-    // Its line stays on the draft: removing it is refused in words (the database keeps the request's line), never a 500.
+    // Its line taken off the draft: what was asked is open again, with who asked it, and can be drafted once more.
     const order = (await ok('buyer', 'GET', `/purchasing/orders/${line.purchaseOrderId}`)).order
     const removal = await call('buyer', 'DELETE' as Method, `/purchasing/orders/${line.purchaseOrderId}/lines/${line.purchaseOrderLineId}?version=${order.version}`)
-    expect(removal.statusCode, removal.body).toBe(409)
-    expect(paths(removal.json().error)).toEqual(['refusal/LINE_ASKED'])
+    expect(removal.statusCode, removal.body).toBe(200)
+    const again = (await ok('member', 'GET', `/purchasing/ask-to-buy/${asked.id}`)).request
+    expect(again).toMatchObject({ status: 'OPEN', converted: null })
+    expect(await one(`SELECT "purchaseOrderLineId" AS line, "convertedById" AS by, "convertedAt" AS at, "requestedById" AS asked FROM "PurchaseRequest" WHERE id = $1`, [asked.id])).toEqual({ line: null, by: null, at: null, asked: A.member })
+    const second = await ok('buyer', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'ASKED', id: asked.id, version: again.version }] })
+    expect((await ok('member', 'GET', `/purchasing/ask-to-buy/${asked.id}`)).request).toMatchObject({ status: 'CONVERTED', converted: { purchaseOrder: { id: second.lines[0].purchaseOrderId } } })
   })
 
   it('refuses an open request with the reason (the buyer only); the asker cannot', async () => {

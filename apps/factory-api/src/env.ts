@@ -16,15 +16,18 @@ import { trustedProxies, TrustedProxiesError } from '@nexus/factory-domain/core/
  *   FACTORY_ENV               local | test | own-server | staging | production (own-server: a real server on a machine of
  *                             the Owner's own, off Railway; GOLIVE step 1, see the refusals below)
  *   FACTORY_DATABASE_URL      the runtime login `factory_app` (never the owner; openFactoryDatabase audits it at boot)
- *   FACTORY_DATABASE_CLIENTS  optional, 1-64: most Prisma clients each process keeps, one per tenant, floor site and
- *                             portal party (at most 160 MB of heap each); default factory-db's DEFAULT_CLIENT_CAPACITY (13)
+ *   FACTORY_DATABASE_CLIENTS  optional, 1-64: about how many database clients each process keeps, one per tenant, floor site
+ *                             and portal party; default factory-db's DEFAULT_CLIENT_CAPACITY (64). They share one engine and
+ *                             cost little (factory-db's shared-engine.ts), so there is hardly a reason to set it
  *   FACTORY_REDIS_URL         Redis (queues, rate limits, cron locks)
  *   FACTORY_QUEUE_PREFIX      every Redis key of the queues, cron locks and live screens sits under it; required with
  *                             local and test (the local Redis is shared by every worktree: the worktree's step, w0_12),
  *                             `factory` by default on Railway (each environment has its own Redis)
  *   FACTORY_HOST, FACTORY_PORT
  *   FACTORY_WEB_ORIGIN        the factory web's origin, the only one allowed cross-origin (local: http://localhost:3200)
- *   FACTORY_COOKIE_SECRET     signs cookies; local and test fall back to a fixed placeholder
+ *   FACTORY_COOKIE_SECRET     signs cookies and proves the server's own tokens (factory-domain auth/token-proof.ts); local and
+ *                             test fall back to a fixed placeholder. After a change nobody is signed out by the proof: each browser and
+ *                             device is looked up once more and gets a new one (platform/auth/token-gate.ts)
  *   FACTORY_PIN_PEPPER        the server-side pepper of floor PIN hashes (HMAC before scrypt, never stored), at least
  *                             32 characters; local and test fall back to a fixed placeholder
  *   FACTORY_PIN_PEPPER_PREVIOUS  optional: the pepper before a rotation, so older PIN hashes still open (each is

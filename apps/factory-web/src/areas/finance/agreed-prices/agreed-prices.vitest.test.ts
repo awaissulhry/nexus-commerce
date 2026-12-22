@@ -11,7 +11,7 @@ import { FinancePageHead } from './FinancePageHead'
 import { CustomerChips } from '../../../lib/agreed-grid/view/CustomerChips'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, headYear, keepAdded, officeDoorOf, pressedCustomer, shownSheets, wholeSheet, withCustomer, withKept, withSheet } from './model'
+import { AGREED_EVENT, keepAdded, officeDoorOf, pressedCustomer, shownSheets, wholeSheet, withCustomer, withKept, withSheet } from './model'
 import { AGREED_PRICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 
 /**
@@ -21,7 +21,6 @@ import { AGREED_PRICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/
  */
 
 const en = createTranslator('en', catalogueFor('en', NS, 'office'))
-const it_ = createTranslator('it', catalogueFor('it', NS, 'office'))
 
 /** A client that records each call and answers what the test gives it. */
 function recording(answer: unknown): { api: ApiClient; calls: Array<{ method: string; path: string; body: unknown; query: unknown }> } {
@@ -145,22 +144,16 @@ describe('owr-s4-3 3.2 — each act through its office route (server A Shape)', 
 })
 
 describe('owr-s4-3 3.2 — the page’s words and its live hint', () => {
-  it('the title carries the read’s year; the note and its ghost button are the office’s (A1)', () => {
-    expect(en('page.title', { year: 2027 })).toBe('Agreed prices 2027')
-    expect(it_('page.title', { year: 2027 })).toBe('Prezzi concordati 2027')
-    expect(en('note.title')).toBe('One price for a product in a material, for each quantity step.')
-    expect(en('note.body.office')).toBe('An order line takes the price of its quantity by itself. You can still type another price on one line.')
-    expect(en('note.prices.office')).toBe('Prices by customer')
-    expect(PRICES_BY_CUSTOMER_PATH).toBe('/finance/prices-by-customer')
+  it('the words of the office (A1)', () => {
     expect(en('foot.lock.office')).toBe('You type the prices and the steps. A new price waits for the customer’s yes. Confirmed orders keep their price.')
   })
 
-  it('the page order: the filter bar, the customer buttons, then the note, then one card per customer; reads again on agreed_price.changed', () => {
+  it('the page order: the tabs of Prices, the filter bar, the customer buttons, then one card per customer; reads again on agreed_price.changed', () => {
     const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
     const open = source.slice(source.indexOf('function Open('))
     expect(open.indexOf('<ListFilterBar')).toBeLessThan(open.indexOf('<BarCustomers filter={bar} />'))
-    expect(open.indexOf('<BarCustomers')).toBeLessThan(open.indexOf('<AgreedNote'))
-    expect(open.indexOf('<AgreedNote')).toBeLessThan(open.indexOf('<AgreedGrid'))
+    expect(open.indexOf('<PricesTop tab="agreed" />')).toBeLessThan(open.indexOf('<ListFilterBar'))
+    expect(open.indexOf('<BarCustomers')).toBeLessThan(open.indexOf('<AgreedGrid'))
     expect(AGREED_EVENT).toBe('agreed_price.changed')
     expect(open).toContain('change.type === AGREED_EVENT && later()')
   })
@@ -196,12 +189,11 @@ describe('N33 — the customer buttons are a fast way into the bar’s Customer 
 })
 
 describe('owr-s4-10 — the page head (A7)', () => {
-  it('the shut page and the first read title the page with the day’s year (never a bare "Agreed prices")', () => {
+  it('the shut page and the open one are both "Prices": the year stands on each card', () => {
     const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
-    expect(source).not.toContain('titleNoYear')
-    expect(source).toContain("<FinancePageHead title={t('page.title', { year: new Date().getFullYear() })} />")
-    // gh-s4 (glitch hunt AP-7): the read's head names the year its cards show (headYear), not today's.
-    expect(source).toContain("<FinancePageHead title={t('page.title', { year: value ? headYear(value, sheets) : new Date().getFullYear() })} />")
+    expect(source).toContain("<FinancePageHead title={t('page.title')} />")
+    expect(source).toContain("<FinancePageHead title={words('page.title')} />")
+    expect(source).toContain("const words = useT('finance-prices')")
   })
 
   it('a shell with no band row (Dina: no Finance page) still shows the title, on top of the page', () => {
@@ -273,11 +265,5 @@ describe('gh-s4 — the office page keeps a just-added row and names the cards\'
     expect(withKept(priced, kept).rows).toHaveLength(SEED_SHEET.rows.length + 1)
     // Another customer or year: untouched.
     expect(withKept({ ...SEED_SHEET, year: 2026 }, kept)).toEqual({ ...SEED_SHEET, year: 2026 })
-  })
-
-  it('AP-7: the head names the year the cards show; mixed years fall back to the read\'s', () => {
-    const read = OFFICE_READ as unknown as OfficeAgreedRead
-    expect(headYear({ ...read, year: 2028 }, [SEED_SHEET])).toBe(2027)
-    expect(headYear({ ...read, year: 2028 }, [SEED_SHEET, { ...SEED_SHEET, year: 2026 }])).toBe(2028)
   })
 })

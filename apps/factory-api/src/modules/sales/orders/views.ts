@@ -1,3 +1,5 @@
+import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { STANDING_PRINT } from '../../production/print-start/store'
 import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
 import type { MinorUnits } from '@nexus/factory-domain/core/money'
 import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
@@ -13,6 +15,7 @@ import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
 import { serverClock } from '../../../core/time'
 import { depositViewOf, DEPOSIT_COLUMNS } from '../deposits/deposits'
 import { readCancelFacts } from './impact'
+import { floorSaysOf, orderLateOf } from './late'
 import { dayOf, dayOrNull, moveFactsOf, readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-023 (order page plan N5): each shipment's carrier, tracking, DDT and whether its number may be typed in place.
 import { readShipmentDetails, type ShipmentDetails, type ShipmentLink } from './store'
@@ -679,7 +682,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const portalRequest = await db.portalOrderRequest.findFirst({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true, number: true, sentAt: true, sentById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalSender = portalRequest?.sentById ? await db.user.findUnique({ where: { id: portalRequest.sentById }, select: { displayName: true, partyId: true } }) : null
   // owr-s2-reprint (M-118; the lead 12-02): the order's FIRST print — the ONE "it was printed" fact (contract.ts chain.printedAt).
-  const firstPrint = await db.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const firstPrint = await db.orderPrint.findFirst({ where: { salesOrderId: order.id, ...STANDING_PRINT }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalOrder = portalRequest ? { id: portalRequest.id, number: portalRequest.number, sentAt: instantOrNull(portalRequest.sentAt), sentBy: portalSender && portalSender.partyId === order.partyId ? portalSender.displayName : null } : null
   // ── end B-OC-016 ──
   const deposits = await db.depositRequest.findMany({
@@ -741,6 +744,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     promiseDate,
     originalPromiseDate: dayOrNull(order.originalPromiseDate),
     daysLate: daysLate(order.status, promiseDate, today),
+    late: orderLateOf({ id: order.id, status: order.status, promiseDate }, today, await floorSaysOf(db, [order.id])),
     priority: order.priority,
     noWithdrawal: order.noWithdrawal,
     depositRequired: order.depositRequired,
@@ -907,18 +911,18 @@ async function remakeOfOrder(db: Reader, order: OrderRow, office: OfficeContext 
 }
 
 /** The audit rows that move a waiting order on (PENDING_APPROVAL → CONFIRMED): the yes, the credit override, the measures (every such write). */
-const GO_ON_ACTIONS = ['orders.approvalYes', 'credit.orderGoesOn', 'mtm.orderGoesOn'] as const
+const GO_ON_ACTIONS = ['orders.approvalYes', 'credit.orderGoesOn', 'mtm.orderGoesOn', CONFIRM_AGAIN_ACTION] as const
 
 /**
  * owr-buildc-f5f6s (walk W15 "Promised d since dd/mm", P rec.js:455 = the Confirmed log time; the lead's A): when the order was confirmed.
  * The order stores no confirm time. An order made PENDING_APPROVAL goes on later, and every such move writes ONE audit row of GO_ON_ACTIONS
- * with before.status PENDING_APPROVAL and after.status CONFIRMED → its time (the first). Else an order made CONFIRMED: the SalesOrder row
+ * with before.status PENDING_APPROVAL and after.status CONFIRMED → its time (the NEWEST yes: one taken back and given again counts from the last). Else an order made CONFIRMED: the SalesOrder row
  * is made AT the Confirm (an office draft is a PortalOrderRequest, never this row) → its createdAt. Null while it waits for a yes, and
  * for a cancelled order with no such row (it may have been cancelled while it waited: no date rather than a wrong one).
  */
 async function confirmedAtOf(db: Reader, order: OrderRow): Promise<string | null> {
   if (order.status === 'PENDING_APPROVAL') return null
-  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: { in: [...GO_ON_ACTIONS] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { at: true, before: true, after: true } })
+  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: { in: [...GO_ON_ACTIONS] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, before: true, after: true } })
   const statusOf = (value: unknown): unknown => (value !== null && typeof value === 'object' ? (value as { status?: unknown }).status : undefined)
   const goOn = rows.find((row) => statusOf(row.before) === 'PENDING_APPROVAL' && statusOf(row.after) === 'CONFIRMED')
   if (goOn) return toUtcIso(goOn.at)

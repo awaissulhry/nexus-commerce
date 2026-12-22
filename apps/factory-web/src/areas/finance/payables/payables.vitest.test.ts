@@ -103,7 +103,7 @@ describe('the address and the tiles', () => {
   it('reads the tile, the search and the Add dialog; ignores what is not one', () => {
     expect(addressOf(new URLSearchParams('tile=DIFFERENCES&q=0412&new=1'))).toEqual({ f: '', tile: 'DIFFERENCES', q: '0412', adding: true })
     expect(addressOf(new URLSearchParams('tile=SOMETHING'))).toEqual({ f: '', tile: null, q: null, adding: false })
-    expect(payablesHref('/w/DEMO', { f: '', tile: 'TO_APPROVE', q: null, adding: false })).toBe('/w/DEMO/finance/payables?tile=TO_APPROVE')
+    expect(payablesHref('/w/DEMO', { f: '', tile: 'TO_APPROVE', q: null, adding: false })).toBe('/w/DEMO/finance/payables?show=all&tile=TO_APPROVE')
     expect(queryOf({ f: 'kind:INVOICE', tile: 'DUE_THIS_WEEK', q: 'conc', adding: false }, 'c1', 'cur')).toEqual({ companyId: 'c1', f: 'kind:INVOICE', tile: 'DUE_THIS_WEEK', q: 'conc', cursor: 'cur', limit: 50 })
   })
 
@@ -119,7 +119,7 @@ describe('the address and the tiles', () => {
 
   it('N33: a change of the invoices keeps the terms of the inbox and of the self-invoices', () => {
     const now = new URLSearchParams('f=kind:INVOICE&sdi=all&f2=reason:OTHER&self=all&f3=kind:TD17')
-    expect(payablesHref('/w/DEMO', { ...addressOf(now), f: '' }, now)).toBe('/w/DEMO/finance/payables?sdi=all&f2=reason%3AOTHER&self=all&f3=kind%3ATD17')
+    expect(payablesHref('/w/DEMO', { ...addressOf(now), f: '' }, now)).toBe('/w/DEMO/finance/payables?show=all&sdi=all&f2=reason%3AOTHER&self=all&f3=kind%3ATD17')
   })
 
   it('tiles in the design’s order; unknown counts are null (drawn —), never 0', () => {

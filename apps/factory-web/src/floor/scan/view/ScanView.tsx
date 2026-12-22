@@ -93,14 +93,13 @@ export function ScanView({ model, onAction, onFrame, camera }: ScanViewProps) {
   const { result } = model
 
   const scanAnother = { label: t('scan.another'), icon: <ScanLine />, onPress: () => send({ type: 'clear' }) }
-  const coming = (label: string, icon: ReactNode) => ({ label, icon, onPress: () => undefined, heldReason: t('tile.held.coming') })
   let actions: FloorActions | null = null
   if (result && !model.loading) {
     // Cut a hide is built (SCR-094): the card opens it with its code; without the cutting permission, Scan another only.
     const cut = (label: string, icon: ReactNode, code: string) => ({ label, icon, onPress: () => send({ type: 'cut', code }) })
     if (result.kind === 'hide') actions = model.canCut ? [scanAnother, cut(t('scan.action.cut'), <Scissors />, result.code)] : [scanAnother]
     else if (result.kind === 'workOrder') actions = model.canCut ? [scanAnother, cut(t('scan.action.workOrder'), <ScanSearch />, result.number)] : [scanAnother]
-    else if (result.kind === 'location') actions = [scanAnother, coming(t('scan.action.move'), <MapPin />)]
+    else if (result.kind === 'location') actions = [scanAnother]
     // B-W2a-73: a machine's card opens the machine problem with its tag (SCR-179); a retired one reports nothing.
     else if (result.kind === 'machine')
       actions = model.canReport ? [scanAnother, { label: t('scan.action.report'), icon: <Wrench />, onPress: () => send({ type: 'report', code: result.code }), heldReason: result.status === 'RETIRED' ? t('scan.machine.retired') : null }] : [scanAnother]

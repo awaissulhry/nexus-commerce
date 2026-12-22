@@ -21,8 +21,9 @@ import { orderTermsSource } from '../terms'
 import { draftPlanOf, vatFor } from './draft'
 import { changeFeeLinesFor } from './fees'
 import { lockInvoicing } from './locks'
-import { depositInvoicesOf, orderPrices, /* B-OP-033 */ presetsOf, refusePriceToFollow /* owr-s4-ov4c */ } from './store'
+import { depositInvoicesOf, orderPrices, /* B-OP-033 */ presetsOf } from './store'
 // B-W2b-330 (SAL-181): the orders' fees, invoiced once.
+import { priceHoldsInvoice, refusePriceHolds } from '../../sales/order-price/may-invoice'
 import { feeLinesFor } from '../../sales/price-waterfall/fee-invoicing'
 // B-OP-045 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, ordersOfShipment } from '../../shipping/shipments/orders-of'
@@ -143,6 +144,13 @@ export async function leftWithoutDdt(db: Reader, shipments: readonly ShipmentRow
   return notInvoiced(placed.shipped, placed.invoiced).filter((row) => asked.has(row.ddtId))
 }
 
+/** Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never). */
+export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly string[]): Promise<Set<string>> {
+  const own = shipmentIds.length === 0 ? [] : await shipmentsWithoutDdt(db, { id: { in: [...shipmentIds] } })
+  return own.length === 0 ? new Set() : new Set((await leftWithoutDdt(db, own)).filter((row) => row.invoices.length > 0).map((row) => row.ddtId))
+}
+export const billedWithoutDdt = async (db: Reader, shipmentId: string): Promise<boolean> => (await billedOfWithoutDdt(db, [shipmentId])).has(shipmentId)
+
 /** shippedNotInvoiced's shipments without a DDT (queue.ts), per shipment, in the reader's scope (`where`). */
 export async function queueWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, today: BusinessDate) {
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): a shipment through our warehouse first is listed once the warehouse
@@ -242,11 +250,12 @@ export async function createFromShipment(caller: CommandCaller, body: FromShipme
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, first ? { companyId: first.companyId, partyId: first.partyId } : null, 'Shipment')
   const scope = { companyId: first!.companyId, partyId: first!.partyId }
   const plan = await draftPlanOf(caller, scope)
-  const { result } = await command(caller, { name: 'invoices.createFromShipment', idempotencyKey, input: body }, async (tools): Promise<FromShipmentAnswer> => draftInCommand(tools, body, scope, plan))
+  const { result } = await command(caller, { name: 'invoices.createFromShipment', idempotencyKey, input: body }, async (tools): Promise<FromShipmentAnswer> => draftFromShipmentInCommand(tools, body, scope, plan))
   return result
 }
 
-async function draftInCommand(tools: CommandTools, body: FromShipmentInput, scope: { companyId: string; partyId: string }, plan: Awaited<ReturnType<typeof draftPlanOf>>): Promise<FromShipmentAnswer> {
+/** Inside a command: the draft of what is left of a shipment without a DDT (see createFromShipment). */
+export async function draftFromShipmentInCommand(tools: CommandTools, body: FromShipmentInput, scope: { companyId: string; partyId: string }, plan: Awaited<ReturnType<typeof draftPlanOf>>): Promise<FromShipmentAnswer> {
   const { tx } = tools
   const head = await tx.shipment.findUnique({ where: { id: body.shipmentId }, select: { id: true, number: true, status: true, ddtRequired: true, salesOrderId: true, /* B-OP-033 */ origin: true } })
   if (!head) throw new NotFoundError('Shipment not found.')
@@ -296,7 +305,8 @@ async function draftInCommand(tools: CommandTools, body: FromShipmentInput, scop
   }
   // The goods lines, priced from the order and taxed for the customer today (the DDT draft's builder, no DDT named).
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
-  refusePriceToFollow(prices) // owr-s4-ov4c (A19): a line whose price is to follow waits for its price
+  // A line without a price waits for it, and a price the customer did not say yes to waits for that (sales/order-price may-invoice).
+  refusePriceHolds(await priceHoldsInvoice(tx, [...prices.keys()], tools.now))
   const date = paper?.date ?? shipment!.shippedOn ?? businessDate(tools.now)
   const goods = draftGoodsLines(left.map((row) => ({ ddtId: shipment!.id, ddtNumber: paper?.number ?? shipment!.number, ddtDate: date, salesOrderLineId: row.salesOrderLineId, size: row.size, quantity: row.toInvoice })), prices, vatFor(plan.profile))
   if (goods.problems.length > 0) throw new ConflictError(words(goods.problems, 'The goods cannot be priced from their order.'))

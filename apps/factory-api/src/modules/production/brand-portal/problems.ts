@@ -57,6 +57,8 @@ import { supervisorOfOrder } from '../supervisor/resolver'
 export interface ProblemBody {
   readonly orderIds: readonly string[]
   readonly body: string
+  /** Pictures of ONE order's problem: files of that order. */
+  readonly fileIds?: readonly string[] | undefined
 }
 
 interface OwnOrder {
@@ -122,6 +124,8 @@ function refusalWords(error: DomainError): Words {
 export async function reportProblem(app: FastifyInstance, request: FastifyRequest, body: ProblemBody, idempotencyKey: string | undefined) {
   const twice = twiceProblems(body.orderIds)
   if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  // A picture belongs to its order: it goes with a problem of one order only (the thread checks that the files are that order's).
+  if ((body.fileIds?.length ?? 0) > 0 && body.orderIds.length !== 1) throw new ValidationError(PROBLEM_WORDS.PICTURES_ONE.en, [{ path: 'body/fileIds', message: PROBLEM_WORDS.PICTURES_ONE.en }])
   const reader = portalReader(app, request)
   const { session } = reader
   if (session.preview) throw new ForbiddenError(partnerThreadWords('PREVIEW', session.person.locale, session.company.name))
@@ -140,7 +144,7 @@ export async function reportProblem(app: FastifyInstance, request: FastifyReques
       continue
     }
     try {
-      const { message } = await postPartnerMessage(request, { type: 'SalesOrder', id: order.orderId }, { body: body.body }, postKeyOf(idempotencyKey, order.orderId))
+      const { message } = await postPartnerMessage(request, { type: 'SalesOrder', id: order.orderId }, { body: body.body, attachments: body.fileIds }, postKeyOf(idempotencyKey, order.orderId))
       posted.push({ order, messageId: message.id })
     } catch (error) {
       if (!isDomainError(error)) throw error

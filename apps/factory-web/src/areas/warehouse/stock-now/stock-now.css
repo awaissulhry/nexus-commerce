@@ -1,0 +1,340 @@
+/*
+ * Stock LAYOUT beside buying-now.css (the lists, the windows and the phone's cards are the same): the small picture of a material, the place
+ * under its name, the hides, the photos, and the side panel. The controls are the design system's; semantic tokens only.
+ */
+.fw-sn-over {
+  margin-bottom: var(--nds-space-12);
+}
+
+.fw-sn-what {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.fw-sn-what > span:last-child {
+  min-width: 0;
+}
+
+.fw-sn-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-grid-tone-slate-bg);
+  color: var(--nds-grid-tone-slate-fg);
+}
+
+.fw-sn-tile[data-tone='orange'] {
+  background: var(--nds-grid-tone-orange-bg);
+  color: var(--nds-grid-tone-orange-fg);
+}
+
+.fw-sn-tile[data-tone='violet'] {
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-grid-tone-violet-fg);
+}
+
+.fw-sn-tile[data-tone='emerald'] {
+  background: var(--nds-grid-tone-emerald-bg);
+  color: var(--nds-grid-tone-emerald-fg);
+}
+
+.fw-sn-tile[data-tone='blue'] {
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+}
+
+.fw-sn-tile[data-tone='red'] {
+  background: var(--nds-grid-tone-red-bg);
+  color: var(--nds-grid-tone-red-fg);
+}
+
+.fw-sn-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  max-width: 260px;
+  color: var(--nds-text-2);
+}
+
+.fw-sn-number,
+.fw-sn-number input {
+  width: 96px;
+  text-align: end;
+}
+
+.fw-sn-leather {
+  padding: var(--nds-space-4) 0 var(--nds-space-10);
+}
+
+.fw-sn-hides,
+.fw-sn-loose,
+.fw-sn-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-sn-hides {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.fw-sn-hides > li,
+.fw-sn-loose > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-sn-hides > li > :nth-child(2),
+.fw-sn-hides > li > :nth-child(3) {
+  width: 120px;
+}
+
+.fw-sn-loose > li > b {
+  flex: 1 1 160px;
+}
+
+.fw-sn-no {
+  min-width: 24px;
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.fw-sn-grades,
+.fw-sn-photos,
+.fw-sn-photo,
+.fw-sn-file {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+.fw-sn-photo {
+  padding: var(--nds-space-2) var(--nds-space-8);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The file box itself is hidden from the eye, not from the keyboard: its label is the button. */
+.fw-sn-file {
+  position: relative;
+  width: fit-content;
+  padding: var(--nds-space-6) var(--nds-space-10);
+  border: 1px dashed var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  cursor: pointer;
+}
+
+.fw-sn-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fw-sn-file:focus-within {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+.fw-sn-wrong {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+/* ── Now: where first; the chosen thing stands beside the list ── */
+.fw-sn-find {
+  width: 280px;
+}
+
+.fw-sn-code {
+  color: var(--nds-text-strong);
+  font-family: var(--nds-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.fw-sn-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fw-bn-table tr[data-chosen] > * {
+  background: var(--nds-primary-soft);
+}
+
+.fw-sn-split[data-open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+}
+
+.fw-sn-main {
+  min-width: 0;
+}
+
+.fw-sn-main .fw-bn-num {
+  white-space: nowrap;
+}
+
+.fw-sn-pane {
+  min-width: 0;
+  padding: var(--nds-space-14);
+  border-top: 1px solid var(--nds-border-subtle);
+  border-inline-start: 1px solid var(--nds-border-subtle);
+}
+
+/* The chosen thing stays in view beside a long list: under the page's title bar, with a scroll of its own when it is long. */
+.fw-sn-pane > * {
+  position: sticky;
+  top: 64px;
+  max-height: calc(100dvh - 240px);
+  overflow-y: auto;
+}
+
+.fw-sn-panehead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-10);
+}
+
+.fw-sn-panehead > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-sn-where {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-sn-where > .fw-sn-code {
+  font-size: var(--nds-font-size-2xl);
+}
+
+.fw-sn-places,
+.fw-sn-happened {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-sn-places > li,
+.fw-sn-happened > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) 0;
+  border-top: 1px solid var(--nds-border-subtle);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-sn-places > li > .fw-bn-num {
+  margin-inline-start: auto;
+}
+
+.fw-sn-places > li > .fw-bn-hint,
+.fw-sn-happened > li > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-sn-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: var(--nds-space-8);
+}
+
+.fw-sn-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.fw-sn-figure > b {
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-md);
+  white-space: nowrap;
+}
+
+.fw-sn-figure[data-bad] {
+  border-color: var(--nds-danger);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+
+.fw-sn-figure[data-bad] > b {
+  color: var(--nds-danger-text);
+}
+
+.fw-sn-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+
+/* On a phone the chosen thing stands alone, under its way back to the list. */
+.fw-bn-bar[hidden],
+.fw-sn-main[hidden] {
+  display: none;
+}
+
+.fw-sn-pane[data-alone] {
+  border-inline-start: 0;
+  scroll-margin-top: 64px;
+}
+
+.fw-sn-pane[data-alone] > * {
+  position: static;
+  max-height: none;
+}
+
+.fw-sn-pane > .fw-sn-back {
+  margin-bottom: var(--nds-space-12);
+}
+
+.fw-sn-pane[data-alone] .fw-sn-panex {
+  display: none;
+}
+
+.fw-sn-main tr {
+  scroll-margin-top: 120px;
+}
+
+@media (max-width: 760px) {
+  .fw-sn-seek,
+  .fw-sn-find {
+    width: 100%;
+  }
+}

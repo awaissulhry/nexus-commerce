@@ -56,7 +56,7 @@ export const OWNER_PERMISSIONS = [
 export const SALES_PERMISSIONS = ['home.view', 'email.triage', 'threads.read', 'threads.post', 'email.send']
 
 /** A system role's permissions as W1 ships them (factory-domain auth/roles/templates): the navigation's real people. */
-export function rolePermissions(key: 'owner' | 'admin' | 'finance' | 'sales' | 'planner' | 'buyer' | 'warehouse' | 'production_manager' | 'quality_inspector' | 'floor_supervisor' | 'read_only'): string[] {
+export function rolePermissions(key: 'owner' | 'admin' | 'finance' | 'sales' | 'planner' | 'buyer' | 'warehouse' | 'production_manager' | 'quality_inspector' | 'floor_supervisor' | 'safety_officer' | 'read_only'): string[] {
   const template = templateOf(key)
   if (!template) throw new Error(`no role template ${key}`)
   return [...template.permissions]

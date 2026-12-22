@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Menu, MetricStrip, Tabs, type Metric } from '@nexus/ui/components'
+import { Banner, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -164,17 +164,6 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
           </Banner>
         )}
       </section>
-
-      <div className="fw-sc-section">
-        <Tabs
-          ariaLabel={t('views.label')}
-          tabs={[
-            { id: 'claims', label: t('views.claims'), href: `${model.prefix}/compliance/sourcing` },
-            { id: 'custody', label: t('views.custodyLater'), disabled: true },
-          ]}
-          active="claims"
-        />
-      </div>
 
       <section ref={claimsRef} className="fw-sc-section fw-sc-anchor" aria-labelledby="fw-sc-claims">
         <ClaimsSection model={model} actions={actions} onHelp={() => setKeysOpen(true)} />

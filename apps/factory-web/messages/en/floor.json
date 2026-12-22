@@ -218,14 +218,15 @@
       "clear": "Clear",
       "backspace": "Back",
       "notYou": "Not you?",
-      "forgot": "Forgot your PIN?"
+      "forgot": "Forgot your PIN?",
+      "none": "Never had a PIN? Ask the office for one."
     },
     "forgot": {
       "title": "Forgot your PIN?",
       "body": "Your team leader or the office resets it. You choose a new one at your next sign-in."
     },
     "problem": {
-      "wrong": "This badge or PIN does not open this tablet. After 5 wrong PINs a person is locked for a few minutes. Ask your team leader.",
+      "wrong": "This badge or PIN does not open this tablet. After 5 wrong PINs a person is locked for a few minutes. Ask your team leader. Did you never choose a PIN? Then go to the office.",
       "rateLimited": "Too many tries on this tablet. Wait a minute.",
       "unavailable": "The factory server does not answer. Try again.",
       "operatorActive": "Someone else is signed in on this tablet. Ask them to sign out.",
@@ -242,6 +243,12 @@
       "title": "Switch person",
       "body": "{name} is signed in. The next person types their PIN.",
       "cancel": "Keep the person signed in"
+    },
+    "first": {
+      "title": "Choose your own PIN",
+      "new": "Type 6 numbers that only you know",
+      "back": "Back",
+      "notYou": "Not you? Scan your own badge."
     },
     "change": {
       "title": "Choose a new PIN",
@@ -298,7 +305,6 @@
     "page": "Page {n} of {total}",
     "next": "Next",
     "previous": "Back",
-    "firstPage": "This is the first page.",
     "acknowledge": "I have read it",
     "sending": "Sending…",
     "means": "This records that you saw this notice. It does not sign anything else.",
@@ -424,7 +430,7 @@
     },
     "held": {
       "notice": "Read the notice first",
-      "coming": "Coming soon"
+      "coming": "This page does not open here"
     },
     "machine": "Machine problem",
     "clock": "Clock in & out",
@@ -469,7 +475,6 @@
     "action": {
       "cut": "Cut this hide",
       "workOrder": "Open at cutting",
-      "move": "Move here",
       "report": "Report a problem"
     },
     "hide": {
@@ -901,8 +906,6 @@
     "chat": "Chat",
     "me": "Me",
     "back": "Back",
-    "language": "Language: {name}",
-    "switchTo": "Switch to {name}",
     "problems_one": "{count} open problem",
     "problems_other": "{count} open problems"
   }

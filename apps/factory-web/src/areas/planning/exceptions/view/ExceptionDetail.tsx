@@ -142,7 +142,6 @@ function DetailBody({ row, model, actions, words }: { row: PlanningException; mo
             { label: t('detail.record'), value: row.record?.label ?? '—' },
           ]}
         />
-        <p className="fw-px-hint">{t('detail.chainLater')}</p>
       </div>
       {row.kind === 'SUPPLY_LATE' && model.supplyLate ? (
         <SupplyLateFixes slot={model.supplyLate} actions={actions?.supplyLate} place={{ prefix: model.prefix, siteId: model.siteId, built: OFFICE_PAGES }} row={row} timeZone={model.timeZone} />

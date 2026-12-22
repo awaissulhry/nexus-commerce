@@ -91,15 +91,15 @@ export interface BankActions {
  * stated figures with every difference), and the pop-ups (Import a bank statement, Choose another / Split, Accept all High,
  * Take back). Amounts only with the price grain. No person is counted or totalled.
  */
-export function BankView({ model, actions }: { model: BankModel; actions?: BankActions }) {
+export function BankView({ model, actions, top }: { model: BankModel; actions?: BankActions; /** The top of Money (its container): it stands in place of the tiles. */ top?: ReactNode }) {
   return (
     <WithMessages namespaces={[...BANK_NAMESPACES]}>
-      <BankPage model={model} actions={actions} />
+      <BankPage model={model} actions={actions} top={top} />
     </WithMessages>
   )
 }
 
-function BankPage({ model, actions }: { model: BankModel; actions?: BankActions }) {
+function BankPage({ model, actions, top }: { model: BankModel; actions?: BankActions; top?: ReactNode }) {
   const t = useT('finance-bank')
   const lists = useT('lists')
   const locale = useLocale()
@@ -258,6 +258,7 @@ function BankPage({ model, actions }: { model: BankModel; actions?: BankActions 
 
   return (
     <div className="fw-bank">
+      {top}
       <div className="fw-bank-band" role="group" aria-label={t('band.label')}>
         <span className="fw-bank-inline">
           <span className="fw-bank-muted">{t('band.lastStatement')}</span>
@@ -294,6 +295,7 @@ function BankPage({ model, actions }: { model: BankModel; actions?: BankActions 
         />
       )}
 
+      {!top && (
       <section className="fw-bank-section" aria-labelledby="fw-bank-tiles">
         <h2 id="fw-bank-tiles" className="fw-bank-h2">
           {t('tile.title')}
@@ -312,6 +314,7 @@ function BankPage({ model, actions }: { model: BankModel; actions?: BankActions 
           <MetricStrip metrics={tiles} minTileWidth={200} />
         )}
       </section>
+      )}
 
       <section className="fw-bank-section" aria-labelledby="fw-bank-match">
         <div className="fw-bank-section-head">

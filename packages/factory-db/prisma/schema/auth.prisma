@@ -34,6 +34,10 @@ model User {
   askedEmail           String?
   displayName          String
   locale               String     @default("it")
+  /// Office only: the page this person begins with after signing in ("Start with this page"), an address inside their company
+  /// (`/sales/orders`, or a saved view of a list: `/sales/orders?savedView=<id>`); null: Today. It gives no right: the entry opens
+  /// it only while the person may open that page.
+  startPage            String?
   status               UserStatus @default(INVITED)
   /// Two-factor is required for this person, whatever their roles (a role can require it too: Role.requireMfa). Until
   /// it is set up and proved on a session, the session holds no permission.
@@ -138,6 +142,7 @@ model User {
   appointments        Appointment[]        @relation("AppointmentWithUser")
   // W2b links-depth.prisma (wave 19/22): as a partner user, the approval requests they answered in the portal.
   approvalAnswers     ApprovalRequest[] @relation("ApprovalRequestAnsweredBy")
+  approvalAnswerHolds ApprovalAnswerHold[] @relation("ApprovalAnswerHoldHeldBy")
   // W2b portal-frame.prisma (wave 20/22): as a partner user, the tasks they did in the portal and their e-mail settings.
   partnerTasksDone    PartnerTask[]     @relation("PartnerTaskDoneBy")
   partnerEmailPreferences PartnerEmailPreference[]
@@ -363,6 +368,10 @@ model PasswordReset {
   createdAt DateTime          @default(now()) @db.Timestamptz(3)
   expiresAt DateTime          @db.Timestamptz(3)
   usedAt    DateTime?         @db.Timestamptz(3)
+  /// The code the office tells the person beside a mailed link of a new phone (hashed as a PIN is): the mailbox alone opens nothing.
+  /// Null: the link needs none. Five wrong ones end the link.
+  codeHash    String?
+  failedCodes Int     @default(0)
 
   user User @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 

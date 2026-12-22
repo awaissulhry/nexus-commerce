@@ -12,6 +12,7 @@ import { definePartnerView, equalsTyped, holdsTyped, idsOf, ownNumberTyped } fro
 export default definePartnerView({
   recordType: 'Complaint',
   group: 'returns',
+  rights: ['portal.complaints.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids) {
     const rows = await client.complaint.findMany({

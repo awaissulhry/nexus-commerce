@@ -25,16 +25,11 @@ import type { HeldFile } from '../../../lib/request-compose/files'
 export const ASK_KINDS = ['CHANGE', 'CANCEL', 'DESIGN', 'RUSH', 'HOLD', 'RESUME', 'SPLIT_SHIPMENT', 'SAMPLE_ROUND'] as const
 export type AskKind = (typeof ASK_KINDS)[number]
 export const isAskKind = (value: unknown): value is AskKind => typeof value === 'string' && (ASK_KINDS as readonly string[]).includes(value)
-/**
- * owr-s2-6 (P2; R5: the design's order band has no "…"): what step 1 may pick — an ask, or "Report a problem" (F-PR-24), a first-step
- * choice as Cancel is. It is no request kind (never `?ask=`, never a body): it goes on in its own window, the Report a problem dialog.
- */
-export type AskPick = AskKind | 'PROBLEM'
-export const isProductionKind = (kind: AskPick): kind is ProductionAskKind => kind !== 'CHANGE' && kind !== 'CANCEL' && kind !== 'DESIGN' && kind !== 'PROBLEM'
+export const isProductionKind = (kind: AskKind): kind is ProductionAskKind => kind !== 'CHANGE' && kind !== 'CANCEL' && kind !== 'DESIGN'
 // ---- F-SA-246: the kinds this dialog asks in its own steps 2 and 3 (the production asks and the design change); change and cancel
 // go on in their own pop-ups (owr-s2-6: and "Report a problem" in its own window).
 export type StepKind = ProductionAskKind | 'DESIGN'
-export const takesSteps = (kind: AskPick): kind is StepKind => kind !== 'CHANGE' && kind !== 'CANCEL' && kind !== 'PROBLEM'
+export const takesSteps = (kind: AskKind): kind is StepKind => kind !== 'CHANGE' && kind !== 'CANCEL'
 // ---- end F-SA-246
 
 /** A request that waits for our answer on a kind: withdrawn here (OPEN) or answered in Waiting for you (COUNTERED). */
@@ -212,16 +207,11 @@ export function askProblem(kind: ProductionAskKind, rules: Pick<ChangeRules, 'li
   }
 }
 
-/**
- * Why the ask cannot go on now (a key), in the order the person fixes it; null when it may. owr-s2-6 (P2): "Report a problem" needs no
- * ask right and no rules — only that the page offers it (`report`: the order in production, a person who writes to us) and a connection.
- */
-export function askHeld(kind: AskPick | null, rules: ChangeRules | null, choices: readonly AskChoice[], facts: AskFacts, report = false): string | null {
+/** Why the ask cannot go on now (a key), in the order the person fixes it; null when it may. */
+export function askHeld(kind: AskKind, rules: ChangeRules | null, choices: readonly AskChoice[], facts: AskFacts): string | null {
   if (facts.preview) return 'held.preview'
-  if (kind === 'PROBLEM') return !report ? 'ask.held.closed' : facts.offline ? 'held.offline' : null
   if (!facts.mayAsk) return 'held.mayAsk'
   if (!rules) return 'held.reading'
-  if (kind === null) return 'ask.problem.choose'
   const choice = choices.find((entry) => entry.kind === kind)
   if (!choice) return 'ask.held.closed'
   if (choice.waiting) return 'ask.held.waiting'
@@ -384,6 +374,10 @@ export function impactViewOf(kind: AskKind, impact: AskImpact, options: { seesPr
     blocked: impact.blocked,
   }
 }
+
+/** What it means holds nothing the customer must know before it goes: no cost, nothing fixed already, no other day. */
+export const nothingToSay = (view: ImpactView): boolean =>
+  !view.blocked && view.headline.tone === 'success' && view.cost.key === 'ask.impact.noPrice' && (view.earliest === null || view.earliest.key === 'ask.design.impact.date')
 
 /** Send waits for the impact (read, and nothing blocked): a key, or null. */
 export function impactHeld(impact: { state: 'loading' | 'error' | 'ready'; view: ImpactView | null } | null): string | null {

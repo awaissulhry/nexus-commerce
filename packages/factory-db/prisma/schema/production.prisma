@@ -67,7 +67,8 @@ model ProductionSettings {
   /// the station only (Q16 (b), when an agreement under Statuto art. 4 c.1 is not in place).
   scanSubject            ScanSubject        @default(WORKER)
   /// The legal basis on record for naming workers (MES-278), its reference (the agreement with the RSU/RSA, the
-  /// Ispettorato's authorisation, or counsel's opinion that none is needed) and who recorded it, when: all or none.
+  /// Ispettorato's authorisation, or counsel's opinion that none is needed; outside Italy the day the workers got the letter) and who
+  /// recorded it, when: all or none. Its kind fits where the site stands when it is recorded (trigger ProductionSettings_basis_place).
   monitoringBasis        MonitoringBasis?
   monitoringReference    String?
   monitoringRecordedAt   DateTime?          @db.Timestamptz(3)
@@ -136,7 +137,8 @@ enum ShadeRule {
   OFF
 }
 
-/// The legal basis on record for naming workers in floor records (L. 300/1970 art. 4 c.1).
+/// The legal basis on record for naming workers in floor records (L. 300/1970 art. 4 c.1: the first three, only for a site in Italy;
+/// the last one only for a site outside it).
 enum MonitoringBasis {
   /// An agreement with the company's union representatives (RSU or RSA).
   UNION_AGREEMENT
@@ -144,6 +146,9 @@ enum MonitoringBasis {
   INL_AUTHORISATION
   /// Counsel's written opinion that the records need neither.
   NOT_REQUIRED
+  /// The workers got the letter that says what the floor writes down about them, on the day in the reference: a site outside Italy, where
+  /// that article asks nothing.
+  WORKERS_INFORMED
 }
 
 /// A work order (MES-001, MES-002, MES-003, MES-007): one style made at one site, from sales order lines, as a size grid
@@ -300,6 +305,7 @@ model WorkOrder {
   basketMoves         BasketMove[]         @relation("BasketMoveWorkOrder")
   basketRouteEdits    BasketRouteEdit[]    @relation("BasketRouteEditWorkOrder")
   floorLateWarnings   FloorLateWarning[]   @relation("FloorLateWarningWorkOrder")
+  firstPieces         FirstPiece[]         @relation("FirstPieceWorkOrder")
   // owb-fl0 baskets.prisma (schema wave "floor baskets 2"): its baskets' "Do this first" marks.
   basketFlags         BasketFlag[]         @relation("BasketFlagWorkOrder")
   // owr-s5-c15-fold: the holds passed on its floor.
@@ -476,6 +482,8 @@ model WorkOrderSize {
   garmentDowngrades   GarmentDowngrade[]
   // W2b portal-supply.prisma (wave 22/22): the workshop's progress reports of the cell.
   subcontractProgressReports SubcontractProgressReport[]
+  /// The cartons a basket of it was scanned into (packing.prisma).
+  packedIn ParcelBasket[]
 
   @@unique([tenantId, workOrderId, colourwayId, size])
   // The target of the materials', cut pieces' and bundles' references: a cell of the same site and work order.
@@ -803,6 +811,8 @@ model Bundle {
   // quality.prisma: the checks of this basket and its releases ("Passed and release").
   inspections             Inspection[]       @relation("InspectionBundle")
   qualityReleases         QualityRelease[]   @relation("QualityReleaseBundle")
+  /// The cartons its card was scanned into (packing.prisma).
+  packedIn ParcelBasket[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientEventId])
@@ -862,6 +872,8 @@ model BundleReprint {
 /// order line and the basket cards printed. A SMALL_CHANGE reaches the floor as today's "for the floor" note per work order
 /// (no floor grant here). Written by the office (production.print.start) before anything else of the print; never changed
 /// or removed (the triggers, for every login: G5). The tablet's old reprint (a new code, BundleReprint) stays as it is.
+/// TAKEN_BACK: the start of the work taken back before any basket was started; it names the FIRST print it takes back, so
+/// that one stands no more and "Print and start" is open again. A print that stands: FIRST with no `takenBackBy`.
 /// @append-only
 model OrderPrint {
   id           String            @id @db.Uuid
@@ -882,17 +894,26 @@ model OrderPrint {
   createdAt    DateTime          @default(now()) @db.Timestamptz(3)
   /// The office person who printed.
   createdById  String?           @db.Uuid
+  /// TAKEN_BACK only: the FIRST print of the same order this row takes back, once.
+  takesBackId  String?           @db.Uuid
 
-  salesOrder SalesOrder @relation("OrderPrintOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesOrder  SalesOrder               @relation("OrderPrintOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  takesBack   OrderPrint?              @relation("OrderPrintTakenBack", fields: [tenantId, takesBackId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  takenBackBy OrderPrint?              @relation("OrderPrintTakenBack")
+  kept        OrderLineStructureKept[] @relation("OrderLineStructureKeptPrint")
 
+  @@unique([tenantId, id])
+  // A print is taken back once.
+  @@unique([tenantId, takesBackId])
   // An order's prints, newest last (the "Printed" line, Print again).
   @@index([tenantId, salesOrderId, createdAt])
 }
 
-/// FIRST: the print that starts the work. AGAIN: the same codes printed again (owb-b1).
+/// FIRST: the print that starts the work. AGAIN: the same codes printed again (owb-b1). TAKEN_BACK: a FIRST print taken back.
 enum OrderPrintKind {
   FIRST
   AGAIN
+  TAKEN_BACK
 }
 
 /// Why an order's papers were printed again (owb-b1): a page lost, a page damaged, a small change (with words), one more copy.

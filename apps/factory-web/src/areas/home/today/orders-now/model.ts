@@ -2,6 +2,7 @@ import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/order
 import { TILES, boardHrefOf, tileTermOf } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
 import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
+import type { MailNow } from '../../../../lib/mail-now/context'
 import { departmentByNo, type Department } from '../../../../lib/department/model'
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-38 step 4: the customer's SHORT name, the ONE rule
 
@@ -75,7 +76,7 @@ export const rowHrefOf = (prefix: string, row: Pick<SheetRowRead, 'kind' | 'id'>
 
 // ---- owb-of-lm1 (LOOK MATCH, prototype office.js officeToday): "Needs you" — the orders' next acts, in the prototype's order ----------
 
-export type NeedKind = 'confirm' | 'print' | 'problem' | 'ship' | 'labelHere' | 'labelWaits'
+export type NeedKind = 'confirm' | 'designChange' | 'print' | 'designWaits' | 'problem' | 'ship' | 'labelHere' | 'labelWaits'
 
 /**
  * owr-s2-5 step 1 (O5 a; prototype office.js:46 "Problem on B-…: <kind>") — one basket's open problem as the board read sends it
@@ -100,14 +101,16 @@ export interface Need {
   /** problem with the board: the ONE basket it is on ("Problem on B-0405: Material missing"). */
   readonly basket?: BasketProblem
 }
-const NEED_RANK: Readonly<Record<NeedKind, number>> = { confirm: 0, print: 1, problem: 2, ship: 3, labelHere: 4, labelWaits: 4 }
+const NEED_RANK: Readonly<Record<NeedKind, number>> = { confirm: 0, designChange: 1, print: 2, designWaits: 3, problem: 4, ship: 5, labelHere: 6, labelWaits: 6 }
 /**
  * The rights behind each card of "Needs you", any one of them: the ones its act asks on the order's page and on the server. Confirm: who
- * manages the order. Print and start: its own right. A problem on the floor: who answers the floor's calls, and who manages the order (they
+ * manages the order; so is a design the customer wants changed, or has not answered. Print and start: its own right. A problem on the floor: who answers the floor's calls, and who manages the order (they
  * ask the customer). How to ship: who plans or manages shipments; sending on from our warehouse: who manages them.
  */
 const NEED_RIGHTS: Readonly<Record<NeedKind, readonly string[]>> = {
   confirm: ['orders.manage'],
+  designChange: ['orders.manage'],
+  designWaits: ['orders.manage'],
   print: ['production.print.start'],
   problem: ['production.calls.answer', 'orders.manage'],
   ship: ['shipping.manage', 'shipping.plan'],
@@ -121,7 +124,7 @@ export const needsOfReader = (needs: readonly Need[], permissions: readonly stri
 export const doesOrderActs = (permissions: readonly string[]): boolean => (Object.keys(NEED_RIGHTS) as NeedKind[]).some((kind) => mayDoNeed(kind, permissions))
 
 /** Its tone (the prototype's: blue · violet · red · emerald · slate). */
-export const NEED_TONE = { confirm: 'blue', print: 'violet', problem: 'red', ship: 'emerald', labelHere: 'slate', labelWaits: 'slate' } as const
+export const NEED_TONE = { confirm: 'blue', designChange: 'yellow', print: 'violet', designWaits: 'slate', problem: 'red', ship: 'emerald', labelHere: 'slate', labelWaits: 'slate' } as const
 
 /** The floor's problem codes Today words (prototype core.js PROBLEMS); another code says "Problem on B-…" alone. */
 export const PROBLEM_KINDS = ['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER'] as const
@@ -141,13 +144,14 @@ export function basketProblemsOf(
 
 /**
  * What waits for the office, order by order: a Sent order → Confirm the order · a confirmed order before the print → Print and start
- * the work · a problem · ready → Choose how to ship · at our warehouse → the label is here / waits for the customer's label. Sorted as
+ * the work · until the work is ready, the order's design: the customer wants it changed, or has not answered yet · a problem · ready → Choose how to ship · at our warehouse → the label is here / waits for the customer's label. Sorted as
  * the prototype lists them (all to confirm, then all to print, …), the read's order inside.
  *
  * owr-s2-5 step 1 (O5 a): with the board read (`baskets` not null) a problem is ONE basket's ("Problem on B-0405: Material missing",
  * the prototype's officeToday), its order's row when the sheet's first rows hold it; without the board (a reader who has none) today's
  * "n problems on the floor" per order stays — the only fact that reader has.
  */
+const DESIGN_STILL: ReadonlySet<SheetRowRead['life']> = new Set(['SENT', 'CONFIRMED', 'IN_PRODUCTION'])
 export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketProblem[] | null = null): readonly Need[] {
   const out: Need[] = []
   for (const row of rows) {
@@ -155,6 +159,7 @@ export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketP
     else if (row.life === 'CONFIRMED') out.push({ kind: 'print', row })
     else if (row.life === 'READY_TO_SHIP') out.push({ kind: 'ship', row })
     else if (row.life === 'AT_OUR_WAREHOUSE') out.push({ kind: row.news.label === 'RECEIVED' ? 'labelHere' : 'labelWaits', row })
+    if (DESIGN_STILL.has(row.life) && (row.news.design === 'CHANGE' || row.news.design === 'WAITS')) out.push({ kind: row.news.design === 'CHANGE' ? 'designChange' : 'designWaits', row })
     if (baskets === null && row.news.problems > 0) out.push({ kind: 'problem', row, problems: row.news.problems })
   }
   if (baskets !== null) {
@@ -225,3 +230,11 @@ export const showsTodayList = (search: { get(name: string): string | null }): bo
 
 /** A row that needs the person (approval, alert, task, mention) as a "Needs you" card: its tone by its severity (high red, else yellow / slate). */
 export const rowToneOf = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): 'red' | 'yellow' | 'slate' => (severity === 'HIGH' ? 'red' : severity === 'MEDIUM' ? 'yellow' : 'slate')
+
+/**
+ * The factory's own mailbox lets no mail out: where one press repairs it, for whoever may (`silent`: nobody answers there, the app tries
+ * again by itself); null: no card. A mailbox somebody paused, or
+ * none yet, is a choice and no alarm. Who does none of the orders' acts reads today's queue, which has its own row of it (`acts` false).
+ */
+export const mailCardOf = (mail: Pick<MailNow, 'because' | 'canConnect' | 'href'> | null, acts: boolean): { readonly href: string; readonly silent: boolean } | null =>
+  !acts || !mail?.canConnect ? null : mail.because === 'STOPPED' ? { href: `${mail.href}?connect=1`, silent: false } : mail.because === 'NO_ANSWER' ? { href: mail.href, silent: true } : null

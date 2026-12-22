@@ -85,7 +85,8 @@
     "transferWhy": "Goods to our own warehouse travel as a transfer.",
     "done": {
       "arrived": "It is at the warehouse.",
-      "sendOn": "Sent on to the customer."
+      "sendOn": "Sent on to the customer.",
+      "sendOnEu": "Sent on. It goes to {country}: keep the proof that it arrived there."
     },
     "paymentDue": {
       "title": "A payment that is due is still open",

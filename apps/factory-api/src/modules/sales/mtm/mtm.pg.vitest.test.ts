@@ -459,3 +459,48 @@ describe('owr-s4-ov6c (BLOCKS A30): "Go on, review later…" on an order that wa
   })
 })
 // ── end owr-s4-ov6c ──
+
+describe('a confirm taken back waits for the office’s own yes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const statusOf = async (id: string) => (await one<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [id])).status
+  /** An order of one made-to-measure unit that goes on before its measures are looked at, its confirm then taken back. */
+  async function takenBack(sleeve: string, ref: string): Promise<{ id: string; profile: string; version: () => Promise<number> }> {
+    const profile = (await ok('admin', 'POST', `/sales/mtm/profiles/${rev2}/revisions`, { measurements: { ...values, sleeve }, takenAt: ago(0.1), measuredByUserId: PEOPLE.admin, measuredPlace: 'Made-up showroom' }, 201)).profile.id as string
+    const quote = await newQuote()
+    const added = await ok('owner', 'POST', `/sales/quotes/${quote.id}/lines/made-to-measure`, { version: quote.version, styleId: S.jkt01, colourwayId: S.blk, measurementProfileId: profile, unitPrice: '610' }, 201)
+    const version = await one<{ id: string }>(`SELECT id FROM "QuoteVersion" WHERE "quoteId" = $1 ORDER BY revision DESC LIMIT 1`, [added.quote.id])
+    const accepted = await one<{ billTo: Json; shipTo: Json }>(`SELECT v."billTo", v."shipTo" FROM "QuoteVersion" v JOIN "Quote" q ON q.id = v."quoteId" WHERE q."tenantId" = $1 AND q.number = 'SEED-Q-0001'`, [T])
+    await force(`UPDATE "QuoteVersion" SET status = 'ACCEPTED', "billTo" = $2, "shipTo" = $3 WHERE id = $1`, [version.id, accepted.billTo, accepted.shipTo])
+    await force(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = $1`, [added.quote.id])
+    const id = (await ok('owner', 'POST', '/sales/orders', { quoteVersionId: version.id, customerRef: ref }, 201)).order.id as string
+    const now = async () => (await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [id])).version
+    await ok('pm', 'POST', `/sales/mtm/orders/${id}/measures-later`, { version: await now(), reason: 'Made-up: measured before cutting' })
+    expect(await statusOf(id)).toBe('CONFIRMED')
+    await ok('owner', 'POST', `/sales/orders/${id}/confirm/take-back`, {})
+    expect(await statusOf(id)).toBe('PENDING_APPROVAL')
+    return { id, profile, version: now }
+  }
+  it('neither the review of its measures, nor "review later", nor a yes that no rule asks confirms it', async () => {
+    const order = await takenBack('66', 'PO-BACK-1')
+    expect((await no('pm', 'POST', `/sales/mtm/orders/${order.id}/measures-later`, { version: await order.version(), reason: 'Made-up: go on' }, 409)).message).toContain('taken back')
+    expect((await no('owner', 'POST', `/sales/orders/${order.id}/approval`, { note: null }, 409)).message).toContain('taken back')
+    expect(await ok('pm', 'POST', `/sales/mtm/profiles/${order.profile}/review`, { decision: 'CONFIRM', note: 'Made-up: fine.' })).toMatchObject({ ordersGoneOn: [] })
+    expect(await statusOf(order.id)).toBe('PENDING_APPROVAL')
+    expect(await admin(`SELECT 1 FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN'`, [order.id])).toEqual([])
+    // The office's own yes does.
+    const look = await ok('owner', 'GET', `/sales/orders/${order.id}/confirm/look`)
+    const codes = (look.questions as Json[]).map((question) => question.code)
+    expect(await ok('owner', 'POST', `/sales/orders/${order.id}/confirm`, { version: look.version, promiseDate: '2099-04-01', ...(codes.length > 0 ? { override: { reason: 'Made-up: seen', codes } } : {}) })).toMatchObject({ confirmed: true, waitsFor: null })
+    expect(await statusOf(order.id)).toBe('CONFIRMED')
+  })
+  it('the office may say yes while the measures are still open: the order waits for them alone, and the review lets it go', async () => {
+    const order = await takenBack('67', 'PO-BACK-2')
+    const look = await ok('owner', 'GET', `/sales/orders/${order.id}/confirm/look`)
+    expect(look.held).toBeNull()
+    expect(look.notes).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'WAITS_MEASURES' })]))
+    const codes = (look.questions as Json[]).map((question) => question.code)
+    expect(await ok('owner', 'POST', `/sales/orders/${order.id}/confirm`, { version: look.version, promiseDate: '2099-04-01', ...(codes.length > 0 ? { override: { reason: 'Made-up: seen', codes } } : {}) })).toMatchObject({ confirmed: false, waitsFor: 'MEASUREMENTS', told: false })
+    expect(await statusOf(order.id)).toBe('PENDING_APPROVAL')
+    expect(await ok('pm', 'POST', `/sales/mtm/profiles/${order.profile}/review`, { decision: 'CONFIRM', note: 'Made-up: fine.' })).toMatchObject({ ordersGoneOn: [{ id: order.id }] })
+    expect(await statusOf(order.id)).toBe('CONFIRMED')
+  })
+})

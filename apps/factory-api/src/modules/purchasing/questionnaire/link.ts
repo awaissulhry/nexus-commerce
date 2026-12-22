@@ -37,6 +37,7 @@ import { renderAnswerPdf, renderCodePdf } from './pdf'
 import { identityFor, QUESTIONNAIRE_MAIL_TEMPLATE } from './send'
 import { ANSWER_PDF_ACTION, currentVersion, RECORD, reviewTaskId, supplierFacts, UPLOAD_CATEGORY } from './store'
 import { formatInZone } from './time'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * The supplier questionnaire by link (B-W2b-172; SCM-023; design links.onboard, SCR-269; SUPPLIER_ONBOARD of
@@ -418,7 +419,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
  * none renewed in the last 10 minutes → a new link to the same address, mailed (FAKE locally). The outcome is only logged.
  */
 export async function renewQuestionnaireLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

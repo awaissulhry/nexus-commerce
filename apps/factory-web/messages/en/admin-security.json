@@ -7,7 +7,6 @@
     "cancel": "Cancel",
     "open": "Open",
     "stillLoading": "Still loading…",
-    "later": "Sign-in with Microsoft or Google is not available yet.",
     "noAccess": {
       "title": "Not yours to open",
       "body": "Security & health needs the right to see it. Ask an administrator of your company."
@@ -108,7 +107,7 @@
         "secrets": "Passwords of outside services and webhook keys are sealed one by one; {count} sealed now.",
         "bank": "IBANs change only with a fresh code and are hidden from the floor and from customers; they are not sealed per field yet.",
         "headers": "Strict headers on every answer: no framing, no guessing of content, same-origin isolation.",
-        "virusScan": "Uploads are not scanned yet: the scanner comes with the Owner's yes."
+        "virusScan": "Files are not checked for viruses. Open only files from people you know."
       },
       "hintOwn": {
         "atRest": "On this server's own disk: safe at rest only while the machine's disk encryption is on. Nexus does not check it."

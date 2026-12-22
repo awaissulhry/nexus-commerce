@@ -29,7 +29,7 @@
   },
   "stepUp": {
     "title": "Confirm with your code",
-    "confirm": "Apply the looser rule",
+    "confirm": "Save the looser rule",
     "loosen": "A looser rule of who may sign what takes effect once you confirm it with a fresh code from your authenticator."
   },
   "card": {
@@ -111,10 +111,10 @@
   },
   "loosen": {
     "title": "Confirm a looser rule",
-    "apply": "Apply",
+    "apply": "Save",
     "reason": "Why",
     "reasonHint": "Kept with the change in the audit trail.",
-    "codeHint": "Apply asks for a fresh code from your authenticator.",
+    "codeHint": "Saving asks for a fresh code from your authenticator.",
     "reasonHeld": "Say why first, in at least 3 characters.",
     "reasonLong": "At most 1000 characters.",
     "code": {

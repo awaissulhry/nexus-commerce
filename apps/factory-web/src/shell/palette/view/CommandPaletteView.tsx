@@ -1,21 +1,23 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { ArrowRight, FileText, Hash, ScanLine, Search, TriangleAlert } from 'lucide-react'
+import { ArrowRight, FileText, Hash, Plus, ScanLine, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { Input, Kbd, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { statusKey, typeKey } from '../../../areas/search/model'
 import { RecordTypeIcon } from '../../../areas/search/RecordTypeIcon'
-import { groupOf, hrefOf, isOpenable, isStale, moveHighlight, nextGroupStart, PALETTE_GROUPS, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords, type PaletteResult } from '../palette-model'
+import type { Findable } from '../find-list'
+import { findTexts, WHERE } from '../find-words'
+import { groupOf, groupsOf, hrefOf, isOpenable, isStale, moveHighlight, nextGroupStart, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords, type PaletteResult } from '../palette-model'
 import '../palette.css'
 
 /**
  * SCR-004 — search and the command palette. Opened by the top bar's search field or ⌘K / Ctrl K. One field: type a
- * number, a name or a page's name, or scan / type a label code (`palette-model.ts`). Groups in the design's order:
- * Label · Exact number · Records (B-W2a-32: the person's records by number and name, typos forgiven, "See all results")
- * · Pages. The focus stays in the field; ↑ ↓ move the highlight (the list is a listbox the field controls), Tab and
+ * number, a name, a page's name or what you want to do, or scan / type a label code (`palette-model.ts`). Groups:
+ * Label · Exact number · Do ("New brand…", over the page the person is on where its window can stand there) · Records (B-W2a-32: the person's records by number and name, typos forgiven, "See all results")
+ * · Settings · Pages. The focus stays in the field; ↑ ↓ move the highlight (the list is a listbox the field controls), Tab and
  * Shift+Tab jump between groups, Enter opens, ⌘Enter / Ctrl+Enter (and ⌘-click) open in a new tab, Esc closes (the DS
  * Modal returns the focus to whatever opened it). A hardware scanner types into the field and ends with Enter. The
  * records come from the container (`onQuery` → `model.records`): this view asks nothing itself. While the next query loads,
@@ -33,6 +35,8 @@ export interface CommandPaletteViewModel {
   tenantTag: string | null
   /** What the record search answered (absent: no record search, as in W0's cases). */
   records?: PaletteRecords | null
+  /** The acts and the settings of this person, with full addresses (find-list `actsFor`, `settingsFor`). Absent: none. */
+  finds?: readonly Findable[]
 }
 
 export interface CommandPaletteViewProps {
@@ -40,6 +44,8 @@ export interface CommandPaletteViewProps {
   onClose?: () => void
   /** A result was chosen (its full address); `newTab` for ⌘Enter and ⌘-click. */
   onOpenHref?: (href: string, options?: { newTab: boolean }) => void
+  /** An act was chosen by its id: true when its window opens over this page (else its address is opened). */
+  onAct?: (id: string) => boolean
   /** The field changed (the container searches the records, waiting for a pause in typing). */
   onQuery?: (query: string) => void
 }
@@ -55,14 +61,15 @@ function firstOpenable(results: readonly PaletteResult[]): number {
 
 export function CommandPaletteView(props: CommandPaletteViewProps) {
   return (
-    <WithMessages namespaces={['search']}>
+    <WithMessages namespaces={['search', 'find']}>
       <Palette {...props} />
     </WithMessages>
   )
 }
 
-function Palette({ model, onClose, onOpenHref, onQuery }: CommandPaletteViewProps) {
+function Palette({ model, onClose, onOpenHref, onAct, onQuery }: CommandPaletteViewProps) {
   const t = useT('shell')
+  const f = useT('find')
   const named = useScopedT('shell')
   const [open, setOpen] = useState(model.open)
   const [query, setQuery] = useState(model.query)
@@ -80,7 +87,8 @@ function Palette({ model, onClose, onOpenHref, onQuery }: CommandPaletteViewProp
   }, [open, query])
 
   const pages = useMemo(() => model.pages.map((page) => ({ ...page, label: named(page.label), area: named(page.area), ...(page.words ? { words: named(page.words) } : {}) })), [model.pages, named])
-  const results = useMemo(() => paletteResults(query, { pages, tenantTag: model.tenantTag, records: model.records ?? null }), [query, pages, model.tenantTag, model.records])
+  const finds = useMemo(() => (model.finds ?? []).map((entry) => ({ id: entry.id, kind: entry.kind, href: entry.href, detail: f(`${WHERE[entry.kind]}.${entry.place}`), ...findTexts(entry, f) })), [model.finds, f])
+  const results = useMemo(() => paletteResults(query, { pages, tenantTag: model.tenantTag, records: model.records ?? null, finds }), [query, pages, model.tenantTag, model.records, finds])
   // The highlight belongs to the results it was moved on: new results (the search answered) start again on the first
   // one a person can open, at once, so an Enter never opens what moved under it.
   const [cursor, setCursor] = useState<{ of: readonly PaletteResult[]; index: number }>({ of: [], index: -1 })
@@ -113,6 +121,7 @@ function Palette({ model, onClose, onOpenHref, onQuery }: CommandPaletteViewProp
       return
     }
     close()
+    if (result?.kind === 'find' && result.find.kind === 'act' && onAct?.(result.find.id)) return
     onOpenHref?.(href, { newTab: false })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -131,7 +140,7 @@ function Palette({ model, onClose, onOpenHref, onQuery }: CommandPaletteViewProp
   }
 
   const optionId = (index: number) => `${listId}-o${index}`
-  const groups = PALETTE_GROUPS.map((group) => ({ group, entries: results.map((result, index) => ({ result, index })).filter(({ result }) => groupOf(result) === group) })).filter((group) => group.entries.length > 0)
+  const groups = groupsOf(results).map((group) => ({ group, entries: results.map((result, index) => ({ result, index })).filter(({ result }) => groupOf(result) === group) }))
   // The last answer's rows are on screen while this query loads: the Records heading carries the busy hint.
   const busy = results.some(isStale)
 
@@ -216,6 +225,11 @@ function PaletteRow({ id, result, active, onPick, onHover }: { id: string; resul
     case 'page':
       title = result.page.label
       detail = result.page.area
+      break
+    case 'find':
+      icon = result.find.kind === 'act' ? <Plus size={16} aria-hidden /> : <SlidersHorizontal size={16} aria-hidden />
+      title = result.find.label
+      detail = result.find.detail
       break
     case 'label':
       icon = <ScanLine size={16} aria-hidden />

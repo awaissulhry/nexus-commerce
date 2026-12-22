@@ -14,13 +14,13 @@ export const WORK_CENTRE_KINDS = ['CUTTING', 'SEWING', 'ASSEMBLY', 'FINISHING', 
 
 /** A short code: letters, digits and hyphens (used in numbers, labels and the Office address). */
 export const ORG_CODE = /^[A-Z0-9][A-Z0-9-]{0,19}$/
-const code = () => z.string().trim().toUpperCase().regex(ORG_CODE, 'Use 1 to 20 capital letters, digits or hyphens.')
+export const code = () => z.string().trim().toUpperCase().regex(ORG_CODE, 'Use 1 to 20 capital letters, digits or hyphens.')
 const name = () => z.string().trim().min(1).max(200)
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional()
 const version = z.number().int().min(1)
 const reason = z.string().trim().min(1).max(500).optional()
-const timezone = z.string().trim().min(3).max(64)
-const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Expected an ISO 3166-1 country code such as IT.')
+export const timezone = z.string().trim().min(3).max(64)
+export const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Expected an ISO 3166-1 country code such as IT.')
 
 const addressInput = input({
   line1: z.string().trim().min(1).max(200),
@@ -168,7 +168,8 @@ export const getSiteContract = defineContract({
   response: {
     200: output({
       site: siteView,
-      company: output({ id: id(), code: z.string(), legalName: z.string() }),
+      /** `country`: where the company stands (its registered office, else the country it was made with): a site without an address stands there. */
+      company: output({ id: id(), code: z.string(), legalName: z.string(), country: z.string() }),
       lines: z.array(lineView),
       workCentres: z.array(workCentreView),
       stations: z.array(stationView),

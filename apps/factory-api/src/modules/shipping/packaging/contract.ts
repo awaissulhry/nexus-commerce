@@ -50,6 +50,12 @@ export const listTypesContract = defineContract({
   response: { 200: output({ types: z.array(typeSchema) }) },
 })
 
+/** The sizes packers typed for boxes that are no box type of the company yet, the newest first: the office keeps one as a type. */
+export const typedSizesContract = defineContract({
+  querystring: input({ companyId: id() }),
+  response: { 200: output({ sizes: z.array(output({ lengthCm: z.string(), widthCm: z.string(), heightCm: z.string(), boxes: z.number().int(), lastAt: instant() })) }) },
+})
+
 export const createTypeContract = defineContract({
   body: input({ companyId: id(), kind: z.enum(PACKAGING_KINDS), name, ...typeFields }),
   response: { 201: output({ type: typeSchema }) },

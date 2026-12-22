@@ -646,6 +646,9 @@ describe('the cards: People, Next dates, Requests & changes, Linked records, Cus
     expect(value('since')).toBe('28/10/2025 · changed 20/11/2026')
     expect(value('note')).toBe('Made-up office note.')
     expect(facts.edit?.door).toEqual({ kind: 'act', act: 'edit' })
+    // The invoice address by name, and what it stops: the first Confirm asks for it.
+    expect(value('complete-NO_DEFAULT_BILL_TO')).toBe('No usual invoice address yet. You need one before you confirm an order.')
+    expect(value('complete-NO_DEFAULT_BILL_TO', 'it')).toBe('Ancora nessun indirizzo di fatturazione abituale. Serve prima di confermare un ordine.')
     // ONE "Add address" for two address warnings.
     expect(facts.rows.filter((row) => row.key.startsWith('complete-')).map((row) => row.door?.key ?? null)).toEqual(['address', null])
     // Without the price grain the API drops the amounts: the words alone. Without sales.credit.view: no credit fact at all.
@@ -726,7 +729,7 @@ describe('source pins (15-steps T.2)', () => {
     // ca-fx3 (customer People & addresses ca-w1 W1.4, Z15): People's notices join the ONE notice area as PartyNotices' children — the
     // Overview's branch is the same; every other tab keeps the shared notice area whole (no children off People).
     // F-CT-406 (ct-w1 W1.4): the pin follows the line — the notice area's children name Terms' notices too.
-    expect(crv).toContain("{tab === 'overview' ? <OverviewNotices model={model} party={party} actions={actions} /> : <PartyNotices model={model} party={party} actions={actions}>{tab === 'people' ? peopleNotice : tab === 'terms' ? termsNotice : null}</PartyNotices>}")
+    expect(crv).toContain("{tab === 'overview' ? <OverviewNotices model={model} party={party} actions={actions} /> : <PartyNotices model={model} party={party} actions={actions} first={tab === 'people' ? peopleNotice : null}>{tab === 'terms' ? termsNotice : null}</PartyNotices>}")
   })
 
   it('S11: the joined read only on the Overview and only with orders.view; the container reads only this customer\'s row of it', () => {

@@ -100,9 +100,10 @@ export interface PayablesListActions {
  * answer says which were approved and why the others were not). A row's number is a real link to the record (⌘-click: a
  * new tab). No person is counted or totalled.
  */
-export function PayablesListView({ model, actions, selfInvoices, proposal, inbox }: { model: PayablesListModel; actions?: PayablesListActions; /** B-W2b-417: the Self-invoices section (its container, or a design case's view). */ selfInvoices?: ReactNode; /** B-W2b-425: the band's "Payment proposal" and its pop-up (its container, or a design case's view). */ proposal?: ReactNode; /** B-W2b-GB02: the SDI inbox section (its container, or a design case's view). */ inbox?: ReactNode }) {
+export function PayablesListView({ model, actions, selfInvoices, proposal, inbox, top }: { /** The top of Money (its container). */ top?: ReactNode; model: PayablesListModel; actions?: PayablesListActions; /** B-W2b-417: the Self-invoices section (its container, or a design case's view). */ selfInvoices?: ReactNode; /** B-W2b-425: the band's "Payment proposal" and its pop-up (its container, or a design case's view). */ proposal?: ReactNode; /** B-W2b-GB02: the SDI inbox section (its container, or a design case's view). */ inbox?: ReactNode }) {
   return (
     <WithMessages namespaces={[PAYABLES_NAMESPACE, 'lists']}>
+      {top}
       <ListPage model={model} actions={actions} selfInvoices={selfInvoices} proposal={proposal} inbox={inbox} />
     </WithMessages>
   )

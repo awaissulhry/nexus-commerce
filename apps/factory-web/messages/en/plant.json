@@ -234,7 +234,7 @@
     "close": "Close without a job",
     "makeJob": "Make a job",
     "lockedTitle": "{machine} is locked as unsafe",
-    "lockedBody": "A technician checks it and signs it safe first; until then the request is neither merged nor closed (Owner answer H1).",
+    "lockedBody": "A technician checks it and signs it safe first. Until then the report cannot be joined or closed.",
     "problem": "Problem",
     "noWords": "No words were written.",
     "reportedBy": "Reported by",
@@ -316,7 +316,7 @@
       "RUNNING": "The station may use it at once.",
       "UNDER_MAINTENANCE": "The technician keeps working on it."
     },
-    "law": "Only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71; Owner answer H1)."
+    "law": "Only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71)."
   },
   "report": {
     "title": "Report a problem",
@@ -485,8 +485,6 @@
     "requestsGone": "Its requests are not open anymore.",
     "noRequests": "Made by hand: no request behind it.",
     "openRequest": "Open",
-    "criticality": "Criticality",
-    "criticalityLater": "Comes with the preventive plans",
     "side": "State and next step",
     "noDue": "No due time",
     "made": "Made",
@@ -619,7 +617,7 @@
     "reachPlans": "Its plans end; no work is sent to it.",
     "reachHistory": "It is kept for its history.",
     "reachTag": "Its tag stops offering “Report a problem”.",
-    "reversal": "It cannot be undone: a machine back in use is registered again.",
+    "reversal": "You can take it back in use later. Its yearly checks end: plan them again then.",
     "openWork": "Still open work on {machines}: they are refused until it is closed.",
     "reason": "Why",
     "refusedTitle_one": "{count} machine was not retired",
@@ -629,9 +627,12 @@
     "facts": "Machine",
     "now": "Now",
     "newJob": "New job for it",
+    "backInUse": "Back in use",
+    "backDone": "{machine} is back in use.",
+    "backPlans": "{machine} is back in use. Its yearly checks ended: plan them again.",
     "retire": "Retire machine",
     "nextCheck": "Next check",
-    "nextCheckLater": "Comes with the preventive and statutory checks",
+    "nextCheckLater": "You cannot see its checks here",
     "operators": "Authorised operators",
     "operatorsLater": "Come with People › Skills & training",
     "openRequests_one": "Open request ({count})",
@@ -642,7 +643,7 @@
     "date": "Date",
     "time": "Time",
     "failureCode": "Failure code",
-    "historyFoot": "Every job of the machine, newest first (at most 100). Failure codes and job cost come later."
+    "historyFoot": "Every job of the machine, newest first (at most 100)."
   },
   "print": {
     "button": "Print",
@@ -1056,7 +1057,7 @@
     "by": "Confirmed by",
     "at": "When",
     "reporters": "Who reported it, and what they see",
-    "firstPiece": "Stitch settings were touched: a first-piece check after the repair comes with a later version (Quality › Inspections).",
+    "firstPiece": "Stitch settings were touched: check the first piece after the repair (Quality › Inspections).",
     "held": {
       "done": "Confirmed already.",
       "noRight": "Confirmed by a person who triages the requests.",

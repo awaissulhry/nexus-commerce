@@ -110,6 +110,7 @@ export function wordsOf(text: string | null | undefined): string | null {
 }
 
 export const ASK_REFUSALS = Object.freeze({
+  SAY_WHAT: 'Pick a material of the list, or say in words what you need.',
   NOT_A_MATERIAL: 'This is not a material we buy: pick a material of the library (a finished product is made, not bought).',
   MATERIAL_ARCHIVED: 'This material is archived: it is not bought any more.',
   COLOUR_NOT_OURS: 'This colour is not one of the material’s active colours.',

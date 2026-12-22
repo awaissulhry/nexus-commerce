@@ -543,7 +543,7 @@
     },
     "asks": {
       "title": "Production requests they may make",
-      "rules": "“Urgent – asked” comes with Urgent orders. Changes and cancels follow the company’s cut-offs, not this list.",
+      "rules": "Changes and cancels follow the company’s cut-offs, not this list.",
       "open": "Their Ask menu offers now: {list}.",
       "openNone": "Their Ask menu offers no production request now."
     },

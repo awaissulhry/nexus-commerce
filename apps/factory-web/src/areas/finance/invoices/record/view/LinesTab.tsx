@@ -58,7 +58,6 @@ export function LinesTab({ invoice, model, actions, depth }: { invoice: Invoice;
         <LinesCard invoice={invoice} model={model} actions={actions} />
         <TotalsCard invoice={invoice} model={model} actions={actions} />
       </div>
-      {depth?.paper}
     </div>
   )
 }
@@ -112,11 +111,6 @@ function ChecksCard({ invoice, model, actions, precheck }: { invoice: Invoice; m
     <Card padded className="fw-fin-card">
       <div className="fw-fin-card-head">
         <h2 className="fw-fin-h2">{t('checks.title')}</h2>
-        {checks.ready && (
-          <Button size="sm" variant="primary" heldReason={model.can.issueInvoices ? (model.busy ? t('held.busy') : null) : t('held.noIssue')} onClick={() => actions?.onDialog?.({ kind: 'issue' })}>
-            {t('step.issue')}
-          </Button>
-        )}
       </div>
       <p className="fw-fin-hint">{t('checks.explain')}</p>
       <CheckList items={items} label={t('checks.title')} />

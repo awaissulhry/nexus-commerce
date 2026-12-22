@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback, type FeedbackKind } from '@nexus/ui/floor'
 import type { ApiClient } from '../../lib/api/client'
 import { useLiveChanges } from '../../record-panels/live'
-import { answerCall, type AnswerStep } from '../basket/help/api'
+import { answerCall, type HurtStep } from '../basket/help/api'
 import { useFloorDeviceSettings } from '../me/settings'
 import type { KeepsActions } from '../queue/online-first'
 import type { QueueSnapshot } from '../queue/queue'
@@ -17,7 +17,7 @@ const REREAD_MS = 30_000
 const NONE: readonly CallForMe[] = []
 const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed'])
 
-type Pressed = Readonly<Record<string, { readonly step: AnswerStep; readonly clientEventId: string }>>
+type Pressed = Readonly<Record<string, { readonly step: HurtStep; readonly clientEventId: string }>>
 
 /** The answers pressed here, with where each stands. */
 const answersOf = (pressed: Pressed, snapshot: QueueSnapshot, calls: readonly CallForMe[]): Record<string, SentAnswer> =>

@@ -57,6 +57,7 @@ export const AGREED_WORDS = Object.freeze({
   notAChoicePortal: { en: 'This product in this material is not one you can ask a price for.', it: 'Per questo prodotto in questo materiale non potete chiedere un prezzo.' },
   stale: { en: 'Somebody changed these prices just now. They are read again.', it: 'Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.' },
   gone: { en: 'This price is not here any more. The prices are read again.', it: "Questo prezzo non c'è più. I prezzi vengono letti di nuovo." },
+  nothingBefore: { en: 'Nothing was agreed before this price: type another price instead.', it: 'Prima di questo prezzo non era concordato niente: scrivi un altro prezzo.' },
   notAnOffer: { en: 'This price does not wait for your yes.', it: 'Questo prezzo non attende il vostro sì.' },
   /** owr-s4-9: the customer's "Quantity step" on a screen that is not the latest (a second press, or somebody added a step just now). */
   stepTaken: { en: 'This quantity step is there already. The prices are read again.', it: 'Questo scaglione di quantità c’è già. I prezzi vengono letti di nuovo.' },

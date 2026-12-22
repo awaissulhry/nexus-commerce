@@ -2,17 +2,17 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Boxes, Check, CheckCheck, CheckCircle2, FileText, Maximize2, Package, Pause, Plus, Truck, Warehouse, X, XCircle } from 'lucide-react'
-import { Banner } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip, Tag } from '@nexus/ui/primitives'
+import { Boxes, Check, CheckCheck, CheckCircle2, ExternalLink, FileText, List, MoreHorizontal, Package, Pause, Plus, Printer, RotateCcw, Search, Settings, Truck, Warehouse, X, XCircle } from 'lucide-react'
+import { Banner, Menu, tabPanelProps, Tabs, type MenuItemDef } from '@nexus/ui/components'
+import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
-import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { PartReading, Quiet } from '../../../../lib/record-sections/Kit'
 import type { ShipmentRow } from '../../shipments/api'
-import { chipCountWords, rowActOf, SHIPMENT_CHIPS, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentChip, type ShipmentLine } from '../model'
+import { leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
 // N33: one filter bar over the orders and the shipments.
 import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
@@ -20,14 +20,15 @@ import { listFilter, type ListFilter } from '../../../../list-frame/filters/mode
 import '../ready-to-ship.css'
 
 /**
- * owb-ss3 step 3.4, look-matched in owb-ss-lm1a (ship.js `officeShip`; design plan walks 54, 57, 63) — Shipping › Ready to ship, drawn as
- * the prototype: section "Ready to ship" — per customer a head row (the box that ticks all its orders · THE CUSTOMER · how many orders ·
- * "These orders can go in one shipment."), then ONE wide card per order (its box outside; a green edge, the order's picture, "NUMBER ·
- * what it is", "customer · 2 of 2 pieces ready · promised day", its own **Ship…** / **Ship the ready pieces…** / **Plan a shipment…**);
- * the bar of acts shows above the list only while orders are ticked ("2 selected", **One shipment for the 2 orders…** (held with why:
- * two customers never travel together), **Add to SH-…**, Clear); section "Shipments" — chips that each count (Open · Shipped · Arrived ·
- * All) and one row per shipment (its state icon, "**SH-…** · customer · pieces · parcels", where it goes · carrier · the orders it carries ·
- * when it left · tracking, the state chip, the next step, open). Draws its model; fetches nothing (the pictures: the page's reader).
+ * Shipping, the one page of what goes out (`/warehouse/ready-to-ship?tab=`), its look: five tabs and Find in one head, then the tab's own list.
+ *
+ *   To send            the packages customers ask for (mounted by the page: `top`), the orders with ready pieces that nobody asked for, by
+ *                      customer with tick boxes, what is started, and what is packed and waits for the driver
+ *   On the way         every shipment that left and did not arrive
+ *   In our warehouse   what waits there or goes there (mounted by the page: `warehouse`)
+ *   Arrived · All      the same rows
+ *
+ * A row says one thing in a line and has ONE next step; the rest stands behind ⋯. Draws its model; fetches nothing.
  */
 
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
@@ -48,12 +49,23 @@ export interface ReadyToShipViewModel {
   /** The customer's DRAFT shipments the ticked orders may join ("Add to SH-…"). */
   readonly drafts: readonly { readonly shipmentId: string; readonly number: string }[]
   readonly busy: boolean
+  /** Pack and pack anyway: the window "Pack…" (shipping.pack). */
+  readonly pack?: boolean
+  /** A shipment that left may be taken back (shipping.ship.undo). */
+  readonly mayTakeBack?: boolean
+  /** An arrival may be taken back (shipping.delivery.undo). */
+  readonly mayTakeBackArrival?: boolean
   /** A refused create or add, in the Warehouse's words (`shipments`: problem.write.*), with the API's sentence. */
   readonly problem: { readonly key: string; readonly detail: string | null } | null
-  readonly chip: ShipmentChip
+  readonly tab: ShippingTab
+  /** The shipments of the tab (To send: those that are still here). */
   readonly shipments: Part<readonly ShipmentLine[]>
-  /** owb-ss-lm1a: each chip's count (its first page); absent: not read yet. */
-  readonly counts?: Partial<Readonly<Record<ShipmentChip, ChipCount>>>
+  /** What stands under each tab; absent: not read yet, no number. */
+  readonly counts?: Partial<Readonly<Record<ShippingTab, ChipCount>>>
+  /** What was typed into Find. */
+  readonly q?: string
+  /** In our warehouse: its own list (areas/warehouse/our-warehouses), mounted by the page. */
+  readonly warehouse?: ReactNode
   /** owb-ss-lm1a: the page's picture reader (the order's picture); none: the placeholder. */
   readonly pictures?: ReadPictures | null
   /** N33: the filter bar's term (`?f=`). */
@@ -70,10 +82,16 @@ export interface ReadyToShipViewActions {
   readonly onAddTo?: (shipmentId: string) => void
   /** owb-ss-lm1a: the order's own act opens the window "Ship the whole order…". */
   readonly onShip?: (salesOrderId: string) => void
-  readonly onChip?: (chip: ShipmentChip) => void
+  readonly onTab?: (tab: ShippingTab) => void
+  readonly onFind?: (q: string) => void
   readonly onRetry?: (part: 'orders' | 'shipments') => void
-  /** owr-s3-fin2 (finish audit row 24; ship.js:139): a packed row's Ship it; a shipped row's Mark delivered / It arrived at the warehouse. */
-  readonly onShipIt?: (shipmentId: string) => void
+  /** "Pack…", and "Make the paper" of one the packing bench ended. */
+  readonly onPack?: (row: ShipmentLine) => void
+  /** "It left", one row or all that wait for the driver. */
+  readonly onLeft?: (rows: readonly ShipmentLine[]) => void
+  readonly onPapers?: (row: ShipmentLine) => void
+  /** Take the paper and the label back (packed), or the leaving (on its way). */
+  readonly onTakeBack?: (row: ShipmentLine) => void
   readonly onDelivered?: (shipmentId: string) => void
   readonly onArrived?: (shipmentId: string) => void
   /** N33: the filter bar changed. */
@@ -83,61 +101,134 @@ export interface ReadyToShipViewActions {
 export function ReadyToShipView({ model, actions = {} }: { model: ReadyToShipViewModel; actions?: ReadyToShipViewActions }): ReactElement {
   const t = useT('ready-to-ship')
   const filter = listFilter(READY_FILTERS, { term: model.term ?? '', onTerm: (term) => actions.onFilter?.(term), words: {}, labels: { shipBy: t('filter.promised') }, ...(model.oneSite ? { hide: ['site'] } : {}) })
+  const settings = `${model.prefix}/warehouse/shipping`
   return (
     <div className="fw-pt fw-rts">
-      {model.top}
       <ListFilterBar filter={filter} />
-      <ReadySection model={model} actions={actions} filter={filter} />
-      <ShipmentsSection model={model} actions={actions} filter={filter} />
+      <div className="fw-rts-desk">
+        <div className="fw-rts-head">
+          <Tabs
+            ariaLabel={t('tab.label')}
+            idBase="shipping"
+            overflow="scroll"
+            active={model.tab}
+            onChange={(id) => actions.onTab?.(id as ShippingTab)}
+            tabs={SHIPPING_TABS.map((tab) => ({ id: tab, label: t(`tab.${tab}`), ...(tab === 'arrived' || tab === 'all' || !model.counts?.[tab] ? {} : { count: model.counts[tab].n }) }))}
+          />
+          <span className="fw-rts-tools">
+            <Input size="sm" fieldClassName="fw-rts-find" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('find.label')} placeholder={t('find.placeholder')} maxLength={64} value={model.q ?? ''} onChange={(event) => actions.onFind?.(event.target.value)} />
+            <Menu
+              label={<MoreHorizontal size={16} aria-hidden />}
+              align="right"
+              triggerProps={{ 'aria-label': t('more.label') }}
+              items={[
+                { id: 'list', label: t('more.list'), icon: <List size={14} aria-hidden />, href: `${model.prefix}/warehouse/shipments` },
+                { id: 'settings', label: t('more.settings'), icon: <Settings size={14} aria-hidden />, href: settings },
+              ]}
+            />
+          </span>
+        </div>
+        <div className="fw-rts-body" {...tabPanelProps('shipping', model.tab)}>
+          {model.tab === 'send' ? <ToSend model={model} actions={actions} filter={filter} /> : model.tab === 'warehouse' ? model.warehouse : <Rows model={model} actions={actions} filter={filter} />}
+        </div>
+      </div>
     </div>
   )
 }
 
-function ReadySection({ model, actions, filter }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions; filter: ListFilter }): ReactElement {
+const Group = ({ words, count, act, children }: { words: string; count: number; act?: ReactNode; children: ReactNode }): ReactElement => (
+  <section className="fw-rts-group" aria-label={words}>
+    <div className="fw-rts-gt">
+      <h2>
+        {words} <span className="fw-rts-n">{count}</span>
+      </h2>
+      {act}
+    </div>
+    {children}
+  </section>
+)
+
+function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions; filter: ListFilter }): ReactElement {
   const t = useT('ready-to-ship')
   const s = useT('shipments')
   const groups = model.groups.state === 'ready' ? model.groups.value : []
   const orders = groups.reduce((sum, group) => sum + group.orders.length, 0)
-  const answer = model.groups.state !== 'ready' ? null : orders === 0 ? (filter.term ? null : t('ready.empty')) : model.plan ? t('ready.answer') : null
+  const { started, packed } = model.shipments.state === 'ready' ? toSendRows(model.shipments.value) : { started: [], packed: [] }
+  const go = leaveTogether(packed)
+  const read = model.groups.state === 'ready' && model.shipments.state === 'ready'
   return (
-    // owb-ss-lm1e (ship.js officeShip: sec('Ready to ship', package, emerald while something is ready, n = its orders)).
-    <Section id="ready" title={t('ready.title')} answer={answer} info={<p>{t('ready.info')}</p>} icon={<Package />} tone={orders > 0 ? 'emerald' : 'slate'} count={orders}>
+    <div className="fw-rts-stack">
+      {model.top}
       {model.groups.state === 'reading' ? <PartReading rows={3} height={64} /> : null}
       {model.groups.state === 'failed' ? <Failed part={t('ready.title')} problem={s(model.groups.problem)} onRetry={() => actions.onRetry?.('orders')} /> : null}
-      {model.plan && model.picked.orders > 0 ? (
-        <div className="fw-rts-bulk" role="toolbar" aria-label={t('ready.bulk')}>
-          <span className="fw-rts-bulkn">
-            <CheckCheck size={15} aria-hidden /> {t('ready.selected', { count: model.picked.orders })}
-          </span>
-          <Button size="sm" variant="primary" heldReason={model.one.held ? t(model.one.held.key, model.one.held.params) : null} onClick={() => actions.onOneShipment?.()}>
-            <Boxes size={14} aria-hidden /> {t(model.one.words.key, model.one.words.params)}
-          </Button>
-          {model.drafts.map((draft) => (
-            <Button key={draft.shipmentId} size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onAddTo?.(draft.shipmentId)}>
-              <Plus size={14} aria-hidden /> {t('act.addTo', { number: draft.number })}
-            </Button>
-          ))}
-          <span className="fw-rts-sp" />
-          <Button size="sm" variant="quiet" onClick={() => actions.onClear?.()}>
-            <X size={14} aria-hidden /> {t('ready.clear')}
-          </Button>
-        </div>
-      ) : null}
-      {model.problem ? (
-        <Banner tone="danger" title={s(model.problem.key)}>
-          {model.problem.detail}
-        </Banner>
-      ) : null}
-      {groups.length > 0 ? (
-        <div className="fw-rts-stack">
+      {model.shipments.state === 'failed' ? <Failed part={t('ships.title')} problem={s(model.shipments.problem)} onRetry={() => actions.onRetry?.('shipments')} /> : null}
+      {orders > 0 ? (
+        <Group words={t('ready.nobody')} count={orders}>
+          {model.plan && model.picked.orders > 0 ? <Bulk model={model} actions={actions} /> : null}
+          {model.problem ? (
+            <Banner tone="danger" title={s(model.problem.key)}>
+              {model.problem.detail}
+            </Banner>
+          ) : null}
           {groups.map((group) => (
             <CustomerGroupRows key={group.partyId} group={group} model={model} actions={actions} />
           ))}
-        </div>
-      ) : model.groups.state === 'ready' && filter.term ? (
-        <NoRowsWithFilters filter={filter} />
+        </Group>
       ) : null}
-    </Section>
+      {started.length > 0 ? (
+        <Group words={t('ships.started')} count={started.length}>
+          {started.map((row) => (
+            <ShipmentRowLine key={row.id} row={row} model={model} actions={actions} />
+          ))}
+        </Group>
+      ) : null}
+      {packed.length > 0 ? (
+        <Group
+          words={t('ships.packed')}
+          count={packed.length}
+          act={
+            model.send && go.length > 0 ? (
+              <span className="fw-rts-gacts">
+                {go.map((group) => (
+                  <Button key={group.key} size="sm" wrap heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.(group.rows)}>
+                    <CheckCheck size={14} aria-hidden /> {t(group.by.name === null && group.by.kind === 'COURIER' ? 'act.theyLeft.COURIER_none' : `act.theyLeft.${group.by.kind}`, { count: group.rows.length, name: group.by.name ?? '' })}
+                  </Button>
+                ))}
+              </span>
+            ) : undefined
+          }
+        >
+          {packed.map((row) => (
+            <ShipmentRowLine key={row.id} row={row} model={model} actions={actions} />
+          ))}
+        </Group>
+      ) : null}
+      {read && orders + started.length + packed.length === 0 ? filter.term ? <NoRowsWithFilters filter={filter} /> : <Quiet>{t('ready.empty')}</Quiet> : null}
+    </div>
+  )
+}
+
+/** The acts for the ticked orders of one customer. */
+function Bulk({ model, actions }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
+  const t = useT('ready-to-ship')
+  return (
+    <div className="fw-rts-bulk" role="toolbar" aria-label={t('ready.bulk')}>
+      <span className="fw-rts-bulkn">
+        <CheckCheck size={15} aria-hidden /> {t('ready.selected', { count: model.picked.orders })}
+      </span>
+      <Button size="sm" variant="primary" heldReason={model.one.held ? t(model.one.held.key, model.one.held.params) : null} onClick={() => actions.onOneShipment?.()}>
+        <Boxes size={14} aria-hidden /> {t(model.one.words.key, model.one.words.params)}
+      </Button>
+      {model.drafts.map((draft) => (
+        <Button key={draft.shipmentId} size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onAddTo?.(draft.shipmentId)}>
+          <Plus size={14} aria-hidden /> {t('act.addTo', { number: draft.number })}
+        </Button>
+      ))}
+      <span className="fw-rts-sp" />
+      <Button size="sm" variant="quiet" onClick={() => actions.onClear?.()}>
+        <X size={14} aria-hidden /> {t('ready.clear')}
+      </Button>
+    </div>
   )
 }
 
@@ -219,101 +310,121 @@ const ROW_ICON: Readonly<Partial<Record<ShipmentRow['status'], ReactNode>>> = Ob
   DELIVERED: <CheckCircle2 size={16} aria-hidden />,
 })
 
-function ShipmentsSection({ model, actions, filter }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions; filter: ListFilter }): ReactElement {
+/** The rows of On the way, Arrived and All. */
+function Rows({ model, actions, filter }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions; filter: ListFilter }): ReactElement {
   const t = useT('ready-to-ship')
   const s = useT('shipments')
-  const locale = useLocale()
-  const rows = model.shipments.state === 'ready' ? model.shipments.value : []
-  const all = model.counts?.all
+  const all = model.shipments.state === 'ready' ? model.shipments.value : []
+  const rows = model.tab === 'way' ? onTheWayRows(all) : all
   return (
-    // owb-ss-lm1e (sec('Shipments', truck, cyan while there are any, n = all of them)).
-    <Section id="shipments" title={t('ships.title')} answer={all && all.n === 0 && !filter.term ? t('ships.empty') : null} info={<p>{t('ships.info')}</p>} icon={<Truck />} tone={all && all.n > 0 ? 'cyan' : 'slate'} count={all ? all.n : null}>
-      {all && all.n === 0 && !filter.term ? null : (
-        <div className="fw-rts-chips" role="group" aria-label={t('ships.chips')}>
-          {SHIPMENT_CHIPS.map((chip) => (
-            <FilterChip key={chip} pressed={model.chip === chip} count={chipCountWords(model.counts?.[chip]) ?? (model.chip === chip && model.shipments.state === 'ready' ? rows.length : undefined)} onClick={() => actions.onChip?.(chip)}>
-              {t(`ships.chip.${chip}`)}
-            </FilterChip>
-          ))}
-        </div>
-      )}
+    <div className="fw-rts-stack">
       {model.shipments.state === 'reading' ? <PartReading rows={3} /> : null}
       {model.shipments.state === 'failed' ? <Failed part={t('ships.title')} problem={s(model.shipments.problem)} onRetry={() => actions.onRetry?.('shipments')} /> : null}
-      {rows.length > 0 ? (
-        <div className="fw-rts-ships">
-          {rows.map((row) => {
-            const href = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.id)}`
-            // owr-s3-fin2 (finish audit row 25; ship.js:136-140, :56 destWord, :134 shDates): where it goes (· sent on to the customer),
-            // the carrier, the orders, Left · Expected (until it arrived) · Arrived (our warehouse) / Delivered
-            const arrived = row.leg === 'AT_OUR_WAREHOUSE' || row.leg === 'SENT_ON'
-            const small = [
-              t(row.to.kind === 'warehouse' ? 'ships.toWarehouse' : row.to.kind === 'direct' ? 'ships.direct' : 'ships.toCustomer', { name: row.to.name }) + (row.leg === 'SENT_ON' ? ` · ${t('ships.sentOn')}` : ''),
-              row.carrier ?? t('ships.noCarrier'),
-              row.orders.length > 0 ? t('ships.carries', { orders: row.orders.join(', ') }) : null,
-              row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
-              row.expectedAt && row.status !== 'DELIVERED' && !arrived ? t('ships.expected', { day: formatDate(row.expectedAt, { locale }) }) : null,
-              row.arrivedAt ? t('ships.arrived', { day: formatDate(row.arrivedAt, { locale }) }) : row.deliveredAt ? t('ships.delivered', { day: formatDate(row.deliveredAt, { locale }) }) : null,
-            ].filter((part): part is string => part !== null)
-            const send = model.send ?? model.plan
-            return (
-              <div key={row.id} className="fw-rts-ship">
-                <span className="fw-rts-sicon">{row.leg === 'AT_OUR_WAREHOUSE' ? <Warehouse size={16} aria-hidden /> : (ROW_ICON[row.status] ?? <FileText size={16} aria-hidden />)}</span>
-                <span className="fw-rts-smain">
-                  <span>
-                    <b>{row.number}</b> · {row.customer} · {t('ships.pieces', { count: row.garments })} · {t('ships.parcels', { count: row.parcels })}
-                  </span>
-                  <small className="fw-rts-ssmall">
-                    {small.join(' · ')}
-                    {row.tracking.length > 0 ? (
-                      <>
-                        {' · '}
-                        <span className="fw-rts-mono">{row.tracking.join(', ')}</span>
-                      </>
-                    ) : null}
-                  </small>
-                </span>
-                {row.held ? (
-                  <Tag tone="danger">
-                    <Pause size={12} aria-hidden /> {t('ships.onHold')}
-                  </Tag>
-                ) : null}
-                <ShipmentChipOf status={row.status} atWarehouse={row.leg === 'AT_OUR_WAREHOUSE'} />
-                {/* owr-s3-fin2 (finish audit row 24; ship.js:139): a held row has no next step; packed: Ship it; shipped: It arrived at the
-                    warehouse (on its way there) or Mark delivered (straight to the customer); at our warehouse: none (Our warehouses sends it on) */}
-                {row.held ? null : row.status === 'DRAFT' && model.plan ? (
-                  <Button size="sm" asChild>
-                    <Link href={href}>
-                      <Package size={14} aria-hidden /> {send ? t('ships.pack') : t('ships.openPlan')}
-                    </Link>
-                  </Button>
-                ) : row.status === 'PACKED' && model.send ? (
-                  <Button size="sm" onClick={() => actions.onShipIt?.(row.id)}>
-                    <Truck size={14} aria-hidden /> {t('ships.shipIt')}
-                  </Button>
-                ) : row.status === 'SHIPPED' && model.send && row.leg === 'ON_THE_WAY' ? (
-                  <Button size="sm" onClick={() => actions.onArrived?.(row.id)}>
-                    <Check size={14} aria-hidden /> {t('ships.arrivedAct')}
-                  </Button>
-                ) : row.status === 'SHIPPED' && model.send && row.leg === null ? (
-                  <Button size="sm" onClick={() => actions.onDelivered?.(row.id)}>
-                    <Check size={14} aria-hidden /> {t('ships.deliveredAct')}
-                  </Button>
-                ) : null}
-                <Button size="sm" variant="quiet" asChild>
-                  <Link href={href} aria-label={t('ships.open', { number: row.number })}>
-                    <Maximize2 size={14} aria-hidden />
-                  </Link>
-                </Button>
-              </div>
-            )
-          })}
-        </div>
-      ) : model.shipments.state === 'ready' && filter.term ? (
-        <NoRowsWithFilters filter={filter} />
-      ) : model.shipments.state === 'ready' && !(all && all.n === 0) ? (
-        <Quiet>{t('ships.none')}</Quiet>
+      {rows.map((row) => (
+        <ShipmentRowLine key={row.id} row={row} model={model} actions={actions} />
+      ))}
+      {model.shipments.state === 'ready' && rows.length === 0 ? filter.term || model.q ? <NoRowsWithFilters filter={filter} /> : <Quiet>{t(`ships.no.${model.tab}`)}</Quiet> : null}
+      {model.shipments.state === 'ready' && model.counts?.[model.tab]?.more ? (
+        <Link className="fw-rts-all" href={`${model.prefix}/warehouse/shipments`}>
+          {t('ships.older')}
+        </Link>
       ) : null}
-    </Section>
+    </div>
+  )
+}
+
+const kg = (value: string, locale: string): string => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 2 }).format(Number(value))
+
+/** One shipment: who and what in one line, its state, ONE next step, the rest behind ⋯. */
+function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
+  const t = useT('ready-to-ship')
+  const locale = useLocale()
+  const href = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.id)}`
+  const send = model.send ?? model.plan
+  const arrived = row.leg === 'AT_OUR_WAREHOUSE' || row.leg === 'SENT_ON'
+  const title = [row.customer, row.pack ? (row.pack.seq === null ? t('ships.package') : t('ships.packageNo', { seq: row.pack.seq })) : null].filter(Boolean).join(' · ')
+  // At most what the row's state asks: what is in it, who brings it, and the one day that counts.
+  const small = [
+    row.number,
+    `${t('ships.pieces', { count: row.garments })}${row.parcels > 0 ? ` · ${t('ships.boxes', { count: row.parcels })}` : ''}${row.weightKg !== null ? ` · ${kg(row.weightKg, locale)} kg` : ''}`,
+    row.to.kind === 'customer' ? null : t(row.to.kind === 'warehouse' ? 'ships.toWarehouse' : 'ships.direct', { name: row.to.name }) + (row.leg === 'SENT_ON' ? ` · ${t('ships.sentOn')}` : ''),
+    row.carrier ?? (row.status === 'DRAFT' ? null : t('ships.noCarrier')),
+    row.status === 'PACKED' && row.paper === 'THERE' && row.packedAt ? t('ships.paperAt', { day: formatDate(row.packedAt, { locale }) }) : null,
+    row.status === 'PACKED' && row.noWayBack ? t('ships.invoiceTravels') : null,
+    row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
+    row.expectedAt && row.status !== 'DELIVERED' && !arrived ? t('ships.expected', { day: formatDate(row.expectedAt, { locale }) }) : null,
+    row.arrivedAt ? t('ships.arrived', { day: formatDate(row.arrivedAt, { locale }) }) : row.deliveredAt ? t('ships.delivered', { day: formatDate(row.deliveredAt, { locale }) }) : null,
+  ].filter((part): part is string => part !== null)
+  const more: MenuItemDef[] = [
+    { id: 'open', label: t('ships.openIt'), icon: <Package size={14} aria-hidden />, href },
+    ...(row.status === 'PACKED' && model.pack ? [{ id: 'papers', label: t('ships.papers'), icon: <Printer size={14} aria-hidden />, onSelect: () => actions.onPapers?.(row) }] : []),
+    ...(row.status === 'PACKED' && model.pack ? [{ id: 'back', label: t('ships.takeBackPaper'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
+    ...(row.status === 'SHIPPED' && model.mayTakeBack ? [{ id: 'back', label: t('ships.takeBack'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
+    ...(row.status === 'DELIVERED' && model.mayTakeBackArrival ? [{ id: 'back', label: t(row.fetched ? 'ships.takeBack' : 'ships.notArrived'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
+  ]
+  return (
+    <div className={`fw-rts-ship is-${row.status.toLowerCase()}`}>
+      <span className="fw-rts-sicon">{row.leg === 'AT_OUR_WAREHOUSE' ? <Warehouse size={16} aria-hidden /> : (ROW_ICON[row.status] ?? <FileText size={16} aria-hidden />)}</span>
+      <Link className="fw-rts-smain" href={href}>
+        <b>{title}</b>
+        <small className="fw-rts-ssmall">
+          {small.join(' · ')}
+          {row.tracking.length > 0 ? (
+            <>
+              {' · '}
+              <span className="fw-rts-mono">{row.tracking.join(', ')}</span>
+            </>
+          ) : null}
+        </small>
+      </Link>
+      {row.trackingLink && row.status !== 'DRAFT' && row.status !== 'PACKED' ? (
+        <a className="fw-rts-track" href={row.trackingLink} target="_blank" rel="noreferrer noopener">
+          <ExternalLink size={14} aria-hidden /> {t('ships.track', { name: row.carrier ?? '' }).trim()}
+        </a>
+      ) : null}
+      {row.held ? (
+        <Tag tone="danger">
+          <Pause size={12} aria-hidden /> {t('ships.onHold')}
+        </Tag>
+      ) : row.status === 'PACKED' && row.paper === 'MISSING' ? (
+        <Tag tone="warning">
+          <FileText size={12} aria-hidden /> {t('ships.noPaper')}
+        </Tag>
+      ) : row.status === 'PACKED' ? (
+        <Tag tone="info">
+          <Truck size={12} aria-hidden /> {t('ships.waitsDriver')}
+        </Tag>
+      ) : null}
+      {row.status === 'PACKED' || (row.status === 'DRAFT' && model.tab === 'send') ? null : <ShipmentChipOf status={row.status} atWarehouse={row.leg === 'AT_OUR_WAREHOUSE'} />}
+      {row.held ? null : row.status === 'DRAFT' && model.pack ? (
+        <Button size="sm" onClick={() => actions.onPack?.(row)}>
+          <Package size={14} aria-hidden /> {t('ships.pack')}
+        </Button>
+      ) : row.status === 'DRAFT' && model.plan ? (
+        <Button size="sm" asChild>
+          <Link href={href}>
+            <Package size={14} aria-hidden /> {t('ships.openPlan')}
+          </Link>
+        </Button>
+      ) : row.status === 'PACKED' && row.paper === 'MISSING' && model.pack && send ? (
+        <Button size="sm" onClick={() => actions.onPack?.(row)}>
+          <FileText size={14} aria-hidden /> {t('ships.makePaper')}
+        </Button>
+      ) : row.status === 'PACKED' && model.send ? (
+        <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.([row])}>
+          <Check size={14} aria-hidden /> {t('act.left')}
+        </Button>
+      ) : row.status === 'SHIPPED' && model.send && row.leg === 'ON_THE_WAY' ? (
+        <Button size="sm" onClick={() => actions.onArrived?.(row.id)}>
+          <Check size={14} aria-hidden /> {t('ships.arrivedAct')}
+        </Button>
+      ) : row.status === 'SHIPPED' && model.send && row.leg === null ? (
+        <Button size="sm" onClick={() => actions.onDelivered?.(row.id)}>
+          <Check size={14} aria-hidden /> {t('ships.deliveredAct')}
+        </Button>
+      ) : null}
+      <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" items={more} triggerProps={{ 'aria-label': t('ships.more', { number: row.number }) }} />
+    </div>
   )
 }
 

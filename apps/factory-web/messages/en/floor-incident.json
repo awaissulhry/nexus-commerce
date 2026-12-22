@@ -10,7 +10,7 @@
     "aiders_one": "First aider on site:",
     "aiders_other": "First aiders on site:",
     "aiderShift": "{name} · {shift}",
-    "asOf": "First aiders as read on this tablet at {time}",
+    "asOf": "First aiders as read here at {time}",
     "helpCall": "Call for help: {call}",
     "callName": {
       "SAFETY": "Safety",
@@ -57,7 +57,6 @@
     "placeLabel": "Where did it happen?",
     "placeHint": "A few words: the place, a door, a rack.",
     "noStation": "This tablet is not at a station: pick an area, or say where in a few words.",
-    "planLater": "A plan of the site to tap on comes in a later version.",
     "asOf": "Areas and machines as read on this tablet at {time}"
   },
   "people": {

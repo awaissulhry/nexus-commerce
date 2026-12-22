@@ -1,0 +1,92 @@
+{
+  "title": "Set the price",
+  "col": {
+    "what": "What",
+    "pieces": "Pieces",
+    "each": "Price for one",
+    "total": "Total"
+  },
+  "field": "Price for one: {what}",
+  "sum": "In all, without VAT",
+  "listed": "Our price before: {price}",
+  "agreed": "agreed before",
+  "ask": {
+    "title": "{customer} must say yes",
+    "words": "They get the price on their Home, with Yes and No. The order goes on meanwhile.",
+    "nobody": "Nobody of {customer} reads prices in the portal: ask them yourself."
+  },
+  "keep": {
+    "title": "Keep it for {year}",
+    "words_one": "It goes to the agreed prices of {customer} too, where they say yes. You change it on the page Prices.",
+    "words_other": "They go to the agreed prices of {customer} too, where they say yes. You change them on the page Prices."
+  },
+  "tooHigh": "{customer} finds the price too high",
+  "waits": "{customer} has not answered the last price yet. A new price asks again.",
+  "waitsFor": {
+    "TOO_HIGH": "The invoice waits: {customer} did not say yes to this price.",
+    "NO_ANSWER": "The invoice waits: {customer} did not say yes to this price.",
+    "WENT_UP": "The invoice waits: the price went up and {customer} was not asked."
+  },
+  "agree": {
+    "title": "Did they say yes elsewhere? Say how.",
+    "example": "For example: by phone with the buyer on 12 January",
+    "press": "They said yes",
+    "held": "First say how they said yes.",
+    "done": "{number}: the price is agreed. The invoice does not wait any more.",
+    "undone": "{number}: the invoice waits for the customer again."
+  },
+  "agreedElsewhere": "{by} wrote on {on}: they said yes",
+  "staysNote": "The order is confirmed: a price that is given stays. You can type another one later.",
+  "backNote": "You can take it back until the customer answers.",
+  "left": "The goods have left. Type the price of the lines that have none; a price that stands is fixed.",
+  "free": {
+    "title": "Why is it free?",
+    "example": "For example: a gift, or a repair we owe"
+  },
+  "bySize": "by size: {sizes}",
+  "later": "Later",
+  "send": "Send the price",
+  "save": "Save the price",
+  "held": {
+    "reading": "Reading the order…",
+    "missing_one": "Type a price for {count} more line.",
+    "missing_other": "Type a price for {count} more lines.",
+    "wrong": "A price is not a number we can read.",
+    "same": "Nothing changed: type a price, or ask the customer.",
+    "closed": "This order takes no new price any more.",
+    "busy": "Saving…",
+    "free": "A price of 0: say why it is free."
+  },
+  "problem": {
+    "read": "The order's price could not be read. Close the window and open it again.",
+    "changed": "Somebody changed this order just now. We read it again: look, then press again.",
+    "forbidden": "Your role does not set prices.",
+    "failed": "It did not go. Press again."
+  },
+  "done": {
+    "asked": "The price of {number} waits for the customer's yes.",
+    "saved": "The price of {number} is set.",
+    "undone": "The price of {number} is as it was.",
+    "kept": "The agreed price of the year was not kept. Type it on the page Prices.",
+    "answered": "The customer has answered already: set a new price."
+  },
+  "card": {
+    "LEFT": "The goods left without a price: nothing can be invoiced",
+    "MISSING": "Set the price",
+    "TOO_HIGH": "Too high for the customer: a new price",
+    "NOT_AGREED": "The invoice waits: they did not say yes to the price",
+    "sub_one": "{number} · {customer} · {count} piece",
+    "sub_other": "{number} · {customer} · {count} pieces",
+    "press": "Set the price…",
+    "look": "Look at the price…"
+  },
+  "noNumber": "Order without a number",
+  "leaves": {
+    "title_one": "{number}: {count} line has no price yet",
+    "title_other": "{number}: {count} lines have no price yet",
+    "words": "The goods may leave. Without a price nothing can be invoiced.",
+    "who_one": "{who} sets it.",
+    "who_other": "{who} set it.",
+    "or": " and "
+  }
+}

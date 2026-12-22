@@ -45,9 +45,7 @@
   "scope": {
     "label": "Di chi sono",
     "MINE": "Mie",
-    "TEAM": "Del mio team",
-    "CREATED": "Create da me",
-    "teamHeld": "Del mio team arriva con i team (Persone, un'ondata successiva): oggi un'attività è di una persona."
+    "CREATED": "Create da me"
   },
   "table": {
     "label": "Attività",

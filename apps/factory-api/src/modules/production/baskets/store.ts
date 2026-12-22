@@ -95,6 +95,8 @@ export interface MoveRow extends MoveFact {
 }
 /** A route edit as the readers read it (factory-domain baskets/route RouteEditFact), with when, who and where. */
 export interface EditRow extends RouteEditFact {
+  /** The act it is part of (its one Undo). */
+  readonly groupId: string
   readonly serverTime: Date
   readonly workerId: string | null
   readonly userId: string | null
@@ -103,7 +105,7 @@ export interface EditRow extends RouteEditFact {
 
 // owr-s5-13: the reason too (a BACK's REDO opens its steps for a new round: factory-domain baskets/place redoMoveOf).
 const MOVE = { id: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true, workerId: true, userId: true, deviceId: true, reason: true, note: true } as const satisfies Prisma.BasketMoveSelect
-const EDIT = { kind: true, operationId: true, serverTime: true, workerId: true, userId: true, deviceId: true } as const satisfies Prisma.BasketRouteEditSelect
+const EDIT = { kind: true, operationId: true, groupId: true, serverTime: true, workerId: true, userId: true, deviceId: true } as const satisfies Prisma.BasketRouteEditSelect
 
 /** The basket's hand moves, oldest first. */
 export async function readMoves(db: Reader, bundleIds: readonly string[]): Promise<Map<string, MoveRow[]>> {

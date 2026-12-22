@@ -115,6 +115,14 @@ export const CHAT_DOOR_WORDS = Object.freeze({
     office: { en: 'This work is finished: the floor reads no new note about it.', it: 'Questo lavoro è finito: il reparto non legge più note nuove.' },
     portal: { en: 'This work is finished: the floor reads no new note about it.', it: 'Questo lavoro è finito: il reparto non legge più note nuove.' },
   },
+  BASKET_GONE: {
+    office: { en: 'This basket is finished or gone: pick another one.', it: 'Questo cesto è finito o non c’è più: scegline un altro.' },
+    portal: { en: 'This basket is finished or gone: pick another one.', it: 'Questo cesto è finito o non c’è più: scegline un altro.' },
+  },
+  FLOOR_FILE_STAYS: {
+    office: { en: 'A file with prices or a person’s measurements stays in the office: the floor never gets it.', it: 'Un file con prezzi o con le misure di una persona resta in ufficio: il reparto non lo riceve mai.' },
+    portal: { en: 'A file with prices or a person’s measurements stays in the office: the floor never gets it.', it: 'Un file con prezzi o con le misure di una persona resta in ufficio: il reparto non lo riceve mai.' },
+  },
   PICK_WORK_ORDER: {
     office: { en: 'This order has several work orders: pick the one for the floor.', it: 'Questo ordine ha più ordini di lavoro: scegli quello per il reparto.' },
     portal: { en: 'This order has several work orders: pick the one for the floor.', it: 'Questo ordine ha più ordini di lavoro: scegli quello per il reparto.' },

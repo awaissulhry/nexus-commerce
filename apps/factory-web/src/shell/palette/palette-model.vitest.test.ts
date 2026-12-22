@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatScanId } from '@nexus/factory-domain/numbering/scan-id'
 import { DEMO_TAG, OTHER_TAG, typo } from '../design-data'
-import { groupOf, hrefOf, isOpenable, isStale, lastAnswerOf, looksLikeLabel, matchPages, moveHighlight, nextGroupStart, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords } from './palette-model'
+import { groupOf, hrefOf, isOpenable, isStale, lastAnswerOf, looksLikeLabel, matchPages, moveHighlight, nextGroupStart, paletteResults, startsAct, type PaletteFind, type PalettePage, type PaletteRecord, type PaletteRecords } from './palette-model'
 
 const pages: PalettePage[] = [
   { id: 'users', label: 'Users', area: 'Admin', href: '/w/DEMO/admin/users' },
@@ -177,5 +177,44 @@ describe('the palette finds records (B-W2a-32)', () => {
     expect(nextGroupStart(results, 3, -1)).toBe(0)
     expect(nextGroupStart(results, 0, -1)).toBe(3)
     expect(nextGroupStart([], 0, 1)).toBe(-1)
+  })
+})
+
+describe('what can be done and set up, by plain words', () => {
+  const finds: PaletteFind[] = [
+    { id: 'newOrder', kind: 'act', label: 'New order…', detail: 'for a customer', more: 'sales order', href: '/w/DEMO/sales/orders?new=1' },
+    { id: 'newBrand', kind: 'act', label: 'New brand…', detail: 'one window', more: 'new customer nuovo cliente', href: '/w/DEMO/sales/customers?new=1' },
+    { id: 'officePeople', kind: 'setting', label: 'Who may sign in', detail: 'My people', more: 'users login', href: '/w/DEMO/admin/users' },
+    { id: 'roles', kind: 'setting', label: 'Who may do what', detail: 'People', more: 'roles rights', href: '/w/DEMO/admin/roles?tab=x' },
+  ]
+  const orders: PalettePage = { id: 'orders', label: 'Orders', area: 'Sales', href: '/w/DEMO/sales/orders' }
+  const all = { pages: [...pages, orders], tenantTag: DEMO_TAG, finds }
+  const ids = (query: string, extra: { records?: PaletteRecords } = {}) => paletteResults(query, { ...all, ...extra }).map((result) => result.id)
+
+  it('a verb, or nothing typed: the acts stand first and Enter starts the first', () => {
+    expect([startsAct(''), startsAct('new cust'), startsAct('Nuov'), startsAct('order'), startsAct('ne')]).toEqual([true, true, true, false, false])
+    expect(ids('').slice(0, 3)).toEqual(['act:newOrder', 'act:newBrand', 'page:users'])
+    expect(ids('new')).toEqual(['act:newOrder', 'act:newBrand'])
+    expect(ids('new customer')).toEqual(['act:newBrand'])
+    expect(paletteResults('new', all).map(groupOf)).toEqual(['do', 'do'])
+  })
+
+  it('a word that only touches an act: what was found first, the act last, so Enter opens no window nobody asked for', () => {
+    expect(ids('order')).toEqual(['page:orders', 'act:newOrder'])
+    const hit: PaletteRecord = { recordType: 'SalesOrder', recordId: 'r1', number: 'SO-1', title: 'Order of Seed', subtitle: null, status: null, match: 'words', href: '/w/DEMO/r1' }
+    expect(ids('order', { records: { query: 'order', state: 'ready', hits: [hit], total: 1, allHref: null } })).toEqual(['record:SalesOrder:r1', 'page:orders', 'act:newOrder'])
+  })
+
+  it('a setting stands before the pages and takes the place of the page it opens; a page called by its name stands first', () => {
+    expect(ids('login')).toEqual(['setting:officePeople'])
+    expect(ids('users')).toEqual(['setting:officePeople'])
+    expect(ids('roles')).toEqual(['page:roles', 'setting:roles'])
+    const [login] = paletteResults('login', all)
+    expect([groupOf(login!), hrefOf(login!), isOpenable(login!)]).toEqual(['settings', '/w/DEMO/admin/users', true])
+  })
+
+  it('at most five of each: more words find the others', () => {
+    const many = Array.from({ length: 9 }, (_, index): PaletteFind => ({ id: `a${index}`, kind: 'act', label: `New thing ${index}`, detail: '', more: '', href: `/a${index}` }))
+    expect(paletteResults('new', { ...all, finds: many })).toHaveLength(5)
   })
 })

@@ -20,10 +20,13 @@ import type { FloorCredentials } from './contract'
 import { arriveOnCrew, crewViewOf, type Started } from './crew-arrive'
 import { readOpenCrew, settleCrew } from './crew-store'
 import { modeRulesOf, requireDevice, shownLine, STATION_SELECT, stationRef, type DeviceRequest } from './device'
+import { siteEmergencyNumber } from './emergency'
+import { lastPlaceOf } from './own-phone'
 import { floorStepUpUntil } from './step-up'
-import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, siteCrewSize, siteScope, siteTiming, type FloorDevice } from './store'
+import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, deviceTiming, siteCrewSize, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSessionToken, parseSessionToken, parseSiteToken } from './tokens'
 import { floorSignInRefused } from '../../audit/security-events/sign-in'
+import { admitted } from '../token-gate'
 
 /**
  * Signing in and out on an enrolled device (plan A1 §3.10 "Floor"; features PLT-057, PLT-058, PLT-060, PLT-062; MES-276):
@@ -203,11 +206,12 @@ async function startSession(
     const currentId = locked[0]!.currentSessionId
     if (currentId !== null) await settleCurrent(tx, currentId, worker.id, mode, now, audit)
 
-    const timing = await siteTiming(tx, device.siteId)
+    const timing = await deviceTiming(tx, device)
     const endsAt = sessionEndsAt(now, timing)
     const idleExpiresAt = idleEndAt(now, timing.idleMinutes, endsAt)
     const sessionId = newId()
     const pinVerifiedAt = proved.pinVerified ? now : null
+    const stood = await lastPlaceOf(tx, device, worker.id)
     await tx.floorSession.create({
       data: {
         id: sessionId,
@@ -221,11 +225,12 @@ async function startSession(
         idleExpiresAt,
         endsAt,
         pinVerifiedAt,
+        ...(stood ?? {}),
       },
       select: { id: true },
     })
     await tx.device.updateMany({ where: { id: device.id }, data: { currentSessionId: sessionId, inUseSince: now, lastSeenAt: now } })
-    audit({ recordType: 'FloorSession', recordId: sessionId, after: { workerId: worker.id, deviceId: device.id, method: badgeId ? 'badge' : 'name', pin: proved.pinVerified, endsAt: toUtcIso(endsAt) } })
+    audit({ recordType: 'FloorSession', recordId: sessionId, after: { workerId: worker.id, deviceId: device.id, method: badgeId ? 'badge' : 'name', pin: proved.pinVerified, endsAt: toUtcIso(endsAt), ...(stood ?? {}) } })
     const stepUpUntil = floorStepUpUntil(pinVerifiedAt)
     return {
       sessionId,
@@ -315,7 +320,7 @@ export async function switchOperator(auth: OfficeAuth, request: FastifyRequest, 
 
 export async function floorSignOut(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply) {
   assertCsrf(request)
-  const deviceToken = parseSiteToken(deviceCookieOf(request))
+  const deviceToken = admitted(request, parseSiteToken(deviceCookieOf(request)), 'device')
   const sessionToken = parseSessionToken(floorCookieOf(request))
   if (deviceToken && sessionToken) {
     const now = auth.clock.now()
@@ -342,16 +347,17 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
   const context = requireContext(request)
   const session = floorSessionOf(request)
   const { device } = session
-  const { site, station, notice, timing, line, crew, crewSize } = await request.withClient(async (client) => ({
+  const { site, station, notice, timing, line, crew, crewSize, emergencyNumber } = await request.withClient(async (client) => ({
     // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
     site: await client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
     station: device.stationId ? await client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
     notice: await workerNoticeGate(client, device.siteId, session.workerId),
-    timing: await siteTiming(client, device.siteId),
+    timing: await deviceTiming(client, device),
     line: await shownLine(client, device),
     crew: await readOpenCrew(client, device.id),
     // owr-s5-ov-c3b (BLOCKS.md C23): the crew strip's size is the site's setting.
     crewSize: await siteCrewSize(client, device.siteId),
+    emergencyNumber: await siteEmergencyNumber(client, device.siteId),
   }))
   const stepUpUntil = floorStepUpUntil(session.pinVerifiedAt)
   return {
@@ -363,7 +369,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     crew: crewViewOf(crew, auth.clock.now(), crewSize),
     speech: { lang: speechLang(session.worker.locale) },
     // owr-a-gh7 (A3): the site's clock (siteTiming: Site.timezone, or the default).
-    site: { ...site, timeZone: timing.timeZone },
+    site: { ...site, timeZone: timing.timeZone, emergencyNumber },
     scanTag: tenantTag(device.tenantId),
     session: {
       startedAt: toUtcIso(session.startedAt),
@@ -373,6 +379,8 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
       stepUpUntil: stepUpUntil ? toUtcIso(stepUpUntil) : null,
     },
     pinMustChange: session.worker.pinMustChange,
+    // A person's own phone: does it keep them signed in until the shift ends (./own-phone.ts)? Null on every other device.
+    phone: device.mode === 'PHONE' ? { staySignedIn: device.staySignedIn } : null,
     notice,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
   }

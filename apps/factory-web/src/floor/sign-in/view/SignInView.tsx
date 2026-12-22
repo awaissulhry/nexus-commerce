@@ -27,7 +27,9 @@ export type SignInStep =
   /** `forName`: the name picked; null: the badge just scanned. */
   | { kind: 'pin'; forName: string | null }
   /** A new PIN after a reset: the office's PIN (when not typed at sign-in), the new one, then again. */
-  | { kind: 'change'; stage: 'current' | 'new' | 'repeat' }
+  /** `first`: the badge's person never had one, and chooses it now. */
+  /** `first`: the badge chooses its person's first PIN; their name stands big over the pad, so nobody chooses it for somebody else. */
+  | { kind: 'change'; stage: 'current' | 'new' | 'repeat'; first?: { readonly name: string } }
 
 export type SignInProblem = 'wrong' | 'rateLimited' | 'unavailable' | 'operatorActive' | 'pinNeeded' | 'crew'
 // Fix round 21 Dec (FR-5, R3 #13): every rule of the API by its own words (+ mirror, common, employee), and the office's PIN again (same).
@@ -46,6 +48,8 @@ export interface SignInViewModel {
   busy?: boolean
   /** Why the last person left this screen. */
   signedOut?: SignedOutWhy
+  /** A person's own phone: who it belongs to. It asks only their PIN, and nobody else signs in here. */
+  own?: string | null
   /** A switch of person on a busy station: who is signed in now. */
   switchingFrom?: string | null
   forgotOpen?: boolean
@@ -83,6 +87,8 @@ export interface SignInViewProps {
 
 export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
   const t = useT('floor')
+  const phone = useT('floor-phone')
+  const own = model.step.kind === 'pin' ? (model.own ?? null) : null
   const send = (action: SignInAction) => onAction?.(action)
   const { step } = model
 
@@ -158,9 +164,14 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
     case 'pin':
       body = (
         <div className="fw-floor-stack fw-floor-center">
-          <h1 className="fw-floor-section-title fw-floor-center-text">{model.switchingFrom ? t('signIn.switch.title') : t('signIn.pin.title')}</h1>
+          {own ? (
+            <span className="fw-floor-hero" aria-hidden="true">
+              <span className="fw-floor-initials">{operatorInitials(own)}</span>
+            </span>
+          ) : null}
+          <h1 className="fw-floor-section-title fw-floor-center-text">{own ? phone('hello.title', { name: own }) : model.switchingFrom ? t('signIn.switch.title') : t('signIn.pin.title')}</h1>
           <p className="fw-floor-lead fw-floor-center-text">
-            {model.switchingFrom ? t('signIn.switch.body', { name: model.switchingFrom }) : model.crewStep === 'switch' && step.forName ? t('signIn.crew.switchBody', { name: step.forName }) : step.forName ? t('signIn.pin.forName', { name: step.forName }) : t('signIn.pin.forBadge')}
+            {own ? phone('hello.body') : model.switchingFrom ? t('signIn.switch.body', { name: model.switchingFrom }) : model.crewStep === 'switch' && step.forName ? t('signIn.crew.switchBody', { name: step.forName }) : step.forName ? t('signIn.pin.forName', { name: step.forName }) : t('signIn.pin.forBadge')}
           </p>
           <PinPad
             key="sign-in"
@@ -175,8 +186,9 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             autoFocus
             onSubmit={(pin) => send({ type: 'pin', pin })}
           />
+          {model.switchingFrom ? null : <p className="fw-floor-center-text">{t('signIn.pin.none')}</p>}
           <div className="fw-floor-row-actions">
-            {model.switchingFrom ? (
+            {own ? null : model.switchingFrom ? (
               <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => send({ type: 'cancel-switch' })}>
                 {t('signIn.switch.cancel')}
               </FloorButton>
@@ -195,8 +207,10 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
     case 'change':
       body = (
         <div className="fw-floor-stack fw-floor-center">
-          <h1 className="fw-floor-section-title fw-floor-center-text">{t('signIn.change.title')}</h1>
-          <p className="fw-floor-lead fw-floor-center-text">{t(`signIn.change.${step.stage}`)}</p>
+          {step.first?.name ? <p className="fw-floor-title fw-floor-center-text">{step.first.name}</p> : null}
+          <h1 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h1>
+          <p className="fw-floor-lead fw-floor-center-text">{t(step.first && step.stage === 'new' ? 'signIn.first.new' : `signIn.change.${step.stage}`)}</p>
+          {step.first?.name ? <p className="fw-floor-muted fw-floor-center-text">{t('signIn.first.notYou')}</p> : null}
           {step.stage !== 'current' ? <p className="fw-floor-muted fw-floor-center-text">{t('signIn.change.rules')}</p> : null}
           <PinPad
             key={`change-${step.stage}`}
@@ -211,6 +225,11 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             autoFocus
             onSubmit={(pin) => send({ type: 'change', pin })}
           />
+          {step.first ? (
+            <FloorButton size="md" variant="secondary" icon={<ArrowLeft className="fw-mirror" />} onClick={() => send({ type: 'back' })}>
+              {t('signIn.first.back')}
+            </FloorButton>
+          ) : null}
         </div>
       )
       break
@@ -225,7 +244,7 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
         </span>
         {t(`signIn.problem.${model.problem}`)}
       </p>
-    ) : model.signedOut && step.kind === 'badge' && !model.switchingFrom ? (
+    ) : model.signedOut && (step.kind === 'badge' || own) && !model.switchingFrom ? (
       <p role="status" className="fw-floor-notice" data-tone="info">
         <span className="fw-floor-inline-icon" aria-hidden="true">
           <Info />

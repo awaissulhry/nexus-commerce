@@ -16,11 +16,13 @@ import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/pass
 import { leftWarningsAfter, leftWarningsOfShipment } from '@nexus/factory-domain/shipping/shipments/left-warnings'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
+import { seenAtPacking } from '../finish/seen'
 // B-OS-014, B-OS-017 (order shipments tab): the goods handed over at a typed time; "this shipment travels without a DDT".
 import { ddtNotNeededWords, ddtRequiredRefusal } from '@nexus/factory-domain/shipping/ddt'
 import { handOverTimeProblems } from '@nexus/factory-domain/shipping/shipments'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { packingChanged } from '../shipments/shipments'
+import { PART_WORDS, partRefusalPath } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { cancelSourceDdtProblems, DDT_SOURCE_TYPES, sourceDdtDocument, type DdtSourceType } from '@nexus/factory-domain/shipping/ddt/sources'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { shipmentMachine, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -48,12 +50,15 @@ import { PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/wo
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
+import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
+import { countryOf } from '../customs/facts'
 import { shipmentDocumentBlockers } from '../documents/read'
 import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
 import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
-import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow } from './sources-store'
+import { partRefused, partsStand } from '../warehouse-parts/store'
+import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
 import { ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
 // B-W2b-254 (PRD-272): the one compliance gate at the shipment (certificate coverage locked by the law, the operator, every requirement that blocks it).
 import { shipmentGate } from '../../compliance/gates/at-steps'
@@ -145,6 +150,7 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
   const elsewhere = await caller.withClient((client) => madeElsewhereWords(client, shipment.id))
   const all: Issue[] = [
     ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }] : []),
+    ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), message: PART_WORDS.PARTS_LEFT.en }] : []),
     ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),
@@ -200,16 +206,19 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  *
  * owr-ov-d1 (BLOCKS D15; the Owner 2026-12-04, his case: different drafts, or everything in one PDF): a WARNING of the override
  * kit (`override/PPE_PAPERS_NOT_ON_FILE`) that a person with compliance.gates.override over the shipment passes with a reason
- * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before.
+ * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before. Goods that go
+ * outside the EU: the same warning, passed with a reason by whoever may let them leave.
  */
 async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
   const blockers = await shipmentDocumentBlockers(tools.tx, shipment.id)
+  // The EU's law stops goods for the EU. Elsewhere another law asks other papers: a warning, passed with a reason by whoever lets them leave.
+  const inTheEu = euLawHolds(countryOf(shipment.shipTo))
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
   // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
   // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
   const checks = [
-    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: blockers.map((check) => check.message).join(' '), overridable: papers.mayPass }] : []),
+    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: [...blockers.map((check) => check.message), ...(inTheEu ? [] : ['The goods go outside the EU: say why they leave without it.'])].join(' '), overridable: papers.mayPass || !inTheEu }] : []),
     ...(await collectionChecksOf(tools, shipment)),
     // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
     ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),
@@ -247,85 +256,93 @@ export async function issueDdt(files: FilesRuntime, caller: CommandCaller, shipm
   const { result } = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => command(
     caller,
     { name: 'shipping.issueDdt', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
-    async (tools) => {
-      const current = (await readShipment(tools.tx, shipment.id))!
-      // B-OP-032 (N5): 409 in words before the database's Ddt_not_elsewhere refuses it.
-      const elsewhere = await madeElsewhereWords(tools.tx, current.id)
-      if (elsewhere) throw new DomainError('conflict', elsewhere, [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }])
-      // B-OS-017 (L13): no DDT for a shipment set to travel without one (else it could be billed twice).
-      const notNeeded = ddtNotNeededWords(current.ddtRequired)
-      if (notNeeded) throw new DomainError('conflict', notNeeded, [{ path: 'refusal/DDT_NOT_NEEDED', message: notNeeded }])
-      const facts = await readDdtFacts(tools.tx, current, company)
-      const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
-      if (state.length > 0) throw new InvalidStateError(state.join(' '))
-      if (body.ship === true) await assertDocumentsTravel(tools, current, { mayPass: mayOn(context, GATES_OVERRIDE, shipment), override: body.override })
-      // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
-      // to our own warehouse first, none (the goods stay ours).
-      const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), body.overrides) : []
-      const { draft, problems } = draftDdt(facts, body, tools.now)
-      if (problems.length > 0) throw issues(problems)
-      const layout = layoutProblems(draft, facts)
-      if (layout.length > 0) throw issues(layout)
-
-      // Only now the number: under the series row's lock, in this transaction (no gap, never twice).
-      const id = newId()
-      const number = await allocateNumber(tools, { companyId: current.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: draft.documentDate })
-      const internalNote = body.internalNote?.trim() ? body.internalNote.trim() : null
-      // B-W2b-19: the DDT keeps the language it is printed in and the mode of transport (Intrastat).
-      const shipmentMode = (await tools.tx.shipment.findUnique({ where: { id: current.id }, select: { transportMode: true } }))?.transportMode ?? null
-      await tools.tx.ddt.create({
-        data: {
-          id,
-          companyId: current.companyId,
-          siteId: current.siteId,
-          partyId: current.partyId,
-          shipmentId: current.id,
-          language: facts.language,
-          transportMode: body.transportMode !== undefined ? body.transportMode : shipmentMode,
-          numberSeriesId: number.seriesId,
-          number: number.formatted,
-          documentDate: day(number.documentDate),
-          reason: draft.reason,
-          reasonText: draft.reasonText,
-          transportBy: draft.transportBy,
-          ...(draft.carrier ? { carrier: json(draft.carrier) } : {}),
-          startAt: new Date(draft.startAt),
-          appearance: draft.appearance,
-          packages: draft.packages,
-          grossWeightKg: draft.grossWeightKg,
-          netWeightKg: draft.netWeightKg,
-          freight: draft.freight,
-          sender: json(draft.sender),
-          recipient: json(draft.recipient),
-          ...(draft.destination ? { destination: json(draft.destination) } : {}),
-          lines: json(draft.lines),
-          documentRefs: json(draft.documentRefs),
-          remarks: draft.remarks,
-          internalNote,
-          issuedAt: tools.now,
-          createdById: actorIdOf(tools),
-        },
-        select: { id: true },
-      })
-      // owb- (S3 ss1): a SHIPPED shipment's DDT is a replacement only when none is live (else it is the sale DDT of Send on).
-      const replacement = current.status === 'SHIPPED' && facts.liveDdtNumber === null
-      const shipped = body.ship === true ? await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, collectionChecked: true /* owr-ov-d2 */ }) : null
-      tools.audit({
-        recordType: 'Ddt',
-        recordId: id,
-        companyId: current.companyId,
-        siteId: current.siteId,
-        after: { number: number.formatted, documentDate: number.documentDate, shipmentId: current.id, reason: draft.reason, transportBy: draft.transportBy, startAt: draft.startAt, packages: draft.packages, grossWeightKg: draft.grossWeightKg, replacement },
-      })
-      if (shipped !== null) {
-        tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'PACKED' }, after: { status: 'SHIPPED', ddt: number.formatted, serials: shipped, /* owb- */ ...passedWarningsAfter(passed) } })
-      }
-      tools.emit({ type: 'ddt.issued', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { ddtId: id, shipmentId: current.id, number: number.formatted, documentDate: number.documentDate, replacement, shipped: shipped !== null } })
-      return { ddt: ddtView((await readDdt(tools.tx, id))!, null), shipment: await shipmentState(tools, current.id) }
-    },
+    (tools) => issueInCommand(tools, shipment.id, company, body, mayOn(context, GATES_OVERRIDE, shipment)),
   )))
   const printed = await printSafely(files, caller, result.ddt.id, onPdfError)
   return { ...result, ddt: { ...result.ddt, fileId: printed.file?.id ?? null }, ...printed }
+}
+
+/**
+ * Inside a command that holds the shipment's row: the DDT with its number, and with `ship` the goods leave (see the file's comment; also
+ * ../finish, the one press). `company` is read before the command (companyLegalOf); the caller has checked the rights.
+ */
+export async function issueInCommand(tools: CommandTools, shipmentId: string, company: Awaited<ReturnType<typeof companyLegalOf>>, body: IssueBody, mayPassPapers: boolean): Promise<Pick<IssuedAnswer, 'ddt' | 'shipment'>> {
+  const current = (await readShipment(tools.tx, shipmentId))!
+  // B-OP-032 (N5): 409 in words before the database's Ddt_not_elsewhere refuses it.
+  const elsewhere = await madeElsewhereWords(tools.tx, current.id)
+  if (elsewhere) throw new DomainError('conflict', elsewhere, [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }])
+  // B-OS-017 (L13): no DDT for a shipment set to travel without one (else it could be billed twice).
+  const notNeeded = ddtNotNeededWords(current.ddtRequired)
+  if (notNeeded) throw new DomainError('conflict', notNeeded, [{ path: 'refusal/DDT_NOT_NEEDED', message: notNeeded }])
+  // Pieces of it left our warehouse on their own, each with its note: one for the whole would name what is gone.
+  if (await partsStand(tools.tx, current.id)) partRefused('PARTS_LEFT')
+  const facts = await readDdtFacts(tools.tx, current, company)
+  const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
+  if (state.length > 0) throw new InvalidStateError(state.join(' '))
+  if (body.ship === true) await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
+  // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
+  // to our own warehouse first, none (the goods stay ours).
+  const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), body.overrides) : []
+  const { draft, problems } = draftDdt(facts, body, tools.now)
+  if (problems.length > 0) throw issues(problems)
+  const layout = layoutProblems(draft, facts)
+  if (layout.length > 0) throw issues(layout)
+
+  // Only now the number: under the series row's lock, in this transaction (no gap, never twice).
+  const id = newId()
+  const number = await allocateNumber(tools, { companyId: current.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: draft.documentDate })
+  const internalNote = body.internalNote?.trim() ? body.internalNote.trim() : null
+  // B-W2b-19: the DDT keeps the language it is printed in and the mode of transport (Intrastat).
+  const shipmentMode = (await tools.tx.shipment.findUnique({ where: { id: current.id }, select: { transportMode: true } }))?.transportMode ?? null
+  await tools.tx.ddt.create({
+    data: {
+      id,
+      companyId: current.companyId,
+      siteId: current.siteId,
+      partyId: current.partyId,
+      shipmentId: current.id,
+      language: facts.language,
+      transportMode: body.transportMode !== undefined ? body.transportMode : shipmentMode,
+      numberSeriesId: number.seriesId,
+      number: number.formatted,
+      documentDate: day(number.documentDate),
+      reason: draft.reason,
+      reasonText: draft.reasonText,
+      transportBy: draft.transportBy,
+      ...(draft.carrier ? { carrier: json(draft.carrier) } : {}),
+      startAt: new Date(draft.startAt),
+      appearance: draft.appearance,
+      packages: draft.packages,
+      grossWeightKg: draft.grossWeightKg,
+      netWeightKg: draft.netWeightKg,
+      freight: draft.freight,
+      sender: json(draft.sender),
+      recipient: json(draft.recipient),
+      ...(draft.destination ? { destination: json(draft.destination) } : {}),
+      lines: json(draft.lines),
+      documentRefs: json(draft.documentRefs),
+      remarks: draft.remarks,
+      internalNote,
+      issuedAt: tools.now,
+      createdById: actorIdOf(tools),
+    },
+    select: { id: true },
+  })
+  // owb- (S3 ss1): a SHIPPED shipment's DDT is a replacement only when none is live (else it is the sale DDT of Send on).
+  const replacement = current.status === 'SHIPPED' && facts.liveDdtNumber === null
+  const shipped = body.ship === true ? await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, collectionChecked: true /* owr-ov-d2 */ }) : null
+  tools.audit({
+    recordType: 'Ddt',
+    recordId: id,
+    companyId: current.companyId,
+    siteId: current.siteId,
+    after: { number: number.formatted, documentDate: number.documentDate, shipmentId: current.id, reason: draft.reason, transportBy: draft.transportBy, startAt: draft.startAt, packages: draft.packages, grossWeightKg: draft.grossWeightKg, replacement },
+  })
+  if (shipped !== null) {
+    tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'PACKED' }, after: { status: 'SHIPPED', ddt: number.formatted, serials: shipped, /* owb- */ ...passedWarningsAfter(passed) } })
+  }
+  tools.emit({ type: 'ddt.issued', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { ddtId: id, shipmentId: current.id, number: number.formatted, documentDate: number.documentDate, replacement, shipped: shipped !== null } })
+  return { ddt: ddtView((await readDdt(tools.tx, id))!, null), shipment: await shipmentState(tools, current.id) }
 }
 
 // ---- the PDF --------------------------------------------------------------------------------------------------------
@@ -387,6 +404,9 @@ async function officeDdt(caller: CommandCaller, ddtId: string, permission: Permi
   assertMay(context, SHIPPING_VIEW, permission, row, 'DDT')
   return row!
 }
+
+/** The DDT's PDF, stored now when the issue could not; the caller has asked already who may read it. */
+export const storedDdtPdf = ensurePdf
 
 /** shipping.ddt.issue: stores the DDT's PDF when it has none (the issue's file store was down); else the stored one. */
 export async function printDdt(files: FilesRuntime, caller: CommandCaller, ddtId: string): Promise<{ file: FileView; created: boolean }> {
@@ -522,37 +542,47 @@ export async function shipShipment(
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const mayPassPapers = mayOn(officeContextOf(caller), GATES_OVERRIDE, shipment) // owr-ov-d1 (BLOCKS D15)
   const { result } = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => command(caller, { name: 'shipping.ship', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
-    const current = await lockedStatus(tools, shipment.id, ['PACKED'], 'it leaves')
-    const facts = { ...(await shipmentFacts(tools.tx, current.id)), ddtRequired: current.ddtRequired }
-    assertTransition(shipmentMachine, current.status, 'SHIPPED', facts)
-    await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
-    const live = await liveDdtOf(tools.tx, current.id)
-    // ── B-OS-014: handed over at a time the office types (not ahead of now, not before packing nor the DDT; a reason when past) ──
-    const reason = body.reason?.trim() ? body.reason.trim() : null
-    const shippedAt = body.shippedAt !== undefined ? parseInstant(body.shippedAt) : null
-    if (body.shippedAt !== undefined) {
-      if (shippedAt === null) throw new ValidationError('Expected an ISO 8601 time with a zone.', [{ path: 'body/shippedAt', message: 'Expected an ISO 8601 time with a zone.' }])
-      const ddtIssuedAt = live ? ((await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { issuedAt: true } }))?.issuedAt ?? null) : null
-      const problems = handOverTimeProblems(shippedAt, { now: tools.now, packedAt: current.packedAt, ddtIssuedAt, reason })
-      if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
-    }
-    // ── end B-OS-014 ──
-    // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
-    // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
-    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: (await legOf(tools.tx, current.id)) !== null }), body.overrides)
-    const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
-    tools.audit({
-      recordType: 'Shipment',
-      recordId: current.id,
-      companyId: current.companyId,
-      siteId: current.siteId,
-      before: { status: 'PACKED' },
-      after: { status: 'SHIPPED', ddt: live?.number ?? null, serials, /* B-OS-014 */ ...(shippedAt ? { shippedAt: shippedAt.toISOString(), byHand: true } : {}), /* owb- */ ...passedWarningsAfter(passed), /* owr-s3-4 (B9): left with no carrier chosen — a warning, never a 409 */ ...leftWarningsAfter(leftWarningsOfShipment(current)) },
-      ...(reason ? { reason } : {}), // B-OS-014
-    })
-    return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }
+    await shipInCommand(tools, shipment.id, body, mayPassPapers)
+    return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, shipment.id))!) }
   })))
   return result
+}
+
+/** Inside a command that holds the shipment's row: the goods leave with the paper they have (see shipShipment; also ../finish). */
+export async function shipInCommand(
+  tools: CommandTools,
+  shipmentId: string,
+  body: { periodLockOverride?: PeriodLockOverride | undefined; shippedAt?: string | undefined; reason?: string | null | undefined; overrides?: readonly OrderWarningKind[] | undefined; override?: OverrideInput | undefined },
+  mayPassPapers: boolean,
+): Promise<void> {
+  const current = await lockedStatus(tools, shipmentId, ['PACKED'], 'it leaves')
+  const facts = { ...(await shipmentFacts(tools.tx, current.id)), ddtRequired: current.ddtRequired }
+  assertTransition(shipmentMachine, current.status, 'SHIPPED', facts)
+  await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
+  const live = await liveDdtOf(tools.tx, current.id)
+  // ── B-OS-014: handed over at a time the office types (not ahead of now, not before packing nor the DDT; a reason when past) ──
+  const reason = body.reason?.trim() ? body.reason.trim() : null
+  const shippedAt = body.shippedAt !== undefined ? parseInstant(body.shippedAt) : null
+  if (body.shippedAt !== undefined) {
+    if (shippedAt === null) throw new ValidationError('Expected an ISO 8601 time with a zone.', [{ path: 'body/shippedAt', message: 'Expected an ISO 8601 time with a zone.' }])
+    const ddtIssuedAt = live ? ((await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { issuedAt: true } }))?.issuedAt ?? null) : null
+    const problems = handOverTimeProblems(shippedAt, { now: tools.now, packedAt: current.packedAt, ddtIssuedAt, reason })
+    if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  }
+  // ── end B-OS-014 ──
+  // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
+  // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
+  const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: (await legOf(tools.tx, current.id)) !== null }), [...(body.overrides ?? []), ...(await seenAtPacking(tools.tx, current))])
+  const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
+  tools.audit({
+    recordType: 'Shipment',
+    recordId: current.id,
+    companyId: current.companyId,
+    siteId: current.siteId,
+    before: { status: 'PACKED' },
+    after: { status: 'SHIPPED', ddt: live?.number ?? null, serials, /* B-OS-014 */ ...(shippedAt ? { shippedAt: shippedAt.toISOString(), byHand: true } : {}), /* owb- */ ...passedWarningsAfter(passed), /* owr-s3-4 (B9): left with no carrier chosen — a warning, never a 409 */ ...leftWarningsAfter(leftWarningsOfShipment(current)) },
+    ...(reason ? { reason } : {}), // B-OS-014
+  })
 }
 
 /**
@@ -567,26 +597,7 @@ export async function cancelDdt(caller: CommandCaller, ddtId: string, body: { ve
   if (!isShipmentDdt(row)) throw new NotFoundError('DDT not found.')
   const ddt: DdtRow = row
   const { result } = await command(caller, { name: 'shipping.cancelDdt', idempotencyKey, input: { ddtId, ...body }, record: { type: 'Shipment', id: ddt.shipmentId, expectedVersion: body.version } }, async (tools) => {
-    const shipment = await readShipment(tools.tx, ddt.shipmentId)
-    if (!shipment) throw new InvalidStateError('The shipment is gone.')
-    const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
-    // The invoices whose lines name the DDT, locked: an issue racing this cancel waits, then the money guards refuse
-    // it (a DDT named is not cancelled); a cancel racing an issue waits, then reads it ISSUED and refuses.
-    const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
-      SELECT i."id"::text AS "id", i."number", i."status"::text AS "status" FROM "Invoice" i
-       WHERE i."tenantId" = ${tenantOf(tools.context)}::uuid
-         AND EXISTS (SELECT 1 FROM "InvoiceLine" l WHERE l."tenantId" = i."tenantId" AND l."invoiceId" = i."id" AND l."ddtId" = ${ddt.id}::uuid)
-       ORDER BY i."id" FOR UPDATE`
-    const { issued, drafts } = invoicesOfDdt(invoices)
-    const problems = cancelDdtProblems({ cancelled, shipmentStatus: shipment.status, invoiceNumbers: issued })
-    if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
-    const cancellationId = newId()
-    await tools.tx.ddtCancellation.create({
-      data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason: body.reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
-      select: { id: true },
-    })
-    tools.audit({ recordType: 'Ddt', recordId: ddt.id, companyId: ddt.companyId, siteId: ddt.siteId, before: { status: 'LIVE', number: ddt.number }, after: { status: 'CANCELLED', number: ddt.number, cancellationId, shipmentStatus: shipment.status, draftInvoiceIds: drafts }, reason: body.reason })
-    tools.emit({ type: 'ddt.cancelled', subject: shipment.id, companyId: ddt.companyId, siteId: ddt.siteId, payload: { ddtId: ddt.id, shipmentId: shipment.id, number: ddt.number } })
+    const { shipment, drafts } = await cancelDdtInCommand(tools, ddt, body.reason)
     const state = await shipmentState(tools, shipment.id)
     return {
       ddt: ddtView((await readDdt(tools.tx, ddt.id))!, await pdfFileIdOf(tools.tx, ddt.id)),
@@ -601,6 +612,31 @@ export async function cancelDdt(caller: CommandCaller, ddtId: string, body: { ve
   return result
 }
 
+/** Inside a command that holds the shipment's row: its DDT is cancelled with the reason and keeps its number (also ../finish, the way back). */
+export async function cancelDdtInCommand(tools: CommandTools, ddt: Pick<DdtRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'shipmentId'>, reason: string): Promise<{ shipment: ShipmentHeader; drafts: string[] }> {
+  const shipment = await readShipment(tools.tx, ddt.shipmentId)
+  if (!shipment) throw new InvalidStateError('The shipment is gone.')
+  const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
+  // The invoices whose lines name the DDT, locked: an issue racing this cancel waits, then the money guards refuse
+  // it (a DDT named is not cancelled); a cancel racing an issue waits, then reads it ISSUED and refuses.
+  const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
+    SELECT i."id"::text AS "id", i."number", i."status"::text AS "status" FROM "Invoice" i
+     WHERE i."tenantId" = ${tenantOf(tools.context)}::uuid
+       AND EXISTS (SELECT 1 FROM "InvoiceLine" l WHERE l."tenantId" = i."tenantId" AND l."invoiceId" = i."id" AND l."ddtId" = ${ddt.id}::uuid)
+     ORDER BY i."id" FOR UPDATE`
+  const { issued, drafts } = invoicesOfDdt(invoices)
+  const problems = cancelDdtProblems({ cancelled, shipmentStatus: shipment.status, invoiceNumbers: issued })
+  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  const cancellationId = newId()
+  await tools.tx.ddtCancellation.create({
+    data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
+    select: { id: true },
+  })
+  tools.audit({ recordType: 'Ddt', recordId: ddt.id, companyId: ddt.companyId, siteId: ddt.siteId, before: { status: 'LIVE', number: ddt.number }, after: { status: 'CANCELLED', number: ddt.number, cancellationId, shipmentStatus: shipment.status, draftInvoiceIds: drafts }, reason })
+  tools.emit({ type: 'ddt.cancelled', subject: shipment.id, companyId: ddt.companyId, siteId: ddt.siteId, payload: { ddtId: ddt.id, shipmentId: shipment.id, number: ddt.number } })
+  return { shipment, drafts }
+}
+
 /**
  * shipping.ddt.cancel, a DDT for another reason (B-W2a-17): an append-only DdtCancellation under the SOURCE's row lock
  * (sources-store.ts lockSource; `version`, when sent, is the source's as read: never bumped, a CLOSED RMA or a SHIPPED
@@ -609,35 +645,8 @@ export async function cancelDdt(caller: CommandCaller, ddtId: string, body: { ve
  * keep the DDT they named (a replacement names the new one; a supplier claim line's DDT is set once: see the notes).
  */
 async function cancelSourceDdt(caller: CommandCaller, ddt: SourceDdtRow, body: { version?: number | undefined; reason: string }, idempotencyKey?: string) {
-  const ref = { type: ddt.sourceType, id: ddt.sourceId }
   const { result } = await command(caller, { name: 'shipping.cancelSourceDdt', idempotencyKey, input: { ddtId: ddt.id, ...body } }, async (tools) => {
-    const source = await lockSource(tools.tx, ref)
-    if (!source) throw new InvalidStateError('The source record of this DDT is gone.')
-    if (body.version !== undefined && body.version !== source.version) throw new StaleVersionError(source.type, source.id, source.version, body.version)
-    const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
-    const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
-      SELECT i."id"::text AS "id", i."number", i."status"::text AS "status" FROM "Invoice" i
-       WHERE i."tenantId" = ${tenantOf(tools.context)}::uuid
-         AND EXISTS (SELECT 1 FROM "InvoiceLine" l WHERE l."tenantId" = i."tenantId" AND l."invoiceId" = i."id" AND l."ddtId" = ${ddt.id}::uuid)
-       ORDER BY i."id" FOR UPDATE`
-    const { issued, drafts } = invoicesOfDdt(invoices)
-    const problems = cancelSourceDdtProblems({ cancelled, source, invoiceNumbers: issued })
-    if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
-    const cancellationId = newId()
-    await tools.tx.ddtCancellation.create({
-      data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason: body.reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
-      select: { id: true },
-    })
-    tools.audit({
-      recordType: 'Ddt',
-      recordId: ddt.id,
-      companyId: ddt.companyId,
-      siteId: ddt.siteId,
-      before: { status: 'LIVE', number: ddt.number },
-      after: { status: 'CANCELLED', number: ddt.number, cancellationId, sourceType: source.type, sourceId: source.id, sourceState: source.state, draftInvoiceIds: drafts },
-      reason: body.reason,
-    })
-    tools.emit({ type: 'ddt.source_cancelled', subject: source.id, companyId: ddt.companyId, siteId: ddt.siteId, payload: { ddtId: ddt.id, sourceType: source.type, sourceId: source.id, number: ddt.number } })
+    const { source, drafts } = await cancelSourceDdtInCommand(tools, ddt.id, body.reason, body.version)
     const row = (await readAnyDdt(tools.tx, ddt.id)) as SourceDdtRow
     return {
       ddt: sourceDdtView(row, await pdfFileIdOf(tools.tx, ddt.id), source.number),
@@ -649,6 +658,40 @@ async function cancelSourceDdt(caller: CommandCaller, ddt: SourceDdtRow, body: {
     }
   })
   return result
+}
+
+/** Inside a command: the note of a source record is annulled with the reason and keeps its number (also ../warehouse-parts, the way back). */
+export async function cancelSourceDdtInCommand(tools: CommandTools, ddtId: string, reason: string, version?: number): Promise<{ source: SourceHeader; drafts: string[] }> {
+  const ddt = await readAnyDdt(tools.tx, ddtId)
+  if (!ddt || !isSourceDdt(ddt)) throw new NotFoundError('DDT not found.')
+  const source = await lockSource(tools.tx, { type: ddt.sourceType, id: ddt.sourceId })
+  if (!source) throw new InvalidStateError('The source record of this DDT is gone.')
+  if (version !== undefined && version !== source.version) throw new StaleVersionError(source.type, source.id, source.version, version)
+  const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
+  const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
+    SELECT i."id"::text AS "id", i."number", i."status"::text AS "status" FROM "Invoice" i
+     WHERE i."tenantId" = ${tenantOf(tools.context)}::uuid
+       AND EXISTS (SELECT 1 FROM "InvoiceLine" l WHERE l."tenantId" = i."tenantId" AND l."invoiceId" = i."id" AND l."ddtId" = ${ddt.id}::uuid)
+     ORDER BY i."id" FOR UPDATE`
+  const { issued, drafts } = invoicesOfDdt(invoices)
+  const problems = cancelSourceDdtProblems({ cancelled, source, invoiceNumbers: issued })
+  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  const cancellationId = newId()
+  await tools.tx.ddtCancellation.create({
+    data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
+    select: { id: true },
+  })
+  tools.audit({
+    recordType: 'Ddt',
+    recordId: ddt.id,
+    companyId: ddt.companyId,
+    siteId: ddt.siteId,
+    before: { status: 'LIVE', number: ddt.number },
+    after: { status: 'CANCELLED', number: ddt.number, cancellationId, sourceType: source.type, sourceId: source.id, sourceState: source.state, draftInvoiceIds: drafts },
+    reason,
+  })
+  tools.emit({ type: 'ddt.source_cancelled', subject: source.id, companyId: ddt.companyId, siteId: ddt.siteId, payload: { ddtId: ddt.id, sourceType: source.type, sourceId: source.id, number: ddt.number } })
+  return { source, drafts }
 }
 
 // ── B-OS-017 (order shipments tab; O7 B, L13, Owner D6): "This shipment travels without a DDT" (and back) ────────────────────

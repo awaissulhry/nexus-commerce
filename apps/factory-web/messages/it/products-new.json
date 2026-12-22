@@ -1,0 +1,186 @@
+{
+  "title": "Un nuovo prodotto",
+  "line": "Potrai cambiare tutto dopo.",
+  "waiting_one": "{count} disegno di un cliente aspetta.",
+  "waiting_other": "{count} disegni di clienti aspettano.",
+  "ways": "Come crearlo",
+  "way": {
+    "LIKE": "Come uno che facciamo",
+    "DESIGN": "Dal disegno di un cliente",
+    "EMPTY": "Vuoto"
+  },
+  "wayLine": {
+    "LIKE": "Taglie, materiali e percorso vengono con lui",
+    "DESIGN": "La loro pagina è già qui",
+    "EMPTY": "Solo un nome. Tutto il resto dopo"
+  },
+  "make": "Crealo",
+  "busy": "Lo stiamo creando. Aspetta un momento.",
+  "find": "Trova un prodotto…",
+  "products": "Prodotti che facciamo",
+  "ordered": "ultimo ordine {day}",
+  "none": {
+    "find": "Nessun prodotto con queste parole.",
+    "products": "Nessun prodotto è ancora in uso.",
+    "productsLine": "Crea il primo vuoto, poi gli altri come lui.",
+    "designs": "Nessun disegno di un cliente aspetta.",
+    "designsLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato."
+  },
+  "name": "Il suo nome",
+  "namePlaceholder": "Per esempio: Tuta da gara 2027",
+  "for": "Per",
+  "forAll": "Tutti i clienti",
+  "kind": "Tipo",
+  "kindPick": "Scegli il tipo…",
+  "wider": {
+    "all": "Questo è stato fatto solo per {name}. Per tutti i clienti vuol dire: ogni cliente può vedere e ordinare il nuovo.",
+    "other": "Questo è stato fatto solo per {name}. Il nuovo mostra a un altro cliente com’è fatto."
+  },
+  "along": "Viene da {name}",
+  "pickFirst": "Scegli il prodotto a cui assomiglia. Poi vedi qui che cosa viene con lui.",
+  "partName": {
+    "SIZES": "Taglie",
+    "ROUTING": "Percorso",
+    "BOM": "Materiali",
+    "COLOURS": "Colori",
+    "LABELS": "Etichetta",
+    "PICTURES": "Immagini"
+  },
+  "part": {
+    "range": "da {from} a {to}",
+    "toMeasure": "su misura",
+    "none": "non ne ha",
+    "steps_one": "{count} passo",
+    "steps_other": "{count} passi",
+    "materials_one": "{count} materiale",
+    "materials_other": "{count} materiali",
+    "colours_one": "{count} colore",
+    "colours_other": "{count} colori",
+    "pictures_one": "{count} immagine",
+    "pictures_other": "{count} immagini",
+    "picturesLater": "il nuovo disegno arriva dopo"
+  },
+  "certificate": {
+    "SAY": "Il certificato copre anche lui: stesso taglio, stessa pelle",
+    "ASK": "Chiedi alla Qualità: il certificato copre anche lui?",
+    "NONE": "{name} non ha un certificato"
+  },
+  "certificateLine": {
+    "SAY": "In dubbio? Lascialo vuoto. Allora la prima stampa aspetta un certificato (legge).",
+    "ASK": "Finché non dicono di sì, la prima stampa aspetta un certificato (legge).",
+    "NONE": "È abbigliamento protettivo: la prima stampa aspetta un certificato (legge)."
+  },
+  "foot": {
+    "like": "Si può ordinare subito. Annulla: fino al primo ordine.",
+    "ask": "Chi gestisce la produzione riceve una scheda e lo mette in uso. Annulla: fino al primo ordine.",
+    "noColour": "Senza un colore resta una bozza. Annulla: fino al primo ordine.",
+    "noLeather": "L’abbigliamento protettivo senza la sua pelle resta una bozza (legge). Annulla: fino al primo ordine.",
+    "onlyThey": "Solo {name} lo vede e lo ordina.",
+    "fill": "Non si può annullare: cambialo dopo nella sua pagina.",
+    "askFill": "Chi gestisce la produzione riceve una scheda e lo mette in uso. Non si può annullare: cambialo dopo nella sua pagina.",
+    "empty": "Comincia come bozza."
+  },
+  "which": "Quale disegno?",
+  "fromOrder": "dal loro ordine {number}",
+  "fromPortal": "chiesto il {day}",
+  "files_one": "{count} immagine",
+  "files_other": "{count} immagini",
+  "makeLike": "Fallo come",
+  "fromIt": "percorso, materiali ed etichetta vengono da lui",
+  "guess": "la proposta dell’app, stesso tipo",
+  "another": "Un altro…",
+  "noGuess": "Nessun prodotto di questo tipo è ancora in uso. Scegli il più vicino.",
+  "held": {
+    "product": "Prima scegli il prodotto a cui assomiglia.",
+    "name": "Prima scrivi il suo nome.",
+    "letters": "Dagli un nome con lettere o numeri.",
+    "kind": "Prima scegli il suo tipo.",
+    "scale": "Non c’è ancora una lista di taglie: creane una in Taglie.",
+    "design": "Prima scegli il disegno.",
+    "like": "Prima scegli il prodotto a cui assomiglia."
+  },
+  "ask": {
+    "release": "Guarda il nuovo prodotto {name} e mettilo in uso",
+    "certificate": "Il certificato di {like} copre anche il nuovo prodotto {name}?",
+    "certificateNew": "Quale certificato copre il nuovo prodotto {name}?"
+  },
+  "said": {
+    "made": "{name} è creato.",
+    "filled": "{name} è compilato.",
+    "ready": "Ora si può ordinare.",
+    "draft": "È ancora una bozza: la sua pagina dice che cosa manca.",
+    "askedRelease": "Abbiamo chiesto a {name} di metterlo in uso.",
+    "askedNobody": "Nessuno può ancora metterlo in uso: la scheda aspetta.",
+    "askedCertificate": "Abbiamo chiesto a {name} del certificato.",
+    "askFailed": "La scheda non è stata scritta: chiedi dalla sua pagina.",
+    "leftOut": "Alcune parti non sono venute con lui: guarda la sua pagina.",
+    "undone": "Annullato. È nell’archivio."
+  },
+  "problem": {
+    "gone": "Qualcun altro ha cambiato o compilato questo prodotto. La lista ora è nuova.",
+    "ordered": "Un ordine lo nomina già: resta.",
+    "failed": "Non è stato creato. Riprova.",
+    "lost": "Nessuna risposta. Premi di nuovo: non viene mai creato due volte.",
+    "read": "Non è stato possibile leggere i prodotti.",
+    "kindFits": "Questo tipo non va bene per il prodotto copiato. Scegline un altro.",
+    "forbidden": "Qui non puoi creare un prodotto."
+  },
+  "open": {
+    "title": "Che cosa manca ancora",
+    "count_one": "{count} cosa",
+    "count_other": "{count} cose",
+    "none": "Non manca niente. Si può ordinare, stampare e fare.",
+    "like": "Tutto il resto è venuto da",
+    "waits": "È arrivato con un ordine ed è vuoto",
+    "waitsLine": "Prendi percorso, materiali ed etichetta da un prodotto simile",
+    "fill": "Compilalo…",
+    "thing": {
+      "CLASS": "Classe di protezione",
+      "LEATHER": "Pelle principale",
+      "CHECK": "Qualcosa non va",
+      "CERTIFICATE": "Certificato",
+      "RELEASE": "Mettere in uso",
+      "LABEL": "Etichetta",
+      "PICTURE": "Immagine e pagina del disegno",
+      "PRICE": "Prezzo",
+      "MATERIALS": "Materiali",
+      "ROUTE": "Percorso"
+    },
+    "line": {
+      "CLASS": "L’abbigliamento protettivo ha bisogno della sua classe",
+      "LEATHER": "L’abbigliamento protettivo ha bisogno della sua pelle principale",
+      "CERTIFICATE": "Abbigliamento protettivo: senza non si stampa",
+      "RELEASE": "È una bozza. Qualcuno la guarda e la mette in uso",
+      "LABEL": "L’etichetta del capo non ha ancora un testo",
+      "PICTURE": "La scheda del cesto non ha ancora un’immagine",
+      "PRICE": "Nessuno ha ancora scritto un prezzo",
+      "MATERIALS": "L’app non può dire che cosa comprare né quanto costa",
+      "ROUTE": "Prende il percorso normale attraverso tutti i reparti"
+    },
+    "stops": {
+      "NOTHING": "non ferma niente",
+      "ASKS": "la stampa prima chiede",
+      "RELEASE": "fino ad allora resta una bozza",
+      "LAW": "ferma la prima stampa (legge)"
+    },
+    "act": {
+      "CLASS": "Scegli…",
+      "LEATHER": "Scegli…",
+      "CHECK": "Guarda…",
+      "CERTIFICATE": "Mettilo sotto uno…",
+      "RELEASE": "Mettilo in uso…",
+      "LABEL": "Scegli…",
+      "PICTURE": "Aggiungi…",
+      "PRICE": "Scrivilo…",
+      "MATERIALS": "Aggiungi…",
+      "ROUTE": "Scegli…"
+    },
+    "who": "Lo fa {name}",
+    "nobody": "Nessuno può ancora farlo",
+    "askWho": "Chiedi a {name}",
+    "askAny": "Chiedilo",
+    "asked": "Abbiamo chiesto a {name}.",
+    "askedNobody": "La scheda aspetta qualcuno che può farlo.",
+    "failed": "Non è stato possibile leggere che cosa manca."
+  }
+}

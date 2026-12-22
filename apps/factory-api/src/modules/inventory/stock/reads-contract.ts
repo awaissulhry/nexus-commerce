@@ -351,6 +351,8 @@ export const ledgerRow = output({
   note: z.string().nullable(),
   reversalOfId: id().nullable(),
   reversedById: id().nullable(),
+  /** A move of a count that needed a second person: it goes back with one, as a whole (Stock › History), never by a reversal. */
+  needsTwo: z.boolean(),
   postedBy,
   /** Its value with the cost grain; null when it has none (a transfer, no cost basis, a floor move not valued yet). */
   valuation: money.cost(valuation.nullable()),

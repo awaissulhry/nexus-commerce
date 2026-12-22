@@ -86,7 +86,10 @@ describe('the order on RecordFrame', () => {
     // F-PT-201: the dates are Dates & plan's own section file (#dates).
     // owb-b5 (w5.5): the base's slot From the floor (S5's) stands between the baskets and the dates (the design's order).
     // S5 N26: "Who had it" stands right after the baskets it speaks of.
-    expect(tab).toMatch(/<NowSection order=\{order\} model=\{model\} actions=\{actions\} \/>\s*<WorkOrdersSection order=\{order\} model=\{model\} actions=\{actions\} \/>\s*<WhoHadItPart prefix=\{model\.prefix\} orderId=\{order\.id\} \/>\s*\{\/\*[^*]*\*\/\}\s*<FromTheFloorPart companyId=\{order\.companyId\} orderId=\{order\.id\} \/>[\s\S]*?<DatesSection order=\{order\} model=\{model\} actions=\{actions\} \/>/) // owb-of-lm8 (LOOK MATCH, pin moved): on the real page the dates sit in the two columns, still after From the floor
+    const plain = tab.slice(tab.indexOf(') : ('))
+    const at = ['<NowSection ', '<WorkOrdersSection ', '<WhoHadItPart ', '<FromTheFloorPart ', '<DatesSection '].map((part) => plain.indexOf(part))
+    expect(at.every((place) => place > -1)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(html.indexOf('id="now"')).toBeLessThan(html.indexOf('id="work-orders"'))
     expect(html.indexOf('id="work-orders"')).toBeLessThan(html.indexOf('id="dates"'))
     // F-SA-235 → F-PT-402: the tech pack in force is What we make it to's own half (#specs), inside the tab.
@@ -584,7 +587,7 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
   it('the container mounts every tab acts hook, with the one write, and hands the view what they return', () => {
     const container = source('./OrderRecord.tsx')
     for (const hook of HOOKS) expect(container, hook).toContain(`from './${hook}'`)
-    expect(container).toContain('const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }')
+    expect(container).toContain('const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }')
     for (const spread of ['...band.model', '...overview.model', '...lines.model', '...productionActs.model', '...money.model', '...band.actions', '...overview.actions', '...lines.actions', '...productionActs.actions', '...money.actions']) expect(container, spread).toContain(spread)
     // F-OS-104 (L5): the Deliveries card went — no `delivered` view prop; the tab's reads come with `...shipments.model`.
     expect(container).not.toContain('delivered={shipments.delivered')

@@ -69,6 +69,13 @@ import { clearDraftInCommand } from '../threads/draft-keys'
 import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
+// The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
+import { isNoAnswerProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
+import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
+import type { SentMail } from './port'
+import { endSilence, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
+import { saidOf } from './mailbox/said'
+import { isOldMail, notTrueAnyMore } from './mailbox/still-true'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -87,6 +94,7 @@ import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
  *             ONE gateway call (`mail.send`, one IntegrationCall row) → SENT with SES's message id; a failure goes back
  *             to QUEUED for the job's next try, or FAILED after MAX_SEND_ATTEMPTS or when it cannot succeed. A mail
  *             already SENT (a repeated event) is left alone: it is sent once.
+ *             From the factory's own mailbox (mailbox/) it first asks whether it may go now: else it waits in the queue.
  *   list      GET /threads/<type>/<id>/emails: the thread's mail and where each one is (threads.read).
  *   undo      B-TH-048 (threads plan TH-3, thread-G08, Owner decision 6): a mail sent from the thread's composer (the route's
  *             send) waits 10 seconds (sendAfter; its message is held: no customer reads it meanwhile) and its sender may take
@@ -578,7 +586,8 @@ const OUTBOUND_SEND = {
   inReplyTo: true,
   referenceIds: true,
   claimedUntil: true,
-  identity: { select: IDENTITY_SEND },
+  waitingSince: true,
+  identity: { select: { ...IDENTITY_SEND, account: { select: MAILBOX_ROW } } },
 } as const satisfies Prisma.EmailOutboundSelect
 export type ClaimedOutbound = Prisma.EmailOutboundGetPayload<{ select: typeof OUTBOUND_SEND }>
 
@@ -607,12 +616,29 @@ function emitStatus(tools: Pick<CommandTools, 'emit'>, row: { readonly id: strin
   )
 }
 
-/** The mail did not leave and cannot: FAILED, with why. Inside a command. */
-async function fail(tools: CommandTools, row: ClaimedOutbound, reason: string): Promise<void> {
+/** Is the whole mail kept (its thread's message), so the worker can make it again? One sent in the process once may carry a link kept nowhere. */
+const isKept = (row: Pick<ClaimedOutbound, 'messageId'>, options: DeliverOptions): boolean => options.retry && row.messageId !== null
+
+/** The mail did not leave and cannot: FAILED, with why (in words, and as a code a page has words for). Inside a command. */
+async function fail(tools: CommandTools, row: ClaimedOutbound, options: DeliverOptions, reason: string, failureCode: EmailFailureCode | null = null): Promise<void> {
   const lastError = failureText(reason)
-  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError }, select: { id: true } })
-  tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'FAILED', lastError } })
+  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError, failureCode, waitingFor: null, waitingSince: null, textKept: isKept(row, options) }, select: { id: true } })
+  tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'FAILED', lastError, ...(failureCode ? { failureCode } : {}) } })
   emitStatus(tools, row, 'FAILED')
+}
+
+/** The mailbox a mail leaves from, or null (SES). */
+function mailboxOfMail(row: ClaimedOutbound): Mailbox | null {
+  const { account } = row.identity
+  const settings = account.provider === 'MAILBOX' ? settingsOf(account.settings) : null
+  return settings ? { ...account, settings } : null
+}
+
+/** The mail stays in the queue until the mailbox may send it (mailbox/queue.ts lets it go). Inside a command. */
+async function wait(tools: CommandTools, row: ClaimedOutbound, waitingFor: EmailWaitReason): Promise<void> {
+  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'QUEUED', claimedUntil: null, waitingFor, waitingSince: row.waitingSince ?? tools.now }, select: { id: true } })
+  tools.audit({ action: 'email.waits', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'QUEUED', waitingFor } })
+  emitStatus(tools, row, 'QUEUED')
 }
 
 /**
@@ -653,13 +679,41 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       tools.audit({ action: 'email.claimSkipped', recordType: 'EmailOutbound', recordId: outboundId, after: { status: row.status, waitingUntil: toUtcIso(row.sendAfter!) } })
       return 'waiting'
     }
+    // A try that never ended (its process died): the mailbox's mail service may have the mail, so it is not given a second time.
+    if (lapsed && mailboxOfMail(row)) {
+      await fail(tools, row, options, LAPSED_WORDS, 'NOT_SURE')
+      return 'failed'
+    }
     const suppressed = await suppressedAmong(tools.tx, [...row.to, ...row.cc, ...row.bcc])
     if (suppressed.size > 0) {
-      await fail(tools, row, `suppressed: ${suppressed.size} recipient(s) bounced or complained before`)
+      await fail(tools, row, options, `suppressed: ${suppressed.size} recipient(s) bounced or complained before`, 'BLOCKED_ADDRESS')
+      return 'failed'
+    }
+    // It waited, or it is sent again: is what it says still true?
+    const over = row.messageId !== null && isOldMail(row, tools.now) ? await notTrueAnyMore(tools.tx, row, tools.now) : null
+    if (over) {
+      await fail(tools, row, options, `not true any more: ${over}`, over)
+      return 'failed'
+    }
+    const mailbox = mailboxOfMail(row)
+    if (mailbox && (await tooManyAsked(tools.tx, row, tools.now))) {
+      await fail(tools, row, options, 'this person was sent too many codes and links in 24 hours', 'TOO_MANY_CODES')
+      return 'failed'
+    }
+    // The factory's own mailbox: paused, stopped, silent, or the day's mails used up. The mail waits; one that cannot did not go.
+    const hold = mailbox && row.identity.status === 'ACTIVE' ? await holdOf(tools.tx, mailbox, row, tools.now) : null
+    if (mailbox && hold) {
+      if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox)
+      if (isKept(row, options)) {
+        await wait(tools, row, hold)
+        return 'settled'
+      }
+      const why = heldWords(hold, mailbox)
+      await fail(tools, row, options, why.words, why.code)
       return 'failed'
     }
     if (!identityReady(row.identity)) {
-      await fail(tools, row, 'the sending identity is disabled or not verified in SES')
+      await fail(tools, row, options, 'the sending identity is disabled or not verified in SES', mailbox ? 'DISCONNECTED' : 'NO_MAILBOX')
       return 'failed'
     }
     const { count } = await tools.tx.emailOutbound.updateMany({
@@ -681,10 +735,11 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     return { ...found, identity: await brandedIdentity(client, found.identity) }
   })
 
-  let failure: { readonly message: string; readonly retryable: boolean }
+  let failure: { readonly message: string; readonly retryable: boolean; readonly problem: MailboxProblem | null; readonly waitFor: EmailWaitReason | null } | null = null
+  let sent: SentMail | null = null
   try {
     const raw = await options.build(row)
-    const sent = await runtime.mail.send(caller, row.identity.accountId, {
+    sent = await runtime.mail.send(caller, row.identity.accountId, {
       outboundId: row.id,
       templateKey: row.templateKey,
       from: row.fromAddress,
@@ -693,20 +748,34 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       bcc: row.bcc,
       raw,
     })
-    await run({ name: 'email.recordSent', input: { outboundId } }, async (tools) => {
-      const { count } = await tools.tx.emailOutbound.updateMany({
-        where: { id: outboundId, status: 'SENDING' },
-        data: { status: 'SENT', sesMessageId: sent.sesMessageId, sentAt: tools.now, claimedUntil: null, lastError: null },
-      })
-      tools.audit({ recordType: 'EmailOutbound', recordId: outboundId, companyId: row.companyId, before: { status: 'SENDING' }, after: { status: count === 1 ? 'SENT' : 'unchanged' } })
-      if (count === 1) emitStatus(tools, row, 'SENT')
+  } catch (error) {
+    const own = mailboxOfMail(row) !== null
+    // The wait ended while the mailbox's mail service had the mail in its hands: it may have gone, so it is not tried again by itself.
+    const unanswered = own && error instanceof GatewayCallFailed && error.kind === 'timeout'
+    const refused = error instanceof GatewayRefusal ? error.reason : null
+    const retryable = !unanswered && (refused !== null || (error instanceof GatewayCallFailed && error.retryable))
+    // What the mailbox's mail service said (it no longer lets us in, the day is full), or that nobody answers: this mail waits, and so do
+    // the others. Our own limits (too many mails in this minute) hold it back too, and say nothing about the mailbox.
+    const said = unanswered ? 'NOT_SURE' : own && (error instanceof GatewayCallFailed || refused === 'circuit_open') ? saidOf(error) : null
+    const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
+    failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable, problem: said, waitFor }
+  }
+  // The mail service took it: from here on it went, whatever happens to our own note of it.
+  if (!failure) {
+    const outcome = await noteSent(run, row, options, sent!)
+    // It answers again after a silence: what waited goes on. Only our own note: it never changes what became of this mail.
+    if (mailboxOfMail(row)?.settings.silence) await run({ name: 'email.mailboxAnswers', input: { accountId: row.identity.accountId } }, (tools) => endSilence(tools, row.identity.accountId)).catch(() => undefined)
+    return outcome
+  }
+
+  if (failure.problem && failure.waitFor) {
+    const { problem } = failure
+    await run({ name: 'email.mailboxStopped', input: { accountId: row.identity.accountId, problem } }, async (tools) => {
+      await recordStop(tools, row.identity.accountId, problem, row.identity.account.credentialsSecretId)
       return null
     })
-    return 'sent'
-  } catch (error) {
-    const retryable = error instanceof GatewayRefusal || (error instanceof GatewayCallFailed && error.retryable)
-    failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable }
   }
+  const waits = failure.waitFor !== null && isKept(row, options)
 
   const again = options.retry && failure.retryable && row.attempts < MAX_SEND_ATTEMPTS
   await run({ name: 'email.recordFailure', input: { outboundId } }, async (tools) => {
@@ -715,8 +784,12 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       tools.audit({ action: 'email.claimSkipped', recordType: 'EmailOutbound', recordId: outboundId, after: { status: current?.status ?? null } })
       return null
     }
+    if (waits) {
+      await wait(tools, { ...row, status: 'SENDING' }, failure.waitFor!)
+      return null
+    }
     if (!again) {
-      await fail(tools, { ...row, status: 'SENDING' }, failure.message)
+      await fail(tools, { ...row, status: 'SENDING' }, options, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : (failure.problem ?? (failure.waitFor ? 'TOO_MANY_TRIES' : null)))
       return null
     }
     const lastError = failureText(failure.message)
@@ -724,7 +797,42 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     tools.audit({ action: 'email.retry', recordType: 'EmailOutbound', recordId: outboundId, companyId: row.companyId, before: { status: 'SENDING' }, after: { status: 'QUEUED', lastError, attempts: row.attempts } })
     return null
   })
-  return again ? 'retry' : 'failed'
+  return waits ? 'settled' : again ? 'retry' : 'failed'
+}
+
+/** The waits between the tries to write down that a mail went. */
+const NOTE_WAITS_MS = [0, 200, 800]
+
+/**
+ * Writes down that the mail service took the mail. The mail is with it, so a note that cannot be written (a lock, the database gone for a
+ * moment) never makes it a mail that did not go: it is tried again, then written down as "not sure" (a person reads that before it is
+ * sent again); and when not even that can be written, the row stays claimed and the scheduler says the same (mailbox/queue.ts endLapsed).
+ */
+async function noteSent(run: <Result>(spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>) => Promise<unknown>, row: ClaimedOutbound, options: DeliverOptions, sent: SentMail): Promise<DeliveryOutcome> {
+  for (const waitMs of NOTE_WAITS_MS) {
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs))
+    try {
+      await run({ name: 'email.recordSent', input: { outboundId: row.id } }, async (tools) => {
+        const { count } = await tools.tx.emailOutbound.updateMany({
+          where: { id: row.id, status: 'SENDING' },
+          data: { status: 'SENT', sesMessageId: sent.sesMessageId, sentAt: tools.now, claimedUntil: null, lastError: null },
+        })
+        tools.audit({ recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'SENDING' }, after: { status: count === 1 ? 'SENT' : 'unchanged' } })
+        if (count === 1) emitStatus(tools, row, 'SENT')
+        return null
+      })
+      return 'sent'
+    } catch {
+      // Tried again below.
+    }
+  }
+  await run({ name: 'email.recordNotSure', input: { outboundId: row.id } }, async (tools) => {
+    const current = await tools.tx.emailOutbound.findUnique({ where: { id: row.id }, select: { status: true } })
+    if (current?.status === 'SENDING') await fail(tools, { ...row, status: 'SENDING' }, options, 'the mail service took the mail, and that could not be written down', 'NOT_SURE')
+    else tools.audit({ action: 'email.claimSkipped', recordType: 'EmailOutbound', recordId: row.id, after: { status: current?.status ?? null } })
+    return null
+  }).catch(() => undefined)
+  return 'sent'
 }
 
 /**
@@ -829,6 +937,7 @@ export function emailSendHandler(runtime: () => EmailRuntime = processEmail, opt
     name: EMAIL_SEND_HANDLER,
     events: ['email.queued'],
     attempts: MAX_SEND_ATTEMPTS,
+    queue: 'mail-sends',
     delayMs(event, now) {
       const sendAfter = (event.payload as { sendAfter?: unknown } | null)?.sendAfter
       return typeof sendAfter === 'string' ? waitMsOf({ sendAfter: new Date(sendAfter) }, now) : 0

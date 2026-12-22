@@ -12,7 +12,10 @@
   border-block-end: 1px solid var(--nds-border-subtle);
   background: var(--nds-surface);
 }
+.fw-cps-qrow { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
 .fw-cps-q {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -50,15 +53,6 @@
 .fw-cps-clear:hover { background: var(--nds-surface-sunken); border-color: var(--nds-border); }
 .fw-cps-clear:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; }
 .fw-cps-fk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-inline-size: 0; }
-.fw-cps-cap {
-  flex: none;
-  min-inline-size: 48px;
-  font-size: 11px;
-  font-weight: var(--nds-font-weight-bold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--nds-text-2);
-}
 .fw-cps-chip {
   display: inline-flex;
   align-items: center;

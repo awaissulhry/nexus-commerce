@@ -78,7 +78,7 @@
     "sparkLabel": "{label}, per week",
     "sparkEmpty": "No week with a figure",
     "held": {
-      "capaPage": "The corrective actions list comes with its own page.",
+      "capaPage": "You cannot open the list of corrective actions.",
       "noList": "Its list is not in your role."
     }
   },
@@ -198,7 +198,7 @@
     "daysCell": "{days} (waiting: {waiting})",
     "noLots": "Lots received, rejected, Cr VI fails and days in quarantine need the lots' view.",
     "noInspections": "The incoming inspections need their view.",
-    "rowHint": "A supplier opens its record; its Quality & rating tab comes with the supplier record's own step."
+    "rowHint": "A supplier opens its record."
   },
   "arrange": {
     "title": "Arrange panels",

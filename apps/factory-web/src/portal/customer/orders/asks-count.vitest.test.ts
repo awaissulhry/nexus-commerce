@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { oneNumberOf, waitCountsOf, type WaitDoors } from '../../../lib/order-waits/model'
 import type { OrderWait } from '../../../lib/order-waits/schema'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import type { YesTogether } from './use-order-page'
 import { asksCountOf, openWaitsOf } from './asks-count'
 import type { RequestRowModel } from './overview/model'
 import { AsksLook, type WaitRow } from './view/overview/LookCards'
@@ -67,5 +68,24 @@ describe('next round B1 (Q3 = A): one number on both doors — yours, else the f
     expect(numbersOf(card(mine))).toEqual([1, 1, 4])
     expect(textOf(card(mine))).toContain('1 thing waits for you')
     expect(numbersOf(card([]))).toEqual([4, 4])
+  })
+})
+
+describe('more than one yes on an order', () => {
+  const doors = { APPROVAL: () => ({ href: '/p/x/waiting' }) } as unknown as WaitDoors
+  const rows = { forYou: [wait('DESIGN', 'a1'), wait('DESIGN', 'a2'), wait('REPROMISE', 'a9')], onOther: [] }
+  const card = (together: YesTogether | null) => render(createElement(AsksLook, { requests: null, items: [], you: [], factory: [], waits: { rows, doors, together } }), 'en')
+  const two: YesTogether = { ids: new Set(['a1', 'a2']), words: '2 designs need your yes.', under: 'The factory waits for it.', act: 'Look at all 2…', onOpen: () => undefined }
+
+  it('one row and one button for all that open together; the others keep their own row; the number stays the header’s', () => {
+    const html = card(two)
+    expect(textOf(html)).toContain('2 designs need your yes.')
+    expect(textOf(html)).toContain('Look at all 2…')
+    expect(html.match(/Approve the design/g)).toBeNull()
+    expect(textOf(html)).toContain('3 things wait for you')
+    expect(html.match(/href="\/p\/x\/waiting"/g)).toHaveLength(1)
+  })
+  it('alone, each keeps its row and its door', () => {
+    expect(card(null).match(/href="\/p\/x\/waiting"/g)).toHaveLength(3)
   })
 })

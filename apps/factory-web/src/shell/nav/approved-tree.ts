@@ -175,15 +175,10 @@ export const OFFICE: readonly TreeArea[] = [
         hideLabel: false,
         pages: [
           { id: 'products.operations', title: 'Operations', titleIt: 'Operazioni', wave: 'W1', href: '/products/operations' },
-          { id: 'products.sizes', title: 'Sizes & measurements', titleIt: 'Taglie e misure', wave: 'W1', href: '/products/sizes' },
-          // W2b: B-W2b-247 Colours & artwork (SCR-118), after Sizes (the design's order).
-          { id: 'products.colours', title: 'Colours & artwork', titleIt: 'Colori e grafiche', wave: 'W2b', href: '/products/colours' },
-          // W2b: B-W2b-242 Options & rules (SCR-114), after Colours & artwork (the design's order).
-          { id: 'products.options', title: 'Options & rules', titleIt: 'Opzioni e regole', wave: 'W2b', href: '/products/options' },
+          // One page for sizes, colours, choices and kinds; the four pages it joins keep their address, under this row.
+          { id: 'products.setUp', title: 'Product set-up', titleIt: 'Impostazione prodotti', wave: 'owr', href: '/products/set-up' },
         ],
       },
-      // W2b: B-W2b-239 Product settings (SCR-251), the tree's Settings group (last).
-      { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'products.settings', title: 'Product settings', titleIt: 'Impostazioni prodotto', wave: 'W2b', href: '/products/settings' }] },
     ],
   },
   {
@@ -200,6 +195,8 @@ export const OFFICE: readonly TreeArea[] = [
         pages: [
           // owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): the order workflow prototype's four first, in its order
           // (Baskets board · Teams · Order structures · Chains; Order structures moved up from Settings), then the rest as before.
+          // Production's four tabs open with Now (what waits, why, who has it).
+          { id: 'production.now', title: 'Now', titleIt: 'Adesso', wave: 'owr', href: '/production/now' },
           { id: 'production.baskets', title: 'Baskets board', titleIt: 'Tabellone dei cesti', wave: 'owb', href: '/production/baskets' },
           { id: 'production.teams', title: 'Teams', titleIt: 'Squadre', wave: 'owb', href: '/production/teams' },
           { id: 'production.orderStructures', title: 'Order structures', titleIt: 'Strutture d’ordine', wave: 'owb', href: '/production/order-structures' },
@@ -711,12 +708,13 @@ export const OFFICE: readonly TreeArea[] = [
         pages: [
           {
             id: 'admin.overview',
-            title: 'All settings',
-            titleIt: 'Tutte le impostazioni',
+            title: 'Settings',
+            titleIt: 'Impostazioni',
             wave: 'W3',
             href: '/admin',
             early: 'Owner answer O2 (2026-10-29): the "Get the factory ready" checklist ships now; search, switches and history stay W3.',
           },
+          { id: 'admin.rules', title: 'Rules', titleIt: 'Regole', wave: 'W3', href: '/admin/rules', early: 'Every rule of the settings pages in one list; the pages stay.' },
         ],
       },
       {

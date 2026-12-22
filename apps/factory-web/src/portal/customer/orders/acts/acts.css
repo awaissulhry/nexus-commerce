@@ -1,0 +1,52 @@
+/* The acts of one order: the one button that waits, then its menu; on a card, a row and a phone's row. DS tokens only. */
+.fw-oact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+
+.fw-oact-menu > .nds-btn {
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding-inline: var(--nds-space-6);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fw-oact-menu > .nds-btn:hover,
+.fw-oact-menu > .nds-btn[aria-expanded='true'] {
+  background: var(--nds-surface-hover);
+}
+
+.fw-oact-menu.touch > .nds-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* ---- Where it is · List · Sheet ---- */
+.fw-oact-looks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+
+/* ---- a phone's row: the acts at its end, tall enough for a thumb ---- */
+.fw-osh-card > .fw-oact {
+  flex: none;
+  align-self: center;
+}
+
+.fw-osh-card > .fw-oact .nds-btn {
+  min-height: 44px;
+}
+
+/* beside a button the words have less room: a state is read on two lines, never cut and never under the button */
+.fw-osh-card:has(> .fw-oact) .fw-osh-card-facts > * {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}

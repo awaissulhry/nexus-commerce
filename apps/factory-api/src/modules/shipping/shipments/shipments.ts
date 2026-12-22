@@ -12,16 +12,19 @@ import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatus, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
+import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orderRefsOfShipments, ordersChanged, ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
 import { transportModeProblems, type TransportMode } from '@nexus/factory-domain/shipping/shipments/transport'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
+import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { draftLabelsDue, settleBoxes } from '../cartons/store'
-import { lockCells, mayShipUnreleased, releaseCap, tenantOf, type ReleaseCap } from '../cells'
+import { lockCells, mayShipUnreleased, releaseCap, releasedOnLines, tenantOf, type ReleaseCap } from '../cells'
+import { leavingFrom } from '../customs/facts'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
 import { shipmentBarWhere } from './filters' // N33
@@ -66,6 +69,10 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     salesOrders: orders.map((row) => ({ id: row.id, number: row.number, customerRef: row.customerRef, status: row.status })), // B-OP-041
     ...contents,
     lines: contents.lines.map((line) => ({ ...line, salesOrderId: orderOfLine.get(line.salesOrderLineId) ?? shipment.salesOrderId })), // F-OP-121
+    typedTrackingNumbers: await typedNumbersOf(db, shipment.id),
+    leavesFrom: (await leavingFrom(db, shipment.siteId)).from,
+    invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
+    ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
     // B-W2b-19 (Intrastat): the mode of transport the office recorded (null: not recorded).
@@ -77,6 +84,12 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     // owr-s3-4 (W2's ask f): the yellow line of the shipment window before Ship it — the same rule Ship it warns with.
     paymentDue: shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? (await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null })).length > 0 : false,
   }
+}
+
+/** The numbers a person typed to follow it by: the shipment's, then its boxes' (the first three). */
+async function typedNumbersOf(db: CommandTx, shipmentId: string): Promise<string[]> {
+  const row = await db.shipment.findUnique({ where: { id: shipmentId }, select: { manualTrackingNumber: true, parcels: { select: { manualTrackingNumber: true }, orderBy: { seq: 'asc' } } } })
+  return [row?.manualTrackingNumber, ...(row?.parcels ?? []).map((parcel) => parcel.manualTrackingNumber)].filter((number): number is string => Boolean(number)).slice(0, 3)
 }
 
 export type ShipmentDetail = Awaited<ReturnType<typeof shipmentDetail>>
@@ -183,6 +196,10 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         freightCharge: true,
         transportEvidence: true,
         manualTrackingNumber: true, // B-OS-023 (an office list)
+        manualTrackingUrl: true,
+        // The package a customer asked for that it carries, and whether a delivery note travels with it (the Shipping page's rows).
+        ddtRequired: true,
+        package: { select: { id: true, customerSeq: true } },
         salesOrder: { select: { number: true, currency: true, party: { select: { legalName: true, tradeName: true } } } },
         // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140 shRow): a hold in force, where it goes, its dates
         holds: { where: { releasedAt: null }, select: { id: true }, take: 1 },
@@ -191,7 +208,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         deliveredAt: true,
         expectedDeliveryAt: true,
         lines: { select: { quantity: true } },
-        parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
+        parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, trackingUrl: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
         ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true }, take: 1 },
       },
     }),
@@ -210,6 +227,13 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
     const orderOfRequest = new Map(requests.map((row) => [row.id, row.salesOrderId]))
     return new Set([...own.map((row) => row.recordId), ...viaRequest.map((row) => orderOfRequest.get(row.recordId) ?? '')])
   })
+  // The country each site's boxes leave from: whether a shipment crosses a customs border is asked of it, never of Italy.
+  const from = new Map<string, string>()
+  await caller.withClient(async (client) => {
+    for (const siteId of new Set(page.map((row) => row.siteId))) from.set(siteId, (await leavingFrom(client, siteId)).from)
+  })
+  // Goods that travel with their invoice instead of a note: once they left, the invoice keeps them out.
+  const billed = await caller.withClient((client) => billedOfWithoutDdt(client, page.flatMap((row) => (!row.ddtRequired && (row.status === 'PACKED' || row.status === 'SHIPPED') ? [row.id] : []))))
   const at = (value: Date | null) => (value ? toUtcIso(value) : null)
   const place = (shipTo: unknown) => {
     const value = shipTo && typeof shipTo === 'object' ? (shipTo as Record<string, unknown>) : {}
@@ -243,6 +267,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       carrierName: row.carrierName,
       serviceCode: row.serviceCode,
       shipTo: place(row.shipTo),
+      leavesFrom: from.get(row.siteId)!,
       lines: row.lines.length,
       garments: row.lines.reduce((garments, line) => garments + line.quantity, 0),
       parcels: row.parcels.length,
@@ -250,8 +275,13 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       labelled: row.parcels.filter((parcel) => parcel.trackingNumber !== null && parcel.labelledAt !== null).length,
       trackingNumbers: row.parcels.flatMap((parcel) => (parcel.trackingNumber ? [parcel.trackingNumber] : [])).slice(0, 3),
       // B-OS-023 (order shipments 1/1): the numbers typed by hand — the shipment's, then its parcels' (the first three).
+      // The courier's own page of it: a label's, else the one typed with the number.
+      trackingLink: trackingPageOf(row.parcels.find((parcel) => parcel.trackingUrl !== null)?.trackingUrl ?? row.manualTrackingUrl),
       typedTrackingNumbers: [...(row.manualTrackingNumber ? [row.manualTrackingNumber] : []), ...row.parcels.flatMap((parcel) => (parcel.manualTrackingNumber ? [parcel.manualTrackingNumber] : []))].slice(0, 3),
       ddt: row.ddts[0] ? { id: row.ddts[0].id, number: row.ddts[0].number } : null,
+      ddtRequired: row.ddtRequired,
+      invoiceTravels: billed.has(row.id),
+      package: row.package ? { id: row.package.id, seq: row.package.customerSeq } : null,
       packedAt: at(row.packedAt),
       shippedAt: at(row.shippedAt),
       cancelledAt: at(row.cancelledAt),
@@ -484,6 +514,18 @@ export interface CreateShipmentInput {
 // the same command; the answer names it (`leg`). The quick "Ship the whole order…" uses this route as it is (salesOrderIds for
 // "together"): the DRAFT is then packed and sent in Warehouse as today — weights, the DDT, the holds; nothing legal is skipped.
 export async function createShipment(caller: CommandCaller, body: CreateShipmentInput, idempotencyKey?: string): Promise<{ shipment: ShipmentDetail; leg: { warehouseSiteId: string } | null }> {
+  const plan = await planNewShipment(caller, body)
+  const { result } = await command(caller, { name: 'shipping.create', idempotencyKey, input: body }, async (tools) => {
+    // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a running order of a held customer is planned and
+    // ships; B-W2b-290's refusal of a new shipment under a hold is gone.
+    const { id } = await draftInCommand(tools, plan.draft, plan.byCell, plan.cells, body.override)
+    return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, id))!), leg: plan.draft.warehouseSiteId ? { warehouseSiteId: plan.draft.warehouseSiteId } : null }
+  })
+  return result
+}
+
+/** Before the command of a new shipment: every check that needs no lock, and every choice taken (also ../finish, which packs it in the same command). */
+export async function planNewShipment(caller: CommandCaller, body: CreateShipmentInput): Promise<{ readonly draft: DraftInput; readonly byCell: ReadonlyMap<string, { quantity: number }>; readonly cells: ReadonlyMap<string, ShippableCell> }> {
   const context = officeContextOf(caller)
   const byCell = garmentsByCell(body.lines ?? [])
   const plan = await caller.withClient(async (client) => {
@@ -534,33 +576,25 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
   // The carrier's name follows the carrier chosen (B-W1-48): the DDT's default carrier.
   const carrierName = carrierNameFor(transportBy, carrierCode)
 
-  const { result } = await command(caller, { name: 'shipping.create', idempotencyKey, input: body }, async (tools) => {
-    // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a running order of a held customer is planned and
-    // ships; B-W2b-290's refusal of a new shipment under a hold is gone.
-    const { id } = await draftInCommand(
-      tools,
-      {
-        order,
-        siteId,
-        shipToAddressId: body.shipToAddressId ?? null,
-        shipTo,
-        transportBy,
-        carrierCode,
-        carrierName,
-        serviceCode,
-        integrationAccountId: transportBy === 'CARRIER' ? (settings?.integrationAccountId ?? null) : null,
-        internalNote: blankToNull(body.internalNote),
-        warehouseSiteId,
-        deliverDirectly,
-        severalOrders: others.length > 0,
-      },
-      byCell,
-      cells,
-      body.override,
-    )
-    return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, id))!), leg: warehouseSiteId ? { warehouseSiteId } : null }
-  })
-  return result
+  return {
+    draft: {
+      order,
+      siteId,
+      shipToAddressId: body.shipToAddressId ?? null,
+      shipTo,
+      transportBy,
+      carrierCode,
+      carrierName,
+      serviceCode,
+      integrationAccountId: transportBy === 'CARRIER' ? (settings?.integrationAccountId ?? null) : null,
+      internalNote: blankToNull(body.internalNote),
+      warehouseSiteId,
+      deliverDirectly,
+      severalOrders: others.length > 0,
+    },
+    byCell,
+    cells,
+  }
 }
 
 /** A DRAFT shipment as it is made: every choice taken, nothing of it checked again (cellsFor and the caller did). */

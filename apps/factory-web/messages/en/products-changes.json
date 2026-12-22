@@ -599,7 +599,7 @@
     "old": "Old revision",
     "new": "New revision",
     "releasedAt": "Released on",
-    "choiceLater": "The choice of revision per order comes later; for now open orders keep the revision they were made on.",
+    "choiceLater": "Open orders keep the revision they were made on.",
     "requestHint": "The change order that carries it names the new revision."
   },
   "photos": {

@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../../lib/api/errors'
+import { CATALOGUE } from '../../../lib/i18n/messages'
+import { BACK_STOPS, backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
+
+/** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
+
+const refused = (kind: ConstructorParameters<typeof ApiError>[0], message: string, issues: { path: string; message?: string }[] = []) => new ApiError(kind, kind === 'forbidden' ? 403 : 409, 'invalid_state', message, 'req-1', issues as never)
+
+describe('what stops it', () => {
+  it('a payment that is due is asked, and passed by its own list', () => {
+    const stopped = stoppedOf(refused('conflict', 'x', [{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'The balance is due.' }]))
+    expect(stopped).toEqual({ kind: 'ask', unpaid: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'The balance is due.' }] })
+    if (stopped.kind === 'ask') expect(passedWith(stopped, { reason: 'They pay tomorrow', codes: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'] })
+  })
+  it('a stop the person may pass goes back with the reason, and keeps what was passed before', () => {
+    const stopped = stoppedOf(refused('conflict', 'x', [{ path: 'override/MATERIAL', message: 'A piece is not released.' }]))
+    expect(stopped).toMatchObject({ kind: 'ask', unpaid: false })
+    const override = { reason: 'The customer knows', codes: ['MATERIAL'] }
+    if (stopped.kind === 'ask') expect(passedWith(stopped, override, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override })
+  })
+  it('a paper of the law is never asked: it says which', () => {
+    expect(stoppedOf(refused('conflict', 'The declaration of the gloves is missing.', [{ path: 'check/PPE_PAPERS_NOT_ON_FILE' }]))).toEqual({ kind: 'papers', words: 'The declaration of the gloves is missing.' })
+  })
+  it('somebody else changed it, the role does not do it, no answer came: each its own sentence', () => {
+    expect(stoppedOf(refused('conflict', 'x', [{ path: 'body/version' }]))).toMatchObject({ key: 'problem.moved' })
+    expect(stoppedOf(refused('forbidden', 'x'))).toMatchObject({ key: 'problem.forbidden' })
+    expect(stoppedOf(refused('conflict', 'On hold.'))).toEqual({ kind: 'said', key: 'problem.said', words: 'On hold.' })
+    expect(stoppedOf(new Error('network'))).toEqual({ kind: 'said', key: 'problem.lost', words: null })
+  })
+})
+
+describe('the way back', () => {
+  it('asks a word why; the Undo right after the press brings its own', () => {
+    expect([whyHeld(''), whyHeld('  no '), whyHeld('The wrong box')]).toEqual([true, true, false])
+    expect(undoWith('  The wrong box ')).toEqual({ reason: 'The wrong box', codes: ['SHIP_UNDO'] })
+    expect(numbers([{ number: 'SH-1' }, { number: 'SH-2' }])).toBe('SH-1, SH-2')
+  })
+  it('says before the press on which day it left and what the customer hears', () => {
+    expect(backLines({ leftOn: null, told: false })).toEqual([{ key: 'back.what', day: null }, { key: 'back.notTold', day: null }])
+    expect(backLines({ leftOn: '2026-12-20', told: true })).toEqual([{ key: 'back.whatLater', day: '2026-12-20' }, { key: 'back.told', day: null }])
+  })
+  it('each stop of the way back has its own sentence, in both languages; one the page does not know keeps the server’s', () => {
+    expect(stoppedOf(refused('conflict', 'An invoice …', [{ path: 'refusal/TRAVELS_WITH_INVOICE' }]))).toEqual({ kind: 'said', key: 'back.stop.TRAVELS_WITH_INVOICE', words: null })
+    expect(stoppedOf(refused('conflict', 'Something new.', [{ path: 'refusal/NEW_STOP' }]))).toEqual({ kind: 'said', key: 'problem.said', words: 'Something new.' })
+    for (const locale of ['en', 'it'] as const) for (const stop of BACK_STOPS) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!), `${locale} ${stop}`).toContain(`back.stop.${stop}`)
+    expect(undoArrivalWith(' Not there ')).toEqual({ reason: 'Not there', codes: ['DELIVERY_UNDO'] })
+  })
+  it('every word the hook says is there, in both languages', () => {
+    const code = readFileSync(new URL('./use-leaving.tsx', import.meta.url), 'utf8') + readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    const said = [...code.matchAll(/'((?:act|done|undo|problem|back)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
+    expect(said.length).toBeGreaterThan(10)
+    for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
+  })
+})

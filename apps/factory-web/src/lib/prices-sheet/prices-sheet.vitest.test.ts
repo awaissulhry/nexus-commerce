@@ -1,3 +1,5 @@
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
+import { PRICES_WRITE_WORDS, priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { readFileSync } from 'node:fs'
 import { createElement, Fragment } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -57,6 +59,7 @@ import {
   readTermsKey,
   refusalToastOf,
   refusalWhyOf,
+  refusedAnswerOf,
   sheetFaceOf,
   sheetRowsOf,
   sideActOf,
@@ -272,7 +275,13 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
   })
 
   it('an API error becomes its reason (never a 500 page)', () => {
-    expect(refusalWhyOf(new ApiError('conflict', 409, 'STALE', 'stale'))).toBe('stale')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', AGREED_WORDS.stale.en))).toBe('stale')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'changed', null, [{ path: 'version', message: '3' }]))).toBe('stale')
+    // Anything else the server refuses has its own reason, and the toast says that one.
+    const held = refusedAnswerOf(new ApiError('conflict', 409, 'conflict', PRICES_WRITE_WORDS.frozenLine.en))
+    expect(held).toEqual({ ok: false, why: 'held', words: PRICES_WRITE_WORDS.frozenLine.en })
+    expect(toastOf({ kind: 'ours', order: order14, line: unequalLine!, price: '500.00' }, held, 'office')).toMatchObject({ words: PRICES_WRITE_WORDS.frozenLine.en, tone: 'danger' })
+    expect(priceRefusalWords(PRICES_WRITE_WORDS.frozenLine.en, 'it')).toBe(PRICES_WRITE_WORDS.frozenLine.it)
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD', 'bad'))).toBe('price')
     expect(refusalWhyOf(new ApiError('forbidden', 403, 'forbidden', 'no'))).toBe('forbidden')
     expect(refusalWhyOf(new ApiError('not_found', 404, 'not_found', 'gone'))).toBe('gone')
@@ -285,7 +294,7 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
     const has = (key: string) => enKeys.includes(key) || enKeys.includes(`${key}_other`)
     for (const key of TOAST_KEYS) expect(has(key), key).toBe(true)
     // owr-s4-23: + the "Delete this draft?" window (its `del.go.${door}` and literal keys)
-    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/DeleteDraftWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
+    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/DeleteDraftWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
     for (const file of files) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)

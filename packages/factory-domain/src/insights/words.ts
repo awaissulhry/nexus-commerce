@@ -240,6 +240,17 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'FLOOR_ASK.ASK_OTHER': 'The floor asks something · {number} · {about}',
   'FLOOR_ASK.SAID': 'The floor asks: "{said}" · {number} · {about}',
   'FLOOR_ASK.blocks': 'The worker waits for the answer.',
+  'MACHINE_BROKEN.NOT_SAFE': '{machine} is not safe and is locked: {wrong}. Nobody goes there yet.',
+  'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
+  'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
+  'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
+  // The factory's own mailbox lets no mail out.
+  'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
+  'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
+  'MAIL_STOPPED.NO_ANSWER': 'No mail leaves from {address} now: the mail service does not answer.',
+  'MAIL_STOPPED.NO_ANSWER.blocks': 'Mails wait. The app tries again every few minutes and sends them by itself.',
+  'MAIL_STOPPED.LIMIT': "Today's mails from {address} are used up.",
+  'MAIL_STOPPED.LIMIT.blocks': 'New mails wait and go by themselves. You can raise the limit on Connections.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
@@ -293,6 +304,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.FLOOR_ASK.production_calls_answer': 'You are the designer on this order.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
+  'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
+  'why.MACHINE_BROKEN.plant_requests_triage': 'You answer what the benches report about machines.',
+  'why.MAIL_STOPPED.integrations_manage': 'You manage the connections of the factory.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
@@ -570,6 +584,17 @@ export function floorAskWords(facts: { readonly code: FloorAskCode; readonly sai
   const base = { number, about }
   return { sentence: said === '' ? phrase(`FLOOR_ASK.${facts.code}`, base) : phrase('FLOOR_ASK.SAID', { ...base, said: said.length > SAID_MAX ? `${said.slice(0, SAID_MAX - 1).trimEnd()}…` : said }), blocks: phrase('FLOOR_ASK.blocks') }
 }
+
+/** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */
+export function machineBrokenWords(facts: { readonly state: 'NOT_SAFE' | 'REPORTED' | 'CALLED'; readonly machine: string; readonly wrong: string }): RowWords {
+  return { sentence: phrase(`MACHINE_BROKEN.${facts.state}`, { machine: facts.machine, wrong: facts.wrong.replace(/[.\s]+$/, '') }), blocks: phrase('MACHINE_BROKEN.blocks') }
+}
+
+/** The factory's own mailbox lets no mail out: its service refuses the password or does not answer, or the day's mails are used up. */
+export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER' | 'LIMIT'; readonly address: string }): RowWords => ({
+  sentence: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER' : 'MAIL_STOPPED.LIMIT', { address: facts.address }),
+  blocks: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN.blocks' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER.blocks' : 'MAIL_STOPPED.LIMIT.blocks'),
+})
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */
 export function workOrderChangeWords(facts: { readonly kind: 'LOWER_TO_ORDER' | 'MAKE_MORE'; readonly number: string | null; readonly order: string; readonly cells: string; readonly extra: string | null }): RowWords {

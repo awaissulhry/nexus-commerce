@@ -9,7 +9,9 @@ import type { MessageView } from '../contract'
 import { BASKET_ABOUT_KIND } from '../about'
 import { orderWallHolds } from '../order-wall'
 import { mayOnThread, wallScopesOf } from '../records'
-import { contextOf, officeRecord, postNote } from '../threads'
+import { contextOf, floorPriceHeld, officeRecord, postNote } from '../threads'
+import { basketNameOfCode } from '../../../modules/production/baskets/name'
+import { filesForTheFloor } from './floor-files'
 
 /**
  * owr-s1-3 s3.5 — "For the floor" in the office order chat (LF2 plan.md § 1 group 2; S1-contract § 4; the design's "For the floor"
@@ -28,6 +30,10 @@ import { contextOf, officeRecord, postNote } from '../threads'
  *           → 400 refusal/PICK_WORK_ORDER, the issues naming each { id, number }), then the work order's own note with `forFloor`
  *           (threads.ts postNote: its walls, the floor's price hold 409 FLOOR_PRICE, a WorkOrder's only — noteMayGoToFloor stays as it
  *           is). The answer: the work order and the note as the office reads it. No `amount` ever (the body has none).
+ *   to      whom: one work order (`workOrderId`), one of its baskets (`basketId`: that basket's chat alone), or everybody (`all`: the same words into
+ *           each work order that is being made, one note each — a basket's chat holds its own work order's notes). `floorWorkOf` says before the
+ *           press what there is to pick: the open work orders by what they make, with their baskets; none yet, or all over.
+ *   files   the photos, voice messages and papers of the order go with it as the work order's own, shared with its floor (./floor-files.ts).
  *   answer  `replyToMessageId`: a floor note, or a basket's message, of one of the order's work orders. The answer goes where it stands — that
  *           work order (nobody is asked which), and its basket's chat when it is about a basket. A work order that takes no new note (made,
  *           closed, cancelled) → 409 refusal/WORK_ORDER_OVER; the page says it before the press (`floor.open` on each such message).
@@ -98,9 +104,43 @@ export function floorLabelOf(floor: FloorThreads, row: { readonly id: string; re
   return thread ? { workOrderId: thread.workOrderId, workOrderNumber: thread.workOrderNumber, basketCode: codes.get(row.id) ?? null, open: thread.open } : null
 }
 
+/** Whom a message for the floor of an order can reach now. */
+export interface FloorWorkFacts {
+  readonly state: 'NOT_STARTED' | 'OVER' | 'RUNS'
+  readonly work: { id: string; number: string; name: string; baskets: { id: string; name: string }[] }[]
+}
+
+/** The most baskets a work order offers by name (a bigger one is written to as a whole). */
+const BASKETS_OFFERED = 40
+
+/** The order's work that is being made, as this person may write to it, with its baskets by name. Null: it runs, but not for this person. */
+export async function floorWorkOf(client: FactoryClient | CommandTx, actor: Actor, orderId: string): Promise<FloorWorkFacts | null> {
+  const all = await orderWorkOrders(client, orderId)
+  if (all.length === 0) return { state: 'NOT_STARTED', work: [] }
+  const open = all.filter((row) => OPEN_WORK.has(row.status))
+  if (open.length === 0) return { state: 'OVER', work: [] }
+  const places = open.map((row) => ({ recordType: 'WorkOrder', recordId: row.id, companyId: row.companyId, siteId: row.siteId, partyId: null }))
+  const scopeOf = await wallScopesOf(client, places)
+  const mine = open.filter((_row, index) => mayOnThread(actor, THREADS_READ, 'WorkOrder', scopeOf(places[index]!)) && mayOnThread(actor, THREADS_POST, 'WorkOrder', scopeOf(places[index]!)))
+  if (mine.length === 0) return null
+  const names = new Map((await client.style.findMany({ where: { id: { in: [...new Set(mine.map((row) => row.styleId))] } }, select: { id: true, name: true } })).map((style) => [style.id, style.name] as const))
+  const bundles = await client.bundle.findMany({ where: { workOrderId: { in: mine.map((row) => row.id) }, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }], select: { id: true, code: true, workOrderId: true } })
+  return {
+    state: 'RUNS',
+    work: mine.map((row) => {
+      const baskets = bundles.filter((bundle) => bundle.workOrderId === row.id)
+      return { id: row.id, number: row.number, name: names.get(row.styleId)?.trim() || row.number, baskets: baskets.length > BASKETS_OFFERED ? [] : baskets.map((bundle) => ({ id: bundle.id, name: basketNameOfCode(bundle.code) })) }
+    }),
+  }
+}
+
 export interface FloorNoteInput {
   readonly body: string
   readonly workOrderId?: string | undefined
+  /** One basket of that work order: only its people read it. */
+  readonly basketId?: string | undefined
+  /** Everybody: the same words for each work order that is being made. */
+  readonly all?: boolean | undefined
   readonly attachments?: readonly string[] | undefined
   readonly replyToMessageId?: string | undefined
 }
@@ -145,6 +185,19 @@ export async function postFloorNote(caller: CommandCaller, orderId: string, inpu
     const words = chatDoorWords('NO_WORK_ORDER', 'office', 'en')
     throw new DomainError('conflict', words, [{ path: 'refusal/NO_WORK_ORDER', message: words }])
   }
+  // The words first (a price never goes to the floor): nothing is copied for a note that is held.
+  const held = floorPriceHeld(input.body)
+  if (held) throw held
+  if (input.all && !answered) {
+    // One note each, one after another; a press sent again after a lost answer writes none twice (the key names the work order).
+    let last: { workOrderId: string; message: MessageView } | null = null
+    for (const row of workOrders) {
+      const attachments = await filesForTheFloor(caller, orderId, row, input.attachments ?? [], idempotencyKey)
+      const { message } = await postNote(caller, { type: 'WorkOrder', id: row.id }, { body: input.body, forFloor: true, attachments }, idempotencyKey ? `${idempotencyKey}:${row.id}` : undefined)
+      last = { workOrderId: row.id, message }
+    }
+    return last!
+  }
   let workOrderId: string
   if (answered) {
     // The answer goes where the message stands: a work order named beside it must be that one.
@@ -159,7 +212,13 @@ export async function postFloorNote(caller: CommandCaller, orderId: string, inpu
     const words = chatDoorWords('PICK_WORK_ORDER', 'office', 'en')
     throw new ValidationError(words, [{ path: 'refusal/PICK_WORK_ORDER', message: words }, ...workOrders.map((row) => ({ path: `workOrders/${row.id}`, message: row.number }))])
   }
+  const basketId = answered ? answered.basketId : (input.basketId ?? null)
+  if (!answered && basketId !== null && !(await caller.withClient((client) => client.bundle.findFirst({ where: { id: basketId, workOrderId, status: 'ACTIVE' }, select: { id: true } })))) {
+    const words = chatDoorWords('BASKET_GONE', 'office', 'en')
+    throw new DomainError('conflict', words, [{ path: 'refusal/BASKET_GONE', message: words }])
+  }
   // The work order's own note for the floor: its walls (wall party), the floor's price hold and the WorkOrder-only rule stay postNote's.
-  const { message } = await postNote(caller, { type: 'WorkOrder', id: workOrderId }, { body: input.body, forFloor: true, attachments: input.attachments, replyToMessageId: input.replyToMessageId, ...(answered?.basketId ? { basket: { kind: BASKET_ABOUT_KIND, id: answered.basketId } } : {}) }, idempotencyKey)
+  const attachments = await filesForTheFloor(caller, orderId, workOrders.find((row) => row.id === workOrderId)!, input.attachments ?? [], idempotencyKey)
+  const { message } = await postNote(caller, { type: 'WorkOrder', id: workOrderId }, { body: input.body, forFloor: true, attachments, replyToMessageId: input.replyToMessageId, ...(basketId ? { basket: { kind: BASKET_ABOUT_KIND, id: basketId } } : {}) }, idempotencyKey)
   return { workOrderId, message }
 }

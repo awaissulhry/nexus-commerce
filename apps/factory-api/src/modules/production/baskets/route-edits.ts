@@ -3,7 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { bringsWork, MAX_BASKETS_PER_ACT, noQualityLeft, ROUTE_EDIT_WORDS, routeEditDecision, stepOfDepartment, type RouteEditKind, type RouteReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
-import { basketRoute, ownRoute, type RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
+import { basketRoute, ownRoute, standingEdits, type RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
 import type { ExtraReasonCode } from '@nexus/factory-domain/production/extraops/rules'
 import { standingScans, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -33,6 +33,9 @@ import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, readEdits, stepDe
  *                                           the last step stays last. `NO_QUALITY_LEFT` warns (does not stop) when a basket's
  *                                           route keeps no quality step.
  *   POST /production/baskets/route/normal   the same baskets back to the work order's route (one NORMAL edit each).
+ *   POST /production/baskets/route/:groupId/undo   the one Undo of a change (or of "back to normal"): each basket of the act has the route
+ *                                           again that it had before it, by new edits; one whose route was changed since, or whose step
+ *                                           was worked since, stays as it is and is said.
  *
  * Online only (the phone has the network for it), production.baskets.route (the team leader; the office's production
  * manager and floor supervisor). ONE command in the scans' lock order; the edits of one act share a groupId. The office reads
@@ -266,4 +269,91 @@ export async function normalRoute(caller: CommandCaller, input: { readonly bundl
     return { groupId, changed }
   })
   return { ...result, replayed }
+}
+
+/** The words of the edits an Undo writes. */
+const TAKEN_BACK = 'Taken back'
+
+/** The edits that bring one basket's route from what it is now to what it was before the act. */
+function wayBack(before: readonly RouteEditFact[], now: readonly RouteEditFact[]): RouteEditFact[] {
+  const [was, is] = [standingEdits(before), standingEdits(now)]
+  return [
+    ...was.added.filter((operationId) => !is.added.includes(operationId)).map((operationId) => ({ kind: 'ADD' as const, operationId })),
+    ...[...is.skipped].filter((operationId) => !was.skipped.has(operationId) && (was.added.includes(operationId) || !is.added.includes(operationId))).map((operationId) => ({ kind: 'PUT_BACK' as const, operationId })),
+    ...[...was.skipped].filter((operationId) => !is.skipped.has(operationId)).map((operationId) => ({ kind: 'SKIP' as const, operationId })),
+    // A step the act added leaves the route again: skipped for this basket (the work order keeps it, no other basket has it).
+    ...is.added.filter((operationId) => !was.added.includes(operationId) && !is.skipped.has(operationId)).map((operationId) => ({ kind: 'SKIP' as const, operationId })),
+  ]
+}
+
+/** POST /production/baskets/route/:groupId/undo (see the file's head). */
+export async function undoRoute(caller: CommandCaller, groupId: string, idempotencyKey?: string) {
+  const context = floorOrOffice(caller)
+  mayRoute(context)
+  const unknown = 'No route change of this site to undo.'
+  const group = await caller.withClient((db: Reader) => db.basketRouteEdit.findMany({ where: { groupId }, select: { bundleId: true } }))
+  if (group.length === 0) throw new NotFoundError(unknown)
+  const bundleIds = [...new Set(group.map((edit) => edit.bundleId))]
+  const { rows, workOrders } = await targetsOf(caller, { bundleIds }).catch((error: unknown) => {
+    throw error instanceof NotFoundError ? new NotFoundError(unknown) : error
+  })
+  const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
+  const { result, replayed } = await command(caller, { name: 'production.baskets.routeUndo', idempotencyKey: idempotencyKey ?? `${context.audience === 'floor' ? context.deviceId : 'office'}.route-undo.${groupId}`, input: { groupId } }, async (tools) => {
+    const undoGroup = newId()
+    let undone = 0
+    const stays: string[] = []
+    const operationsOf = new Map<string, OperationRow[]>()
+    for (const workOrderId of [...workOrders.keys()].sort()) {
+      await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
+      operationsOf.set(workOrderId, await readOperations(tools.tx, workOrderId))
+    }
+    for (const row of [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      await lockBundleForScan(tools.tx, row.id)
+      await lockBundleScans(tools.tx, context.tenantId, row.siteId, row.id)
+      const all = (await readEdits(tools.tx, [row.id])).get(row.id) ?? []
+      const first = all.findIndex((edit) => edit.groupId === groupId)
+      if (first < 0 || all.slice(first).some((edit) => edit.groupId !== groupId)) {
+        stays.push(`${row.code}: its route was changed since.`)
+        continue
+      }
+      const edits: RouteEditFact[] = [...all]
+      const operations = operationsOf.get(row.workOrderId)!
+      const standing = standingScans(await readBundleScans(tools.tx, row.id))
+      const workOrder = workOrders.get(row.workOrderId)!
+      const editor = await editorOf(tools, context, workOrder.siteId)
+      const steps = wayBack(all.slice(0, first), all)
+      // Every step of the way back is asked first: a route is taken back whole or not at all.
+      const stopped = await firstStop(tools, row, operations, standing, edits, steps)
+      if (stopped) {
+        stays.push(stopped)
+        continue
+      }
+      for (const step of steps) {
+        const id = newId()
+        await tools.tx.basketRouteEdit.create({ data: { id, siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, operationId: step.operationId, kind: step.kind, reason: 'OTHER', note: TAKEN_BACK, groupId: undoGroup, ...editor, deviceTime: null, serverTime: tools.now }, select: { id: true } })
+        const after = { bundleId: row.id, code: row.code, kind: step.kind, operationId: step.operationId, undoes: groupId, groupId: undoGroup, workerId: editor.workerId }
+        tools.audit({ action: 'production.baskets.routeUndo', recordType: 'BasketRouteEdit', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+        const salesOrderId = orders.get(row.workOrderSizeId)
+        if (salesOrderId) tools.audit({ action: 'production.baskets.routeUndo', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      }
+      undone++
+    }
+    if (undone === 0) auditUnchanged(tools, 'production.baskets.routeUndo', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { undoes: groupId, groupId: undoGroup, stayWords: stays })
+    return { groupId: undoGroup, undone, stay: stays.length, stayWords: stays }
+  })
+  return { ...result, replayed }
+}
+
+/** Why the way back stops at this basket (a step worked since, a check that stands), in words; null: it is free. */
+async function firstStop(tools: CommandTools, row: { readonly id: string; readonly code: string; readonly workOrderId: string }, operations: readonly OperationRow[], standing: ReturnType<typeof standingScans>, now: readonly RouteEditFact[], steps: readonly RouteEditFact[]): Promise<string | null> {
+  const edits = [...now]
+  for (const step of steps) {
+    const kind = step.kind as RouteEditKind // wayBack writes no NORMAL
+    const decision = routeEditDecision(kind, { bundleId: row.id, route: basketRoute(operations, edits), standing }, step.operationId)
+    if (!decision.ok) return words(ROUTE_EDIT_WORDS[decision.code], row.code)
+    const checked = bringsWork(kind, operations.find((one) => one.id === step.operationId)) ? await checkStopsParting(tools.tx, { id: row.id, code: row.code, workOrderId: row.workOrderId }) : null
+    if (checked) return words(ROUTE_EDIT_WORDS[checked.code === 'CHECK_SIGNED' ? 'CHECKED' : 'RELEASED'], row.code)
+    edits.push(step)
+  }
+  return null
 }

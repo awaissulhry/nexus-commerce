@@ -133,11 +133,14 @@ import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
 import { seedEmployeeDepartments } from './testing/employee-departments' // owr-s3-fin3
+import { seedEmployeePastStays } from './testing/employee-past-stays'
 import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
 import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
 import { seedDesignerContact } from './testing/designer-contact' // a factory designer's contact with a customer
 import { seedPackages } from './testing/packages' // packages a customer asks for
+import { seedFirstPiece } from './testing/first-piece' // one piece of an order, made before the rest
+import { seedWarehouseParts } from './testing/warehouse-parts' // pieces that left our warehouse on their own
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -219,6 +222,8 @@ const insertOverridden = (role: RuntimeRole, code: string, sql: string, row: str
 // line of the same order that has none (testing/customer-page.ts leaves SEED-SO-0001's second line free); every other copy
 // is taken as it is.
 async function adjustCopy(model: string, copy: Record<string, unknown>): Promise<Record<string, unknown>> {
+  // A coming back starts not taken back (the seeded one was): the copy is one that stands.
+  if (model === 'EmployeePastStay') return { ...copy, takenBackAt: null, takenBackById: null }
   // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1, …_owr_book_prices_guards; seed/brand-book.ts, seed/agreed-prices.ts): what a
   // unique key or a guard keeps once moves in the copy (its text recordType is suffixed, its year moved a million years).
   // An order belongs to ONE customer of its brand (BrandCustomerOrder's unique key): the copy links another order request of the
@@ -246,6 +251,13 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     )
     expect(free, 'a draft or sent order request of the customer with no open delivery (seed/portal-sales.ts)').toBeDefined()
     return { ...copy, recordType: 'PortalOrderRequest', recordId: free!.id, endedAt: null }
+  }
+  // ONE open first piece per order (FirstPiece_one_open), and its work order makes that one piece: the copy takes the place of the piece that
+  // was taken back (testing/first-piece.ts).
+  if (model === 'FirstPiece') {
+    const [free] = await admin(`SELECT "companyId"::text AS "companyId", "partyId"::text AS "partyId", "salesOrderId"::text AS "salesOrderId", "salesOrderLineId"::text AS "salesOrderLineId", size, "siteId"::text AS "siteId", "workOrderId"::text AS "workOrderId" FROM "FirstPiece" WHERE "tenantId" = $1::uuid AND state = 'TAKEN_BACK' LIMIT 1`, [copy.tenantId])
+    expect(free, 'a first piece that was taken back').toBeDefined()
+    return { ...copy, ...free, state: 'MAKING', version: 1, note: null, answeredAt: null, answeredById: null }
   }
   // A step's year is 2000 to 2999 (AgreedPriceStep_range_check): the copy keeps its year (its quantity, moved a million, is new).
   if (model === 'AgreedPriceStep') return { ...copy, year: Number(copy.year) - 1_000_000 }
@@ -618,6 +630,20 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     )
     expect(free, 'an office person with no open contact (seed/auth.ts)').toBeDefined()
     return { ...copy, userId: free!.id }
+  }
+  // A sending from our warehouse has a line of the shipment once, and its lines add up to its pieces: the copy is the piece of the sending that
+  // has none yet, of another line, by its own number where the garment has one.
+  if (model === 'ShipmentWarehousePartLine') {
+    const [free] = await admin(
+      `SELECT l.id::text AS line, p.id::text AS part, coalesce((SELECT array_agg(n.serial) FROM (SELECT g."serial" AS serial FROM "GarmentSerial" g WHERE g."tenantId" = l."tenantId" AND g."shipmentLineId" = l.id ORDER BY g."serial" LIMIT 1) n), '{}') AS serials
+         FROM "ShipmentLine" l JOIN "ShipmentWarehousePart" p ON p."tenantId" = l."tenantId" AND p."shipmentId" = l."shipmentId"
+        WHERE l."tenantId" = $1::uuid AND l."shipmentId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "ShipmentWarehousePartLine" x WHERE x."tenantId" = p."tenantId" AND (x."partId" = p.id OR x."shipmentLineId" = l.id))
+        ORDER BY p.seq, l.id LIMIT 1`,
+      [copy.tenantId, copy.shipmentId],
+    )
+    expect(free, 'a sending without a line, and a line of the shipment that did not leave (testing/warehouse-parts.ts)').toBeDefined()
+    return { ...copy, partId: free!.part, shipmentLineId: free!.line, serials: free!.serials }
   }
   // One rule per company and customer (the guards' partial unique index): the copy goes to another customer of the company without one.
   if (model === 'PackageRule') {
@@ -1087,6 +1113,9 @@ beforeAll(async () => {
   await seedSalesOrderSeen({ db: factory, namespace: 'iso-a' })
   await seedSalesOrderSeen({ db: factory, namespace: 'iso-b' })
   // ---- end N15
+  // One piece of an order made before the rest: an open one and one that was taken back, in each tenant (testing/first-piece.ts).
+  await seedFirstPiece({ db: factory, namespace: 'iso-a' })
+  await seedFirstPiece({ db: factory, namespace: 'iso-b' })
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -1126,6 +1155,10 @@ beforeAll(async () => {
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-a' })
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s3-fin3
+  // EmployeePastStay (no CLI seed change): E5, who left on 30 June, came back later and that was taken back, in each tenant
+  // (testing/employee-past-stays.ts; the row a plain one a copy may repeat).
+  await seedEmployeePastStays({ db: factory, namespace: 'iso-a' })
+  await seedEmployeePastStays({ db: factory, namespace: 'iso-b' })
   // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_*; no CLI seed change): P1's floor chat of company A with
   // A1's team lead in it, L1-A's room and a second A1 team with no room, in each tenant (testing/chat-floor-bridge.ts; the first rows
   // the plain ones a copy may repeat).
@@ -1149,6 +1182,10 @@ beforeAll(async () => {
   // rule, in each tenant (testing/packages.ts; the first rows the plain ones a copy may repeat).
   await seedPackages({ db: factory, namespace: 'iso-a' })
   await seedPackages({ db: factory, namespace: 'iso-b' })
+  // Pieces of SEED-SH-0001 that left our warehouse on their own (…_shipping_warehouse_parts_guards; no CLI seed change), in each tenant
+  // (testing/warehouse-parts.ts; the first row the plain one a copy may repeat).
+  await seedWarehouseParts({ db: factory, namespace: 'iso-a' })
+  await seedWarehouseParts({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1309,6 +1346,7 @@ it('covers every classified table and every runtime role', () => {
     'EmailTemplate',
     'Employee',
     'EmployeeDepartment', // owr-s3-fin3
+    'EmployeePastStay',
     'EmployeeSkill',
     'ErasureRecord',
     'EvidencePack',
@@ -1322,6 +1360,7 @@ it('covers every classified table and every runtime role', () => {
     'FileMarkup',
     'FileUploadSession',
     'FirstLoadStep',
+    'FirstPiece',
     'FitnessJudgement',
     'FittingResult',
     'FloorLateWarning', // owb-b1
@@ -1737,6 +1776,8 @@ it('covers every classified table and every runtime role', () => {
     'ShipmentHold',
     'ShipmentLine',
     'ShipmentWarehouseLeg', // owb-b1
+    'ShipmentWarehousePart',
+    'ShipmentWarehousePartLine',
     'ShippingMarkTemplate',
     'ShippingSettings',
     'Site',

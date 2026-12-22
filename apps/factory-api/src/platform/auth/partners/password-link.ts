@@ -35,7 +35,7 @@ export async function passwordLink(auth: OfficeAuth, request: FastifyRequest, pa
   requireStepUp(auth, request)
   const person = await reachPerson(auth, request, party, userId)
   if (!mayHavePassword({ partnerKind: person.kind })) throw new InvalidStateError(WORDS.onlyCustomers)
-  if (await auth.mailReady(context.tenantId)) throw new InvalidStateError(WORDS.mailWorks)
+  if (await auth.mailReady(context.tenantId, person.email)) throw new InvalidStateError(WORDS.mailWorks)
   requireFreshStepUp(auth, request)
   if (!active(person)) throw new InvalidStateError(HAND_LINK_WORDS.notNow)
   const company = await request.withClient((client) => portalCompanyOf(client, context, party, body.companyId))

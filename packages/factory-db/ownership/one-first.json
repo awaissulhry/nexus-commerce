@@ -1,0 +1,23 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/one-first.prisma (rules: src/ownership.ts; roles: src/roles.ts). \"Make one first\": the office (factory_runtime) starts one piece of an order, writes the customer's answer and takes either back, through apps/factory-api modules/production/one-first, always with command(); the guard (…_one_first_guards) keeps what the piece is of, its states and one open piece for each order, and refuses DELETE and TRUNCATE for every login. The floor reads none (it makes the piece as any other basket); the customer reads none (their answer is written by who speaks for them). No money column. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "FirstPiece": {
+      "about": "The office starts one piece of an order before the rest, writes the customer's yes or what they want changed, and takes either back; it reads them on the order and on Production. Nobody removes one (TAKEN_BACK). The floor and the customer read none.",
+      "kind": "tenant",
+      "keyColumns": {
+        "tenant": "tenantId",
+        "party": "partyId",
+        "site": "siteId"
+      },
+      "access": {
+        "factory_runtime": {
+          "privileges": [
+            "select",
+            "insert",
+            "update"
+          ]
+        }
+      }
+    }
+  }
+}

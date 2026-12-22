@@ -24,6 +24,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
@@ -59,6 +60,7 @@ import {
   mayTypeOurs,
   mayTypeOwn,
   orderKey,
+  orderNameOf,
   priceRowHeightOf,
   priceTyped,
   refusalToastOf,
@@ -84,10 +86,13 @@ import type { PriceLine, PriceOrder, PricesRead } from '../schema'
 import { CustomiseWindow } from './CustomiseWindow'
 import { DeleteDraftWindow } from './DeleteDraftWindow'
 import { EqualWindow } from './EqualWindow'
+import { FreeWindow } from './FreeWindow'
 import { PriceCards } from './PriceCards'
 import { PriceKpis } from './PriceKpis'
 import { IdentityCell, ValueCell, actColumnOf, type GridRow, type PricesContext } from './PriceCells'
 import '../prices-sheet.css'
+
+const NONE_SHUT: ReadonlySet<string> = new Set()
 
 /**
  * owr-s4-4 step 4.1 — THE PRICES SHEET (design § 5c; prototype sheet.js `pricesPage` + `sheetHTML` prices): ONE part for the customer's
@@ -118,7 +123,7 @@ export interface PricesSheetProps {
   /** The rows another person changed: they flash once (the door clears them). */
   readonly flashKeys: readonly string[]
   /** The door's note (the lock, its words and the ghost button to Agreed prices). */
-  readonly note: ReactNode
+  readonly note?: ReactNode
   /** owr-s4-4: who may do which act of the act column (the acts live on today's order pages). */
   readonly acts: ActMay
   /** Where an order opens: its page, or the page that holds an act (Send…, Confirm, Withdraw, Ask to cancel). */
@@ -217,6 +222,8 @@ function Sheet(props: PricesSheetProps) {
   /** owr-s4-23: the draft whose bin was pressed ("Delete this draft?" asks first), by its order key. */
   const [deleting, setDeleting] = useState<string | null>(null)
   const [customising, setCustomising] = useState(false)
+  /** A price of 0 that waits for its words, and the cell it was typed in. */
+  const [freeing, setFreeing] = useState<{ readonly act: Extract<PricesAct, { kind: 'ours' }>; readonly cell: string } | null>(null)
   const [hidden, setColumnShown] = useHiddenColumns(door)
 
   const orders = useMemo(() => read?.orders ?? [], [read])
@@ -225,14 +232,16 @@ function Sheet(props: PricesSheetProps) {
   const totals = useMemo(() => totalsOf(orders, selectedSet), [orders, selectedSet])
   const pickedOrders = useMemo(() => orders.filter((order) => selectedSet.has(orderKey(order))), [orders, selectedSet])
 
-  // A selected order that left the read leaves the selection too; a new read starts the typed values again.
+  // A selected order that left the read leaves the selection too.
   useEffect(() => {
     const keys = new Set(orders.map((order) => orderKey(order)))
     setSelected((current) => (current.every((key) => keys.has(key)) ? current : current.filter((key) => keys.has(key))))
-    typedRef.current.clear()
+    // A refused price stays typed over a new read; it goes with its line.
+    const lines = new Set(sheetRowsOf(orders, NONE_SHUT).map((row) => row.key))
+    for (const cell of [...typedRef.current.keys()]) if (!lines.has(cell.slice(0, cell.lastIndexOf('|')))) typedRef.current.delete(cell)
   }, [orders])
 
-  const say = useCallback((words: Toast | null) => words && toast(t(words.key, words.params), words.tone), [t, toast])
+  const say = useCallback((words: Toast | null) => words && toast(words.words ? priceRefusalWords(words.words, locale) : t(words.key, words.params), words.tone), [locale, t, toast])
 
   /** One act through the door: its toast; true when it was done. */
   const run = useCallback(
@@ -321,14 +330,21 @@ function Sheet(props: PricesSheetProps) {
         } else {
           if (sameAmount(price, line.factory.price)) return void typedRef.current.delete(cell)
           act = { kind: 'ours', order, line, price }
+          // Free of charge: its words first, then the price.
+          if (sameAmount(price, '0')) {
+            typedRef.current.set(cell, raw)
+            setFreeing({ act, cell })
+            return
+          }
         }
       }
       const answer = await run(act)
       if (answer.ok) typedRef.current.delete(cell)
-      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big') {
+      else {
+        // Refused for any reason: what was typed stays in the cell (Esc lets it go), it never falls back to the old price by itself.
         typedRef.current.set(cell, raw)
         reopen(row.key, column)
-      } else typedRef.current.delete(cell)
+      }
     },
     [numberWords, reopen, run, say, toast],
   )
@@ -734,6 +750,26 @@ function Sheet(props: PricesSheetProps) {
           busy={busy}
           onDelete={() => void run({ kind: 'deleteDraft', order: deletingOrder }).then(() => setDeleting(null))}
           onClose={() => setDeleting(null)}
+        />
+      )}
+      {freeing && (
+        <FreeWindow
+          name={`${freeing.act.line.product} · ${orderNameOf(freeing.act.order, door, t, locale)}`}
+          t={t}
+          busy={busy}
+          onSave={(freeReason) =>
+            void run({ ...freeing.act, freeReason }).then((answer) => {
+              if (!answer.ok) return
+              typedRef.current.delete(freeing.cell)
+              setFreeing(null)
+            })
+          }
+          onClose={() => {
+            // Not free after all: the cell shows its price again.
+            typedRef.current.delete(freeing.cell)
+            setFreeing(null)
+            apiRef.current?.refreshCells({ force: true, suppressFlash: true })
+          }}
         />
       )}
       {customising && <CustomiseWindow door={door} hidden={hidden} t={t} onChange={setColumnShown} onClose={() => setCustomising(false)} />}

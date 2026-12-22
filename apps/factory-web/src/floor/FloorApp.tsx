@@ -9,15 +9,16 @@ import { FloorActionBar, useIdleSignOut } from '@nexus/ui/floor'
 import type { ApiClient } from '../lib/api/client'
 import { browserApi } from '../lib/api/browser'
 import { readCookie, writeCookie } from '../lib/cookies'
-import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, localeFromAcceptLanguage, type FloorLocale, type Locale } from '../lib/i18n/locales'
+import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, type Locale } from '../lib/i18n/locales'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
-import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
+import { floorDeviceOf, type FloorDeviceWord } from '../lib/floor-offline/FloorOfflineLine'
+import { wordsForDevice } from './frame/device-words'
 import type { LocaleMessages } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
-import { endCrew, fetchFloorState, leaveCrew, pingSession, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
+import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
-import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
+import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf, ownPersonOf, signedOutLocale } from './model'
 import { forgetSessionLocales, keepSessionLocale, readSessionLocale, sessionKeyOf, sessionLocaleMemory } from './session-locale'
 import { FLOOR_PAGES, FloorMoves, PREFETCH_EVERY_MS, serverAnswers } from './moves'
 import { numberKindsOf } from './queue/actions'
@@ -36,10 +37,10 @@ import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
+import { useDeviceHurt } from './calls/use-device-hurt'
+import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
-import { hurtWaiting } from './tasks/help/hurt'
 import { numberHere } from './tasks/help/kept'
-import { queuedCalls } from './tasks/help/model'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
@@ -50,6 +51,10 @@ import { runDoneUndo } from './basket/undo/done'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
+import { helpDoor } from './frame/help-door'
+import { guardSamePlace } from './frame/same-place'
+import { CorrectHost } from './basket/counts/CorrectHost'
+import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
@@ -58,6 +63,8 @@ import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
 // Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
+import { PinGate, withPinGate } from './own-phone/pin-gate'
+import { PinAskHost } from './own-phone/PinAskHost'
 
 /**
  * The floor app (SCR-020 … 025): one client root under `/floor` that knows the device and the signed-in operator,
@@ -102,6 +109,8 @@ export interface FloorStore {
   speakFor: (device: DeviceInfo) => void
   setMe: (me: FloorMe | null, why?: SignedOutWhy) => void
   signOut: (why: Exclude<SignedOutWhy, null>) => Promise<void>
+  /** The person's switch on their own phone: stay signed in until the shift ends. False: not changed (the screen says so). */
+  setStaySignedIn: (on: boolean) => Promise<boolean>
   /** Why the last operator left (the sign-in screen says it once). */
   signedOut: SignedOutWhy
   /** A code scanned on Home (or on Scan anything), for the screen it opens to take. */
@@ -237,12 +246,17 @@ async function storageState(): Promise<{ persisted: boolean | null; freeMb: numb
 export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVersion: string; catalogues: Readonly<Record<FloorLocale, LocaleMessages>>; /** owb-fl7: the Urdu font's family (next/font, the floor layout). */ urduFont?: string; children: ReactNode }) {
   // Fix round 21 Dec (FR-8, F4): why the server last ended the session (the last 401's own reason), for the sign-in screen's words.
   const lastEnd = useRef<'idle' | 'ended' | null>(null)
+  // An own phone stays signed in for a whole shift: "do it anyway" asks its person's PIN, one window for every screen (own-phone/pin-gate).
+  const pinGate = useMemo(() => new PinGate(), [])
   const api = useMemo(
     () =>
-      watchSignedOut(browserApi(), (why) => {
-        lastEnd.current = why
-      }),
-    [],
+      withPinGate(
+        watchSignedOut(browserApi(), (why) => {
+          lastEnd.current = why
+        }),
+        pinGate,
+      ),
+    [pinGate],
   )
   const nextRouter = useRouter()
   const [moveHeld, setMoveHeld] = useState(false)
@@ -253,8 +267,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const pathname = usePathname()
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
-  const [picked, setPicked] = useState<FloorLocale | null>(null)
-  const [browserLocale, setBrowserLocale] = useState<string | null>(null)
+  // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
+  const [used, setUsed] = useState<FloorLocale | null>(null)
+  const [phoneSpeaks, setPhoneSpeaks] = useState<readonly string[]>([])
+  const [chosen, setChosen] = useState<FloorLocale | null>(null)
   // A phone or tablet just set up: its screens speak the site's language at once, before the app reads the device again.
   const [justSetUp, setJustSetUp] = useState<DeviceInfo | null>(null)
   const [sessionLocale, setSessionLocale] = useState<FloorLocale | null>(null)
@@ -318,8 +334,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }, [api])
 
   useEffect(() => {
-    setPicked(((value) => (isFloorLocale(value) ? value : null))(readCookie(LOCALE_COOKIE)))
-    setBrowserLocale(localeFromAcceptLanguage((navigator.languages ?? [navigator.language]).join(',')))
+    setUsed(((value) => (isFloorLocale(value) ? value : null))(readCookie(LOCALE_COOKIE)))
+    setPhoneSpeaks(navigator.languages ?? [])
     void reload()
     const keep = (event: Event) => {
       event.preventDefault()
@@ -486,6 +502,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     await reload()
   }, [reload, setMe])
 
+  // "Done" pressed twice never meets the "Undo" that stands there now.
+  useEffect(() => guardSamePlace(), [])
   // B-W2b-F6: the pages a worker moves between, held whole while online (moves.ts): from the start, as a kiosk's clock opens with
   // nobody signed in. A line board has no moves.
   const holdsPages = device !== null && device.rules?.landing !== 'LINE_BOARD'
@@ -515,8 +533,14 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // owb-fl7 (pick J): Urdu only where the site's floor languages list it; its words are Urdu over English (`locale` = the base).
   const known = device ?? justSetUp
   const siteLocales = me?.site.floorLocales ?? known?.site.floorLocales ?? null
-  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: known?.defaultLocale, site: siteLocales, browser: browserLocale })
+  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null })
   const locale = baseLocaleOf(spoken)
+  // "This phone" on a phone: from the device's own mode and kind; before it is known (the enrolment), a phone's narrow screen says it.
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => setNarrow(window.matchMedia('(max-width: 599px)').matches), [])
+  const word = floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null })
+  const inHand: FloorDeviceWord = device === null && narrow ? 'phone' : word
+  const messages = useMemo(() => wordsForDevice(catalogues[spoken], spoken, inHand), [catalogues, spoken, inHand])
   useEffect(() => {
     const html = document.documentElement
     html.lang = spoken
@@ -645,11 +669,15 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // Somebody calls the person signed in here: on every page, by itself.
   const callsForMe = useCallsForMe({ api, queue, snapshot: queueSnapshot, person: workingPersonOf(me), permissions: me?.permissions ?? NO_PERMISSIONS, online, sessionEnded })
-  // This person's own call for a person hurt that waits on the device: every page says that nobody knows of it yet.
+  // A call for a person hurt that waits on the device, of this person or pressed while nobody was signed in: every page says that nobody
+  // knows of it yet.
   const unsentHurt = useMemo(() => {
-    const waits = me ? hurtWaiting(queuedCalls(queueSnapshot.items), me.worker.id, null) : null
+    const waits = me ? queueSnapshot.items.find((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : undefined
     return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
   }, [me, queueSnapshot])
+  // Nobody is signed in: the device calls by itself.
+  const alone = device !== null && me === null
+  const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -667,7 +695,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         moveHeld,
         pending: shellQueue.pending,
         // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
-        device: floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null }),
+        device: word,
         refused: shellQueue.refused,
         lastSentAt: shellQueue.lastSentAt,
         queueButton: !options.queue,
@@ -686,6 +714,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id) } : null,
         calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(device?.device.id ?? null), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
@@ -697,7 +726,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return setUi((current) => ({ ...current, menu: action.open }))
           case 'help':
             // B-W2b-70 (design floor.help: two taps from any screen): signed in, Help is Call for help; before a sign-in, the words.
-            if (me && action.open) return router.push(HELP)
+            // The open page may answer it (a basket opens the same window with the basket known: frame/help-door.ts).
+            if (me && action.open) return helpDoor.open() ? undefined : router.push(HELP)
             return setUi((current) => ({ ...current, help: action.open }))
           case 'language':
             return setUi((current) => ({ ...current, language: action.open }))
@@ -707,7 +737,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
               return setSessionLocale(action.locale)
             }
             writeCookie(LOCALE_COOKIE, action.locale)
-            return setPicked(action.locale)
+            return setChosen(action.locale)
           case 'sign-out':
             return void signOut('self')
           case 'clock':
@@ -737,6 +767,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return void runUndo(api, queue, online)
           case 'undo-close':
             return undoStore.close()
+          case 'undo-correct':
+            return correctDoor.open({ scanId: action.scanId })
           // Video build PR-12: "Do it anyway" of the Undo's held give back — its reason goes with the same Undo, sent again; Cancel leaves it.
           case 'undo-anyway':
             undoStore.pass(action.override)
@@ -757,7 +789,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -772,6 +804,15 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     speakFor: setJustSetUp,
     setMe,
     signOut,
+    setStaySignedIn: async (on) => {
+      const answer = await setStaySignedIn(api, on)
+      if (answer === 'signedOut') await sessionEnded()
+      if (answer !== 'done') return false
+      // The minutes the heartbeat said belong to the switch as it was.
+      setMinutesSaid(null)
+      await reload()
+      return true
+    },
     signedOut,
     takeScan: () => {
       const code = scan.current
@@ -837,11 +878,13 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }
 
   return (
-    <I18nProvider locale={locale} messages={catalogues[spoken]}>
+    <I18nProvider locale={locale} messages={messages}>
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
           <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+          <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
+          {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
         </FloorContext.Provider>
       </FloorWordsProvider>

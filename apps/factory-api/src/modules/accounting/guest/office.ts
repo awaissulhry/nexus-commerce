@@ -173,7 +173,7 @@ export async function inviteAccountant(app: FastifyInstance, request: FastifyReq
   const choice: AccessChoice = { kind: 'GUEST', roleKey: ACCOUNTANT_ROLE_KEY, capabilities: [...template.capabilities.byDefault], accessUntil: new Date(body.accessUntil) }
   // No mail can go → the invitation's own link is answered ONCE, after a fresh code (platform/auth/portal/welcome.ts): it lives as long as
   // the invitation, 7 days, for one person and one use. With mail the invitation's mail carries it.
-  const byHand = !(await auth.mailReady(context.tenantId))
+  const byHand = !(await auth.mailReady(context.tenantId, email))
   if (byHand) requireFreshStepUp(auth, request)
   const held: HeldToken = { token: null }
   const outcome = await auth.command(

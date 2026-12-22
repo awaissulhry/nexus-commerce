@@ -58,6 +58,7 @@ import { WorkerLanguageLine } from './WorkerLanguageLine'
 import { writeHref } from '../../privacy/model'
 import { addDays, dayOf } from '../partners/model'
 import { PartnersPeople, partnersCount, type PartnersAudienceActions } from '../partners/view/PartnersPeople'
+import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 
 export type { UsersViewModel } from '../model'
 
@@ -382,7 +383,6 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
           )}
         </>
       )}
-      <p className="fw-adm-hint">{t('users.later')}</p>
       {/* B-W2b-55 (design admin.users conn "People › Employees (W2b) for HR data"): this page keeps the sign-in identity. */}
       <p className="fw-adm-hint">
         {t('users.hrData')} <Link href={`${model.prefix}/people/employees`}>{t('users.hrDataLink')}</Link>
@@ -459,6 +459,11 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
   const ready = Object.keys(problems).length === 0 && scopeReady(draft.scope)
   const count = invitees(draft).length
   const results = model.inviteResults ?? null
+  // What was done, and the links to give by hand, stand above the form: they come into view after the press.
+  const said = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (results) said.current?.scrollIntoView({ block: 'nearest' })
+  }, [results])
   const setPerson = (index: number, field: 'name' | 'email', value: string) =>
     setDraft((current) => ({
       ...current,
@@ -506,23 +511,26 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
           </p>
         )}
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
+        {!results && <MailNowLine />}
         {results && (
-          <Banner
-            tone={!results.every(inviteWent) ? 'warning' : results.some(inviteByHand) ? 'info' : 'success'}
-            title={results.some(inviteByHand) ? t('users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
-          >
-            <ul className="fw-adm-guards">
-              {results.map((result) => (
-                <li key={result.email}>
-                  {result.email} — {t(`users.invite.outcome.${result.outcome}`)}
-                  {result.problem ? ` (${t(result.problem)})` : ''}
-                  {result.link && <CopyLink link={result.link} label={t('users.invite.linkFor', { email: result.email })} />}
-                </li>
-              ))}
-            </ul>
-            {results.some((result) => result.outcome === 'not_sent') && <p>{t('users.invite.notSent')}</p>}
-            {results.some(inviteByHand) && <p>{t('users.invite.byHand.body')}</p>}
-          </Banner>
+          <div ref={said} role="status">
+            <Banner
+              tone={!results.every(inviteWent) ? 'warning' : results.some(inviteByHand) ? 'info' : 'success'}
+              title={results.some(inviteByHand) ? t(results.filter(inviteByHand).every((result) => result.blocked) ? 'users.invite.byHand.titleBlocked' : 'users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
+            >
+              <ul className="fw-adm-guards">
+                {results.map((result) => (
+                  <li key={result.email}>
+                    {result.email} — {t(result.blocked ? 'users.invite.outcome.link_blocked' : `users.invite.outcome.${result.outcome}`)}
+                    {result.problem ? ` (${t(result.problem)})` : ''}
+                    {result.link && <CopyLink link={result.link} label={t('users.invite.linkFor', { email: result.email })} />}
+                  </li>
+                ))}
+              </ul>
+              {results.some((result) => result.outcome === 'not_sent') && <p>{t('users.invite.notSent')}</p>}
+              {results.some(inviteByHand) && <p>{t('users.invite.byHand.body')}</p>}
+            </Banner>
+          </div>
         )}
         <fieldset className="fw-adm-people">
           <legend className="fw-adm-name">{t('users.invite.who')}</legend>

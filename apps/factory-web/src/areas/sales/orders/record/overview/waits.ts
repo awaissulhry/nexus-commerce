@@ -183,8 +183,8 @@ const rowOf = (row: RowIn): WaitingRow => ({
 
 /** The lives after the order left the factory (P: shipped, warehouse, delivered, gone): no line waits for a file then. */
 const LEFT: ReadonlySet<OrderLife> = new Set<OrderLife>(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'WITHDRAWN'])
-/** owr-s2-waits2 (L-7; P `!['draft', 'gone', 'delivered'].includes(o.life)`): the lives where no line waits for its price on this page. */
-const NO_PRICE_LIVES: ReadonlySet<OrderLife> = new Set<OrderLife>(['DRAFT', 'SENT', 'DELIVERED', 'WITHDRAWN'])
+/** owr-s2-waits2 (L-7; P `!['draft', 'gone', 'delivered'].includes(o.life)`): the lives where no line waits for its price on this page. Delivered is none: nothing is invoiced before it. */
+const NO_PRICE_LIVES: ReadonlySet<OrderLife> = new Set<OrderLife>(['DRAFT', 'SENT', 'WITHDRAWN'])
 
 /** owr-s2-f3c (F3b): the lines a mockup is made for — the garments (P files.js:25 reads its items: never a fee, freight or plant line). */
 const GARMENT_KINDS: ReadonlySet<string> = new Set(['SIZE_GRID', 'MADE_TO_MEASURE'])
@@ -246,7 +246,7 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
     add({ p: 5, kind: 'FLOOR_ASK', id: ask.callId, on: 'US', since: ask.since, words: ask.basketCode ? words('waits.row.floor', { basket: ask.basketCode }, nested) : words('waits.row.floorBare', undefined, nested), door: give ? { kind: 'giveDesigner', person: give } : designer && may.answerFloor ? { kind: 'floorDone', callId: ask.callId } : NONE, mine: give !== undefined || (designer && may.answerFloor), icon: designer ? 'pencil' : 'usercheck' /* P core.js:390 ASK_TO */ })
   }
   // owr-s2-waits2 (look L-7; P rec.js:507): "A line has no factory price yet" · Open Lines — once, while a goods line of a confirmed order
-  // waits for its price (the order read's `priceToFollow`, ov4c), never once delivered or withdrawn; said only to who reads prices, the
+  // waits for its price (the order read's `priceToFollow`, ov4c), never once withdrawn; said only to who reads prices, the
   // price setter's turn (P `turn` otto). P adds it right after the floor's asks: it shares their number (5) and, with no start, follows them.
   if (may.prices && facts.life && !NO_PRICE_LIVES.has(facts.life) && (facts.lines ?? []).some((line) => line.priceToFollow === true && line.kind !== 'FEE' && !line.closedShort)) {
     add({ p: 5, kind: 'NO_PRICE', id: 'price', on: 'US', since: null, words: words('waits.row.noPrice'), door: go(true, 'lines', null), mine: !!may.setPrice })

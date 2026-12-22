@@ -23,7 +23,7 @@ export const NAMESPACES = [NS] as const
 export const OVERRIDE_RIGHT = 'production.brand.override'
 
 /** The customer's own word: nobody reverses it (mirror of approvals-out/rules OWN_WORD_KINDS). */
-export const OWN_WORD_KINDS: readonly ApprovalKind[] = Object.freeze(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF'])
+export const OWN_WORD_KINDS: readonly ApprovalKind[] = Object.freeze(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF', 'ORDER_PRICE'])
 export const isOwnWord = (kind: ApprovalKind): boolean => OWN_WORD_KINDS.includes(kind)
 /**
  * owr-ov-a39a48 (BLOCKS A48): of those, nobody ever decides a concession or a signature for the customer (mirror of approvals-out/rules

@@ -14,10 +14,6 @@ import {
   pageKey,
   printSumOf,
   problemGroupsOf,
-  reasonLabelKeyOf,
-  reasonShown,
-  startBodyOf,
-  startHeldOf,
   startPiecesOf,
   startStateOf,
   toggledIn,
@@ -25,6 +21,7 @@ import {
   againPagesWith,
   measurementKey,
 } from './model'
+import { goodToKnowOf, NO_ANSWERS, notStartingOf, startAsksOf, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { regionOf } from './place/model'
 
 /**
@@ -63,59 +60,71 @@ const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: 
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock.' }
 
 describe('Print and start the work: refused / warn / ready', () => {
-  it('a refusal holds the act with the count of what must be fixed; the warnings go on', () => {
-    const refused = { ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }
+  const said = (ticks: StartAnswers['ticks'] = {}, words = ''): StartAnswers => ({ ticks, words })
+  const may = (preview: PrintPreview | null, answers: StartAnswers = NO_ANSWERS, over: { may?: boolean; busy?: boolean } = {}) => startHeldOf({ may: true, busy: false, preview, answers, ...over })
+
+  it('a refusal holds the act with the count of what must be fixed, and asks nothing', () => {
+    const refused = { ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true, needsMaterialReason: true }
     expect(startStateOf(refused)).toBe('refused')
     expect(problemGroupsOf(refused.problems)).toEqual({ mustFix: [CREDIT], warnings: [MATERIAL] })
-    expect(startHeldOf({ may: true, preview: refused, reason: '', busy: false })).toEqual({ key: 'held.refused', params: { count: 1 } })
-    expect(reasonShown(refused)).toBe(false)
+    expect(may(refused)).toEqual({ key: 'held.refused', params: { count: 1 } })
+    expect(startAsksOf(refused)).toEqual([])
+    expect(startBodyOf(refused, said({ MATERIAL: true }))).toEqual({ version: 7 })
   })
 
-  it('a material warning asks for a reason (3 to 500 characters), then goes on with it in the body', () => {
+  it('a short material: one tick, "Start anyway", nothing typed', () => {
     const warn = { ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }
     expect(startStateOf(warn)).toBe('warn')
-    expect(reasonShown(warn)).toBe(true)
-    expect(startHeldOf({ may: true, preview: warn, reason: ' ok', busy: false })).toEqual({ key: 'held.reason', params: { min: 3 } })
-    expect(startHeldOf({ may: true, preview: warn, reason: 'x'.repeat(501), busy: false })).toEqual({ key: 'held.reasonLong', params: { max: 500 } })
-    expect(startHeldOf({ may: true, preview: warn, reason: 'Leather comes on Monday', busy: false })).toBeNull()
-    expect(startBodyOf(warn, '  Leather comes on Monday ')).toEqual({ version: 7, materialReason: 'Leather comes on Monday' })
+    expect(startAsksOf(warn)).toEqual([{ key: 'MATERIAL', codes: ['MATERIAL'], problems: [MATERIAL] }])
+    expect(may(warn)).toEqual({ key: 'held.tick', params: { count: 1 } })
+    expect(may(warn, said({ MATERIAL: true }))).toBeNull()
+    expect(startBodyOf(warn, said({ MATERIAL: true }))).toEqual({ version: 7, override: { reason: '', codes: ['MATERIAL'], ticked: ['MATERIAL'] } })
   })
 
-  // owr-print-override + owr-ov-b1 (the Owner, 2026-12-04: "everything should be able to be overridden"): a release stop this person may
-  // pass is a warning that asks a reason in the SAME one field; its label names what is missing; the start sends the kit's override.
-  it('a made-to-measure piece without its measurements warns, asks one reason, and sends it as the override (and as the material reason too)', () => {
-    const UNIT = { code: 'MEASUREMENTS', class: 'WARN' as const, workOrderNumber: null, words: 'BLK 52 (made to measure for Test Rider): DEMO-SUIT-01 has no measurement template.' }
-    const warn = { ...PREVIEW, problems: [UNIT], overrideCodes: ['MEASUREMENTS'] }
-    expect(startStateOf(warn)).toBe('warn')
-    expect(problemGroupsOf(warn.problems)).toEqual({ mustFix: [], warnings: [UNIT] })
-    expect(reasonShown(warn)).toBe(true)
-    expect(reasonLabelKeyOf(warn)).toBe('start.reasonMeasurements')
-    expect(startHeldOf({ may: true, preview: warn, reason: '', busy: false })).toEqual({ key: 'held.reason', params: { min: 3 } })
-    expect(startBodyOf(warn, ' We print the design only ')).toEqual({ version: 7, override: { reason: 'We print the design only', codes: ['MEASUREMENTS'] } })
-    const both = { ...warn, problems: [UNIT, MATERIAL], needsMaterialReason: true }
-    expect(reasonLabelKeyOf(both)).toBe('start.reasonBoth')
-    expect(startBodyOf(both, 'Both on their way')).toEqual({ version: 7, materialReason: 'Both on their way', override: { reason: 'Both on their way', codes: ['MEASUREMENTS'] } })
-    expect(reasonLabelKeyOf({ ...PREVIEW, needsMaterialReason: true })).toBe('start.reason')
+  it('many open points of one kind are one tick; the words are asked only for what somebody kept back', () => {
+    const at = (code: string) => ({ code, class: 'WARN' as const, workOrderNumber: null, words: code })
+    const warn = { ...PREVIEW, problems: ['REVISION_DRAFT', 'BOM_GAP', 'NO_STEPS', 'MEASUREMENTS', 'SIZE_RANGE', 'MATERIAL'].map(at), needsMaterialReason: true, overrideCodes: ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'MEASUREMENTS', 'NO_STEPS'] }
+    expect(startAsksOf(warn).map((ask) => [ask.key, ask.codes.length])).toEqual([['MATERIAL', 1], ['SIZES', 2], ['PRODUCT', 3]])
+    expect(may(warn, said({ MATERIAL: true, SIZES: true }))).toEqual({ key: 'held.tick', params: { count: 1 } })
+    const all = said({ MATERIAL: true, SIZES: true, PRODUCT: true })
+    expect(may(warn, all)).toBeNull()
+    expect(startBodyOf(warn, all).override).toMatchObject({ reason: '', ticked: expect.arrayContaining(['NO_STEPS', 'MATERIAL', 'SIZE_RANGE']) })
+
+    const kept = { ...warn, problems: [...warn.problems, at('RELEASE_SCOPE')], overrideCodes: [...warn.overrideCodes, 'RELEASE_SCOPE'] }
+    expect(may(kept, all)).toEqual({ key: 'held.reason', params: { min: 3 } })
+    const body = startBodyOf(kept, { ...all, words: ' Agreed with quality ' })
+    expect(body.override).toMatchObject({ reason: 'Agreed with quality' })
+    expect(body.override!.codes).toContain('RELEASE_SCOPE')
+    expect(body.override!.ticked).not.toContain('RELEASE_SCOPE')
   })
 
-  it('owr-ov-b1: a BOM gap or a size out of range asks "Why do you start anyway?" and names every code', () => {
-    const GAP = { code: 'BOM_GAP', class: 'WARN' as const, workOrderNumber: null, words: 'BLK 60: line 9 has no quantity for size 60.' }
-    const warn = { ...PREVIEW, problems: [GAP], overrideCodes: ['BOM_GAP', 'MEASUREMENTS'] }
-    expect(reasonLabelKeyOf(warn)).toBe('start.reasonAnyway')
-    expect(startBodyOf(warn, 'Leather is cut by hand')).toEqual({ version: 7, override: { reason: 'Leather is cut by hand', codes: ['BOM_GAP', 'MEASUREMENTS'] } })
-    expect(startBodyOf({ ...warn, refused: true }, 'ignored')).toEqual({ version: 7 })
+  it('what does not start with this press is named: pieces with no size yet, a line that gets no basket; a line made before is not', () => {
+    const page = (seq: number, label: string, workOrderNumber: string | null = null) => ({ ...PREVIEW.pages[0]!, salesOrderLineId: `l${seq}`, seq, label, workOrderNumber })
+    const preview = {
+      ...PREVIEW,
+      basketsAtPrint: true,
+      problems: [{ code: 'SIZES_TO_FOLLOW', class: 'WARN' as const, workOrderNumber: null, words: '', params: { line: 1, count: 2 } }],
+      pages: [page(1, 'Suit'), page(2, 'Jacket'), page(3, 'Gloves'), page(4, 'Boots', 'WO-1')],
+      baskets: { count: 5, lines: [{ salesOrderLineId: 'l2', label: 'Jacket', baskets: 5 }] },
+    }
+    expect(notStartingOf(preview)).toEqual([{ line: 1, label: 'Suit', count: 2, why: 'SIZE' }, { line: 3, label: 'Gloves', count: null, why: 'NOTHING' }])
+    // The cards print at cutting: no basket is made of any line, and that is right.
+    expect(notStartingOf({ ...preview, basketsAtPrint: false, baskets: { count: 0, lines: [] } }).map((entry) => entry.why)).toEqual(['SIZE'])
+    expect(notStartingOf({ ...preview, state: 'PRINTED' })).toEqual([])
+    // Said in red once: it is no "good to know" beside it.
+    expect(goodToKnowOf(preview)).toEqual([])
   })
 
-  it('ready: no reason field, the body is the version only; printed and not confirmed say why; the right first', () => {
+  it('ready: nothing asked, the body is the version only; printed and not confirmed say why; the right first', () => {
     expect(startStateOf(PREVIEW)).toBe('ready')
-    expect(reasonShown(PREVIEW)).toBe(false)
-    expect(startHeldOf({ may: true, preview: PREVIEW, reason: '', busy: false })).toBeNull()
-    expect(startBodyOf(PREVIEW, 'ignored')).toEqual({ version: 7 })
-    expect(startHeldOf({ may: true, preview: { ...PREVIEW, state: 'PRINTED', printedAt: '2026-11-27T09:00:00.000Z' }, reason: '', busy: false })).toEqual({ key: 'held.printed' })
-    expect(startHeldOf({ may: true, preview: { ...PREVIEW, state: 'NOT_CONFIRMED' }, reason: '', busy: false })).toEqual({ key: 'held.notConfirmed' })
-    expect(startHeldOf({ may: false, preview: PREVIEW, reason: '', busy: false })).toEqual({ key: 'held.noRight' })
-    expect(startHeldOf({ may: true, preview: null, reason: '', busy: false })).toEqual({ key: 'held.reading' })
-    expect(startHeldOf({ may: true, preview: PREVIEW, reason: '', busy: true })).toEqual({ key: 'held.busy' })
+    expect(startAsksOf(PREVIEW)).toEqual([])
+    expect(may(PREVIEW)).toBeNull()
+    expect(startBodyOf(PREVIEW, said({}, 'ignored'))).toEqual({ version: 7 })
+    expect(may({ ...PREVIEW, state: 'PRINTED', printedAt: '2026-11-27T09:00:00.000Z' })).toEqual({ key: 'held.printed' })
+    expect(may({ ...PREVIEW, state: 'NOT_CONFIRMED' })).toEqual({ key: 'held.notConfirmed' })
+    expect(may(PREVIEW, NO_ANSWERS, { may: false })).toEqual({ key: 'held.noRight' })
+    expect(may(null)).toEqual({ key: 'held.reading' })
+    expect(may(PREVIEW, NO_ANSWERS, { busy: true })).toEqual({ key: 'held.busy' })
     expect(mayPrintOf(['orders.view', 'production.print.start'])).toBe(true)
     expect(mayPrintOf(['orders.view'])).toBe(false)
   })

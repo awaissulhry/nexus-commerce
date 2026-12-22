@@ -1,0 +1,199 @@
+import type { BusinessDate } from '../../core/time'
+import { decimalOf, QUANTITY_SCALE, type Uom } from '../../product/units/units'
+import type { Decimal } from 'decimal.js'
+import type { DemandPart, MaterialPegging } from '../mrp/net'
+import type { PurchaseFacts } from './readiness'
+
+/**
+ * WHAT IS MISSING FOR AN ORDER, counted once for every page that says it (Stock, Production, Print and start): "needs 9 m², there is 5.5,
+ * comes Monday". Read from the plan's own sharing-out (../mrp/net): what an order needs by its list of materials, what of it was given
+ * already, what lies here for it, and what comes. Nothing is guessed: an order whose garments have no released list of materials has no
+ * numbers (the caller says so).
+ *
+ *   needed    all of it, by the list of materials, waste included
+ *   given     of it, taken out of stock for it already
+ *   there     of the rest, what lies here for it: reserved for it, or free stock the plan counts for it (by day, first come first served)
+ *   missing   needed − given − there: nothing here covers it
+ *   onTheWay  of the missing, what is ordered from a supplier and counted for it · toOrder  the rest: nobody ordered it yet
+ *   comesOn   the day everything missing is here, when all of it is ordered; null: something of it is not ordered (or no day is known)
+ *   free      what of the material nobody needs and nobody reserved, at this place now: not the order's, but it can be taken
+ *   onHold    what lies here and waits for a test or a check: it counts for nothing until then
+ *
+ * Quantities in the material's base unit, four figures. No money, no name of a customer. Pure.
+ */
+
+export interface MissingArrival {
+  readonly purchaseOrderLineId: string
+  readonly purchaseOrderNumber: string | null
+  readonly day: BusinessDate | null
+  readonly quantity: string
+  /** Not sent to the supplier yet. */
+  readonly draft: boolean
+  /** Its day is over and it is not here. */
+  readonly overdue: boolean
+}
+export interface MissingMaterial {
+  readonly itemId: string
+  readonly itemColourId: string | null
+  readonly uom: Uom
+  readonly needed: string
+  readonly given: string
+  readonly there: string
+  readonly missing: string
+  readonly onTheWay: string
+  readonly toOrder: string
+  readonly free: string
+  readonly onHold: string
+  /** The first day it is needed. */
+  readonly neededOn: BusinessDate | null
+  readonly comesOn: BusinessDate | null
+  readonly arrivals: readonly MissingArrival[]
+}
+
+export interface PlannedMaterial {
+  readonly itemId: string
+  readonly itemColourId: string | null
+  readonly uom: Uom
+  readonly pegging: MaterialPegging
+}
+
+const ZERO = decimalOf('0')
+const q = (value: Decimal): string => value.toFixed(QUANTITY_SCALE)
+const atLeastZero = (value: Decimal): Decimal => (value.lt(0) ? ZERO : value)
+
+/**
+ * What of the material nobody needs and nobody reserved: the usable stock less what the plan counts for its orders. What a reservation of
+ * other work holds is not in `usable` already (../mrp/net counts free stock and what the plan's own reservations covered).
+ */
+export function freeOf(pegging: MaterialPegging): string {
+  let taken = ZERO
+  for (const coverage of pegging.coverage) for (const supply of coverage.supplies) if (supply.kind === 'STOCK' || supply.kind === 'RESERVATION') taken = taken.plus(decimalOf(supply.quantity))
+  return q(atLeastZero(decimalOf(pegging.usable).minus(taken)))
+}
+
+interface LaterShare {
+  readonly purchaseOrderLineId: string
+  readonly purchaseOrderNumber: string | null
+  readonly day: BusinessDate
+  readonly quantity: string
+}
+const SHARES = new WeakMap<MaterialPegging, ReadonlyMap<string, readonly LaterShare[]>>()
+/**
+ * What comes after the day it is needed, shared out once over everybody who misses it: who needs it first gets it first. So two orders never
+ * hear of the same ten pieces. By the part's key.
+ */
+function laterSharesOf(pegging: MaterialPegging, purchaseOf: (purchaseOrderLineId: string) => PurchaseFacts | undefined): ReadonlyMap<string, readonly LaterShare[]> {
+  const known = SHARES.get(pegging)
+  if (known) return known
+  const waits = (purchaseOrderLineId: string): boolean => ['DRAFT', 'PENDING_APPROVAL'].includes(purchaseOf(purchaseOrderLineId)?.purchaseOrderStatus ?? '')
+  const lines = pegging.purchases
+    .filter((purchase) => purchase.why === 'TOO_LATE' && decimalOf(purchase.notCounted).gt(0) && !waits(purchase.line.purchaseOrderLineId))
+    .map(({ line, notCounted }) => ({ line, left: decimalOf(notCounted) }))
+    .sort((a, b) => (a.line.dueDate < b.line.dueDate ? -1 : a.line.dueDate > b.line.dueDate ? 1 : 0))
+  const shares = new Map<string, LaterShare[]>()
+  for (const { part, supplies } of [...pegging.coverage].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+    // What is here for it, or comes in time from an order that is sent, covers it already.
+    const covered = supplies.filter((supply) => supply.kind === 'STOCK' || supply.kind === 'RESERVATION' || (supply.kind === 'PURCHASE_ORDER' && supply.purchaseOrderLineId && !waits(supply.purchaseOrderLineId))).reduce((sum, supply) => sum.plus(decimalOf(supply.quantity)), ZERO)
+    let rest = decimalOf(part.quantity).minus(decimalOf(part.issued)).minus(covered)
+    for (const entry of lines) {
+      if (!rest.gt(0)) break
+      const quantity = entry.left.lt(rest) ? entry.left : rest
+      if (!quantity.gt(0)) continue
+      entry.left = entry.left.minus(quantity)
+      rest = rest.minus(quantity)
+      shares.set(part.key, [...(shares.get(part.key) ?? []), { purchaseOrderLineId: entry.line.purchaseOrderLineId, purchaseOrderNumber: entry.line.purchaseOrderNumber, day: entry.line.dueDate, quantity: q(quantity) }])
+    }
+  }
+  SHARES.set(pegging, shares)
+  return shares
+}
+
+/** One material for the parts asked for (an order's, a work order's); null: they do not need it. */
+export function missingOf(material: PlannedMaterial, wanted: (part: DemandPart) => boolean, purchaseOf: (purchaseOrderLineId: string) => PurchaseFacts | undefined, today: BusinessDate): MissingMaterial | null {
+  const { pegging } = material
+  const parts = pegging.coverage.filter((coverage) => wanted(coverage.part))
+  if (parts.length === 0) return null
+  let needed = ZERO
+  let given = ZERO
+  let there = ZERO
+  let toOrder = ZERO
+  const arrivals = new Map<string, { quantity: Decimal; day: BusinessDate | null }>()
+  const days: BusinessDate[] = []
+  for (const { part, day, supplies } of parts) {
+    needed = needed.plus(decimalOf(part.quantity))
+    given = given.plus(decimalOf(part.issued))
+    days.push(day)
+    for (const supply of supplies) {
+      const quantity = decimalOf(supply.quantity)
+      if (supply.kind === 'STOCK' || supply.kind === 'RESERVATION') there = there.plus(quantity)
+      else if (supply.kind === 'PURCHASE_ORDER' && supply.purchaseOrderLineId) {
+        const known = arrivals.get(supply.purchaseOrderLineId)
+        arrivals.set(supply.purchaseOrderLineId, { quantity: (known?.quantity ?? ZERO).plus(quantity), day: known?.day ?? supply.date ?? purchaseOf(supply.purchaseOrderLineId)?.dueDate ?? null })
+      } else if (supply.kind === 'PLANNED' || supply.kind === 'FIRM') toOrder = toOrder.plus(quantity)
+    }
+  }
+  // More was given than the list asks (a second cut): nothing is missing for it.
+  const missing = atLeastZero(needed.minus(given).minus(there))
+  let onTheWay = ZERO
+  const comes = [...arrivals].map(([purchaseOrderLineId, entry]): MissingArrival => {
+    const facts = purchaseOf(purchaseOrderLineId)
+    const draft = facts?.purchaseOrderStatus === 'DRAFT' || facts?.purchaseOrderStatus === 'PENDING_APPROVAL'
+    if (draft) toOrder = toOrder.plus(entry.quantity)
+    else onTheWay = onTheWay.plus(entry.quantity)
+    return { purchaseOrderLineId, purchaseOrderNumber: facts?.purchaseOrderNumber ?? null, day: entry.day, quantity: q(entry.quantity), draft, overdue: !draft && entry.day !== null && entry.day < today }
+  })
+  // What comes after the need is not counted for the order, but the person asks "when is it here": its share of the later lines.
+  const later = laterSharesOf(pegging, purchaseOf)
+  for (const { part } of parts) {
+    for (const share of later.get(part.key) ?? []) {
+      const quantity = decimalOf(share.quantity)
+      const known = comes.findIndex((arrival) => arrival.purchaseOrderLineId === share.purchaseOrderLineId && !arrival.draft)
+      if (known >= 0) comes[known] = { ...comes[known]!, quantity: q(decimalOf(comes[known]!.quantity).plus(quantity)) }
+      else comes.push({ purchaseOrderLineId: share.purchaseOrderLineId, purchaseOrderNumber: share.purchaseOrderNumber, day: share.day, quantity: q(quantity), draft: false, overdue: share.day < today })
+      onTheWay = onTheWay.plus(quantity)
+      toOrder = atLeastZero(toOrder.minus(quantity))
+    }
+  }
+  comes.sort((a, b) => (a.day ?? '9999-12-31').localeCompare(b.day ?? '9999-12-31') || (a.purchaseOrderNumber ?? '').localeCompare(b.purchaseOrderNumber ?? ''))
+  const ordered = comes.filter((arrival) => !arrival.draft)
+  const allOrdered = missing.gt(0) && missing.minus(onTheWay).lte(0) && ordered.length > 0 && ordered.every((arrival) => arrival.day !== null)
+  return {
+    itemId: material.itemId,
+    itemColourId: material.itemColourId,
+    uom: material.uom,
+    needed: q(needed),
+    given: q(given),
+    there: q(there),
+    missing: q(missing),
+    onTheWay: q(onTheWay.gt(missing) ? missing : onTheWay),
+    toOrder: q(atLeastZero(missing.minus(onTheWay))),
+    free: freeOf(pegging),
+    onHold: pegging.held,
+    neededOn: [...days].sort()[0] ?? null,
+    comesOn: allOrdered ? ordered.at(-1)!.day : null,
+    arrivals: missing.gt(0) ? comes : [],
+  }
+}
+
+/** A material over every order that needs it: the numbers of one row of the stock. */
+export interface StockNeed {
+  /** What open orders still need of it: their lists of materials less what they got. */
+  readonly forOrders: string
+  readonly missing: string
+  readonly free: string
+  /** Its first order that is short, with the day it needs it. */
+  readonly firstShort: { readonly orderId: string; readonly orderNumber: string; readonly partyId: string | null; readonly workOrderId: string | null; readonly day: BusinessDate } | null
+}
+export function stockNeedOf(pegging: MaterialPegging): StockNeed {
+  let needed = ZERO
+  let there = ZERO
+  let firstShort: StockNeed['firstShort'] = null
+  for (const { part, day, supplies } of pegging.coverage) {
+    const open = atLeastZero(decimalOf(part.quantity).minus(decimalOf(part.issued)))
+    const here = supplies.filter((supply) => supply.kind === 'STOCK' || supply.kind === 'RESERVATION').reduce((sum, supply) => sum.plus(decimalOf(supply.quantity)), ZERO)
+    needed = needed.plus(open)
+    there = there.plus(here.gt(open) ? open : here)
+    if (open.minus(here).gt(0) && (firstShort === null || day < firstShort.day)) firstShort = { orderId: part.orderId, orderNumber: part.orderNumber, partyId: part.partyId, workOrderId: part.workOrderId, day }
+  }
+  return { forOrders: q(needed), missing: q(atLeastZero(needed.minus(there))), free: freeOf(pegging), firstShort }
+}

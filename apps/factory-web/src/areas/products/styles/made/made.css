@@ -1,0 +1,447 @@
+/*
+ * A product's "How it is made" (fw-md-): the route as tiles, the materials, and the one press at the foot. Layout and DS tokens only: light and
+ * dark come from the tokens, a department's tone from lib/department. The page is the section kit's room (`pt`): its columns follow the page's width.
+ */
+.fw-md-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+.fw-md-main,
+.fw-md-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+@container pt (min-width: 960px) {
+  .fw-md-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  }
+}
+.fw-md-hint {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ---- the route: tiles that wrap; an arrow stands between two. ---- */
+.fw-md-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-md-tile {
+  position: relative;
+  flex: 0 1 112px;
+  min-width: 92px;
+  border: 1px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-lg);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-md-tile[draggable='true'] {
+  cursor: grab;
+}
+.fw-md-tile[data-new] {
+  border-style: dashed;
+}
+.fw-md-tile[data-on],
+.fw-md-tile[data-over] {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+.fw-md-tile-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-6);
+  width: 100%;
+  min-height: 76px;
+  padding: var(--nds-space-10) var(--nds-space-6);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+}
+button.fw-md-tile-face {
+  cursor: pointer;
+}
+button.fw-md-tile-face:focus-visible,
+.fw-md-tile-x:focus-visible,
+.fw-md-all:focus-visible,
+.fw-md-more-row:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+.fw-md-tile-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
+}
+.fw-md-tile-n {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: center;
+}
+.fw-md-tile-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--nds-radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.fw-md-then {
+  display: inline-flex;
+  color: var(--nds-text-2);
+}
+.fw-md-addtile {
+  display: flex;
+}
+.fw-md-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-6);
+  min-width: 92px;
+  min-height: 76px;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  background: transparent;
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  cursor: pointer;
+}
+.fw-md-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* ---- the materials: a table; in a narrow room each row is its own small list. ---- */
+.fw-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nds-font-size-md);
+}
+.fw-md-table thead th {
+  padding: var(--nds-space-8);
+  border-bottom: 1px solid var(--nds-border);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: left;
+}
+.fw-md-table tbody th,
+.fw-md-table tbody td {
+  padding: var(--nds-space-8);
+  border-bottom: 1px solid var(--nds-border);
+  text-align: left;
+  vertical-align: middle;
+}
+.fw-md-table tbody th {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-md-table .is-num,
+.fw-md-table thead .is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fw-md-table .is-act {
+  width: 1%;
+  text-align: right;
+}
+.fw-md-table tr[data-changed] {
+  background: var(--nds-info-soft);
+}
+.fw-md-table tr[data-out] th,
+.fw-md-table tr[data-out] td:not(.is-act) {
+  color: var(--nds-text-2);
+}
+.fw-md-amount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-6);
+}
+.fw-md-amount input {
+  width: 5.5rem;
+  text-align: right;
+}
+.fw-md-sizegrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--nds-space-8);
+}
+.fw-md-sizegrid label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  width: 4.75rem;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-md-sizegrid input {
+  width: 100%;
+  text-align: right;
+}
+.fw-md-all {
+  align-self: flex-start;
+  padding: var(--nds-space-6) var(--nds-space-8);
+  border: 0;
+  background: transparent;
+  color: var(--nds-text-link);
+  font: inherit;
+  font-weight: var(--nds-font-weight-semibold);
+  cursor: pointer;
+}
+.fw-md-addrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  gap: var(--nds-space-8);
+  align-items: end;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-md-addrow label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-md-addrow .is-wide {
+  grid-column: span 2;
+}
+.fw-md-addrow > p {
+  grid-column: 1 / -1;
+}
+@container pt (max-width: 640px) {
+  .fw-md-table,
+  .fw-md-table tbody,
+  .fw-md-table tr,
+  .fw-md-table tbody th,
+  .fw-md-table tbody td {
+    display: block;
+  }
+  .fw-md-table thead {
+    display: none;
+  }
+  .fw-md-table tbody tr {
+    position: relative;
+    padding: var(--nds-space-8) 0;
+    border-bottom: 1px solid var(--nds-border);
+  }
+  .fw-md-table tbody th,
+  .fw-md-table tbody td {
+    padding: var(--nds-space-4) var(--nds-space-8);
+    border: 0;
+  }
+  .fw-md-table tbody th {
+    padding-right: 40px;
+  }
+  .fw-md-table tbody td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nds-space-8);
+  }
+  .fw-md-table tbody td[data-label]::before {
+    content: attr(data-label);
+    color: var(--nds-text-2);
+    font-size: var(--nds-font-size-sm);
+  }
+  .fw-md-table tbody td[data-none] {
+    display: none;
+  }
+  .fw-md-table .is-act {
+    position: absolute;
+    top: var(--nds-space-4);
+    right: 0;
+    width: auto;
+  }
+  .fw-md-addrow .is-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- beside them ---- */
+.fw-md-files,
+.fw-md-who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-md-files li,
+.fw-md-who li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--nds-space-8);
+  align-items: start;
+}
+.fw-md-files li {
+  align-items: center;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-md-files span,
+.fw-md-who span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-md-files small,
+.fw-md-who small,
+.fw-md-more-row small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-md-who [data-tone='ok'] {
+  color: var(--nds-success-text);
+}
+.fw-md-who [data-tone='warn'],
+.fw-md-changes [data-tone='warn'] {
+  color: var(--nds-warning-text);
+}
+.fw-md-who .fw-md-orders {
+  max-height: 260px;
+  gap: var(--nds-space-8);
+  overflow-y: auto;
+}
+.fw-md-who .fw-md-fixed {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* ---- the press: it stays in view at the foot. ---- */
+.fw-md-bar {
+  position: sticky;
+  bottom: var(--nds-space-8);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10) var(--nds-space-16);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border: 1px solid var(--nds-text-link);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-pop);
+}
+.fw-md-stops {
+  flex: 1 1 100%;
+  color: var(--nds-danger-text);
+}
+.fw-md-stops p {
+  margin: 0;
+}
+.fw-md-changes {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fw-md-changes span {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-md-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+/* ---- everything else about it: three doors. ---- */
+.fw-md-more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-md-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  text-decoration: none;
+}
+.fw-md-more-row span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+/* ---- the parts of a tab, as doors in a row. ---- */
+.fw-md-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-md-places a {
+  padding: var(--nds-space-6) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: none;
+}
+.fw-md-places a[aria-current='page'] {
+  border-color: var(--nds-text-link);
+  color: var(--nds-text-link);
+}
+.fw-md-again {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-md-again .fw-md-stops {
+  flex: 0 1 auto;
+}

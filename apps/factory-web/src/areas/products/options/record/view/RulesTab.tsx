@@ -237,7 +237,6 @@ export function RulesTab({ group, model, actions }: { group: GroupRecord; model:
             <Plus size={13} aria-hidden /> {t('rules.add')}
           </Button>
         </div>
-        <p className="fw-lib-hint">{t('rules.later')}</p>
       </Card>
       {changes > 0 && <SaveBar count={changes} onDiscard={() => actions?.onRules?.(null)} onSave={() => actions?.onSaveRules?.()} held={saveHeld} busy={model.rules.busy} saveLabel={t('rules.save')} />}
     </div>

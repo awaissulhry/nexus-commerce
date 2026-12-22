@@ -1,0 +1,365 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { addDays } from '@nexus/factory-domain/planning/buy'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { textOf } from '../../../adapters/ses/fake'
+import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant, type TestUser } from '../../../platform/auth/sessions/testing/harness'
+import { systemContext } from '../../../platform/outbox/system'
+import { sendApproved } from '../po-approvals/approved-send'
+import { orderGoes } from './going'
+
+/**
+ * "Send the order" in one press on the local stack: a throwaway PostgreSQL 17 database from the migrations, the real app and office
+ * sign-in, the FAKE mailbox and the worker's handler called as the worker calls it after the wait. What is asked for becomes an order, goes
+ * by mail or by phone, and is taken back in time without anybody outside hearing it. Every name, number and price is made up. Run with
+ * `node scripts/factory/run-pg-tests.mjs modules/purchasing/order-now`.
+ */
+
+let h: Harness
+let walls: FastifyInstance
+let buyer: Browser
+let buyerUser: TestUser
+
+const NS = 'order-now'
+const seedId = (key: string): string => seedUuid(NS, key)
+const tenant = seedId('tenant')
+const companyA = seedId('company:A')
+const siteA1 = seedId('site:A1')
+const P2 = seedId('party:P2')
+const lining = seedId('product:item:lining')
+const liningGRY = seedId('product:item-colour:lining:GRY')
+const FAKE_VAT = '12345670009'
+const today = () => businessDate(new Date())
+const place = { companyId: companyA, siteId: siteA1, supplierId: P2 }
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST' | 'PUT'
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+let counter = 0
+const key = (): string => `order-now-${++counter}-${newId()}`
+async function as(method: Method, url: string, body?: unknown, status = 200): Promise<Json> {
+  const answer = await buyer.send(method as 'POST', url, method === 'GET' ? undefined : (body ?? {}), { headers: method === 'GET' ? {} : { 'idempotency-key': key() } })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(status)
+  return answer.body as Json
+}
+const grant = (permissions: Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
+const SESSIONS: Record<string, () => SessionContext> = {
+  // Orders, but may not see what things cost.
+  blind: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send'])] }),
+  // Prepares orders, does not send them.
+  helper: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
+  owner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['approvals.view', 'approvals.rules.manage', 'money.cost'])] }),
+  // Works in the other company only.
+  elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['tasks.manage'], companies: [seedId('company:B')], sites: 'all', parties: 'all' }] }),
+  reader: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'])] }),
+  asker: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['tasks.manage'])] }),
+  // Kept to this supplier: no customer.
+  kept: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'], [P2])] }),
+}
+const wall = async (session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> => {
+  const answer = await walls.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key() }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  expect(answer.statusCode, answer.body).toBe(status)
+  return answer.json()
+}
+
+const eventsOf = async (type: string, subject: string) => admin<{ id: string; occurredAt: Date; payload: Json }>('SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id', [type, subject])
+const system = () => callerFor(h.database, systemContext(tenant, `test-order-now-${newId()}`))
+const statusOf = async (id: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "PurchaseOrder" WHERE id = $1`, [id]))[0]!.status
+/** The worker's job of an order's newest press, as it runs when the wait is over. */
+async function goes(orderId: string) {
+  const event = (await eventsOf('purchase_order.going', orderId)).at(-1)!
+  return orderGoes(system(), { eventId: event.id, occurredAt: event.occurredAt.toISOString(), payload: event.payload })
+}
+/** Somebody asks for grey lining. */
+async function ask(quantity = '12'): Promise<Json> {
+  return (await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: lining, itemColourId: liningGRY, quantity, uom: 'M', needDate: addDays(today(), 20), reason: 'For the winter run (made-up).' }, 201)).request
+}
+const requestOf = async (id: string) => (await admin<{ status: string; line: string | null; version: number }>(`SELECT status::text AS status, "purchaseOrderLineId" AS line, version FROM "PurchaseRequest" WHERE id = $1`, [id]))[0]!
+const press = (asked: Json, how: string, over: Json = {}) => ({ ...place, lines: [{ request: { kind: 'ASKED', id: asked.id, version: asked.version }, quantity: '20', uom: 'M', unitPrice: '3.10' }], needDate: addDays(today(), 20), how, ...over })
+
+beforeAll(async () => {
+  h = await startHarness('order_now')
+  h.clock.set(new Date())
+  await seedCore({ db: h.database, namespace: NS })
+  await seedProduction({ db: h.database, namespace: NS })
+  await seedNumbering({ db: h.database, namespace: NS })
+  await seedReasons({ db: h.database, namespace: NS })
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: tenant, actorId }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId }))
+  await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), tenant])
+  const ses = newId()
+  await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'SES', 'ses', 'Mail', 'FAKE', 6000, 1000)`, [ses, tenant])
+  await admin(
+    `INSERT INTO "EmailIdentity" (id, "tenantId", "companyId", kind, domain, "fromAddress", "displayName", "displayNamePolicy", "replyDomain", "accountId", "verificationStatus", "dkimStatus", "isDefault")
+     VALUES ($1, $2, $3, 'CONVERSATION', 'mail.seed-a.example.com', 'acquisti@mail.seed-a.example.com', 'Seed A', 'COMPANY', 'reply.seed-a.example.com', $4, 'SUCCESS', 'SUCCESS', true)`,
+    [newId(), tenant, companyA, ses],
+  )
+  await admin(`UPDATE "Company" SET "vatNumber" = $2, "fiscalCode" = $3, "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [companyA, `IT${FAKE_VAT}`, FAKE_VAT])
+  const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+  buyerUser = await addUser(h, seedTenant, { email: 'berta.buyer@seed-a.example.com', role: 'buyer' })
+  buyer = new Browser(h.app)
+  expect((await buyer.signIn(NS, buyerUser.email, buyerUser.password)).status).toBe(200)
+  await enrolTotp(h, buyer)
+  walls = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
+  )
+}, 300_000)
+
+afterAll(async () => {
+  await walls?.close()
+  await h?.close()
+}, 60_000)
+
+describe('the window', () => {
+  it('fills in the number, the day and the way; a price only for who may see costs', async () => {
+    const asked = await ask()
+    const body = { ...place, requests: [{ kind: 'ASKED', id: asked.id }] }
+    const seen = await as('POST', '/purchasing/order-now/window', body)
+    expect(seen).toMatchObject({ supplier: { id: P2 }, mail: { ready: true, why: null }, contact: { email: expect.stringContaining('@') }, held: [], lines: [{ request: { kind: 'ASKED', id: asked.id, version: asked.version }, uom: expect.any(String), quantity: expect.any(String), askedBy: expect.any(String), orders: [] }] })
+    expect(seen.lines[0]).toHaveProperty('unitPrice')
+    const blind = await wall('blind', 'POST', '/purchasing/order-now/window', body)
+    expect(JSON.stringify(blind)).not.toMatch(/unitPrice|expectedAmount|netAmount/)
+    await wall('reader', 'POST', '/purchasing/order-now/window', body, 403)
+    const things = await as('GET', `/purchasing/order-now/things?companyId=${companyA}&supplierId=${P2}`)
+    expect(things.things.length).toBeGreaterThan(0)
+  })
+})
+
+describe('one press', () => {
+  it('makes a draft with the numbers of the window and tells the worker; taken back in time, the thing is on the list again and nobody was told', async () => {
+    const asked = await ask()
+    const mails = h.ses.mails.length
+    const pressed = await as('POST', '/purchasing/order-now', press(asked, 'MAIL', { note: 'The grey ones first (made-up).' }), 201)
+    expect(pressed).toMatchObject({ order: { status: 'DRAFT', number: expect.any(String) }, going: { how: 'MAIL', goesAt: expect.any(String) }, waitsForYes: null, chat: null })
+    const line = (await admin(`SELECT quantity::text AS quantity, uom::text AS uom, "unitPrice"::text AS price FROM "PurchaseOrderLine" WHERE "purchaseOrderId" = $1`, [pressed.order.id]))[0]
+    expect(line).toEqual({ quantity: '20.0000', uom: 'M', price: '3.100000' })
+    expect((await requestOf(asked.id)).status).toBe('CONVERTED')
+    // The person who asked hears it only when the order went.
+    expect((await eventsOf('purchase_requests.status_changed', asked.id)).map((event) => event.payload.to)).toEqual([])
+
+    const back = await as('POST', `/purchasing/orders/${pressed.order.id}/back`, { back: 'LIST' })
+    expect(back).toMatchObject({ order: { status: 'CANCELLED' }, back: 'LIST', things: 1 })
+    expect(await requestOf(asked.id)).toMatchObject({ status: 'OPEN', line: null })
+    expect(await goes(pressed.order.id)).toBe('SETTLED')
+    expect(await statusOf(pressed.order.id)).toBe('CANCELLED')
+    expect(h.ses.mails.length).toBe(mails)
+    // It can be ordered again: forward after back.
+    const again = await as('POST', '/purchasing/order-now', press({ id: asked.id, version: (await requestOf(asked.id)).version }, 'PHONE'), 201)
+    expect(await goes(again.order.id)).toBe('SENT')
+    expect((await requestOf(asked.id)).status).toBe('CONVERTED')
+  })
+
+  it('by mail: it leaves after the wait with the word and the link, names no customer order, and the person who asked hears it', async () => {
+    const asked = await ask()
+    const pressed = await as('POST', '/purchasing/order-now', press(asked, 'MAIL', { note: 'The grey ones first (made-up).' }), 201)
+    expect(await goes(pressed.order.id)).toBe('SENT')
+    expect(await statusOf(pressed.order.id)).toBe('SENT')
+    const mail = textOf(h.ses.mails.at(-1)!.raw)
+    expect(mail).toContain(pressed.order.number)
+    expect(mail).toContain('The grey ones first (made-up).')
+    expect(mail).toContain('#token=')
+    expect(mail).not.toContain('SEED-SO-')
+    expect((await eventsOf('purchase_requests.status_changed', asked.id)).map((event) => event.payload.to)).toEqual(['CONVERTED'])
+    // The same job once more sends nothing twice.
+    const mails = h.ses.mails.length
+    expect(await goes(pressed.order.id)).toBe('SETTLED')
+    expect(h.ses.mails.length).toBe(mails)
+    // Too late: the order is named, with where to change it.
+    const late = await as('POST', `/purchasing/orders/${pressed.order.id}/back`, { back: 'LIST' }, 409)
+    expect(late.error.issues[0]).toMatchObject({ path: `stands/PurchaseOrder/${pressed.order.id}`, label: pressed.order.number })
+  })
+
+  it('by phone and by WhatsApp nothing leaves the app; WhatsApp gets the text in the supplier\'s language, without a price', async () => {
+    const mails = h.ses.mails.length
+    const phone = await as('POST', '/purchasing/order-now', press(await ask(), 'PHONE'), 201)
+    expect(await goes(phone.order.id)).toBe('SENT')
+    const chat = await as('POST', '/purchasing/order-now', press(await ask(), 'WHATSAPP'), 201)
+    expect(chat.chat.text).toContain(chat.order.number)
+    expect(chat.chat.text).not.toMatch(/3[.,]10|SEED-SO-/)
+    expect(await goes(chat.order.id)).toBe('SENT')
+    expect(h.ses.mails.length).toBe(mails)
+    expect(await admin(`SELECT "confirmBy", "confirmLinkId" FROM "PurchaseOrder" WHERE id = ANY($1::uuid[])`, [[phone.order.id, chat.order.id]])).toEqual([
+      { confirmBy: null, confirmLinkId: null },
+      { confirmBy: null, confirmLinkId: null },
+    ])
+  })
+
+  it('a thing without a price asks for a yes first, then goes "as agreed"', async () => {
+    const asked = await ask()
+    const body = press(asked, 'PHONE')
+    body.lines[0]!.unitPrice = null as never
+    const refused = await as('POST', '/purchasing/order-now', body, 409)
+    expect(refused.error.issues.map((issue: Json) => issue.path)).toEqual(['override/LINE_NOT_PRICED'])
+    expect((await requestOf(asked.id)).status).toBe('OPEN')
+    const pressed = await as('POST', '/purchasing/order-now', { ...body, override: { reason: 'Price as agreed (made-up).', codes: ['LINE_NOT_PRICED'] } }, 201)
+    expect(await goes(pressed.order.id)).toBe('SENT')
+  })
+
+  it('saved for later it waits as a draft; from there it goes with the same Undo and stays a draft when taken back', async () => {
+    const saved = await as('POST', '/purchasing/order-now', { ...place, lines: [{ itemId: lining, itemColourId: liningGRY, quantity: '5', uom: 'M' }], needDate: addDays(today(), 9), how: 'LATER' }, 201)
+    expect(saved).toMatchObject({ order: { status: 'DRAFT' }, going: null })
+    const going = await as('POST', `/purchasing/orders/${saved.order.id}/go`, { version: saved.order.version, how: 'PHONE', override: { reason: 'Price as agreed (made-up).', codes: ['LINE_NOT_PRICED'] } })
+    expect(going.going.how).toBe('PHONE')
+    expect(await as('POST', `/purchasing/orders/${saved.order.id}/back`, { back: 'DRAFT' })).toMatchObject({ order: { status: 'DRAFT' }, back: 'DRAFT' })
+    expect(await goes(saved.order.id)).toBe('SETTLED')
+    expect(await statusOf(saved.order.id)).toBe('DRAFT')
+    // Changed by somebody in those seconds: it does not go, and the person who pressed is told on its conversation.
+    const order = (await as('GET', `/purchasing/orders/${saved.order.id}`)).order
+    await as('POST', `/purchasing/orders/${saved.order.id}/go`, { version: order.version, how: 'PHONE', override: { reason: 'Price as agreed (made-up).', codes: ['LINE_NOT_PRICED'] } })
+    await admin(`UPDATE "PurchaseOrder" SET version = version + 1 WHERE id = $1`, [saved.order.id])
+    expect(await goes(saved.order.id)).toBe('HELD')
+    expect(await eventsOf('purchase_order.going_held', saved.order.id)).toHaveLength(1)
+  })
+
+  it('REFUSED at the wait: the person is closed, or loses the right, before it goes: nothing is sent and a colleague who may send is told', async () => {
+    const mails = h.ses.mails.length
+    const colleague = await addUser(h, { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }, { email: 'carla.colleague@seed-a.example.com', role: 'buyer' })
+    const mentioned = async (orderId: string) =>
+      (await admin<{ userId: string }>(`SELECT m."userId" FROM "MessageMention" m JOIN "Message" s ON s.id = m."messageId" JOIN "Thread" t ON t.id = s."threadId" WHERE t."recordId" = $1`, [orderId])).map((row) => row.userId)
+    const people = [
+      { off: `UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, on: `UPDATE "User" SET status = 'ACTIVE' WHERE id = $1` },
+      { off: `UPDATE "RoleAssignment" SET "validTo" = now() - interval '1 minute', "validFrom" = now() - interval '2 days' WHERE "userId" = $1`, on: `UPDATE "RoleAssignment" SET "validTo" = NULL WHERE "userId" = $1` },
+    ]
+    for (const person of people) {
+      const pressed = await as('POST', '/purchasing/order-now', press(await ask(), 'MAIL'), 201)
+      await admin(person.off, [buyerUser.id])
+      try {
+        expect(await goes(pressed.order.id)).toBe('HELD')
+      } finally {
+        await admin(person.on, [buyerUser.id])
+      }
+      expect(await statusOf(pressed.order.id)).toBe('DRAFT')
+      expect((await eventsOf('purchase_order.going_held', pressed.order.id)).map((event) => event.payload.codes)).toEqual([['PERSON_MAY_NOT']])
+      expect(await mentioned(pressed.order.id)).toEqual([colleague.id])
+      // The colleague's list shows it as not sent: the buyer (or they) sends it from there.
+      expect((await as('GET', '/purchasing/ordered')).orders.find((row: Json) => row.id === pressed.order.id)?.state).toBe('NOT_SENT')
+    }
+    expect(h.ses.mails.length).toBe(mails)
+  })
+
+  it('REFUSED: who may only prepare lets nothing go, a reader makes nothing, a day that is past', async () => {
+    const asked = await ask()
+    await wall('helper', 'POST', '/purchasing/order-now', press(asked, 'MAIL'), 403)
+    await wall('reader', 'POST', '/purchasing/order-now', press(asked, 'LATER'), 403)
+    await as('POST', '/purchasing/order-now', press(asked, 'MAIL', { needDate: addDays(today(), -1) }), 400)
+    // A person who may not see costs sends no price.
+    await wall('blind', 'POST', '/purchasing/order-now', press(asked, 'PHONE'), 403)
+    expect((await wall('helper', 'POST', '/purchasing/order-now', press(asked, 'LATER'), 201)).going).toBeNull()
+  })
+
+  it('the database lets a request open again only while its line is on a draft or a cancelled order', async () => {
+    const asked = await ask()
+    const pressed = await as('POST', '/purchasing/order-now', press(asked, 'PHONE'), 201)
+    expect(await goes(pressed.order.id)).toBe('SENT')
+    await expect(admin(`UPDATE "PurchaseRequest" SET status = 'OPEN', "convertedAt" = NULL, "convertedById" = NULL, "purchaseOrderLineId" = NULL WHERE id = $1`, [asked.id])).rejects.toThrow(/opens again only while/)
+  })
+})
+
+describe('what a person asked for never vanishes with the order', () => {
+  const told = async (id: string) => (await eventsOf('purchase_requests.status_changed', id)).map((event) => event.payload.to)
+  const versionOf = async (id: string) => (await admin<{ version: number }>(`SELECT version FROM "PurchaseOrder" WHERE id = $1`, [id]))[0]!.version
+  const cancel = async (id: string) => as('POST', `/purchasing/orders/${id}/cancel`, { version: await versionOf(id), reason: 'Not from them (made-up).' })
+
+  it('while a rule still asks a yes the asker hears nothing; cancelled then, it is to buy again; sent after the yes, they hear it once', async () => {
+    const [role] = await admin<{ id: string }>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [tenant])
+    const rule = (await wall('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: companyA, name: 'Every order (made-up)', condition: { combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gt', value: '1' }] }, approver: { roleId: role!.id }, sequence: 5, dueHours: 24 }, 201)).rule
+    const on = (await wall('owner', 'PUT', `/approvals/rules/${rule.id}`, { version: rule.version, active: true })).rule
+    try {
+      const asked = await ask()
+      const waits = await as('POST', '/purchasing/order-now', press(asked, 'MAIL'), 201)
+      expect(await goes(waits.order.id)).toBe('ASKED')
+      expect(await statusOf(waits.order.id)).toBe('PENDING_APPROVAL')
+      expect(await told(asked.id)).toEqual([])
+      await cancel(waits.order.id)
+      expect(await requestOf(asked.id)).toMatchObject({ status: 'OPEN', line: null })
+
+      // The other way: the yes comes, the worker sends it, and only then the asker hears it, once.
+      const second = await ask()
+      const goesLater = await as('POST', '/purchasing/order-now', press(second, 'MAIL'), 201)
+      expect(await goes(goesLater.order.id)).toBe('ASKED')
+      const colleague = await addUser(h, { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }, { email: 'fiona.finance@seed-a.example.com', role: 'finance' })
+      const finance = new Browser(h.app)
+      expect((await finance.signIn(NS, colleague.email, colleague.password)).status).toBe(200)
+      await enrolTotp(h, finance)
+      const [task] = await admin<{ id: string }>(`SELECT id FROM "ApprovalTask" WHERE "recordId" = $1 AND status = 'PENDING'`, [goesLater.order.id])
+      const seen = (await finance.send('GET' as 'POST', `/approvals/tasks/${task!.id}`)).body as Json
+      const yes = await finance.send('POST', `/approvals/tasks/${task!.id}/approve`, { version: seen.task.version, comment: 'Yes (made-up).' }, { headers: { 'idempotency-key': key() } })
+      expect(yes.status, JSON.stringify(yes.body)).toBe(200)
+      expect(await told(second.id)).toEqual([])
+      const event = (await eventsOf('purchase_order.approved', goesLater.order.id)).at(-1)!
+      expect(await sendApproved(system(), { eventId: newId(), payload: event.payload })).toBe('SENT')
+      expect(await told(second.id)).toEqual(['CONVERTED'])
+      expect(await sendApproved(system(), { eventId: newId(), payload: event.payload })).toBe('SETTLED')
+      expect(await told(second.id)).toEqual(['CONVERTED'])
+    } finally {
+      await wall('owner', 'PUT', `/approvals/rules/${rule.id}`, { version: on.version, active: false })
+    }
+  })
+
+  it('declined by the supplier, or sent and called off: it is to buy again', async () => {
+    for (const declined of [true, false]) {
+      const asked = await ask()
+      const pressed = await as('POST', '/purchasing/order-now', press(asked, 'PHONE'), 201)
+      expect(await goes(pressed.order.id)).toBe('SENT')
+      expect(await told(asked.id)).toEqual(['CONVERTED'])
+      if (declined) await admin(`UPDATE "PurchaseOrder" SET status = 'DECLINED', "declinedAt" = now(), "declineReason" = 'They have none (made-up).', version = version + 1 WHERE id = $1`, [pressed.order.id])
+      await cancel(pressed.order.id)
+      expect(await requestOf(asked.id)).toMatchObject({ status: 'OPEN', line: null })
+      expect(await told(asked.id)).toEqual(['CONVERTED', 'OPEN'])
+    }
+  })
+})
+
+describe('something that is not in the list of materials', () => {
+  it('is asked for in words; the buyer names the material, then it is ordered as any other', async () => {
+    await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: null, quantity: '4', uom: 'PCS', needDate: addDays(today(), 5), reason: 'One tin left (made-up).' }, 400)
+    const asked = (await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: null, description: 'Glue for patches (made-up)', quantity: '4', uom: 'PCS', needDate: addDays(today(), 5), reason: 'One tin left (made-up).' }, 201)).request
+    expect(asked).toMatchObject({ item: null, description: 'Glue for patches (made-up)', status: 'OPEN' })
+    const before = await as('GET', '/purchasing/buying/counts')
+    await wall('reader', 'POST', `/purchasing/ask-to-buy/${asked.id}/material`, { version: asked.version, itemId: lining, itemColourId: liningGRY, uom: 'M' }, 403)
+    const named = (await as('POST', `/purchasing/ask-to-buy/${asked.id}/material`, { version: asked.version, itemId: lining, itemColourId: liningGRY, uom: 'M', quantity: '4' })).request
+    expect(named).toMatchObject({ item: { id: lining }, description: 'Glue for patches (made-up)', uom: 'M' })
+    expect((await as('GET', '/purchasing/buying/counts')).toBuy).toBe(before.toBuy)
+    await as('POST', `/purchasing/ask-to-buy/${asked.id}/material`, { version: named.version, itemId: lining, uom: 'M' }, 409)
+  })
+})
+
+describe('the tab "Ordered"', () => {
+  it('says what waits for whom and what comes when; no money without the cost right, no order of a customer the reader does not reach', async () => {
+    const list = await as('GET', '/purchasing/ordered')
+    const phone = list.orders.find((row: Json) => row.state === 'WAITS_THEM' && !row.mailed)
+    expect(phone).toMatchObject({ things: 1, first: [{ name: expect.any(String), quantity: '20.0000', uom: 'M' }], comes: { from: 'WANTED' }, daysLate: 0, waiting: expect.any(Array) })
+    expect(list.orders.some((row: Json) => row.state === 'WAITS_THEM' && row.mailed && row.answerBy)).toBe(true)
+    expect(list.orders.some((row: Json) => row.state === 'NOT_SENT')).toBe(true)
+    expect(list.orders[0]).toHaveProperty('netAmount')
+    expect(list.orders.every((row: Json) => !['CANCELLED', 'CLOSED', 'RECEIVED'].includes(row.status))).toBe(true)
+    const reader = await wall('reader', 'GET', '/purchasing/ordered')
+    expect(JSON.stringify(reader)).not.toContain('netAmount')
+    const kept = await wall('kept', 'GET', '/purchasing/ordered')
+    expect(kept.orders.length).toBeGreaterThan(0)
+    expect(kept.orders.every((row: Json) => row.waiting === null)).toBe(true)
+  })
+
+  it('names the colleagues who may order, for a person who asks one of them', async () => {
+    const { people } = await wall('asker', 'GET', `/purchasing/who-may?act=BUY&companyId=${companyA}`)
+    expect(people.map((person: Json) => person.id)).toContain(buyerUser.id)
+    // The people of a company are named only to who works there.
+    await wall('elsewhere', 'GET', `/purchasing/who-may?act=BUY&companyId=${companyA}`, undefined, 403)
+    expect((await wall('asker', 'GET', `/purchasing/who-may?act=SALES&companyId=${companyA}`)).people.map((person: Json) => person.id)).not.toContain(buyerUser.id)
+  })
+})

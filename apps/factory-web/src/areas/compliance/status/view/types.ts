@@ -1,3 +1,4 @@
+import type { WaitingLine } from '../../missing/Waiting'
 import type { SectionLayoutValue, SectionSpec } from '@nexus/ui/patterns'
 import type { LiveState } from '../../../quality/_shared/model'
 import type { Actions, Board, CellDetail, Expiries, Feed, GateEvent } from '../api'
@@ -41,6 +42,8 @@ export interface StatusModel {
   readonly board: Read<Board>
   readonly feed: Read<Feed>
   readonly expiries: Read<Expiries>
+  /** What the orders wait for (the read of the Missing page). Without its answer the board never says that nothing blocks. */
+  readonly waiting: Read<readonly WaitingLine[]>
   readonly live: LiveState
   readonly asOf: string | null
   readonly layout: SectionLayoutValue

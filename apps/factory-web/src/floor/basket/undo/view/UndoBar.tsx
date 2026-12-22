@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, RotateCcw, UserCheck, X } from 'lucide-react'
+import { ArrowRight, Pencil, RotateCcw, UserCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -84,8 +84,9 @@ export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   return tb('homePage.flash.done', { code: name, dept: entry.to.shortName })
 }
 
-export function UndoBar({ model, onUndo, onClose, onAnyway, onAnywayClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void; readonly onAnyway?: (override: OverrideInput) => void; readonly onAnywayClose?: () => void }) {
+export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; /** The count of this Done was wrong: it goes to the team leader. */ readonly onCorrect?: (scanId: string) => void; readonly onClose: () => void; readonly onAnyway?: (override: OverrideInput) => void; readonly onAnywayClose?: () => void }) {
   const tb = useT(BASKET_NS)
+  const tc = useT('floor-counts')
   const { entry } = model
   const anyway = entry && model.asks && model.asks.length > 0 && onAnyway ? undoAnywayOf(entry, model.asks, tb) : null
   // owr-s5-10: a Done (S5 N25: a Start for) has Undo while its Undo time lasts (the store marks it `expired` after); the others always.
@@ -114,6 +115,11 @@ export function UndoBar({ model, onUndo, onClose, onAnyway, onAnywayClose }: { r
         {entry?.kind === 'release' && entry.labelProblem && !model.said ? <span className="fw-bk-undo-said">{tb('undo.labelNotPrinted')}</span> : null}
         {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
         <span className="fw-bk-undo-acts">
+          {onCorrect && entry?.kind === 'done' && entry.scanId && !entry.forPerson ? (
+            <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Pencil />} onClick={() => onCorrect(entry.scanId!)}>
+              {tc('correct.open')}
+            </FloorButton>
+          ) : null}
           {canUndo ? (
             <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
               {tb('undo.undo')}

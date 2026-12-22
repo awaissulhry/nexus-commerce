@@ -6,7 +6,7 @@ import { WORKORDERS_RELEASE } from '@nexus/factory-domain/production/work-orders
 import { releaseRefusal, type MaterialLine, type ReleaseCheckCode, type ReleaseChecklist } from '@nexus/factory-domain/production/work-orders/release'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
 // owr-ov-b1 (BLOCKS B11, B13, B14, B16; the override kit): the release's stops a person passes with a reason.
-import { OVERRIDE_REASON, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/permissions'
@@ -30,6 +30,10 @@ import { withGateRecords } from '../../compliance/gates/gate'
 // B-W2b-304 (SAL-241): the customers' credit checked again at the release (a hold stops it until a yes).
 import { creditGateInCommand, withCreditHolds } from '../../sales/credit/check'
 import { dropMaterialMemo } from '../dispatch/material-memo'
+import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
+import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { certificateProblems } from '../../compliance/type-changes/waiting'
+import { keepWithoutYes, yesProblems } from '../one-first/yes'
 
 /**
  * B-W2b-51: the release refused by its check (409 invalid_state with every blocker, as before), carrying the codes of the
@@ -85,8 +89,8 @@ export function draftRevisionOfChecks(checklist: Pick<ReleaseChecklist, 'checks'
   return null
 }
 
-/** The override names this code with a reason long enough (the kit's own rule). */
-const namedIn = (override: OverrideInput | undefined, code: string): boolean => override !== undefined && override.reason.trim().length >= OVERRIDE_REASON.min && override.codes.includes(code)
+/** The override passes this code (the kit's own rule: its tick, or a reason long enough). */
+const namedIn = (override: OverrideInput | undefined, code: string): boolean => overrideOutcome([{ code, words: code, overridable: true }], override).refused.length === 0
 
 /**
  * Who passes a stop of the product's own release, by its code: owr-s4-eb (BLOCKS E10) a change order's (CHANGE_ORDER_RELEASE_CODES)
@@ -177,6 +181,27 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
   }
 }
 
+/** What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, and the certificate. */
+async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly orderIds: readonly string[]; readonly checks: readonly CheckResult[] }> {
+  const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true }, distinct: ['orderId'] })
+  const problems: ExtraProblem[] = []
+  const orderIds: string[] = []
+  for (const { orderId } of orders) {
+    const mine = await yesProblems(tx, orderId)
+    if (mine.length > 0) orderIds.push(orderId)
+    problems.push(...mine)
+  }
+  problems.push(...(await certificateProblems(tx, [revisionId])))
+  const codes = [...new Set(problems.map((problem) => problem.code))]
+  return {
+    orderIds,
+    checks: codes.map((code) => {
+      const mine = problems.filter((problem) => problem.code === code)
+      return { code, words: mine.map((problem) => problem.words).join(' '), said: { en: mine.map((problem) => problem.said?.en ?? problem.words).join(' '), it: mine.map((problem) => problem.said?.it ?? problem.words).join(' ') }, overridable: true }
+    }),
+  }
+}
+
 /** Two releases at one site take their turns (waited for, never refused): each sees what the other promised. */
 async function lockSiteReleases(tx: CommandTx, tenantId: string, siteId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.work-order-release', ${tenantId}::uuid, ${siteId}::uuid), 0))`
@@ -199,7 +224,7 @@ export async function releaseWorkOrder(caller: CommandCaller, workOrderId: strin
   const { tenantId } = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_RELEASE)
   if (!beforeRelease(workOrder)) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; it was released already.`)
-  const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body))))
+  const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body, { byHand: true }))))
   dropMaterialMemo({ tenantId, companyId: workOrder.companyId, siteId: workOrder.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return answer
 }
@@ -212,7 +237,7 @@ export async function releaseWorkOrder(caller: CommandCaller, workOrderId: strin
  * as before; the caller checks its own right (workorders.release, or production.print.start) and wraps the command in
  * withCreditHolds + withGateRecords (their records are written after a rollback).
  */
-export async function releaseInCommand(tools: CommandTools, context: { readonly tenantId: string }, workOrderId: string, body: ReleaseInput, options: { readonly bumpVersion?: boolean } = {}): Promise<{ workOrder: WorkOrderView }> {
+export async function releaseInCommand(tools: CommandTools, context: { readonly tenantId: string }, workOrderId: string, body: ReleaseInput, options: { readonly bumpVersion?: boolean; /** Released by hand: the order's own questions are asked here (the print asked them for the whole order). */ readonly byHand?: boolean } = {}): Promise<{ workOrder: WorkOrderView }> {
   const { tenantId } = context
   const workOrder = (await readWorkOrder(tools.tx, workOrderId))!
   if (options.bumpVersion) {
@@ -248,7 +273,9 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
-    const passed = new Set((await passChecks(tools, sorted.warnings, body.override)).map((check) => check.code))
+    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null) : { orderIds: [], checks: [] }
+    const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
+    if (passed.has(REST_WITHOUT_YES)) await keepWithoutYes(tools, asked.orderIds)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.
     await creditGateInCommand(tools, { step: 'RELEASE', recordType: 'WorkOrder', recordId: current.id, label: `Work order ${current.number}`, companyId: current.companyId, partyIds: facts.cells.flatMap((cell) => (cell.partyId ? [cell.partyId] : [])) })

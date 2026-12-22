@@ -1,5 +1,6 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
+import { BuyingPageTabs } from '../../../../../../areas/purchasing/buying/PageTabs'
 import { ClaimsPage } from '../../../../../../areas/purchasing/claims/list/ClaimsPage'
 
 export const generateMetadata = officeTitle('shell:nav.purchasing.claims')
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.purchasing.claims')
 export default function PurchasingClaimsPage() {
   return (
     <Suspense>
+      <BuyingPageTabs on="bad" />
       <ClaimsPage />
     </Suspense>
   )

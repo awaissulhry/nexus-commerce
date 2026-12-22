@@ -103,7 +103,6 @@
         "removed": "Floor language removed at {site}."
       }
     },
-    "later": "A glossary of trade terms and a check of machine-translated messages come in later steps.",
     "done": {
       "saved_one": "1 company's language saved.",
       "saved_other": "{count} companies' languages saved."

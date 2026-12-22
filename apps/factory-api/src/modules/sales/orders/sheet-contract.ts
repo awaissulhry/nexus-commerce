@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { DESIGN_STEPS } from '@nexus/factory-domain/sales/before-work/rules'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
 import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
+import { lateView } from '../../production/late-view'
 import { newsCounts, waitCounts } from './page-contract' // s3-page (N14, N15)
 
 /**
@@ -103,6 +105,8 @@ const sheetRow = output({
   wantedFor: businessDate().nullable(),
   promised: businessDate().nullable(),
   daysLate: z.number().int().nullable(),
+  /** Late by the one rule of every page: the promised day is over, or the floor says it will be; null: neither, or it has left. */
+  late: lateView.nullable(),
   /** ORDER only: the production's stage and health words' keys, and whether a work order is held. */
   where: output({ stage: z.string().nullable(), health: z.string().nullable(), held: z.boolean() }).nullable(),
   picture: picture.nullable(),
@@ -206,6 +210,32 @@ export type SheetRowView = z.infer<typeof sheetRow>
 export type SheetLineView = z.infer<typeof sheetLine>
 
 // ---- the band of a Draft or Sent order (web B of5 frames today's /sales/orders/new?draft=<id> with it) -------------------------
+
+/** Who has the design of an order before its Confirm, and the day it would get (./before-work). */
+export const beforeWorkContract = defineContract({
+  params: input({ requestId: id() }),
+  response: {
+    200: output({
+      design: output({
+        step: z.enum(DESIGN_STEPS),
+        /** Whose it is now, or was last; null: nobody's. */
+        designer: output({ id: id(), name: z.string() }).nullable(),
+        /** Who one press gives it to; null: the office picks one. */
+        giveTo: output({ id: id(), name: z.string() }).nullable(),
+        since: instant().nullable(),
+        version: z.number().int(),
+        approvalId: id().nullable(),
+        words: z.string().nullable(),
+      }),
+      day: output({ wanted: businessDate().nullable(), today: businessDate(), usual: output({ day: businessDate(), days: z.number().int(), orders: z.number().int(), of: z.enum(['CUSTOMER', 'FACTORY']) }).nullable() }),
+    }),
+  },
+})
+
+export const remindContract = defineContract({
+  body: input({ kind: z.enum(['REQUEST', 'ORDER']), recordId: id(), what: z.enum(['PRICE', 'DESIGN']) }),
+  response: { 200: output({ who: z.array(z.string()), at: instant() }) },
+})
 
 export const requestBandContract = defineContract({
   params: input({ requestId: id() }),

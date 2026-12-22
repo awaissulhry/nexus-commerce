@@ -18,6 +18,7 @@ const TRACKING = 20
 export default definePartnerView({
   recordType: 'Shipment',
   group: 'orders',
+  rights: ['portal.salesOrders.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids) {
     const rows = await client.shipment.findMany({

@@ -106,7 +106,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => !['W0', 'W1', 'W2a', 'W2b', 'owb', 'owr'].includes(page.wave) && !page.early).map((page) => page.id)))).toEqual([])
     expect(rows(OFFICE_NAV).map((row) => row.href).filter((href) => !allowed.has(href))).toEqual([])
     const early = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.early).map((page) => page.id)))
-    expect(early).toEqual(['plant.settings', 'admin.overview'])
+    expect(early).toEqual(['plant.settings', 'admin.overview', 'admin.rules'])
     const deferred = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.deferred).map((page) => page.id)))
     // B-W2b-362: Sales › Made-to-measure is built (Owner 11-10 Q1 = A). owb- (base settle 7): the order workflow's nine pages
     // were declared and deferred, each until its session's page landed (S2, S3, S5); all nine are built (lead's end PR), each
@@ -189,13 +189,10 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/products/styles': 'product.styles.view', // GET /product/styles
       '/products/materials': 'product.materials.view', // GET /product/materials
       '/products/operations': 'product.routing.view', // GET /product/operations
-      '/products/sizes': 'product.styles.view', // GET /product/size-scales
+      '/products/set-up': 'product.styles.view', // GET /product/size-scales, /product/colours/library, /product/option-groups, /product/types
       '/products/samples': 'sales.samples.view', // GET /sales/samples/rounds (B-W2b-261)
       '/products/changes': 'product.changes.view', // GET /product/change-requests (B-W2b-244)
       '/products/projects': 'threads.read', // GET /projects (B-TH-248: every office person who reads threads)
-      '/products/colours': 'product.styles.view', // GET /product/colours/library (B-W2b-247)
-      '/products/options': 'product.styles.view', // GET /product/option-groups (B-W2b-242)
-      '/products/settings': 'product.styles.view', // GET /product/settings (B-W2b-239)
       '/planning/mrp': 'planning.view', // GET /planning/runs/latest
       '/planning/leather': 'planning.view', // GET /planning/leather/need (B-W2b-132)
       '/planning/board': 'planning.view', // GET /planning/schedule (B-W2a-45)
@@ -244,6 +241,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/production/bundles': 'production.bundles.view', // GET /production/bundles (B-W2b-59)
       '/production/dispatch': 'production.dispatch.view', // GET /production/dispatch/board (B-W2b-56)
       '/production/history': 'production.dispatch.view', // GET /production/history (S5 N26)
+      '/production/now': 'workorders.view', // GET /production/now
       '/production/baskets': 'workorders.view', // GET /production/baskets/board (owb-fl4, fl9)
       '/production/chains': 'workorders.view', // GET /production/chains (owb-fl4, fl9)
       '/production/teams': 'workorders.view', // GET /production/teams/board (owb-ss7)
@@ -312,6 +310,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/people/structure': 'people.view', // GET /people/structure
       '/people/by-customer': 'roles.assign', // GET /people/by-customer
       '/admin': 'companies.view', // the checklist reads the companies
+      '/admin/rules': 'sales.settings.manage', // GET /admin/rules: each rule asks its own page's right; the row opens for whoever may change one (alsoOpens)
       '/admin/companies': 'companies.view',
       '/admin/devices': 'devices.view',
       '/admin/users': 'users.view',
@@ -369,6 +368,9 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/warehouse/shipping',
       // B-W2b-355: Warehouse rules (inventory.stock.view).
       '/warehouse/settings',
+      // Settings: the warehouse keeps the places, the sending and the stock rules; Rules: the stock and the sending ones.
+      '/admin',
+      '/admin/rules',
       '/admin/import',
     ])
     // The sales role: all of Sales, Home's approvals and mail; of Quality only Nonconformances (B-W2a-68: sales raise NCRs
@@ -436,7 +438,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     const P = (...pages: string[]) => pages.map((page) => `/products/${page}`)
     const C = (...pages: string[]) => pages.map((page) => `/compliance/${page}`)
     // B-TH-248: Development › Projects after Changes, for every role (GET /projects reads with threads.read, which every office role holds).
-    const allProducts = P('styles', 'materials', 'samples', 'changes', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings')
+    const allProducts = P('styles', 'materials', 'samples', 'changes', 'projects', 'operations', 'set-up')
     const allCompliance = C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'tests', 'register', 'sourcing', 'reports', 'settings')
     const expected: Record<string, { products: string[]; compliance: string[]; instructions: boolean; milestones: boolean }> = {
       owner: { products: allProducts, compliance: allCompliance, instructions: true, milestones: true },
@@ -444,11 +446,11 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       quality_inspector: { products: allProducts, compliance: allCompliance, instructions: true, milestones: false },
       planner: { products: allProducts, compliance: C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'sourcing', 'settings'), instructions: false, milestones: true },
       // owb-b-f1d (the Owner's "Narrow it", 2026-11-28): no compliance.certificates.view, so no Compliance row (a product's tab only).
-      sales: { products: P('styles', 'materials', 'samples', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: false, milestones: false },
-      buyer: { products: P('styles', 'materials', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('tests'), instructions: false, milestones: true },
-      warehouse: { products: P('styles', 'materials', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('tests'), instructions: false, milestones: false },
-      floor_supervisor: { products: P('styles', 'materials', 'changes', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: true, milestones: false },
-      finance: { products: P('styles', 'materials', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: false, milestones: false },
+      sales: { products: P('styles', 'materials', 'samples', 'changes', 'projects', 'set-up'), compliance: [], instructions: false, milestones: false },
+      buyer: { products: P('styles', 'materials', 'changes', 'projects', 'set-up'), compliance: C('tests'), instructions: false, milestones: true },
+      warehouse: { products: P('styles', 'materials', 'projects', 'set-up'), compliance: C('tests'), instructions: false, milestones: false },
+      floor_supervisor: { products: P('styles', 'materials', 'changes', 'projects', 'operations', 'set-up'), compliance: [], instructions: true, milestones: false },
+      finance: { products: P('styles', 'materials', 'projects', 'operations', 'set-up'), compliance: [], instructions: false, milestones: false },
       read_only: { products: allProducts, compliance: allCompliance, instructions: true, milestones: true },
     }
     for (const [role, want] of Object.entries(expected)) {
@@ -608,7 +610,9 @@ describe('record links and list addresses (lib/records/record-links.ts)', () => 
   it('every list page an API list maps to is built and in the map', () => {
     for (const [api, page] of Object.entries(LIST_PAGES)) {
       expect(OFFICE_PAGES.has(page), `${api} → ${page}`).toBe(true)
-      expect(findAreaNavPlace(OFFICE_NAV, page)?.item?.href, api).toBe(page)
+      // A page of a joined row (Product set-up) stands under that row.
+      const item = findAreaNavPlace(OFFICE_NAV, page)?.item
+      expect(item && [item.href, ...(item.match ?? [])], api).toContain(page)
     }
   })
 
@@ -988,13 +992,13 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
 
 // ── owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): Production's menu opens with the prototype's four ──
 describe('Production opens with the order workflow prototype\'s four; Baskets board declares its number (owb-fl-lm9)', () => {
-  it('Baskets board · Teams · Order structures · Chains first, every other page after them; the first three carry a badge (owr-b-4)', () => {
+  it('Now, then Baskets board · Teams · Order structures · Chains first, every other page after them; the first three carry a badge (owr-b-4)', () => {
     const production = OFFICE_NAV.areas.find((area) => area.id === 'production')!
     const rows = production.sections!.flatMap((section) => section.items)
-    expect(rows.slice(0, 4).map((item) => item.id)).toEqual(['production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
-    expect(production.sections![0]!.items.slice(4).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch', 'production-history'])
+    expect(rows.slice(0, 5).map((item) => item.id)).toEqual(['production-now', 'production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
+    expect(production.sections![0]!.items.slice(5).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch', 'production-history'])
     // Nothing is lost (plan § 5 E): every page of the area keeps its row.
-    expect(rows).toHaveLength(17)
+    expect(rows).toHaveLength(18)
     // owr-b-4 (prototype pageCount 'board', 'teams', 'rules'): Teams = no team yet, Order structures = rules never used; Chains none.
     expect(rows.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
       ['production-baskets', 'production.baskets.onBoard'],

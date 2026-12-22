@@ -166,8 +166,6 @@
     "intro": "Richieste in garanzia e casi di assistenza per capo o lotto: quale garanzia vale, detto a parole, e cosa ha aperto il caso.",
     "new": "Nuovo caso",
     "more": "Altro",
-    "termsLater": "Condizioni di garanzia",
-    "termsLaterHint": "Arriva più avanti: le condizioni di garanzia per famiglia di prodotto.",
     "failed": "Non riesco a caricare i casi di assistenza",
     "noMatch": "Nessuna riga con questi filtri",
     "noMatchBody": "Togli un filtro, o tutti.",
@@ -185,7 +183,7 @@
     "copied_one": "{count} numero copiato",
     "copied_other": "{count} numeri copiati",
     "showMore": "Mostra altri",
-    "foot": "Nessun importo sul caso: il costo di una riparazione e il valore di un accredito stanno nei loro documenti. Codici causa e SLA arrivano più avanti."
+    "foot": "Nessun importo sul caso: il costo di una riparazione e il valore di un accredito stanno nei loro documenti."
   },
   "noAccess": {
     "title": "Non hai accesso ai casi di assistenza",
@@ -497,7 +495,6 @@
     "intro": "Cosa apre il caso per {customer} e il capo {garment}: ogni documento rimanda qui.",
     "introNoCustomer": "Una riparazione o un reso richiede un nostro cliente: prima indicalo nella scheda Caso.",
     "noGarment": "(nessuno indicato)",
-    "later": "Una sostituzione con cambio e una visita arrivano più avanti.",
     "repair": {
       "title": "Riparazione",
       "creates": "Apre una riparazione del capo, con il problema del caso: aspetta la merce, o parte ora se il cliente l'ha portata.",

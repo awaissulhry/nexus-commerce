@@ -113,9 +113,11 @@ describe('who is in the chat (pictures office-bridge, portal-bridge)', () => {
 })
 
 describe('the rooms the floor reads and its questions (N24)', () => {
-  it('Groups lists every one, everybody first; All and Unread only the ones with something new', () => {
-    expect(roomsForTab(ROOMS, 'GROUPS').map((room) => roomTitle(room, false, t))).toEqual(['Floor · everybody', 'Team Lena', 'Team Tilde'])
-    expect(roomsForTab(ROOMS, 'ALL').map((room) => room.team?.name)).toEqual(['Team Tilde'])
+  it('Floor lists every one, everybody first; All the ones somebody wrote in; Unread the ones with something new', () => {
+    expect(roomsForTab(ROOMS, 'FLOOR').map((room) => roomTitle(room, false, t))).toEqual(['Floor · everybody', 'Team Lena', 'Team Tilde'])
+    expect(roomsForTab(ROOMS, 'UNREAD').map((room) => room.team?.name)).toEqual(['Team Tilde'])
+    expect(roomsForTab(ROOMS, 'ALL').every((room) => room.lastAt !== null)).toBe(true)
+    expect(roomsForTab(ROOMS, 'GROUPS')).toEqual([])
     expect(roomsForTab(ROOMS, 'ORDERS')).toEqual([])
     expect(roomTitle(ROOMS[0]!, true, t)).toBe('Floor · everybody · Demo plant A1')
   })

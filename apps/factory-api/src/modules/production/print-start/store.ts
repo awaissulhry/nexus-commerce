@@ -265,10 +265,14 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
   })
 }
 
-/** The order's prints, oldest first. */
+/** "Is it printed?": the first print of an order that STANDS (none took it back). Every read asks it with this, never `kind: 'FIRST'` alone. */
+export const STANDING_PRINT = Object.freeze({ kind: 'FIRST' as const, takenBackBy: { is: null } })
+
+/** The order's prints that stand, oldest first: a print taken back and what was printed again of it are left out (their pages say "not valid"). */
 export async function printsOf(db: Reader, orderId: string) {
   const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  return rows.map((row) => ({
+  const back = rows.findLastIndex((row) => row.kind === 'TAKEN_BACK')
+  return rows.slice(back + 1).map((row) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',
     // owr-s3-6: a page may name its kind (MEASUREMENTS); none: a design page.

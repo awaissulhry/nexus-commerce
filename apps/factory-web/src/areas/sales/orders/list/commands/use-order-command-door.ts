@@ -1,11 +1,12 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import { approveTask, listRejectReasons, rejectTask } from '../../../../home/approvals/api'
 import { cancelOrder, closeOrder, getCancelCheck, getOrder, markReady, type Order } from '../../api'
 import { isStepUpCancelled, useStepUp } from '../../hooks'
 import { readProblem, writeProblem, type OrderAbilities } from '../../model'
+import { useEndUndo } from '../../record/take-back/use-end-undo'
 // owr-s2-a40a44 (BLOCKS A44; the override kit): the cancel stopped only by its draft work orders → the ONE "Do it anyway…" window.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
@@ -36,7 +37,7 @@ export function useOrderCommandDoor(
     readonly can: OrderAbilities
     readonly prefix: string
     /** A command went: the order as it answered (null: the yes — the host reads the row again), and what to say. */
-    readonly onDone: (done: { readonly id: string; readonly number: string; readonly command: WindowCommand | 'refuse'; readonly order: Order | null }) => void
+    readonly onDone: (done: { readonly id: string; readonly number: string; readonly command: WindowCommand | 'refuse'; readonly order: Order | null; /** The window said it itself: no second message. */ readonly quiet?: boolean }) => void
   },
 ): { model: OrderCommandModel | null; open: (row: { readonly id: string; readonly number: string }, command: WindowCommand, answer?: CancelAnswer) => void; actions: OrderCommandActions } {
   const [model, setModel] = useState<OrderCommandModel | null>(null)
@@ -46,6 +47,8 @@ export function useOrderCommandDoor(
   const stepUp = useStepUp(api)
   const onDone = useRef(input.onDone)
   onDone.current = input.onDone
+  const again = useRef<() => void>(() => undefined)
+  const ended = useEndUndo(useCallback(() => again.current(), []))
   // owr-s2-a40a44 (BLOCKS A44): what the cancel sent (the window's act sends the same again, with the reason).
   const answering = useRef<CancelAnswer | null>(null)
   const askedCancel = useRef<{ readonly reason: string; readonly typed: string; readonly extraOutcome: ExtraOutcome | null } | null>(null)
@@ -105,7 +108,13 @@ export function useOrderCommandDoor(
       turn.current += 1
       current.current = null
       setModel(null)
-      onDone.current({ id: order.id, number: order.number, command, order: answered })
+      const over = answered !== null && (command === 'cancel' || command === 'close') ? command : null
+      onDone.current({ id: order.id, number: order.number, command, order: answered, ...(over ? { quiet: true } : {}) })
+      // A cancel and a close say it themselves, with Undo; after it the host reads the row again.
+      if (over) {
+        again.current = () => onDone.current({ id: order.id, number: order.number, command: over, order: null, quiet: true })
+        ended({ kind: over === 'cancel' ? 'CANCEL' : 'CLOSE', id: order.id, number: order.number })
+      }
     } catch (error) {
       if (isStepUpCancelled(error)) return update(mine, (m) => ({ ...m, busy: false }))
       const warnings = anyway ? overrideWarningsOf(error) : null
@@ -130,6 +139,7 @@ export function useOrderCommandDoor(
       const now = current.current
       if (now) readCheck(turn.current, now.target.id)
     },
+    onConfirmedHere: ({ id, number }) => onDone.current({ id, number, command: 'confirm', order: null, quiet: true }),
     onReady: (reason) => void write((order) => markReady(api, order.id, { version: order.version, reason }), 'ready'),
     onCloseOrder: (reason) => void write((order) => closeOrder(api, order.id, { version: order.version, ...(reason ? { reason } : {}) }), 'close'),
     onCancel: (reason, typed, extraOutcome) => {

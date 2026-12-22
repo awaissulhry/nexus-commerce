@@ -64,18 +64,18 @@ const DELIVERED = recordOf('thread-docked')
 const NAME = DELIVERED.invoice.status === 'ready' ? DELIVERED.invoice.value.party.legalName : ''
 
 describe('owr-b-5a sample band 2 — the invoice: the design band, its parts in order', () => {
-  it('‹ Invoices · FT-2026-00031 · its customer · ONE pill · the type chip · Record payment · then ONE ⋯ (after the main button)', () => {
+  it('‹ Invoices · FT-2026-00031 · its customer · ONE pill · the type chip · Money came in… · then ONE ⋯ (after the main button)', () => {
     const { html } = page(DELIVERED)
     const band = bandOf(html)
     expect(band).toContain('class="fw-rcf-dband"')
     expect(html).not.toContain('nds-detailhdr')
     const text = textOf(band)
-    const at = ['Invoices', 'FT-2026-00031', NAME, 'TD01', 'Record payment'].map((part) => text.indexOf(part))
+    const at = ['Invoices', 'FT-2026-00031', NAME, 'TD01', 'Money came in…'].map((part) => text.indexOf(part))
     expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(band.match(/class="nds-pill /g)).toHaveLength(1) // ONE status
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
-    expect(band.indexOf('aria-haspopup="menu"')).toBeGreaterThan(band.indexOf('Record payment'))
+    expect(band.indexOf('aria-haspopup="menu"')).toBeGreaterThan(band.indexOf('Money came in…'))
     // The customer is the band's words, no longer a second time after the number.
     expect(band).not.toContain('fw-fin-title-sub')
   })
@@ -92,11 +92,11 @@ describe('owr-b-5a sample band 2 — the invoice: the design band, its parts in 
     expect(bandChatOf({ chatInBand: band.chatInBand === true, toPanel: true })).toBe(false)
   })
 
-  it('a draft: "Draft · <type>", Check and issue as the main, Delete the draft in the ⋯', () => {
+  it('a draft: "Draft · <type>", Invoice and send as the main, Delete the draft in the ⋯', () => {
     const { html } = page(recordOf('draft-ready'))
     const band = bandOf(html)
     expect(textOf(band)).toMatch(/Draft · /)
-    expect(mainOf(band)).toMatch(/^Check and issue/)
+    expect(mainOf(band)).toMatch(/^Invoice and send/)
     expect(linesOf(band)).toContain('delete')
   })
 

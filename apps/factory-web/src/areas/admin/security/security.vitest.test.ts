@@ -11,7 +11,6 @@ import { LOCALES, type Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor, placeholdersOf } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
-import { designScreen as overviewScreen } from '../overview/fixtures'
 import { designScreen as rolesScreen } from '../roles/fixtures'
 import { ATTENTION_KINDS, DRILL_STATES, PROTECTION_FACTS, PROTECTION_STATES, REFUSAL_CODES, STATUS_PARTS, STATUS_STATES, type AttentionItem, type Drill, type StatusLine, type TwoFactorRole } from './api'
 import { designScreen } from './fixtures'
@@ -26,7 +25,7 @@ import { drillColumns, twoFactorColumns } from './view/SecurityView'
 
 /**
  * SCR-166 Security & health (B-W2a-36), with the parts it adds to SCR-012 (Role › Scope rules › Two-factor) and SCR-165
- * (All settings › Needs attention): every word in it and en with the same placeholders, every key the code names
+ * (Needs attention): every word in it and en with the same placeholders, every key the code names
  * (literally or from an enum) exists, the page's rules, every design case drawn in both languages with no key left on
  * screen, and each list's cells drawn alone (AG Grid draws cells only in a browser).
  */
@@ -155,10 +154,10 @@ function render(screen: DesignScreen<unknown>, model: unknown, locale: Locale): 
 describe('every design case draws in both languages with no key left on screen', () => {
   it('SCR-166 has every state the design names', () => {
     const ids = designScreen.cases.map((item) => item.id).join(' ')
-    for (const state of ['loading', 'error', 'no-permission', 'read-only', 'drill-none', 'drill-failed', 'drill-dialog', 'tf-ask', 'tf-lockout', 'tf-step-up']) expect(ids).toContain(state)
+    for (const state of ['loading', 'error', 'no-permission', 'read-only', 'drill-none', 'drill-failed', 'drill-dialog', 'tf-ask', 'tf-lockout', 'tf-step-up', 'attention', 'attention-error']) expect(ids).toContain(state)
   })
   const added = (screen: DesignScreen<unknown>, prefix: RegExp) => ({ ...screen, cases: screen.cases.filter((item) => prefix.test(item.id)) }) as DesignScreen<unknown>
-  for (const screen of [designScreen as DesignScreen<unknown>, added(rolesScreen as DesignScreen<unknown>, /two-factor|role-rules/), added(overviewScreen as DesignScreen<unknown>, /attention/)]) {
+  for (const screen of [designScreen as DesignScreen<unknown>, added(rolesScreen as DesignScreen<unknown>, /two-factor|role-rules/)]) {
     for (const locale of LOCALES) {
       it(`${screen.screen} in ${locale}: ${screen.cases.length} cases`, () => {
         expect(screen.cases.length).toBeGreaterThan(3)

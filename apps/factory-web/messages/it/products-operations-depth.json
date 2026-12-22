@@ -60,7 +60,6 @@
     "noBasic": "Non registrato (l'SMV è stato digitato)",
     "formula": "{basic} min + {allowances} % = {smv} min",
     "notYetMoved": "La libreria mostra ancora {minutes} min finché il controllo orario non la porta alla versione in vigore.",
-    "suggestedLater": "Un SMV suggerito dai tempi registrati arriverà più avanti.",
     "typed": {
       "governed": "L'SMV non si digita più qui: lo governa una versione approvata. Proponi una modifica.",
       "allowances": "L'SMV è calcolato da tempo base e maggiorazioni: proponi una modifica per impostare nuovi valori.",
@@ -213,7 +212,7 @@
     "pieceRatesWhy_other": "{count} tariffe a cottimo sono pagate su questo SMV.",
     "pieceRatesNoRight": "il tuo ruolo non legge i cottimi",
     "changes": "Modifiche e versioni",
-    "changesNotBuilt": "arriva con la sua pagina; le modifiche in attesa sono sotto il riquadro in Operazioni",
+    "changesNotBuilt": "le modifiche in attesa sono sotto il riquadro in Operazioni",
     "changesWhy": "Lì le modifiche SMV sono elencate con le modifiche degli articoli.",
     "changesNoRight": "il tuo ruolo non legge le modifiche",
     "notBuilt": "non ancora aperta"

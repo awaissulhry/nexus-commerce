@@ -1,17 +1,17 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, Landmark, Layers, UserRound } from 'lucide-react'
+import { Check, Layers, UserRound } from 'lucide-react'
 import type { LookWithDesign } from '@nexus/factory-domain/documents/look/contracts'
-import { Field, SummaryTable } from '@nexus/ui/components'
-import { Button, Input, Pill } from '@nexus/ui/primitives'
+import { SummaryTable } from '@nexus/ui/components'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Combobox, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListState } from '../../../shared/view/parts'
-import { bankDraftOf, LAW_ROWS, type BankDraft, type LooksDialog, type LooksModel } from '../model'
+import { LAW_ROWS, type LooksDialog, type LooksModel } from '../model'
 import { paperOnScreen, pictureSrcOf } from '../paper/on-screen'
 import { PaperView } from '../paper/view/PaperView'
+import { BankDialog } from './BankDialog'
 import type { LooksActions } from './LooksView'
 
 /** The page's windows: a customer for a look of their own, the bank account, the versions with what the law wants. */
@@ -22,7 +22,16 @@ export function LooksDialogs({ model, actions }: { model: LooksModel; actions?: 
     case 'customer':
       return <CustomerDialog dialog={dialog} busy={model.busy !== null} actions={actions} />
     case 'bank':
-      return <BankDialog model={model} problem={dialog.problem} actions={actions} />
+      return (
+        <BankDialog
+          details={model.bank.status === 'ready' ? model.bank.details : null}
+          companyName={model.read.status === 'ready' ? model.read.page.basics.companyName : ''}
+          busy={model.busy !== null}
+          problem={dialog.problem}
+          onClose={() => actions?.onClose?.()}
+          onSave={(draft) => actions?.onBank?.(draft)}
+        />
+      )
     case 'versions':
       return <VersionsDialog dialog={dialog} model={model} actions={actions} />
   }
@@ -46,61 +55,6 @@ function CustomerDialog({ dialog, busy, actions }: { dialog: Extract<LooksDialog
           </p>
         )}
       </div>
-    </Modal>
-  )
-}
-
-function BankDialog({ model, problem, actions }: { model: LooksModel; problem: string | null; actions?: LooksActions }) {
-  const t = useT('admin-looks')
-  const ta = useT('admin')
-  const details = model.bank.status === 'ready' ? model.bank.details : null
-  const companyName = model.read.status === 'ready' ? model.read.page.basics.companyName : ''
-  const [draft, setDraft] = useState<BankDraft>(() => (details ? bankDraftOf(details, companyName) : { accountHolder: companyName, iban: '', bic: '', bankName: '' }))
-  const close = () => actions?.onClose?.()
-  const set = (patch: Partial<BankDraft>) => setDraft((current) => ({ ...current, ...patch }))
-  return (
-    <Modal
-      open
-      icon={Landmark}
-      title={t('bank.title')}
-      size="sm"
-      onClose={close}
-      footer={
-        <>
-          <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" type="submit" form="fw-lk-bank" disabled={model.busy !== null}>
-            {t('save')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="fw-lk-bank"
-        className="fw-lk-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (model.busy === null) actions?.onBank?.(draft)
-        }}
-      >
-        <Field label="IBAN" hint={draft.iban.trim() === '' && details?.bank ? t('bank.takesOff') : undefined}>
-          <Input value={draft.iban} maxLength={60} spellCheck={false} autoComplete="off" onChange={(event) => set({ iban: event.target.value })} />
-        </Field>
-        <Field label={t('bank.name')}>
-          <Input value={draft.bankName} maxLength={200} onChange={(event) => set({ bankName: event.target.value })} />
-        </Field>
-        <Field label={t('bank.holder')}>
-          <Input value={draft.accountHolder} maxLength={200} onChange={(event) => set({ accountHolder: event.target.value })} />
-        </Field>
-        <Field label="BIC" hint={t('bank.bicHint')}>
-          <Input value={draft.bic} maxLength={20} spellCheck={false} autoComplete="off" onChange={(event) => set({ bic: event.target.value })} />
-        </Field>
-        <p className="fw-adm-hint">{t('bank.where')}</p>
-        {problem && (
-          <p className="fw-lk-error" role="alert">
-            {problem === 'problem.invalid' ? t('bank.invalid') : ta(problem)}
-          </p>
-        )}
-      </form>
     </Modal>
   )
 }

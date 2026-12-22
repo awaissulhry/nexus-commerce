@@ -365,7 +365,6 @@
     "doneQuote": "Confirmed as quote {number}.",
     "fromDraft": "As in the draft",
     "go": "Confirm order…",
-    "goQuote": "Confirm as a quote",
     "noRows": "An order needs at least one product: add one first.",
     "nothingAsked": "Nothing: every row is ready.",
     "open": "Open the order",
@@ -375,8 +374,7 @@
     "title": "Confirm order",
     "travel": "On the order line as words: {words}",
     "travelQuote": "On the quote line as words: {words}",
-    "window": "Confirm {title} as an order",
-    "windowQuote": "Confirm {title} as a quote"
+    "window": "Confirm {title} as an order"
   },
   "dw": {
     "status": {

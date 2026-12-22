@@ -123,10 +123,10 @@ describe('every W2a payments design case draws in both languages with no key on 
       }
     }
   })
-  it('the tile and the band’s Refund are on the payments page', () => {
+  it('what is to give back and the band’s Refund are on the payments page', () => {
     const item = paymentsScreen.cases.find((entry) => entry.id === 'w2a-refunds-tile')!
     const html = render(paymentsScreen as unknown as DesignScreen<unknown>, item.model, 'en')
-    expect(html).toContain('Refunds to make')
+    expect(html).toContain('To give back')
     expect(html).toContain('Refund…')
   })
   it('the dynamic words exist in both languages', () => {

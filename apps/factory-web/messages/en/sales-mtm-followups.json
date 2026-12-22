@@ -11,7 +11,7 @@
     "held": {
       "right": "Your roles do not show measurements: opening the review needs the right to see measurements (body data)."
     },
-    "off": "Made-to-measure has stopped for {garment}: its rules are off until the Owner starts them again (Products › Sizes & measurements › Measurement templates).",
+    "off": "Made-to-measure has stopped for {garment}: its rules are off until the Owner starts them again (Products › Product set-up › Sizes › Measurement templates).",
     "after": "The production manager reviews (the right to review measurements); nobody confirms measures they took.",
     "reading": "Reading the made-to-measure units…",
     "failed": "Couldn’t read the made-to-measure units",
@@ -60,7 +60,7 @@
     "openOrder": "Open the order",
     "held": {
       "right": "It needs the rights to decide returns, manage orders and see measurements.",
-      "off": "Made-to-measure has stopped for the unit’s measurement template: the Owner starts it again (Products › Sizes & measurements › Measurement templates).",
+      "off": "Made-to-measure has stopped for the unit’s measurement template: the Owner starts it again (Products › Product set-up › Sizes › Measurement templates).",
       "decide": "Save the decision of line {seq} as Remake first.",
       "status": "The goods must have arrived (received or inspected) before the remake order.",
       "offline": "You are offline: make it when the network is back.",

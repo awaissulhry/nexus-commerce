@@ -2,13 +2,14 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Hourglass, Truck, Warehouse } from 'lucide-react'
+import { CheckCircle2, Hourglass, PackageOpen, Truck, Warehouse, Globe2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { countryName } from '../../papers-needed/model'
 import { rowsOf, type WarehouseRow, type WarehouseSection } from '../model'
 import '../../ready-to-ship/ready-to-ship.css'
 
@@ -34,6 +35,8 @@ export interface OurWarehousesViewModel {
 export interface OurWarehousesViewActions {
   readonly onSendOn?: (shipmentId: string) => void
   readonly onArrived?: (shipmentId: string) => void
+  /** "Send pieces…": some of it, to one person. */
+  readonly onPieces?: (shipmentId: string) => void
   readonly onRetry?: () => void
 }
 
@@ -96,6 +99,7 @@ function WarehouseBlock({ section, model, actions }: { section: WarehouseSection
 
 function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWarehousesViewModel; actions: OurWarehousesViewActions }): ReactElement {
   const t = useT('our-warehouses')
+  const locale = useLocale()
   const first = row.salesOrders[0] ?? null
   const orderHref = (id: string) => `${model.prefix}/sales/orders/${encodeURIComponent(id)}?tab=shipments`
   const shipmentHref = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.shipmentId)}`
@@ -137,6 +141,12 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
                 <Truck size={12} aria-hidden /> {t('flag.onTheWay')}
               </Tag>
             )}
+            {row.gone > 0 ? <Tag>{t('flag.gone', { count: row.gone })}</Tag> : null}
+            {row.border ? (
+              <Tag tone={row.border.destination === 'EXPORT' ? 'warning' : 'neutral'}>
+                <Globe2 size={12} aria-hidden /> {t(`flag.border.${row.border.destination}`, { country: countryName(row.border.to, locale) })}
+              </Tag>
+            ) : null}
             {row.label ? (
               <Tag tone="success">
                 <CheckCircle2 size={12} aria-hidden /> {t('flag.label')}
@@ -148,7 +158,12 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
             )}
           </span>
         </div>
-        {here && model.acts.sendOn ? (
+        {here && model.acts.sendOn && row.pieces > (row.gone > 0 ? 0 : 1) ? (
+          <Button size="sm" onClick={() => actions.onPieces?.(row.shipmentId)}>
+            <PackageOpen size={14} aria-hidden /> {t('act.pieces')}
+          </Button>
+        ) : null}
+        {here && model.acts.sendOn && row.gone === 0 ? (
           <Button size="sm" onClick={() => actions.onSendOn?.(row.shipmentId)}>
             <Truck size={14} aria-hidden /> {t('act.sendOn')}
           </Button>

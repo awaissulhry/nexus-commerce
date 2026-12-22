@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, ArrowDown, ArrowUp, MoreHorizontal, Plus, RotateCcw, Search, SlidersHorizontal, XCircle } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, Plus, RotateCcw, Search, SlidersHorizontal, XCircle } from 'lucide-react'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
-import { Banner, Card, EmptyState, Field as DsField, Menu } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Field as DsField } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, InfoTip, Input, Pill, SegmentedControl, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { CellSaveMark, Listbox, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -16,7 +16,6 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { LiveState } from '../../../../shell/live/use-live'
 import type { Editor, EditorField, ListValue, RecordKey } from '../api'
 import {
-  BUILT_TABS,
   draftOfField,
   fieldsOfList,
   FIELDS_NS,
@@ -410,12 +409,6 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </div>
         <div className="fw-flds-actions">
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': t('band.more') }}
-            items={[{ id: 'export', label: t('band.export'), disabled: true, description: t('later.W3') }]}
-          />
           <Button variant="primary" heldReason={addHeld ? t(addHeld) : null} onClick={() => actions?.onDialog?.({ kind: 'field', mode: 'new', fieldId: null, draft: newDraftFor(model), fault: null })} aria-keyshortcuts="c">
             <Plus size={14} aria-hidden /> {t('band.add')}
           </Button>
@@ -452,10 +445,9 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
             size="sm"
             wrap
             value={model.tab}
-            onChange={(value) => BUILT_TABS.has(value as FieldsTab) && actions?.onTab?.(value as 'fields' | 'picklists')}
-            options={TABS.map((tab) => ({ value: tab, label: t(`tabs.${tab}`), disabled: !BUILT_TABS.has(tab), title: BUILT_TABS.has(tab) ? undefined : t('later.W3') }))}
+            onChange={(value) => actions?.onTab?.(value as FieldsTab)}
+            options={TABS.map((tab) => ({ value: tab, label: t(`tabs.${tab}`) }))}
           />
-          <InfoTip tip={t('tabs.later')} />
         </section>
       </div>
 

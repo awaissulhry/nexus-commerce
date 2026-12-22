@@ -78,6 +78,8 @@ export const partnerMessageView = output({
    * fd/threads/chat/floor-bridge PAPER_WAITS_WORDS.portal) — never its name, size, id or how many; absent: nothing waits.
    */
   fileWaits: z.literal(true).optional(),
+  /** On the reader's side's own message: somebody of the factory opened the chat since (the company, never who). Absent: sent. */
+  seen: z.literal(true).optional(),
   /** Session 5 N24: "Update" · "Question" on a floor person's post in a chat with the floor; absent: a plain message. */
   floorKind: z.enum(FLOOR_KINDS).optional(),
   // ---- B-TH-050 (thread-G20): the shared message it answers or corrects, and the newest shared message that corrects it ("Corrected

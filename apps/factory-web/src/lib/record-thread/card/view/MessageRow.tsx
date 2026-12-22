@@ -2,7 +2,7 @@
 
 import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Fragment, useId, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { Ban, CheckCheck, CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Reply, Trash2 } from 'lucide-react'
+import { Ban, Check, CheckCheck, CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Reply, Trash2 } from 'lucide-react'
 import { INTL_LOCALE } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
 import { FLASH_MS } from '../../feed/model'
@@ -69,8 +69,10 @@ export interface RowModel {
    * Reply, no bin; the host's menu keeps only "What it said" for the owner.
    */
   readonly deleted?: boolean
-  /** owr-s1-5 (C3): a quiet / system line — never the grey ticks. */
+  /** A quiet or system line, or a mail (its own delivery mark speaks): no ticks. */
   readonly system?: boolean
+  /** The reader's own message was opened by the other side, in the host's words ("Seen by Seed Racing"); absent: sent. */
+  readonly seen?: string | null
 }
 
 /** A row's words: the text and the repeated part of a mail (behind "…"); `erased`: removed after a privacy request; null: none. */
@@ -311,8 +313,8 @@ export function MessageRow({
       {footSlots?.marks}
       {footSlots?.time ?? timeWords}
       {footSlots?.end}
-      {/* owr-s1-5 (C3; prototype chat.js :63): grey ticks on my own message — it only says "sent": never blue, no read state. */}
-      {place.side === 'mine' && !message.system && !message.pending && !message.failed ? <FootIcon className="fw-rt-tk" word={t('foot.sent')} icon={<CheckCheck size={14} aria-hidden />} /> : null}
+      {/* One tick: sent. Two: somebody of the other side opened the chat since (the company, never who). */}
+      {place.side === 'mine' && !message.system && !message.pending && !message.failed && body !== 'deleted' ? <FootIcon className={message.seen ? 'fw-rt-tk is-seen' : 'fw-rt-tk'} word={message.seen ?? t('foot.sent')} icon={message.seen ? <CheckCheck size={14} aria-hidden /> : <Check size={14} aria-hidden />} /> : null}
     </BubbleFoot>
   )
 

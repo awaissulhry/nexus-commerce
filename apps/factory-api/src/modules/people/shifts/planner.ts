@@ -64,7 +64,7 @@ export interface PlannedPerson {
 
 /** The people matching `where` (last name, first name order), with their open leaver case's last working day. */
 export async function peopleFacts(client: Client, where: Prisma.EmployeeWhereInput, take?: number): Promise<PlannedPerson[]> {
-  const rows = await client.employee.findMany({ where, select: PERSON_SELECT, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }], ...(take ? { take } : {}) })
+  const rows = await client.employee.findMany({ where: { AND: [where, { addedByMistakeAt: null }] }, select: PERSON_SELECT, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }], ...(take ? { take } : {}) })
   const cases = rows.length === 0 ? [] : await client.leaverCase.findMany({ where: { employeeId: { in: rows.map((row) => row.id) }, status: 'OPEN' }, select: { employeeId: true, lastWorkingDay: true } })
   const leaving = new Map(cases.map((row) => [row.employeeId, dayOf(row.lastWorkingDay)]))
   return rows.map((row) => ({ ...row, startDate: dayOf(row.startDate), endDate: row.endDate ? dayOf(row.endDate) : null, lastWorkingDay: leaving.get(row.id) ?? null }))

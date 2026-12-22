@@ -147,7 +147,13 @@ function MachineRecordBody({ model, actions, thread }: { model: MachineRecordMod
   ) : undefined
   // owr-b-6a (plan § 3 D12, R6): the band's ONE main is Report a problem; New job for it was a second button beside it — now the TOP line
   // of the ⋯ (a link to the new-job window; held in words without plant.jobs.manage).
-  const primary = retired ? undefined : (
+  const primary = retired ? (
+    manage ? (
+      <Button size="sm" variant="primary" onClick={() => actions?.onBackInUse?.()}>
+        {t('machineRecord.backInUse')}
+      </Button>
+    ) : undefined
+  ) : (
     <Button size="sm" variant="primary" heldReason={value.canReport ? null : t('held.noReport')} asChild={value.canReport}>
       {value.canReport ? (
         <Link href={`${model.prefix}/plant/requests?report=1&machine=${encodeURIComponent(machine.id)}`} aria-keyshortcuts="r">
@@ -304,7 +310,6 @@ function Overview({ model, value, actions, manage, place }: { model: MachineReco
                   { label: t('machine.workCentre'), value: machine.workCentre ? `${machine.workCentre.code} · ${machine.workCentre.name}` : '—' },
                   ...(model.can.parties ? [{ label: t('machine.supplier'), value: machine.supplier ? `${machine.supplier.code} · ${machine.supplier.name}` : '—' }] : []),
                   ...(model.can.cost ? [{ label: t('machine.cost'), value: <Cost minor={machine.purchaseCost} /> }] : []),
-                  { label: t('record.criticality'), value: t('record.criticalityLater') },
                   { label: t('machine.note'), value: machine.note ?? '—' },
                 ]}
               />

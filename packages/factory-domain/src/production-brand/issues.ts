@@ -234,6 +234,7 @@ export function firstTaker(chain: readonly (string | null)[], takes: ReadonlySet
 export const PROBLEM_WORDS = Object.freeze({
   // The customer's (portal) refusals: they never name anyone, nor another customer.
   NOT_IN_PRODUCTION: { it: 'Questo ordine non è in produzione: scrivete nella sua conversazione.', en: 'This order is not in production: write in its conversation.' },
+  PICTURES_ONE: { it: 'Le foto vanno con il problema di un solo ordine.', en: 'Pictures go with a problem of one order.' },
   NOT_SENT: { it: 'Messaggio non inviato.', en: 'Message not sent.' },
   NONE_SENT: { it: 'Nessun messaggio inviato.', en: 'No message was sent.' },
   // The office's.

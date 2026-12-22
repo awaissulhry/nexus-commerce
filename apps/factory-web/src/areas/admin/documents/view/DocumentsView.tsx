@@ -140,7 +140,6 @@ function Documents({ model, actions }: { model: DocumentsViewModel; actions?: Do
       />
       <PageNotice namespace="admin-documents" notice={model.notice} onDismiss={actions?.onDismissNotice} nameOf={nameOf} />
       <Numbers model={model} actions={actions} />
-      <p className="fw-adm-hint">{t('docs.later')}</p>
       <NewSeriesModal model={model} actions={actions} />
       <SeriesModal model={model} actions={actions} />
       <CloseSeriesModal model={model} actions={actions} />

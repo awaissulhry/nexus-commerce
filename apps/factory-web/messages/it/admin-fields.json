@@ -2,17 +2,12 @@
   "band": {
     "label": "Campi e liste",
     "reading": "Lettura…",
-    "more": "Altre azioni",
-    "export": "Esporta la configurazione",
     "add": "Aggiungi campo"
   },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Non in linea"
-  },
-  "later": {
-    "W3": "Arriva in una versione successiva"
   },
   "pick": {
     "title": "Per quale scheda",
@@ -24,11 +19,7 @@
   "tabs": {
     "label": "Che cosa modificare",
     "fields": "Campi personalizzati",
-    "picklists": "Liste di valori",
-    "statuses": "Stati",
-    "tags": "Etichette",
-    "validation": "Controlli",
-    "later": "Stati, etichette e controlli arrivano in una versione successiva."
+    "picklists": "Liste di valori"
   },
   "recordType": {
     "CUSTOMER": "Cliente",

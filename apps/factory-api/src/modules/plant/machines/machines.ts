@@ -3,13 +3,13 @@ import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-dom
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { PLANT_MACHINES_MANAGE, PLANT_REPORT, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
-import { machineDraftProblems, normalAssetNumber, OPEN_JOB_STATUSES, OPEN_REQUEST_STATUSES, retireRefusal, type MachineStatus, type MachineTile } from '@nexus/factory-domain/plant/rules'
+import { lockedWords, machineDraftProblems, normalAssetNumber, OPEN_JOB_STATUSES, OPEN_REQUEST_STATUSES, retireRefusal, type MachineStatus, type MachineTile } from '@nexus/factory-domain/plant/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, may, officeOf, problemsError, refused, scopeOf } from '../access'
 import { endPlansOfMachineInCommand } from '../statutory/plans'
 import { machineBar, machineSearch } from './bar'
-import { auditedMachine, jobViews, JOB_COLUMNS, lockMachine, machineCard, machineViews, moveMachine, readMachine, REQUEST_COLUMNS, requestViews, MACHINE_COLUMNS, type MachineRow } from '../store'
+import { auditedMachine, jobViews, JOB_COLUMNS, lockMachine, locksOf, machineCard, machineViews, moveMachine, readMachine, REQUEST_COLUMNS, requestViews, MACHINE_COLUMNS, type MachineRow } from '../store'
 
 /**
  * The machine and equipment register (B-W2a-35; QHS-162; design plant.machines SCR-150): office routes, plant.view to read
@@ -22,7 +22,8 @@ import { auditedMachine, jobViews, JOB_COLUMNS, lockMachine, machineCard, machin
  *                                     hint), its open requests and its maintenance history
  *   POST  /plant/machines             a machine at a site, RUNNING, with its class and place (its asset number is the QR tag)
  *   PATCH /plant/machines/:machineId  its class, facts, place, supplier, cost (the cost grain), note
- *   POST  /plant/machines/:machineId/retire  retired for good, with the reason (not while a request or job is open)
+ *   POST  /plant/machines/:machineId/retire  retired, with the reason (not while a request or job is open)
+ *   POST  /plant/machines/:machineId/back-in-use  the way back: it runs again with its number and history
  *
  * Every write is one command() on the machine row (locked first), with an Idempotency-Key and the version read; the
  * …_quality_plant_w2a_guards Machine trigger stays the last word.
@@ -271,6 +272,31 @@ export async function retireMachine(caller: CommandCaller, machineId: string, bo
     await endPlansOfMachineInCommand(tools, machine.id, `Machine ${machine.assetNumber} retired: ${body.reason.trim()}`.slice(0, 500))
     const [view] = await machineViews(tx, [(await readMachine(tx, context, machine.id))!], context)
     return { machine: view! }
+  })
+  return { ...result, replayed }
+}
+
+/**
+ * POST /plant/machines/:machineId/back-in-use: the way back of Retire (plant.machines.manage). The machine runs again with its number and
+ * its history. One that was marked unsafe comes back only after a technician signed it safe (H1). Its yearly checks ended with the
+ * retirement and stay ended: how many is answered, so the page says to plan them again.
+ */
+export async function backInUse(caller: CommandCaller, machineId: string, body: { readonly version: number }, idempotencyKey?: string) {
+  const context = officeOf(caller)
+  const known = isUuid(machineId) ? await caller.withClient((client) => readMachine(client, context, machineId)) : null
+  if (!known) throw new NotFoundError('Machine not found.')
+  assertMay(context, PLANT_VIEW, known, 'Machine')
+  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, 'Machines of this site come back in use by a role that keeps them.')
+  const { result, replayed } = await command(caller, { name: 'plant.machineBackInUse', idempotencyKey, input: { machineId, ...body } }, async (tools) => {
+    const { tx } = tools
+    const machine = (await lockMachine(tx, context, machineId))!
+    assertVersion('machine', machine.version, body.version)
+    if (machine.status !== 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is in use already.`)
+    if ((await locksOf(tx, [machine.id])).has(machine.id)) refused(lockedWords(machine.assetNumber, 'it comes back in use only after that'))
+    const endedPlans = await tx.machineCheckPlan.count({ where: { machineId, status: 'ENDED', endedAt: { gte: machine.statusSince } } })
+    await moveMachine(tools, machine, 'RUNNING', { reason: null, cause: 'RETIRE', recordType: 'Machine', recordId: machine.id, by: byOf(context) })
+    const [view] = await machineViews(tx, [(await readMachine(tx, context, machine.id))!], context)
+    return { machine: view!, endedPlans }
   })
   return { ...result, replayed }
 }

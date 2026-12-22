@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { UserStatus } from '@nexus/factory-db'
 import { PARTNER_KINDS } from '@nexus/factory-domain/auth/partners/kinds'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { inviteContract } from '../invitations/contract'
 
 /** The user list and the lifecycle commands (features PLT-015, PLT-016, PLT-070). */
 
@@ -75,6 +76,23 @@ export const signInLinkContract = defineContract({
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
       /** Only with `link`: the one-time link (72 hours). Never stored, never logged. */
       link: z.string().optional(),
+      /** Only with `sent`, for a person who waits for a new phone: the code to tell them by voice, once. Never in the mail, never stored. */
+      code: z.string().optional(),
+    }),
+  },
+})
+
+/** "New phone" (sign-in-link.ts): the old phone and password stop, the roles stay; the answer is the sign-in link's. */
+export const newPhoneContract = signInLinkContract
+
+/** A closed login opens again with the roles of its last day (open-again.ts): the invitation's answer, and what came back. */
+export const openAgainContract = defineContract({
+  params: input({ userId: id() }),
+  response: {
+    200: inviteContract.response[200].extend({
+      rolesBack: z.number().int(),
+      /** Roles that did not come back: they ran out, or are put away. */
+      rolesLeft: z.array(z.string()),
     }),
   },
 })

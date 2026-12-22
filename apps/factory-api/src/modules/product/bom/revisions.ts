@@ -16,6 +16,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
+import { usualDepartments } from '../types/types'
 import { copyRoutes } from '../routes/store' // owb-pd2 2.3: the routes travel into the next draft
 import { openTypeChangeReviewsInCommand } from '../../compliance/type-changes/detect'
 import { assertMayOverrideEditRule, editRuleCheck, requireEditRule } from '../lifecycle/edit-rule'
@@ -79,6 +80,18 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
   assertMayOverrideEditRule(context, style.companyId, body.override) // owr-s4-eb (E12)
 
   const { result } = await command(caller, { name: 'product.bom.copyRevision', idempotencyKey, input: { styleId, sourceId, ...body } }, async (tools) => {
+    const id = await copyRevisionInCommand(tools, styleId, sourceId, body, changeOrder)
+    return bomViewInTx(tools.tx, styleId, id)
+  }).catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
+    throw error
+  })
+  return result
+}
+
+/** The copy itself, inside the caller's command (its right is the caller's business: ../save-and-use): the new DRAFT's id. */
+export async function copyRevisionInCommand(tools: CommandTools, styleId: string, sourceId: string, body: CopyRevisionBody, changeOrder?: DraftFor): Promise<string> {
+  {
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const source = await findRevision(tx, styleId, sourceId)
@@ -201,12 +214,8 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     tools.audit({ recordType: 'Style', recordId: styleId, companyId: locked.companyId, after: { revision: { id, revision, status: 'DRAFT', copiedFrom: source.revision } } })
     if (changeOrder) await linkDraftInCommand(tools, changeOrder, { styleId, revisionId: id, revision })
     tools.emit({ type: 'style.revision_created', subject: styleId, companyId: locked.companyId, payload: { styleId, code: locked.code, revisionId: id, revision } })
-    return bomViewInTx(tx, styleId, id)
-  }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
-    throw error
-  })
-  return result
+    return id
+  }
 }
 
 /** What changed from one revision's BOM to another's (both of this style). */
@@ -239,8 +248,35 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
 }
 
 /**
- * owr-s4-ea E1 (BLOCKS.md flow E; the lead's yes, 2026-12-04): a revision released as is WITHOUT a routing step gets ONE scanned "Make"
- * step, so its work orders keep a scan point (E6, the scan model, stays hard): the default library operation of the first open
+ * A revision released WITHOUT a routing step takes its kind's USUAL WAY (Product set-up: the ready route of its type, ../types usualDepartments),
+ * else the factory's NORMAL ROUTE: every open department with floor screens, in the factory's order (Pattern … Packing), each with its own default operation, scanned, 0 minutes (capacity and labour cost count 0 until somebody types
+ * them). So its baskets pass the quality check and the packing like every other product's. Where no such department has its operation, ONE
+ * scanned "Make" step as before (insertDefaultMakeStep), so the work order keeps a scan point.
+ */
+async function insertNormalRoute(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null }): Promise<void> {
+  const { tx } = tools
+  const { productTypeProfileId } = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: { productTypeProfileId: true } })
+  const usual = productTypeProfileId ? await usualDepartments(tx, productTypeProfileId) : null
+  const normal = await tx.department.findMany({
+    where: { status: 'ACTIVE', floorReady: true, OR: [{ companyId: null }, ...(target.companyId ? [{ companyId: target.companyId }] : [])] },
+    select: { id: true },
+    orderBy: [{ seq: 'asc' }, { number: 'asc' }],
+  })
+  const departments = usual ? usual.map((id) => ({ id })) : normal
+  const operations = new Map((await tx.operation.findMany({ where: { departmentId: { in: departments.map((department) => department.id) }, departmentDefault: true, status: 'ACTIVE' }, select: { id: true, code: true, name: true, nameI18n: true, workCentreKind: true, departmentId: true } })).map((operation) => [operation.departmentId, operation]))
+  const steps = departments.flatMap((department) => (operations.has(department.id) ? [{ departmentId: department.id, operation: operations.get(department.id)! }] : []))
+  if (steps.length < 2) return insertDefaultMakeStep(tools, target)
+  await insertSteps(
+    tools,
+    { styleId: target.styleId, revisionId: target.revisionId },
+    steps.map(({ departmentId, operation }, index) => ({ id: newId(), seq: SEQ_STEP * (index + 1), operationId: operation.id, code: operation.code, name: operation.name, nameI18n: (operation.nameI18n as Record<string, string> | null) ?? null, workCentreKind: operation.workCentreKind, standardMinutes: '0', scanRequired: true, instructions: null, departmentId })),
+  )
+  tools.audit({ recordType: 'StyleRevision', recordId: target.revisionId, companyId: target.companyId, after: { normalRoute: steps.map((step) => step.operation.code) } })
+}
+
+/**
+ * owr-s4-ea E1 (BLOCKS.md flow E; the lead's yes, 2026-12-04): ONE scanned "Make" step, so a work order keeps a scan point (E6, the scan
+ * model, stays hard): the default library operation of the first open
  * department that sews (SEWING), else assembles (ASSEMBLY), else the first open one, of the style's company or every company; 0 minutes
  * (capacity and labour cost count 0 until a next revision types them). No department with its operation: refused in words.
  */
@@ -324,8 +360,8 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
     // B-W2b-231 (PRD-190, PRD-191, PRD-232): the whole release gate, its score and scope kept. owr-s4-ea (BLOCKS.md E1–E5 + F10): W1's
     // stops go into the gate's ONE pass — a hard stop refuses as today; stops that may be passed go with a reason ("Release as is").
     const gate = await releaseGateInCommand(tools, { styleId, revisionId, companyId: locked.companyId, override: body.override, w1: blockers })
-    // E1: released without a routing step — one scanned "Make" step goes on the revision, so its work order keeps a scan point (E6).
-    if (gate.overridden.some((check) => check.code === 'NO_STEPS')) await insertDefaultMakeStep(tools, { styleId, revisionId, companyId: locked.companyId })
+    // E1: released without a routing step — the normal route goes on the revision, so its work order keeps its scan points (E6).
+    if (gate.overridden.some((check) => check.code === 'NO_STEPS')) await insertNormalRoute(tools, { styleId, revisionId, companyId: locked.companyId })
 
     const previous = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true, version: true } })
     if (previous) {

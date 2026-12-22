@@ -19,6 +19,7 @@ import {
   readProblem,
   saveDigest,
   snoozeNotifications,
+  undoTabRead,
   wakeNotifications,
   writeProblem,
 } from './api'
@@ -38,6 +39,9 @@ import {
   type NotificationsDialog,
   type NotificationsViewModel,
 } from './model'
+import { useUndo } from '../../../lib/undo/use-undo'
+import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
+import { useLocale } from '../../../lib/i18n/provider'
 import { NotificationsView } from './view/NotificationsView'
 
 interface ListState {
@@ -51,6 +55,12 @@ interface ListState {
 
 const ready = (answer: NotificationList): Loaded<ListState> => ({ status: 'ready', data: { answer, items: answer.items, cursor: answer.nextCursor, loadingMore: false, pending: null } })
 
+/** The page's own words outside its view (the message at the foot). */
+function useWords() {
+  const locale = useLocale()
+  return useMemo(() => createTranslator(locale, CATALOGUE[locale]['home-notifications'] ?? {}), [locale])
+}
+
 /**
  * `/w/<company>/home/notifications` (SCR-005): my notifications by tab (`?tab=`) and state (`?state=OPEN|SNOOZED|DONE`)
  * through the API client, the unread counts on the tabs and in the band, read / done (with Undo) / snooze / wake / mute,
@@ -62,6 +72,8 @@ export function Notifications() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
+  const t = useWords()
+  const { doneWithUndo } = useUndo()
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
   const allowed = useMemo(() => session.permissions.includes('home.view'), [session.permissions])
@@ -250,6 +262,7 @@ export function Notifications() {
     busy,
     notice,
     dialog,
+    showPreferences: search.get('show') === 'preferences',
   }
 
   const ids = (picked: readonly string[]) => idsOf(items, picked)
@@ -299,7 +312,18 @@ export function Notifications() {
             setBusy(false)
           }
         },
-        onAllRead: () => write(() => markTabRead(api, tab), { key: 'notice.allRead', tone: 'success' }),
+        onAllRead: () => {
+          // Its Undo at the foot of the page takes back exactly what this press marked.
+          let at = ''
+          return write(async () => void (at = (await markTabRead(api, tab)).at), null).then((done) => {
+            const again = () => {
+              changed()
+              void load()
+            }
+            if (done) doneWithUndo({ message: t('notice.allRead'), undo: async (key) => void (await undoTabRead(api, at, key)), undone: t('notice.allUnread'), onAnswer: again })
+            return done
+          })
+        },
         onDigest: () => void loadDigest(),
         onRetryDigest: () => void loadDigest(),
         onSaveDigest: (draft) => void save(draft),

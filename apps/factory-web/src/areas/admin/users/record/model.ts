@@ -82,7 +82,8 @@ export interface UserRecordModel {
    * owr-b-95 (the Owner's 12-05 A): the one-time sign-in link the API answered because no mail can go — shown in the
    * open "New sign-in link" window only, forgotten when it closes.
    */
-  signInLink?: { readonly link: string; readonly expiresAt: string } | null
+  /** The link by hand, or the code beside a mailed one (a person who waits for a new phone). */
+  signInLink?: { readonly link?: string; readonly code?: string; readonly expiresAt: string } | null
 }
 
 /** The active people who give roles over every company (the tenant must keep one: users/status.ts, roles). */

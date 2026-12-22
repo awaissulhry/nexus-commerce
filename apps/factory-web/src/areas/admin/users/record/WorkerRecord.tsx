@@ -41,6 +41,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [language, setLanguage] = useState<WorkerLanguage | null>(null)
   const [reveal, setReveal] = useState<RevealModel | null>(null)
+  const afterReveal = useRef<RevealModel | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const keys = useRef<{ badge: string | null; pin: string | null }>({ badge: null, pin: null })
 
@@ -131,7 +132,9 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
             async () => {
               const answer = await issueBadge(api, worker.id, keys.current.badge!)
               keys.current.badge = null
+              const told = answer.signs ? { kind: 'pin' as const, value: answer.pin, owner: worker.displayName } : null
               setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: worker.displayName })
+              afterReveal.current = told
             },
             null,
           )
@@ -150,9 +153,24 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
             null,
           )
         },
-        onSaveRoles: (roleIds) => (worker ? change('stepUp.sentence.workerRoles', () => setWorkerRoles(api, worker.id, roleIds), 'worker.done.roles') : Promise.resolve(false)),
+        onSaveRoles: async (roleIds) => {
+          if (!worker) return false
+          let answer: Awaited<ReturnType<typeof setWorkerRoles>> | null = null
+          const saved = await change('stepUp.sentence.workerRoles', async () => (answer = await setWorkerRoles(api, worker.id, roleIds)), 'worker.done.roles')
+          const { startsToSign, pin } = answer ?? { startsToSign: false, pin: null }
+          // They sign with the PIN from now on: the old one stopped, the new one is told here, once.
+          if (saved && startsToSign && pin) {
+            setNotice(null)
+            setReveal({ kind: 'pin', value: pin, owner: worker.displayName })
+          } else if (saved && startsToSign) setNotice({ key: 'worker.done.rolesNoPin', tone: 'warning' })
+          return saved
+        },
         onStatus: (action, reason) => (worker ? change('stepUp.sentence.default', () => setWorkerStatus(api, worker.id, action, { version: worker.version, ...(reason ? { reason } : {}) }), `worker.done.${action}`) : Promise.resolve(false)),
         onRevealClose: () => {
+          // A new badge is a new PIN: who signs with it hears theirs right after the badge.
+          const next = afterReveal.current
+          afterReveal.current = null
+          if (next) return setReveal(next)
           setReveal(null)
           setNotice({ key: 'worker.done.revealed', tone: 'success' })
         },

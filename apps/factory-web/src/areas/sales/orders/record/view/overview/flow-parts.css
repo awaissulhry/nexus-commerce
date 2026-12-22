@@ -286,3 +286,14 @@
 a.fw-flow-link:hover, a.fw-flow-link:focus-visible { border-color: var(--nds-border); }
 .fw-flow-link-grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .fw-flow-link-grow > small { display: block; color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+
+/* The Overview's two columns: where it is and the message | what waits, dates, facts. One column while the tab is narrow. */
+.fw-flow-two { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--nds-space-16); min-width: 0; }
+.fw-flow-col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+@media (min-width: 1100px) {
+  .fw-flow-two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+/* The lines under "Where it is now" are the same card. */
+.fw-flow-one { min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.fw-flow-one > * { border: 0; box-shadow: none; background: transparent; }
+.fw-flow-one > * + * { border-top: 1px solid var(--nds-border-subtle); border-radius: 0; }

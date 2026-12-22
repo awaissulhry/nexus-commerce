@@ -136,7 +136,7 @@ export function EnrolWizard({
                   description={t(`devices.deviceModeShows.${mode}`)}
                   selected={draft.mode === mode}
                   checked={draft.mode === mode}
-                  onChange={() => setDraft({ ...draft, mode, stationId: '', lineId: '', personalWorkerId: '', kind: mode === 'PHONE' && draft.kind === 'PC' ? 'HANDHELD' : draft.kind, name: named ? draft.name : '' })}
+                  onChange={() => setDraft({ ...draft, mode, stationId: '', lineId: '', personalWorkerId: '', kind: mode === 'PHONE' ? 'HANDHELD' : draft.mode === 'PHONE' ? 'TABLET' : draft.kind, name: named ? draft.name : '' })}
                 />
               ))}
             </div>
@@ -390,7 +390,6 @@ export function PrinterModal({
             </Field>
           )}
         </div>
-        <p className="fw-adm-hint">{t('printers.form.testLater')}</p>
       </form>
     </Modal>
   )

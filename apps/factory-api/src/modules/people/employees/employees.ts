@@ -140,6 +140,8 @@ export async function listEmployees(caller: CommandCaller, query: ListQuery, now
   const where: Prisma.EmployeeWhereInput = {
     AND: [
       employeeWall(actorOf(context)),
+      // Added by mistake and taken back: on no list (the record itself still answers for its history).
+      { addedByMistakeAt: null },
       query.siteId ? { siteId: query.siteId } : {},
       query.companyId ? { companyId: query.companyId } : {},
       query.tile ? tileWhere(query.tile, today) : rowsWhere(query.rows),

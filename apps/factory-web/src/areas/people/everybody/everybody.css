@@ -1,0 +1,87 @@
+/*
+ * People › Everybody LAYOUT: the tabs with the page's acts, the rows, the side beside them, the windows' forms and the badge paper. The
+ * controls are the design system's; semantic tokens only.
+ */
+.fw-ev { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-ev-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.fw-ev-acts, .fw-ev-chips, .fw-ev-ways, .fw-ev-row-acts, .fw-ev-line-acts, .fw-ev-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-ev-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-14); }
+.fw-ev-hint { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.fw-ev-two { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+
+/* A word of a row that opens the side: it looks like the text it is, and has the focus ring of every control. */
+.fw-ev-plain, .fw-ev-who { display: inline-flex; align-items: center; gap: var(--nds-space-10); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.fw-ev-warn { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-warning-text); font-size: var(--nds-font-size-xs); }
+.fw-ev-plain:hover, .fw-ev-who:hover strong { text-decoration: underline; }
+.fw-ev-plain:focus-visible, .fw-ev-who:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+
+.fw-ev-split { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--nds-border-subtle); }
+.fw-ev-split[data-open='true'] { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
+.fw-ev-list { min-width: 0; }
+.fw-ev-side { padding: var(--nds-space-14); border-inline-start: 1px solid var(--nds-border-subtle); min-width: 0; }
+/* One grid for all rows, so the columns stand under each other whatever button a row has. */
+.fw-ev-rows { display: grid; grid-template-columns: minmax(170px, 1.3fr) minmax(110px, 1fr) minmax(150px, 1.1fr) minmax(130px, 1fr) auto; margin: 0; padding: 0; list-style: none; }
+.fw-ev-heads, .fw-ev-row { grid-column: 1 / -1; }
+.fw-ev-heads { display: grid; grid-template-columns: subgrid; gap: var(--nds-space-12); padding: var(--nds-space-8) var(--nds-space-14); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.fw-ev-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border-top: 1px solid var(--nds-border-subtle);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-ev-row[data-on='true'] { background: var(--nds-primary-soft); }
+.fw-ev-row-acts { justify-content: flex-end; }
+.fw-ev-waits { max-width: 180px; text-align: end; }
+
+.fw-ev-person { display: flex; flex-direction: column; }
+.fw-ev-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); padding-bottom: var(--nds-space-10); }
+.fw-ev-name { font-size: var(--nds-font-size-md); }
+.fw-ev-line { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) 0; border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.fw-ev-line-icon { display: inline-flex; color: var(--nds-text-2); }
+.fw-ev-line-acts { justify-content: flex-end; }
+.fw-ev-links { padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+
+.fw-ev-form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.fw-ev-form p { margin: 0; }
+.fw-ev-fields, .fw-ev-places { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-12); align-items: start; }
+.fw-ev-foot { margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); text-align: start; }
+.fw-ev-note { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--nds-space-8); padding: var(--nds-space-10); border-radius: var(--nds-radius-md); background: var(--nds-info-soft); color: var(--nds-text); font-size: var(--nds-font-size-sm); }
+.fw-ev-known { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); }
+.fw-ev-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--nds-space-8); margin: 0; padding: 0; border: 0; }
+.fw-ev-ticks legend { padding: 0 0 var(--nds-space-6); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-sm); }
+.fw-ev-secret { font-size: var(--nds-font-size-xl); font-weight: var(--nds-font-weight-semibold); letter-spacing: 0.2em; }
+
+/* Narrow: the name with its button, under it the team with the ways in, and the state. */
+@media (max-width: 1100px) {
+  .fw-ev-rows { grid-template-columns: minmax(0, 1fr) auto; }
+  .fw-ev-heads { display: none; }
+  .fw-ev-row { gap: var(--nds-space-6) var(--nds-space-12); }
+  .fw-ev-row > :nth-child(1) { order: 1; }
+  .fw-ev-row > :nth-child(5) { order: 2; }
+  .fw-ev-row > :nth-child(3) { order: 3; }
+  .fw-ev-row > :nth-child(4) { order: 4; align-items: flex-end; text-align: end; }
+  .fw-ev-row > :nth-child(2) { order: 5; grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: var(--nds-space-10); }
+}
+
+/* ---- the badges on paper: over the page on the screen, alone on the sheet ---- */
+.fw-evp-root { position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--nds-surface-sunken); color: var(--nds-text); }
+.fw-evp { font-family: var(--nds-font-sans); display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.fw-evp-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-16); background: var(--nds-surface); border-bottom: 1px solid var(--nds-border-subtle); }
+.fw-evp-bar .fw-ev-hint { flex: 1 1 200px; }
+.fw-evp-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--nds-space-12); padding: 0 var(--nds-space-16) var(--nds-space-16); }
+/* Paper is white in every theme: the code must be read by a camera from the screen too. */
+.fw-evp-card { display: flex; flex-direction: column; align-items: center; gap: 2mm; padding: 5mm; border: 1px dashed; border-color: var(--nds-border); border-radius: 3mm; background: white; color: black; font-size: 9pt; text-align: center; break-inside: avoid; }
+.fw-evp-name { font-size: 15pt; }
+.fw-evp-qr { width: 34mm; height: 34mm; }
+.fw-evp-qr svg { width: 100%; height: 100%; }
+.fw-evp-code { font-family: var(--nds-font-mono); font-size: 6.5pt; }
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  body.fw-evp-open > *:not(.fw-evp-root) { display: none; }
+  .fw-evp-root { position: static; overflow: visible; background: none; }
+  .fw-evp-bar, .fw-evp > .nds-banner { display: none; }
+  .fw-evp-sheet { grid-template-columns: repeat(2, 1fr); gap: 6mm; padding: 0; }
+}

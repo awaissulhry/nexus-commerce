@@ -39,6 +39,8 @@ const serial = (values: Partial<Extract<ScannedPiece, { kind: 'SERIAL' }>> = {})
   shipmentLineId: null,
   onThisShipment: false,
   parcelId: null,
+  bundleId: null,
+  workOrderId: 'wo1',
   ...values,
 })
 const noSeq = () => null

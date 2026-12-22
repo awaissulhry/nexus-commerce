@@ -18,6 +18,8 @@ export const agreedCellSchema = z.object({
   price: z.string().nullable(),
   /** AGREED (both said yes) · OFFER (the factory's price, waits for the customer's yes) · null (no price). */
   state: z.enum(['AGREED', 'OFFER']).nullable(),
+  /** While a new price waits: the one agreed before, which counts until the customer says yes. */
+  standing: z.string().nullable().optional(),
   /** The customer's open ask on this cell: a wished price (a decimal string) or none ("price asked"). */
   ask: z.object({ id: z.string(), wish: z.string().nullable(), at: z.string() }).nullable(),
   version: z.number().nullable(),

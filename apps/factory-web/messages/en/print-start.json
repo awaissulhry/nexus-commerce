@@ -1,17 +1,5 @@
 {
   "start": {
-    "floor": {
-      "none": "The floor sees the picture of the product: this piece has no design.",
-      "design": "the design",
-      "gets": {
-        "LINE": "The floor gets {name}.",
-        "ORDER": "The floor gets the picture of the order: {name}."
-      },
-      "stays": {
-        "PRICES": "{name} stays in the office: it shows prices.",
-        "OTHER": "{name} stays in the office: the floor may not open it."
-      }
-    },
     "title": "Print and start the work",
     "act": "Print and start the work",
     "readFailed": "What prints could not be read",
@@ -20,6 +8,13 @@
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
     "designWaitsWhy": "The history keeps that you went on.",
+    "first": {
+      "MAKING": "{piece} is made first. The rest follows after the customer's yes.",
+      "WAITS": "{piece} was made first and waits for the customer's yes.",
+      "YES": "The customer said yes to the first piece: this starts the rest.",
+      "CHANGE": "The customer wants something changed on the first piece.",
+      "why": "Start here only when the rest shall not wait."
+    },
     "sum": {
       "pages_one": "{count} page",
       "pages_other": "{count} pages",
@@ -57,47 +52,75 @@
     "cardsAtCutting": "Basket cards print at cutting on this site",
     "mustFix_one": "Must be fixed first ({count})",
     "mustFix_other": "Must be fixed first ({count})",
-    "warnings_one": "Warning ({count}): you can go on",
-    "warnings_other": "Warnings ({count}): you can go on",
-    "reason": "Why do you go on without the material?",
-    "reasonMeasurements": "Why do you go on without the measurements?",
-    "reasonBoth": "Why do you go on without the material and the measurements?",
     "reasonAnyway": "Why do you start anyway?",
     "reasonHint": "The history keeps these words with the start.",
     "problem": {
       "REVISION": "No released style revision: release one in Products › Products › Versions & changes.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
-      "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
       "BATCH_NUMBER": "The company has no batch number series: an administrator sets one up in Admin › Documents & numbering.",
-      "CERTIFICATE": "No valid certificate covers every size today (Reg. (EU) 2016/425).",
-      "COMPLIANCE_GATE": "A compliance check stops the release: Compliance names what is missing.",
+      "CERTIFICATE": "No valid certificate covers it. Without the certificate the law does not let the work start.",
+      "COMPLIANCE_GATE": "A paper that the law asks is missing. Without it the work does not start.",
       "CREDIT_HOLD": "The customer's credit is on hold: the work starts once finance lets it through.",
       "HOLDS": "It is on hold: quality releases the hold before the release.",
-      "MATERIAL": "Material is short at the site: go on with a reason, or wait for stock.",
+      "MATERIAL": "Some material is not here yet.",
       "CREDIT_WARN": "The customer's credit needs a look: you can go on.",
       "WORK_ORDERS": "The work order of {style} cannot be made: {cause}",
       "BASKETS": "This print would make {count} baskets; one print makes at most {max}. Turn baskets at print off for this site, or move some lines to another order.",
       "PRODUCT_RELEASE": "The style's revision cannot be released as it is: open it in Products.",
       "SIZES_TO_FOLLOW_one": "Line {line}: {count} piece still follows.",
       "SIZES_TO_FOLLOW_other": "Line {line}: {count} pieces still follow.",
-      "BOM_GAP": "The BOM does not cover some cells: go on with a reason.",
-      "SIZE_RANGE": "Some sizes are not in the style's size range: go on with a reason.",
-      "RELEASE_SCOPE": "Some cells are not released yet in the style's revision: go on with a reason.",
-      "MEASUREMENTS": "A made-to-measure piece has no confirmed measurements: go on with a reason.",
-      "NO_LABEL": "{style} has no garment label. Without one, each release will ask you for a reason.",
-      "REVISION_DRAFT": "The style's revision is a draft: the print releases it first, with your reason.",
-      "LABEL_RETIRED": "The garment label is retired: go on with a reason.",
-      "NO_WORK_CENTRE": "The site lacks a work centre for some operations: go on with a reason.",
-      "SIZE_RANGE_LINE": "Line {line}: size {size} is not in the style's size range ({range}). Go on with a reason, or add the size to the range on the product's Overview & variants.",
-      "SIZE_RANGE_NONE": "Line {line}: size {size} — the style has no size range yet. Go on with a reason, or set its sizes on the product's Overview & variants.",
+      "BOM_GAP": "The list of materials does not name every size or colour.",
+      "SIZE_RANGE": "A size is not one of the product’s sizes.",
+      "RELEASE_SCOPE": "Somebody kept a size or a colour back when the product was released.",
+      "MEASUREMENTS": "A made-to-measure piece has no checked measurements yet.",
+      "NO_LABEL": "The product has no label for the garment yet.",
+      "REVISION_DRAFT": "The product is still a draft. The print releases it as it is.",
+      "LABEL_RETIRED": "The label of the garment is not in use any more.",
+      "NO_WORK_CENTRE": "This factory has no work place for a step of the product.",
+      "SIZE_RANGE_LINE": "Line {line}: size {size} is not one of the product’s sizes ({range}).",
+      "SIZE_RANGE_NONE": "Line {line}: size {size}. The product has no sizes of its own yet.",
       "MAKING_SITE": "Choose the making site of {style} in Make work orders… first: its lines name no site and the company has several plants.",
       "WORK_ORDER_SERIES": "The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.",
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
-      "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to."
+      "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to.",
+      "OLD_VERSION": "This order is made to an older version of the product.",
+      "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",
+      "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then.",
+      "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
+      "WAY_NO_PLACE": "Line {line}: its way goes through {department}, and this site has no work place for it. This stop is left out.",
+      "WAY_TWICE": "Line {line}: its way goes to {department} twice. A basket stops there once.",
+      "WAY_LAST_STAYS": "Line {line}: its way does not end at {department}. Every basket ends there all the same.",
+      "WAY_AT_CUTTING": "Line {lines} has its own way. This site makes the baskets at cutting: give them this way there.",
+      "NO_LINES": "It has no list of materials yet.",
+      "NO_STEPS": "It has no way through the factory yet: it gets one step, “Make”.",
+      "QUANTITY_NOT_POSITIVE": "A material has no quantity.",
+      "SIZE_QUANTITY_MISSING": "A size has no quantity of a material.",
+      "SIZE_QUANTITIES_ALL_ZERO": "A material has no quantity in any size.",
+      "WASTAGE_OUT_OF_RANGE": "The waste of a material is not a usual number.",
+      "COLOUR_MISSING": "A material has no colour yet.",
+      "MATERIAL_ARCHIVED": "A material is not in use any more.",
+      "COLOUR_ARCHIVED": "A colour is not in use any more.",
+      "MINUTES_NOT_POSITIVE": "A step has no minutes yet.",
+      "NO_LEATHER": "It protects people, and its leather is not chosen yet.",
+      "NO_CE_CLASS": "It protects people, and its CE class is not set yet.",
+      "CHANGE_ORDER_NOT_APPROVED": "A change of it is not approved yet.",
+      "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later."
+    },
+    "floor": {
+      "none": "The floor sees the picture of the product: this piece has no design.",
+      "design": "the design",
+      "gets": {
+        "LINE": "The floor gets {name}.",
+        "ORDER": "The floor gets the picture of the order: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} stays in the office: it shows prices.",
+        "OTHER": "{name} stays in the office: the floor may not open it."
+      }
     },
     "onlyTeam": {
       "goes": "This order has no team yet: it goes to {team}.",
@@ -108,7 +131,44 @@
       "given": "The order went to {team}.",
       "takenOff": "The order has no team now.",
       "other": "The order has another team now: change it on the order."
-    }
+    },
+    "left": {
+      "title": "These pieces do NOT start now",
+      "line": "Line {line}",
+      "size_one": "{piece}: {count} piece has no size yet. Pick its size on Lines; its work starts then.",
+      "size_other": "{piece}: {count} pieces have no size yet. Pick their size on Lines; their work starts then.",
+      "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
+      "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines."
+    },
+    "ask": {
+      "open_one": "One thing to say yes to",
+      "open_other": "{count} things to say yes to",
+      "none": "All is said. You can print.",
+      "MATERIAL": "Material is missing",
+      "SIZES": "A size or a measure is not the usual one, or not there yet",
+      "PRODUCT": "The product is not finished",
+      "FLOOR": "A work place is missing",
+      "WORDS": "Say why you go on",
+      "startAnyway": "Start anyway",
+      "goOn": "Go on"
+    },
+    "material": {
+      "lines_one": "line {lines}",
+      "lines_other": "lines {lines}",
+      "short": "needs {needed}, {there} is here, {missing} is missing.",
+      "notCounted": "needs {needed}. Nobody counted it here yet.",
+      "comes": "It comes on {day}.",
+      "notOrdered": "Not all of it is ordered."
+    },
+    "goodToKnow": "Good to know",
+    "look": "Look at the pages and the card",
+    "done": {
+      "at": "Printed. The baskets start at {departments}.",
+      "plain": "Printed. The work has started.",
+      "atCutting": "Printed. The basket cards print at cutting.",
+      "undone": "The start is taken back. The papers you printed are not valid any more."
+    },
+    "alsoOpen": "Also open: you say yes to it when nothing stops it any more"
   },
   "held": {
     "noRight": "Your role does not print and start the work",
@@ -118,8 +178,9 @@
     "refused_one": "Fix the {count} problem first",
     "refused_other": "Fix the {count} problems first",
     "reason": "Type why you go on (at least {min} characters)",
-    "reasonLong": "At most {max} characters",
-    "busy": "Working on it…"
+    "busy": "Working on it…",
+    "tick_one": "Tick the open point first.",
+    "tick_other": "Tick the {count} open points first."
   },
   "again": {
     "done": "Printed again: {pages} and {cards}. The scan codes are the same.",
@@ -182,7 +243,6 @@
     }
   },
   "sheet": {
-    "toMeasure": "Made to measure",
     "title": "The print sheet",
     "titleFirst": "First print · {number}",
     "titleAgain": "Print again · {number}",
@@ -205,7 +265,8 @@
     "mark": "Print {n} · {day}",
     "due": "due {day}",
     "pieces_one": "{count} piece",
-    "pieces_other": "{count} pieces"
+    "pieces_other": "{count} pieces",
+    "toMeasure": "Made to measure"
   },
   "place": {
     "title": "Place the scan code",
@@ -260,5 +321,24 @@
     "usual": "{where} — the usual place",
     "close": "Close",
     "whichPage": "Which page the code is on"
+  },
+  "uom": {
+    "PCS": "pcs",
+    "PAIR": "pairs",
+    "SET": "sets",
+    "M": "m",
+    "CM": "cm",
+    "MM": "mm",
+    "M2": "m²",
+    "DM2": "dm²",
+    "FT2": "ft²",
+    "KG": "kg",
+    "G": "g",
+    "L": "l",
+    "HIDE": "hides",
+    "SIDE": "sides",
+    "ROLL": "rolls",
+    "CONE": "cones",
+    "BOX": "boxes"
   }
 }

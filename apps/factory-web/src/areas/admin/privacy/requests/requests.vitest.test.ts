@@ -299,10 +299,10 @@ describe('SCR-660, SCR-661 and SCR-662 draw every case in both languages with no
   it('retention: nothing deletes by itself; UNVERIFIED on every rule; the ledgers kept for good (the Owner decided), never a sweep', () => {
     const html = render(retentionScreen as DesignScreen<unknown>, retentionScreen.cases[0]!.model, 'en')
     expect(html).toContain('Nothing is deleted by itself')
-    expect(html).toContain('UNVERIFIED')
+    expect(html).toContain('No period is checked until the privacy consultant sets it')
     expect(html).toContain('Kept for good, never purged')
     expect(html).not.toContain('waits for the Owner')
     expect(html).toContain('Change history')
-    expect(render(retentionScreen as DesignScreen<unknown>, retentionScreen.cases[0]!.model, 'it')).toContain('NON VERIFICATO')
+    expect(render(retentionScreen as DesignScreen<unknown>, retentionScreen.cases[0]!.model, 'it')).toContain('Nessun periodo è verificato')
   })
 })

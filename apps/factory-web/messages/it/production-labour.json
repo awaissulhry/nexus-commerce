@@ -69,6 +69,7 @@
     "label": "Base giuridica",
     "BASIS": "Dati di paga ai sensi della L. 300/1970 art. 4 c.1: {basis} {reference}, registrata il {when} da {name}. Una persona alla volta; le visualizzazioni sono registrate.",
     "BASIS_noName": "Dati di paga ai sensi della L. 300/1970 art. 4 c.1: {basis} {reference}, registrata il {when}. Una persona alla volta; le visualizzazioni sono registrate.",
+    "LETTER": "I lavoratori hanno ricevuto la lettera il {day}: dice che cosa il reparto scrive su di loro. Una persona alla volta; le visualizzazioni sono registrate.",
     "ON": "Dati di paga ai sensi della L. 300/1970 art. 4 c.1: la base giuridica di questa sede è in vigore. Una persona alla volta; le visualizzazioni sono registrate.",
     "GATE_OFF": "I fogli per persona sono disattivati in questa sede: la base giuridica per i dati di lavoro di una persona non è in vigore. I dati dicono dove e cosa, mai chi.",
     "STATION": "I fogli per persona sono disattivati in questa sede: registra le postazioni, non le persone.",
@@ -195,7 +196,7 @@
     "noPeople": "La ricerca per nome richiede il permesso di vedere i dipendenti.",
     "sheetReason": "Indica perché apri la giornata di questa persona.",
     "pickPerson": "Scegli prima una persona.",
-    "noPayroll": "Persone › Esportazione paghe non è ancora disponibile."
+    "noPayroll": "Non c’è una pagina paghe da aprire."
   },
   "select": {
     "oneByOne": "Si decide da solo: aprilo.",

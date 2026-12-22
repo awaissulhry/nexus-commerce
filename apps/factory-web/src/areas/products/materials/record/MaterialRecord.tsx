@@ -33,6 +33,7 @@ import type { MaterialDialog, MaterialLoad, MaterialRecordViewModel } from './re
 import { useGrades } from './grades/use-grades'
 import { useMaterialDepth } from '../approval/use-material-depth'
 import { useT } from '../../../../lib/i18n/provider'
+import { AlwaysOnMaterial } from '../../../purchasing/buying/always/AlwaysOnMaterial'
 import { MaterialRecordView } from './view/MaterialRecordView'
 
 /**
@@ -192,7 +193,7 @@ function Container({ materialId }: { materialId: string }) {
   }
 
   const supplierPrices: SupplierPricesModel = { prefix, can: { view: sourceCan.view, cost: sourceCan.cost }, read: sources, defaultSupplier: current?.defaultSupplier ?? null }
-  const model: MaterialRecordViewModel = { prefix, can, tab, material, libraryColours, certificates, lots, stock, suppliers, save, busy, notice, changed, dialog, refused, supplierPrices, grades: grades.model, depth: depth.model }
+  const model: MaterialRecordViewModel = { prefix, can, tab, material, libraryColours, certificates, lots, stock, suppliers, save, busy, notice, changed, dialog, refused, supplierPrices, grades: grades.model, depth: depth.model, ...(can.stock && session.permissions.includes('planning.view') ? { always: <AlwaysOnMaterial itemId={materialId} /> } : {}) }
 
   return (
     <MaterialRecordView

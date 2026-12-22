@@ -18,11 +18,17 @@ import { QUEUE_PREFIX_PATTERN } from '../env'
  * Queues:
  *   events          one job per published outbox event (job id = event id), consumed by the dispatcher
  *   event-handlers  one job per event and handler (job id = `<handler>.<event id>`), retried with backoff
+ *   mail-sends      the handler jobs that give mails to a mail service (a visit may take two minutes): apart, so a help call or a bell
+ *                   never waits behind a mail
  *   dead-letter     jobs that ran out of attempts
  */
 
-export const QUEUE_NAMES = ['events', 'event-handlers', 'dead-letter'] as const
+export const QUEUE_NAMES = ['events', 'event-handlers', 'mail-sends', 'dead-letter'] as const
 export type QueueName = (typeof QUEUE_NAMES)[number]
+/** The queues handler jobs run in; every one of them can run every handler. */
+export const HANDLER_QUEUES = ['event-handlers', 'mail-sends'] as const satisfies readonly QueueName[]
+export type HandlerQueue = (typeof HANDLER_QUEUES)[number]
+export const isHandlerQueue = (name: string): name is HandlerQueue => (HANDLER_QUEUES as readonly string[]).includes(name)
 
 /** A job log: pino's (the API's app.log) fits, and so does background.ts's line logger. */
 export interface Log {

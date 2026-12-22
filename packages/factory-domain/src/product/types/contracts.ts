@@ -44,6 +44,8 @@ const typeFields = {
   /** With its edition ("EN 17092-4:2020"). */
   defaultPpeStandard: text(TYPE_LIMITS.standard).nullish(),
   defaultPpeClass: text(TYPE_LIMITS.ppeClass).nullish(),
+  /** The ready route its products take while nobody wrote their own; null: the parent's, else the factory's normal route. */
+  routeTemplateId: id().nullish(),
 }
 
 export const createTypeBody = input({
@@ -71,6 +73,7 @@ export const updateTypeBody = input({
   defaultPpeCategory: typeFields.defaultPpeCategory,
   defaultPpeStandard: typeFields.defaultPpeStandard,
   defaultPpeClass: typeFields.defaultPpeClass,
+  routeTemplateId: typeFields.routeTemplateId,
   /**
    * owr-s4-5 step 2 ("Rough standard cost of one piece"): minor units, 0 or more; null clears it (the parent's is then in use). Needs
    * the cost grain and the right that writes the costing settings (costing.rates.manage) besides product.settings.manage.
@@ -81,6 +84,8 @@ export type UpdateTypeBody = z.output<typeof updateTypeBody>
 
 export const typeStatusBody = input({ version: version(), reason: text(500).optional() })
 export type TypeStatusBody = z.output<typeof typeStatusBody>
+
+const routeRef = output({ id: id(), name: z.string() })
 
 const inherited = <Schema extends z.ZodType>(value: Schema) => output({ value: value.nullable(), fromTypeId: id().nullable() })
 
@@ -121,6 +126,8 @@ export const typeView = output({
   }),
   /** The size scale, label template and measurement template the defaults name (code and name). */
   refs: output({ sizeScale: ref.nullable(), labelTemplate: ref.extend({ revision: z.number().int() }).nullable(), measurementTemplate: ref.nullable() }),
+  /** The usual way of its products: its own ready route, and the one in use (its own, else its parent's; null: the normal route). Always sent. */
+  route: output({ own: routeRef.nullable(), inUse: routeRef.nullable() }).optional(),
   /** Its child types, and how many styles have it. */
   children: z.array(ref),
   styles: z.number().int(),

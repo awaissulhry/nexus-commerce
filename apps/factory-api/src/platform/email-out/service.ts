@@ -1,3 +1,4 @@
+import { fakeMailbox, mailboxAdapter } from '../../adapters/mailbox/mailbox'
 import { FakeSes } from '../../adapters/ses/fake'
 import { sesMailAdapter } from '../../adapters/ses/ses'
 import { loadFactoryEnv } from '../../env'
@@ -6,7 +7,8 @@ import { processLocalStack } from '../local/stack'
 import type { FileStorage } from '../files/store'
 import type { Gateway } from '../gateway/gateway'
 import { processGateway } from '../gateway/service'
-import type { MailAdapter } from './port'
+import type { IntegrationMode } from '@nexus/factory-domain/ports/provider'
+import type { MailAdapter, MailboxAdapter } from './port'
 import { mailStorage, type MailStorage } from './store'
 
 /**
@@ -23,6 +25,11 @@ export interface EmailRuntime {
   readonly fake: FakeSes | null
   /** FACTORY_WEB_ORIGIN: the privacy notice's address (footer). */
   readonly webOrigin: string
+  /**
+   * The mode a mailbox is connected in here: FAKE on a local or test server (nothing leaves it: the practice factory), SANDBOX on
+   * staging (only to the mailbox itself), LIVE on a live server.
+   */
+  readonly mailboxMode: IntegrationMode
   /** The file store the worker reads attachments from (default: the process's, processFiles()). */
   files(): FileStorage
 }
@@ -35,12 +42,22 @@ export interface EmailRuntimeOptions {
   readonly ses?: MailAdapter
   /** Default: the process's file store (processFiles), made when first needed. */
   readonly files?: FileStorage
+  /** Default: the real mailbox adapter (SMTP). Tests pass one on a made-up server. */
+  readonly mailbox?: MailboxAdapter
+  /** Default: FAKE where there is a fake mailbox, else LIVE. */
+  readonly mailboxMode?: IntegrationMode
 }
 
 export function createEmailRuntime(options: EmailRuntimeOptions): EmailRuntime {
   return Object.freeze({
-    mail: mailStorage(options.gateway, { ses: options.ses ?? sesMailAdapter(), fake: options.fake }),
+    mail: mailStorage(options.gateway, {
+      ses: options.ses ?? sesMailAdapter(),
+      fake: options.fake,
+      mailbox: options.mailbox ?? mailboxAdapter(),
+      fakeMailbox: options.fake ? fakeMailbox(options.fake) : null,
+    }),
     fake: options.fake,
+    mailboxMode: options.mailboxMode ?? (options.fake ? 'FAKE' : 'LIVE'),
     webOrigin: options.webOrigin.replace(/\/+$/, ''),
     files: () => options.files ?? processFiles().storage,
   })
@@ -66,6 +83,7 @@ export function processEmail(): EmailRuntime {
       fake: local ? new FakeSes({ mailbox: processLocalStack().mailbox }) : null,
       webOrigin: env.FACTORY_WEB_ORIGIN,
       ses: sesMailAdapter({ environmentCredentials }),
+      mailboxMode: local ? 'FAKE' : env.FACTORY_ENV === 'staging' ? 'SANDBOX' : 'LIVE',
     })
   }
   return fromEnv

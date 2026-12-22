@@ -623,7 +623,7 @@
     "FISCAL_DRAWER": "Nessun codice SDI o PEC: le fatture vanno nel cassetto fiscale (0000000) con una copia per email.",
     "VIES_NOT_PROVEN": "Nessun controllo VIES valido: le vendite non sono non imponibili finché un controllo non risponde valido.",
     "TAX_COUNTRY_DIFFERS": "L’identità fiscale è di un altro Paese rispetto alla scheda: controlla quale è giusto.",
-    "NO_DEFAULT_BILL_TO": "Nessun indirizzo di fatturazione predefinito.",
+    "NO_DEFAULT_BILL_TO": "Ancora nessun indirizzo di fatturazione abituale. Serve prima di confermare un ordine.",
     "NO_DEFAULT_SHIP_TO": "Nessun indirizzo di consegna predefinito.",
     "NO_ORDERS_CONTACT": "Nessuno riceve gli ordini: dai a un contatto il ruolo Ordini e un’email.",
     "NAME_TOO_LONG": "La ragione sociale supera gli 80 caratteri della fattura elettronica.",

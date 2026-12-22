@@ -7,6 +7,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import { romeToday } from '../_shared/model'
+import { MoneyTop } from '../money/top/MoneyTop'
 import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, type BankAddress } from './model'
 import type { BankLine } from './api'
 import { useFigures } from './use-figures'
@@ -97,6 +98,7 @@ function Bank() {
   return (
     <BankView
       model={model}
+      top={<MoneyTop tab="bank" />}
       actions={{
         onAddress: go,
         onRetry: (part) => void (part === 'counts' ? lines.loadCounts() : part === 'lines' ? lines.loadLines() : lines.loadAlone()),

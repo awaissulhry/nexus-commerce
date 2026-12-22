@@ -161,7 +161,7 @@ model ApprovalRequest {
   // B-PR-23 (production plan, schema wave 4/5; 08-backend §4.6, Owner answer 11-10 Q3).
   /// Decided for the party: an office person answered for it (production.brand.override, step-up), with why (the party
   /// reads "Decided by <company> for you: <reason>"); then the third of the three answerers (exactly one of the portal
-  /// user, the link and this person). Never the person who asked; never on a CONCESSION, REVISED_ORDER, SIGNATURE or PROOF.
+  /// user, the link and this person). Never the person who asked; never on a CONCESSION, REVISED_ORDER, SIGNATURE, PROOF or ORDER_PRICE.
   decidedForPartyById   String?   @db.Uuid
   decidedForPartyReason String?
   /// owr-buildc-ns9f (no-stops § 3, the Owner 2026-12-05): the customer's own mail or PDF the office recorded this answer
@@ -201,6 +201,8 @@ model ApprovalRequest {
   // owr-buildc-ns9f: the customer's mail or PDF a decided-for answer was recorded from (files.prisma).
   evidenceFile      StoredFile?         @relation("ApprovalRequestEvidence", fields: [tenantId, evidenceFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   counteredRequests OrderChangeRequest[] @relation("OrderChangeRequestCounter")
+  // The answers its party gave and could still take back for some seconds.
+  answerHolds       ApprovalAnswerHold[]
 
   // The target of the concession's reference: a concession names a request of its own customer.
   @@unique([tenantId, partyId, id])
@@ -235,6 +237,9 @@ enum ApprovalKind {
   REPROMISE
   /// The office's counter-offer to a change request (record OrderChangeRequest, which names it back).
   COUNTER_OFFER
+  /// Our price for one order (record PortalOrderRequest before the Confirm, SalesOrder after it): accepted as it stands, or refused with
+  /// words. What was asked is kept in the order's audit row (orders.priceAsked).
+  ORDER_PRICE
 }
 
 /// OPEN → APPROVED | APPROVED_WITH_CHANGES | REFUSED (the party's answer) | WITHDRAWN (the office) | EXPIRED (past its
@@ -246,4 +251,55 @@ enum ApprovalStatus {
   REFUSED
   WITHDRAWN
   EXPIRED
+}
+
+/// An answer a person of the party gave in the portal and can still take back: it waits here some seconds, on the server, before it
+/// becomes the request's answer (so a closed tab loses nothing, and an Undo is a real one). WAITING → GIVEN (it became the answer),
+/// TAKEN_BACK (the person pressed Undo) or REFUSED (the request could no longer take it: withdrawn or answered meanwhile). The request
+/// stays OPEN all the time it waits. One WAITING answer for a request. Nothing here changes after its end, and nothing is deleted.
+model ApprovalAnswerHold {
+  id        String            @id @db.Uuid
+  tenantId  String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The request's company and party (the partner policy key). Never change.
+  companyId String            @db.Uuid
+  partyId   String            @db.Uuid
+  requestId String            @db.Uuid
+  /// What they answered: APPROVED, APPROVED_WITH_CHANGES or REFUSED, and their words (needed for the last two).
+  decision  ApprovalStatus
+  answer    String?
+  /// The person who answered and the name they were signed in with: the answer is signed with it (nobody types it).
+  heldById  String            @db.Uuid
+  signedAs  String
+  /// The request's version they looked at: a request that moved on since is not answered.
+  requestVersion Int
+  /// Whether the person sees prices (a priced offer is answered only by who does), as it was when they pressed.
+  /// @not-money yes or no, never an amount
+  seesPrices Boolean          @default(false)
+  /// The answer's evidence: the HMAC of the shortened client address, the user agent.
+  ipHash    String?
+  userAgent String?
+  state     ApprovalHoldState @default(WAITING)
+  /// When it becomes the answer: some seconds after it was given (a minute at most: the guard).
+  finalAt   DateTime          @db.Timestamptz(3)
+  /// Set exactly with the end of the wait.
+  endedAt   DateTime?         @db.Timestamptz(3)
+  version   Int               @default(1)
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+
+  company Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  request ApprovalRequest @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  heldBy  User            @relation("ApprovalAnswerHoldHeldBy", fields: [tenantId, heldById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, requestId, state])
+  // What still waits, soonest first (the worker's look, and the customer's own list).
+  @@index([tenantId, partyId, state, finalAt])
+}
+
+/// WAITING → GIVEN | TAKEN_BACK | REFUSED; all three are final.
+enum ApprovalHoldState {
+  WAITING
+  GIVEN
+  TAKEN_BACK
+  REFUSED
 }

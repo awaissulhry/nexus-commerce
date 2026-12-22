@@ -115,14 +115,14 @@ export const styleFactsOf = (style: StyleRow) => ({
   brandPartyId: style.brandPartyId,
 })
 
-const REVISION_SELECT = { id: true, revision: true, status: true, releasedAt: true, labelTemplateId: true } as const satisfies Prisma.StyleRevisionSelect
+export const REVISION_SELECT = { id: true, revision: true, status: true, releasedAt: true, labelTemplateId: true } as const satisfies Prisma.StyleRevisionSelect
 type RevisionRow = Prisma.StyleRevisionGetPayload<{ select: typeof REVISION_SELECT }>
 
 const LABEL_SELECT = { id: true, code: true, revision: true, status: true, languages: true, makerPartyId: true, makerName: true, makerAddress: true } as const satisfies Prisma.LabelTemplateSelect
 type LabelRow = Prisma.LabelTemplateGetPayload<{ select: typeof LABEL_SELECT }>
 
 /** The asked revision (of this style), else the released one, else the newest draft, else the newest. */
-function chosenRevision(revisions: readonly RevisionRow[], askedId: string | undefined): RevisionRow | null {
+export function chosenRevision(revisions: readonly RevisionRow[], askedId: string | undefined): RevisionRow | null {
   if (askedId !== undefined) {
     const asked = revisions.find((revision) => revision.id === askedId)
     if (!asked) throw new ValidationError('The revision is not valid.', [{ path: 'querystring/revisionId', message: 'Not a revision of the style.' }])

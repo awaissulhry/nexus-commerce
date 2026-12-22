@@ -26,7 +26,7 @@ import { designerReceiptOf } from '../give-designer' // owr-s2-38 step 2: the ON
  * a pick is needed — the design gives at once, sheet.js:152); ONE designer is given at once by the sheet (`give-designer.ts`). 520 wide
  * (the brief's window; the design's ask windows `.paymodal`).
  */
-export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: readonly SheetRowRead[]; skipped: number; onClose: () => void; onDone: (words: string | null) => void }) {
+export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: readonly Pick<SheetRowRead, 'id' | 'kind'>[]; skipped: number; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
   const [people, setPeople] = useState<readonly DesignerPerson[] | null>(null)

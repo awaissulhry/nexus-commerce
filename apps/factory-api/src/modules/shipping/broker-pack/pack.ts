@@ -33,6 +33,7 @@ import { packingListFingerprint } from '../shipments/packing-list'
 import { readContents, type ShipmentHeader } from '../store'
 import { changed, declarationOf } from '../customs/declarations'
 import { countryOf } from '../customs/facts'
+import { wayOf } from '../warehouse-leg/way'
 import { customsShipment, seesValuesOf } from '../customs/papers'
 
 /**
@@ -247,7 +248,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
     const user = await db.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { companyName: company?.tradeName ?? company?.legalName ?? '', brokerLanguage: broker?.language ?? null, user }
   })
-  const country = countryOf(shipment.shipTo) ?? ''
+  const country = countryOf((await request.withClient((db) => wayOf(db, shipment))).shipTo) ?? ''
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: brokerId, linkId }).value
   const { result, replayed } = await linkCommand(request, { name: 'shipping.brokerPackLink', idempotencyKey, input: { shipmentId, originFileIds: asked, send, to: to.map((recipient) => recipient.email) } }, async (tools) => {

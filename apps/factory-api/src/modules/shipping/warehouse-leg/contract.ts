@@ -42,6 +42,9 @@ export const customerLabelContract = defineContract({
 
 // ---- the reads ----------------------------------------------------------------------------------------------------------------
 
+/** On the way to the customer: over a customs border (EXPORT), or to another state of the EU, whose proof of arrival is kept (EU). */
+const border = output({ from: z.string(), to: z.string(), destination: z.enum(['EXPORT', 'EU']) }).nullable()
+
 const legView = output({
   shipmentId: id(),
   /** The shipment's version (the acts take it). */
@@ -55,6 +58,10 @@ const legView = output({
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),
   /** owr-s3-4 (R6 B3): a payment due before shipping is still open on an order of it — Send on warns (the row says it before the press). */
   paymentDue: z.boolean(),
+  /** Pieces of it that left our warehouse on their own (../warehouse-parts): the rest follows the same way, so `sendOn` is off. */
+  gone: z.number().int(),
+  /** What Send on meets, said before it is pressed (null: nothing, or it is not in the warehouse). */
+  border,
   /** arrived and sendOn: shipping.manage; label: shipping.plan or shipping.manage (and only while it may happen). */
   may: output({ arrived: z.boolean(), sendOn: z.boolean(), label: z.boolean() }),
 })
@@ -77,7 +84,7 @@ export const ourWarehousesContract = defineContract({
           city: z.string().nullable(),
           country: z.string(),
           atWarehouse: z.array(
-            output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), arrivedAt: instant(), labelSentAt: instant().nullable() }),
+            output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), /** Those that left it on their own already. */ gone: z.number().int(), arrivedAt: instant(), border, labelSentAt: instant().nullable() }),
           ),
           // owb-ss-lm1a (look match, office.js officeWarehouse): a shipment on its way names its orders and whether the label came too.
           onTheWay: z.array(output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), shippedAt: instant(), labelSentAt: instant().nullable() })),

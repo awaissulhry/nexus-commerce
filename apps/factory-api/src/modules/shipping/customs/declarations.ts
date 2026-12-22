@@ -4,7 +4,7 @@ import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as customsEvents, type DECLARATION_CHANGES } from '@nexus/factory-domain/shipping-customs/events'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { EXIT_ALERT_DAYS, mrnOf, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
+import { EXIT_ALERT_DAYS, isEuState, mrnOf, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { ShipmentHeader } from '../store'
 import { customsFactsOf } from './facts'
@@ -99,6 +99,7 @@ export async function openDeclaration(caller: CommandCaller, shipmentId: string,
   if (shipment.status === 'CANCELLED') refused('CANCELLED')
   if (facts.destination === null) refused('NO_DESTINATION')
   if (facts.destination !== 'EXPORT') refused('NOT_EXPORT')
+  if (!isEuState(facts.from)) refused('OTHER_COUNTRY')
   if (facts.eori === null) refused('NO_EORI')
   const days = body.alertAfterDays ?? EXIT_ALERT_DAYS.default
   if (body.brokerPartyId !== null && !(await caller.withClient((db) => brokerOf(db, shipment.companyId, body.brokerPartyId!)))) refused('BROKER')

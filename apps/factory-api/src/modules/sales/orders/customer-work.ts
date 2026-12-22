@@ -23,9 +23,11 @@ import { brandRequestWhere } from '../../production/brand-requests/read'
 import { officeContextOf } from './access'
 import { customerUrgencyWhere } from './customer-urgency'
 import { limitedToSomeCustomers } from './customers'
-import { depositOpenWhere, lateWhere, whereOf } from './orders'
+import { floorSaysOf, lateWhere } from './late'
+import { depositOpenWhere, whereOf } from './orders'
 import { phaseCountsByParty } from './production-columns'
 import { asDay, dayOf, type Reader } from './store'
+import { waitingForMeasuresOnly } from '../orders-depth/approval'
 
 /**
  * B-CL-001 / B-CL-003 (customers list, 13-backend §1, §3, §4; settles T2, T3, T13): where each customer's work stands.
@@ -44,7 +46,7 @@ import { asDay, dayOf, type Reader } from './store'
  *                   window (as the Work strip counts them)                                   door open=<firstId>
  *   replies         the conversations whose customer wrote last (platform/threads waitingRowsOf, its wall per row; threads.read, else
  *                   0 here and `replies` withheld on the route)                             door thread=all
- *   waitsForYes     PENDING_APPROVAL                                                         door status=PENDING_APPROVAL
+ *   waitsForYes     PENDING_APPROVAL that waits for US (orders-depth/approval waitingForMeasuresOnly)   door status=PENDING_APPROVAL&ours=true
  *   toAnswer        the requests and portal orders to answer before there is an order (../before-order/counts, the reader's own rights)
  *   priceAsks       the open price asks (pricing/asks; 0 without the prices)
  *   onHold          a hold in force the reader may read (heldParties)
@@ -117,8 +119,8 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
 
   // K1–K2: the seven phases (cw S1's counter; a customer with no order is absent from its map).
   for (const [partyId, phases] of await phaseCountsByParty(client, scoped())) of(partyId).phases = { ...phases }
-  // K3: late (the promise passed, not shipped yet).
-  for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(lateWhere(today)), _count: { _all: true } })) of(row.partyId).late = row._count._all
+  // K3: late, by the lists' one rule (./late).
+  for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(lateWhere(today, await floorSaysOf(client))), _count: { _all: true } })) of(row.partyId).late = row._count._all
   // K4: the requests to answer, the oldest first (its id is the review window's door); none reached: none.
   const reach = brandRequestWhere(actor)
   if (reach) {
@@ -139,6 +141,9 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
   for (const row of waiting.rows) if (reachesOrders(row.partyId)) of(row.partyId).replies += 1
   // K6: waiting for a yes.
   for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped({ status: 'PENDING_APPROVAL' }), _count: { _all: true } })) of(row.partyId).waitsForYes = row._count._all
+  // Less the orders that wait for more of the customer's own measures: nobody here can go on with them.
+  const theirs = await waitingForMeasuresOnly(client, scoped())
+  for (const row of theirs.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: theirs } }, select: { partyId: true } })) of(row.partyId).waitsForYes -= 1
   // K7 (owr-s2-f15dep, the Owner's word 2026-12-03): no "waits for the deposit" — production does not wait for it.
   // K8: the most urgent OPEN order (per level and number, the earliest promise; then the best of them). T31: OPEN_STATUSES, the set
   // of the Top / High chips and their door (rows=open) — an order waiting for a yes never lifts its customer by its level.

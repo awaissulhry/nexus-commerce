@@ -1,0 +1,70 @@
+/* The counts of a basket on a phone: one row a kind, − number +, nothing to tap under 48 px. Layout only; colours are semantic roles. */
+.fw-cnt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-density-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-cnt-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  min-height: 56px;
+}
+.fw-cnt-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.fw-cnt-word {
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-cnt-note {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  overflow-wrap: anywhere;
+}
+.fw-cnt-step.nds-floor-btn {
+  flex: none;
+  min-width: 56px;
+  padding: 0;
+}
+.fw-cnt-number {
+  flex: none;
+  min-width: 2.5ch;
+  font-size: calc(var(--nds-density-font-numeral) * 1.2);
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.fw-cnt-number[data-some] {
+  color: var(--nds-danger-text);
+}
+.fw-cnt-sub {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+}
+
+/* One garment: every reason in one look, two a row, one tap */
+.fw-cnt-why {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-cnt-why > .nds-floor-btn {
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  text-align: start;
+}
+.fw-cnt-why .nds-floor-btn-label {
+  white-space: normal;
+  font-size: var(--nds-font-size-md);
+}

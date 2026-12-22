@@ -138,7 +138,7 @@ describe('the reads asked of the S1 lead, drawn behind .optional() the day they 
   it('the design waits: ONE notice, a pink dot on Overview, a WAITING ON YOU row; the mockup’s name; Remake of; the delivery way', () => {
     const html = draw('lm3-asked-reads')
     const text = textOf(html)
-    expect(html.indexOf('The designer waits for your approval of the design.')).toBeLessThan(html.indexOf('Where your order is'))
+    expect(html.indexOf('The factory waits for your approval of the design.')).toBeLessThan(html.indexOf('Where your order is'))
     expect(text).toContain('The design waits for your approval')
     expect(html).toContain('class="fw-ptab-dot t-pink"')
     expect(text).toContain('Race-suits-mockup-1.pdf')
@@ -148,12 +148,12 @@ describe('the reads asked of the S1 lead, drawn behind .optional() the day they 
     expect(text).toContain('Remake of Your order 9')
     expect(text).toContain('Alone, in its own box')
     expect(text).not.toContain('Need help with the graphics?')
-    expect(textOf(draw('lm3-asked-reads', 'it'))).toContain('Il designer aspetta la vostra approvazione del disegno.')
+    expect(textOf(draw('lm3-asked-reads', 'it'))).toContain('La fabbrica aspetta la vostra approvazione del disegno.')
   })
 
   it('absent (today’s reads): no notice, no dot, no Linked records — the place stays calm', () => {
     const html = draw('ov-early')
-    expect(html).not.toContain('The designer waits')
+    expect(html).not.toContain('The factory waits for your')
     expect(html).not.toContain('fw-ptab-dot')
     expect(textOf(html)).not.toContain('Linked records')
   })

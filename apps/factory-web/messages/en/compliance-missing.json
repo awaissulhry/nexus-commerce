@@ -1,0 +1,134 @@
+{
+  "title": "Certificates & papers",
+  "tab": {
+    "missing": "Missing",
+    "certificates": "Certificates",
+    "declarations": "Declarations",
+    "labels": "Label texts",
+    "tests": "Lab tests",
+    "register": "Safety register"
+  },
+  "intro": "What the goods of your orders still need. Each line says it before the day comes.",
+  "board": "All products and countries",
+  "lists": "Texts and lists",
+  "more": "More",
+  "paper": {
+    "LABEL_TEMPLATE": "Text of the sewn-in label",
+    "CERTIFICATE": "Certificate",
+    "DECLARATION_OF_CONFORMITY": "Signed EU declaration",
+    "USER_INFORMATION": "Leaflet for the user"
+  },
+  "stops": {
+    "PRODUCTION": "The work cannot start without it",
+    "LABELS": "The label cannot be printed without it",
+    "SHIPPING": "The goods cannot leave without it"
+  },
+  "law": "This is the law.",
+  "endsBefore": "Good today, but it ends before the goods leave",
+  "in": "missing in: {languages}",
+  "made": "Made on {day}. It waits for the signature.",
+  "see": "See it",
+  "who_one": "{names} adds it",
+  "who_other": "{names} can add it",
+  "nobody": "Nobody may add it yet: the Owner gives somebody the role",
+  "asked": "{who} was asked on {day}",
+  "needed": "needed {day}",
+  "noDay": "no day yet",
+  "orders_one": "{count} order waits",
+  "orders_other": "{count} orders wait",
+  "works_one": "{count} work order",
+  "works_other": "{count} work orders",
+  "urgency": {
+    "NOW": "Now",
+    "SOON": "Soon",
+    "LATER": "Later"
+  },
+  "act": {
+    "MAKE": "Make it",
+    "ADD_SIGNED": "It is signed: add it…",
+    "ADD_LEAFLET": "Add the leaflet…",
+    "ADD": "Add it…",
+    "ASK": "Ask {who}…"
+  },
+  "signed": {
+    "title": "Add the signed paper",
+    "file": "The signed paper as a PDF",
+    "language": "In which language is it?",
+    "send": "Put it on file",
+    "sub": "{paper} · {style}",
+    "remove": "Take it away",
+    "held": "Pick the PDF first",
+    "foot": "From now on the goods may go with it."
+  },
+  "said": {
+    "made": "It is filled in. Print it, let it be signed, and add the signed one here.",
+    "added": "The paper is on file.",
+    "asked": "{who} is asked.",
+    "already": "{who} was asked already.",
+    "back": "The question is taken back.",
+    "certificate": "The certificate of {style} is in the register."
+  },
+  "empty": {
+    "title": "No paper is missing",
+    "sub_one": "The one ordered product has every paper.",
+    "sub_other": "All {count} ordered products have every paper.",
+    "none": "Nothing is ordered now."
+  },
+  "many": "More products are ordered than fit here: the ones needed first are shown.",
+  "cancel": "Cancel",
+  "retry": "Try again",
+  "busy": "One moment",
+  "loading": "The papers are being read",
+  "problem": {
+    "read": "The papers could not be read. Try again.",
+    "forbidden": "Your role does not see these papers.",
+    "failed": "It did not work. Nothing was changed. Try again.",
+    "offline": "No connection. Nothing was sent.",
+    "mayNot": "Your role may not do this.",
+    "nobody": "Nobody may add this paper: the Owner gives somebody the role first.",
+    "NO_CERTIFICATE": "The certificate comes first: add it, then make this paper.",
+    "NO_MAKER": "The address of the maker is missing: write it on the page of the company or the brand.",
+    "NO_REVISION": "The product has no version yet: finish the product first.",
+    "PHRASE_MISSING": "A sentence of this paper is not written in this language yet: Texts and lists.",
+    "EXISTS": "This paper is made already.",
+    "NOT_PPE": "This product needs no such paper.",
+    "file": "Only a PDF fits here."
+  },
+  "certificate": {
+    "title": "Certificate of {style}",
+    "sub": "Fill in what stands on the paper. It is in the register at once.",
+    "send": "Put it in the register",
+    "file": "The certificate (PDF)",
+    "heldFile": "Add the PDF first.",
+    "number": "Certificate number",
+    "from": "Valid from",
+    "to": "Valid to",
+    "standard": "Standard",
+    "class": "Class {class}",
+    "body": "Notified body",
+    "bodyPick": "Pick one",
+    "bodyName": "Notified body",
+    "bodyNumber": "Its number",
+    "bodyNumberHint": "4 digits.",
+    "covers": "It covers every colour and size of {style}.",
+    "onlySome": "The paper names only some? Fill it in step by step…",
+    "mtm": "The paper also covers made to measure",
+    "duplicate": "This certificate is in the register already.",
+    "stopped": "It stopped half way. A draft is in the register. Press again: it goes on where it stopped."
+  },
+  "waiting": {
+    "label": "What the orders wait for",
+    "orders_one": "{count} order waits for {paper} of {style}",
+    "orders_other": "{count} orders wait for {paper} of {style}",
+    "works_one": "{count} work order waits for {paper} of {style}",
+    "works_other": "{count} work orders wait for {paper} of {style}",
+    "paper": {
+      "CERTIFICATE": "the CE certificate",
+      "LABEL_TEMPLATE": "the text of the sewn-in label",
+      "DECLARATION_OF_CONFORMITY": "the signed declaration",
+      "USER_INFORMATION": "the leaflet for the user"
+    },
+    "go": "Solve it…",
+    "all": "See all {count}"
+  }
+}

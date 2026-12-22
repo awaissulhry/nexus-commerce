@@ -70,7 +70,6 @@ function model(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): O
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf().map((item) => ({ ...item, orderNumber: BRAND_BETA.numbers.order, customerRef: BRAND_BETA.customerRef })) },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,

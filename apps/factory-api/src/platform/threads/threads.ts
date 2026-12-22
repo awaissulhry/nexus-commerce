@@ -84,7 +84,8 @@ import { authorFacesFor, authorFacesOf } from './chat/faces' // owr-s1-2: the wr
 import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
 import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a): the Owner alone reads the old text
 // ---- owr-s1-3 (S1 the chat, server B): "For the floor" in the office order chat (s3.5) and the shared chat's @ (s3.2).
-import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThreads } from './chat/floor'
+import { basketCodesOf, floorLabelOf, floorThreadsOf, floorWorkOf, NO_FLOOR, type FloorThreads, type FloorWorkFacts } from './chat/floor'
+import { openedByCustomer } from './chat/seen'
 // Session 5 (Owner round 2026-12-17, N24): what a floor post is (Update · Question), and the rooms the floor reads (the money wall).
 import { floorKindAllowed, isFloorReadRoom, OFFICE_FLOOR_WORDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { brandPaperWaits, floorPaperWaits, hideAnswer, SHOW_TO } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet; next round PR-11: Hide
@@ -666,6 +667,8 @@ export interface ThreadPage {
   // ---- the designer's wall: the office's only, and only for a factory designer — the contact they have with this record's customer
   // (absent: no designer). At NONE and PASS the page holds the office's words alone.
   readonly contact?: ContactStep
+  /** The office's only, a sales order's page with its floor: whom a message for the floor can reach now. */
+  readonly floorWork?: FloorWorkFacts
 }
 
 /**
@@ -708,6 +711,9 @@ const contactWords = (contact: { readonly contact?: ContactStep }): boolean => c
 /** The designer's wall: who waits on whom is said by the shared words: left out for whoever does not read them. */
 const withoutWaiting = <T extends { readonly waiting: unknown }>(head: T, contact: { readonly contact?: ContactStep }): T => (contactWords(contact) ? head : { ...head, waiting: null })
 
+/** A message we sent the customer, told whether somebody of the customer opened the chat since (the office's page only). */
+const withSeen = (row: MessageRow, seen: Awaited<ReturnType<typeof openedByCustomer>> | null, view: MessageView): MessageView => (seen && row.direction === 'OUTBOUND' ? { ...view, seen: seen(row) } : view)
+
 const EMPTY: ThreadPage = Object.freeze({ thread: null, messages: [], nextCursor: null })
 
 /** GET /threads/<type>/<id>: the thread and one page of its messages the caller may see, newest first. */
@@ -742,6 +748,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     let words: Prisma.MessageWhereInput = {} // the designer's wall: the messages this reader reads
     let contact: { readonly contact?: ContactStep } = {}
     let customer: string | null = null // the designer's wall: the name that stands for the customer's people
+    let work0: { readonly floorWork?: FloorWorkFacts } = {}
     if (office) {
       const found = await officeRecord(client, record)
       if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
@@ -751,10 +758,14 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
       words = wordsWhere(actor, record.type, found.scope)
       contact = contactOf(actor, record.type, found.scope)
       customer = await customerNameFor(client, actor, record.type, found.scope)
-      if (page.withFloor === true && record.type === 'SalesOrder') floor = await floorThreadsOf(client, actor, record.id) // owr-s1-3 s3.5
+      if (page.withFloor === true && record.type === 'SalesOrder') {
+        floor = await floorThreadsOf(client, actor, record.id) // owr-s1-3 s3.5
+        const facts = cursor === null ? await floorWorkOf(client, actor, record.id) : null // the newest page says it
+        if (facts) work0 = { floorWork: facts }
+      }
       // ---- B-TH-028: a record without a message yet still has who answers it and what waits (a request by its state).
       // owr-s1-3 s3.5: … unless its work orders' floor notes are asked and there are some: then the page holds those.
-      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact }
+      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact, ...work0 }
       // ---- end B-TH-028
     } else {
       // Row-level security shows a partner only its own party's threads; "none" and "not yours" look the same.
@@ -835,6 +846,8 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // old text and who deleted it.
     const gone = (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased
     // (a floor-only page has no order thread: its notes are read blank there; the order's own page names them.)
+    // Which of our messages the customer opened (somebody of the company, never who).
+    const seen = office && thread?.partyId ? await openedByCustomer(client, { id: thread.id, partyId: thread.partyId }) : null
     const readsText = office && gone.size > 0 && thread !== null && readsErasedText(actor, scopeOfThread(thread))
     const byIds = readsText ? [...new Set([...gone.values()].map((mark) => mark.byId))] : []
     const goneBy = new Map((byIds.length > 0 ? await client.user.findMany({ where: { id: { in: byIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
@@ -842,13 +855,14 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     return {
       thread: thread ? threadViewOf(thread) : null,
       // owr-s1-3 withChat (the floor label, the @), then owr-s1-2's blank of a deleted message (its @ too) and the writers' Face keys.
-      messages: told.map((row) => faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null)),
+      messages: told.map((row) => withSeen(row, seen, faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null))),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
       ...(waitingMail !== undefined ? { waitingMail } : {}),
       ...(done !== undefined ? { done } : {}), // B-TH-093
       ...contact,
+      ...work0,
     }
     // ---- end B-TH-079
   })

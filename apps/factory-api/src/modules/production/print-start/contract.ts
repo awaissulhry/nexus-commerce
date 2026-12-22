@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { notMoney } from '@nexus/factory-domain/money/marked'
 import { CHECK_CLASSES } from '@nexus/factory-domain/production/print-start/checks'
 import { PRINT_AGAIN_REASONS } from '@nexus/factory-domain/production/print-start/prints'
 
@@ -14,7 +15,7 @@ const orderParams = input({ orderId: id() })
 
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words, so the window says them in its own language by the code;
 // vid PR-17: and the names in them (a size, a range, a style code, the lines, a refusal's own words — factory-domain print-start/checks).
-const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional() })
+const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional() })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,
@@ -41,6 +42,8 @@ export const printStartPreviewContract = defineContract({
       pages: z.array(
         output({
           salesOrderLineId: id(),
+          /** The line's place in the order. */
+          seq: z.number().int(),
           label: z.string(),
           fileId: id().nullable(),
           pageCount: z.number().int().nullable(),
@@ -72,15 +75,54 @@ export const printStartPreviewContract = defineContract({
   },
 })
 
+/** What of the material is missing for the order, by name (./materials.ts). Quantities in the material's own unit. */
+export const materialsAtPrintContract = defineContract({
+  params: orderParams,
+  response: {
+    200: output({
+      orderId: id(),
+      planned: z.boolean(),
+      missing: z.array(
+        output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()) }),
+      ),
+    }),
+  },
+})
+
+/** What confirmed orders lack before their print, for who solves it (./needs). */
+export const printNeedsContract = defineContract({
+  response: {
+    200: output({
+      rows: z.array(
+        output({
+          kind: z.enum(['CERTIFICATE', 'PRODUCT', 'MATERIAL']),
+          on: output({ id: z.string(), name: z.string() }),
+          amount: notMoney(output({ quantity: z.string(), uom: z.string() }).nullable()), // of a material: 12.5 m²
+          orders: z.array(output({ id: id(), number: z.string() })),
+          count: z.number().int(),
+        }),
+      ),
+    }),
+  },
+})
+
 export const printAndStartContract = defineContract({
   params: orderParams,
   body: input({
     version: z.number().int().min(1).optional(),
+    /** A material is short: the words of who starts anyway. A tick is enough: `MATERIAL` among the codes of `override`. */
     materialReason: z.string().trim().min(3).max(500).optional(),
-    /** owr-ov-b1 (the override kit): the preview's `overrideCodes` passed with one reason (3 to 500 characters). */
+    /** owr-ov-b1 (the override kit): the preview's `overrideCodes`, each with its tick, or with the reason where it needs words. */
     override: overrideField().optional(),
     /** Not to the preview's `onlyTeam`: the order stays without a team. */
     noTeam: z.boolean().optional(),
   }),
   response: { 200: output({ printId: id(), orderId: id(), workOrders: z.array(output({ id: id(), number: z.string() })), baskets: z.number().int(), version: z.number().int() }) },
+})
+
+/** The start of the work taken back, until the first scan (./take-back.ts). */
+export const takePrintBackContract = defineContract({
+  params: orderParams,
+  body: input({ version: z.number().int().min(1).optional(), reason: z.string().trim().max(500).nullish() }),
+  response: { 200: output({ orderId: id(), workOrders: z.number().int(), baskets: z.number().int() }) },
 })

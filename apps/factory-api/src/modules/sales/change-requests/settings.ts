@@ -9,6 +9,7 @@ import { actorOf } from '../../../core/context'
 import type { Clock } from '../../../core/time'
 import { mayWrite } from '../../product/materials/store'
 import { officeContextOf } from '../orders/access'
+import { ownSettingsInCommand } from '../quotes/settings'
 import { CUTOFF_COLUMNS, readCutoffs, type CutoffRow } from './store'
 
 /**
@@ -44,6 +45,7 @@ export async function getCutoffs(caller: CommandCaller, query: { readonly compan
 
 export interface SaveCutoffsBody {
   readonly companyId?: string | null | undefined
+  /** The version read; 0: this company has no sales settings of its own yet. */
   readonly version: number
   readonly cancelCutoffStatus: CutoffStatus | null
   readonly cancelCutoffDays: number | null
@@ -63,12 +65,15 @@ export async function saveCutoffs(caller: CommandCaller, body: SaveCutoffsBody, 
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const id = companyId ?? context.tenantId
   const existing = await caller.withClient((client) => client.salesSettings.findUnique({ where: { id }, select: CUTOFF_COLUMNS }))
-  if (!existing) throw new ConflictError('Save the sales settings of this company first (Sales › Settings): the cut-off rules are kept with them.')
+  // A company without sales settings of its own gets them here (version 0): the quote rules and the reminders it followed, as they are.
+  if (!existing && (companyId === null || body.version !== 0)) throw new ConflictError('Save the sales settings of this company first (Sales › Settings): the cut-off rules are kept with them.')
+  if (existing && body.version === 0) throw new ConflictError('These sales settings exist: read them again, then change them.')
   const wanted = { cancelCutoffStatus: body.cancelCutoffStatus, cancelCutoffDays: body.cancelCutoffDays, changeCutoffStatus: body.changeCutoffStatus }
   await runCommand(
     caller,
-    { name: 'sales.saveChangeCutoffs', idempotencyKey, input: body, record: { type: 'SalesSettings', id, expectedVersion: body.version } },
+    { name: 'sales.saveChangeCutoffs', idempotencyKey, input: body, ...(existing ? { record: { type: 'SalesSettings' as const, id, expectedVersion: body.version } } : {}) },
     async (tools) => {
+      if (!existing) await ownSettingsInCommand(tools, companyId!)
       const before = await tools.tx.salesSettings.findUniqueOrThrow({ where: { id }, select: CUTOFF_COLUMNS })
       const changed: string[] = FIELDS.filter((field) => before[field] !== wanted[field])
       // B-W2b-F14: the cancel fee, when named (compared as a number: "15" and "15.0000" are the same fee).

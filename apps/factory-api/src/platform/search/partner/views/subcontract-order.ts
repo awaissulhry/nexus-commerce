@@ -10,6 +10,7 @@ const ISSUED = { issuedAt: { not: null } } as const
 export default definePartnerView({
   recordType: 'SubcontractOrder',
   group: 'jobs',
+  rights: ['portal.jobs.view'],
   kinds: ['SUBCONTRACTOR'],
   async read(client, ids) {
     const rows = await client.subcontractOrder.findMany({

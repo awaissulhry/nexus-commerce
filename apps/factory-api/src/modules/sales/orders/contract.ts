@@ -38,6 +38,7 @@ import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish 
 import { CUSTOMER_FILE_ACTS } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N31)
 import { HAND_STEPS } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { messageCard, orderWaits, pictureSet } from './page-contract' // s3-page (N9, N14, N32)
+import { lateView } from '../../production/late-view'
 import { stepByHandView } from './step-read' // N16: the step by hand (no import cycle: step-read imports no contract)
 
 /**
@@ -294,6 +295,8 @@ export const orderView = output({
   originalPromiseDate: z.string().nullable(),
   /** Days past the promise while not shipped (0 on time; null without a promise or once shipped). */
   daysLate: z.number().int().nullable(),
+  /** Late by the one rule of every page: the promised day is over, or the floor says it will be; null: neither, or it has left. */
+  late: lateView.nullable(),
   priority: z.number().int(),
   noWithdrawal: z.boolean(),
   /** Production waits for a PAID or WAIVED deposit request (the work orders' deposit gate). */
@@ -601,6 +604,8 @@ const viewTermFields = {
   deposit: z.enum(['OPEN']).optional(),
   /** B-W2b-323: a change waits for the customer to accept it — the order page's ACCEPT row (an OPEN ask; waits.ts waitingForTheYes). */
   reaccept: flag.optional(),
+  /** The orders that wait for OUR yes: not confirmed, less those that wait only for more of the customer's measures (they are in `reaccept`). */
+  ours: flag.optional(),
   // ── B-CP-018 (customer page plan C2d): the price check term — a price holder's only (403 in words otherwise, in viewWhere) ──
   /** The orders whose price check reads so (Not equal, No customer price yet, Equal); never a sort by a price field. */
   priceMatch: z.enum(PRICE_MATCHES).optional(),
@@ -674,6 +679,7 @@ export const listOrdersContract = defineContract({
           requestedDate: z.string().nullable(),
           promiseDate: z.string().nullable(),
           daysLate: z.number().int().nullable(),
+          late: lateView.nullable(),
           currency: z.string(),
           netAmount: money.price(z.number().int()),
           grossAmount: money.price(z.number().int()),
@@ -872,6 +878,9 @@ export const closeContract = defineContract({
   body: input({ version, reason: z.string().trim().max(MAX_REASON).nullish() }),
   response: { 200: one },
 })
+
+/** A closed order opened again, with why. */
+export const openAgainContract = defineContract({ params: orderParams, body: input({ version, reason }), response: { 200: one } })
 
 // ── B-SA-011 (sales page plan N8): the small pictures of a page of orders in ONE read (modules/product/images/small-pictures.ts) ──
 export const orderPicturesReadContract = defineContract({ body: input({ orderIds: pictureIds() }), response: { 200: smallPicturesView } })

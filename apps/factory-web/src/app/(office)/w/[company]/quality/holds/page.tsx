@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { officeTitle } from '../../../../../../shell/office/page-title'
+import { ProblemTabsOver } from '../../../../../../areas/quality/_tabs/ProblemTabs'
 import { HoldsPage } from '../../../../../../areas/quality/holds/HoldsPage'
 
 export const generateMetadata = officeTitle('shell:nav.quality.holds')
@@ -15,6 +16,7 @@ export const generateMetadata = officeTitle('shell:nav.quality.holds')
 export default function HoldsRoute() {
   return (
     <Suspense>
+      <ProblemTabsOver on="hold" />
       <HoldsPage />
     </Suspense>
   )

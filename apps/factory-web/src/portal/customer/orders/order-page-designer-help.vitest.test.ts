@@ -32,7 +32,6 @@ function modelOf(record = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STA
     progress: { state: 'hidden', read: null },
     requests: { state: 'ready', items: [] },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     fileHeld: null,
     openLine: null,

@@ -20,10 +20,11 @@ import { partyFacts } from '../facts'
 import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceDetail } from '../store'
 import { orderTermsSource } from '../terms'
 import { lockInvoicing } from './locks'
-import { depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, orderPrices, presetsOf, readDdts, refusePriceToFollow /* owr-s4-ov4c */, shippedOf, type DdtRow } from './store'
+import { depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
 // owb- (order workflow, S3 ss1): what invoicing may bill of a shipment through our warehouse.
 import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
 // B-W2b-330 (SAL-181): the orders' fees, invoiced once.
+import { priceHoldsInvoice, refusePriceHolds } from '../../sales/order-price/may-invoice'
 import { feeLinesFor } from '../../sales/price-waterfall/fee-invoicing'
 // B-W2b-396: the orders' currency (FIN-063); priced changes' fees invoiced once, fees on a DDT (VI1:01, VI1:02).
 import { invoiceCurrencyOf } from '@nexus/factory-domain/invoicing/language-currency/language-currency'
@@ -142,7 +143,9 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const ddts = await readDdts(tx, { id: { in: [...ids] } })
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): never the TRANSFER DDT of goods sent to our own warehouse, nothing of a
   // shipment whose leg through our warehouse was not sent on yet (the sale DDT of Send on bills them once they went on).
-  const unbillable = new Map((await tx.ddt.findMany({ where: { AND: [{ id: { in: [...ids] } }, { NOT: BILLABLE_DDT }] }, select: { id: true, reason: true } })).map((row) => [row.id, row.reason]))
+  // The billable ones are asked for and the others are the rest: never `NOT: BILLABLE_DDT`, which finds none of a note without a source (SQL's null).
+  const billable = new Set((await tx.ddt.findMany({ where: { AND: [{ id: { in: [...ids] } }, BILLABLE_DDT] }, select: { id: true } })).map((row) => row.id))
+  const unbillable = new Map((await tx.ddt.findMany({ where: { id: { in: ids.filter((id) => !billable.has(id)) } }, select: { id: true, reason: true } })).map((row) => [row.id, row.reason]))
   const problems: Issue[] = []
   ddts.forEach((ddt) => {
     const at = `body/ddtIds/${ids.indexOf(ddt.id)}`
@@ -193,7 +196,8 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   }
   const leavesVatArea = outside.length > 0
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
-  refusePriceToFollow(prices) // owr-s4-ov4c (A19): a line whose price is to follow waits for its price
+  // A line without a price waits for it, and a price the customer did not say yes to waits for that (sales/order-price may-invoice).
+  refusePriceHolds(await priceHoldsInvoice(tx, [...prices.keys()], tools.now))
   const sources: DraftSource[] = left.map((row) => {
     const ddt = billed.find((entry) => entry.id === row.ddtId)!
     return { ddtId: row.ddtId, ddtNumber: ddt.number, ddtDate: ddt.date, salesOrderLineId: row.salesOrderLineId, size: row.size, quantity: row.toInvoice }

@@ -6,7 +6,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { waLink } from '../../../../lib/whatsapp'
-import { paletteActsFor, palettePages, OFFICE_NAV } from '../../../../shell/nav/office-nav'
+import { actsFor } from '../../../../shell/palette/find-list'
 import { designScreen, DRAFT, GIVE, READY } from './fixtures'
 import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, LOGIN_ROLES, linkOf, loginStop, mailWords, messageOf, missingOf, pressProblem } from './model'
 
@@ -126,6 +126,12 @@ describe('the window', () => {
     expect(draw('known')).toContain('Type another e-mail: this one is a login already')
     expect(draw('known')).toContain('This address signs in for another customer')
   })
+  it('the address may wait, and the window says until when: before the first order is confirmed', () => {
+    const first = designScreen.cases[0]!.id
+    expect(draw(first)).toContain('later is fine. You need the address before you confirm the first order.')
+    expect(draw(first, 'it')).toContain('L’indirizzo serve prima di confermare il primo ordine.')
+  })
+
   it('gives the link once: WhatsApp, copy, stop; a repeated press says it was shown', () => {
     const link = draw('link')
     for (const words of ['Seed Moto is ready', 'Send by WhatsApp', 'Copy the link', 'Stop the link', 'Works for 7 days, until 29/12/2026.', 'Works one time, for Paolo only.', 'You hear it when Paolo comes in.']) expect(link).toContain(words)
@@ -136,8 +142,9 @@ describe('the window', () => {
 
 describe('the doors', () => {
   it('the search starts it for a person who may make customers, and for nobody else', () => {
-    expect(paletteActsFor((permission) => permission === 'parties.manage').map((act) => act.href)).toEqual(['/sales/customers?new=1'])
-    expect(paletteActsFor(() => false)).toEqual([])
-    expect(palettePages(OFFICE_NAV).some((page) => page.id === 'act-new-brand')).toBe(false)
+    const offered = (...rights: string[]) => actsFor((permission) => rights.includes(permission)).some((act) => act.id === 'newBrand')
+    expect(offered('parties.view', 'parties.manage')).toBe(true)
+    expect(offered('parties.view')).toBe(false)
+    expect(offered('parties.manage')).toBe(false)
   })
 })

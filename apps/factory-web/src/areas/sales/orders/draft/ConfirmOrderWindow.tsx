@@ -6,6 +6,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { todayIn } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
@@ -15,6 +16,7 @@ import { confirmDraft, officeDraftPort, readOfficeRequest, type ConfirmAnswer } 
 import { readStyleChoices } from '../confirm-row/api'
 import type { StyleChoice } from '../confirm-row/view/ConfirmLines'
 import { useConfirmOrder } from './use-confirm-order'
+import { useConfirmUndo } from './use-confirm-undo'
 import { ConfirmOrderWindowView } from './view/ConfirmOrderWindowView'
 import { MadeNotes } from './view/MadeNotes'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-4 step 5 (O13)
@@ -26,13 +28,14 @@ export interface ConfirmOrderWindowProps {
   readonly requestId: string
   /** After the confirm: what it made (the order, or a quote for a custom size); the window has closed. */
   readonly onConfirmed?: (made: ConfirmAnswer['made']) => void
+  /** The Undo was answered (undone, or no): the page reads again. */
+  readonly onUndone?: () => void
 }
 
 /**
- * owb-of5 step 4 — THE Confirm window for a page that does not hold the draft (the orders sheet, Incoming, the band of another page):
- * it reads the draft and the customer's styles itself, then draws the same window the draft page draws (ConfirmOrderWindowView through
- * useConfirmOrder): the promised day, the open details as yellow lines, each line's product, colour and pieces. One command, today's
- * `POST /sales/order-requests/:id/confirm` (orders.manage). Office only.
+ * owb-of5 step 4 — THE Confirm window for a page that does not hold the draft (the orders sheet, Incoming, Today, a customer's page): it reads
+ * the draft and the customer's styles itself, then draws the same window the draft page draws (ConfirmOrderWindowView through useConfirmOrder).
+ * One command, today's `…/confirm`; what it made is told, and the message with Undo stands at the foot of the page that opened it.
  */
 export function ConfirmOrderWindow(props: ConfirmOrderWindowProps) {
   if (!props.open) return null
@@ -45,7 +48,7 @@ export function ConfirmOrderWindow(props: ConfirmOrderWindowProps) {
   )
 }
 
-function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrderWindowProps) {
+function ConfirmOrderContainer({ onClose, requestId, onConfirmed, onUndone }: ConfirmOrderWindowProps) {
   const api = useOfficeApi()
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-4 step 5 (O13): the order's picture, the ONE batch read
   const session = useOfficeSession()
@@ -82,9 +85,12 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   }, [api, port, requestId])
 
   const [made, setMade] = useState<ConfirmAnswer['made'] | null>(null)
+  const confirmed = useConfirmUndo(onUndone)
   const finish = (answer: ConfirmAnswer['made']) => {
     onConfirmed?.(answer)
     onClose()
+    // After the window is gone: an open window makes the message under it dead.
+    if (answer.as === 'ORDER' && answer.salesOrderId !== null) confirmed({ orderId: answer.salesOrderId, number: answer.number, told: answer.told, confirmed: answer.confirmed, waitsFor: answer.waitsFor })
   }
   const confirm = useConfirmOrder({
     api,
@@ -150,7 +156,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   }
   return (
     <ConfirmOrderWindowView
-      model={{ record, confirm: confirm.state, lines: confirm.lines, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */ }}
+      model={{ record, confirm: confirm.state, lines: confirm.lines, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */, mayQuote: session.permissions.includes('quotes.manage'), ahead: confirm.ahead, prefix: companyPrefix(session.company?.code ?? '') }}
       actions={{ ...confirm.actions, onClose: leave }}
     />
   )

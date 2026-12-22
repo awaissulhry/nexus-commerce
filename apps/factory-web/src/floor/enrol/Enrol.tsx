@@ -5,6 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { kioskCheck, type KioskHomeTest } from '@nexus/factory-domain/auth/floor/kiosk'
 import { enrolDevice, reportKioskCheck, type DeviceInfo } from '../api'
 import { zxingCamera } from '../camera'
+import { forgetInAddress } from '../../lib/links/forget-in-address'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { enrolmentCodeOf, floorLocale, modeOf } from '../model'
@@ -88,7 +89,7 @@ export function FloorEnrol() {
     read.current = true
     const hash = window.location.hash
     if (!hash) return
-    window.history.replaceState(window.history.state, '', window.location.pathname)
+    forgetInAddress('fragment')
     void trade(`#${hash.slice(1)}`)
   }, [trade])
 

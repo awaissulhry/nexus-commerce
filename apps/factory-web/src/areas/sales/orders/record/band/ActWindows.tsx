@@ -17,7 +17,7 @@ export function OrderActWindows({ open, onClose, companyId, orderId, onPrintStar
   return (
     <>
       {deliver ? <ShipmentWindow open={open === 'deliver'} shipmentId={deliver.shipmentId} deliverAtOnce onClose={onClose} {...(deliver.onChanged ? { onChanged: deliver.onChanged } : {})} {...(deliver.onMarkDelivered ? { onMarkDelivered: deliver.onMarkDelivered } : {})} /> : null}
-      <PrintStartWindow open={open === 'printStart'} onClose={onClose} companyId={companyId} orderId={orderId} onStarted={onPrintStarted} />
+      <PrintStartWindow open={open === 'printStart'} onClose={onClose} companyId={companyId} orderId={orderId} onStarted={onPrintStarted} {...(onDone ? { onChanged: onDone } : {})} />
       <ShipWholeOrderWindow open={open === 'ship'} onClose={onClose} companyId={companyId} orderId={orderId} {...(onDone ? { onMade: onDone } : {})} />
       <WarehouseLegWindow open={open === 'arrived' || open === 'sendOn'} onClose={onClose} companyId={companyId} orderId={orderId} act={open === 'arrived' ? 'ARRIVED' : 'SEND_ON'} {...(onDone ? { onDone } : {})} />
     </>

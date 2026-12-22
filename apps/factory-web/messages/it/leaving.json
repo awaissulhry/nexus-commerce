@@ -1,0 +1,56 @@
+{
+  "act": {
+    "left": "È partita",
+    "back": "Riprendi"
+  },
+  "done": {
+    "left_one": "{numbers} è partita. Il cliente lo sa tra 10 secondi.",
+    "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
+    "undone_one": "{numbers} è di nuovo qui. Aspetta l'autista.",
+    "undone_other": "{numbers} sono di nuovo qui. Aspettano l'autista.",
+    "onTheWay": "{number} è di nuovo in viaggio."
+  },
+  "undo": {
+    "reason": "Annullato subito dopo aver premuto"
+  },
+  "stays": "{number} resta qui. {why}",
+  "problem": {
+    "lost": "Non è arrivata risposta. Guarda la riga prima di premere di nuovo.",
+    "moved": "Nel frattempo qualcuno l'ha cambiata. Premi di nuovo.",
+    "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
+    "said": "Ora non può partire."
+  },
+  "back": {
+    "title": "Riprendere {number}?",
+    "sub": "È segnata come partita",
+    "what": "I pezzi sono di nuovo qui e la spedizione aspetta l'autista. Il documento di trasporto resta valido.",
+    "whatLater": "È partita il {day}. I pezzi sono di nuovo qui e aspetta l’autista. Il documento di trasporto resta valido.",
+    "told": "Al cliente è stato detto che è partita. Ora sente che non è partita.",
+    "notTold": "Nessuno fuori lo sapeva, e nessuno lo viene a sapere.",
+    "why": "Perché",
+    "whyHint": "Resta nella storia della spedizione e dell'ordine.",
+    "whyFirst": "Prima di' perché.",
+    "reading": "Un momento…",
+    "unread": "Non è stato possibile leggerlo. Chiudi e riprova.",
+    "notOffered": "Da qui non si può riprendere.",
+    "ready": {
+      "driver": "L'autista non l'ha presa",
+      "wrong": "È stata segnata la scatola sbagliata",
+      "more": "Deve entrare ancora un pezzo"
+    },
+    "titleArrived": "{number} non è arrivata?",
+    "subArrived": "È segnata come arrivata",
+    "whatArrived": "È di nuovo in viaggio, e la prova di consegna viene tolta.",
+    "whatFetched": "Il cliente non l'ha ritirata: i pezzi sono di nuovo qui e lo aspettano.",
+    "stop": {
+      "NOT_SHIPPED": "Non è più segnata come partita. Chiudi e guarda la riga.",
+      "ELSEWHERE": "È stata fatta altrove e qui è solo registrata: non si riprende.",
+      "INVOICED": "La sua fattura è fatta. Prima elimina la bozza, o fai la nota di credito.",
+      "TRAVELS_WITH_INVOICE": "Viaggia con la sua fattura, e la fattura resta. Prima elimina la bozza; se è emessa resta, e la merce torna come reso.",
+      "SCANNED": "Ce l'ha già il corriere. Chiedi al corriere di riportarla.",
+      "SIGNED_SHEET": "È sul foglio del giorno firmato dall'autista.",
+      "ARRIVED": "È arrivata al nostro magazzino.",
+      "EXITED": "La dogana ha confermato che ha lasciato il paese."
+    }
+  }
+}

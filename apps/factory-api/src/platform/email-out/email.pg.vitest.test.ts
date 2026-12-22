@@ -570,15 +570,26 @@ describe('sign-in mail through email out', () => {
     }
   })
 
-  it('a sign-in mail to a suppressed address is not sent (FAILED), and the answer stays the same', async () => {
+  it('an invitation to a blocked address is never said to be sent: its link is given by hand', async () => {
     await admin(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, 'blocked.hire@example.com', 'MANUAL', now())`, [newId(), tenant.id])
     await stepUp(h, owner, ownerSecret)
     const before = h.ses.mails.length
     const invited = await owner.post('/auth/invitations', { email: 'blocked.hire@example.com', displayName: 'Blocked Hire' })
     expect(invited.status).toBe(200)
-    expect(invited.body.delivery).toBe('sent')
+    expect(invited.body).toMatchObject({ delivery: 'link', because: 'BLOCKED_ADDRESS', link: expect.stringMatching(/\/accept-invitation#token=/) })
     expect(h.ses.mails.length).toBe(before)
-    expect(await first(`SELECT status, "lastError" FROM "EmailOutbound" WHERE "to" @> ARRAY['blocked.hire@example.com']`)).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/^suppressed/) })
+    expect(await admin(`SELECT id FROM "EmailOutbound" WHERE "to" @> ARRAY['blocked.hire@example.com']`)).toEqual([])
+  })
+
+  it('a sign-in mail to a suppressed address is not sent (FAILED), and the anonymous answer stays the same', async () => {
+    await admin(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, 'owner@mail-a.example.com', 'BOUNCE', now())`, [newId(), tenant.id])
+    const before = h.ses.mails.length
+    const ask = (email: string) => new Browser(h.app).post('/auth/office/password/reset-request', { tenant: 'mail-a', email })
+    const [blocked, nobody] = [await ask('owner@mail-a.example.com'), await ask('nobody.here@example.com')]
+    expect([blocked.status, blocked.body]).toEqual([nobody.status, nobody.body])
+    await h.auth.settled()
+    expect(h.ses.mails.length).toBe(before)
+    expect(await first(`SELECT status, "lastError" FROM "EmailOutbound" WHERE "to" @> ARRAY['owner@mail-a.example.com'] AND "templateKey" = 'auth.password_reset' ORDER BY "queuedAt" DESC LIMIT 1`)).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/^suppressed/) })
   })
 })
 

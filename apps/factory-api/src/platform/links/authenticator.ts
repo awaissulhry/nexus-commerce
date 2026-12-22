@@ -9,6 +9,7 @@ import type { Clock } from '../../core/time'
 // B-W2b-200: a RECORD_INVITE link opens only while its share lives.
 import { linkAskedAgainCheck, linkLiveCheck } from './records'
 import { asSystem } from '../outbox/system'
+import { admitted, wasRight } from '../auth/token-gate'
 
 /**
  * The link authenticator (plan A1 §3.2 step 1, §3.10 "Links"; features SAL-099, PLT-007). A request that carries a
@@ -87,7 +88,7 @@ const LINK_SELECT = {
 export function linkAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext> => {
     const header = request.headers[LINK_HEADER]
-    const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+    const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
     if (!token) throw linkUnavailable()
     const now = core.clock.now()
     const scope = { audience: 'partner', tenantId: token.tenantId, actorId: token.linkId, partyId: token.partyId } as const
@@ -104,6 +105,8 @@ export function linkAuthenticator(core: { readonly database: FactoryDatabase; re
     const live = linkLiveCheck(link.purpose)
     if (live && !(await core.database.withScope(scope, (client) => live(client, link, now)).catch(() => false))) throw linkUnavailable()
     if (!(await tenantActive())) throw linkUnavailable()
+    // From a mail before the proof existed: remembered, so its holder needs no further look.
+    wasRight(request, token)
 
     const record = { type: link.recordType, id: link.recordId }
     sessions.set(request, {

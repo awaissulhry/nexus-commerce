@@ -50,6 +50,8 @@ import type { BomDepthActions, BomDepthModel } from '../bom/depth/model'
 // B-W2b-240: Sizes & measurements › Measurement spec.
 import type { SpecActions, SpecModel } from './spec/spec-model'
 // B-W2b-245: Versions & changes (the tab, Compare revisions) and the Release modal on the release gate.
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
+import type { NewThing } from '../../materials/quick/model'
 import type { VersionsActions, VersionsModel } from '../versions/model'
 // owr-s4-8 (G4): Versions & changes › Changes asked (read, ask, mark as done; sales too).
 import type { AsksActions, AsksModel } from '../versions/asks-model'
@@ -133,6 +135,8 @@ export interface StyleRecordViewModel {
   /** The materials of the BOM's colour-dependent lines (their colours fill the colour grid's choices). */
   materials: Record<string, MaterialView | null>
   materialSearch: SearchState<MaterialRow>
+  /** What the library's leathers are, for the picks of a new one; null: not asked, or not answered. */
+  leatherFacts?: LeatherFacts | null
   bomView: BomViewMode
   /** The Cost tab's cell (a colourway and a size). */
   costCell: { colourwayId: string; size: string } | null
@@ -250,6 +254,10 @@ export interface StyleRecordActions {
   onBomView?: (view: BomViewMode) => void
   onMaterialQuery?: (query: string) => void
   onLoadMaterial?: (itemId: string) => void
+  /** The material a search did not find, made in the window that searched it: its id, or why not (a key). */
+  /** Leather is being made: what the library's leathers are is asked, once. */
+  onLeatherFacts?: () => void
+  onNewMaterial?: (thing: NewThing) => Promise<{ readonly id: string } | { readonly problem: string }>
   onAddLine?: (input: BomLineInput & { itemId: string }) => Promise<boolean>
   onEditLine?: (lineId: string, input: BomLineInput) => Promise<boolean>
   onRemoveLine?: (lineId: string) => Promise<boolean>

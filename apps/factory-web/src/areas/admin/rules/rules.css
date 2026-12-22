@@ -1,0 +1,56 @@
+/* Settings › Rules: one table of questions, and the window with one card of a settings page. */
+.fw-rul { display: grid; gap: var(--nds-space-16); padding: var(--nds-space-16); }
+.fw-rul-card { overflow: hidden; }
+.fw-rul-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-16); }
+.fw-rul-show { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
+.fw-rul-find { flex: 0 1 16rem; margin-inline-start: auto; }
+.fw-rul-find > * { width: 100%; }
+.fw-rul-wait { display: grid; gap: var(--nds-space-8); padding: 0 var(--nds-space-16) var(--nds-space-16); }
+.fw-rul-none { margin: 0; padding: var(--nds-space-24) var(--nds-space-16); color: var(--nds-text-2); }
+
+.fw-rul-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--nds-font-size-base); }
+.fw-rul-table th, .fw-rul-table td { padding: var(--nds-space-10) var(--nds-space-16); border-top: 1px solid var(--nds-border); text-align: start; vertical-align: middle; overflow-wrap: anywhere; }
+.fw-rul-table thead th { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); background: var(--nds-surface-sunken); }
+.fw-rul-table thead th:nth-child(1) { width: 38%; }
+.fw-rul-table thead th:nth-child(5) { width: 8.5rem; }
+.fw-rul-table tbody th { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-rul-table.is-more tbody th { width: 38%; }
+.fw-rul-table td { color: var(--nds-text-2); }
+.fw-rul-table .fw-rul-now { color: var(--nds-text); }
+.fw-rul-usual > span { display: block; }
+.fw-rul-usual > .nds-btn { margin: var(--nds-space-2) 0 0 calc(-1 * var(--nds-space-8)); }
+.fw-rul-only { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+.fw-rul-own { display: grid; gap: var(--nds-space-16); }
+.fw-rul-refused { display: block; margin-top: var(--nds-space-4); color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); text-align: start; }
+.fw-rul-table .fw-rul-act { width: 8.5rem; text-align: end; }
+.fw-rul-table .fw-rul-group th { padding-block: var(--nds-space-8); background: var(--nds-surface-sunken); }
+.fw-rul-group th span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+.fw-rul-who { display: grid; justify-items: start; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); }
+
+.fw-rul-tech { border-top: 1px solid var(--nds-border); }
+.fw-rul-tech > .nds-disclosure-summary { padding: var(--nds-space-12) var(--nds-space-16); }
+.fw-rul-tech > .nds-disclosure-body { padding: 0; }
+.fw-rul-also { margin: 0; padding: var(--nds-space-12) var(--nds-space-16); border-top: 1px solid var(--nds-border); }
+.fw-rul-also a { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.fw-rul-always h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin: 0 0 var(--nds-space-8); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.fw-rul-always h2 span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+.fw-rul-always ul { display: grid; gap: var(--nds-space-4); margin: 0; padding: 0; color: var(--nds-text-2); list-style: none; }
+
+/* one card of a settings page alone: it takes the whole width of the window */
+.fw-rulewin { display: grid; gap: var(--nds-space-12); }
+.fw-rulewin-usual { margin: 0; color: var(--nds-text-2); }
+.fw-rulewin-page > *, .fw-rulewin-page :is(.fw-fr-grid, .fw-fr-stack, .fw-fr-wide, .fw-ss-grid, .fw-qr-grid, .fw-qr-side, .fw-pst-grid, .fw-whs-grid, .fw-pls-grid, .fw-ps-grid, .fw-pp-cards, .fw-rm-grid, .fw-shipset-grid) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); padding: 0; }
+.fw-rulewin-page :is(.fw-fr-stack, .fw-fr-wide, .fw-qr-side, .fw-rm-side, .fw-ps-grid):empty { display: none; }
+
+@media (max-width: 719px) {
+  .fw-rul { padding: var(--nds-space-12); }
+  .fw-rul-find { flex: 1 1 100%; margin: 0; }
+  .fw-rul-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fw-rul-table, .fw-rul-table tbody, .fw-rul-table tr { display: block; width: auto; }
+  .fw-rul-table tr:not(.fw-rul-group) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-4) var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-16); border-top: 1px solid var(--nds-border); }
+  .fw-rul-table .fw-rul-group th { display: block; padding: var(--nds-space-8) var(--nds-space-16); }
+  .fw-rul-table tr:not(.fw-rul-group) > * { padding: 0; border: 0; }
+  .fw-rul-table tbody tr:not(.fw-rul-group) > th { grid-column: 1 / -1; width: auto; }
+  .fw-rul-table td[data-label]::before { content: attr(data-label); display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+  .fw-rul-table .fw-rul-act { width: auto; align-self: end; }
+}

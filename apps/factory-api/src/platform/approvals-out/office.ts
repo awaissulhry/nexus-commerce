@@ -258,7 +258,8 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
         : {
             at: toUtcIso(row.answeredAt),
             typedName: row.typedName ?? '',
-            words: row.answer,
+            // Why a price is too high may name an amount: only for who sees prices.
+            words: kind === 'ORDER_PRICE' && !(viewer !== null && seesPrices(viewer.actor)) ? null : row.answer,
             via: row.decidedForPartyById ? ('OFFICE' as const) : row.answeredViaLinkId ? ('LINK' as const) : ('PORTAL' as const),
             personName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : row.answeredByUserId ? (names.get(row.answeredByUserId) ?? null) : null,
             markup: row.markupFileId ? { fileId: row.markupFileId, page: markup?.page ?? null, shapes: (markup?.shapes ?? []) as unknown[], note: markup?.note ?? null } : null,

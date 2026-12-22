@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineEvent } from '../events/define'
+import { ORDER_HOWS } from './order-now/order-now'
 import { PURCHASE_ORDER_STATUSES } from './orders'
 import { SOURCE_PREFERENCES } from './sources/sources'
 import { SUBCONTRACT_ORDER_STATUSES } from './subcontracting/rules'
@@ -374,6 +375,21 @@ export const events = [
     context: 'purchasing',
     description: "An approved purchase order could not be sent with its yes (a send check failed, or the person who asked can no longer send it): it waits for the buyer's Send.",
     payload: z.strictObject({ ...base, taskId: z.uuid(), codes: z.array(z.string().min(1).max(60)).max(40) }),
+    live,
+  }),
+  // Ordering in one press (purchasing/order-now): the order waits a few seconds as a draft, so its Undo is true; then the worker sends it.
+  defineEvent({
+    type: 'purchase_order.going',
+    context: 'purchasing',
+    description: 'A person pressed "Send the order": the draft goes to its supplier in some seconds (by mail, or noted as ordered by WhatsApp or by phone), unless the press is taken back or the order changes.',
+    payload: z.strictObject({ ...base, orderVersion: z.number().int().min(1), how: z.enum(ORDER_HOWS), askedById: z.uuid(), passedCodes: z.array(z.string().min(1).max(64)).max(20) }),
+    live: { permission: 'purchasing.view', fields: ['purchaseOrderId', 'number', 'how'] },
+  }),
+  defineEvent({
+    type: 'purchase_order.going_held',
+    context: 'purchasing',
+    description: 'An order pressed with "Send the order" could not go (a send check failed meanwhile, or the person may no longer send): it stays a draft and the person is told why on its conversation.',
+    payload: z.strictObject({ ...base, codes: z.array(z.string().min(1).max(60)).max(40) }),
     live,
   }),
   defineEvent({

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { CustomsPapersBy } from '@nexus/factory-domain/shipping/customs/makers'
 import { eoriOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi } from '../../../../lib/session/context'
@@ -8,7 +9,7 @@ import { isStepUpCancelled, useStepUp } from '../../../quality/_shared/hooks'
 import { useLive } from '../../shipments/hooks'
 import { failed, LOADING, ready, words, writeWords } from '../../shipments/queue/shared/depth'
 import type { DispatchAbilities } from '../../shipments/pickup/dispatch'
-import { readCustomsSettings, setEori, switchBrokerPack } from './api'
+import { readCustomsSettings, setEori, setPapersBy, switchBrokerPack } from './api'
 import { packSwitchHeld, saveHeld, type EoriModel } from './model'
 import { EoriView } from './view/EoriView'
 
@@ -92,6 +93,20 @@ export function Eori({ companyId, siteId, can }: { companyId: string; siteId: st
     }
   }
 
+  const papersBy = async (by: CustomsPapersBy) => {
+    const current = latest.current
+    if (current.settings.state !== 'ready' || current.busy) return
+    const site = current.settings.value.sites.find((entry) => entry.siteId === siteId)
+    if (!site || site.version === null || site.papersBy === by || packSwitchHeld(site, can, false)) return
+    setState({ ...current, busy: true, problem: null })
+    try {
+      const answer = await setPapersBy(api, site.siteId, { by, version: site.version }, newIdempotencyKey())
+      setState((now) => ({ ...now, busy: false, settings: ready(answer.settings), done: words(`eori.by.done.${by}`, { site: site.name }) }))
+    } catch (error) {
+      fail(error)
+    }
+  }
+
   return (
     <EoriView
       model={{ ...state, siteId, can, stepUp }}
@@ -107,6 +122,7 @@ export function Eori({ companyId, siteId, can }: { companyId: string; siteId: st
           setState((current) => ({ ...current, confirm, problem: null }))
         },
         onSwitch: () => void flip(),
+        onPapersBy: (by) => void papersBy(by),
         onRetry: () => void load(false),
         onDismiss: () => setState((current) => ({ ...current, done: null, problem: null })),
         onStepUpSubmit: (code) => void submitStepUp(code),

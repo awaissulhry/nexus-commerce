@@ -6,7 +6,10 @@
     "failed": "The packages could not be read.",
     "loading": "Reading the packages",
     "retry": "Try again",
-    "one": "The package from your message"
+    "one": "The package from your message",
+    "off": "Your customers can not ask for a package yet.",
+    "offAsk": "Your customers can not ask for a package yet. Who keeps “Carriers & shipping” can switch it on.",
+    "switchOn": "Switch on"
   },
   "card": {
     "name": "Package {seq}",
@@ -281,7 +284,7 @@
     "pick": "Pick the kind",
     "of": "The kind of {name}",
     "none": "Every product has a kind.",
-    "noKinds": "There are no kinds yet. Make them in Products › Settings first.",
+    "noKinds": "There are no kinds yet. Make them in Products › Product set-up first.",
     "open": "Open the kinds",
     "saved": "{name}: {kind}.",
     "more": "{count} more come when these are done.",

@@ -10,9 +10,11 @@ import { mainFloorLanguage } from '@nexus/factory-domain/privacy/floor-languages
 import { assertCsrf } from '../sessions/cookies'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { deviceCookieOf, setDeviceCookie } from './cookies'
+import { siteEmergencyNumber } from './emergency'
 import { badgeOnlySignIn, floorCommand, floorContext, isLiveSession, liveDevice, SESSION_SELECT, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSiteToken, parseSiteToken, type SiteToken } from './tokens'
 import type { DEVICE_NETWORKS } from './contract'
+import { admitted, wasRight } from '../token-gate'
 
 /**
  * The enrolled device itself (plan A1 §3.10 "Floor"; features PLT-056, PLT-058, PLT-062), before any operator signs in:
@@ -51,10 +53,11 @@ const notEnrolled = () => new UnauthenticatedError('This device is not enrolled,
 
 /** The live device of the request's device cookie, or a 401. */
 export async function requireDevice(auth: OfficeAuth, request: FastifyRequest): Promise<DeviceRequest> {
-  const token = parseSiteToken(deviceCookieOf(request))
+  const token = admitted(request, parseSiteToken(deviceCookieOf(request)), 'device')
   if (!token) throw notEnrolled()
   const device = await auth.database.withScope(siteScope(token), (client) => liveDevice(client, token))
   if (!device) throw notEnrolled()
+  wasRight(request, token)
   return { device, token }
 }
 
@@ -105,7 +108,7 @@ export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, n
     line,
     speech: { lang: speechLang(language) },
     // owr-a-gh7 (A3): the site's clock as the contract names it.
-    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone },
+    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone, emergencyNumber: await siteEmergencyNumber(client, device.siteId) },
     defaultLocale: language,
     signIn: { badgeOnly },
     operatorSignedIn: current !== null && isLiveSession(current, now),
@@ -126,7 +129,7 @@ export async function deviceInfo(auth: OfficeAuth, request: FastifyRequest) {
 export async function enrolDevice(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: { code: string; appVersion?: string | undefined }) {
   assertCsrf(request)
   const refused = () => new UnauthenticatedError('This enrolment code is not valid, was used or has expired. Ask for a new QR code.')
-  const code = parseSiteToken(body.code)
+  const code = admitted(request, parseSiteToken(body.code), 'device')
   if (!code) throw refused()
   const now = auth.clock.now()
   const enrolment = await auth.database.withScope(siteScope(code), (client) =>

@@ -14,7 +14,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
  *   writeDepartment      a department of the whole factory and its ONE default library operation DEPT-<number>
  *   writeReady           the ready departments the factory lacks, with their own number (another one when an older department took
  *                        it), names, icon and tone
- *   ensureWorkCentres    ONE work centre of each kind at every plant of the factory that has no active one: without it a printed
+ *   ensureWorkCentres    ONE work centre of each kind at every plant of the factory (or at the one named: a new company's) that has no active one: without it a printed
  *                        work order has no place for the step. Part of making the department (its right is enough): a work centre
  *                        carries no machine, no station and no money.
  */

@@ -5,7 +5,7 @@
   "search": "Search code or words",
   "new": "New reason",
   "count": "{active} active · {inactive} inactive",
-  "wordsOnly": "Scrap and rework reasons keep their words in Italian and English only: icons, colours, other floor languages and \"asks for a note\" come later for these two lists.",
+  "wordsOnly": "Scrap and rework reasons have words in Italian and English only: no icon, no colour, no other floor language, and they never ask for a note.",
   "list": {
     "PAUSE": "Pause",
     "DOWNTIME": "Downtime",

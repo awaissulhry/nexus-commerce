@@ -38,7 +38,8 @@
   margin-top: 12px;
 }
 
-.fw-rt-msg > .fw-rt-av.is-run {
+.fw-rt-msg > .fw-rt-av.is-run,
+.fw-rt-msg > .fw-rt-avb {
   position: absolute;
   top: 0;
   inset-inline-start: 16px;
@@ -1022,6 +1023,10 @@ button.fw-rt-corr {
 
 .fw-rt-tk {
   color: var(--nds-text-2);
+}
+
+.fw-rt-tk.is-seen {
+  color: var(--nds-primary);
 }
 
 /*

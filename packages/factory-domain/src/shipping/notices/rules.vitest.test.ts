@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { noticeHeld, noticeLocaleOf, noticeMail, type NoticeFacts } from './rules'
+import { NOTICE_TEMPLATE, noticeHeld, noticeLocaleOf, noticeMail, TAKEN_BACK_TEMPLATE, takenBackMail, toldItLeft, type NoticeFacts } from './rules'
 
 /** The shipping notice to the customer (B-W2b-398; LOG-061): behind the site's switch, never a TEST tracking number, in the customer's language. */
 
@@ -65,5 +65,24 @@ describe('the mail', () => {
     expect(noticeLocaleOf(null, 'it', 'en')).toBe('it')
     expect(noticeLocaleOf(null, null, 'de')).toBe('en')
     expect(noticeLocaleOf(null, undefined)).toBe('it')
+  })
+})
+
+describe('it did not leave after all', () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 11, 22, hour))
+  it('tells who believes that it left, once; told the truth already, or told again since: by the last mail', () => {
+    const left = { to: ['buyer@example.com', 'desk@example.com'], templateKey: NOTICE_TEMPLATE, queuedAt: at(9) }
+    expect(toldItLeft([])).toEqual([])
+    expect(toldItLeft([left, { to: ['buyer@example.com'], templateKey: 'shipping.tracking_link', queuedAt: at(9) }])).toEqual(['buyer@example.com', 'desk@example.com'])
+    const back = { to: ['buyer@example.com', 'desk@example.com'], templateKey: TAKEN_BACK_TEMPLATE, queuedAt: at(11) }
+    expect(toldItLeft([back, left])).toEqual([])
+    expect(toldItLeft([{ ...left, to: ['buyer@example.com'], queuedAt: at(15) }, back, left])).toEqual(['buyer@example.com'])
+  })
+  it('names the order as the customer does, in its language; never why', () => {
+    const mail = takenBackMail({ locale: 'en', companyName: 'Demo Factory', shipmentNumber: 'SH-1', customerRef: 'PO-7' })
+    expect(mail.subject).toBe('Your order PO-7 has not left yet - Demo Factory')
+    expect(mail.text).toContain('it is still here')
+    expect(mail.text).not.toContain('SH-1')
+    expect(takenBackMail({ locale: 'it', companyName: 'Demo Factory', shipmentNumber: 'SH-1', customerRef: null }).subject).toBe('Il vostro ordine SH-1 non è ancora partito - Demo Factory')
   })
 })

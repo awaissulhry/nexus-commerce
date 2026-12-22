@@ -40,11 +40,13 @@ describe('owb-of6 step 1: sales draws no Move and no hold door', () => {
 })
 
 describe('owb-of6 step 1: the four parts still mounted once each, in the design order', () => {
-  it('From the floor after the baskets; Order structure · Team · Route of each line after Materials — once each', () => {
+  it('the real page: where each basket is · problems | the team and who had it · plan and material folded — each part once', () => {
     const tab = read('../ProductionTab.tsx')
-    for (const name of ['FromTheFloorPart', 'OrderStructurePart', 'OrderTeamPart', 'RouteOfEachLinePart']) expect(tab.match(new RegExp(`<${name} `, 'g'))?.length, name).toBe(1)
-    expect(tab.indexOf('<FromTheFloorPart ')).toBeGreaterThan(tab.indexOf('<WorkOrdersSection '))
-    expect(tab.indexOf('<OrderStructurePart ')).toBeGreaterThan(tab.indexOf('<MaterialsSection '))
+    const real = tab.slice(tab.indexOf('{model.flow ? ('), tab.indexOf(') : ('))
+    const at = ['<NowSection ', '<WorkOrdersSection ', '<ProblemsSection ', '<OrderTeamPart ', '<WhoHadItPart ', '<PlanFold>', '<DatesSection ', '<MaterialsSection '].map((part) => real.indexOf(part))
+    expect(at.every((place) => place > -1)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    for (const name of ['FromTheFloorPart', 'OrderStructurePart', 'OrderTeamPart', 'RouteOfEachLinePart', 'WhoHadItPart']) expect(real.match(new RegExp(`<${name} `, 'g'))?.length, name).toBe(1)
   })
 })
 

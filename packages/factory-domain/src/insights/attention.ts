@@ -1,3 +1,4 @@
+import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
 import { APPROVALS_DECIDE, APPROVALS_VIEW } from '../approvals/permissions'
@@ -6,7 +7,7 @@ import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
 import { QUALITY_PLANS_APPROVE, QUALITY_PLANS_VIEW } from '../quality/plans/permissions'
 import { heldGrains, type Grain } from '../auth/grains/grains'
-import { EMAIL_TRIAGE } from '../auth/permissions/catalogue'
+import { EMAIL_TRIAGE, INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '../auth/permissions/catalogue'
 import { REGISTER_MANAGE, REGISTER_VIEW } from '../compliance/register/permissions'
 import { CERTIFICATES_MANAGE, CERTIFICATES_VIEW } from '../compliance/certificates/permissions'
 import { LABELS_MANAGE } from '../compliance/labels/permissions'
@@ -128,6 +129,12 @@ export const ATTENTION_KINDS = [
   'DESIGNER_WAITS',
   // A worker's question to the designer: for the designers on the order, else for the office, which answers it or puts a designer on the order.
   'FLOOR_ASK',
+  // The floor calls: a machine that is broken, or a call for help about one, and nobody goes there yet; for maintenance and who answers the
+  // reports. Gone when somebody presses "I go".
+  'MACHINE_BROKEN',
+  // The factory's own mailbox lets no mail out (its service no longer takes the password, or the day's mails are used up): for who
+  // manages the connections, repaired on Connections.
+  'MAIL_STOPPED',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -362,7 +369,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: ORDERS_VIEW,
     act: [ORDERS_MANAGE],
     decide: 'OPEN',
-    live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.withdrawn'],
+    live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.open_again', 'portal_order_request.withdrawn'],
   }),
   // B-W2b-183: a customer's change or cancel request from the portal (modules/insights/sources/portal-change-requests.ts),
   // answered on the order (accept: the amendment or the cancel; refuse with words) by whoever manages the customer's orders.
@@ -453,6 +460,26 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [ORDERS_MANAGE],
     decide: 'OPEN',
     live: ['help_call.raised', 'help_call.answered', 'thread.followers_changed', 'notification.created'],
+  }),
+  // A broken machine nobody goes to yet (modules/insights/sources/machines.ts), answered on Machines & safety › Repairs.
+  MACHINE_BROKEN: rule({
+    kind: 'MACHINE_BROKEN',
+    category: 'ALERT',
+    label: 'Machines that wait for somebody',
+    view: PLANT_VIEW,
+    act: [PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE],
+    decide: 'OPEN',
+    live: ['maintenance_request.reported', 'maintenance_request.triaged', 'maintenance_request.progressed', 'maintenance_job.moved', 'help_call.changed'],
+  }),
+  // The factory's own mailbox stopped, or its day is full (modules/insights/sources/mail-stopped.ts); repaired on Connections.
+  MAIL_STOPPED: rule({
+    kind: 'MAIL_STOPPED',
+    category: 'ALERT',
+    label: 'No mail leaves the factory',
+    view: INTEGRATIONS_VIEW,
+    act: [INTEGRATIONS_MANAGE],
+    decide: 'OPEN',
+    live: ['email.mailbox_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

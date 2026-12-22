@@ -8,7 +8,8 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from './access'
 import { ownOrdersOf } from './on-the-order' // owb-of1a (R20)
-import { lateWhere, whereOf } from './orders'
+import { floorSaysOf, lateWhere } from './late'
+import { whereOf } from './orders'
 
 /**
  * The Customer switcher's numbers (B-TH-019; threads plan TH-1a, picture 24; features SHEET.switcher-F01, -F04; wall test
@@ -51,7 +52,7 @@ export async function orderCustomers(caller: CommandCaller, query: CustomersQuer
     const base: Prisma.SalesOrderWhereInput = { AND: [whereOf(context, { companyId: query.companyId, kind: query.kind /* B-SA-020 */ }, today, await ownOrdersOf(client, context)), matching ? { partyId: { in: matching } } : {}] }
     const all = await client.salesOrder.groupBy({ by: ['partyId'], where: base, _count: { _all: true }, _max: { orderDate: true, createdAt: true } })
     const open = await client.salesOrder.groupBy({ by: ['partyId'], where: { AND: [base, { status: { in: [...OPEN_STATUSES] } }] }, _count: { _all: true } })
-    const late = await client.salesOrder.groupBy({ by: ['partyId'], where: { AND: [base, lateWhere(today)] }, _count: { _all: true } })
+    const late = await client.salesOrder.groupBy({ by: ['partyId'], where: { AND: [base, lateWhere(today, await floorSaysOf(client))] }, _count: { _all: true } })
     const parties = all.length > 0 ? await client.party.findMany({ where: { id: { in: all.map((row) => row.partyId) } }, select: { id: true, code: true, legalName: true, status: true } }) : []
     const partyOf = new Map(parties.map((party) => [party.id, party]))
     const openOf = new Map(open.map((row) => [row.partyId, row._count._all]))

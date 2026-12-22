@@ -200,7 +200,8 @@
       "CONFIRM_KIT": "Kit da confermare",
       "REPORT_PROGRESS": "Avanzamenti da comunicare",
       "ANSWER_QUESTIONNAIRE": "Questionari da compilare",
-      "RECONFIRM_ORDER": "Ordini modificati da riconfermare"
+      "RECONFIRM_ORDER": "Ordini modificati da riconfermare",
+      "ACCEPT_PRICE": "Prezzi da accettare"
     }
   },
   "thread": {

@@ -86,6 +86,8 @@ export const DECIDED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'notifications.orders.customerRefusedDesign',
   'notifications.orders.customerAcceptedChange',
   'notifications.orders.customerRefusedChange',
+  'notifications.orders.customerAcceptedPrice',
+  'notifications.orders.customerRefusedPrice',
   'notifications.orders.customerApprovedSample',
   'notifications.orders.customerApprovedSampleChanges',
   'notifications.orders.customerRefusedSample',

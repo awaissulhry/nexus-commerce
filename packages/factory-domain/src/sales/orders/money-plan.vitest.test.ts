@@ -72,9 +72,13 @@ describe('undo a payment on a deposit: the verdict, held in words', () => {
     expect(undoVerdictOf(facts({ mayAct: false, depositInvoiceIssued: true }))).toEqual({ may: false, why: null, code: null })
   })
 
-  it('held by the first reason, in this order: carried, paid, a deposit invoice issued, its draft, a write-off, a month closed for good', () => {
-    expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument: 'NONE' }, depositInvoiceIssued: true })).code).toBe('CARRIED')
-    expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument: 'TD02' }, depositInvoiceIssued: true })).code).toBe('PAID')
+  it('a deposit paid in full may too, while no invoice of it stands: a mistake is found after the last cent as well', () => {
+    for (const fiscalDocument of ['TD02', 'NONE'] as const) expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument } })).may).toBe(true)
+  })
+
+  it('held by the first reason, in this order: carried, a deposit invoice issued, its draft, a write-off, a month closed for good', () => {
+    expect(undoVerdictOf(facts({ carried: true, depositInvoiceIssued: true })).code).toBe('CARRIED')
+    expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument: 'TD02' }, depositInvoiceIssued: true })).code).toBe('DEPOSIT_INVOICE_ISSUED')
     expect(undoVerdictOf(facts({ depositInvoiceIssued: true, depositInvoiceDraft: true }))).toEqual({ may: false, why: UNDO_HELD_WORDS.DEPOSIT_INVOICE_ISSUED, code: 'DEPOSIT_INVOICE_ISSUED' })
     expect(undoVerdictOf(facts({ depositInvoiceDraft: true, writeOffStanding: true })).code).toBe('DEPOSIT_INVOICE_DRAFT')
     expect(undoVerdictOf(facts({ writeOffStanding: true, hardLocked: true })).code).toBe('WRITE_OFF')
@@ -100,7 +104,7 @@ describe('undo a payment on a deposit: the verdict, held in words', () => {
     })
     expect(undoVerdictOf(facts({ depositInvoiceIssued: true, depositInvoiceNumber: null })).why).toEqual(UNDO_HELD_WORDS.DEPOSIT_INVOICE_ISSUED)
     // The number alone holds nothing: an earlier reason still comes first, and no TD02 issued means no hold.
-    expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument: 'TD02' }, depositInvoiceIssued: true, depositInvoiceNumber: 'FT-2026-00007' })).code).toBe('PAID')
+    expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument: 'TD02' }, carried: true, depositInvoiceIssued: true, depositInvoiceNumber: 'FT-2026-00007' })).code).toBe('CARRIED')
     expect(undoVerdictOf(facts({ depositInvoiceNumber: 'FT-2026-00007' }))).toEqual({ may: true, why: null, code: null })
   })
 })

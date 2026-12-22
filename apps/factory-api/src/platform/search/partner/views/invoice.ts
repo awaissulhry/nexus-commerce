@@ -10,6 +10,7 @@ import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // 
 export default definePartnerView({
   recordType: 'Invoice',
   group: 'documents',
+  rights: ['portal.customerDocuments.view'],
   kinds: ['CUSTOMER'],
   grain: 'price',
   async read(client, ids) {

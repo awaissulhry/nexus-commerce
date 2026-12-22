@@ -7,19 +7,26 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
 ## What it offers
 - `@nexus/factory-db`: `openFactoryDatabase({ connectionString })` → `withScope(scope, client => …)`. One audited pg
   pool for the runtime login `factory_app` (db-kit's `AuditedPool`; the first connection is audited at open, so an
-  unsafe login stops the boot), and one Prisma client per scope behind db-kit's `TenantPg`, kept in a cache
-  (`clientCapacity`, default 14, least recently used idle one closed). Scopes: `office` (tenantId, actorId), `floor`
+  unsafe login stops the boot), and one Prisma client per scope, all on ONE shared Prisma
+  engine (`src/shared-engine.ts`), kept in a cache (`clientCapacity`, default 64, least recently used idle one dropped;
+  nobody waits for a place). Scopes: `office` (tenantId, actorId), `floor`
   (+ siteId), `partner` (+ partyId), `platform` (none). Ids are UUIDs; a missing value throws before any query. Use a
   client only inside its callback. Also the model types and enums. Never the PrismaClient class.
-- The client cache and memory (B-W2b-F9): a Prisma 7.10 client takes about 86 MB of heap and 95 ms the moment it is
-  made (its engine decodes the generated parameterization graph into objects of its own; Prisma offers no supported
-  way to share them) and 10-25 MB of query-compiler memory at its first query. So a client is chosen by the role and
-  the settings the walls read (tenant; site; party), never by the actor: the actor is required in every office, floor
-  and partner scope but is not a database setting, and every actor of a tenant, site or party shares one client.
-  `client.vitest.test.ts` fails when a migration reads a setting no scope sets (a guard on `factory.actor_id` would
-  put the actor back into `SCOPE_DEFINITIONS` and the cache back to one client per person) and when one more client
-  costs more than 148 MB of heap (11-17: 131.45 MB measured, capacity 16 → 15; 11-28: 143.2 MB, capacity 15 → 14, bound
-  138 → 148, to keep the same total).
+- One engine, many scopes (`src/shared-engine.ts`): Prisma's engine takes about 165 MB of heap (12-22; it decodes the generated
+  parameterization graph into objects) and 25 MB outside it, so there is one per process. Each scope has a small client of its own (0.1-3 MB, about 1 ms) whose engine calls run inside
+  `SharedTenantPg.runInScope(scope, …)`. Never let two scopes share a client: Prisma joins the reads by id of one client that
+  arrive in one tick into one statement. It stands on inner fields of Prisma 7.10: a new Prisma version refuses to start until its engine
+  was read again and `REVIEWED_PRISMA_VERSION` moved. `shared-engine.pg.vitest.test.ts` is the proof (51 scopes at once on 8
+  connections, failures in the middle, every statement on the wire checked); change nothing here without it.
+- Work in one scope that calls `withScope` for another one inside its callback works, but is not wanted in new code: it holds a
+  connection of the pool in each scope at once when the outer work is a transaction. Read what the other scope knows first, then
+  open yours.
+- A client is chosen by the role and the settings the walls read (tenant; site; party), never by the actor: the actor is
+  required in every office, floor and partner scope but is not a database setting, and every actor of a tenant, site or party
+  shares one client. `client.vitest.test.ts` fails when a migration reads a setting no scope sets (a guard on
+  `factory.actor_id` would put the actor back into `SCOPE_DEFINITIONS` and the cache back to one client per person), and when
+  the engine or a client costs more heap than `ENGINE_HEAP_BOUND_MB` / `CLIENT_HEAP_BOUND_MB`. What must fit is the start of the
+  program + the engine + the clients: factory-api's `src/core/memory-budget.vitest.test.ts` does that sum against the live heap limits.
 - `@nexus/factory-db/testing`: `migratedDatabase(label)`, a throwaway database copied from `factory_tpl_<hash of the migrations>` (B-W2b-F27, `src/testing/template.ts`: built once per migration set under the lock, then `CREATE DATABASE … TEMPLATE` without it); `FACTORY_PG_TEST_TEMPLATE=off` migrates each one from zero instead.
 - The test migration lock (B-W2b-F11, `src/testing/migration-lock.ts`): builds of test databases on one server take
   turns under `MIGRATION_LOCK`, now a transaction-level advisory lock on a connection of its own that is closed when the
@@ -164,6 +171,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    bound to the person's party, sign-in codes (15 minutes, 5 tries, hashes only, one live per person and purpose: a partial
    unique; dead codes never open again), portal settings, company branding, the portal terms' acknowledgements append-only;
    its own triggers on User, Session, Invitation, Role and RoleAssignment, no earlier function redefined),
+   `…_mailbox_guards` (one mailbox account per tenant, for no single company, without a key once disconnected; why a mail waits only
+   while it is queued; it redefines `factory_email_outbound_guard`: a mail that never left goes back into the queue,
+   `factory_email_outbound_undo_check`: one that waits may be taken back, and `factory_sales_order_depth_check`: "confirmation sent" goes back
+   when its mail did not go),
    `…_portal_password_guards` (no generated part; it redefines the User and Session functions of `…_portal_identity_w2b_guards`: a
    CUSTOMER's person may have a password (with the day it was set) and a kept session of 30 days; supplier, workshop, adviser and preview as before),
    `…_files_depth_w2b_guards` (W2b wave 18/22, files in depth: versions numbered in their series, one new version at a time and
@@ -880,12 +891,41 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
    `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
    not removed; no earlier function redefined),
+   `…_shipping_take_back_guards` (a wrong shipment taken back on a later day, no schema folder of its own: it redefines
+   `factory_shipment_carriers_check` from `…_order_page_guards`: a shipment leaves a day's sheet the app closed by itself, only in the
+   move SHIPPED back to PACKED with SHIP_UNDO; a sheet a person closed keeps it),
+   `…_shipping_warehouse_parts_guards` (some pieces of a shipment leave our warehouse on their own, after its generated
+   `…_shipping_warehouse_parts`: NEW `factory_shipment_warehouse_part_guard`, `factory_shipment_warehouse_part_line_guard` (never more than the
+   line has, by number, each once) and the deferred `factory_shipment_warehouse_part_adds_up`; it redefines the quality and plant wave's
+   `factory_ddt_check` (a part is a source of a note, always a SALE, from the warehouse) and the removed files' `factory_shipment_warehouse_leg_guard`
+   (with parts the leg ends when the last garment left and opens again only when one was taken back)),
    `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
    `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
    and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two
-   `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`)):
+   `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`),
+   `…_production_letter_outside_italy_guards` (the basis for naming workers fits where the site stands, after its generated
+   `…_production_letter_outside_italy_schema` — MonitoringBasis' `WORKERS_INFORMED`: NEW `factory_site_in_italy` and
+   `factory_basis_place_check` on ProductionSettings, when a basis is recorded, and on PeopleLegalGate, at its insert; no earlier
+   function redefined)):
+   `…_floor_own_phone_guards` (after its generated `…_floor_own_phone_schema`: only a PHONE switches `staySignedIn` off; a site's emergency
+   number is one a phone can dial, and "this number is right" names when and who together)):
+   `…_production_now_guards` (the office's page Production, 2026-12-22: a solved help call opened again by the office, a second answer to
+   "will be late" and an answer taken back; it redefines the floor work's `factory_help_call_guard` and the order workflow's
+   `factory_floor_late_warning_guard` in their UPDATE branch only; the office role writes `BasketFlag`, whose guard knew it already),
+   `…_portal_answer_holds_guards` (a customer's answer that can be taken back for a minute at most, after its generated
+   `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
+   `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
+   `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
+   `…_people_past_stays_guards`
+   (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
+   own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
+   record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
+   `…_buying_request_back_guards` (2026-12-23: a request to buy made into a line of a DRAFT purchase order opens again, CONVERTED → OPEN,
+   when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
+   `…_order_and_price_rules_together_guards` (after all of them: the five functions two of them both redefined, each with the rules of
+   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
@@ -893,6 +933,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    too but goes the other way: keep it IN `prisma/migrations`, under a timestamp before its schema folder, while
    `npm run migration` runs (the generated index needs the extension). A guards folder with no schema folder of its own (…_inventory_issue_work_order_guards) still gets a policy
    folder after it (the generator's output again): the policy folder is always the last migration.
+   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
+   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
+   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`

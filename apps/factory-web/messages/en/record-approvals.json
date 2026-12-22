@@ -37,7 +37,8 @@
       "FABRIC": "A fabric, on its photos.",
       "TRIM": "A trim, on its photos.",
       "REPROMISE": "A new promise date: accepted or refused; the date stands either way.",
-      "COUNTER_OFFER": "Our counter-offer to the customer's request: accepted or refused."
+      "COUNTER_OFFER": "Our counter-offer to the customer's request: accepted or refused.",
+      "ORDER_PRICE": "Our price for one order: accepted as it stands, or too high with their words. The order goes on either way."
     },
     "question": "What do you ask them?",
     "questionHint": "In your words: it is the first thing they read.",

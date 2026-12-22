@@ -17,7 +17,7 @@
     },
     "new": {
       "menu": "New",
-      "notBuilt": "Its page is not built yet.",
+      "notBuilt": "There is no page for it.",
       "quote": "New quote",
       "purchaseOrder": "New purchase order",
       "workOrder": "New work order",
@@ -116,7 +116,9 @@
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
       "DESIGNER_WAITS": "Words and designs of designers to look at and send",
-      "FLOOR_ASK": "Questions of the floor to answer"
+      "FLOOR_ASK": "Questions of the floor to answer",
+      "MAIL_STOPPED": "No mail leaves the factory",
+      "MACHINE_BROKEN": "Machines that wait for somebody"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -132,6 +134,11 @@
       "on": "Due {date}"
     },
     "row": {
+      "mail": {
+        "SIGN_IN": "Connect again…",
+        "LIMIT": "Look at it",
+        "NO_ANSWER": "Look at it"
+      },
       "openRecord": "Open {record} (⌘-click: a new tab)",
       "ageToday": "Waiting since today",
       "age_one": "Waiting {count} day",
@@ -201,7 +208,7 @@
       "title": "My lists",
       "seeAll": "See all {count}",
       "seeAllMore": "See all",
-      "moreNoList": "More in the list (its page is not built yet)",
+      "moreNoList": "There are more. They have no list of their own.",
       "allShown": "{count} in all",
       "quotesToApprove": {
         "title": "Which quotes wait for an approval?",
@@ -285,7 +292,7 @@
       "openRecord": "Open {record}",
       "openReview": "Open its review",
       "ownReview": "It is decided in its own review.",
-      "ownPage": "Its review comes with its area's screens: open the record.",
+      "ownPage": "Open the record to look at it.",
       "approve": "Approve",
       "approved": "Approved. The quote can be sent.",
       "rejected": "Rejected. The quote is a draft again; the requester sees why.",
@@ -556,9 +563,9 @@
           "register": "the record of processing activities",
           "publicNotice": "the public privacy notice",
           "staffNotice": "the staff notice",
-          "portalTerms": "the portal rules",
           "workerNotice": "the worker notice",
-          "dpia": "the signed DPIA"
+          "dpia": "the signed DPIA",
+          "portalTerms": "the portal rules"
         },
         "complianceChecks": {
           "REVISION": "no released revision",
@@ -686,7 +693,20 @@
       "FLOOR_ASK.SAID": "The floor asks: \"{said}\" · {number} · {about}",
       "FLOOR_ASK.blocks": "The worker waits for the answer.",
       "why.FLOOR_ASK.orders_manage": "No designer is on this order: answer it, or give it to one.",
-      "why.FLOOR_ASK.production_calls_answer": "You are the designer on this order."
+      "why.FLOOR_ASK.production_calls_answer": "You are the designer on this order.",
+      "MAIL_STOPPED.SIGN_IN": "No mail leaves from {address} any more: the mail service does not let the app in.",
+      "MAIL_STOPPED.SIGN_IN.blocks": "Links for new people do not go, answers to customers wait. Connect the mailbox again.",
+      "MAIL_STOPPED.NO_ANSWER": "No mail leaves from {address} now: the mail service does not answer.",
+      "MAIL_STOPPED.NO_ANSWER.blocks": "Mails wait. The app tries again every few minutes and sends them by itself.",
+      "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
+      "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
+      "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.REPORTED": "{machine} is broken: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
+      "MACHINE_BROKEN.blocks": "The work at this machine waits.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines."
     },
     "actions": {
       "menu": "Actions on {record}",
@@ -819,7 +839,7 @@
       "doneReminder": "Done: the reminder on {record}. It leaves Today."
     },
     "ruleAlert": {
-      "handled": "An exception rule raised this alert: acknowledge, assign or resolve it in the alert itself (its own page comes with the alerts screens).",
+      "handled": "A rule made this alert. Say that you saw it, give it to somebody, or close it here.",
       "reading": "Reading where its record is…"
     },
     "coming": {

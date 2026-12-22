@@ -12,6 +12,7 @@ import { cardDueOf, targetOf } from '../rows'
 import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import { dayWords, OrderPictureButton, UnreadDot, WhereChip } from './SheetCells'
+import { lateKeyOf, lateOfOrder } from '../../production/late'
 
 /**
  * owb-of3, re-faced in owb-of-lm13 (LOOK MATCH, prototype office.js / portal ocardHTML): the sheet on a phone (its room under 640 px) —
@@ -29,7 +30,7 @@ import { dayWords, OrderPictureButton, UnreadDot, WhereChip } from './SheetCells
  * loading rows — never "No order here" before the answer. The state chip is the design's full chip (prototype v2.css `.chip` in the
  * card: 13 px, 26 px high; orders-sheet.css `.fw-osh-card-facts`).
  */
-export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false, empty }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean; /** N33: in place of the part's own words. */ empty?: ReactNode }) {
+export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false, empty, aside, stateOf }: { /** The door's own state of an order in place of the sheet's chip and Late; absent: the sheet's. */ stateOf?: (order: OrdersSheetOrder) => ReactNode; /** What stands at a card's end, outside its door (the portal: the one button that waits and its menu); absent: nothing. */ aside?: (order: OrdersSheetOrder) => ReactNode; orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean; /** N33: in place of the part's own words. */ empty?: ReactNode }) {
   const say = useDepartmentWords()
   const lookup = department ?? ((no: number) => departmentByNo(fixedDepartments(say), no))
   if (orders.length === 0 && loading) {
@@ -58,6 +59,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
         const title = kind === 'portal' ? number : `${number} · ${subject}`
         const sub = kind === 'portal' ? `${subject} · ${pieces}` : order.customer ? `${order.customer.name} · ${pieces}` : pieces
         const due = cardDueOf(order, kind)
+        const late = lateOfOrder(order)
         return (
           <li key={order.key} className={`fw-osh-card${order.life === 'WITHDRAWN' ? ' is-gone' : ''}${order.unread ? ' is-unread' : '' /* N15 */}`}>
             <OrderPictureButton order={order} number={number} onOpen={() => onOpen(targetOf('picture', order.key))} t={t} size="phone" />
@@ -72,8 +74,14 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
               {/* owr-s2-3 (walk 114; prototype portal.js card, oplus.js ocardHTML): the state and Late, then the department bar, then
                   (the customer's card) the day on its own line */}
               <span className="fw-osh-card-facts">
-                <WhereChip order={order} department={lookup} size="md" />
-                {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
+                {stateOf ? (
+                  stateOf(order)
+                ) : (
+                  <>
+                    <WhereChip order={order} department={lookup} size="md" />
+                    {late ? <Pill tone="danger">{t(lateKeyOf('part', late), { count: late.days })}</Pill> : null}
+                  </>
+                )}
                 {/* N14, N15 (picture 13): "2 for you" and what is new — words here, the card is the one door (the order's page opens them) */}
                 {order.chips
                   .filter((chip) => chip.mark)
@@ -89,6 +97,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
               {order.departments && <DeptDots steps={order.departments} department={lookup} />}
               {due ? <span className="fw-osh-card-sub">{due.kind === 'none' ? t('part.cards.noDate') : t(due.kind === 'promised' ? 'part.cards.promised' : 'part.cards.wanted', { day: dayWords(due.day, locale) })}</span> : null}
             </button>
+            {aside?.(order) ?? null}
           </li>
         )
       })}

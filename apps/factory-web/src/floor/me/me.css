@@ -156,6 +156,40 @@
   height: 18px;
 }
 
+/* ── a switch of the person's own phone: its words and the DS Toggle at floor size, the whole row its target ─────────────── */
+.fw-me-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-height: 72px;
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  cursor: pointer;
+}
+.fw-me-switch > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--nds-text-2);
+}
+.fw-me-switch-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.fw-me-switch-title {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-me-switch-note {
+  color: var(--nds-text-2);
+  font-size: 15px;
+}
+.fw-me-switch-note[data-tone='danger'] {
+  color: var(--nds-danger-text);
+}
+
 /* ── the tiles: two a row, each a half tile (owb-fl-lm6 row 14, P `.acts2.c2`: an odd last one stays half — Sound and vibration) ── */
 .fw-me-tiles {
   display: grid;

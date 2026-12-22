@@ -18,28 +18,21 @@ import { DraftOverview, draftMaterialsOf } from './view/DraftOverview'
 const html = (node: ReactElement): string => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'orders']) }, node))
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const record = kindsRecord({ request: { status: 'SENT', number: 'SEED-RQ-0001', requestedDate: '2027-01-01', customerRef: 'PO-ESEMPIO-1' } })
-const base = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }
+const base = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }
 const PEOPLE = [
   { id: 'u-1', name: 'Made-up Sam', customer: false },
   { id: 'u-2', name: 'Made-up Pia', customer: true },
 ]
 
 describe('the cards in the design\'s order, each with ONE ⓘ', () => {
-  it('Asks & changes · People · Next dates · Linked records · Order facts · Custom fields', () => {
-    const out = html(createElement(DraftOverview, { ...base, people: PEOPLE as never, changesHref: '/w/SCA/sales/orders/new?draft=x&tab=changes' }))
-    const at = ['Asks &amp; changes', '>People<', 'Next dates', 'Linked records', 'Order facts', 'Custom fields'].map((words) => out.indexOf(words))
+  it('People · Linked records · Order facts · Custom fields', () => {
+    const out = html(createElement(DraftOverview, { ...base, people: PEOPLE as never }))
+    const at = ['>People<', 'Linked records', 'Order facts', 'Custom fields'].map((words) => out.indexOf(words))
     expect(at.every((value) => value > -1), JSON.stringify(at)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
-    // owr-buildc-f6 (row 18, pin moved): the Custom fields card is the ONE shared NoCustomFieldCard (FlowParts), its ⓘ in it — 5 here + that one.
-    expect(read('./view/DraftOverview.tsx').match(/<CardInfo title=/g)?.length).toBe(5)
+    // owr-buildc-f6 (row 18, pin moved): the Custom fields card is the ONE shared NoCustomFieldCard (FlowParts), its ⓘ in it — 3 here + that one.
+    expect(read('./view/DraftOverview.tsx').match(/<CardInfo title=/g)?.length).toBe(3)
     expect(read('./view/DraftOverview.tsx')).toContain('<NoCustomFieldCard />')
-  })
-  it('Asks & changes: "All changes" to the Changes tab; none without the tab', () => {
-    const out = html(createElement(DraftOverview, { ...base, changesHref: '/w/SCA/sales/orders/new?draft=x&tab=changes' }))
-    expect(out).toContain('href="/w/SCA/sales/orders/new?draft=x&amp;tab=changes"')
-    expect(out).toContain('All changes')
-    expect(html(createElement(DraftOverview, base))).not.toContain('All changes')
-    expect(read('./view/OfficeDraftView.tsx')).toContain("changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined")
   })
   it('People: the followers by name and whose person they are; none: "Nobody is on this order yet."; not read: no card', () => {
     const out = html(createElement(DraftOverview, { ...base, people: PEOPLE as never }))
@@ -72,6 +65,6 @@ describe('Material on a Draft/Sent order: the ONE sheet\'s words (colour, then e
 
 describe('words in en AND it', () => {
   it('every new key', () => {
-    for (const locale of ['en', 'it'] as const) for (const key of ['owr.peopleCard', 'owr.custom.title', 'owr.custom.none', 'owr.info.custom', 'owr.info.asks', 'owr.info.people', 'owr.info.dates', 'owr.info.linked', 'owr.info.facts', 'lm.asks.all']) expect(typeof CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBe('string')
+    for (const locale of ['en', 'it'] as const) for (const key of ['owr.peopleCard', 'owr.custom.title', 'owr.custom.none', 'owr.info.custom', 'owr.info.people', 'owr.info.linked', 'owr.info.facts']) expect(typeof CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBe('string')
   })
 })

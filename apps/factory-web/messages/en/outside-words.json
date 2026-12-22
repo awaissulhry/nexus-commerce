@@ -119,7 +119,10 @@
     }
   },
   "record-thread-composer": {
-    "placeholder": "Write a message"
+    "placeholder": {
+      "factory": "Write to the factory…",
+      "plain": "Write…"
+    }
   },
   "record-thread-feed": {
     "feed": {

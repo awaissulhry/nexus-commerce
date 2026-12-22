@@ -1,6 +1,5 @@
 /* Admin › All settings, "Get the factory ready": LAYOUT with semantic tokens only; the controls are the design system's. */
-.fw-setup { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); align-items: start; gap: var(--nds-space-16); }
-.fw-setup[data-one] { grid-template-columns: minmax(0, 1fr); }
+.fw-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-16); }
 .fw-setup-count { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .fw-setup-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-wash-primary); }
@@ -22,6 +21,7 @@
 .fw-setup-point-name { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .fw-setup-point-name a { color: inherit; text-decoration: none; }
 .fw-setup-point-name a:hover { text-decoration: underline; }
+.fw-setup-answer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-6); }
 .fw-setup-point-detail { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.4; overflow-wrap: anywhere; }
 
 .fw-setup-depts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }

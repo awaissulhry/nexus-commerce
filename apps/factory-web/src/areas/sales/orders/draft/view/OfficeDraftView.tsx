@@ -13,9 +13,7 @@ import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
-import { draftTitleOf, draftViewOf, productRowsOf, stillOpenEntries, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
-import { draftLineWaitsOf, draftPriceToSetOf } from '../../../../../lib/order-draft/waits' // owr-s1-f4d: the request's waits (both doors)
-import { draftAsksCountOf, requestWaitsOf } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows of a Draft / Sent order
+import { draftTitleOf, draftViewOf, productRowsOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
 import { sheetLineHrefOf } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line; owr-s1-fx18: a draft with no number → the sheet's Drafts
 import type { DraftFile, DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
@@ -53,7 +51,10 @@ import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
-import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
+import type { Ahead } from '../look-api'
+import type { CellFile } from '../../../../../lib/files-cell/model'
+import { cellFilesOf, gridFilesOf } from '../../../../../lib/lines-grid/draft/model'
+import { DraftFilesTab } from './DraftFilesTab'
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
 import { bandTagsOf } from '../../record/band/model'
 import { designSendKey, designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
@@ -106,6 +107,8 @@ export interface OfficeDraftModel {
   confirm: ConfirmState | null
   /** Session 2 PR 4: the Confirm window's lines as it asks them; null: the window is closed. */
   confirmLines: ConfirmOrderLines | null
+  /** What stands in the way of the Confirm and of the Print after it, all of it. */
+  confirmAhead?: readonly Ahead[]
   styleWin: { draft: StyleDraftDraft; scales: { status: 'loading' } | { status: 'ready'; value: readonly ScaleOption[] } | { status: 'error'; problem: string }; busy: boolean; failed: string | null; held: string | null } | null
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
@@ -137,6 +140,8 @@ export interface OfficeDraftModel {
    * the open request it waits on, Send the design for approval, Decide for <customer>…, the designer's main act; absent: not read.
    */
   design?: RequestDesign['model']
+  /** "Before the work starts" (../before-work): the page's own part, for it reads; absent: a design case. */
+  beforeWork?: ReactNode
 }
 
 export interface OfficeDraftActions {
@@ -163,6 +168,9 @@ export interface OfficeDraftActions {
   confirm?: ConfirmActions
   style?: { onOpen?: () => void; onDraft?: (patch: Partial<StyleDraftDraft>) => void; onSubmit?: () => void; onClose?: () => void }
 }
+
+/** What an order has before its Confirm. */
+export const BEFORE_CONFIRM_TABS: readonly RecordTab[] = ['overview', 'lines', 'files']
 
 /** `thread`: the draft's office thread (the container's live OfficeRecordThread; a design case passes its own or none). */
 export function OfficeDraftView({ model, actions, thread = null }: { model: OfficeDraftModel; actions?: OfficeDraftActions; thread?: ReactNode }) {
@@ -353,21 +361,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // (every write, L2/L3). The Confirm window is mounted on both. A design case keeps today's one page.
   const pageHref = `${model.prefix}/sales/orders/new?draft=${encodeURIComponent(record.request.id)}`
   const linesHref = `${pageHref}&tab=lines`
-  // owr-s2-4 (C-O7; prototype rec.js orderTabsOf office): the design's tabs on a Draft / Sent order too — Overview · Lines · Production ·
-  // Changes · Money · Shipments · Files (the reader's own, by recordTabs); a tab with nothing for a request yet says the design's words.
-  const shownTabs: readonly RecordTab[] = model.tabs ?? ['overview', 'lines']
+  // Three tabs before the Confirm: production, changes, shipments and money begin with it (an old address of theirs opens the Overview).
+  const shownTabs: readonly RecordTab[] = (model.tabs ?? ['overview', 'lines']).filter((id) => BEFORE_CONFIRM_TABS.includes(id))
   const asked = params?.get('tab') ?? 'overview'
   const tab: RecordTab = (shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'
-  // ---- owr-s1-f4d (F4 row 8; P rec.js:499-525): P's rows of Asks & changes — ONE rule (record/overview/request-waits), ONE number: the
-  // card's count = the hero's Open points = the Changes tab's count. Each door only where the page has it.
-  const holdHref = model.customer ? `${model.prefix}/sales/customers/${encodeURIComponent(model.customer.id)}?tab=terms` : null
-  const filesHref = (shownTabs as readonly string[]).includes('files') ? `${pageHref}&tab=files` : null
-  const waitRows = requestWaitsOf(
-    { status: record.request.status, confirm: confirmable, customerOnHold: model.band?.customerOnHold === true, textOrder, priceToSet: draftPriceToSetOf(record.request), waitingLines: draftLineWaitsOf(record.request).size, design: model.design ? { state: model.design.state, reads: model.design.reads, waitingId: model.design.waitingId } : null /* owr-s1-r5-3 */ },
-    { write: model.writeHeld === null, doors: { hold: holdHref !== null, sheet: sheetHref !== null, files: filesHref !== null }, sendDesign: !!model.design?.send, decide: !!model.design?.mayDecide /* owr-s1-r5-3 */ },
-  )
-  const asksCount = draftAsksCountOf(waitRows, stillOpenEntries(record.request.stillOpen, productRowsOf(record.request), t).length)
-  // ---- end owr-s1-f4d
   const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
   const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
   // owr-s2-27b (the Owner's D12 rule: ONE main button in the band, the extra acts in its More actions — on the order pages placed in Order
@@ -382,17 +379,21 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const isDraft = record.request.status === 'DRAFT'
   const allFiles = [...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])]
   const ownFiles = isDraft ? allFiles.filter((file) => file.lineId === null) : []
+  const fileDoor = actions?.grid?.files?.each ?? null
+  /** "Line 2", or nothing for a file of the whole order. */
+  const whereOf = (fileId: string): string | null => {
+    const lineId = allFiles.find((file) => file.id === fileId)?.lineId ?? null
+    const seq = lineId === null ? undefined : [...record.request.lines, ...(record.request.customLines ?? [])].find((line) => line.id === lineId)?.seq
+    return seq === undefined ? null : t('row.label', { seq })
+  }
   // owr-s1-r5-3 (P office.js:62 officeNext): the designer's ONE main act while the design is with them or a change is asked — the send.
   const designerSends = !!model.design?.designer && designerSendsOf({ viewOwn: true }, { state: model.design.state, may: model.design.send !== null })
-  // Next round look fault (row 5): the band's primary IS Confirm the order… unless the designer's send stands there — then the Asks row
-  // keeps the page's one Confirm; else it only points to the band's (one Confirm on the page at every width).
-  const confirmInBand = confirmable && !(designerSends && model.design?.send)
   const body = model.picture ? (
     <BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
-          tabs={shownTabs.map((id) => ({ id, href: id === 'lines' ? linesHref : tabHrefOf(id), label: tabLabel(id), ...(id === 'lines' ? { count: rowCount > 0 ? rowCount : null } : {}), ...(id === 'changes' ? { count: asksCount > 0 ? asksCount : null } : {}) /* owr-s1-f4d */ }))}
+          tabs={shownTabs.map((id) => ({ id, href: id === 'lines' ? linesHref : tabHrefOf(id), label: tabLabel(id), ...(id === 'lines' ? { count: rowCount > 0 ? rowCount : null } : {}) /* owr-s1-f4d */ }))}
           active={tab}
           size="sm"
           overflow="scroll"
@@ -402,12 +403,15 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       {tab === 'lines' ? (
         page
       ) : tab !== 'overview' ? (
-        <DraftTab
-          tab={tab}
-          open={model.band?.open.count ?? 0}
-          files={allFiles.filter((file) => file.originalName !== null && !ownFiles.includes(file)).map((file) => ({ id: file.id, name: file.originalName! }))}
-          own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
-        />
+        <>
+          <DraftFilesTab
+            files={(fileDoor?.withPictures ?? ((files: readonly CellFile[]) => [...files]))(cellFilesOf({ files: gridFilesOf(record.request).filter((file) => !ownFiles.some((own) => own.id === file.id)), removedFiles: [] }, false)).map((file) => ({ ...file, where: whereOf(file.id) }))}
+            {...(fileDoor ? { door: fileDoor.door } : {})}
+            own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
+          />
+          {/* The band's Confirm opens here too. */}
+          <Windows model={model} actions={actions} record={record} />
+        </>
       ) : (
         <>
           {textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null}
@@ -427,11 +431,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}
             prefix={model.prefix}
             picture={model.picture.read}
-            confirm={confirmable ? { held: confirmHeld, onOpen: () => actions?.confirm?.onOpen?.(), inBand: confirmInBand } : null}
             linesHref={linesHref}
-            changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
-            waits={{ rows: waitRows, hrefs: { hold: holdHref, sheet: sheetHref, files: filesHref } } /* owr-s1-f4d: P's rows */}
-            {...(model.design ? { designDoors: { send: model.design.send, waitingId: model.design.waitingId } } : {}) /* owr-s1-r5-3 */}
+            beforeWork={model.beforeWork ?? null}
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}
@@ -490,7 +491,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // N14 (Session 3): first among the acts — "1 thing waits for you", then "2 wait on <customer>".
         ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
-        primary: designerSends && model.design?.send ? (
+        primary: designerSends && model.design?.send && !confirmable ? (
           <Button size="sm" variant="primary" heldReason={model.design.send.held} onClick={model.design.send.onSend}>
             <Send size={14} aria-hidden /> {f(designSendKey(model.design.send.toOffice))}
           </Button>
@@ -564,7 +565,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
+      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, ahead: model.confirmAhead ?? [], prefix: model.prefix, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

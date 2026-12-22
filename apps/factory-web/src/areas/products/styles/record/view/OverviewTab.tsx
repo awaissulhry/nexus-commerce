@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
+import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
-import { EditModeBar, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { EditModeBar, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
@@ -25,11 +25,14 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 // B-W2b-237: the depth's parts (identity in depth, the lifecycle, completeness, where-used).
 import type { StyleDepthSlots } from '../overview/slots'
 // ---- owb-pd4 (step 4.3): the Overview in the section kit ----
-import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, summaryRowsOf, usedRowsOf } from '../product-model'
+import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, mainPicturesOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, summaryRowsOf, usedRowsOf } from '../product-model'
 import { OrderLinkRows } from './OrderLinkRows' // owr-s5-f5a (rows 7 + 9): the ONE order row
 import { useProductWords } from '../product-words'
 import { GallerySection } from '../gallery/view/GallerySection'
+import { fileProblem, galleryHeld, PICTURE_MAX_BYTES, pictureSrc } from '../gallery/gallery-model'
 import { VariantsTab } from './VariantsTab'
+import { departmentToneClass } from '../../../../../lib/department/model'
+import { DepartmentFace } from '../../made/view/MadeView'
 // ---- end owb-pd4
 
 const PRODUCT_TYPES: StyleView['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
@@ -101,13 +104,12 @@ function applyDesignDraft(base: Identity, patch: StylePatch): Partial<Identity> 
 
 /**
  * SCR-041 Overview — owb-pd4 step 4.3 (design § 5q, prototype prod.js prodBody): the product's Overview in the section kit (the order
- * page's card look), one column that follows its room: the answer line · Design (the main pictures, front and back) · Product facts
- * | Sizes (short) · Before release | Agreed prices (price grain) · How it is made (the route as departments, never a minute; the
- * "Route" button only for product.routing.manage) · Where it is used (the open orders) · ONE closed section "Variants and markets"
+ * page's card look): the answer line · What is still open, How it is made (the route as departments, never a minute, and the first materials),
+ * Sizes (short), Agreed prices (price grain) | Picture, Product facts, Where it is used (the open orders) · the sheet · ONE closed section "Variants and markets"
  * at the bottom with today's colourways and sizes, SKUs and GTINs, markets, pictures, names per language, private label and
  * lifecycle (S4 settle 12: short pages, nothing lost). A pair never leaves an empty half: a section without its partner takes the row.
  */
-export function OverviewTab({ style, model, actions, depth }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; depth?: StyleDepthSlots }) {
+export function OverviewTab({ style, model, actions, depth, stillOpen }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; depth?: StyleDepthSlots; /** "What is still open", its own container's card. */ stillOpen?: ReactNode }) {
   const sections = overviewSectionsFor(model.can, { orders: model.orders !== undefined })
   const has = (section: (typeof sections)[number]) => sections.includes(section)
   // owb-pd-lm2 (look match A4, prototype prodBody): Design wide → Product facts │ Sizes → Before release │ Agreed prices → How it is made
@@ -116,19 +118,60 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
   return (
     <div className="fw-pt fw-pd-ov">
       <ProductAnswer style={style} model={model} />
+      <div className="fw-pd-first">
+        <div>
+          {stillOpen ?? <ReleaseSection style={style} model={model} />}
+          <MadeSection style={style} model={model} />
+          <SizesShort style={style} model={model} actions={actions} />
+          <PricesSection model={model} />
+        </div>
+        <div>
+          <PictureSection model={model} actions={actions} />
+          <FactsSection style={style} model={model} actions={actions} />
+          {has('used') ? <UsedSection model={model} actions={actions} /> : null}
+        </div>
+      </div>
       <DesignSection style={style} model={model} actions={actions} />
-      <div className="fw-pt-pairs">
-        <FactsSection style={style} model={model} actions={actions} />
-        <SizesShort style={style} model={model} actions={actions} />
-      </div>
-      <div className="fw-pt-pairs">
-        <ReleaseSection style={style} model={model} />
-        <PricesSection model={model} />
-      </div>
-      <MadeSection model={model} />
-      {has('used') ? <UsedSection model={model} actions={actions} /> : null}
       <VariantsSection style={style} model={model} actions={actions} depth={depth} />
     </div>
+  )
+}
+
+/** Pictures of a product: what the store takes. */
+const PICTURE_TYPES = '.jpg,.jpeg,.png,.webp'
+
+/** The picture every card and list shows. None yet: it is dropped here, one press. The rest of the pictures is in Variants and markets. */
+function PictureSection({ model, actions }: { model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+  const { t } = useProductWords()
+  const tg = useT('products-gallery')
+  const [refused, setRefused] = useState<string | null>(null)
+  const gallery = model.gallery
+  const view = gallery?.part.status === 'ready' ? gallery.part.value : null
+  const pictures = mainPicturesOf(view, 2)
+  const held = !gallery || !view || galleryHeld(gallery, view, 'upload') !== null || !actions?.gallery?.onUpload
+  const send = (files: readonly File[]) => {
+    const problem = files.map((file) => fileProblem(file, PICTURE_MAX_BYTES)).find(Boolean) ?? null
+    setRefused(problem)
+    const good = files.filter((file) => fileProblem(file, PICTURE_MAX_BYTES) === null)
+    if (good.length > 0) actions?.gallery?.onUpload?.(good, { kind: 'PHOTO', revisionId: null, colourwayId: null, caption: null })
+  }
+  return (
+    <Section id="pd-picture" icon={<ImageIcon />} tone="pink" title={t('overview.picture.title')}>
+      {gallery?.part.status === 'loading' ? (
+        <PartReading rows={1} height={180} />
+      ) : pictures.length > 0 ? (
+        <div className="fw-pd-firstpics">
+          {pictures.map((picture) => (
+            <img key={picture.id} src={pictureSrc(picture) ?? undefined} alt={picture.caption ?? t('overview.picture.alt')} loading="lazy" />
+          ))}
+        </div>
+      ) : held ? (
+        <Quiet>{t('overview.picture.none')}</Quiet>
+      ) : (
+        <FileDropzone accept={PICTURE_TYPES} maxBytes={PICTURE_MAX_BYTES} disabled={gallery?.busy === true} hint={t('overview.picture.hint')} onFiles={send} />
+      )}
+      {refused && <p className="fw-pt-quiet" role="alert">{tg(refused)}</p>}
+    </Section>
   )
 }
 
@@ -393,29 +436,78 @@ function PricesSection({ model }: { model: StyleRecordViewModel }) {
 }
 
 /** How it is made (owb-pd-lm2, A4): "6 departments. Pattern → Cutting → …" — the route's departments in order, never a minute; Route for the person who changes routes. */
-function MadeSection({ model }: { model: StyleRecordViewModel }) {
-  const { t, tp } = useProductWords()
+function MadeSection({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
+  const { t } = useProductWords()
+  const tp = useT('products')
+  const locale = useLocale()
   const route = howItIsMadeOf(model.routeSummary)
-  const button = model.can.routingManage ? (
-    <Button key="route" size="sm" asChild>
-      <Link href={`${model.prefix}/products/styles/${model.style.status === 'ready' ? model.style.value.id : ''}?tab=routing${model.revisionId ? `&rev=${model.revisionId}` : ''}`}>
-        <RouteIcon size={13} aria-hidden /> {tp('tab.routing')}
-      </Link>
+  const lines = model.bom.status === 'ready' ? model.bom.value.lines : []
+  const href = `${model.prefix}/products/styles/${style.id}?tab=made${model.revisionId ? `&rev=${model.revisionId}` : ''}`
+  const may = (model.can.routingManage || model.can.bomManage || model.can.draftsEdit) && style.status !== 'ARCHIVED'
+  const button = model.can.bomView ? (
+    <Button key="made" size="sm" asChild>
+      <Link href={href}>{t(may ? 'overview.made.change' : 'overview.made.look')}</Link>
     </Button>
   ) : null
-  const answer = route.length ? (
-    <>
-      <b>{t('overview.made.answer', { count: route.length })}</b> {route.map((step) => step.shortName).join(' → ')}.
-    </>
-  ) : (
-    t('overview.made.none')
-  )
+  const rest = lines.length - FIRST_MATERIALS
   return (
-    <Section id="pd-made" icon={<RouteIcon />} tone="orange" count={route.length || null} title={t('overview.made.title')} answer={answer} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>}>
-      {null}
+    <Section id="pd-made" icon={<RouteIcon />} tone="cyan" title={t('overview.made.title')} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>}>
+      {route.length === 0 ? (
+        <Quiet>{t('overview.made.none')}</Quiet>
+      ) : (
+        <ol className="fw-md-route" aria-label={t('overview.made.title')}>
+          {route.map((dept, index) => (
+            <Fragment key={`${index}:${dept.no}`}>
+              <li className={`fw-md-tile ${departmentToneClass(dept.tone)}`}>
+                <span className="fw-md-tile-face">
+                  <DepartmentFace dept={dept} name={dept.shortName} />
+                </span>
+              </li>
+              {index < route.length - 1 && (
+                <li className="fw-md-then" aria-hidden="true">
+                  <ChevronRight size={14} />
+                </li>
+              )}
+            </Fragment>
+          ))}
+        </ol>
+      )}
+      {model.can.bomView && lines.length > 0 && (
+        <>
+          <table className="fw-md-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('overview.made.material')}</th>
+                <th scope="col">{t('overview.made.for')}</th>
+                <th scope="col" className="is-num">
+                  {t('overview.made.amount')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.slice(0, FIRST_MATERIALS).map((line) => (
+                <tr key={line.id}>
+                  <th scope="row">{[line.item.name, line.itemColour?.name].filter(Boolean).join(', ')}</th>
+                  <td data-label={t('overview.made.for')}>{line.placement ?? '—'}</td>
+                  <td data-label={t('overview.made.amount')} className="is-num">
+                    {decimalText(line.qty, locale)} {tp(`uom.${line.uom}`)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rest > 0 && (
+            <Link className="fw-pd-morelink" href={href}>
+              {t('overview.made.more', { count: rest })}
+            </Link>
+          )}
+        </>
+      )}
     </Section>
   )
 }
+/** The materials the first tab shows; the rest is one press away. */
+const FIRST_MATERIALS = 3
 
 /**
  * Where it is used (owb-pd-lm2, A4): one row per order — its picture, number · subject, its state and pieces, a chevron — as the

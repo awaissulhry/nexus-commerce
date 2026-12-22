@@ -1,11 +1,13 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { cancelLeavingContract, checkLeavingContract, leaverRecordContract, leavingPreviewContract, listLeaversContract, startLeavingContract, stepDoneContract, stepReopenContract, stepSkipContract } from './contract'
+import { cancelLeavingContract, checkLeavingContract, freeBasketsContract, leaverRecordContract, leavingPreviewContract, listLeaversContract, startLeavingContract, stepDoneContract, stepReopenContract, stepSkipContract } from './contract'
+import { freeBasketsOfMyTeam } from './free-baskets'
 import { cancelLeaving, checkLeaving, leaverRecord, leavingPreview, listLeavers, moveStep, startLeaving } from './leavers'
 import { manifest } from './manifest'
 
 /** Leaver steps (B-W2b-26; ./leavers.ts, ./automatic.ts). Each write is one command with an Idempotency-Key. */
 export default defineRoutes('people.leavers', manifest, async (app) => {
+  app.get('/people/floor/free-baskets', { schema: freeBasketsContract }, async (request) => freeBasketsOfMyTeam(request))
   app.get('/people/leavers', { schema: listLeaversContract }, async (request) => listLeavers(request, request.query))
   app.get('/people/leavers/:caseId', { schema: leaverRecordContract }, async (request) => leaverRecord(request, request.params.caseId))
   app.get('/people/employees/:employeeId/leaving/preview', { schema: leavingPreviewContract }, async (request) => leavingPreview(request, request.params.employeeId, request.query))

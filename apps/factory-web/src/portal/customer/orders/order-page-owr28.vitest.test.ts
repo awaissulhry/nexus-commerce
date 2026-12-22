@@ -99,7 +99,6 @@ function modelOf(record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER
     progress: { state: 'hidden', read: null },
     requests: { state: 'ready', items: [] },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     fileHeld: null,
     openLine: null,

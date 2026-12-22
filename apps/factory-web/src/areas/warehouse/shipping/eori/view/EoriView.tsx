@@ -3,13 +3,15 @@
 import type { ReactNode } from 'react'
 import { Landmark } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Input, Pill, Toggle } from '@nexus/ui/primitives'
-import { useT } from '../../../../../lib/i18n/provider'
+import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
+import { Button, Input, Pill, RadioCard, Toggle } from '@nexus/ui/primitives'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Words } from '../../../shipments/queue/shared/depth'
 import { DepthDialog, PartRead } from '../../../shipments/queue/shared/DepthDialog'
 import { DISPATCH_NAMESPACES, DISPATCH_NS } from '../../../shipments/pickup/dispatch'
 import { EORI_MAX, eoriProblem, packSwitchHeld, saveHeld, type EoriActions, type EoriModel } from '../model'
+import { countryName } from '../../../papers-needed/model'
 import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
@@ -30,6 +32,7 @@ export function EoriView({ model, actions }: { model: EoriModel; actions?: EoriA
 
 function Body({ model, actions }: { model: EoriModel; actions?: EoriActions }) {
   const t = useT(DISPATCH_NS)
+  const locale = useLocale()
   const say = (value: Words | null) => (value ? t(value.key, value.params) : null)
   const card = (children: ReactNode) => (
     <SettingsCard id="eori" icon={<Landmark size={16} aria-hidden />} title={t('eori.title')} intro={t('eori.intro')} done={model.done} problem={model.confirm ? null : model.problem} onDismiss={actions?.onDismiss} stepUp={model.stepUp} onStepUpSubmit={actions?.onStepUpSubmit} onStepUpCancel={actions?.onStepUpCancel}>
@@ -64,6 +67,17 @@ function Body({ model, actions }: { model: EoriModel; actions?: EoriActions }) {
         <KeyValue items={[{ label: t('eori.field', { company: settings.company.name }), value: settings.company.eori ? <span className="fw-sh-mono">{settings.company.eori}</span> : t('eori.none') }]} />
       )}
       {!settings.company.eori && <Banner tone="warning" title={t('eori.missing')} />}
+      {site && site.papersBy !== undefined && (
+        <div className="fw-shd-check" role="radiogroup" aria-label={t('eori.by.title', { site: site.name })}>
+          <strong>{t('eori.by.title', { site: site.name })}</strong>
+          <p className="fw-shipset-hint">{t('eori.by.from', { country: countryName(site.from ?? null, locale) })}</p>
+          <div className="fw-shipset-by">
+            {CUSTOMS_PAPERS_BY.map((by) => (
+              <RadioCard key={by} name="customs-papers-by" checked={site.papersBy === by} selected={site.papersBy === by} disabled={!editable || !site.hasSettings || model.busy} onChange={() => actions?.onPapersBy?.(by)} title={t(`eori.by.${by}`)} description={t(`eori.by.${by}_text`)} />
+            ))}
+          </div>
+        </div>
+      )}
       {site && (
         <div className="fw-shd-check">
           <span className="fw-shipset-pills">

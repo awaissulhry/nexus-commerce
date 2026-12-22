@@ -5,6 +5,8 @@ import { BookOpenCheck } from 'lucide-react'
 import { LayoutDashboard } from 'lucide-react'
 // owb- (order workflow): Baskets board, Chains, Teams, Order structures.
 import { LayoutGrid, Route, Users, Workflow } from 'lucide-react'
+// Now: what waits, why, and who has it.
+import { ListTodo } from 'lucide-react'
 // S5 N26: Who had what.
 import { History } from 'lucide-react'
 // owr- (order workflow, the rest): Tell the office.
@@ -40,6 +42,9 @@ export const officeArea: OfficeAreaNav = {
           // Baskets board (S5 fl9): every basket of the floor, by department; Teams (S3 ss7): a column a team, its load, who owns which
           // order's work; Order structures (S3 ss8): how an order is handled (steps, team, people) and the rules that pick one (keeping
           // them: production.structures.*); Chains (S5 fl9): the production lines of standard products. Their reads take workorders.view.
+          // Production's ONE page in four tabs (areas/production/_shared/view/ProductionTabs.tsx) opens with Now: what waits, why, and who
+          // has it (GET /production/now). `/production` opens it.
+          { id: 'production-now', label: 'shell:nav.production.now', href: '/production/now', icon: ListTodo, permission: 'workorders.view' },
           { id: 'production-baskets', label: 'shell:nav.production.baskets', href: '/production/baskets', icon: LayoutGrid, permission: 'workorders.view', badge: 'production.baskets.onBoard' },
           // owr-b-4 (prototype pageCount 'teams', 'rules'; shell/office/use-nav-counts.ts): Teams = the orders with no team yet (its board's
           // "No team yet", the shell's site); Order structures = its rules never used (only for a reader of the rules: .manage or .rules).

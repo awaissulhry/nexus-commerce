@@ -415,16 +415,23 @@ describe('a size the product does not have', { timeout: SLOW_TEST_TIMEOUT_MS }, 
 describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const reason = 'Made-up: agreed on the phone.'
   const product = async () => one<{ id: string; black: string; sizes: string[]; base: string | null; skus: number }>(`SELECT s.id, c.id AS black, s.sizes, s."baseSize" AS base, (SELECT count(*)::int FROM "Variant" v WHERE v."styleId" = s.id) AS skus FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id AND c.code = 'BLK' WHERE s."tenantId" = $1 AND s.code = 'SEED-JKT-02'`, [T])
-  /** One press: what the Confirm asks at all is passable, with one reason; the order is made. */
-  const onePress = async (caller: CommandCaller, id: string, more: Pick<SentAcceptBody, 'map'> = {}) => {
+  /** The Confirm as the window presses it: a size in own words is no reason's to pass, it is picked at its line (`pick`); the rest goes with one reason. */
+  const onePress = async (caller: CommandCaller, id: string, more: Pick<SentAcceptBody, 'map'> = {}, pick?: string) => {
     const sent: SentAcceptBody = { version: await versionOf(id), as: 'ORDER', ...more }
     let asked: string[] = []
     let words = ''
-    const done = await confirmRequest(caller, id, sent).catch((error: Json) => {
+    const done = await confirmRequest(caller, id, sent).catch(async (error: Json) => {
       asked = ((error.issues ?? []) as Json[]).map((issue) => issue.path as string)
       words = ((error.issues ?? []) as Json[]).map((issue) => issue.message as string).join(' ')
-      expect(asked.length > 0 && asked.every((path) => path.startsWith('override/')), `${error.message} ${asked.join(', ')}`).toBe(true)
-      return confirmRequest(caller, id, { ...sent, override: { codes: asked.map((path) => path.slice('override/'.length)), reason } })
+      expect(asked.length > 0 && asked.every((path) => path.startsWith('override/') || (pick !== undefined && path === 'check/SIZE_NOT_NAMED')), `${error.message} ${asked.join(', ')}`).toBe(true)
+      const codes = asked.filter((path) => path.startsWith('override/')).map((path) => path.slice('override/'.length))
+      const override = codes.length > 0 ? { override: { codes, reason } } : {}
+      if (pick === undefined) return confirmRequest(caller, id, { ...sent, ...override })
+      // A reason alone passes no size in own words: it is refused again, by the size.
+      const again = (await thrown(confirmRequest(caller, id, { ...sent, override: { codes: [...codes, 'SIZE_NOT_NAMED'], reason } }))) as unknown as Json
+      expect(((again.issues ?? []) as Json[]).map((issue) => issue.path)).toContain('check/SIZE_NOT_NAMED')
+      const lines = await admin<{ id: string }>('SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq', [id])
+      return confirmRequest(caller, id, { ...sent, ...override, sizePicks: lines.map((line) => ({ lineId: line.id, words: 'as the sample', pick: { size: pick } })) })
     })
     return { asked, words, done }
   }
@@ -444,14 +451,15 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
   }
 
   for (const [who, permissions] of [['who manages the products', MAKES], ['Sales', SELLS]] as const) {
-    it(`${who}: "54 long" is made as 54 and said; "as the sample" is asked first, then made in the base size; the words kept, the product as it was`, async () => {
+    it(`${who}: "54 long" is made as 54 and said; "as the sample" is never guessed: it is made in the size picked; the words kept, the product as it was`, async () => {
       const before = await product()
       const id = await sizesAsked([{ size: '54 long', catalogue: true }, { size: 'as the sample', catalogue: true }, { size: '54 long', catalogue: false }, { size: 'as the sample', catalogue: false }])
       expect((await admin('SELECT kind::text AS kind FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq', [id])).map((row) => row.kind)).toEqual(['CATALOGUE', 'CATALOGUE', 'DESCRIBED', 'DESCRIBED'])
-      const { asked, words: said, done } = await onePress(office([...permissions]), id)
-      expect(asked.filter((path) => path.includes('SIZE'))).toEqual(['override/SIZE_NOT_NAMED'])
-      const sample = before.base !== null && before.sizes.includes(before.base) ? before.base : before.sizes[0]!
-      expect(said).toContain(`Lines 2, 4: “as the sample” names no size. Going on makes them in ${sample} (`)
+      // Not the product's base size and not its first: the size somebody picked.
+      const sample = before.sizes.find((size) => size !== before.base && size !== before.sizes[0] && size !== '54')!
+      const { asked, words: said, done } = await onePress(office([...permissions]), id, {}, sample)
+      expect(asked.filter((path) => path.includes('SIZE'))).toEqual(['check/SIZE_NOT_NAMED'])
+      expect(said).toContain('Line 2: “as the sample” is not one of our sizes. Pick the size. Line 4: “as the sample” is not one of our sizes. Pick the size.')
       expect(said).not.toContain('54 long')
       const long = { sizeText: '54 long', note: expect.stringContaining('Size asked: 54 long'), sizes: [{ size: '54', quantity: 2 }] }
       const words = { sizeText: 'as the sample', note: expect.stringContaining('Size asked: as the sample'), sizes: [{ size: sample, quantity: 2 }] }
@@ -482,9 +490,9 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
     const bySize = (name: string, size: string) => ({ name, measureBy: 'SIZE', size })
     const next = await team(made.version, [bySize('Made-up Rider Uno', '50'), bySize('Made-up Rider Due', '54 long'), bySize('Made-up Rider Cinque', 'as the sample')])
     await team(next, [bySize('Made-up Rider Tre', '54 long'), { name: 'Made-up Rider Quattro', measureBy: 'LATER' }])
-    const { asked, words: said, done } = await onePress(office(SELLS), made.id)
-    expect(asked).toEqual(expect.arrayContaining(['override/SIZE_NOT_NAMED', 'override/SIZES_TO_FOLLOW']))
-    expect(said).toContain('Line 1: “as the sample” names no size.')
+    const { asked, words: said, done } = await onePress(office(SELLS), made.id, {}, '50')
+    expect(asked).toEqual(expect.arrayContaining(['check/SIZE_NOT_NAMED', 'override/SIZES_TO_FOLLOW']))
+    expect(said).toContain('Line 1: “as the sample” is not one of our sizes. Pick the size.')
     expect(said).not.toContain('Rider')
     const orderId = done.made.salesOrderId!
     const [whole, part] = await linesOf(orderId)

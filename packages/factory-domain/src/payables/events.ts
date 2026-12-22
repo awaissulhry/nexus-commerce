@@ -18,6 +18,7 @@ import { defineEvent } from '../events/define'
  *   supplier_invoice.disputed             disputed with the supplier (a credit note is asked)
  *   supplier_invoice.reopened             a disputed one is back to be matched and approved
  *   supplier_invoice.paid                 the payment was recorded (the bank's date and reference)
+ *   supplier_invoice.payment_taken_back   the recorded payment was a mistake: approved again, to pay again
  *   supplier_invoice.voided               a typed one was voided (typed by mistake, or a duplicate)
  *   supplier_invoice.claim_settled        a supplier credit note settled a supplier claim (the claim is closed)
  *   supplier_invoice.sdi_pickup_due       the scheduler asks the worker to pick up a company's invoices from SDI
@@ -108,6 +109,13 @@ export const events = [
     context: 'payables',
     description: 'The payment of an approved supplier invoice was recorded.',
     payload: z.strictObject({ ...invoice, status, matchStatus, paidOn: day }),
+    live,
+  }),
+  defineEvent({
+    type: 'supplier_invoice.payment_taken_back',
+    context: 'payables',
+    description: 'A supplier invoice said paid by mistake is to pay again: its approval stays.',
+    payload: z.strictObject({ ...invoice, status, matchStatus }),
     live,
   }),
   defineEvent({

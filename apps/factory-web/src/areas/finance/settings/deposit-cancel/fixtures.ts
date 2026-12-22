@@ -43,7 +43,7 @@ function RuleDesign({ model }: { model: RuleCase }) {
   const card = createElement(DepositRulesCard, { model: model.card })
   if (!model.inPage) return inShell('/finance/settings', card, model.role)
   const page = settingsScreen.cases.find((item) => item.id === 'finance')!.model.settings
-  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: page, depth: { depositRules: card } }), model.role)
+  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: { ...page, topic: 'deposits' }, depth: { depositRules: card } }), model.role)
 }
 
 export const designScreen = defineDesignScreen<RuleCase>({

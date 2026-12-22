@@ -47,6 +47,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   only) and sends it on, or to its first visit; `PortalSignIn.tsx` is the container (the proof of work in `pow.ts` only after
   a 429 `challenge`), `model.ts` the rules, `view/PortalSignInView.tsx` the view (DS CodeInput, EndState). Catalogue
   `portal-signin` (+ `ds-words`).
+- People (`src/areas/people/everybody/`): `/people/employees` opens Everybody (one row a person, `?show=`, `?who=`, `?print=<staff ids>`); a question of the
+  staff register (`asksRegister`: `?tile=`, `?rows=`, `?view=` …) still opens the register. The tabs are links (`PeopleTabs`), drawn over By customer too. The
+  badge on paper (`BadgePapers`) is the one that signs in: its code lives in the open sheet only; the paper's words are in the worker's language (`paper-words.ts`).
 - `src/app/(portal)/p/welcome/` — `/p/welcome#token=pi1.…`, the first visit by the invitation's own link (the same container and words as the sign-in:
   `view/WelcomeStep.tsx`): read without using it, a customer's person chooses a password, the portal rules in place, Start; `#token=pr1.…`: a link for a
   new password (`view/NewPasswordStep.tsx`). The sign-in asks e-mail and password, or sends a code (only while mail can go). A person who may not come in yet reads why; the link stays good.
@@ -92,7 +95,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (`store.calledIds`). `heard.ts` + `HeardLine` = the one true sentence for the caller (sent to whom and not seen yet, seen, or nobody has it): never
   write that somebody knows before they do. The red button (`tasks/help/hurt.ts` `pressHurt`) asks nothing of the device and goes by the code SAFETY.
 - `src/floor/moves.ts` (B-W2b-F6) — a floor move with the network gone. A screen moves with `useFloorRouter()` (FloorApp), never Next's `useRouter` (a test holds it). A move needs no network between `FLOOR_PAGES` (Home, every tile, what the frame and the menu open): FloorApp prefetches them whole while online and `experimental.staleTimes.static` keeps that a day; a page once on screen, which Next does not prefetch, stays by its `export const unstable_dynamicStaleTime = 86_400`. `experimental.useOffline` makes Next wait instead of falling back to a full page load (the browser's error page: a kiosk has no reload button). A page the tablet does not hold: `FloorMoves` takes the waiting move back, the frame says why (`frame.moveHeld`). A new floor page joins `FLOOR_PAGES` and exports the stale time. `tasks/scans/left.ts`: what a person typed on Operation comes back with the bundle after a move, and an offline Home offers Continue. No service worker and no offline shell (B-W0-30): a real reload offline ends on the browser's error page. A check of any of this needs `next start` behind a TCP proxy: `next dev` has no prefetch, and Playwright's `setOffline` alone leaves sockets open.
-- `src/floor/tasks/pack/` — SCR-098 the packing bench (W1 B-W1-46; B-W2b-387 on B-W2b-384's API, catalogue `floor-pack-depth` beside `floor-pack`): `carton/` Scan into the carton — `GET …/cartons` (the bench) beside W1's packing view; ONE `POST …/scan` per garment, offline the floor-sync kind `shipping.carton.scan` through `queue/online-first.ts` (same body online and queued: {code, cellId?}; the queue adds the tablet's time); a refusal flashes by its code (`refusal/<CODE>`, words in `refusal.*`), SIZE_NEEDED makes the batch's sizes buttons on `view/PackSizeGrid` (a stand-in for SizeGridView with packed of ordered and a tap), take-out online only, Close carton = packaging + weight → ONE `POST …/close` (marks printed, else `marks.problem` in words + Print again + the marks PDF made here in the DS PdfViewer, printed from the tablet), MARKS_NOT_PRINTED → `…/marks/print`; live on the shipment's events + a 30 s beat + a kept scan settling. `done/` Packed's summary from what happened. `src/floor/tasks/scan/result/carton/` — Scan anything's carton card (`GET /shipping/cartons/scan`; the lookup `carton`, shipping.pack, only for a code shaped like marks, last); its "Open its shipment in Pack" hands the marks code to the bench, which opens the shipment.
+- `src/floor/tasks/pack/phone/` — SCR-098 pack a box, for a phone and a table's tablet (the same page in two columns, `[data-wide]`; catalogue `floor-box`; the API is `modules/shipping/packing-phone`): `PackPhone.tsx` the live container of `/floor/pack[?box=<shipment>]` — opens the box to this packer, each code of the camera or the hand scanner = ONE `POST /shipping/packing/:id/scan`, offline the floor-sync kind `shipping.carton.scan` through `queue/online-first.ts` (same body and id), the last scan opens the weight, one press closes and prints under one key until the office answered; `model.ts` the rules (`stageOf` says what the page is), `view/` drawing only, `fixtures.ts` every case for `/design`. `use-boxes.ts` + `view/BoxesPart.tsx`: the boxes to pack first on the basket home, only for who stands at packing. `../carton/`: the bench's shape, the labels as a PDF made here and printed. `src/floor/tasks/scan/result/carton/` — Scan anything's carton card (`GET /shipping/cartons/scan`; the lookup `carton`, shipping.pack, only for a code shaped like marks, last); its "Open its shipment in Pack" hands the marks code to the bench, which opens the shipment.
 - `src/floor/tasks/myday/` — SCR-171 My day (B-W2b-68; `/floor/myday`, catalogue `floor-myday`): the one floor screen with money, the worker's own, on a tablet other people can see. The figures live in the container's state only (never `AsOfMemory`, a cache, the queue or storage; the only thing kept is the ids of answers opened, for the tile's badge), and leave with another person (`key`), the tab out of view, the network, Done, and 60 s without a touch (the last 10 hide them). It always opens on the PIN.
 - `src/floor/tasks/scans/` — SCR-090 Operation, the screen every operator uses all shift (B-W2b-69; `/floor/operation`, catalogue
   `floor-scans`): `model.ts` (W1: counts, report, undo, correction), `timing.ts` (the bundle's clock, what the tablet knows after a
@@ -167,6 +170,22 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   colleagues, the e-mail settings and the sessions are `../../shared/account/` — B-W2b-193's lift), `model.ts` (pure),
   `view/` (its cards, the addresses list, its pop-ups, `AccountCase` for the design review). `RECORD_PAGES.PartyAddress`
   opens `/account?address=<id>#addresses`.
+- Shipping, the ONE page of what goes out: `src/areas/warehouse/ready-to-ship/` (`/warehouse/ready-to-ship?tab=send|way|warehouse|arrived|all&q=&f=`;
+  `/warehouse/our-warehouses` opens it on its tab, an old `?shipments=` too): five tabs and Find, a row says one thing and has ONE next step,
+  the rest behind ⋯. The full list with its filters and its end of day stays `/warehouse/shipments`.
+- `src/areas/warehouse/pack-window/` — "Pack…" (catalogue `pack-window`, CSS `fw-pww-`; `POST /shipping/packing/:id/finish`): ONE window from ready
+  to the paper and the label, mounted by any page as `<PackWindow target={…} />`, a shipment that is there or orders nobody planned. It opens and
+  leaves the box (one packer), prints or opens ONE PDF, and its message has Undo. Never a second way to mark packed, weigh or make the note for
+  who may pack.
+- `src/areas/warehouse/papers-needed/` — the papers of a shipment (catalogue `papers-needed`, CSS `fw-pnd-`): `PapersList`, one line and one act for each (make it, or
+  `useAskForPaper`: "Ask Quality…"), in "Pack…" and on the shipment. `src/areas/warehouse/shipments/page/` — a shipment on ONE page (catalogue `shipment-page`,
+  CSS `fw-spg-`): the bare address `/warehouse/shipments/<id>`; its five parts keep their `?tab=` addresses, behind ⋯. Whether goods cross a customs border
+  is asked with the read's `leavesFrom`, never with Italy.
+- `src/areas/warehouse/send-pieces/` — "Send pieces…" (catalogue `send-pieces`, CSS `fw-spc-`): `SendPieces`, one piece out of our warehouse to one
+  person (what, to whom, who brings it; one press, one PDF, Undo), opened from Shipping › In our warehouse and from the shipment; `SentPieces`, the
+  shipment's card of what is still there and what left, each with its paper and "Take back…".
+- `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
+  `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another
   page shows with one line (today Ready to ship; `?package=<id>` opens a notice's package there; `OrderPackages`: the order's Shipments tab, only its own): the cards that wait for an answer, those to
   pack, their windows and "New package…"; `model.ts` the ways for a missing piece (`Choice`: the first way, those not offered, the office's
@@ -223,11 +242,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (containers; the route files pick them for a CUSTOMER), `api.ts` (every call: orders, change/cancel requests, the REVISED_ORDER
   re-confirmation, the order's documents, the deposit on the FAKE provider), `model.ts` (pure), `band.ts`, `view/` (list, print,
   record tabs, the pop-ups, `CustomerCase` for the design review). `RECORD_PAGES.SalesOrder` opens `/orders/<id>`.
-- F-PR-11 `src/portal/customer/production/` — the customer's My production (`/p/<party>/production?chip=&q=`, catalogue
-  `portal-production`, nav area Production built): `api.ts` (B-PR-18 reads, `?format=csv` Export, B-PR-22a urgency writes),
-  `model.ts` (pure: own name of an order, Urgent / Regular groups, the mark's hold words, refusal and conflict words — also the
-  order production helpers F-PR-12a uses on Status & progress), `ProductionPage.tsx` (container), `view/` (list on the list frame,
-  cards on a phone; the Urgent order dialog on DS OrderedList). Never the office's number, a queue place or who set something.
+- F-PR-11 `src/portal/customer/production/` — a customer's orders in production (catalogue `portal-production`): the board "Where it is" of the
+  Orders page (`board/`), the windows of the acts on many orders (`bulk/`, `problem/`, `view/`), `api.ts` (B-PR-18 reads, B-PR-22a urgency
+  writes), `model.ts` (pure). `/p/<party>/production` has no page of its own: it opens the Orders page at the board. Never the office's
+  number, a queue place or who set something.
   F-PR-12a: the order's Status & progress reads `GET /portal/production/:orderId` (OrderPage, portal.production.view; 404/403 =
   hidden: no section) — waiting for you on this order, the hold banner (lib/production), the plain stage as the "In production"
   step's note, health and waiting on (StatusTab's F-PR-12a block). F-PR-12b: + Gates & dates (real gates, swatch answers as
@@ -241,16 +259,27 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   opens it at a kind): change, cancel and the production asks the customer's limits open (B-PR-25 rules `asks`); a waiting one is
   withdrawn there, a countered one answered in Waiting for you; step 3 = `POST …/change-requests/impact` (also in the change and
   cancel pop-ups' review steps): frozen in the API's words, cost (an amount only with prices), earliest date, our notes.
-- F-PR-14 `src/portal/customer/waiting/` — Home › Waiting for you (`/p/<party>/waiting`, catalogue `portal-waiting`, nav page
+- F-PR-14 `src/portal/customer/waiting/` — Waiting for you of a supplier or a workshop (`/p/<party>/waiting`, catalogue `portal-waiting`, nav page
   `home.waiting` built): `api.ts` (GET /portal/approvals?state=OPEN with `waitingFor` / `waitingForBuyer`; the answer and the
   payments re-exported from home/ and documents/), `model.ts` (pure: groups by kind, one verb per row, the 10 s Undo window),
   `WaitingPage.tsx` (container: Home's ApproveDialog, an answer sent after `UNDO_MS`, sent at once when the page is left),
   `view/WaitingView.tsx` (DS ActionList). F-PR-12a/b's "See what waits for you" leads here (`waitingHrefOf`).
-- F-PR-15 `src/portal/customer/home/` — Home's What waits for you shows the first five (`firstWaiting`) and "All N waiting" →
-  `/waiting` (TasksView `more`) once Waiting for you is built and the person holds portal.approvals.view (else the whole list); the
-  In production tile opens My production for portal.production.view (`tilesFor` + B-PR-20's `production.*` counts in its hint,
-  `productionHintOf`). Bell and mail sentences are the API's (B-PR-31 messages.ts, incl. gate and QC notices); topic PRODUCTION
-  comes from the API's e-mail settings (daily by default).
+- `src/portal/customer/home/` — the customer's Home: the card Waiting for you stands FIRST (`homeWaitsOf`: what needs a yes, questions, new
+  prices, open deposits, packages, labels, the task list, one row per order for its leather or sizes, never of made or shipped goods), then
+  three tiles, then six orders in work; drafts are one link. `/waiting` shows it too for a customer (`?decide=<id>` opens the window); the
+  page `waiting/` is the supplier's and the workshop's.
+- `src/portal/customer/answers/` — answering what the factory asks, from any customer page: `useAnswers` (window, one press for many, Undo
+  from the server: POST /portal/approvals/hold and …/holds/undo; signed with the signed-in name), `asksOf`, `AnswerStrip`. A concession and a
+  signature keep `home/view/ApproveDialog` with the typed name.
+- `src/portal/customer/orders/acts/` — what a customer can do with one order: `orderActsOf` (which acts there are), `useOrderActs` (what a
+  press does, and its windows), `OrderActsMenu` and `WaitsButton`. The board's card, the list's row, the ticked rows and the order's page use
+  the same list: a new act goes there once. An act the factory closed for this customer is not drawn; a grey one says why and passes.
+- One order in the portal: the band has the ONE button the order needs now (`orders/band.ts`: "Ask…" in work, "Something is wrong" on its
+  way, "Order again" delivered), the chat and ⋯ (`acts/`, the same list as on the card and the row); `onePhone` makes that one line on a
+  phone. "Ask…" opens every ask that is open now (`ask-doors.ts`, `view/AskChangeWindow.tsx`); a line is changed in the Lines tab. An ask
+  goes at once with its Undo; what it means is shown before only when there is something to say (`nothingToSay`). Every yes of this order
+  opens the answers' own window (`answers/use-answers.tsx`), more than one as one row ("Look at all 3…").
+- `src/portal/customer/orders/look.ts` — the Orders page's tabs and looks (Where it is · List · Sheet). `/production` only opens it there.
 - F-PR-24 `src/portal/customer/production/problem/` (CSS `fw-pprob-`) — THE "Report a problem" dialog: `api.ts` (B-PR-45's POST
   `/portal/production/problems`; the pointer sources of ONE order: its shared documents and its thread's messages), `model.ts`
   (pure: orders ≤ 50, the pointer's line, held words, refusals, the result per order, the chip "Waiting on us since …" → "Answered …"
@@ -272,6 +301,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   kinds the limits open read once from a picked order's rules — pause, cancel, resume; each order's rules and impact, four at a
   time; one request per order of one batch; Undo = withdraw). A row's "Ask us" (over the limit or from Cutting) opens the order's
   Ask dialog at `?ask=RUSH`. The order's Change asks a colour per line (B-PR-27a `lines[].colourways`; `colourwaysAsked`).
+- Sales › the Confirm window (`areas/sales/orders/draft/`): one window for every page; `look-api.ts` asks the server before the press, `questions.ts` holds the answers, `use-confirm-undo.ts` the message with Undo, `ConfirmWaitingWindow.tsx` an order that waits for our yes again. The order page: its own acts in the band's one menu (`record/band/menu.ts`), `record/take-back/`, `record/before-print/`.
+- Sales › the Confirm window (`areas/sales/orders/draft/view/`): `AheadList` = all that stands in the way, at once, with the place of each. The print window (`orders/record/print/view/StartAsks`) says in red what stops and which pieces do not start, then one tick for each open kind; the pages stay folded.
+- Sales › the message after a cancel, a close, a no and a print has Undo: `record/take-back/use-end-undo.ts`, `record/print/use-print-undo.ts`; later "Take back…" (`record/take-back/`) and, on a refused order, `draft/RefusedBack`.
+- Files of a made-to-measure line have two places (`lib/files-cell` `onMeasures`): the design and the measurements. Never guess which from the kind of file: the measurements are body data.
+- Sales › "Set the price" (`areas/sales/orders/price/`; words `order-price.json`): ONE window for every page; a page opens it through `useSetPrice` (null for who sets no prices), Today through `areas/home/today/price-cards/`.
 - `src/portal/customer/neworder/` + `src/portal/customer/catalogue/` — New order & reorder and the Catalogue (B-W2b-194, SCR-185,
   SCR-226, on B-W2b-190's API; one catalogue `portal-ordering`): `/p/<party>/orders/new?draft=<id>&way=pick|reorder|upload&styles=
   &reorder=&line=` (`NewOrderPage.tsx`: the draft is the server's; header saved on leaving a field, a line on leaving the line, every
@@ -312,6 +346,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `src/areas/products/styles/` — Products › Styles (SCR-040 list, SCR-041 … SCR-045 the Style studio): `api.ts` (every call, checked
   against factory-domain's own contracts), `model.ts` (pure rules), `list/`, `record/` (studio shell, Overview, Colourways &
   sizes), `bom/`, `routing/`, `cost/`, `compliance/` (the revision tabs), `demo/fixtures.ts` (made-up data for the design cases).
+- `src/areas/products/styles/made/` + `styles/new/` + `src/areas/products/set-up/` — the product page's tab How it is made (route tiles and materials typed in place, one press "Save and use it", `useLook` reads after every change which orders take it and which certificate it touches, so it stands there before the press, `useVersionAgain` = the way back; catalogue `products-made`, CSS `fw-md-`), the window "A new product" with the card "What is still open" (`products-new`, `fw-np-`), and Product set-up (sizes, colours, choices and kinds on one page; `products-set-up`, `fw-su-`). The product page has six tabs (`STRIP_TABS`); a part in full (`bom`, `routing`, `patterns`, `compliance`, `techpack`) keeps its `?tab=` and stands under its tab (`stripTabOf`).
 - `src/areas/products/{materials,operations,sizes}/` — the product libraries: Materials & trims (SCR-047 list, SCR-048
   the record: Overview with the units converter, Colours, Properties & grades, Suppliers & prices (cost grain only),
   Compliance, Stock), Operations (SCR-049, the record with Where used → "Update N to the library value" on draft
@@ -444,6 +479,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (`areas/_shared/record-thread`) and the record frame use. A record page is RecordFrame + `<OfficeRecordThread docked />`;
   no thread print (owr-b-21, owr-s2-25, owr-b-25: no `printThread`, no ThreadPrint; owr-b-27: no `printHref`); its custom fields are the frame's
   `fields` slot on its first tab.
+- Connections (`src/areas/admin/connections/home/`, catalogue `connections-home`): `/admin/connections` in plain words: one line for each
+  outside thing, "Connect your mailbox" (the password lives in the window's draft only), the mail card, `?view=not-sent|blocked`; the page
+  of before is `?view=technician` (`#mail` and `#capture` lead there). `?connect=1` opens the window that repairs it (Today, the bell). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
+  every window that sends mail: from whose address, or that it is not sent and what to do (from `GET /shell/notices`, given by OfficeShell).
+  Beside "sent" on a record: `<PaperMailState record />` (`src/record-panels/`), silent while it is true, else why the mail waits or did not go.
 - B-W2b-397 (catalogue `mail-depth`): `src/shell/panels/mis-send/` = "Send to <party>?" (SCR-437, COL-004): the old record
   panels' email send went through `useMisSend` (`POST /threads/:type/:id/emails/check`, then the panel's own send; Send held while checking, on
   an office-only file and until the warnings are ticked). `src/areas/home/mail/{team-inbox,create-inquiry,capture}/` = Home › Mail
@@ -457,13 +497,28 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   frame, CheckList = the DS CheckList over the gate in words, step-up hook + DS StepUpModal, live hook, `qualityCan`, the lot schema);
   catalogues `quality`, `lab`, `register`.
 - `src/areas/quality/settings/` — Quality › Settings › Quality rules (B-W2b-118; SCR-260 `/quality/settings?scope=all&rule=<id>|new`, catalogue `quality-rules`): whose rules (this company / every company; a company follows every company where it keeps nothing), Separation of duties and four-eyes (radio cards, the conditions, the customers, the hold release; EditModeBar ⌘S; a looser rule = `model.ts dutiesLooseningsOf` → the confirm in words with the reason → the step-up), Result rules, Who signs always (locked and fixed rules with their why, scans per site, the separations every role keeps), Alerts and escalation (the list frame, the rule dialog, Test: send to me). `RECORD_PAGES.QualityAlertRule`. B-W2b-118 also builds the Severity, Causes and Leather grades tabs of `areas/quality/defects/` (`vocabulary.ts`, `view/VocabularyTabs.tsx`, catalogue `defects-vocab`).
+- `src/areas/production/now/` — Production › Now (`/production/now`, catalogue `production-now`, CSS prefix `fw-pn-`), the first of Production's four link tabs (`areas/production/_shared/view/ProductionTabs.tsx`: Now · Board · Teams · Who had what, each at its own address): the departments, the list of the orders with why each waits and its ONE button (the server's: factory-domain `production/now/rows`), and the open order's panel with six acts. `NowPage.tsx` has ONE way to act (`act`): a key kept over a lost answer, "Do it anyway…" on a warning, then the page reads itself and the next row opens. `model.ts` `nowRights` / `actFor` decide what a person may press; what only Sales, Quality or the warehouse may do is asked of them or said, never a dead button.
+- `src/areas/production/one-first/` — "Make one first" (catalogue `production-one-first`): any page that shows an order takes it with the hook `useOneFirst({ onChanged })` → `open(orderId)`, `makeRest(order)`, `stops`, `element` (draw it once).
+- `src/areas/production/teams/` also reads who has what now (`now-api.ts`, `now-model.ts`, catalogue `teams-now`): a person a line with "Give…" beside who has nothing, "Share out…" (the app proposes, one press gives), and one order to one team in one press or by a drop (`use-pick-team.tsx`); an order printed and split between teams opens the whole window (`use-give.ts`). Every give goes through `lib/team-hand/give-many.ts`.
+- `src/areas/purchasing/buying/` — Buying as one page with tabs (catalogue `buying-now` read by `useBuyingWords()`, so its windows open from any area; CSS
+  prefix `fw-bn-`): To buy = `/purchasing/requests`, Ordered = `/purchasing/orders` (`?show=`), Bad deliveries = `/purchasing/claims`, Suppliers =
+  `/purchasing/suppliers`. `Doors.tsx`: an address with any other question (a filter, a saved view, `?open=`, `?list=all`) opens the long list of before.
+  `order/use-order-window.tsx` = THE "Order from …" window for every page that orders (one press, server-held Undo, WhatsApp beside the app);
+  `ask/use-ask-person.tsx` = "Tell the buyer…", "Ask Sales…" (a task for a colleague who may); `always/use-always.tsx` = "You want 20 always".
+- `src/areas/warehouse/stock-now/` — Stock as one page with tabs (catalogue `stock-now` read by `useStockWords()`, layout of `buying-now.css` + `fw-sn-`):
+  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list), Deliveries = `/warehouse/receipts` (`?show=`,
+  `?came=<purchase order>` opens "It came…"), Counts = `/warehouse/counts`, History = `/warehouse/moves` (`?thing=&of=&at=` one material). `Doors.tsx`: any
+  other question in the address opens the long list of before (`_shared/stay-long.ts` keeps it when its last filter goes). Windows for every page that
+  shows a material: `now/use-give.tsx`, `use-move.tsx`, `use-count.tsx`, `use-act-back.tsx`, `deliveries/use-came.tsx` (= "It came…"),
+  `purchasing/buying/order/use-buy-material.tsx` (= "Buy…", or asking who may). `deliveries/numbers.ts` = exact quantities in the browser.
 - `src/areas/quality/check/` — Quality › Quality check (`/quality/check?tab=notGood|released&open=<basket>`, catalogue `quality-check`, CSS prefix `fw-qc-`): Waiting (the list + the pane of the baskets chosen), Not good, Released; one press for one or many with one code (`model.ts` holds what is sent: only what was ticked, a basket added later clears the ticks), the released ones in the shared Undo toast, "Not good: send back…" = a move BACK with one word. The phone's twin is `src/floor/basket/check/` (tiles whose points stand on a sheet before the tick, "Passed and release" + PIN, what a checked basket waits for, "Released today"). Both say before the check what its release would wait for and who adds it (the office: the button to add it, for whoever may); the press then says "Passed", and the PIN window that it is not released yet. A label nobody can print: whoever may release says why it goes without one, on the page (`view/WithoutLabel`, the phone's `LabelSheet`; said once for an order, kept for its next pieces of that visit). Every other check (incoming, in-line, plans, New inspection, Take back…) stays on `/quality/inspections`.
 - `src/areas/quality/complaints/` — Quality › Problems › Complaints (B-W2a-65; SCR-113-complaints list, SCR-113-complaint the record; catalogue `complaints`): `?view=new|safety|dueSoon|open|answeredMonth|closed|all` (the tiles = named filters), `?category=` `?severity=` `?mine=1` `?q=`, `?new=1` Log complaint (a scanned serial fills customer, garment, order, shipment through `POST /quality/complaints/preview`; photos after logging through the generic files routes), `?open=<id>` the triage DetailModal (J / K over the NEW queue; Safety asks `ComplaintSafetyConfirm`, which names who is told from `/quality/complaints/people`); the danger safety banner (one at a time, never timed out; Acknowledge = the owner's `quality.complaints.acknowledge`); the record `?tab=complaint|linked|activity` (`?do=ncr|register` from the list's verbs; NCR via POST /quality/ncr from Complaint, repair via POST /sales/repairs {complaintId}); held steps are the API's `held/<CODE>` in words (`held.<CODE>`).
 - `src/areas/quality/reports/` — Quality › Reports › Quality reports (B-W2b-138; SCR-147 `/quality/reports?from=&to=&compare=0&by=line|operation|supplier|style&line=`, SCR-147-print `/quality/reports/print` (design tab:qr-pdf, the browser saves the PDF); catalogue `quality-reports`; CSS prefix `fw-qr-`): `api.ts` (the four reads), `model.ts` (pure: address, where each number leads — a list's page only once built (OFFICE_PAGES) and in the role, else the tile says why —, words, chart rows, CSV rows), `ReportsPage.tsx` (each panel reads and fails on its own; live re-read debounced), `view/{ReportsView,Panels,ArrangeDialog}.tsx` (Arrange = the DS PreferencesModal over the panels with the widths in its side slot, saved per person on this device). Groups only: a group too small to hide one person shows no figure (`tooFew`), in words; no person anywhere (ANA-075).
 - B-W2a-40 (every day at Home): `src/areas/home/notifications/` (SCR-005, `/home/notifications?tab=&state=`, catalogue
   `home-notifications`; the shell's bell is `shell/office/use-bell.ts`: ONE `GET /notifications/counts` when the shell
   mounts, then live `notification.created`, a reconnect, or the window event `factory:notifications-changed` that any
-  screen sends after it marks notifications read, done or snoozed), `src/areas/home/tasks/` (SCR-233, `/home/tasks?tile=
+  screen sends after it marks notifications read, done or snoozed) and `shell/office/bell/` (the small list it opens, read when it opens; "All
+  read" has its Undo: the press answers its moment, `undoTabRead` sends it back), `src/areas/home/tasks/` (SCR-233, `/home/tasks?tile=
   &scope=&q=&open=&new=1`, catalogue `home-tasks`), the docked thread's Add task, Follow / Followers
   (`record-panels/tasks/` = every task and follower call and its zod, `tasks/view/TaskNewDialog.tsx` = the ONE New task dialog,
   `tasks/view/FollowersControl.tsx`),
@@ -483,7 +538,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - B-W2b-05 shell foundations: `src/shell/scope/` (`useOfficeScope()` = the top bar's company and site: `siteId` for the
   API, `allSites` → `siteColumn(...)` + `<ScopeSiteChip model={scope} />` "Site from the top bar"; the sites are
   `me.sites`, the person's reach; a switch re-reads the pages that put `scope.siteId` in their reads; `start/` = My
-  profile's "Where I work" start page, kept in the scope cookie), `src/shell/live/` (ONE live connection per tab:
+  profile's "Where I work" and the person menu's "Start with this page" (`shell/office/use-own-menu.ts`), kept with the person:
+  `session.startPage`; the scope cookie's older choice counts only while the person has none), `src/shell/live/` (ONE live connection per tab:
   `useLiveBus` / `useLiveChanges`; never `new EventSource` in a screen), NO office print view and no Print in any band
   (owr-b-21, the Owner 2026-11-30; owr-b-27: `src/shell/print/` went, and the thread head takes no print address),
   window pages = `WINDOW_PAGES` in shell/nav/office-nav.ts (window frame, their row opens a new tab), the phone's tabs
@@ -588,6 +644,17 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `invoices/balance/` (Balance before shipping on Deposits & payments), `payables/self-invoices/` (the TD17/18/19 section),
   `settings/{tax,sdi-test,terms-skip,deposit-cancel}/` (tax set-up with the accountant's switches and codes; test mode, Leave test
   mode? and Swap intermediary; skipped months in the terms dialog; refund on cancellation).
+- `src/areas/finance/money/` — Money, three lists with one top (`top/`): Came in (`/finance/payments`), Bank (`/finance/bank`), We must pay
+  (`/finance/payables`; the old list opens with any of its terms or `?show=all`). `came-in/` is THE window for money that came in, opened from the
+  desk, an invoice and the list; `to-pay/` the list with its foot. Catalogue `finance-money`.
+- `src/areas/finance/prices/` — Prices, three lists with one top (`top/`): Do we agree? (`/finance/prices-by-customer`, `agree/`: every order line,
+  their price beside ours; the sheet order by order is `?view=orders`), Agreed prices (`/finance/agreed-prices`), Price lists (`/sales/price-lists`).
+  The agreed grid is shared with the portal: `lib/agreed-grid/model.ts` `countsOf` says which price counts while something waits, `wayBackOf` how an
+  office act comes back. Catalogue `finance-prices`.
+- `src/areas/finance/costs/` — Costs & margins, three lists with one top (`top/`): By order (`/finance/margins`, `by-order/`; `?view=table` the big
+  table), By customer or product (`?by=group`), Plan against real (`/finance/costing`). The container is `margins/MarginsPage.tsx`. A cost that is not
+  known is said, never a guess. Catalogue `finance-costs`.
+- `src/areas/finance/settings/` (SCR-083): the topics on the left with what is true about each (`topics/model.ts topicRows`), the picked one on the right (`?topic=`); each panel is its own container (`reminders/`, `differences/`, `terms/`, `tax/`, …) or a card of the view. Reminders: the ready steps are a proposal until saved or switched on; Switch on is the Owner's, everybody else reads whom to ask. Catalogue `finance-setup`.
 - `src/areas/production/` — Production (SCR-069 … SCR-073): `work-orders/` the list (list frame; Export N, Release N) and
   New work order (`?new=1`); F-PR-03 `work-orders/list/model.ts`: sorted by risk (`?sort=risk|due|newest`, always written; the export
   is given `sort=risk` when the address names none), `?waitingOn=` `?risk=` `?blockedBy=` (quick filter `choice` kind) `?party=`
@@ -838,6 +905,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `/plant/health/copy?judgement=&file=` (a COPY view, the bytes in the tab's memory; generic title). The safety officer and a
   views-only DPO open the page through `alsoOpens` without its person sections. Names and values never in the address (ids only),
   browser storage, a saved view (`listKey={null}`), an export or a search index. `RECORD_PAGES.HealthVisit|FitnessJudgement|HealthPlan`.
+- The short menu (`src/shell/nav/short-menu.ts`): the ONE file that says where each row of `areas/<area>/nav.ts` goes in the menu of 11 areas and 28 rows, what is a tab of
+  a page and which rows need a part. `SHORT_MENU` switches it; while it is false the rows of today are drawn. A new row of a `nav.ts` must get its place there (the test says
+  so). It gives and takes no right: the search and an address open every page as before.
 - The stock screens (catalogue `stock` shared + one per page; shared parts `areas/_shared/stock/`: api (every inventory read and
   write, zod), model (abilities with the cost grain, words for API faults, units never added across, leather's two numbers
   and both area units, state tones, `movesHref`), parts (pills, Qty, Dual, NoAccess, ReadFailed), made-up fixtures):
@@ -846,11 +916,35 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (SCR-201 + record: stock, trace both ways, moves; release/block/reject stay in Compliance › Tests & substances, linked),
   `locations/` (SCR-065 + record); `areas/production/settings/` (SCR-074: who floor records name, its legal basis, step-up
   when widening); `areas/admin/privacy/` (SCR-086: duties, notices, DPIA, register; sample texts said on screen);
-  `areas/admin/overview/` (SCR-165 Admin › All settings, catalogue `factory-setup`, CSS `fw-setup-`: "Get the factory ready" = two
+  `areas/admin/overview/` (SCR-165 Admin › Settings: one page for everything a factory sets up) with `areas/admin/settings/` (`cards.ts`: six cards
+  from facts, each row its true state and the ONE button that repairs it, only for who may change something, `CARD_RIGHTS`; facts no other read
+  gives come from `GET /admin/settings`; a connection is called working only when a mail, an invoice or a label really leaves; catalogue
+  `settings-page`) and `shell/palette/find-list.ts` (SETTINGS: every setting by plain words of both languages; ACTS: what ⌘K starts, with every
+  right its command asks; catalogue `find`: a new settings page or a new window behind an address adds its line there; who may open the
+  page's row of the menu finds it, no other; `ACT_WINDOWS` in `OfficeShell.tsx` open over the page the person is on). Rules (`/admin/rules`, `src/areas/admin/rules/`, catalogue `rules-list`, the questions in `find` `setting.<rule>`): every rule as a question,
+  its answer now and the usual one, read by ONE `GET /admin/rules`. "Change…" shows the card of today alone in a window: `cards.ts` names the
+  settings page and the card, `lib/one-card` (`RuleCard`, `PageOnly`) marks them in that page's view; the page's own container saves. A new
+  rule adds its line in factory-domain `org/rules`, the API's `platform/admin/rules/sources.ts`, `cards.ts`, `model.ts` and the words; a
+  settings page never reads its prefix from the pathname (it also runs on this page). Two cards are the list's own (`rules/own/`); a rule its own page keeps is `onlyShown` in `cards.ts`. Parts we use (`src/areas/admin/parts/`, `/admin?show=parts`, catalogue `company-parts`):
+  `usesPart(session, part)` (`lib/session/session.ts`) hides what belongs to a part that is off (a rule names its `part` in `org/rules`, a setting in `find-list.ts`);
+  what is not known hides nothing, and a page always opens by its address. Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
   lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
-  with the route builder's own calls and words, `WorkSelect` = "What happens here?");
+  with the route builder's own calls and words, `WorkSelect` = "What happens here?". `areas/admin/new-company/` (catalogue
+  `new-company`): "New company…" = one window (`NewCompany`; the line "The app makes" from factory-domain `org/start`), then what is still
+  missing, each with its button (`startRows`); `BankWindow` for one company's account from anywhere; `PutAway` and `useOpenAgain`;
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
+  A worker's basket: the home's first card is their own (`basket/model.ts` `myNextOf`) with one button; Start there opens the basket's page,
+  which starts it by its own Start (`basket/start-next.ts`: a wish that lives for one step). "Not all good" in the dock and "Correct" (the
+  Undo bar after a Done, "Done today" on the home) are `basket/counts/` (catalogue `floor-counts`): the first sends the one report with its
+  bad and repair garments, the second asks the team leader (`production.scan.ask`). A report counts `basket.atStep`, never the card's number.
+  One door for trouble: the red Help stands in the head of every page (`frame/view/PhoneBars.tsx`, `FloorFrameView.tsx`). `frame/help-door.ts`
+  says who answers it: a basket page opens the window with the basket known (`basket/help` `AskWindow` → `HelpWindow group="ALL"`), any
+  other page `/floor/help`. Both draw `tasks/help/view/SixPictures.tsx` ("Someone is hurt" → `/floor/incident`, then six pictures) from
+  `tasks/help/six.ts`, which maps each picture to one HELP_CALL code; a new code gets a row under "More" by itself. "Machine is broken"
+  offers the station's machines (`GET /plant/floor/machines`: on a phone the station picked for today) and reports one in one press.
+  "By mistake" takes a call back in one press while nobody has seen it. The language is chosen on Me, not in the head. Me has no tile
+  for what stands behind Help (`me/model.ts` `behindHelp`).
   B-W2b-70: `floor/tasks/help/` (SCR-172, `/floor/help`, catalogue `floor-help`; the frame's Help button opens it once someone is
   signed in: one tap queues `andon.call.send` on every device, no department asked before; the call's card asks "Where are you?" after it,
   and `kept.ts` keeps who can be called on the device for a start with no network; the open call with who is coming, `andon.call.answer` closes it) and
@@ -877,6 +971,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   "Send to <customer>"; no page sends one without the look.
 - "Chat" beside a worker's question (`lib/record-frame/chat-start.ts` `startOnFloor(record, ask)`): the box opens on "For the floor" and holds the
   question (`ComposerDraft.ask`); Send answers it on its basket (`areas/_shared/record-thread/api.ts answerFloorAsk`), never "Which work order?".
+- The chat's box is ONE at every door (`lib/record-thread/composer/view/ComposerRow.tsx`): the reader is the tab that stands on it and the
+  colour of the whole box (the customer by name · Office only · Floor; one reader: no tab), in it four controls: + · words · camera · voice.
+  What must be answered before the words go stands above the tabs with the button that solves it (`AskBar`), never as a line under the box.
+  The chat list names an order by what it is about (`chat-panel/model.ts` titleOf), the number and the brand beside it (`refOf`); one "New",
+  one search, one row of filters. Ticks: one = sent, two = somebody of the other SIDE opened it (`seen`: the company; never who, never the floor).
 - An answer to a message for the floor in an order's chat goes to the floor (`composer/model` answersFloor; POST …/floor-notes with
   `replyToMessageId`: the server finds the work order and the basket); `message.floor.open` false: Send waits, said before the press.
 

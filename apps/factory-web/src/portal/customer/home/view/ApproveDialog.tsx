@@ -65,8 +65,8 @@ export interface ApproveActions {
   onUndo?: () => void
 }
 
-/** F-PR-14: a new date and our counter-offer are accepted or refused in their own words; every other kind says Approve / Refuse. */
-const OWN_OPTION_KINDS: ReadonlySet<string> = new Set(['REPROMISE', 'COUNTER_OFFER'])
+/** F-PR-14: a new date, our counter-offer and our price for one order are accepted or refused in their own words; every other kind says Approve / Refuse. */
+const OWN_OPTION_KINDS: ReadonlySet<string> = new Set(['REPROMISE', 'COUNTER_OFFER', 'ORDER_PRICE'])
 export const optionKey = (kind: string, decision: ApprovalDecision): string => (OWN_OPTION_KINDS.has(kind) ? `approve.optionFor.${kind}.${decision}` : `approve.option.${decision}`)
 
 export function ApproveDialog({ model, actions }: { model: ApproveDialogModel; actions?: ApproveActions }) {
@@ -242,7 +242,7 @@ function WhatWeAsk({ page, model }: { page: ApprovalRead; model: ApproveDialogMo
   )
 }
 
-function KindContent({ page }: { page: ApprovalRead }) {
+export function KindContent({ page }: { page: ApprovalRead }) {
   const { t, locale, day } = useHomeWords()
   const order = page.content.revisedOrder
   const shown = [...page.content.facts, ...(page.content.priceFacts ?? [])] // owr-s3-asks: the amounts only with the price right

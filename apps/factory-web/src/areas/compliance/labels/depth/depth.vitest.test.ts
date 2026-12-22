@@ -258,7 +258,7 @@ describe('every W2b design case draws in both languages with no key of complianc
     const approve = render(recordScreen as DesignScreen<unknown>, recordScreen.cases.find((item) => item.id === 'w2b-approve')!.model, 'en')
     // The dialog draws in a portal (the browser); the tab's sign-off draws here.
     expect(approve).toContain('Approved by a second person')
-    expect(approve).toContain('Send to the brand')
+    expect(approve).not.toContain('Send to the brand')
     for (const item of w2b(recordScreen as DesignScreen<unknown>)) expect(render(recordScreen as DesignScreen<unknown>, item.model, 'en'), item.id).not.toMatch(/€|EUR\b/)
   })
 

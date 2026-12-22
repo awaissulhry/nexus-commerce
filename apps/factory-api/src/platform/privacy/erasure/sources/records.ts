@@ -101,7 +101,7 @@ export const workRecords: PersonSource = {
     const workerIds = [...person.workerIds]
     const take = ROWS + 1
     const byEmployee = employeeId ? { employeeId } : { employeeId: '00000000-0000-0000-0000-000000000000' }
-    const [days, clock, absences, overtime, skills, departments, training, scans, leavers, acks] = await Promise.all([
+    const [days, clock, absences, overtime, skills, departments, training, scans, leavers, pastStays, acks] = await Promise.all([
       db.attendanceDay.findMany({ where: byEmployee, select: { id: true, date: true, status: true, firstInAt: true, lastOutAt: true, presentMinutes: true, breakMinutes: true, ordinaryMinutes: true, overtimeMinutes: true, nightMinutes: true, holidayMinutes: true, absenceMinutes: true }, orderBy: { date: 'asc' }, take }),
       db.clockEvent.findMany({ where: { OR: [byEmployee, { workerId: { in: workerIds } }] }, select: { id: true, kind: true, source: true, occurredAt: true, offSite: true, reason: true }, orderBy: { occurredAt: 'asc' }, take }),
       db.absenceEntry.findMany({ where: byEmployee, select: { id: true, date: true, minutes: true, code: { select: { code: true } } }, orderBy: { date: 'asc' }, take }),
@@ -112,6 +112,8 @@ export const workRecords: PersonSource = {
       db.trainingRecord.findMany({ where: byEmployee, select: { id: true, completedOn: true, hours: true, validUntil: true, course: { select: { code: true } } }, orderBy: { completedOn: 'asc' }, take }),
       db.operationScan.findMany({ where: { workerId: { in: workerIds } }, select: { id: true, kind: true, serverTime: true, goodQuantity: true, scrapQuantity: true, reworkQuantity: true, workOrderId: true }, orderBy: { serverTime: 'asc' }, take }),
       db.leaverCase.findMany({ where: byEmployee, select: { id: true, lastWorkingDay: true, status: true, startedAt: true, closedAt: true }, orderBy: { startedAt: 'asc' }, take }),
+      // The times of work that ended before the person came back on the same record.
+      db.employeePastStay.findMany({ where: byEmployee, select: { id: true, startDate: true, endDate: true, returnedOn: true, takenBackAt: true }, orderBy: { startDate: 'asc' }, take }),
       db.workerNoticeAck.findMany({ where: { workerId: { in: workerIds } }, select: { id: true, noticeVersion: true, locale: true, serverTime: true }, orderBy: { serverTime: 'asc' }, take }),
     ])
     return {
@@ -125,6 +127,7 @@ export const workRecords: PersonSource = {
         section('training', 'Training records', training),
         section('scans', 'Work recorded by scan', scans),
         section('leaving', 'Leaving', leavers),
+        section('earlierWork', 'Earlier times of work here', pastStays),
         section('noticeAcknowledgements', 'Privacy notices acknowledged', acks),
       ],
       fileRecords: training.map((row) => ({ recordType: 'TrainingRecord', recordId: row.id })),

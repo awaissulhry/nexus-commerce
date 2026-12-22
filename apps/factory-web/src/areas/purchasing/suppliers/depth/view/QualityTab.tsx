@@ -44,7 +44,6 @@ export function QualityTab({ model }: { model: QualityTabModel }) {
       <MetricStrip metrics={metrics} />
       <ReceiptsCard model={model} />
       <ClaimsCard model={model} />
-      <p className="fw-spd-hint">{t('quality.scoreLater')}</p>
     </div>
   )
 }

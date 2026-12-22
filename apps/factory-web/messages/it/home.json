@@ -17,7 +17,7 @@
     },
     "new": {
       "menu": "Nuovo",
-      "notBuilt": "La sua pagina non è ancora pronta.",
+      "notBuilt": "Non c’è una pagina per questo.",
       "quote": "Nuovo preventivo",
       "purchaseOrder": "Nuovo ordine d'acquisto",
       "workOrder": "Nuovo ordine di lavoro",
@@ -116,7 +116,9 @@
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
       "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
-      "FLOOR_ASK": "Domande della produzione a cui rispondere"
+      "FLOOR_ASK": "Domande della produzione a cui rispondere",
+      "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
+      "MACHINE_BROKEN": "Macchine che aspettano qualcuno"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -132,6 +134,11 @@
       "on": "Scade il {date}"
     },
     "row": {
+      "mail": {
+        "SIGN_IN": "Ricollega…",
+        "LIMIT": "Guarda",
+        "NO_ANSWER": "Guarda"
+      },
       "openRecord": "Apri {record} (⌘-clic: una nuova scheda)",
       "ageToday": "In attesa da oggi",
       "age_one": "In attesa da {count} giorno",
@@ -201,7 +208,7 @@
       "title": "I miei elenchi",
       "seeAll": "Vedi tutti i {count}",
       "seeAllMore": "Vedi tutti",
-      "moreNoList": "Altri nell'elenco (la sua pagina non è ancora pronta)",
+      "moreNoList": "Ce ne sono altri. Non hanno un elenco proprio.",
       "allShown": "{count} in tutto",
       "quotesToApprove": {
         "title": "Quali preventivi aspettano un'approvazione?",
@@ -285,7 +292,7 @@
       "openRecord": "Apri {record}",
       "openReview": "Apri la sua revisione",
       "ownReview": "Si decide nella sua revisione.",
-      "ownPage": "La sua revisione arriva con le schermate della sua area: apri il record.",
+      "ownPage": "Apri il record per guardarlo.",
       "approve": "Approva",
       "approved": "Approvato. Il preventivo può essere inviato.",
       "rejected": "Respinto. Il preventivo torna in bozza; chi lo ha chiesto vede il motivo.",
@@ -556,9 +563,9 @@
           "register": "il registro dei trattamenti",
           "publicNotice": "l'informativa privacy pubblica",
           "staffNotice": "l'informativa al personale",
-          "portalTerms": "le regole del portale",
           "workerNotice": "l'informativa ai lavoratori",
-          "dpia": "la DPIA firmata"
+          "dpia": "la DPIA firmata",
+          "portalTerms": "le regole del portale"
         },
         "complianceChecks": {
           "REVISION": "nessuna revisione rilasciata",
@@ -686,7 +693,20 @@
       "FLOOR_ASK.SAID": "La produzione chiede: «{said}» · {number} · {about}",
       "FLOOR_ASK.blocks": "L’operaio aspetta la risposta.",
       "why.FLOOR_ASK.orders_manage": "Nessun designer è su questo ordine: rispondi, o affidalo a uno.",
-      "why.FLOOR_ASK.production_calls_answer": "Sei il designer di questo ordine."
+      "why.FLOOR_ASK.production_calls_answer": "Sei il designer di questo ordine.",
+      "MAIL_STOPPED.SIGN_IN": "Da {address} non parte più nessuna email: il servizio di posta non fa entrare l’app.",
+      "MAIL_STOPPED.SIGN_IN.blocks": "I link per le nuove persone non partono, le risposte ai clienti aspettano. Ricollega la casella.",
+      "MAIL_STOPPED.NO_ANSWER": "Da {address} ora non parte nessuna email: il servizio di posta non risponde.",
+      "MAIL_STOPPED.NO_ANSWER.blocks": "Le email aspettano. L’app riprova ogni pochi minuti e le manda da sola.",
+      "MAIL_STOPPED.LIMIT": "Le email di oggi da {address} sono finite.",
+      "MAIL_STOPPED.LIMIT.blocks": "Le nuove email aspettano e partono da sole. Puoi alzare il limite in Connessioni.",
+      "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
+      "MACHINE_BROKEN.blocks": "Il lavoro su questa macchina aspetta.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "Qui ripari tu le macchine.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine."
     },
     "actions": {
       "menu": "Azioni su {record}",
@@ -819,7 +839,7 @@
       "doneReminder": "Fatto: il promemoria su {record}. Esce da Oggi."
     },
     "ruleAlert": {
-      "handled": "Una regola di eccezione ha sollevato questo avviso: prendine visione, assegnalo o risolvilo nell’avviso stesso (la sua pagina arriva con le schermate degli avvisi).",
+      "handled": "Una regola ha creato questo avviso. Di’ che l’hai visto, assegnalo a qualcuno o chiudilo qui.",
       "reading": "Sto leggendo dov’è il suo record…"
     },
     "coming": {

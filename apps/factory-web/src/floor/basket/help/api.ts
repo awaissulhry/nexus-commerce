@@ -46,6 +46,8 @@ export interface CallFlag {
   readonly heard?: HeardWords | null
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed it to the customer; absent: no. */
   readonly withCustomer?: boolean
+  /** Sent from this device: "By mistake" takes it back. */
+  readonly mine?: boolean
 }
 
 /** What the four tiles, the red card and the ask card read of the basket. fl5 passes its parsed read as it is. */
@@ -67,6 +69,8 @@ export interface HelpRead {
 
 export const CALL_GROUPS = ['PROBLEM', 'ASK'] as const
 export type CallGroup = (typeof CALL_GROUPS)[number]
+/** `ALL`: the red Help over a basket — "What is wrong?" with every call of the site, not one group of them. */
+export type HelpGroup = CallGroup | 'ALL'
 
 const typeSchema = z.object({
   id: z.string(),
@@ -116,12 +120,15 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
 
 // ---- answer (the leader's On my way and Solved, the worker's Solved) --------------------------------------------------------
 
-export type AnswerStep = 'ON_THE_WAY' | 'SOLVED'
+/** `CANCELLED`: its sender takes it back ("By mistake"). */
+export type AnswerStep = 'ON_THE_WAY' | 'SOLVED' | 'CANCELLED'
+/** To a person hurt also: I am here, and I cannot come (floor/calls). */
+export type HurtStep = AnswerStep | 'HERE' | 'NOT_COMING'
 
-export const answerPayload = (callId: string, step: AnswerStep): Record<string, unknown> => ({ callId, step })
+export const answerPayload = (callId: string, step: HurtStep): Record<string, unknown> => ({ callId, step })
 
 /** Queued: it works with no network, the two ticks follow it (today's `andon.call.answer`). */
-export const answerCall = (queue: KeepsActions, callId: string, step: AnswerStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
+export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
 
 // ---- a photo or a voice note on the call (online) ------------------------------------------------------------------------------
 

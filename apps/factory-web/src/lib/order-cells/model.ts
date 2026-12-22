@@ -1,3 +1,4 @@
+import type { Late } from '@nexus/factory-domain/production/late'
 import { Check, CheckCheck, Factory, FileText, Mail, Package, Truck, Warehouse, X, type LucideIcon } from 'lucide-react'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { groupOf, type CustomerOrderStatus } from '@nexus/factory-domain/sales/portal-orders/status'
@@ -127,7 +128,7 @@ export interface PromiseCellModel {
   /** The day's door (its tip in the host's words). */
   readonly door: Door
   /** Office: days late (> 0: the Late tag beside the day); null: none. */
-  readonly lateDays?: number | null
+  readonly late?: Late | null
   /** Customer: the day promised before it moved, in words; null: it never moved. */
   readonly was?: string | null
 }

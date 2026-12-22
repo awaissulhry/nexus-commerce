@@ -116,8 +116,11 @@ export const smallChangeNote = (note: string): string => `The design changed: ${
 /** The words a solved PAPER help call keeps (settle L7): its code and its note. */
 export const PRINTED_AGAIN = Object.freeze({ resolutionCode: 'PRINTED_AGAIN', resolutionNote: 'The office printed it again' })
 
-/** The order statuses "Print and start the work" may start (CONFIRMED, or IN_PRODUCTION for an order made in parts). */
-export const PRINT_START_ORDER_STATUSES: readonly string[] = Object.freeze(['CONFIRMED', 'IN_PRODUCTION'])
+/**
+ * The order statuses "Print and start the work" may start: CONFIRMED, IN_PRODUCTION for an order made in parts, and PARTLY_SHIPPED: its first
+ * piece is with the customer already and the rest was never started. The FIRST print is asked beside it, always: an order is started once.
+ */
+export const PRINT_START_ORDER_STATUSES: readonly string[] = Object.freeze(['CONFIRMED', 'IN_PRODUCTION', 'PARTLY_SHIPPED'])
 
 /** The preview's state: READY (may print), PRINTED (a FIRST print exists), NOT_CONFIRMED (the order may not start). */
 export type PrintStartState = 'READY' | 'PRINTED' | 'NOT_CONFIRMED'

@@ -12,7 +12,7 @@ import { boxCodeOf, noBox, officeBoxesOf, type BoxReader, type OfficeBoxesView }
 
 const readerOf = (caller: CommandCaller): Extract<BoxReader, { door: 'office' }> => {
   const context = officeContextOf(caller)
-  return { door: 'office', mayReceive: (shipment) => mayOn(context, SHIPPING_MANAGE, shipment) }
+  return { door: 'office', personId: context.actorId, mayReceive: (shipment) => mayOn(context, SHIPPING_MANAGE, shipment) }
 }
 
 async function viewOf(caller: CommandCaller, shipment: ShipmentHeader): Promise<OfficeBoxesView> {

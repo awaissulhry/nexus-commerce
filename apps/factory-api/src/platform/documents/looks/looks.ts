@@ -113,7 +113,7 @@ const withDesign = (view: LookView, row: LookRow): LookWithDesign => ({ ...view,
 const allVersions = (db: Reader, companyId: string): Promise<VersionRow[]> => db.documentLook.findMany({ where: { companyId, scope: { not: 'PAPER' } }, select: LOOK_VERSION, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5000 })
 
 /** What stands on every paper of the company whatever its look. */
-async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
+export async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
   const legal = await companyLegalOf(caller, companyId)
   return caller.withClient(async (db) => {
     const company = (await db.company.findUnique({ where: { id: companyId }, select: { version: true, tradeName: true, legalName: true, documentFooter: true } }))!

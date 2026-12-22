@@ -1,0 +1,140 @@
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { opensStockList, stockRights, stockTabsFor } from '../model'
+import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
+import { bodyOf, cameHeld, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, supplierReads, troubleOf, type CameDraft } from './model'
+import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
+import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
+
+/** Stock › Deliveries: the groups of the list, what the window "It came…" fills in, sends and tells, and who sees which button. */
+const nothing = () => undefined
+const render = (node: ReactElement, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: {}, children: node } as never))
+const WAREHOUSE = ['inventory.stock.view', 'inventory.receive', 'inventory.reverse', 'inventory.counts.view', 'purchasing.view', 'tasks.manage']
+const PLANNER = ['inventory.stock.view', 'purchasing.view', 'tasks.manage']
+
+describe('the tabs of Stock', () => {
+  it('are the pages at their old addresses; an address with another question opens the long list', () => {
+    expect(stockTabsFor(new Set(WAREHOUSE)).map((tab) => tab.path)).toEqual(['/warehouse/stock', '/warehouse/receipts', '/warehouse/counts', '/warehouse/moves'])
+    expect(stockTabsFor(new Set(PLANNER)).map((tab) => tab.id)).toEqual(['now', 'deliveries', 'history'])
+    expect(opensStockList('deliveries', new URLSearchParams('came=po-31'))).toBe(false)
+    expect(opensStockList('deliveries', new URLSearchParams('show=late'))).toBe(false)
+    expect(opensStockList('deliveries', new URLSearchParams('view=posted'))).toBe(true)
+    expect(opensStockList('deliveries', new URLSearchParams('list=all'))).toBe(true)
+  })
+})
+
+describe('exact numbers', () => {
+  it('adds, takes away and compares as written, never as a browser number', () => {
+    expect(sumDecimals(['0.1', '0.2'])).toBe('0.3')
+    expect(subtractDecimals('300', '280.5')).toBe('19.5')
+    expect(compareDecimals('9.9999', '10')).toBe(-1)
+    expect(multiplyDecimals('12', '5', 100)).toBe('0.6')
+    expect([numberOf('4,12'), numberOf(' 60 '), numberOf('0'), numberOf(''), numberOf('-1'), numberOf('1.23456')]).toEqual(['4.12', '60', '0', null, null, null])
+  })
+})
+
+describe('the list', () => {
+  const list = deliveries({
+    coming: [comingRow({ purchaseOrderId: 'po-28', daysLate: 2, day: '2026-12-20' }), comingRow(), comingRow({ purchaseOrderId: 'po-40', day: '2026-12-30' })],
+    fromCustomers: [customerRow()],
+    came: [cameRow(), cameRow({ receiptId: 'gr-2', state: 'NOT_GOOD', notGood: 1, badDelivery: { id: 'cl-1', number: 'SEED-CL-1', status: 'SENT' } }), cameRow({ receiptId: 'gr-3', state: 'NO_ORDER', order: null, mayTakeBack: false })],
+  })
+  it('stands as late, today, later, from customers, waiting and came', () => {
+    const all = groupsOf(list, 'all')
+    expect([all.late, all.today, all.next, all.customers, all.waits, all.came].map((rows) => rows.length)).toEqual([1, 1, 1, 1, 1, 2])
+    const late = groupsOf(list, 'late')
+    expect([late.late.length, late.today.length, late.came.length]).toEqual([1, 0, 0])
+    expect(groupsOf(list, 'bad').came.map((row) => row.receiptId)).toEqual(['gr-2'])
+    expect(groupsOf(list, 'customers').customers).toHaveLength(1)
+  })
+
+  const model = (permissions: readonly string[], over: Partial<DeliveriesModel> = {}): DeliveriesModel => ({ prefix: '/w/SCA', permissions, rights: stockRights(permissions), counts: { deliveries: 2, counts: 0 }, list, failed: false, q: '', show: 'all', notice: null, ...over })
+  it('gives each person the button they may press', () => {
+    const html = render(createElement(DeliveriesView, { model: model(WAREHOUSE), onAction: nothing }))
+    for (const text of ['Seed Zips', '2 days late', 'comes today', 'order SEED-SO-0112 waits for it', 'they wrote: 2 boxes on the way', 'It came…', 'Tell the buyer…', 'Seed Racing, a customer', '1 thing not good', 'Bad delivery', 'Take back…', 'Goods without an order…', 'place A4-1']) expect(html).toContain(text)
+    expect(html).not.toContain('Ask them…')
+    const reader = render(createElement(DeliveriesView, { model: model(PLANNER, { list: { ...list, coming: list.coming.map((row) => ({ ...row, mayReceive: false })), fromCustomers: [], came: list.came.map((row) => ({ ...row, mayTakeBack: false })) } }), onAction: nothing }))
+    for (const text of ['It came…', 'Take back…', 'Goods without an order…', 'Goods came in…']) expect(reader).not.toContain(text)
+    expect(render(createElement(DeliveriesView, { model: model([...PLANNER, 'purchasing.send']), onAction: nothing }))).toContain('Ask them…')
+  })
+
+  it('nothing waits: one sentence and the first button', () => {
+    const html = render(createElement(DeliveriesView, { model: model(WAREHOUSE, { list: deliveries({ coming: [] }) }), onAction: nothing }))
+    expect(html).toContain('No delivery is on its way.')
+    expect(html).toContain('Goods without an order…')
+  })
+})
+
+describe('"It came…"', () => {
+  const facts = deliveryFacts({ lines: [dueLine(), dueLine({ purchaseOrderLineId: 'pl-3', item: { ...dueLine().item, id: 'it-pull', name: 'Puller' }, open: '300.0000', ordered: '300.0000', supplierCode: null })] })
+  const draft = draftOf(facts, true)
+  const change = (id: string, next: Partial<CameDraft['lines'][number]>, over: Partial<CameDraft> = {}): CameDraft => ({ ...draft, ...over, lines: draft.lines.map((line) => (line.id === id ? { ...line, ...next } : line)) })
+
+  it('is filled in as ordered: one press sends it, nobody is written to', () => {
+    expect(draft).toMatchObject({ paper: 'DN 4471', tell: 'MAIL' })
+    expect(draft.lines.map((line) => line.came)).toEqual(['60', '300'])
+    expect(cameHeld(facts, draft)).toBeNull()
+    expect(supplierReads(facts, draft)).toBeNull()
+    expect(bodyOf(facts, draft, 2)).toEqual({ purchaseOrderId: 'po-31', version: 3, lines: [{ purchaseOrderLineId: 'pl-1', came: '60' }, { purchaseOrderLineId: 'pl-3', came: '300' }], supplierDdtNumber: 'DN 4471', supplierDdtDate: '2026-12-21', shipNoticeId: 'sn-1', tell: 'LATER', ask: 'REPLACEMENT', contactId: 'ct-1', word: null, photos: 0 })
+  })
+
+  it('less and not good: the supplier reads both, the press sends what is different only', () => {
+    const wrong = { ...change('pl-3', { came: '280' }), lines: change('pl-3', { came: '280' }).lines.map((line) => (line.id === 'pl-1' ? { ...line, notGood: { fault: 'BROKEN' as const, quantity: '12', word: 'The slider falls off.' } } : line)) }
+    expect(stateOf(facts.lines[1]!, wrong.lines[1]!)).toMatchObject({ came: '280', missing: '20', more: null, bad: null })
+    expect(troubleOf(facts, wrong)).toEqual({ notGood: [expect.objectContaining({ quantity: '12', fault: 'BROKEN' })], missing: [expect.objectContaining({ quantity: '20', name: 'Puller' })] })
+    const reads = supplierReads(facts, wrong)!
+    expect(reads).toContain('- 12 PCS Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.')
+    expect(reads).toContain('- 20 PCS Puller')
+    const body = bodyOf(facts, wrong, 2)
+    expect(body).toMatchObject({ tell: 'MAIL', photos: 2, lines: [{ came: '60', notGood: { fault: 'BROKEN', quantity: '12', word: 'The slider falls off.' } }, { came: '280' }] })
+  })
+
+  it('waits with a reason: no number, more bad than came, more than ordered without a word why, nothing at all', () => {
+    expect(cameHeld(facts, change('pl-1', { came: '' }))?.key).toBe('came.held.number')
+    expect(cameHeld(facts, change('pl-1', { notGood: { fault: 'BROKEN', quantity: '61', word: '' } }))?.key).toBe('came.held.bad')
+    expect(cameHeld(facts, change('pl-1', { came: '75' }))?.key).toBe('came.held.more')
+    expect(cameHeld(facts, change('pl-1', { came: '75', moreReason: 'They sent more.' }))).toBeNull()
+    expect(cameHeld(facts, { ...draft, lines: draft.lines.map((line) => ({ ...line, came: '0' })) })?.key).toBe('came.held.nothing')
+  })
+
+  it('a person who may not write to the supplier tells nobody; without an address the way is "I told them"', () => {
+    expect(draftOf(deliveryFacts({ may: { tell: false, takeBack: false, photos: false, letter: false } }), false).tell).toBe('LATER')
+    expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('OUTSIDE')
+  })
+})
+
+describe('leather', () => {
+  const facts = deliveryFacts({ lines: [leatherLine()] })
+  const draft = draftOf(facts, true)
+  const own = draft.lines[0]!
+  const withLine = (next: Partial<typeof own>): CameDraft => ({ ...draft, lines: [{ ...own, ...next }] })
+
+  it('a line for each hide that was ordered; nothing is sent before one is measured', () => {
+    expect(own.hides).toHaveLength(3)
+    expect(leatherOpen(facts, draft)).toEqual(['Cowhide, White'])
+    expect(cameHeld(facts, draft)?.key).toBe('came.held.nothing')
+  })
+
+  it('each hide with its number, area and quality; a bad one alone goes on hold; a little less is no difference', () => {
+    const hides = [newHide({ area: '4,12', grade: 'A' }), newHide({ area: '4', supplierCode: 'T-2', notGood: { fault: 'BROKEN', word: 'a hole' } }), newHide({ area: '3,5' }), newHide()]
+    const typedIn = withLine({ hides })
+    expect(stateOf(facts.lines[0]!, typedIn.lines[0]!)).toMatchObject({ came: '11.62', missing: null, bad: '4' })
+    expect(bodyOf(facts, typedIn, 0).lines[0]).toEqual({
+      purchaseOrderLineId: 'pl-2',
+      hides: [
+        { area: '4.12', supplierCode: null, grade: 'A' },
+        { area: '4', supplierCode: 'T-2', grade: null, notGood: { fault: 'BROKEN', word: 'a hole' } },
+        { area: '3.5', supplierCode: null, grade: null },
+      ],
+    })
+  })
+
+  it('only the sum, or their list read into the same lines', () => {
+    expect(bodyOf(facts, withLine({ way: 'SUM', sum: { area: '58,2', hides: '14' } }), 0).lines[0]).toEqual({ purchaseOrderLineId: 'pl-2', sum: { area: '58.2', hides: 14 } })
+    expect(cameHeld(facts, withLine({ way: 'SUM', sum: { area: '12', hides: '' } }))?.key).toBe('came.held.hides')
+    const list = hidesFromList('T-1 4,12 A\nT-2 3.96 Z', facts.grades, true)
+    expect(list.hides.map(({ supplierCode, area, grade }) => [supplierCode, area, grade])).toEqual([['T-1', '4,12', 'A'], ['T-2', '3,96', null]])
+  })
+})

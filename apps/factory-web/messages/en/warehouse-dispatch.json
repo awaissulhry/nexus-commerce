@@ -385,7 +385,8 @@
     "noEori": "Missing: give it in Carriers & shipping",
     "notNeeded": {
       "DOMESTIC": "Not needed: delivered in Italy.",
-      "EU": "Not needed: delivered in the EU (the intra-EU transport proof is above)."
+      "EU": "Not needed: delivered in the EU (the intra-EU transport proof is above).",
+      "HOME": "Not needed: it stays in the country it leaves from."
     },
     "unknownBody": "The shipment has no country to go to: complete its delivery address.",
     "papers": "Papers",
@@ -529,7 +530,8 @@
       "ORIGIN_FILE": "A paper of origin is not a PDF of this shipment.",
       "PRICE_GRAIN": "It shows values: it needs the price grain.",
       "FILES_GONE": "A paper is no longer available.",
-      "CUSTOMS": "Someone changed the declaration meanwhile: it was read again."
+      "CUSTOMS": "Someone changed the declaration meanwhile: it was read again.",
+      "OTHER_COUNTRY": "The export declaration of this country is made in its own system, by our agent there."
     },
     "held": {
       "noRight": "Your role cannot make customs papers.",
@@ -618,7 +620,12 @@
       "DOCUMENTS": "Documents",
       "OTHER": "Other"
     },
-    "territory": "Special fiscal territory"
+    "territory": "Special fiscal territory",
+    "by": {
+      "AGENT": "Our agent makes the customs papers here.",
+      "US": "We make the customs papers here."
+    },
+    "customsBy": "Who makes them"
   },
   "test": {
     "title": "Test mode",
@@ -666,7 +673,7 @@
       "NO_SETTINGS": "The site has no shipping settings yet: set them above first.",
       "ALREADY_LIVE": "The site buys live labels already.",
       "ALREADY_TEST": "The site is in test mode already.",
-      "NO_CARRIER_ACCOUNT": "The company has no usable carrier connection yet (Nexus support connects one): nothing could be bought. Until then, book a carrier yourself and type its tracking number (How it travels)."
+      "NO_CARRIER_ACCOUNT": "The company has no courier account that works: nothing can be bought. Book a carrier yourself and type its tracking number (How it travels)."
     },
     "held": {
       "noRight": "Your role cannot change the shipping settings.",
@@ -711,7 +718,19 @@
       "noSettings": "The site has no shipping settings yet."
     },
     "stepUp": "A fresh code lets this site send export papers by link.",
-    "stepUpCancelled": "Nothing changed: the code was not given."
+    "stepUpCancelled": "Nothing changed: the code was not given.",
+    "by": {
+      "title": "Who makes the customs papers at {site}?",
+      "from": "Boxes leave this site from {country}. Only a box over a customs border needs these papers.",
+      "AGENT": "Our agent makes them",
+      "AGENT_text": "We give them the delivery note, the packing list and the commercial invoice.",
+      "US": "We make them here",
+      "US_text": "The commercial invoice, the postal form and, from the EU, the export declaration are asked for on each shipment.",
+      "done": {
+        "AGENT": "At {site} our agent makes the customs papers.",
+        "US": "At {site} we make the customs papers."
+      }
+    }
   },
   "contracts": {
     "title": "Our own carrier contracts",
@@ -949,6 +968,15 @@
       "noType": "Add a packaging type first.",
       "defaultOff": "Switch the default on first.",
       "sameType": "Choose another packaging."
+    },
+    "typed": {
+      "title": "Sizes typed at the packing table",
+      "intro": "These boxes are no box type yet. Keep one as a type, then the packer only taps it.",
+      "row_one": "{size} cm · {count} box",
+      "row_other": "{size} cm · {count} boxes",
+      "keep": "Keep as a box type",
+      "keepLabel": "Keep {size} cm as a box type",
+      "name": "Box {size}"
     }
   }
 }

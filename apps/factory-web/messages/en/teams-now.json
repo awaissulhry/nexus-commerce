@@ -1,0 +1,75 @@
+{
+  "busy": "Working on it…",
+  "head": {
+    "free_one": "{count} person has no basket now.",
+    "free_other": "{count} people have no basket now."
+  },
+  "noNames": "This factory shows no names of workers here, so you see the teams only. The team leader gives baskets on the phone.",
+  "person": {
+    "since": "since {when}",
+    "paused": "paused, {when}",
+    "given": "not started yet",
+    "free": "has no basket",
+    "elsewhere": "works on other work",
+    "unknown": "has no floor account",
+    "more_one": "{count} more",
+    "more_other": "{count} more",
+    "loan": "on loan to {line} until {day}",
+    "give": "Give…",
+    "giveTo": "Give {name} a basket"
+  },
+  "give": {
+    "title": "Give {name} a basket",
+    "line": "These wait at {places}. Late first.",
+    "lineAll": "These wait now. Late first.",
+    "none": "No basket waits now",
+    "noneLine": "A basket stands here when its step is free and nobody has it.",
+    "since": "waits since {when}",
+    "ofTeam": "of {name}",
+    "first": "First",
+    "size": "size {size}",
+    "act": "Give {code} to {name}",
+    "showAll_one": "Show {count} at another department",
+    "showAll_other": "Show {count} at other departments"
+  },
+  "late": {
+    "dayOver_one": "{count} day late",
+    "dayOver_other": "{count} days late",
+    "floorSays_one": "will be late: {count} day",
+    "floorSays_other": "will be late: {count} days"
+  },
+  "share": {
+    "open": "Share out…",
+    "title": "Share out",
+    "line": "Everybody with no basket gets one. Change what you like, then press once.",
+    "act_one": "Give {count} basket",
+    "act_other": "Give {count} baskets",
+    "pickOne": "Choose a basket for one person first.",
+    "none": "no basket",
+    "nothing": "gets nothing now",
+    "nothingGiven": "Nothing was given. Change that row and press again."
+  },
+  "team": {
+    "title": "A team for {order}",
+    "line": "One press gives the whole order.",
+    "share": "Share it between teams…",
+    "leader": "Leader: {name}",
+    "noLeader": "No leader yet",
+    "has": "has it",
+    "noNew": "takes no new orders",
+    "done": "{order}: {team} has it now."
+  },
+  "newTeam": {
+    "ask": "Ask for a new team…",
+    "title": "Please make a new team: {site}",
+    "asked": "{name} has your question on their Today.",
+    "askedNobody": "The question waits. Nobody may make a team yet."
+  },
+  "said": {
+    "gave": "{code}: {name} has it now.",
+    "shared_one": "{count} person has a basket now.",
+    "shared_other": "{count} people have a basket now.",
+    "undonePart_one": "Taken back. {count} basket changed since: it stays.",
+    "undonePart_other": "Taken back. {count} baskets changed since: they stay."
+  }
+}

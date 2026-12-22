@@ -16,13 +16,15 @@
     "blocked": "serve prima un altro punto",
     "unknown": "non controllato",
     "failed": "controllo non riuscito",
-    "checking": "controllo in corso"
+    "checking": "controllo in corso",
+    "off": "spento"
   },
   "act": {
     "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
-    "open": "Apri…"
+    "open": "Apri…",
+    "switchOn": "Attiva"
   },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",
@@ -36,6 +38,7 @@
     "price": "Un prezzo",
     "portalRules": "Regole del portale",
     "customer": "Un primo cliente",
+    "packages": "I clienti possono chiederti di spedire un pacco",
     "mail": "Il tuo indirizzo di posta",
     "baskets": "Cesti alla stampa",
     "places": "Posti in magazzino",
@@ -49,7 +52,8 @@
     "printer": "Una stampante per etichette",
     "people": "Le tue persone",
     "languages": "Lingue del reparto",
-    "team": "Una squadra"
+    "team": "Una squadra",
+    "emergency": "Numero di emergenza"
   },
   "detail": {
     "checking": "Controllo in corso…",
@@ -131,6 +135,11 @@
       "notMine": "Ancora nessuno. Lo aggiunge chi gestisce i clienti",
       "done_one": "1 cliente o marchio",
       "done_other": "{count} clienti e marchi"
+    },
+    "packages": {
+      "off": "Spento: nessun cliente vede “Pacchi” nel portale",
+      "offAt": "{name}: spento, i suoi clienti non vedono “Pacchi” nel portale",
+      "done": "Attivo: {names}"
     },
     "mail": {
       "none": "Così le e-mail arrivano da te",
@@ -227,6 +236,12 @@
       "notMine": "{name} non ne ha: nessuna scatola si può chiudere. Le crea chi gestisce il magazzino",
       "done_one": "1 scatola",
       "done_other": "{count} scatole"
+    },
+    "emergency": {
+      "open": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Il numero è giusto?",
+      "notMine": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Se è giusto lo dice chi gestisce i dispositivi",
+      "done": "Il reparto chiama il {number}",
+      "doneMany": "Il reparto chiama: {numbers}"
     }
   },
   "field": {
@@ -337,5 +352,21 @@
     "fixed": "Il percorso di un prodotto è fatto di questi. Una spunta grigia resta: la produzione lo usa.",
     "notMine": "Li cambia il responsabile di produzione.",
     "wrong": "{name} è conosciuto come “{work}”. Di’ che cosa si fa lì, così un percorso può usarlo per quello."
+  },
+  "packages": {
+    "on": "Ora i clienti di {name} possono chiedere un pacco.",
+    "off": "I clienti di {name} non possono chiedere un pacco.",
+    "undo": "Annulla"
+  },
+  "emergency": {
+    "right": "Sì, è giusto",
+    "change": "Cambia…",
+    "title": "Numero di emergenza: {name}",
+    "label": "Chi chiama il reparto?",
+    "hint": "È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete. Il numero del paese è {start}.",
+    "bad": "Scrivi un numero che un telefono può chiamare: solo cifre, almeno 2",
+    "save": "Salva",
+    "saved": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male.",
+    "ask": "Il numero è giusto? È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete."
   }
 }

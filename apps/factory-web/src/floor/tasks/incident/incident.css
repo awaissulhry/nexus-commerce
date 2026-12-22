@@ -35,7 +35,7 @@
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-in-emergency-number {
-  font-size: calc(var(--nds-density-font-body) * 2.2);
+  font-size: calc(var(--nds-density-font-body) * 3);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: 0.04em;

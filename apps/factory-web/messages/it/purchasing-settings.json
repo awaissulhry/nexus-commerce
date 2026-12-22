@@ -84,7 +84,6 @@
     },
     "facts": "Una regola può guardare: {facts}.",
     "firstDecides": "Per un ordine possono valere più regole: decide la prima il cui approvatore non è chi chiede.",
-    "comesLater": "In arrivo: l’approvazione da un link nell’e-mail e due approvatori uno dopo l’altro.",
     "inbox": "Gli ordini che aspettano un sì sono in",
     "inboxLink": "Home › Approvazioni",
     "failed": "Impossibile caricare l’approvazione degli ordini"
@@ -224,7 +223,7 @@
     "reminders": "Solleciti automatici ai fornitori",
     "on": "Accesi",
     "off": "Spenti",
-    "how": "Se accesi, il giro giornaliero scrive al fornitore che non ha confermato entro la scadenza, poi di nuovo con la cadenza impostata sopra, al massimo {most} volte per revisione.",
+    "how": "Se accesi, il giro giornaliero scrive al fornitore che non ha confermato entro la scadenza, poi di nuovo ogni quanto è indicato sopra, al massimo {most} volte per revisione.",
     "byHand": "Conta anche un sollecito inviato a mano dall’ordine. Se spenti, chi acquista sollecita a mano.",
     "mails": "Il sollecito ripete il numero dell’ordine e la sua scadenza e allega di nuovo l’ordine; non contiene link (a una risposta del fornitore ne arriva uno nuovo).",
     "turningOn": "Accendendoli, finché un ordine aspetta oltre la scadenza, e per le sue righe in ritardo, partono e-mail a fornitori veri con la cadenza impostata sopra. Il salvataggio ti chiede di confermare che sei tu.",
@@ -354,7 +353,7 @@
   },
   "done": {
     "default": "Il valore generale è salvato.",
-    "timing": "La scadenza di conferma e la cadenza dei solleciti sono salvate.",
+    "timing": "Salvato: entro quando risponde un fornitore e ogni quanto riceve un sollecito.",
     "defaultRemoved": "Il valore generale è archiviato: le consegne seguono quanto vale sopra di esso. Si può riattivare dalle regole archiviate.",
     "added": "La regola è aggiunta.",
     "saved": "La regola è salvata.",

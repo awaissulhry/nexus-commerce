@@ -12,6 +12,7 @@ const SENT = { versions: { some: { sentAt: { not: null } } } } as const
 export default definePartnerView({
   recordType: 'Quote',
   group: 'orders',
+  rights: ['portal.salesOrders.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids) {
     const rows = await client.quote.findMany({

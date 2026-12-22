@@ -1,8 +1,6 @@
 /*
- * The customer's Home (owb-po-lm1 — the look of the prototype's `portalHome()`: css/v2.css `.kpis` `.kpi` `.bcards` `.bcard`, base.css
- * `.card` `.cardhead` `.empty`): layout only, DS tokens only. ONE column of three blocks filling the portal's main area (no page
- * max-width): the four tiles (4 across; 2 × 2 on a phone), the card of the orders in work (3 across on a PC, 1 on a phone) and the card
- * Waiting for you (one row each). A tile's colour is one of the DS group tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`, light and dark),
+ * The customer's Home (layout only, DS tokens only). ONE column of three blocks filling the portal's main area (no page max-width): the card Waiting for
+ * you (first, one row each), three tiles, the card of the orders in work (3 across on a PC, 1 on a phone). A tile's colour is one of the DS group tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`, light and dark),
  * as the department chips draw theirs (lib/department/department.css); the strong edge and icon mix the tone's text and rule colours
  * (the DS has no "solid" step). Never colour alone: every tile has its icon and its word.
  */
@@ -24,8 +22,7 @@
   --fw-pch-fg: var(--nds-grid-tone-blue-fg);
   --fw-pch-rule: var(--nds-grid-tone-blue-rule);
 }
-.fw-pch-tone-yellow,
-.fw-pch-wrow {
+.fw-pch-tone-yellow {
   --fw-pch-bg: var(--nds-grid-tone-yellow-bg);
   --fw-pch-fg: var(--nds-grid-tone-yellow-fg);
   --fw-pch-rule: var(--nds-grid-tone-yellow-rule);
@@ -38,8 +35,7 @@
 .fw-pch-tone-orange,
 .fw-pch-tone-blue,
 .fw-pch-tone-yellow,
-.fw-pch-tone-emerald,
-.fw-pch-wrow {
+.fw-pch-tone-emerald {
   --fw-pch-solid: color-mix(in srgb, var(--fw-pch-fg) 55%, var(--fw-pch-rule));
 }
 
@@ -252,8 +248,7 @@ a.fw-pch-kpi:focus-visible {
   min-width: 0;
 }
 
-.fw-pch-ocard,
-.fw-pch-wrow {
+.fw-pch-ocard {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--nds-space-12);
@@ -377,10 +372,43 @@ a.fw-pch-kpi:focus-visible {
   min-width: 0;
 }
 
-/* ── Waiting for you: one yellow-edged row each ── */
-/* N14 (owner round 2026-12-17): the line over the details that may come later (the pill does not count them) */
-.fw-pch-later {
+/* ── Waiting for you: ONE card with a yellow edge, first on the page; its rows part by a line ── */
+.fw-pch-card.is-waiting {
+  border-left: 4px solid var(--fw-pch-solid);
+}
+.fw-pch-cardhead[data-nothing] {
   margin: 0;
+}
+.fw-pch-nothing {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+}
+.fw-pch-looks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  padding-bottom: var(--nds-space-12);
+}
+.fw-pch-looks-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+.fw-pch-looks-head > p {
+  margin: 0;
+}
+
+/* N14 (owner round 2026-12-17): the line over the details that may come later (the pill does not count them) */
+.fw-pch-short {
+  display: none;
+}
+.fw-pch-later {
+  margin: var(--nds-space-12) 0 var(--nds-space-6);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
@@ -393,26 +421,29 @@ a.fw-pch-kpi:focus-visible {
   gap: var(--nds-space-8);
 }
 
-.fw-pch-wrows {
+.fw-pch-wrows,
+.fw-pch-card .fw-ppk-home {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.fw-pch-wrow,
+.fw-pch-card .fw-ppk-home > li {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-pch-cardhead + .fw-pch-wrows > .fw-pch-wrow:first-child {
+  border-top: 0;
+}
+
 .fw-pch-wrow {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding: 0;
-  border-left: 4px solid var(--fw-pch-solid);
-}
-.fw-pch-wrow:hover {
-  background: var(--nds-surface-hover);
-}
-.fw-pch-wrow.is-done {
-  border-left-color: var(--nds-border-strong);
+  gap: var(--nds-space-12);
+  min-width: 0;
 }
 
 .fw-pch-wrow-main {
@@ -421,10 +452,18 @@ a.fw-pch-kpi:focus-visible {
   align-items: center;
   gap: var(--nds-space-12);
   min-width: 0;
-  padding: var(--nds-space-12);
-  border-radius: inherit;
+  padding: var(--nds-space-8) 0;
+  border: 0;
+  border-radius: var(--nds-radius-md);
+  background: transparent;
   color: inherit;
+  font: inherit;
+  text-align: start;
   text-decoration: none;
+  cursor: pointer;
+}
+.fw-pch-wrow-main:hover .fw-pch-wrow-title {
+  text-decoration: underline;
 }
 
 .fw-pch-wrow-text {
@@ -451,7 +490,6 @@ a.fw-pch-kpi:focus-visible {
   align-items: center;
   justify-content: flex-end;
   gap: var(--nds-space-8);
-  padding-right: var(--nds-space-12);
 }
 
 .fw-pch-wrow-done {
@@ -462,10 +500,14 @@ a.fw-pch-kpi:focus-visible {
   font-size: var(--nds-font-size-sm);
 }
 
+/* a phone's first line: the newest order (a wider screen shows the orders beside what waits) */
+.fw-pch-newest {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fw-pch-kpi,
-  .fw-pch-ocard,
-  .fw-pch-wrow {
+  .fw-pch-ocard {
     transition: none;
   }
   a.fw-pch-kpi:hover,
@@ -474,31 +516,66 @@ a.fw-pch-kpi:focus-visible {
   }
 }
 
-/* A phone: the tiles 2 × 2, a card's padding as the prototype's (14 px), a row's button under its words. */
+/* A phone: the three tiles beside each other, a card's padding 14 px, the row's button stays beside its words. */
 @media (max-width: 719px) {
   .fw-pch {
     gap: var(--nds-space-12);
   }
 
+  .fw-pch-newest {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--nds-space-10);
+    padding: var(--nds-space-8) var(--nds-space-12);
+    border: 1px solid var(--nds-border-subtle);
+    border-radius: var(--nds-radius-xl);
+    background: var(--nds-surface);
+    color: var(--nds-text);
+    text-decoration: none;
+  }
+
+  .fw-pch-newest-words {
+    display: grid;
+    min-width: 0;
+  }
+
+  .fw-pch-newest-words > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .fw-pch-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--nds-space-8);
   }
 
   .fw-pch-kpi {
-    gap: var(--nds-space-10);
-    padding: var(--nds-space-12);
+    padding: var(--nds-space-10) var(--nds-space-12);
+  }
+
+  .fw-pch-kic {
+    display: none;
+  }
+
+  .fw-pch-looks-head > .nds-btn {
+    flex: 1 1 100%;
   }
 
   .fw-pch-card.nds-card.pad {
     padding: var(--nds-space-14);
   }
 
-  .fw-pch-wrow {
-    grid-template-columns: minmax(0, 1fr);
+  .fw-pch-wrow-acts .nds-btn {
+    min-height: 44px;
   }
 
-  .fw-pch-wrow-acts {
-    justify-content: flex-start;
-    padding: 0 var(--nds-space-12) var(--nds-space-12);
+  .fw-pch-long {
+    display: none;
+  }
+
+  .fw-pch-short {
+    display: inline;
   }
 }

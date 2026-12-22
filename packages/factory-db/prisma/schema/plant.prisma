@@ -366,6 +366,10 @@ model MaintenanceJob {
   /// W2b (wave 14/16; QHS-205): the check result it was made from (a STATUTORY_CHECK job of a failed or remarked check of the
   /// same machine); set once, never changes.
   checkResultId        String?              @db.Uuid
+  /// WAITING_PARTS: which part it waits for, in words (at most 200 characters), and the request to buy it when one was made (a
+  /// PurchaseRequest by its id: no foreign key, the buyers' record lives its own life). Kept after the part came.
+  waitsFor             String?
+  partRequestId        String?              @db.Uuid
   /// CLOSED: when and by whom.
   closedAt             DateTime?            @db.Timestamptz(3)
   closedById           String?              @db.Uuid

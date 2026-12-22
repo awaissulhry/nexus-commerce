@@ -61,6 +61,7 @@ export interface FinanceAbilities {
   manageCompanies: boolean
   viewIntegrations: boolean
   viewNumbering: boolean
+  manageSalesSettings: boolean
   /** The thread's mail (a copy of the invoice to the customer). */
   email: boolean
   price: boolean
@@ -83,6 +84,7 @@ export function abilitiesOf(permissions: readonly string[]): FinanceAbilities {
     manageCompanies: held.has('companies.manage'),
     viewIntegrations: held.has('integrations.view'),
     viewNumbering: held.has('numbering.view'),
+    manageSalesSettings: held.has('sales.settings.manage') && held.has('quotes.view'),
     email: held.has('email.send'),
     price: held.has('money.price'),
   }
@@ -148,6 +150,9 @@ export function parseQuantity(text: string): string | null {
 }
 
 /** Minor units as a plain number to type over ("1872.00" / "1872,00"). */
+/** A payment without the bank's words has a reference the app made: no word of the bank. */
+export { isOwnReference } from '@nexus/factory-domain/payments/payments'
+
 export const amountText = (minor: number, locale: Locale): string => (minor / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.')
 
 /** A decimal the API writes ("450.000000") as a plain number to type over, in the person's language. */
@@ -349,7 +354,7 @@ export function journeyOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmo
 export type NextKind = 'issue' | 'send' | 'fix' | 'sendAgain' | 'recordPayment'
 
 /** The band's primary by state, and why it waits for this person (or null). */
-export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmount' | 'filesPending'>, sdi: Pick<Sdi, 'state' | 'canSend'> | null, can: FinanceAbilities, checks: Pick<Checks, 'ready' | 'problems'> | null): { kind: NextKind | null; held: Phrase | null } {
+export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmount' | 'filesPending'>, sdi: Pick<Sdi, 'state' | 'canSend'> | null, can: FinanceAbilities, checks: Pick<Checks, 'ready' | 'problems'> | null, /** The company has no connection to the tax office. */ noTaxOffice = false): { kind: NextKind | null; held: Phrase | null } {
   const status = invoice.status
   if (status === 'DRAFT') {
     if (!can.issueInvoices) return { kind: 'issue', held: phrase('held.noIssue') }
@@ -359,9 +364,9 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
   }
   const action = sdi?.state.next.action ?? null
   if (status === 'REJECTED' || action === 'FIX_AND_RESEND') return { kind: 'fix', held: can.issueInvoices ? null : phrase('held.noIssue') }
-  if (status === 'ISSUED' || action === 'SEND') return { kind: 'send', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
-  if (status === 'ERROR' || action === 'SEND_AGAIN') return { kind: 'sendAgain', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
-  if ((status === 'DELIVERED' || status === 'NOT_DELIVERABLE' || status === 'SENT') && PAYABLE.includes(invoice.docType) && (invoice.openAmount ?? 0) > 0) {
+  if (!noTaxOffice && (status === 'ISSUED' || action === 'SEND')) return { kind: 'send', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
+  if (!noTaxOffice && (status === 'ERROR' || action === 'SEND_AGAIN')) return { kind: 'sendAgain', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
+  if ((noTaxOffice || status === 'DELIVERED' || status === 'NOT_DELIVERABLE' || status === 'SENT') && PAYABLE.includes(invoice.docType) && (invoice.openAmount ?? 0) > 0) {
     return { kind: 'recordPayment', held: can.recordPayments ? null : phrase('held.noRecord') }
   }
   return { kind: null, held: null }

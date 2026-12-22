@@ -40,6 +40,7 @@ import { rowExtras } from './row-extras'
 import { assertMayEditDraft, draftRefusal, mayManage, newestRevisionStatus } from '../drafts/may-edit'
 // owr-s4-14b (look SP-2): whether a draft would release now (its gate has no blocker).
 import { releasableStyles } from '../release/summary'
+import { WAITING_DESIGN } from '../new-product/waiting'
 // N33: the filter bar above the list.
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
@@ -138,6 +139,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     query.sizeScaleId ? { sizeScaleId: query.sizeScaleId } : {},
     query.mtmAllowed === undefined ? {} : { mtmAllowed: query.mtmAllowed },
     query.draftRevision === undefined ? {} : query.draftRevision ? { revisions: { some: { status: 'DRAFT' } } } : { revisions: { none: { status: 'DRAFT' } } },
+    query.fromOrders === undefined ? {} : query.fromOrders ? WAITING_DESIGN : { NOT: WAITING_DESIGN },
     query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
     filterWhere<typeof STYLE_FILTERS, Prisma.StyleWhereInput>(STYLE_FILTERS, asks, {
       customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),

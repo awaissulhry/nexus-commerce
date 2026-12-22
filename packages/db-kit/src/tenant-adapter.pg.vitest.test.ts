@@ -2,8 +2,8 @@ import { PrismaClient } from '@prisma/client'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AuditedPool } from './runtime-role'
-import { TenantScopeError, type ScopeDefinition } from './scope'
-import { TenantPg } from './tenant-adapter'
+import { makeScope, TenantScopeError, type ScopeDefinition } from './scope'
+import { SharedTenantPg, TenantPg } from './tenant-adapter'
 import { throwawayDatabase, type ThrowawayDatabase } from './testing/throwaway-database'
 
 /**
@@ -266,6 +266,82 @@ describe('TenantPg on real PostgreSQL', () => {
     const adapter = await new TenantPg(pool(), office, { tenantId: 'tenant_a', actorId: 'user_1' }).connect()
     await expect(adapter.executeScript('SELECT 1')).rejects.toThrow(TenantScopeError)
     await adapter.dispose()
+  })
+
+  describe('SharedTenantPg: one adapter, the scope of each call', () => {
+    const statement = (sql: string, args: unknown[] = []) => ({ sql, args, argTypes: args.map(() => ({ scalarType: 'string', dbType: 'TEXT', arity: 'scalar' }) as const) })
+    const scopeOf = (tenantId: string, actorId = 'user_1') => makeScope(office, { tenantId, actorId })
+    const clean = async (shared: pg.Pool): Promise<void> =>
+      expect((await shared.query<Seen & { idle: boolean }>(`SELECT w.*, now() = statement_timestamp() AS idle FROM (${WHO}) w`)).rows).toEqual([
+        { login, role: login, tenant: null, actor: null, site: null, idle: true },
+      ])
+
+    it('refuses a statement and a transaction outside a scope, before anything is sent', async () => {
+      const adapter = await new SharedTenantPg(pool()).connect()
+      const { value, texts } = await sent(() =>
+        Promise.all([adapter.queryRaw(statement('SELECT 1')), adapter.executeRaw(statement('SELECT 1')), adapter.startTransaction()].map((call) => call.then(() => 'ran', (error: TenantScopeError) => error.code))),
+      )
+      expect(value).toEqual(['scope_required', 'scope_required', 'scope_required'])
+      expect(texts).toEqual([])
+      await adapter.dispose()
+    })
+
+    it('keeps two hundred calls of two scopes apart on two connections, each with its own role, settings and rows', async () => {
+      const shared = new SharedTenantPg(pool(login, 2))
+      const adapter = await shared.connect()
+      const scopes = [scopeOf('tenant_a', 'user_a'), scopeOf('tenant_b', 'user_b')]
+      const seen = await Promise.all(
+        Array.from({ length: 200 }, (_, i) =>
+          shared.runInScope(scopes[i % 2]!, async () => {
+            if (i % 3 === 0) return (await adapter.queryRaw(statement(`SELECT current_setting('dbkit.actor_id', true), (SELECT string_agg(value, ',') FROM public."AdapterProbe")`))).rows[0]
+            const tx = await adapter.startTransaction()
+            await tx.queryRaw(statement('SELECT 1'))
+            const { rows } = await tx.queryRaw(statement(`SELECT current_setting('dbkit.actor_id', true), (SELECT string_agg(value, ',') FROM public."AdapterProbe")`))
+            const end = i % 2 === 0 ? 'COMMIT' : 'ROLLBACK'
+            await tx.executeRaw(statement(end))
+            await (end === 'COMMIT' ? tx.commit() : tx.rollback())
+            return rows[0]
+          }),
+        ),
+      )
+      seen.forEach((row, i) => expect(row).toEqual(i % 2 === 0 ? ['user_a', 'A'] : ['user_b', 'B']))
+      await adapter.dispose()
+    })
+
+    it('refuses a statement, a savepoint and a COMMIT of another scope on an open transaction; its own work goes on', async () => {
+      const connections = pool()
+      const shared = new SharedTenantPg(connections)
+      const adapter = await shared.connect()
+      const [a, b] = [scopeOf('tenant_a'), scopeOf('tenant_b')]
+      const tx = await shared.runInScope(a, () => adapter.startTransaction())
+      const insert = statement('INSERT INTO public."AdapterProbe" ("tenantId", value) VALUES ($1, $2)', ['tenant_a', 'shared_tx'])
+      const { value, texts } = await sent(() =>
+        shared.runInScope(b, () =>
+          Promise.all([tx.queryRaw(statement('SELECT 1')), tx.executeRaw(insert), tx.createSavepoint!('s1'), tx.executeRaw(statement('COMMIT'))].map((call) => call.then(() => 'ran', (error: TenantScopeError) => error.code))),
+        ),
+      )
+      expect(value).toEqual(Array(4).fill('scope_mismatch'))
+      expect(texts).toEqual([])
+      // Outside every scope as well: a statement never runs because nobody said whose it is.
+      await expect(tx.queryRaw(statement('SELECT 1'))).rejects.toMatchObject({ code: 'scope_required' })
+      expect((await shared.runInScope(a, () => tx.queryRaw(statement(`SELECT current_setting('dbkit.tenant_id', true)`)))).rows).toEqual([['tenant_a']])
+      // Prisma's time limit rolls back from a timer, where no scope is set: that must always work.
+      await tx.executeRaw(statement('ROLLBACK'))
+      await tx.rollback()
+      expect(await count('shared_tx')).toBe(0)
+      await clean(connections)
+      await adapter.dispose()
+    })
+
+    it('leaves the connection clean when the scope is refused by the database', async () => {
+      const connections = pool(outsider)
+      const shared = new SharedTenantPg(connections)
+      const adapter = await shared.connect()
+      await expect(shared.runInScope(scopeOf('tenant_a'), () => adapter.startTransaction())).rejects.toThrow()
+      await expect(shared.runInScope(scopeOf('tenant_a'), () => adapter.queryRaw(statement('SELECT 1')))).rejects.toThrow()
+      expect((await connections.query<{ role: string; idle: boolean }>('SELECT current_user::text AS role, now() = statement_timestamp() AS idle')).rows).toEqual([{ role: outsider, idle: true }])
+      await adapter.dispose()
+    })
   })
 
   it('works over an AuditedPool, and an unsafe login never runs a statement', async () => {

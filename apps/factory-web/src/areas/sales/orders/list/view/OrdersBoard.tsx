@@ -23,6 +23,7 @@ import { LastMessageCell } from '../../../../../lib/last-message-cell/view/LastM
 import { useUnread } from '../../../../../lib/last-message-cell/use-unread'
 import { NAMESPACE as SHEET } from '../sheet/model'
 import { NAMESPACE as DEPTH } from '../../depth/model'
+import { lateKeyOf, lateOfOrder } from '../../../../../lib/production/late'
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
@@ -302,7 +303,7 @@ function BoardCard({ row, model, actions, newMessages, onPicture }: { row: Order
   const d = useT(DEPTH)
   const locale = useLocale()
   const href = `${model.prefix}/sales/orders/${row.id}`
-  const late = row.daysLate !== null && row.daysLate > 0
+  const late = lateOfOrder(row)
   const facts = cardFacts(row, model.can)
   const labelWords = facts.labels.map((label) => (label.kind === 'own' ? s('brand.own') : label.kind === 'hidden' ? s('brand.hidden') : label.name)).join(', ')
   const fresh = newMessages && newMessages.newCount > 0 ? newMessages : undefined
@@ -322,7 +323,7 @@ function BoardCard({ row, model, actions, newMessages, onPicture }: { row: Order
         <span className="fw-so-card-facts">
           <span>{t('list.units', { count: row.units })}</span>
           {row.promiseDate ? (
-            <Tag tone={late ? 'danger' : 'neutral'}>{late ? t('board.promiseLate', { date: formatDate(dayInstant(row.promiseDate), { locale }), count: row.daysLate ?? 0 }) : t('board.promise', { date: formatDate(dayInstant(row.promiseDate), { locale }) })}</Tag>
+            <Tag tone={late ? 'danger' : 'neutral'}>{late?.why === 'DAY_OVER' ? t('board.promiseLate', { date: formatDate(dayInstant(row.promiseDate), { locale }), count: late.days }) : late ? `${t('board.promise', { date: formatDate(dayInstant(row.promiseDate), { locale }) })} · ${t(lateKeyOf('list', late), { count: late.days })}` : t('board.promise', { date: formatDate(dayInstant(row.promiseDate), { locale }) })}</Tag>
           ) : (
             <Tag tone="neutral">{t('list.noPromise')}</Tag>
           )}

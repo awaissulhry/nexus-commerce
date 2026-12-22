@@ -6,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import type { MONITORING_CHANGES } from '@nexus/factory-domain/production/events'
 import {
+  basisFits,
   basisReasonProblems,
   changeNeedsReason,
   changeNeedsStepUp,
@@ -120,17 +121,17 @@ async function affectedAt(db: Pick<CommandTx, 'workOrder' | 'worker' | 'device' 
   return { openWorkOrders, workersActive, workersNotAcknowledged: workersActive - workersAcknowledged, devicesWithoutStation }
 }
 
-const statusOf = (rules: RulesView, affected?: AffectedView) =>
-  floorRulesStatus({ scanSubject: rules.scanSubject, basisOnRecord: rules.legalBasis !== null, workersActive: affected?.workersActive, workersNotAcknowledged: affected?.workersNotAcknowledged })
+const statusOf = (rules: RulesView, inItaly: boolean, affected?: AffectedView) =>
+  floorRulesStatus({ scanSubject: rules.scanSubject, basisOnRecord: rules.legalBasis !== null, inItaly, workersActive: affected?.workersActive, workersNotAcknowledged: affected?.workersNotAcknowledged })
 
-function ifSwitched(rules: RulesView, affected: AffectedView) {
+function ifSwitched(rules: RulesView, inItaly: boolean, affected: AffectedView) {
   const to: ScanSubject = rules.scanSubject === 'WORKER' ? 'STATION' : 'WORKER'
   const change = monitoringChangeOf(rules.scanSubject, to)
   return {
     to,
     needsStepUp: changeNeedsStepUp(change),
     needsReason: changeNeedsReason(change),
-    needsLegalBasis: to === 'WORKER' && rules.legalBasis === null,
+    needsLegalBasis: to === 'WORKER' && !(rules.legalBasis && basisFits(rules.legalBasis.kind, inItaly)),
     words: monitoringImpact(rules.scanSubject, to, affected),
   }
 }
@@ -145,7 +146,7 @@ async function detailOf(db: Reader, site: SiteView, row: RulesRow | null) {
   const rules = await rulesView(db, row)
   const affected = await affectedAt(db, site.id)
   const inItaly = (await italianSites(db, [site.id])).has(site.id)
-  return { site, inItaly, rules, status: statusOf(rules, affected), affected, ifSwitched: ifSwitched(rules, affected) }
+  return { site, inItaly, rules, status: statusOf(rules, inItaly, affected), affected, ifSwitched: ifSwitched(rules, inItaly, affected) }
 }
 
 /** production.settings.view: every site the caller's grants reach, with its floor rules (the default when it has none). */
@@ -162,7 +163,7 @@ export async function listRules(caller: CommandCaller, query: { companyId?: stri
     const answer = []
     for (const site of sites) {
       const rules = await rulesView(client, byId.get(site.id) ?? null)
-      answer.push({ site, inItaly: italian.has(site.id), rules, status: statusOf(rules) })
+      answer.push({ site, inItaly: italian.has(site.id), rules, status: statusOf(rules, italian.has(site.id)) })
     }
     return { sites: answer }
   })
@@ -283,8 +284,8 @@ export interface ChangeScanSubjectInput {
 }
 
 /**
- * production.settings.manage: who the site's floor records name from now on. WORKER needs a legal basis on record (sent
- * with the change, or recorded before); widening (STATION → WORKER) also needs a reason and a step-up (`stepUp`, after
+ * production.settings.manage: who the site's floor records name from now on. WORKER needs a legal basis on record that fits
+ * where the site stands (sent with the change, or recorded before); widening (STATION → WORKER) also needs a reason and a step-up (`stepUp`, after
  * the rules: a refused change asks for no code); narrowing never asks. Records already made are not touched.
  */
 export async function changeScanSubject(
@@ -294,7 +295,7 @@ export async function changeScanSubject(
   options: { readonly stepUp: () => void; readonly idempotencyKey?: string | undefined },
 ): Promise<ChangeResult> {
   const { context, site } = await siteOf(caller, siteId, PRODUCTION_SETTINGS_MANAGE)
-  const existing = await caller.withClient((client) => readRow(client, site.id))
+  const { existing, inItaly } = await caller.withClient(async (client) => ({ existing: await readRow(client, site.id), inItaly: (await italianSites(client, [site.id])).has(site.id) }))
   if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; apply without a version.')
   const from = scanSubjectOf(existing as { scanSubject: ScanSubject } | null)
   const change = monitoringChangeOf(from, body.scanSubject)
@@ -302,8 +303,8 @@ export async function changeScanSubject(
   const reason = trimmedOrNull(body.reason)
   refuse(
     [
-      ...(basis ? legalBasisProblems(basis, 'body/legalBasis') : []),
-      ...scanSubjectChangeProblems({ from, to: body.scanSubject, basisOnRecord: basis !== null || existing?.monitoringBasis != null, reason }),
+      ...(basis ? legalBasisProblems(basis, inItaly, 'body/legalBasis') : []),
+      ...scanSubjectChangeProblems({ from, to: body.scanSubject, basisOnRecord: basis !== null || (existing?.monitoringBasis != null && basisFits(existing.monitoringBasis, inItaly)), inItaly, reason }),
     ],
     'The floor rules cannot change this way.',
   )
@@ -333,13 +334,14 @@ export interface RecordLegalBasisInput extends LegalBasisBody {
 /**
  * production.settings.manage: records the legal basis for naming workers, or replaces it (a renewed agreement, an
  * authorisation that came later). It changes nothing about who records name; it is never removed (the audit log keeps
- * every earlier one). The same basis again changes nothing.
+ * every earlier one). The same basis again changes nothing. The kind goes with where the site stands: the article's three
+ * answers in Italy, the day of the workers' letter elsewhere (monitoring.ts basisFits; the database holds the same rule).
  */
 export async function recordLegalBasis(caller: CommandCaller, siteId: string, body: RecordLegalBasisInput, idempotencyKey?: string): Promise<ChangeResult> {
   const { context, site } = await siteOf(caller, siteId, PRODUCTION_SETTINGS_MANAGE)
   const reason = trimmedOrNull(body.reason)
-  refuse([...legalBasisProblems(body, 'body'), ...basisReasonProblems(reason)], 'The legal basis is not complete.')
-  const existing = await caller.withClient((client) => readRow(client, site.id))
+  const { existing, inItaly } = await caller.withClient(async (client) => ({ existing: await readRow(client, site.id), inItaly: (await italianSites(client, [site.id])).has(site.id) }))
+  refuse([...legalBasisProblems(body, inItaly), ...basisReasonProblems(reason)], 'The legal basis is not complete.')
   if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; record the basis without a version.')
   if (sameBasis(existing, body)) return unchanged(caller, site)
   const subject = scanSubjectOf(existing as { scanSubject: ScanSubject } | null)

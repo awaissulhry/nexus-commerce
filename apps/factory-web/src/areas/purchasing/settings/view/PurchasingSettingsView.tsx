@@ -16,6 +16,7 @@ import { ConfirmationCard } from './ConfirmationCard'
 import { Freshness, KeysDialog, NoAccess, NoticeBanner, NS, ReminderStepUp } from './parts'
 import { ToleranceCard } from './ToleranceCard'
 import { ToleranceDialog } from './ToleranceDialog'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../settings.css'
 
 /**
@@ -71,6 +72,7 @@ function Page({ model, actions }: { model: PurchasingSettingsModel; actions?: Pu
   ]
   return (
     <div className="fw-pus">
+      <PageOnly>
       <div className="fw-pus-head">
         <div className="fw-pus-head-text">
           <p className="fw-pus-intro">{t('head.intro')}</p>
@@ -91,6 +93,7 @@ function Page({ model, actions }: { model: PurchasingSettingsModel; actions?: Pu
           <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('head.more') }} items={moreItems} />
         </div>
       </div>
+      </PageOnly>
       {model.notice && <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />}
       {model.changedElsewhere && (
         <Banner
@@ -110,11 +113,15 @@ function Page({ model, actions }: { model: PurchasingSettingsModel; actions?: Pu
           {t('held.offlineBody')}
         </Banner>
       )}
+      <PageOnly>
       <p className="fw-pus-hint">{t(model.address.scope === 'company' ? 'scope.companyHint' : 'scope.allHint', { company: model.companyName })}</p>
 
       <ApprovalCard model={model} actions={actions} />
       <ToleranceCard model={model} actions={actions} shortcut={!dialogOpen && defaultCount > 0} />
-      <ConfirmationCard model={model} actions={actions} shortcut={!dialogOpen && defaultCount === 0 && reminderChanged} />
+      </PageOnly>
+      <RuleCard id="confirmation">
+        <ConfirmationCard model={model} actions={actions} shortcut={!dialogOpen && defaultCount === 0 && reminderChanged} />
+      </RuleCard>
 
       <ToleranceDialog model={model} actions={actions} />
       <ReminderStepUp state={model.stepUp} onSubmit={actions?.onStepUpSubmit} onCancel={actions?.onStepUpCancel} />

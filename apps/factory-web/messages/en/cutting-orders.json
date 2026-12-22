@@ -332,7 +332,7 @@
     "garments_other": "{count} garments",
     "plies": "Plies",
     "none": "No marker yet: a fabric cut order is released with its marker.",
-    "cad": "The marker is typed (name, length, width); importing a CAD marker file comes later."
+    "cad": "You type the marker: name, length, width. A CAD file cannot be brought in."
   },
   "lays": {
     "title": "Lays",

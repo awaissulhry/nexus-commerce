@@ -1,3 +1,4 @@
+import type { CustomsPapersBy } from '@nexus/factory-domain/shipping/customs/makers'
 import { eoriOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { words, type Read, type Words } from '../../shipments/queue/shared/depth'
 import type { DispatchAbilities } from '../../shipments/pickup/dispatch'
@@ -55,6 +56,8 @@ export interface EoriActions {
   onSave?: () => void
   onConfirm?: (confirm: 'on' | 'off' | null) => void
   onSwitch?: () => void
+  /** Who makes the customs papers of the boxes that leave this site. */
+  onPapersBy?: (by: CustomsPapersBy) => void
   onRetry?: () => void
   onDismiss?: () => void
   onStepUpSubmit?: (code: string) => void

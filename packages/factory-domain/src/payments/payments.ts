@@ -19,12 +19,14 @@ export const PAYMENT_STATUSES = ['RECEIVED', 'VOIDED'] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 /**
  * How a payment was made (money.prisma PaymentMethod). B-W2b-F7: CARD and SEPA_DEBIT, named as PaymentIntent's methods
- * (portal-sales.prisma PaymentIntentMethod), so one word means one thing.
+ * (portal-sales.prisma PaymentIntentMethod), so one word means one thing. CASH: banknotes; BY_HAND: money that came another way (a card
+ * machine of the shop, a cheque, an account of somebody), booked by a person.
  */
-export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT'] as const
+export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT', 'CASH', 'BY_HAND'] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
-/** What the office records by hand (POST /payments, "deposit received"): a bank transfer, from the bank statement. */
-export const OFFICE_PAYMENT_METHODS = ['BANK_TRANSFER'] as const satisfies readonly PaymentMethod[]
+/** What the office records by hand (POST /payments, "deposit received"): a bank transfer, cash, or money that came another way. */
+export const OFFICE_PAYMENT_METHODS = ['BANK_TRANSFER', 'CASH', 'BY_HAND'] as const satisfies readonly PaymentMethod[]
+export type OfficePaymentMethod = (typeof OFFICE_PAYMENT_METHODS)[number]
 /** What only a succeeded payment intent at a provider records (B-W2b-185): never typed by hand. */
 export const PROVIDER_PAYMENT_METHODS = ['CARD', 'SEPA_DEBIT'] as const satisfies readonly PaymentMethod[]
 
@@ -59,6 +61,14 @@ export function bankReferenceProblem(value: string | null | undefined): string |
   if (!/^[A-Z0-9/._:-]+$/.test(reference)) return 'A bank reference holds letters, digits and / . _ : - only.'
   return null
 }
+
+/**
+ * The reference of money that came without the bank's words (cash, or a transfer whose words are not at hand): made of the payment's own id,
+ * so it is unique in the company and never taken for a bank's.
+ */
+const OWN_REFERENCE = /^APP-[0-9A-F]{12}$/
+export const ownReference = (paymentId: string): string => `APP-${paymentId.replace(/-/g, '').slice(-12).toUpperCase()}`
+export const isOwnReference = (reference: string): boolean => OWN_REFERENCE.test(reference)
 
 /** What a target is still open for: a deposit request's amount less its allocations; an invoice's gross less credits and allocations. */
 export const openOnDeposit = (amount: MinorUnits, allocated: MinorUnits): MinorUnits => Math.max(0, amount - allocated)

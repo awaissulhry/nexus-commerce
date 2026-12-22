@@ -109,10 +109,10 @@ async function editorsOf(tools: Pick<CommandTools, 'tx'>, decisionId: string): P
 // ---- add, change, remove -------------------------------------------------------------------------------------------------
 
 /** POST /quality/ncr/:ncrId/decisions: a quantity and its disposition. */
-export async function addDecision(caller: CommandCaller, ncrId: string, body: { readonly version: number; readonly dispositionCodeId: string; readonly quantity: string; readonly note?: string | null | undefined }, idempotencyKey?: string) {
+export async function addDecision(caller: CommandCaller, ncrId: string, body: { readonly version: number; readonly dispositionCodeId: string; readonly quantity: string; readonly note?: string | null | undefined }, idempotencyKey?: string, options: { /** The yes of a second person, also where the code's own rule asks none (../problems). */ readonly secondPerson?: boolean } = {}) {
   const { context, row } = await visibleNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   assertDeciding(row)
-  const { result } = await command(caller, { name: 'quality.addNcrDecision', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
+  const { result } = await command(caller, { name: 'quality.addNcrDecision', idempotencyKey, input: { ncrId, ...body, ...(options.secondPerson ? { secondPerson: true } : {}) } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockNcrRow(tools, ncrId, body.version)
     assertDeciding(ncr)
@@ -122,7 +122,7 @@ export async function addDecision(caller: CommandCaller, ncrId: string, body: { 
     if (decisions.length >= NCR_LIMITS.decisions) throw new ConflictError(`An NCR has at most ${NCR_LIMITS.decisions} decisions.`)
     const problems = decisionProblems({ quantity: body.quantity, left: leftOf(ncr, decisions), uom: ncr.uom, outcome: code.outcome as DispositionOutcome, severity: ncr.severity as DefectClass, note: body.note })
     if (problems.length > 0) refuse(problems, 'The decision is not valid.')
-    const approvalRequired = await approvalFor(tools, ncr, code.id, body.quantity)
+    const approvalRequired = options.secondPerson === true || (await approvalFor(tools, ncr, code.id, body.quantity))
     const id = newId()
     const created = await tx.ncrDispositionLine.create({
       data: { id, siteId: ncr.siteId, ncrId, seq: Math.max(0, ...decisions.map((decision) => decision.seq)) + 1, dispositionCodeId: code.id, quantity: body.quantity, note: body.note?.trim() || null, decidedAt: now, decidedById: context.actorId, approvalRequired, createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -150,7 +150,9 @@ export async function editDecision(caller: CommandCaller, ncrId: string, decisio
     const quantity = body.quantity ?? decision.quantity.toString()
     const problems = decisionProblems({ quantity, left: leftOf(ncr, await readDecisions(tx, [ncrId]), decisionId), uom: ncr.uom, outcome: code.outcome as DispositionOutcome, severity: ncr.severity as DefectClass, note: body.note })
     if (problems.length > 0) refuse(problems, 'The decision is not valid.')
-    const approvalRequired = await approvalFor(tools, ncr, code.id, quantity)
+    // An answer that asked a second person keeps asking one, also where the code's own rule asks none (../problems).
+    const asked = decision.approvalRequired && !(await approvalFor(tools, ncr, decision.dispositionCodeId, decision.quantity.toString()))
+    const approvalRequired = asked || (await approvalFor(tools, ncr, code.id, quantity))
     const after = await tx.ncrDispositionLine.update({
       where: { id: decisionId },
       data: { dispositionCodeId: code.id, quantity, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), approvalRequired, version: { increment: 1 }, updatedAt: now },

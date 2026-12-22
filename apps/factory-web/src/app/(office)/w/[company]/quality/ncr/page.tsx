@@ -1,5 +1,6 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
+import { ProblemTabsOver } from '../../../../../../areas/quality/_tabs/ProblemTabs'
 import { NcrPage } from '../../../../../../areas/quality/ncr/list/NcrPage'
 
 export const generateMetadata = officeTitle('shell:nav.quality.ncr')
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.quality.ncr')
 export default function QualityNcrPage() {
   return (
     <Suspense>
+      <ProblemTabsOver on={null} />
       <NcrPage />
     </Suspense>
   )

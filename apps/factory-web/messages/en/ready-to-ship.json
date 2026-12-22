@@ -8,7 +8,7 @@
     "picked_one": "{count} order ticked · {pieces} pieces",
     "picked_other": "{count} orders ticked · {pieces} pieces",
     "readOnly": "Your role reads this list; sales and the shipping person plan the shipments.",
-    "empty": "Nothing is ready to ship now.",
+    "empty": "Nothing is ready to ship. It comes here when quality passes the last piece.",
     "together": "These orders can go in one shipment.",
     "pieces_one": "{count} piece ready",
     "pieces_other": "{count} pieces ready",
@@ -20,7 +20,8 @@
     "bulk": "Actions for the ticked orders",
     "selected_one": "{count} selected",
     "selected_other": "{count} selected",
-    "clear": "Clear"
+    "clear": "Clear",
+    "nobody": "Ready, nobody asked"
   },
   "act": {
     "makeShipment": "Create a shipment…",
@@ -29,7 +30,16 @@
     "addTo": "Add to {number}",
     "ship": "Ship…",
     "shipReady": "Ship the ready pieces…",
-    "plan": "Plan a shipment…"
+    "plan": "Plan a shipment…",
+    "left": "It left",
+    "together_one": "Ship {count} order…",
+    "together_other": "Ship {count} orders together…",
+    "theyLeft": {
+      "COURIER": "All {count} with {name} left",
+      "COURIER_none": "All {count} with no courier named left",
+      "OUR_DRIVER": "All {count} with our driver left",
+      "THEY_COLLECT": "{name} fetched all {count}"
+    }
   },
   "held": {
     "noRight": "Your role does not plan shipments",
@@ -65,7 +75,7 @@
     "noCarrier": "Carrier not chosen",
     "carries": "Carries {orders}",
     "left": "Left {day}",
-    "pack": "Pack it…",
+    "pack": "Pack…",
     "openPlan": "Open the plan…",
     "open": "Open shipment {number}",
     "sentOn": "sent on to the customer",
@@ -75,11 +85,52 @@
     "onHold": "On hold",
     "shipIt": "Ship it",
     "arrivedAct": "It arrived at the warehouse",
-    "deliveredAct": "Mark delivered"
+    "deliveredAct": "Mark delivered",
+    "started": "Started, not packed yet",
+    "packed": "Packed, waits for the driver",
+    "package": "Package",
+    "packageNo": "Package {seq}",
+    "boxes_one": "{count} box",
+    "boxes_other": "{count} boxes",
+    "paperAt": "paper and label of {day}",
+    "noPaper": "paper is missing",
+    "waitsDriver": "waits for the driver",
+    "makePaper": "Make the paper…",
+    "openIt": "Open the shipment",
+    "papers": "Paper and label again (PDF)",
+    "takeBackPaper": "Take the paper back, open the box",
+    "takeBack": "Take back…",
+    "more": "More of {number}",
+    "older": "Older ones are in the full list",
+    "no": {
+      "way": "Nothing is on its way.",
+      "arrived": "Nothing arrived yet.",
+      "all": "No shipment yet."
+    },
+    "invoiceTravels": "its invoice travels with it: once it left, it comes back only as a return",
+    "notArrived": "It did not arrive…",
+    "track": "Follow it at {name}"
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",
   "filter": {
     "promised": "Promised"
+  },
+  "tab": {
+    "label": "Shipping",
+    "send": "To send",
+    "way": "On the way",
+    "warehouse": "In our warehouse",
+    "arrived": "Arrived",
+    "all": "All"
+  },
+  "find": {
+    "label": "Find an order, a shipment or a customer",
+    "placeholder": "Find…"
+  },
+  "more": {
+    "label": "More of Shipping",
+    "list": "The full list: filters, pickups, end of day, export",
+    "settings": "Couriers, printers and addresses"
   }
 }

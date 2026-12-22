@@ -77,7 +77,7 @@ describe('owr-buildc-lk1: the confirmed page\'s Linked records are the Draft / S
 
   it('the Draft / Sent page draws the same ONE row: Customer and Agreed prices', () => {
     const record = kindsRecord({ request: { status: 'SENT', number: 'SEED-RQ-0001' } as never })
-    const html = render(createElement(DraftOverview, { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines', agreedPrices: true }), 'en')
+    const html = render(createElement(DraftOverview, { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines', agreedPrices: true }), 'en')
     const rows = rowsOf(html)
     expect(rows.map((row) => textOf(row))).toEqual(['Customer Brand Alpha S.r.l.', `Agreed prices ${todayIn().slice(0, 4)}`])
     expect(rows[0]).toContain('href="/w/SCA/sales/customers/party-1"')

@@ -414,7 +414,7 @@
       "intro": "Per record type: how long it is kept, then delete, anonymise or archive, with the legal reason (GDPR art. 5(1)(e)).",
       "gate": {
         "title": "Nothing is deleted by itself",
-        "body": "A rule only reports what it would do until a person switches it on to apply, with a fresh code (GATE-PRIVACY). Every period is UNVERIFIED until the privacy consultant sets it.",
+        "body": "A rule only reports what it would do until a person switches it on, with a fresh code. No period is checked until the privacy consultant sets it.",
         "schedule": "The sweep runs every night at 02:50 (Rome time)."
       },
       "new": "Add a rule",
@@ -437,7 +437,7 @@
         "all": "Every company"
       },
       "unverified": "UNVERIFIED",
-      "unverifiedLong": "UNVERIFIED: a made-up period until the privacy consultant sets it (GATE-PRIVACY). The rule only reports until a person switches it on.",
+      "unverifiedLong": "Not checked: this period is only an example until the privacy consultant sets it. The rule only reports until a person switches it on.",
       "period": {
         "years_one": "1 year",
         "years_other": "{count} years",

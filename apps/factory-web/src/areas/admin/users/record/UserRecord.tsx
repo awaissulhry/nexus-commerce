@@ -46,7 +46,7 @@ export function UserRecord({ userId }: { userId: string }) {
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   // owr-b-95: the one-time link answered while no mail can go — only while its window is open (never kept).
-  const [linkShown, setLinkShown] = useState<{ link: string; expiresAt: string } | null>(null)
+  const [linkShown, setLinkShown] = useState<{ link?: string; code?: string; expiresAt: string } | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const user = users?.find((item) => item.id === userId) ?? null
 
@@ -150,6 +150,10 @@ export function UserRecord({ userId }: { userId: string }) {
             const answer = await guard('stepUp.sentence.signInLink', () => signInLink(api, user.id, newIdempotencyKey()))
             if (answer.delivery === 'link' && answer.link) {
               setLinkShown({ link: answer.link, expiresAt: answer.expiresAt })
+              return true
+            }
+            if (answer.code) {
+              setLinkShown({ code: answer.code, expiresAt: answer.expiresAt })
               return true
             }
             if (answer.delivery === 'sent' || answer.delivery === 'already_sent') {

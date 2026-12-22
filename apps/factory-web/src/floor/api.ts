@@ -22,7 +22,8 @@ const named = z.object({ id: z.string(), code: z.string(), name: z.string() })
  * still optional, so an answer without them (an older API) parses and offers no Urdu.
  */
 // owr-a-gh7 (glitch hunt A3): + the site's clock (IANA); optional, so an older API's answer parses (the floor then shows Rome time).
-const siteRef = named.extend({ floorLocales: z.array(z.string()).optional(), timeZone: z.string().optional() })
+// + the site's emergency number, so the red page has it before any read and with no network (own-phone and tablet alike).
+const siteRef = named.extend({ floorLocales: z.array(z.string()).optional(), timeZone: z.string().optional(), emergencyNumber: z.string().optional() })
 const station = z.object({ id: z.string(), code: z.string(), name: z.string(), workCentreKind: z.enum(WORK_CENTRE_KINDS) })
 const workerRef = z.object({ id: z.string(), displayName: z.string(), locale: z.string() })
 const session = z.object({
@@ -75,6 +76,8 @@ export const floorMeSchema = z.object({
   scanTag: z.string(),
   session,
   pinMustChange: z.boolean(),
+  /** The person's own phone and its switch (own-phone/); null: a shared device. Optional: an older API's answer parses. */
+  phone: z.object({ staySignedIn: z.boolean() }).nullable().optional(),
   notice: noticeGate,
   permissions: z.array(z.string()),
 })
@@ -219,6 +222,17 @@ export async function pingSession(api: ApiClient, timeoutMs: number): Promise<Se
   }
 }
 
+/** The switch of a person's own phone: stay signed in until the shift ends, or sign out after the site's minutes without a touch. */
+export async function setStaySignedIn(api: ApiClient, on: boolean): Promise<'done' | 'failed' | 'signedOut'> {
+  try {
+    await csrf(api)
+    await api.post('/floor/phone/stay-signed-in', { body: { on } })
+    return 'done'
+  } catch (error) {
+    return isApiError(error) && error.kind === 'signed_out' ? 'signedOut' : 'failed'
+  }
+}
+
 /**
  * B-W2b-F56: what the app knows at its start: the device, then its operator ONLY when the device says someone is signed in
  * on it (`operatorSignedIn`): before a sign-in nothing answers 401 for the browser to log.
@@ -318,6 +332,31 @@ export function changePin(api: ApiClient, currentPin: string, newPin: string): P
       // A wrong current PIN answers 401 (the worker stays signed in); the PIN rules answer 400 at `newPin`.
       await api.post('/floor/pin', { body: { currentPin, newPin } })
       return api.get('/floor/me', { schema: floorMeSchema })
+    },
+    { signedOut: 'wrong', invalid: 'pinRefused' },
+  )
+}
+
+/**
+ * A badge whose person has no PIN yet: it chooses the PIN here, at the first scan. The answer names that person, for the pad to say whose
+ * PIN it is; null: this badge chooses none. Asked beside the PIN pad; no answer (no network) is "no", and the pad stands as every day.
+ */
+export async function badgeChoosesPin(api: ApiClient, badgeCode: string): Promise<{ readonly name: string } | null> {
+  try {
+    await csrf(api)
+    const answer = await api.post('/floor/badge-check', { body: { badgeCode }, schema: z.object({ choosesPin: z.boolean(), name: z.string().nullable() }) })
+    return answer.choosesPin ? { name: answer.name ?? '' } : null
+  } catch {
+    return null
+  }
+}
+
+/** Stores the first PIN; the sign-in with badge and PIN follows, as every day. */
+export function chooseFirstPin(api: ApiClient, badgeCode: string, newPin: string): Promise<Outcome<unknown>> {
+  return attempt(
+    async () => {
+      await csrf(api)
+      return api.post('/floor/first-pin', { body: { badgeCode, newPin }, schema: z.object({ status: z.literal('chosen') }) })
     },
     { signedOut: 'wrong', invalid: 'pinRefused' },
   )

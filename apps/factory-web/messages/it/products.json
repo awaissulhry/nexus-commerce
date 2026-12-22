@@ -77,15 +77,17 @@
     }
   },
   "tab": {
-    "overview": "Panoramica e varianti",
-    "sizes": "Taglie e misure",
+    "overview": "Prodotto",
+    "sizes": "Taglie",
     "bom": "Materiali",
     "routing": "Percorso",
     "cost": "Costo",
     "techpack": "Scheda tecnica",
     "compliance": "Conformità",
     "patterns": "Cartamodelli",
-    "versions": "Versioni e modifiche"
+    "versions": "Versioni",
+    "made": "Come si fa",
+    "papers": "Documenti"
   },
   "record": {
     "back": "Prodotti",
@@ -120,14 +122,15 @@
     "lockStart": "Avvia la revisione successiva per cambiarlo."
   },
   "action": {
-    "release": "Rilascia la revisione {revision}",
-    "startRevision": "Avvia la revisione {revision}",
-    "abandon": "Abbandona la bozza della revisione {revision}…",
+    "release": "Usa la versione {revision}…",
+    "startRevision": "Inizia la versione {revision} a mano…",
+    "abandon": "Togli la versione {revision}…",
     "archive": "Archivia il prodotto…",
     "reactivate": "Riattiva il prodotto",
     "copyCode": "Copia il codice",
     "duplicate": "Duplica…",
-    "startProject": "Avvia un progetto…"
+    "startProject": "Avvia un progetto…",
+    "order": "Ordinalo…"
   },
   "save": {
     "saving": "Salvataggio…",
@@ -625,10 +628,11 @@
     "cardTitle": "Prodotti",
     "cardSub": "Un prodotto è un design che si può ordinare di nuovo.",
     "cardInfo": "Ogni chip filtra l’elenco: il numero dice quanti prodotti contiene. Spunta le righe per esportarle o archiviarle.",
-    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, dallo standard indicativo del suo tipo (Prodotti › Impostazioni › Tipi), altrimenti dal costo di mezzo tra quelli tenuti del suo tipo.",
+    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, dallo standard indicativo del suo tipo (Prodotti › Impostazione prodotti › Tipi di prodotto), altrimenti dal costo di mezzo tra quelli tenuti del suo tipo.",
     "chipsLabel": "Filtra i prodotti",
     "chip": {
       "open": "Aperti",
+      "orders": "Nuovi dagli ordini",
       "drafts": "Bozze",
       "waiting": "Pronti per il rilascio",
       "active": "Attivi",
@@ -636,7 +640,11 @@
     },
     "sizesBase": "{range}, base {base}",
     "oneSize": "Taglia unica",
-    "none": "Nessun prodotto qui."
+    "none": "Nessun prodotto qui.",
+    "fill": "Compilalo…",
+    "fillAria": "Compila {name} da un prodotto simile",
+    "noneOrders": "Nessun prodotto di un ordine aspetta.",
+    "noneOrdersLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato."
   },
   "completeness": {
     "colourways": "Manca: varianti",
@@ -662,23 +670,9 @@
     "class": "Classe"
   },
   "newStyle": {
-    "title": "Un nuovo prodotto",
-    "intro": "Nasce come bozza. Lo rilascia il responsabile di produzione o il titolare, o chi ha quel diritto.",
     "everyCompany": "Ogni azienda",
-    "create": "Crea la bozza",
-    "noScales": "Nessuna scala taglie: prima si crea una scala in Taglie e misure.",
     "refused": "Il server ha rifiutato questo valore.",
-    "held": {
-      "code": "Dagli un nome con lettere o cifre: il suo codice nasce dal nome.",
-      "name": "Scrivi prima il nome del prodotto.",
-      "scale": "Scegli una scala taglie."
-    },
-    "name": "Il suo nome",
-    "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
-    "whoFor": "Per chi è",
-    "cancel": "Annulla",
-    "type": "Tipo",
-    "nameAria": "Il nome del prodotto"
+    "whoFor": "Per chi è"
   },
   "compliance": {
     "upload": {
@@ -1055,6 +1049,57 @@
       "operationLoading": "Lettura delle operazioni di questa revisione…",
       "noOperation": "Qualsiasi operazione (non collegata)"
     },
+    "new": {
+      "title": "Non è ancora nell’elenco? Crealo qui.",
+      "name": "Come si chiama?",
+      "code": "Il suo codice sarà come {code}.",
+      "kind": "Che cos’è?",
+      "choose": "Scegli…",
+      "other": "Un altro…",
+      "unit": "Come lo conti?",
+      "unitAfter": "Prima di’ che cos’è",
+      "later": "Fornitore e prezzo: dopo, nella pagina del materiale.",
+      "leather": {
+        "animal": "Di quale animale?",
+        "tannage": "Com’è conciata?",
+        "grade": "Quale scelta?",
+        "gradeHint": "Come la chiama la conceria.",
+        "thickness": "Quanto è spessa?",
+        "range": "da {min} a {max} mm",
+        "from": "da",
+        "to": "a"
+      },
+      "animal": {
+        "bovine": "Bovino",
+        "goat": "Capra",
+        "kangaroo": "Canguro",
+        "sheep": "Pecora",
+        "buffalo": "Bufalo",
+        "deer": "Cervo"
+      },
+      "tannage": {
+        "CHROME": "Al cromo",
+        "VEGETABLE": "Al vegetale",
+        "CHROME_FREE": "Senza cromo",
+        "COMBINATION": "Combinata"
+      },
+      "make": "Crealo",
+      "mayNot": "Non è ancora nell’elenco? Chiedi a chi tiene i materiali di aggiungerlo.",
+      "held": {
+        "name": "Di’ come si chiama.",
+        "kind": "Di’ che cos’è.",
+        "unit": "Di’ come lo conti.",
+        "animal": "Di’ di quale animale è.",
+        "tannage": "Di’ com’è conciata.",
+        "grade": "Di’ quale scelta è.",
+        "thickness": "Di’ quanto è spessa: dal punto più sottile al più spesso."
+      },
+      "problem": {
+        "forbidden": "Il tuo ruolo non può aggiungere materiali qui.",
+        "unavailable": "Ora nessuna risposta. Le tue parole sono ancora qui: premi ancora una volta.",
+        "other": "Non è stato creato. Le tue parole sono ancora qui: premi ancora una volta."
+      }
+    },
     "import": {
       "open": "Importa distinta",
       "held": {
@@ -1320,7 +1365,7 @@
       "pictures_other": "{count} immagini del prodotto, delle varianti e della revisione, ognuna con una copia del file"
     },
     "reason": {
-      "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Opzioni e regole).",
+      "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Impostazione prodotti › Scelte).",
       "noRight": {
         "BOM": "Copiare la distinta richiede il permesso di modificare le distinte: non nel tuo ruolo.",
         "ROUTING": "Copiare il ciclo richiede il permesso di modificare i cicli: non nel tuo ruolo.",

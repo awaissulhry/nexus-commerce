@@ -24,6 +24,7 @@ import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { applyPlan, planImport } from '../../../platform/imports/worker'
 import { systemContext } from '../../../platform/outbox/system'
+import { confirmationMailChanged } from './confirmation-mail'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
@@ -554,6 +555,36 @@ describe("the confirmation's default recipient (R-B11)", () => {
     const outbound = await one<Json>(`SELECT "to" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
     // SEED-C1's buyer: its oldest ACTIVE ORDERS contact with an e-mail (the seeds'), never the archived one.
     expect(outbound.to).toEqual(['buyer.p1@example.com'])
+  })
+})
+describe('a confirmation whose mail did not go', () => {
+  it('is "not sent" again, says why beside it, and is "sent" again when the same mail goes after all', async () => {
+    const before = await one<Json>(`SELECT "confirmationSentAt", "confirmationVersion" FROM "SalesOrder" WHERE id = $1`, [fromQuote.id])
+    const sent = await ok('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 201)
+    const said = async () => {
+      const row = await one<Json>(`SELECT "confirmationSentAt" AS at, "confirmationVersion" AS version FROM "SalesOrder" WHERE id = $1`, [fromQuote.id])
+      return { at: row.at, version: row.version, mail: (await ok('owner', 'GET', `/email/paper-mail/SalesOrder/${fromQuote.id}`)).mail }
+    }
+    const mail = (sql: string) => force(`UPDATE "EmailOutbound" SET ${sql} WHERE id = $1`, [sent.outboundId])
+    const heard = () => confirmationMailChanged(system(), fromQuote.id, sent.outboundId as string)
+    const queued = await said()
+    expect(queued).toMatchObject({ version: sent.version, mail: { id: sent.outboundId, state: 'GOES', code: null } })
+    // Nobody is sure: a person decides, nothing is taken back.
+    await mail(`status = 'FAILED', "failedAt" = now(), "failureCode" = 'NOT_SURE', "lastError" = 'made up'`)
+    expect(await heard()).toBeNull()
+    expect(await said()).toMatchObject({ at: queued.at, mail: { state: 'NOT_SURE' } })
+    await mail(`"failureCode" = 'ADDRESS_REFUSED'`)
+    expect(await heard()).toBe('TAKEN_BACK')
+    expect(await said()).toMatchObject({ at: before.confirmationSentAt, version: before.confirmationVersion, mail: { state: 'NOT_GONE', code: 'ADDRESS_REFUSED' } })
+    expect(await heard()).toBeNull() // the same news twice
+    await mail(`status = 'SENT', "sentAt" = now(), "failedAt" = NULL, "failureCode" = NULL, "lastError" = NULL`)
+    expect(await heard()).toBe('SENT')
+    expect(await said()).toMatchObject({ version: sent.version, mail: { state: 'WENT', code: null } })
+    // Never taken back for a mail that went: the database holds it for every login.
+    await expect(admin(`UPDATE "SalesOrder" SET "confirmationSentAt" = NULL, "confirmationVersion" = NULL WHERE id = $1`, [fromQuote.id])).rejects.toThrow(/never goes back/)
+    // Another customer's person sees nothing of it.
+    SESSIONS.otherCustomer = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['threads.read', 'orders.view'] as Permission[], companies: 'all', sites: 'all', parties: [newId()] }] }
+    expect((await call('otherCustomer', 'GET', `/email/paper-mail/SalesOrder/${fromQuote.id}`)).statusCode).toBe(404)
   })
 })
 // ---- F-CA-S3 end ---------------------------------------------------------------------------------------------------------------

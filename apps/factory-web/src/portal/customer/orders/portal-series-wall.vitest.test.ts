@@ -53,7 +53,6 @@ function viewModel(record: OrderRecord, tab: OrderRecordViewModel['tab']): Order
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,

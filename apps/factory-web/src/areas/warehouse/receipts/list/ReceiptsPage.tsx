@@ -6,6 +6,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
+import { stayLong } from '../../../_shared/stay-long'
 import { buyingCan, csvOf, part, phrase, readProblem, startOfDayIn, type Part } from '../../../_shared/buying/model'
 import { EVERY_COMPANY, useSheetImport } from '../../../products/styles/import/sheet-import'
 import { hideListSummary, type HideListSummary } from '../daily-api'
@@ -64,7 +65,7 @@ function ReceiptsContainer() {
   const countsId = useRef(0)
   const expectedId = useRef(0)
 
-  const go = (next: Partial<ReceiptsAddress>) => router.replace(addressText(pathname, { ...address, ...next }), { scroll: false })
+  const go = (next: Partial<ReceiptsAddress>) => router.replace(stayLong(addressText(pathname, { ...address, ...next })), { scroll: false })
 
   const loadCounts = useCallback(() => {
     const id = ++countsId.current

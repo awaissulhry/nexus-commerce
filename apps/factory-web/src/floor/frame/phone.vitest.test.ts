@@ -96,7 +96,7 @@ describe('the head and the bar drawn', () => {
     renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model }, 'job')))
 
   for (const locale of LOCALES) {
-    it(`in ${locale}: the department's pill, the bar's words, no Help, no Chat, no key left`, () => {
+    it(`in ${locale}: the department's pill, the red Help in the head, the bar's words, no Chat, no key left`, () => {
       phoneHead.noteDepartment('w-1', { id: 'd-3', number: 3, name: 'Patch & print', shortName: 'Patch & print', tone: 'pink', icon: 'layers' })
       const html = draw(locale)
       const words = CATALOGUE[locale]['floor']!
@@ -104,7 +104,7 @@ describe('the head and the bar drawn', () => {
       expect(html).toContain('fw-dept-tone-pink')
       expect(html).toContain('fw-fhead-dn')
       for (const key of ['nav.baskets', 'nav.scan', 'nav.me']) expect(html).toContain(`>${words[key]!}<`)
-      expect(html).not.toContain(`>${words['frame.help']!}<`)
+      expect(html.slice(html.indexOf('fw-fhead-help'), html.indexOf('fw-fhead-who'))).toContain(`>${words['frame.help']!}<`)
       expect(html.toLowerCase()).not.toContain('>chat<')
       expect(html).not.toMatch(/(?:^|[\s>"])(?:nav|frame|dept)\.[a-zA-Z]+/)
     })

@@ -72,6 +72,8 @@ export function OrderDialogs({ order, model, actions }: { order: Order; model: O
       return <ReadyDialog order={order} model={model} actions={actions} />
     case 'close':
       return <CloseDialog order={order} model={model} actions={actions} />
+    case 'openAgain':
+      return <OpenAgainDialog order={order} model={model} actions={actions} />
     case 'copyQuote':
       return <CopyQuoteDialog order={order} model={model} actions={actions} />
     // Lines (use-lines-acts; F-OP-106: the amendment has no dialog — its strip is the Lines tab's).
@@ -370,6 +372,21 @@ export /* F-CP-108 */ function ReadyDialog({ order, model, actions }: { order: O
     <Frame title={t('ready.title', { number: order.number })} held={held} go={() => actions?.onReady?.(reason.trim())} goLabel={t('ready.go')} onClose={() => actions?.onDialog?.(null)} problem={<DialogProblem model={model} />}>
       <p className="fw-so-hint">{t('ready.body')}</p>
       <Field label={t('ready.reason')}>
+        <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={1000} />
+      </Field>
+    </Frame>
+  )
+}
+
+/** A closed order opened again: why, and what it does. */
+function OpenAgainDialog({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+  const t = useT('orders')
+  const [reason, setReason] = useState(model.draft?.reason ?? '')
+  const held = model.busy ? t('held.busy') : reason.trim().length < 3 ? t('openAgain.reasonNeeded') : null
+  return (
+    <Frame title={t('openAgain.title', { number: order.number })} held={held} go={() => actions?.onOpenAgain?.(reason.trim())} goLabel={t('openAgain.go')} onClose={() => actions?.onDialog?.(null)} problem={<DialogProblem model={model} />}>
+      <p className="fw-so-hint">{t('openAgain.body')}</p>
+      <Field label={t('openAgain.reason')}>
         <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={1000} />
       </Field>
     </Frame>

@@ -56,8 +56,18 @@ export function sizeNotNamedWords(rows: readonly SizeNotNamed[]): Words {
   }
 }
 
-/** The Confirm's check; null: every size is one of the product, or is named by its words. */
+/** The check of new lines asked after Confirm; null: every size is one of the product, or is named by its words. */
 export const sizeNotNamedCheck = (rows: readonly SizeNotNamed[]): CheckResult | null => (rows.length === 0 ? null : { code: SIZE_NOT_NAMED, words: sizeNotNamedWords(rows).en, overridable: true })
+
+/** "Line 2: “M” is not one of our sizes. Pick the size." — the Confirm of an order never guesses: nobody passes it, the size is picked. */
+export function sizeToPickWords(rows: readonly SizeNotNamed[]): Words {
+  const said = (locale: 'it' | 'en') =>
+    [...new Map(rows.map((row) => [JSON.stringify([row.line, row.words]), row])).values()]
+      .map((row) => (locale === 'it' ? `${lineNameIn(plain(row.line), 'it')}: “${plain(row.words)}” non è una delle nostre taglie. Scegliete la taglia.` : `${plain(row.line)}: “${plain(row.words)}” is not one of our sizes. Pick the size.`))
+      .join(' ')
+  return { it: said('it'), en: said('en') }
+}
+export const sizeToPickCheck = (rows: readonly SizeNotNamed[]): CheckResult | null => (rows.length === 0 ? null : { code: SIZE_NOT_NAMED, words: sizeToPickWords(rows).en, overridable: false })
 
 const SAID = /(.+?): “([^“”]*)” names no size\. Going on makes (?:it|them) in (.+?) \((the base size|the product’s first size)\) and keeps the words on the lines?\.(?: |$)/gs
 

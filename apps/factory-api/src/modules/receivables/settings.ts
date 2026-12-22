@@ -52,7 +52,7 @@ function viewOf(row: SettingsRecord | null) {
     companyId: row.companyId,
     version: row.version,
     remindersEnabled: row.remindersEnabled,
-    ladder: ladderOf(row.ladder).map((step) => ({ ...step, words: { en: stepWords(step.offsetDays, 'en'), it: stepWords(step.offsetDays, 'it') } })),
+    ladder: ladderOf(row.ladder).map((step) => ({ ...step, ownText: step.ownText ? { en: step.ownText.en, it: step.ownText.it } : null, words: { en: stepWords(step.offsetDays, 'en'), it: stepWords(step.offsetDays, 'it') } })),
     lateInterestMode: settings.lateInterestMode,
     lateInterestAgreedPct: settings.lateInterestAgreedPct,
     recoveryChargeAmount: asMoney('price', row.recoveryChargeAmount),

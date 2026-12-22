@@ -363,7 +363,6 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
       ? ([
           { label: t('tiles.variance', { month: tiles ? monthText(tiles.month) : '' }), value: tiles ? signedMoney(tiles.varianceThisMonth ?? null, tiles.currency, locale) : '—', hint: t('tiles.varianceHint') },
           { label: t('tiles.stock'), value: tiles ? moneyText(tiles.stockValue ?? null, tiles.currency, locale) : '—', hint: tiles && tiles.unvaluedMoves > 0 ? t('tiles.unvalued', { count: tiles.unvaluedMoves }) : t('tiles.stockHint'), href: `${model.prefix}/finance/reports` },
-          { label: t('tiles.wip'), value: '—', hint: t('tiles.wipLater') },
         ] satisfies Metric[])
       : []),
   ]

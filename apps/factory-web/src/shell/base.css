@@ -425,3 +425,18 @@ html[data-fw-money='hidden'] :is(input.fw-money-input, .fw-money-input input) {
 html[data-fw-money='hidden'] .fw-pdp-image {
   filter: blur(var(--nds-space-12));
 }
+
+/* The one line about mail in a window that sends (lib/mail-now): from whose address it goes. */
+.fw-mail-now {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A PDF's page is drawn on a canvas, and a canvas takes the writing direction of the page around it: on a page in Urdu (right to left) every
+   letter of the paper was drawn to the left of its place, and no word could be read. A paper is drawn as it was printed, whatever language the
+   reader has. One rule for every viewer (office, floor, portal, links); the viewer's own buttons stay in the reader's direction. */
+canvas.nds-pdf-canvas {
+  direction: ltr;
+}

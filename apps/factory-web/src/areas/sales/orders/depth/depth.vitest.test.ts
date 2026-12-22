@@ -146,7 +146,7 @@ describe('the yes an order waits for', () => {
     expect(withdrawHeld({ may: { ...APPROVAL_CREDIT.may, withdraw: true } }, { manage: true })).toBeNull()
     const said = withdrawWarningsInWords([{ code: 'WITHDRAW_OTHERS_REQUEST', words: 'Anna asked …' }, { code: 'OTHER', words: 'As sent.' }], (key) => `t:${key}`)
     expect(said).toEqual([{ code: 'WITHDRAW_OTHERS_REQUEST', words: 't:override.WITHDRAW_OTHERS_REQUEST' }, { code: 'OTHER', words: 'As sent.' }])
-    expect([...WAIT_REASONS].sort()).toEqual(['CREDIT_HOLD', 'MEASUREMENTS', 'NO_REQUEST', 'REQUEST_PENDING'])
+    expect([...WAIT_REASONS].sort()).toEqual(['CREDIT_HOLD', 'MEASUREMENTS', 'MORE_MEASURES', 'NO_REQUEST', 'REQUEST_PENDING'])
     // B-W2b-368: the factory review comes last among the reasons; an order waiting only for it shows no yes banner.
     expect(waitPhrases({ reasons: [{ reason: 'MEASUREMENTS' }, { reason: 'CREDIT_HOLD' }] }).map((entry) => entry.key)).toEqual(['wait.CREDIT_HOLD', 'wait.MEASUREMENTS'])
     expect(onlyMeasurements({ reasons: [{ reason: 'MEASUREMENTS' }] })).toBe(true)

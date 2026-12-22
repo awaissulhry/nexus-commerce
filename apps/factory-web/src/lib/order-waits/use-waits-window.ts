@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { forgetInAddress } from '../links/forget-in-address'
 import { WAITS_PARAM } from './model'
 
 /**
@@ -14,10 +15,7 @@ export function useWaitsWindow(asked: boolean): { readonly open: boolean; readon
     if (asked && !last.current) setOpen(true)
     last.current = asked
     if (!asked) return
-    const url = new URL(window.location.href)
-    if (!url.searchParams.has(WAITS_PARAM)) return
-    url.searchParams.delete(WAITS_PARAM)
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+    forgetInAddress([WAITS_PARAM])
   }, [asked])
   return { open, show: useCallback(() => setOpen(true), []), close: useCallback(() => setOpen(false), []) }
 }

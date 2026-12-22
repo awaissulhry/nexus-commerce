@@ -21,6 +21,7 @@ import { basketNameOf } from '../../../../../lib/production/basket-name'
 import type { FloorAsk } from '../production/floor-asks'
 import type { FileAsk } from '../../../../../lib/record-thread/files-view/model'
 import type { LinksModel } from '../links/model'
+import { lateOfOrder } from '../../../../../lib/production/late'
 // ---- end owr-s2-f3
 
 /**
@@ -51,14 +52,17 @@ export const AFTER: readonly Order['status'][] = ['SHIPPED', 'DELIVERED', 'CLOSE
  * The health chip's input: the keeper's health and a person's raise (its note only for the office, workorders.view); no state kept
  * yet: the order read's own lateness (its days: the chip's why; owr-a-f8d), else not known.
  */
-export function healthInputOf(order: Pick<Order, 'daysLate' | 'promiseDate' | 'status'>, headline: Headline | null | undefined, dates?: Dates | null): HealthInput {
+export function healthInputOf(order: Pick<Order, 'daysLate' | 'late' | 'promiseDate' | 'status'>, headline: Headline | null | undefined, dates?: Dates | null): HealthInput {
   const health = headline?.health ?? null
-  const daysLate = order.daysLate !== null && order.daysLate > 0 && !AFTER.includes(order.status) ? order.daysLate : null
-  if (!health) return { computed: daysLate !== null ? 'LATE' : undefined, daysLate, promise: order.promiseDate, plan: dates?.planned.finish ?? null }
+  const late = AFTER.includes(order.status) ? null : lateOfOrder(order)
+  const daysLate = late?.why === 'DAY_OVER' ? late.days : null
+  const floorSays = late?.why === 'FLOOR_SAYS' ? late.days : null
+  if (!health) return { computed: late ? 'LATE' : undefined, daysLate, floorSays, promise: order.promiseDate, plan: dates?.planned.finish ?? null }
   const raise = health.raise
   return {
-    computed: HEALTH[health.computed ?? health.code],
+    computed: late ? 'LATE' : HEALTH[health.computed ?? health.code],
     daysLate,
+    floorSays,
     raised: raise ? { reason: raise.reasonCode as NonNullable<HealthInput['raised']>['reason'], note: raise.note, by: raise.by?.name ?? null, at: raise.at } : null,
     promise: order.promiseDate,
     plan: dates?.planned.finish ?? null,

@@ -8,6 +8,7 @@ import { readOnceMore, spreadLater } from '../../../../lib/api/read-once-more' /
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PaperMailState } from '../../../../record-panels/PaperMailState'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
 import { readStyle } from '../../inquiries/api'
@@ -30,6 +31,7 @@ import {
   type Settlement,
 } from '../api'
 import { isStepUpCancelled, useLive, useStepUp } from '../hooks'
+import { useSetPrice } from '../price/use-set-price'
 import { keepPageFacts, officeWaitDoorsOf, useOrderPage, withPageFacts } from './page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
@@ -85,6 +87,7 @@ import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
 import { useOrderProduction } from './overview/use-order-production' // F-SA-232: Overview's production read (the order's own pieces)
+import { useEndUndo } from './take-back/use-end-undo'
 import { useOrderAsks } from './production/use-order-asks' // F-PT-103: the order's asks (the issues list)
 import { healthViewOf } from './production/now' // F-PT-404: the health mark through the page's one read
 import { useStyleSpecs } from './production/use-style-specs' // F-PT-401: the order's styles (What we make it to)
@@ -434,7 +437,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-OP-134 (N-5): the tabs' acts, one container hook per tab, each with the one write and the order as last read ----------------
   const ready = order.status === 'ready' ? order.value : null
   const ownColumns = useOrderOwnColumns({ api, order: ready, can, load }) // owr-s2-f2a (finish row 5): the customer's own columns
-  const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }
+  const endedAgain = useRef<() => void>(() => undefined)
+  endedAgain.current = () => {
+    void load()
+    afterWriteRef.current()
+  }
+  const onEnded = useEndUndo(useCallback(() => endedAgain.current(), []))
+  const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
   // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).
   const lines = useLinesActs({
@@ -983,7 +992,17 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const openRequest = useRef<(id: string) => void>(() => undefined)
   openRequest.current = (id) => door.open(id)
   const askOpen = useCallback((id: string) => openRequest.current(id), [])
-  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen }), [tabsOfReader, toTab, askOpen])
+  // The price of this order: its window over the page, for who sets prices; once set, the order and what waits on it are read again.
+  const { open: setPrice, window: priceWindow } = useSetPrice({
+    kind: 'ORDER',
+    recordId: orderId,
+    permissions: session.permissions,
+    onDone: () => {
+      void load()
+      afterWriteRef.current()
+    },
+  })
+  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen, setPrice }), [tabsOfReader, toTab, askOpen, setPrice])
   const page = useOrderPage({
     api,
     kind: 'ORDER',
@@ -1088,6 +1107,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     >
     <OrderRecordView
       model={model}
+      mailState={value ? <PaperMailState record={{ type: 'SalesOrder', id: value.id }} onChange={() => depth.actions.onRetry?.('confirmation')} /> : null}
       // B-TH-214: the docked thread (Head with Activity's doors, files line, Files view, feed, box). owr-s2-25 (the Owner 2026-11-30; research
       // owr-b-print-research.md A6): no print address — the design's chat has no "Print or save as PDF" (P/chat.js:150-170), no print view.
       // F-SA-262: the dock's pick — This order · <Customer> (general) · Projects ▾ · Work orders ▾ (office only) · All of <Customer>.
@@ -1166,13 +1186,11 @@ function RecordContainer({ orderId }: { orderId: string }) {
           flow.rereadLegs()
           afterWriteRef.current() // gh-s1-reread: + the production read, the work-order changes, the design, the notices, the log
         },
-        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production, and the page says where the baskets start
-        onPrintStarted: (said) => {
+        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production; the window's own message says where the baskets start, with Undo
+        onPrintStarted: () => {
           void load()
           afterWriteRef.current() // owr-gh-s2-order-reads (T3) + gh-s1-reread (A8): Production shows the work just started — its read and the baskets board again
           if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })
-          const departments = new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)
-          setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })
         },
         onDismissNotice: () => setNotice(null),
         onDialog: (next) => {
@@ -1192,6 +1210,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     />
     {/* owr-s2-f2a (finish row 5): the customer's own columns' window (the Sent page's ONE window), over the page. */}
     {ownColumns.window}
+    {priceWindow}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
     {/* owr-s3-asks (N14 item 7): the proof of a made-to-measure line: the ONE "Ask a partner to approve" window, on the line. */}

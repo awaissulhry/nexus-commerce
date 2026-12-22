@@ -3,10 +3,13 @@ import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentLanguage, DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import type { CustomsLineInput } from '@nexus/factory-domain/shipping/customs/commercial-invoice'
-import { destinationClassOf, type DestinationClass } from '@nexus/factory-domain/shipping/customs/rules'
+import type { CustomsPapersBy } from '@nexus/factory-domain/shipping/customs/makers'
+import { hasPostalCodes } from '@nexus/factory-domain/parties/postal-codes'
+import { destinationClassOf, homeCountryOf, isEuState, type DestinationClass } from '@nexus/factory-domain/shipping/customs/rules'
 import { specialTerritoryOf, type SpecialTerritory } from '@nexus/factory-domain/tax/special-territories'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { wayOf } from '../warehouse-leg/way'
 import type { ShipmentHeader } from '../store'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
@@ -30,8 +33,8 @@ export function postalOf(value: unknown): (PostalAddress & { name?: string | nul
   const postalCode = str(row.postalCode)
   const city = str(row.city)
   const country = str(row.country)
-  if (!line1 || !postalCode || !city || !country) return null
-  return { line1, line2: str(row.line2), postalCode, city, province: str(row.province), country: country.toUpperCase(), name: str(row.name) }
+  if (!line1 || !city || !country || (!postalCode && hasPostalCodes(country))) return null
+  return { line1, line2: str(row.line2), postalCode: postalCode ?? '', city, province: str(row.province), country: country.toUpperCase(), name: str(row.name) }
 }
 
 /** B-W2b-GF2: the postal code and town a shipment's ship-to names (each null when it is not there). */
@@ -67,6 +70,12 @@ export interface ParcelFacts {
 }
 
 export interface CustomsFacts {
+  /** The country the box leaves from: its site's, or our warehouse's once it lies there. */
+  readonly from: string
+  /** When it left on this way; null: not yet. */
+  readonly leftAt: Date | null
+  /** Our agent makes the customs papers at that site, or we do. */
+  readonly by: CustomsPapersBy
   readonly country: string | null
   readonly destination: DestinationClass | null
   /** B-W2b-GF2: the EU special fiscal territory the ship-to is in (told apart by its postal code and town), or null. */
@@ -102,9 +111,23 @@ function partyOfSnapshot(billTo: unknown, fallbackName: string): DocumentParty {
   }
 }
 
+/** Where a site's boxes leave from (`fromSaid`: the site says it, else it is the company's country), and who makes their customs papers. */
+export async function leavingFrom(db: CommandTx, siteId: string): Promise<{ readonly from: string; readonly fromSaid: boolean; readonly by: CustomsPapersBy }> {
+  const site = await db.site.findUnique({ where: { id: siteId }, select: { address: true, company: { select: { country: true } } } })
+  const settings = await db.shippingSettings.findUnique({ where: { id: siteId }, select: { senderAddress: true, customsPapersBy: true } })
+  const { country, said } = homeCountryOf({ address: site?.address, sender: settings?.senderAddress, company: site?.company.country ?? null })
+  return { from: country, fromSaid: said, by: settings?.customsPapersBy ?? 'AGENT' }
+}
+
+/** An EORI is asked only of goods that leave the EU. */
+export const needsEori = (facts: Pick<CustomsFacts, 'from' | 'eori'>): boolean => isEuState(facts.from) && facts.eori === null
+
 /** Every fact of the shipment's customs papers (read by the office caller, or a command's transaction). */
 export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader): Promise<CustomsFacts> {
   const company = await db.company.findUnique({ where: { id: shipment.companyId }, select: { eori: true } })
+  // Goods that lie in a warehouse of ours cross the next border from there (../warehouse-leg/way).
+  const way = await wayOf(db, shipment)
+  const { from, by } = await leavingFrom(db, way.siteId)
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
     select: { billTo: true, language: true, currency: true, paymentTerms: true, incoterm: true, incotermPlace: true },
@@ -181,18 +204,22 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader): P
     { kind: 'SHIPMENT', number: shipment.number },
     ...(live ? [{ kind: 'DDT' as const, number: live.number }] : []),
   ]
-  const country = countryOf(shipment.shipTo)
+  const country = countryOf(way.shipTo)
   // B-W2b-GF2: the postal code and town tell a special fiscal territory apart (Livigno, the Canary Islands …).
-  const where = shipToPlace(shipment.shipTo)
+  const where = shipToPlace(way.shipTo)
   return {
+    from,
+    leftAt: way.leftAt,
+    by,
     country,
-    destination: destinationClassOf(country, undefined, where),
+    destination: destinationClassOf(country, from, where),
     territory: country ? specialTerritoryOf({ country, ...where }) : null,
-    eori: company?.eori ?? null,
+    // From outside the EU the papers name no EORI, whatever the company has.
+    eori: isEuState(from) ? (company?.eori ?? null) : null,
     language,
     currency: order?.currency ?? 'EUR',
     party: partyOfSnapshot(order?.billTo, party?.legalName ?? ''),
-    deliverTo: postalOf(shipment.shipTo),
+    deliverTo: postalOf(way.shipTo),
     references,
     deliveryTerms: order ? incotermWords(order.incoterm, order.incotermPlace, language) : null,
     paymentTerms: paymentTermsOf(paperOrders) ?? order?.paymentTerms ?? null, // B-OP-042

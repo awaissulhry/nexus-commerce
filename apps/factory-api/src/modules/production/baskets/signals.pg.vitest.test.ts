@@ -371,3 +371,41 @@ describe('owr-s5-2 — a molded part (its product type profile marked small part
   })
 })
 // ---- end owr-s5-2 step 5b
+
+describe('what the basket page needs for "By mistake" and for the counts', () => {
+  const codeOf = async (bundleId: string) => (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [bundleId]))[0]!.code
+  const readBasket = async (session: string, bundleId: string) => ok(session, 'GET', `/production/baskets/${await codeOf(bundleId)}`)
+
+  it('a problem says whether THIS device sent it: only there it is taken back, and then it is gone', async () => {
+    const typeId = (await ok('worker', 'GET', '/production/calls/station')).tiles.find((tile: Json) => tile.type.code === 'DAMAGED').type.id as string
+    const sent = await ok('worker', 'POST', '/production/calls/station', { typeId, clientEventId: clientId(), bundleId: A.bundle1, workOrderId: A.wo1 }, 201)
+    expect((await readBasket('worker', A.bundle1)).flags.problem).toMatchObject({ callId: sent.call.id, state: 'SENT', mine: true })
+    expect((await readBasket('lead', A.bundle1)).flags.problem).toMatchObject({ callId: sent.call.id, mine: false })
+    await ok('worker', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+    expect((await readBasket('worker', A.bundle1)).flags.problem).toBeNull()
+  })
+
+  it('a garment counted bad at the step before is none to count at the next one', async () => {
+    // Basket 1: none of its steps is reported yet, so the next step's step before is the one reported here. (Basket 2 was sewn already: what
+    // reaches its inspection is what sewing passed, whatever is counted at cutting afterwards.)
+    const before = await readBasket('worker', A.bundle1)
+    expect(before.basket.atStep).toBeLessThanOrEqual(before.basket.quantity)
+    const good = before.basket.atStep - 1
+    const id = newId()
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(
+        `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "scrapQuantity", "workerId", "deviceId", "clientScanId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', $7, 1, $8, $9, $10, now())`,
+        [id, A.tenant, A.siteA1, A.wo1, before.place.operationId, A.bundle1, good, A.operator, A.phone, `at-step-${run}`],
+      )
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    const after = await readBasket('worker', A.bundle1)
+    expect(after.place.operationId).not.toBe(before.place.operationId)
+    expect(after.basket).toMatchObject({ quantity: before.basket.quantity, atStep: good })
+  })
+})

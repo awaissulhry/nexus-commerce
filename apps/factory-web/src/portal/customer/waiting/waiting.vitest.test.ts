@@ -27,7 +27,7 @@ let seq = 0
 const uuid = () => `b2b2b2b2-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 
 function approval(kind: ApprovalKind, over: Partial<WaitingApproval> = {}): WaitingApproval {
-  return { id: uuid(), kind, words: say(`${BRAND_BETA.numbers.style} · ${kind.toLowerCase()}`), question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, ...over }
+  return { id: uuid(), kind, words: say(`${BRAND_BETA.numbers.style} · ${kind.toLowerCase()}`), question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, files: [], ...over }
 }
 
 const task = (approvalId: string, over: Partial<TaskLink> = {}): TaskLink => ({ href: `${PREFIX}/open/ApprovalRequest/${approvalId}`, askedBy: 'Bea Esempio', due: { at: '2026-11-21T16:00:00Z', state: 'soon' }, ...over })
@@ -222,7 +222,7 @@ describe('the page (screen side of PW-P05)', () => {
     expect(it.map(([key]) => key).sort()).toEqual(en)
     for (const [key, text] of it) expect(text, key).not.toMatch(/\b(tu|tuo|tua|tuoi|tue|ti|hai|puoi|vuoi|scegli|scrivici|approva|paga|rispondi)\b/i)
     const added = Object.entries(CATALOGUE.it['portal-customer-home'] ?? {}).filter(([key]) => key.startsWith('approve.pending.') || key.startsWith('approve.optionFor.'))
-    expect(added.length).toBe(16)
+    expect(added.length).toBe(20)
     for (const [key, text] of added) expect(text, key).not.toMatch(/\b(tu|tuo|tua|ti|hai|puoi|accetta|rifiuta|dicci)\b/i)
   })
 })

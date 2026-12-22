@@ -1,9 +1,10 @@
 import { expect } from '@playwright/test'
 import { defineStage } from './_harness/stages'
-import { answerOf, dialog, press } from './_harness/ui'
+import { answerOf, press } from './_harness/ui'
+import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'TD24 from the DDT with the deposit deducted → SDI (fake) delivered → balance payment allocated to the invoice → order CLOSED',
+  proves: 'one press makes the TD24 of the DDT with the deposit deducted → SDI (fake) delivered → balance payment allocated to the invoice → order CLOSED',
   async run(flow) {
     const finance = await flow.desk('finance')
     const { page } = finance
@@ -11,37 +12,33 @@ export default defineStage({
     const td02 = flow.state.td02 as { id: string; number: string }
     const order = flow.state.order as { id: string; number: string }
 
-    const invoice = await flow.step('finance invoices the shipped goods: the DDT, a deferred invoice (TD24), the deposit deducted', async () => {
+    const invoice = await flow.step('finance invoices the shipped goods with one press (step-up); it waits on the server, then has its number: a TD24, the deposit deducted', async () => {
+      const t = words('finance-desk')
       await finance.go('/finance/invoices')
-      await expect(page.getByText(`DDT ${ddt.number}`).first()).toBeVisible()
-      await press(page.getByRole('button', { name: 'Invoice shipped goods' }).first())
-      const form = dialog(page)
-      await form.getByRole('combobox', { name: 'Customer', exact: true }).selectOption(flow.state.party.id)
-      await form.getByRole('checkbox', { name: new RegExp(`^DDT ${ddt.number.replace(/[/.]/g, '\\$&')} · `) }).check()
-      await form.getByRole('radio', { name: /TD24/ }).check()
-      const made = await answerOf(page, 'POST', /^\/invoicing\/invoices\/from-ddts$/, () => press(form.getByRole('button', { name: 'Create the draft invoice' })))
-      await page.waitForURL(/\/finance\/invoices\/[0-9a-f-]{36}/)
-      expect(made.invoice.docType).toBe('TD24')
-      return { id: made.invoice.id as string }
-    })
-
-    const issued = await flow.step('the draft: the TD02 deducted, every check passes; issued and sent to SDI at once (step-up)', async () => {
-      await finance.go(`/finance/invoices/${invoice.id}?tab=lines`)
-      await expect(page.getByText(new RegExp(`Deposit deducted: deposit invoice ${td02.number}`)).first()).toBeVisible()
-      await expect(page.getByText(/^Every check passes\. It will get number /).first()).toBeVisible()
-      await flow.shot(page, 'td24-draft')
-      await press(page.getByRole('button', { name: 'Check and issue' }).first())
-      const form = page.getByRole('dialog', { name: 'Issue the invoice and send it to SDI?' })
-      await expect(form.getByRole('checkbox', { name: 'Send it to SDI at once' })).toBeChecked()
-      const answer = await answerOf(page, 'POST', /^\/invoicing\/invoices\/[0-9a-f-]+\/issue$/, async () => {
-        await press(form.getByRole('button', { name: 'Issue and send' }))
+      const goods = page.getByRole('region', { name: /Goods left, no invoice yet/ }).or(page.locator('section', { hasText: /Goods left, no invoice yet/ })).first()
+      await goods.getByText(new RegExp(order.number)).first().click()
+      await expect(page.getByText(/^It will get FT-/).first()).toBeVisible()
+      await flow.shot(page, 'td24-before')
+      const asked = await answerOf(page, 'POST', /^\/invoicing\/presses\/invoices$/, async () => {
+        await press(page.getByRole('button', { name: t('go.send'), exact: true }).first())
         await flow.stepUp(page, finance.person)
       })
-      await expect(page.getByText(/is issued and sent to SDI\.$/).first()).toBeVisible()
-      expect(answer.invoice).toMatchObject({ docType: 'TD24', status: 'ISSUED' })
-      return { number: answer.invoice.number as string }
+      expect(asked.refused ?? []).toEqual([])
+      await expect(page.getByRole('button', { name: t('undo.go'), exact: true }).first()).toBeVisible()
+      await flow.settle()
+      const { rows } = (await flow.read(page, `/invoicing/invoices?q=${encodeURIComponent(ddt.number)}`)) as { rows: { id: string; number: string | null; docType: string; status: string }[] }
+      const made = rows.filter((row) => row.docType !== 'TD02')
+      expect(made).toHaveLength(1)
+      expect(made[0]).toMatchObject({ docType: 'TD24' })
+      const id = made[0]!.id
+      await finance.go(`/finance/invoices/${id}?tab=lines`)
+      await expect(page.getByText(new RegExp(`Deposit deducted: deposit invoice ${td02.number}`)).first()).toBeVisible()
+      await flow.shot(page, 'td24-issued')
+      const { number } = (await flow.read(page, `/invoicing/invoices/${id}`)).invoice as { number: string }
+      expect(number).toMatch(/^FT-/)
+      return { id, number }
     })
-    flow.state.invoice = { ...invoice, ...issued }
+    flow.state.invoice = invoice
 
     await flow.step('the scheduler’s SDI poll: delivered to the customer', async () => {
       await flow.control('POST', '/tick/sdi')
@@ -52,21 +49,17 @@ export default defineStage({
       await flow.shot(page, 'td24-delivered')
     })
 
-    await flow.step('the customer pays the balance: recorded and placed on the invoice', async () => {
+    await flow.step('the customer pays the balance: booked from the invoice in one window', async () => {
+      const t = words('finance-money')
       await finance.go(`/finance/invoices/${invoice.id}`)
-      await page.getByRole('link', { name: 'Record payment' }).or(page.getByRole('button', { name: 'Record payment' })).first().click()
-      await page.waitForURL(/\/finance\/payments\?/)
-      let form = page.getByRole('dialog', { name: 'Record a payment' })
-      await expect(form.getByRole('textbox', { name: 'Amount', exact: true })).not.toHaveValue('', { timeout: 30_000 })
-      await form.getByRole('textbox', { name: 'Bank reference (CRO or TRN)' }).fill('CRO-GOLDEN-0002')
-      await press(form.getByRole('button', { name: 'Next: where it goes' }))
-      form = page.getByRole('dialog', { name: /^Where the money of .* goes$/ })
-      await expect(form.getByRole('checkbox', { name: new RegExp(`^Invoice ${issued.number}`) })).toBeChecked()
-      await answerOf(page, 'POST', /^\/payments$/, () => press(form.getByRole('button', { name: /^Record .+ and place it$/ })))
-      const done = page.getByRole('dialog', { name: 'Payment recorded' })
-      await expect(done.getByText(new RegExp(`Invoice ${issued.number}`)).first()).toBeVisible()
-      await flow.shot(page, 'payment-recorded')
-      await press(done.getByRole('button', { name: 'Done' }))
+      await press(page.getByRole('button', { name: t('in.open'), exact: true }).first())
+      const form = page.getByRole('dialog', { name: t('in.title') })
+      await expect(form.getByRole('textbox', { name: t('in.amount'), exact: true })).not.toHaveValue('', { timeout: 30_000 })
+      await expect(form.getByText(new RegExp(`Invoice ${invoice.number}`)).first()).toBeVisible()
+      await form.getByRole('textbox', { name: t('in.words') }).fill('CRO-GOLDEN-0002')
+      await answerOf(page, 'POST', /^\/payments$/, () => press(form.getByRole('button', { name: t('in.go'), exact: true })))
+      await expect(page.getByText(/is booked on/).first()).toBeVisible()
+      await flow.shot(page, 'payment-booked')
     })
 
     await flow.step('settled: the worker closes the order; the order studio says Closed', async () => {

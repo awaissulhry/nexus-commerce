@@ -155,12 +155,13 @@ export const events = [
   defineEvent({
     type: 'maintenance_job.moved',
     context: 'plant',
-    description: 'A maintenance job was planned, started, put to wait for parts, handed back with the machine state after, taken back to work, closed or cancelled.',
+    description: 'A maintenance job was planned, started, put to wait for parts, handed back with the machine state after, taken back to work, closed or cancelled, or its start was taken back.',
     payload: z.strictObject({
       jobId: z.uuid(),
       number: z.string(),
       machineId: z.uuid(),
-      move: z.enum(JOB_MOVES),
+      /** takeBack: a start taken back a few minutes later (../repairs). */
+      move: z.enum([...JOB_MOVES, 'takeBack']),
       from: z.enum(JOB_STATUSES),
       to: z.enum(JOB_STATUSES),
       machineAfter: z.enum(MACHINE_AFTER).nullable(),
@@ -198,8 +199,8 @@ export const depthEvents = [
   defineEvent({
     type: 'maintenance_request.progressed',
     context: 'plant',
-    description: 'A technician is on the way to a machine request, or the person who reported it confirmed the machine works again.',
-    payload: z.strictObject({ requestId: z.uuid(), machineId: z.uuid(), assetNumber: z.string(), step: z.enum(['ON_THE_WAY', 'WORKS_AGAIN']), by }),
+    description: 'A technician is on the way to a machine request, took that back, or the person who reported it confirmed the machine works again.',
+    payload: z.strictObject({ requestId: z.uuid(), machineId: z.uuid(), assetNumber: z.string(), step: z.enum(['ON_THE_WAY', 'NOT_ON_THE_WAY', 'WORKS_AGAIN']), by }),
     live: { permission: 'plant.view', floor: 'plant.report', fields: ['requestId', 'machineId', 'assetNumber', 'step'] },
   }),
   defineEvent({

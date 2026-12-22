@@ -16,7 +16,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 // B-W2b-157: the card payment provider (factory-db wave 21/22): the FAKE one of local and test runs, and Stripe, read the
 // same way (GATE-SPEND, W2b-3 question 2).
 // B-W2b-369 (factory-db wave 49/57): the ECB's daily reference rates (a free public file; B-W2b-389 reads it), read the same way.
-export const INTEGRATION_PROVIDERS = ['SES', 'R2', 'SDI', 'SENDCLOUD', 'VIES', 'CLAMAV', 'ERROR_TRACKING', 'PAYMENT_FAKE', 'STRIPE', 'ECB'] as const
+export const INTEGRATION_PROVIDERS = ['SES', 'R2', 'SDI', 'SENDCLOUD', 'VIES', 'CLAMAV', 'ERROR_TRACKING', 'PAYMENT_FAKE', 'STRIPE', 'ECB', 'MAILBOX'] as const
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number]
 export const INTEGRATION_MODES = ['LIVE', 'SANDBOX', 'FAKE'] as const
 export type IntegrationMode = (typeof INTEGRATION_MODES)[number]
@@ -133,6 +133,8 @@ export const identitySchema = z.object({
   dkimStatus: z.enum(VERIFICATION_STATUSES),
   dkimRecords: z.array(z.object({ type: z.literal('CNAME'), name: z.string(), value: z.string() })),
   ready: z.boolean(),
+  /** The factory's own mailbox: no domain and no records of its own. */
+  ownMailbox: z.boolean().default(false),
   lastCheckedAt: z.string().nullable(),
   isDefault: z.boolean(),
   status: z.enum(IDENTITY_STATUSES),

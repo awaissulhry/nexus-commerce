@@ -75,6 +75,11 @@ export const helpCallsPart = output({
   sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), calls: number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })),
 })
 
+export const emergencyPart = output({
+  /** The active sites with a floor: the number its phones show when someone is badly hurt, what its country starts with, and whether the office said that it is right. */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), number: z.string(), start: z.string(), confirmed: z.boolean(), may: z.boolean() })),
+})
+
 export const machinesPart = output({
   may: z.boolean(),
   types: number(),
@@ -93,6 +98,14 @@ export const cartonsPart = output({
       may: z.boolean(),
     }),
   ),
+})
+
+export const packagesPart = output({
+  /**
+   * The active companies, and whether their customers can ask for a package in the portal. Off is a choice, never something missing: a press
+   * of its own switches it (PUT /shipping/package-rules), "Fill in" never does.
+   */
+  companies: z.array(output({ companyId: id(), name: z.string(), on: z.boolean(), may: z.boolean() })),
 })
 
 const countedPart = output({
@@ -136,8 +149,11 @@ export const setupView = output({
   places: placesPart.nullable(),
   morningRun: morningRunPart.nullable(),
   helpCalls: helpCallsPart.nullable(),
+  /** Only read here: "this number is right" is said for one site at a time (PUT /auth/floor/sites/:siteId/emergency), never by "Fill in". */
+  emergency: emergencyPart.nullable(),
   machines: machinesPart.nullable(),
   cartons: cartonsPart.nullable(),
+  packages: packagesPart.nullable(),
   products: productsPart.nullable(),
   prices: notMoney(pricesPart.nullable()),
   customers: customersPart.nullable(),

@@ -228,6 +228,9 @@ export const workerCanSolve = (flag: Pick<CallFlag, 'state' | 'escalated'>): boo
   return state !== null && state !== 'SOLVED'
 }
 
+/** "By mistake" in one press: only the device that sent it, and only while nobody has seen it (later the page Help asks first). */
+export const canTakeBack = (flag: Pick<CallFlag, 'state' | 'mine'>): boolean => flag.mine === true && flag.state === 'SENT'
+
 /** Who answers calls on the floor: the team leader (and a technician or inspector at their site), by today's right. */
 export const ANSWER_RIGHT = 'production.calls.answer'
 export const answersCalls = (permissions: readonly string[]): boolean => permissions.includes(ANSWER_RIGHT)

@@ -715,7 +715,7 @@ function QueueRow({
           <span className="fw-today-row-actions">
             {doors}
             <a className="fw-today-record" href={item.href} title={t('today.row.openRecord', { record: item.record.label })}>
-              {item.record.label}
+              {item.kind === 'MAIL_STOPPED' ? t(`today.row.mail.${item.state}`) : item.record.label}
               <ExternalLink size={12} aria-hidden />
             </a>
             {menuItems.length > 0 && (

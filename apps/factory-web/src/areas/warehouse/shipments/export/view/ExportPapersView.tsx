@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
+import { HOME_COUNTRY, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
 import { ExternalLink, FileText, Globe2, Link2, Stamp } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
@@ -103,7 +104,7 @@ function Papers({ model, actions }: { model: ExportPapersModel; actions?: Export
             <DeclarationSection read={read} model={model} actions={actions} />
           </>
         ) : (
-          <p className="fw-sh-hint">{t(read.destination.class === null ? 'export.unknownBody' : `export.notNeeded.${read.destination.class}`)}</p>
+          <p className="fw-sh-hint">{t(read.destination.class === null ? 'export.unknownBody' : `export.notNeeded.${read.destination.class === 'DOMESTIC' && read.from !== undefined && read.from !== HOME_COUNTRY ? 'HOME' : read.destination.class}`)}</p>
         )}
       </section>
       {model.dialog && <ExportDialogView read={read} model={model} actions={actions} />}
@@ -132,8 +133,10 @@ function Facts({ read, model }: { read: ExportRead; model: ExportPapersModel }) 
         ...(read.destination.territory
           ? [{ label: t('export.territory'), value: <span className="fw-sh-hint">{locale.startsWith('it') ? read.destination.territory.words.it : read.destination.territory.words.en}</span> }]
           : []),
+        ...(read.needed && read.papersBy ? [{ label: t('export.customsBy'), value: t(`export.by.${read.papersBy}`) }] : []),
         ...(read.needed ? [{ label: t('export.terms'), value: read.deliveryTerms ?? t('export.noTerms') }] : []),
-        ...(read.needed
+        // Only goods that leave the EU name an EORI.
+        ...(read.needed && isEuState(read.from ?? HOME_COUNTRY)
           ? [
               {
                 label: t('export.eori'),

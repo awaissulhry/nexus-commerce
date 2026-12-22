@@ -21,7 +21,9 @@ import type { PhoneNav, PhonePage } from '../phone-nav'
 import type { CallForMe } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
+import type { DeviceHurt } from '../../calls/use-device-hurt'
 import { CallsStrip } from '../../calls/view/CallsStrip'
+import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import '../../floor.css'
 
@@ -37,7 +39,7 @@ import '../../floor.css'
  * frame.help, signin.language); nothing else covers the job.
  *
  * owb-fl-lm1 (look match; P/floor.js floorApp): on a PHONE page of the basket world (`phone`), the head is the prototype's ONE bar in
- * the department's colour (Back · the department pill · the person's letters and team · the language), the PC tab row sits under it
+ * the department's colour (Back · the department pill · Help · the person's letters and team), the PC tab row sits under it
  * and the bottom bar under the screen's own actions (frame/phone-nav.ts says which pages). A tablet keeps the header above.
  */
 
@@ -95,6 +97,8 @@ export interface FrameModel {
   idle?: { warning: boolean; secondsLeft: number }
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
+  /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
+  deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
   calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null } | null
 }
@@ -116,6 +120,8 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** The count of the Done on the bar was wrong. */
+  | { type: 'undo-correct'; scanId: string }
   /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
   | { type: 'undo-anyway'; override: OverrideInput }
   | { type: 'undo-anyway-close' }
@@ -157,7 +163,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
-    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
   const dock = undoBar || actions ? (
     <>
@@ -259,10 +265,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             person={frame.operator!.name}
             team={head.team}
             locale={locale}
-            locales={locales}
             onBack={() => send({ type: 'back' })}
             onDepartment={() => phoneHead.openPick()}
-            onLanguage={(next) => (next ? send({ type: 'locale', locale: next }) : send({ type: 'language', open: true }))}
+            onHelp={() => send({ type: 'help', open: true })}
           />
         ) : (
           <FloorHeader
@@ -305,6 +310,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
+        {frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} /> : null}
         {/* Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap. */}
         {frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null}
         {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} unsent={calls.unsent} /> : null}

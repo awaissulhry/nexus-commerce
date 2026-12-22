@@ -114,20 +114,16 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     expect(html).not.toContain('My day is for your eyes only')
   })
 
-  it('owb-fl-lm6 row 14 + owb-fl-safety: the phone\'s Me leaves out Clock in & out and My day\'s job, and keeps Call for help and Report an incident (safety, the Owner 2026-11-29)', () => {
+  it('the phone\'s Me has no door that stands nearer elsewhere or cannot work there: help and incident are the red Help of every page', () => {
     // owr-s5-6 (F7): Line view leaves the phone's Me too (the handover note is the window on the leader's home).
-    expect(meJobsOf(['clock', 'myday', 'help', 'incident', 'lineview'])).toEqual(['help', 'incident'])
+    expect(meJobsOf(['clock', 'myday', 'help', 'incident', 'lineview', 'mywork', 'machine', 'instructions'])).toEqual(['instructions'])
     expect(meJobsOf(['lineview'])).toEqual([])
-    expect(meJobsOf(['clock', 'myday', 'help', 'incident'])).toEqual(['help', 'incident'])
+    // A technician's machine page is their list of jobs.
+    expect(meJobsOf(['machine'], ['plant.report', 'plant.jobs.work'])).toEqual(['machine'])
+    expect(meJobsOf(['machine'], ['plant.report'])).toEqual([])
     expect(meJobsOf(['clock', 'myday'])).toEqual([])
     const html = draw(createElement(MeView, { model: { ...model, jobs: meJobsOf(['clock', 'myday', 'help', 'incident']) }, onAction: () => undefined }))
-    expect(html).not.toContain('Clock in')
-    expect(html).toContain('Call for help')
-    expect(html).toContain('Report an incident')
-    // the jobs stand after Tell the office · Change person, before My record (the page's order)
-    expect(html.indexOf('Change person')).toBeLessThan(html.indexOf('Call for help'))
-    expect(html.indexOf('Call for help')).toBeLessThan(html.indexOf('Report an incident'))
-    expect(html.indexOf('Report an incident')).toBeLessThan(html.indexOf('My record'))
+    for (const words of ['Clock in', 'Call for help', 'Report an incident']) expect(html, words).not.toContain(words)
   })
 
   it('owb-fl-lm6 row 14: the tiles are half tiles, two a row — an odd last one (Sound and vibration) does not take the whole row', () => {

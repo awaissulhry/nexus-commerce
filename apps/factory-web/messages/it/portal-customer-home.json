@@ -18,7 +18,6 @@
     "label": "I vostri ordini in breve",
     "work": "In lavorazione",
     "shipped": "Spediti",
-    "waiting": "Cosa vi aspetta",
     "delivered": "Consegnati"
   },
   "work": {
@@ -26,12 +25,17 @@
     "newOrder": "Nuovo ordine",
     "yourOrder": "Il vostro ordine",
     "draft": "Bozza",
+    "newest": "Il vostro ordine più recente: {name}",
     "noSubject": "Ancora nessun oggetto",
     "late": "In ritardo",
     "empty": "Nessun ordine in lavorazione.",
     "failed": "Non è stato possibile leggere i vostri ordini.",
     "titleFirst": "I vostri ordini",
-    "emptyFirst": "Ancora nessun ordine. Il primo sta qui, con la sua foto e il suo posto in fabbrica."
+    "emptyFirst": "Ancora nessun ordine. Il primo sta qui, con la sua foto e il suo posto in fabbrica.",
+    "drafts_one": "{count} bozza",
+    "drafts_other": "{count} bozze",
+    "all_one": "Tutti: {count} ordine",
+    "all_other": "Tutti e {count} gli ordini"
   },
   "waiting": {
     "title": "Cosa vi aspetta",
@@ -39,9 +43,8 @@
     "count_other": "{count} cose vi aspettano",
     "more_one": "{count} altra cosa vi aspetta",
     "more_other": "{count} altre cose vi aspettano",
-    "leather": "{what}: diteci la pelle",
-    "sizes": "{what}: inviateci le taglie",
-    "line": "Riga {n}",
+    "leather": "{what}: quale pelle?",
+    "sizes": "{what}: quali taglie?",
     "laterTitle": "Può aspettare: diteci quando potete",
     "later": "Potete farlo più tardi. Il lavoro va avanti.",
     "order": "Il vostro ordine {n}",
@@ -54,11 +57,22 @@
     "undo": "Annulla",
     "undoing": "Lo riprendiamo…",
     "empty": "Non vi aspetta nulla.",
-    "failed": "Non è stato possibile leggere tutto ciò che vi aspetta."
+    "failed": "Non è stato possibile leggere tutto ciò che vi aspetta.",
+    "leatherMany_one": "{count} prodotto: quale pelle?",
+    "leatherMany_other": "{count} prodotti: quale pelle?",
+    "sizesMany_one": "{count} prodotto: quali taglie?",
+    "sizesMany_other": "{count} prodotti: quali taglie?",
+    "inWork_one": "La fabbrica lavora su {count} ordine.",
+    "inWork_other": "La fabbrica lavora su {count} ordini.",
+    "prices_one": "{count} nuovo prezzo per il {year}",
+    "prices_other": "{count} nuovi prezzi per il {year}",
+    "pricesWhat": "La fabbrica aspetta il vostro sì.",
+    "deposit": "L’acconto è da pagare"
   },
   "verb": {
     "APPROVE": "Approva",
-    "RECONFIRM_ORDER": "Esamina"
+    "RECONFIRM_ORDER": "Esamina",
+    "ACCEPT_PRICE": "Esamina"
   },
   "held": {
     "preview": "Questa è un'anteprima: si può solo leggere.",
@@ -82,7 +96,8 @@
     "FABRIC": "Tessuto",
     "TRIM": "Accessorio",
     "REPROMISE": "Nuova data",
-    "COUNTER_OFFER": "Controproposta"
+    "COUNTER_OFFER": "Controproposta",
+    "ORDER_PRICE": "Prezzo per questo ordine"
   },
   "status": {
     "OPEN": "In attesa della vostra risposta",
@@ -224,6 +239,12 @@
         "APPROVED_body": "Poi eseguiamo la vostra richiesta come proposto.",
         "REFUSED": "Rifiutate la nostra proposta",
         "REFUSED_body": "La vostra richiesta viene ritirata: diteci perché."
+      },
+      "ORDER_PRICE": {
+        "APPROVED": "Sì, il prezzo va bene",
+        "APPROVED_body": "Vale per questo ordine.",
+        "REFUSED": "Troppo alto",
+        "REFUSED_body": "Diteci perché, o che cosa avevate in mente. L’ordine va avanti: vi rispondiamo."
       }
     }
   },
@@ -235,5 +256,18 @@
     "chatHint": "La chat è aperta.",
     "people": "Aggiungete un collega",
     "peopleHint": "Scegliete voi che cosa vede."
+  },
+  "act": {
+    "open": "Aprite",
+    "leather": "Scegliete la pelle",
+    "sizes": "Indicate le taglie",
+    "label": "Inviate l’etichetta",
+    "prices": "Guardate i prezzi",
+    "pay": "Aprite il pagamento",
+    "leatherShort": "Scegliete",
+    "sizesShort": "Indicate",
+    "labelShort": "Inviate",
+    "pricesShort": "Guardate",
+    "payShort": "Pagate"
   }
 }

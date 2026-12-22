@@ -317,6 +317,7 @@
       "portal": "I prezzi non fanno parte del vostro accesso."
     },
     "stale": "Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.",
+    "held": "Ora non va. Il prezzo resta nella cella.",
     "gone": "Questa riga non c'è più. I prezzi vengono letti di nuovo.",
     "offline": "Nessuna connessione. Si può riprovare tra poco.",
     "failed": "Non è riuscito. Si può riprovare.",
@@ -327,5 +328,13 @@
   },
   "where": {
     "problem": "Un cesto di questo pezzo ha un problema"
+  },
+  "free": {
+    "title": "Perché è gratis?",
+    "label": "Perché questa riga è gratis?",
+    "hint": "Va in fattura a 0. Queste parole restano nella storia, per chi vede i prezzi.",
+    "example": "Per esempio: un regalo, o una riparazione dovuta",
+    "held": "Prima scrivi perché.",
+    "save": "Salva il prezzo di 0"
   }
 }

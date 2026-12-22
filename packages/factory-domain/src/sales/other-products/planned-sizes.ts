@@ -1,8 +1,27 @@
 import type { Words } from '../change-requests/rules'
 import type { AcceptAs, PlannedLine } from '../portal-ordering/office'
 import { noteWithSizeAsked } from './custom-size'
-import { sizeInWordsWarning, sizesOnLine, type SizeFacts } from './rules'
+import { sizeInWordsWarning, sizeOnLine, sizesOnLine, type SizeFacts } from './rules'
 import type { SizeNotNamed } from './size-not-named'
+
+/**
+ * What the office picked for a size in words that names none ("M" on sizes 44 to 56): the size it is made in, "the sizes come later", or
+ * made to measure. Asked in the Confirm window at the line itself; the customer's words stay on the line whatever is picked.
+ */
+export interface SizePick {
+  readonly lineId: string
+  /** The customer's words the pick answers, as the window said them. */
+  readonly words: string
+  readonly pick: { readonly size: string } | 'LATER' | 'MADE_TO_MEASURE'
+}
+
+/** The question a window draws: the line, the customer's words, and the sizes to pick from. */
+export interface SizeQuestion {
+  readonly lineId: string
+  readonly seq: number
+  readonly words: string
+  readonly sizes: readonly string[]
+}
 
 /** A planned line in the sizes of its product: the line, what is said beside the order made, what is asked before it is made. */
 export interface LineOnScale {
@@ -11,6 +30,41 @@ export interface LineOnScale {
   readonly warnings: readonly Words[]
   /** Words that name none ("as the sample"): the Confirm asks first (./size-not-named.ts). */
   readonly notNamed: readonly SizeNotNamed[]
+  /** The same as the window asks them: one question for each words of the line. */
+  readonly questions: readonly SizeQuestion[]
+}
+
+const sameWords = (one: string, other: string): boolean => one.trim().toLocaleLowerCase('en') === other.trim().toLocaleLowerCase('en')
+
+/** The line with what the office picked for its sizes in words; a pick for a size the product has is left alone. */
+function withPicks(line: PlannedLine, facts: SizeFacts, as: AcceptAs, picks: readonly SizePick[]): { readonly line: PlannedLine; readonly words: readonly string[] } {
+  const mine = picks.filter((pick) => pick.lineId === line.requestLineId)
+  if (mine.length === 0) return { line, words: [] }
+  const known = new Set([...facts.range, ...facts.scale])
+  const words: string[] = []
+  let later = 0
+  let measured = false
+  const sizes = line.sizes.flatMap((row) => {
+    const found = sizeOnLine(row.size, facts)?.guessed === undefined ? undefined : mine.find((pick) => sameWords(pick.words, row.size))
+    if (!found) return [row]
+    // A quote needs its sizes: only a size answers it there.
+    if (typeof found.pick === 'string' && as !== 'ORDER') return [row]
+    if (typeof found.pick !== 'string') {
+      if (!known.has(found.pick.size)) return [row]
+      words.push(row.size.trim())
+      return [{ size: found.pick.size, quantity: row.quantity }]
+    }
+    if (found.pick === 'MADE_TO_MEASURE') {
+      measured = true
+      return [row]
+    }
+    words.push(row.size.trim())
+    later += row.quantity
+    return []
+  })
+  if (measured) return { line: { ...line, madeToMeasure: true }, words: [] }
+  const pieces = line.pieces ?? (later > 0 ? line.sizes.reduce((sum, row) => sum + row.quantity, 0) : undefined)
+  return { line: { ...line, sizes, ...(pieces !== undefined ? { pieces } : {}) }, words }
 }
 
 /**
@@ -19,14 +73,21 @@ export interface LineOnScale {
  * line: in its note for the floor, and on an order in its `sizeText`, which the customer reads. Never a stop, for a catalogue line as for a
  * described one. A size of the scale outside the product's range stays itself: the Confirm's ONE 409 asks for it.
  */
-export function plannedOnScale(line: PlannedLine, facts: SizeFacts | undefined, as: AcceptAs): LineOnScale {
-  if (facts === undefined) return { line, warnings: [], notNamed: [] }
+export function plannedOnScale(sent: PlannedLine, facts: SizeFacts | undefined, as: AcceptAs, picks: readonly SizePick[] = []): LineOnScale {
+  if (facts === undefined) return { line: sent, warnings: [], notNamed: [], questions: [] }
+  const picked = withPicks(sent, facts, as, picks)
+  const { line } = picked
+  // Made to measure: its base sizes stay as they were said, no size of the product is asked.
+  if (line.madeToMeasure) return { line, warnings: [], notNamed: [], questions: [] }
   const made = sizesOnLine(line.sizes, facts, line.pieces !== undefined)
-  if (made.words === null) return { line: { ...line, sizes: made.sizes }, warnings: [], notNamed: [] }
+  // A picked size changes what is made, never what was asked: the words stay as the customer said them, each size with its pieces.
+  const words = picked.words.length > 0 ? sizesOnLine(sent.sizes, facts, sent.pieces !== undefined).words : made.words
+  if (made.words === null) return { line: { ...line, sizes: made.sizes, ...(words === null ? {} : { note: noteWithSizeAsked(line.note, words), ...(as === 'ORDER' ? { sizeText: words } : {}) }) }, warnings: [], notNamed: [], questions: [] }
   const name = `Line ${line.requestSeq}`
   return {
-    line: { ...line, sizes: made.sizes, note: noteWithSizeAsked(line.note, made.words), ...(as === 'ORDER' ? { sizeText: made.words } : {}) },
+    line: { ...line, sizes: made.sizes, note: noteWithSizeAsked(line.note, words!), ...(as === 'ORDER' ? { sizeText: words } : {}) },
     warnings: made.said.flatMap((said) => (said.guessed === undefined ? [sizeInWordsWarning(name, said.words, said.size)] : [])),
     notNamed: made.said.flatMap(({ words, size, guessed }) => (guessed === undefined ? [] : [{ line: name, words, size, guessed }])),
+    questions: [...new Set(made.said.flatMap((said) => (said.guessed === undefined ? [] : [said.words])))].map((asked) => ({ lineId: line.requestLineId, seq: line.requestSeq, words: asked, sizes: facts.range.length > 0 ? facts.range : facts.scale })),
   }
 }

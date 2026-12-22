@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LOCALES } from '@nexus/factory-domain/email/rules'
+import { PARTS } from '@nexus/factory-domain/org/parts'
 
 /**
  * The office sign-in routes' contracts (features PLT-047, PLT-048, PLT-063, PLT-070). Secrets go in bodies, never in a
@@ -74,6 +75,10 @@ export const meContract = defineContract({
       mfa: mfaView.extend({ recoveryCodesLeft: z.number().int() }),
       /** The screen's company's staff privacy notice in force and whether this person acknowledged it (B-W1-36); null: none. */
       staffNotice: output({ noticeId: id(), label: z.string(), acknowledged: z.boolean() }).nullable(),
+      /** The page this person begins with, inside their company ("Start with this page"); null: Today. */
+      startPage: z.string().nullable(),
+      /** The parts of the app the screen's company uses (factory-domain org/parts): what is shown, never what somebody may do; [] without a company. */
+      partsOn: z.array(z.enum(PARTS)),
       /** What the session's grants allow (the web hides what is not listed). */
       permissions: z.array(z.string()),
     }),
@@ -118,6 +123,17 @@ export const localeContract = defineContract({
   response: { 200: output({ locale: z.enum(LOCALES) }) },
 })
 
+/**
+ * "Start with this page": the page an office person begins with, kept with the person (every computer of theirs). An address inside a
+ * company: a page, or a saved view of a list. It gives no right: the web opens it only while they may open the page. Null: Today.
+ */
+export const START_PAGE = /^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*(?:\?savedView=[0-9a-fA-F-]{36})?$/
+const startPage = z.string().max(200).regex(START_PAGE, 'Expected a page such as /sales/orders.').nullable()
+export const startPageContract = defineContract({
+  body: input({ page: startPage }),
+  response: { 200: output({ startPage: z.string().nullable() }) },
+})
+
 export const resetRequestContract = defineContract({
   body: input({ tenant: tenantSlug, email: emailText }),
   /** The same answer whether or not the address has an account. */
@@ -125,7 +141,7 @@ export const resetRequestContract = defineContract({
 })
 
 export const resetContract = defineContract({
-  body: input({ token: tokenText, password: passwordText }),
+  body: input({ token: tokenText, password: passwordText, /** Only for a link that asks it: the code the office told. */ code: z.string().trim().regex(/^\d{6}$/).optional() }),
   response: { 200: output({ status: z.literal('password_set') }) },
 })
 

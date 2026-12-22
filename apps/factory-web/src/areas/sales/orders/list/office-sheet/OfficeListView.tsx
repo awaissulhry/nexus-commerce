@@ -22,6 +22,7 @@ import { SheetFilterTabs } from '../../../../../lib/orders-sheet/view/OrdersShee
 import { BulkBand } from '../../../../../lib/orders-sheet/view/BulkBand'
 import type { SheetRowRead } from './api'
 import { customerNameOf, NS, orderKeyOf } from './map'
+import { lateKeyOf } from '../../../../../lib/production/late'
 
 /**
  * owb-of-wf2 (walk fix W3; prototype office.js officeOrders, its List): Sales › Orders, the List — the design's ONE plain table over the
@@ -260,7 +261,7 @@ export function PromisedCell(params: CellParams) {
   return (
     <span className="fw-osl-line">
       {dayWords(order.promised, locale)}
-      {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
+      {order.late ? <Pill tone="danger">{t(lateKeyOf('part', order.late), { count: order.late.days })}</Pill> : null}
     </span>
   )
 }

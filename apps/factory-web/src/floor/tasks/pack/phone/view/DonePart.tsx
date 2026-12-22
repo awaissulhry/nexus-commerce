@@ -1,0 +1,206 @@
+'use client'
+
+import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Truck, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { FloorButton } from '@nexus/ui/floor'
+import type { Translate } from '../../../../../lib/i18n/messages'
+import { floorNumber } from '../../../../format'
+import { TaskLine } from '../../../shared/view/TaskParts'
+import type { BenchCarton } from '../../carton/api'
+import type { Box } from '../api'
+import { samePerson, type LabelState } from '../model'
+import './box.css'
+
+/**
+ * After "Close and print", and later when a packed box is opened from the list: what stands on the label and whether it printed, who prints
+ * the delivery note and who sends the box (a packer does neither), the number on the courier's sticker, a photo — and the way back, "Open
+ * the box again", with what it means for the label. View only.
+ */
+export interface DoneModel {
+  readonly box: Box
+  /** The closed boxes, the newest first, each with its label's state. */
+  readonly boxes: readonly { readonly carton: BenchCarton; readonly label: LabelState; /** The label did not print: why, a key of `done.why`. */ readonly why?: string | null }[]
+  /** Just closed: the head says so and shows the label to put on; else the head says that it waits. */
+  readonly fresh: boolean
+  readonly online: boolean
+  readonly busy: string | null
+  readonly rtl: boolean
+  readonly locale: string
+  /** Lines to read: a basket whose step stays open, a label problem, why it is not packed. */
+  readonly notes: readonly string[]
+}
+
+export type DoneAction = { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
+
+export function DonePart({ model, t, onAction }: { readonly model: DoneModel; readonly t: Translate; readonly onAction: (action: DoneAction) => void }) {
+  const { box, boxes } = model
+  const [newest] = boxes
+  const several = boxes.length > 1
+  const held = model.online ? model.busy : t('wrong.offline.title')
+  return (
+    <>
+      {model.fresh && newest ? (
+        <section className="fw-px-ok" aria-label={t('done.title')}>
+          <div className="fw-px-ok-head">
+            <span className="fw-px-tick" data-state="in" aria-hidden="true">
+              <Check />
+            </span>
+            <span>
+              <strong>{several ? t('done.closedNo', { box: newest.carton.seq }) : t('done.title')}</strong>
+              <span className="fw-px-sub">{t('done.put')}</span>
+            </span>
+          </div>
+          {/* What the printed label says, so the right one goes on the right box: its number first. */}
+          <div className="fw-px-label" dir="ltr">
+            <strong>{t('done.boxOf', { box: newest.carton.cartonNumber ?? newest.carton.seq, boxes: newest.carton.cartonCount ?? boxes.length })}</strong>
+            <span>
+              <bdi>{t('home.pieces', { count: newest.carton.garments })}</bdi>
+              {newest.carton.grossWeightKg ? <bdi>{` · ${floorNumber(Number.parseFloat(newest.carton.grossWeightKg), model.locale)} kg`}</bdi> : null}
+            </span>
+            <bdi>{`${box.number}-${newest.carton.seq}`}</bdi>
+          </div>
+        </section>
+      ) : null}
+      {model.notes.map((note) => (
+        <TaskLine key={note} tone="warning" icon={<CircleAlert />}>
+          {note}
+        </TaskLine>
+      ))}
+      {box.status === 'DRAFT' && box.waits === null ? (
+        <section className="fw-px-stop" data-tone="plain" aria-label={t('done.tell')}>
+          <span className="fw-px-stop-icon" aria-hidden="true">
+            <PackageCheck />
+          </span>
+          <div>
+            <strong>{t('done.tell')}</strong>
+            <p>{t('done.tellHow')}</p>
+            <FloorButton size="lg" variant="primary" block icon={<PackageCheck />} heldReason={held} onClick={() => onAction({ type: 'markPacked' })}>
+              {t('done.tellDo')}
+            </FloorButton>
+          </div>
+        </section>
+      ) : null}
+      <ul className="fw-px-rows">
+        {boxes.map(({ carton, label, why }) => (
+          <Row
+            key={carton.id}
+            icon={label === 'failed' ? <CircleAlert /> : label === 'printing' ? <Printer /> : <Check />}
+            tone={label === 'failed' ? 'bad' : label === 'printed' ? 'good' : 'plain'}
+            title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
+            note={label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}
+            end={
+              <>
+                <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
+                  {t(label === 'failed' ? 'done.print' : 'done.again')}
+                </FloorButton>
+                {label === 'failed' ? (
+                  <FloorButton size="md" variant="secondary" icon={<FileText />} heldReason={held} onClick={() => onAction({ type: 'pdf', boxId: carton.id })}>
+                    {t('done.pdf')}
+                  </FloorButton>
+                ) : null}
+              </>
+            }
+          />
+        ))}
+        <NoteRow box={box} t={t} held={held} onPrint={() => onAction({ type: 'printNote' })} />
+        {box.courierLabels ? (
+          <Row
+            icon={<Truck />}
+            tone="plain"
+            title={box.courier ? t('done.courierLabel', { courier: box.courier }) : t('done.courierLabelPlain')}
+            note={box.courierLabels.test ? t('done.courierTest') : t('done.courierPut', { count: box.courierLabels.boxes })}
+            end={
+              box.courierLabels.printable ? (
+                <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printCourier' })}>
+                  {t('done.print')}
+                </FloorButton>
+              ) : null
+            }
+          />
+        ) : null}
+        {box.courierNumber.scannable || box.courierNumber.value ? (
+          <Row
+            icon={box.courierNumber.value ? <Check /> : <Truck />}
+            tone={box.courierNumber.value ? 'good' : 'ask'}
+            title={box.courier ? t('done.number', { courier: box.courier }) : t('done.numberPlain')}
+            note={box.courierNumber.value ? <bdi>{box.courierNumber.value}</bdi> : t('done.numberHint')}
+            end={
+              box.courierNumber.scannable ? (
+                <FloorButton size="md" variant="secondary" icon={<ScanLine />} heldReason={held} onClick={() => onAction({ type: 'courier' })}>
+                  {t(box.courierNumber.value ? 'done.again' : 'done.scanIt')}
+                </FloorButton>
+              ) : null
+            }
+          />
+        ) : null}
+      </ul>
+      <button type="button" className="fw-px-line" onClick={() => onAction({ type: 'photo' })}>
+        <Camera aria-hidden="true" />
+        <span>
+          <strong>{t('done.photo')}</strong>
+          <span className="fw-px-sub">{box.photos > 0 ? t('done.photos', { count: box.photos }) : t('done.photoHint')}</span>
+        </span>
+        {model.rtl ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+      </button>
+      {box.openAgain === null ? (
+        boxes.map(({ carton }) => (
+          <button key={carton.id} type="button" className="fw-px-line" aria-disabled={held ? true : undefined} onClick={() => (held ? undefined : onAction({ type: 'openAgain', boxId: carton.id }))}>
+            <RotateCcw aria-hidden="true" />
+            <span>
+              <strong>{several ? t('done.openAgainNo', { box: carton.seq }) : t('done.openAgain')}</strong>
+              <span className="fw-px-sub">{held ?? t('done.openAgainHint')}</span>
+            </span>
+          </button>
+        ))
+      ) : box.openAgain === 'NOT_CLOSED' ? null : (
+        <p className="fw-floor-muted">{t(`done.held.${box.openAgain}`)}</p>
+      )}
+    </>
+  )
+}
+
+function Row({ icon, tone, title, note, end }: { readonly icon: ReactNode; readonly tone: 'good' | 'bad' | 'ask' | 'plain'; readonly title: string; readonly note: ReactNode; readonly end: ReactNode }) {
+  return (
+    <li className="fw-px-row" data-tone={tone}>
+      <span className="fw-px-row-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="fw-px-row-text">
+        <strong>{title}</strong>
+        <span className="fw-px-sub">{note}</span>
+      </span>
+      {end ? <span className="fw-px-row-end">{end}</span> : null}
+    </li>
+  )
+}
+
+/** The delivery note is the office's: the phone says who prints it and who sends the box; a note that is made prints here too. */
+function NoteRow({ box, t, held, onPrint }: { readonly box: Box; readonly t: Translate; readonly held: string | null; readonly onPrint: () => void }) {
+  const { note, sends } = box
+  const words = note.number
+    ? t('done.noteNo', { number: note.number })
+    : !note.needed
+      ? sends
+        ? t('done.noteNone', { name: sends.name })
+        : t('done.noteOffice')
+      : note.who && sends
+        ? samePerson(note.who, sends) || note.who.name === sends.name
+          ? t('done.noteBoth', { name: note.who.name })
+          : t('done.noteTwo', { prints: note.who.name, sends: sends.name })
+        : t('done.noteOffice')
+  return (
+    <Row
+      icon={note.number ? <Check /> : <Users />}
+      tone={note.number ? 'good' : 'plain'}
+      title={t('done.note')}
+      note={words}
+      end={
+        note.printable ? (
+          <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={onPrint}>
+            {t('done.print')}
+          </FloorButton>
+        ) : null
+      }
+    />
+  )
+}

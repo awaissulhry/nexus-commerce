@@ -39,7 +39,7 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 // B-W2b-254: W1's CERTIFICATE check follows the certificate-coverage requirement (the company may lift its release block).
 import { certificateBlocksRelease, RELEASE_NOT_GATED } from '../../compliance/gates/at-steps'
-import { lotFactsOf, readLots, readStock } from '../../planning/store'
+import { atWorkshopsFor, lotFactsOf, readLots, readStock } from '../../planning/store'
 import { readLines, readMaterials, type LineRecord, type MaterialFacts } from '../../product/bom/store'
 import { readSteps, type StepRecord } from '../../product/routing/read'
 // B-W2b-225 (PRD-128): a step only for some cells is copied when a cell needs it.
@@ -174,7 +174,7 @@ export async function readIssued(db: Reader, siteId: string, workOrderIds: reado
  * For each material and colour the work order plans: planned, already issued to it, usable on hand at the site, held
  * there (not usable, per reason), and still to issue to the site's other released work orders.
  */
-export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id' | 'siteId'>, planned: readonly PlannedMaterial[], parts: SpecParts): Promise<MaterialNeedFacts[]> {
+export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id' | 'siteId' | 'partyId'>, planned: readonly PlannedMaterial[], parts: SpecParts): Promise<MaterialNeedFacts[]> {
   const plannedBy = new Map<string, { itemId: string; itemColourId: string | null; baseUom: string; quantity: Decimal }>()
   for (const row of planned) {
     const key = keyOf(row.itemId, row.itemColourId)
@@ -185,7 +185,13 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
   const itemIds = [...new Set([...plannedBy.values()].map((entry) => entry.itemId))]
 
   const issued = await readIssued(db, workOrder.siteId, [workOrder.id])
-  const stock = await readStock(db, workOrder.siteId, itemIds)
+  // This customer's own goods may be used for it, another's never; what its kit has at a workshop is there for it and for no other work.
+  const stock = await readStock(db, workOrder.siteId, itemIds, workOrder.partyId)
+  const atWorkshops = new Map<string, Decimal>()
+  for (const row of await atWorkshopsFor(db, workOrder.siteId)) {
+    const key = `${row.workOrderId}|${keyOf(row.itemId, row.itemColourId)}`
+    atWorkshops.set(key, (atWorkshops.get(key) ?? ZERO).plus(row.quantity))
+  }
   const lots = new Map((await readLots(db, stock.flatMap((row) => (row.lotId ? [row.lotId] : [])))).map((lot) => [lot.id, lot]))
   const usable = new Map<string, Decimal>()
   const held = new Map<string, Map<UnusableReason, Decimal>>()
@@ -211,7 +217,7 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
   const committed = new Map<string, Decimal>()
   for (const row of others) {
     const key = keyOf(row.itemId, row.itemColourId)
-    const still = dec(row._sum.baseQuantity).minus(othersIssued.get(`${row.workOrderId}|${key}`) ?? ZERO)
+    const still = dec(row._sum.baseQuantity).minus(othersIssued.get(`${row.workOrderId}|${key}`) ?? ZERO).minus(atWorkshops.get(`${row.workOrderId}|${key}`) ?? ZERO)
     if (still.gt(0)) committed.set(key, (committed.get(key) ?? ZERO).plus(still))
   }
 
@@ -225,7 +231,7 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
       baseUom: entry.baseUom,
       planned: decimalText(entry.quantity),
       issued: decimalText(issued.get(`${workOrder.id}|${key}`) ?? ZERO),
-      usable: decimalText(usable.get(key) ?? ZERO),
+      usable: decimalText((usable.get(key) ?? ZERO).plus(atWorkshops.get(`${workOrder.id}|${key}`) ?? ZERO)),
       committed: decimalText(committed.get(key) ?? ZERO),
       held: [...(held.get(key) ?? new Map<UnusableReason, Decimal>()).entries()].map(([reason, quantity]) => ({ reason, quantity: decimalText(quantity) })),
     }

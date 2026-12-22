@@ -3,7 +3,6 @@
     "discount": "Discount limit",
     "discountHint": "Largest discount off the list price, 0 to 100",
     "failed": "Couldn’t load approval rules",
-    "later": "Amount limits, special items, who approves and approval chains come later.",
     "margin": "Margin floor",
     "marginHint": "Percent of the net amount, 0 to 100",
     "marginNoGrain": "Shown only with the margin right",
@@ -12,7 +11,7 @@
     "raiseStepUp": "Raising a limit (a higher discount limit or a lower margin floor) asks for a fresh code from your authenticator app."
   },
   "card": {
-    "apply": "Apply changes",
+    "apply": "Save changes",
     "discard": "Discard",
     "edit": "Edit",
     "editBar": "Editing this card",
@@ -42,7 +41,7 @@
     "manage": "Changing the sales settings needs the right “Set a company’s quote rules” (finance).",
     "margin": "The margin floor is part of the quote rules: saving them needs the margin right.",
     "offline": "Offline: wait for the connection.",
-    "otherCard": "Apply or discard the card you are editing first.",
+    "otherCard": "Save or discard the card you are changing first.",
     "quotesView": "Seeing the quote rules needs the quotes right.",
     "returnsView": "Seeing the return policy needs the returns right."
   },
@@ -69,7 +68,7 @@
     "title": "Numbering"
   },
   "offline": {
-    "body": "Apply is held until the connection is back.",
+    "body": "Saving waits until the connection is back.",
     "title": "Offline — your changes are kept on this page"
   },
   "pct": "{value} %",
@@ -82,11 +81,11 @@
     "dueHint": "Days from the authorisation",
     "failed": "Couldn’t load return policy",
     "fee": "Handling fee",
-    "feeHint": "Percent; recorded now, taken off credits later (dropped when the cause is ours)",
+    "feeHint": "Percent. No fee when the cause is ours.",
     "follows": "This company follows the group’s return policy",
     "followsBody": "Change the group’s policy (The whole group), or give this company its own sales settings first: it then keeps its own values.",
     "freight": "Freight paid by",
-    "later": "The window check at the request and the fee on the credit note come later.",
+    "later": "The app does not take the handling fee off a credit note: take it off by hand.",
     "notSet": "Not set",
     "own": "Give this company its own settings",
     "sub": "Window, deadline, freight and conditions; then the reason codes.",
@@ -108,7 +107,6 @@
     "deposit": "Deposit",
     "depositHint": "Percent of the gross total asked at acceptance; empty: none",
     "failed": "Couldn’t load quote defaults",
-    "later": "Firm offer, terms texts by country and the document language come later.",
     "noDeposit": "None",
     "sub": "What a new quote starts with.",
     "title": "Quote defaults",

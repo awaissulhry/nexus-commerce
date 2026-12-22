@@ -457,7 +457,8 @@ export async function answerInvitation(
 ) {
   const { result, replayed } = input.outcome
   const { invitation } = result
-  const mails = await auth.mailReady(input.tenantId)
+  // A blocked address is the same as no mail: the link is given by hand, never "sent".
+  const mails = await auth.mailReady(input.tenantId, invitation.email)
   const { token } = input.held
   if (replayed || !token) return { invitation, delivery: mails ? ('already_sent' as const) : ('link_given' as const) }
   const link = auth.link(WELCOME_PATH, token.value)
@@ -554,7 +555,7 @@ export async function signInLink(auth: OfficeAuth, request: FastifyRequest, part
   const party = await reachParty(request, partyId, 'partners.invite')
   requireStepUp(auth, request)
   const person = await reachPerson(auth, request, party, userId)
-  if (await auth.mailReady(context.tenantId)) throw new InvalidStateError(HAND_LINK_WORDS.mailWorks)
+  if (await auth.mailReady(context.tenantId, person.email)) throw new InvalidStateError(HAND_LINK_WORDS.mailWorks)
   requireFreshStepUp(auth, request)
   if (person.status !== 'ACTIVE' && !(person.status === 'INVITED' && person.invitation)) throw new InvalidStateError(HAND_LINK_WORDS.notNow)
   // Their address is held by somebody else: they cannot sign in until it is free and the invitation is sent again.

@@ -8,7 +8,8 @@ import { copyOrderAsQuoteContract } from '../quotes/contract'
 import { copyOrderAsQuote } from '../quotes/duplicate'
 import { applyAmendment, listAmendments, previewAmendment } from './amend'
 import { closeLines, previewCloseLines, reopenLines } from './close-lines'
-import { boardContract, closeContract, customersContract, getOrderContract, listOrdersContract, makeOrderContract, promiseContract, readyContract, summaryContract } from './contract'
+import { boardContract, closeContract,
+  openAgainContract, customersContract, getOrderContract, listOrdersContract, makeOrderContract, promiseContract, readyContract, summaryContract } from './contract'
 import {
   applyAmendmentContract,
   cancelCheckContract,
@@ -37,7 +38,7 @@ import { officeOrderLogContract, officeRequestLogContract, orderPictureContract,
 import { officeOrderLog, officeRequestLog } from './log'
 import { setOrderPicture, setRequestPicture } from './picture-set'
 import { createManualOrder, nextOrderNumber, previewManualOrder } from './manual'
-import { cancelOrder, changePromise, closeOrder, markReady, officeOrder } from './moves'
+import { cancelOrder, changePromise, closeOrder, openAgain, markReady, officeOrder } from './moves'
 import { getOrder, listOrders, makeOrder, orderBoard } from './orders'
 import { getSchedule, requestStep, waiveDeposit } from './schedule'
 import { applyMoneyPlan, previewMoneyPlan } from './money-plan' // B-OM-011
@@ -72,11 +73,12 @@ import { recordPictures } from '../../product/images/small-pictures'
 // orders.view nor orders.view.own here, as their manifest did before; each handler checks the order itself (access.ts assertSees).
 import { ordersReader } from './access'
 // owb-of1: the sheet, the band, Restrict, the notices, Download all, Give to the designer.
-import { orderSheetContract, requestBandContract } from './sheet-contract'
+import { orderSheetContract, beforeWorkContract, remindContract, requestBandContract } from './sheet-contract'
 import { orderSheet } from './sheet'
 import { markManyContract, markOrderContract, markRequestContract } from './seen-contract' // N15
 import { officeMark, officeMarkOne } from './seen' // N15
 import { requestBand } from './band'
+import { beforeWork, remind } from './before-work'
 import { restrictOrder, restrictOrderContract } from './restrict'
 // N16 (owner round 2026-12-17, Session 3 PR 3): the step by hand — one order, many, and their Undo.
 import { setOrderStep, setOrderSteps, setStepContract, setStepManyContract, undoOrderStep, undoStepContract, undoStepGroup, undoStepGroupContract } from './step-set'
@@ -119,6 +121,8 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   // ---- owb-of1 (registered before /sales/orders/:orderId): the ONE orders sheet and the band of a Draft or Sent order
   app.get('/sales/orders/sheet', { schema: orderSheetContract }, async (request) => orderSheet(ordersReader(request), request.query))
   app.get('/sales/orders/requests/:requestId/band', { schema: requestBandContract }, async (request) => requestBand(ordersReader(request), request.params.requestId))
+  app.get('/sales/orders/requests/:requestId/before-work', { schema: beforeWorkContract }, async (request) => beforeWork(ordersReader(request), request.params.requestId))
+  app.post('/sales/orders/remind', { schema: remindContract }, async (request) => remind(request, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/orders/designer', { schema: giveToDesignerContract }, async (request) => giveToDesigner(request, request.body, idempotencyKeyFrom(request)))
   // owr-s2-24 (look W-14c): who "Give to the designer" lists — the designers only.
   app.get('/sales/orders/designer/people', { schema: designerPeopleContract }, async (request) => designerPeople(request, officeAuthOf(app).clock.now()))
@@ -176,6 +180,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
 
   app.post('/sales/orders/:orderId/cancel', { schema: cancelContract }, async (request) => cancelOrder(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
+  app.post('/sales/orders/:orderId/open-again', { schema: openAgainContract }, async (request) => openAgain(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/orders/:orderId/close', { schema: closeContract }, async (request) => closeOrder(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2a-30: orders every day.

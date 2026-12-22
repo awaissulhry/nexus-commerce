@@ -1,0 +1,106 @@
+{
+  "intro": "Sizes, colours, choices and kinds. Press a thing to change it. The plus adds one.",
+  "add": "Add",
+  "busy": "One moment, it is being saved.",
+  "failed": "It did not go. Nothing is changed. Read it again and try once more.",
+  "failedRead": "This could not be read.",
+  "retry": "Try again",
+  "more_one": "{count} more",
+  "more_other": "{count} more",
+  "products_one": "{count} product",
+  "products_other": "{count} products",
+  "sizes": {
+    "title": "Sizes",
+    "new": "New list…",
+    "none": "No list of sizes yet.",
+    "open": "Size {size} of {name}",
+    "addTo": "Add a size to {name}",
+    "size": "The new size",
+    "points": "Measuring points, bigger and smaller, measure sheets"
+  },
+  "colours": {
+    "title": "Colours and logos",
+    "new": "New colour…",
+    "none": "No colour yet.",
+    "sets_one": "Logos and labels of the brands ({count})",
+    "sets_other": "Logos and labels of the brands ({count})",
+    "setsNone": "Logos and labels of the brands",
+    "unused_one": "Not used by any product ({count})",
+    "unused_other": "Not used by any product ({count})"
+  },
+  "choices": {
+    "title": "Choices the customer has",
+    "new": "New choice…",
+    "none": "No choice yet.",
+    "typed": "typed by the customer",
+    "open": "{answer}, an answer of {name}",
+    "addTo": "Add an answer to {name}",
+    "answer": "The new answer",
+    "rules": "Which choices do not go together"
+  },
+  "kinds": {
+    "title": "Kinds of product",
+    "new": "New kind…",
+    "none": "No kind yet.",
+    "rules": "What may change after the first order"
+  },
+  "kind": {
+    "noSizes": "no usual sizes",
+    "plain": "not protective",
+    "protective": "protective",
+    "protectiveClass": "protective, class {level}",
+    "way": "way “{name}”",
+    "normalWay": "normal way"
+  },
+  "held": {
+    "name": "Type its name first.",
+    "sizes": "Type the sizes first.",
+    "wrongSize": "A size has only letters and numbers, 10 at most.",
+    "hex": "Pick the colour first.",
+    "answers": "Type the answers first.",
+    "standard": "Pick the standard first."
+  },
+  "window": {
+    "new": {
+      "LIST": "A new list of sizes",
+      "COLOUR": "A new colour",
+      "CHOICE": "A new choice",
+      "KIND": "A new kind of product"
+    },
+    "size": "Size {size}",
+    "add": "Add it",
+    "save": "Save",
+    "takeOff": "Take it off",
+    "label": "Its name on papers",
+    "labelHint": "Leave it empty: the size itself is printed.",
+    "name": "Its name",
+    "sizes": "The sizes, small to large",
+    "sizesHint": "With a comma or a space between them.",
+    "colour": "The colour",
+    "colourHint": "Press the square, or type the code (#1A1A1A).",
+    "pick": "Pick the colour",
+    "typed": "The customer types it (a name, a number)",
+    "answers": "The answers",
+    "answersHint": "With a comma between them.",
+    "answersExample": "none, front, front and back",
+    "base": "What it is",
+    "usualSizes": "Usual sizes",
+    "kindOnly": "New products of this kind start with it. The products you have do not change.",
+    "used_one": "{count} product uses it",
+    "used_other": "{count} products use it",
+    "usedNone": "Nothing uses it yet.",
+    "usedCount_one": "{count} product or material uses it.",
+    "usedCount_other": "{count} products and materials use it.",
+    "allOf": "All about it: prices, pictures, what it changes",
+    "usualWay": "Usual way",
+    "usualWayHint": "The departments its products go through, until somebody writes their own route.",
+    "normalWay": "the normal way"
+  },
+  "said": {
+    "added": "{name} is added.",
+    "changed": "{name} is changed.",
+    "off": "{name} is off the list. What uses it keeps it.",
+    "size": "Size {size} is changed.",
+    "sizeIn": "Size {size} is in {name}."
+  }
+}

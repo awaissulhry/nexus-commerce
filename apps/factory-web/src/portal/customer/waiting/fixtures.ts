@@ -27,7 +27,7 @@ const id = (n: number) => `b2b2b2b2-0000-4000-8000-${String(700 + n).padStart(12
 const STYLE = BRAND_BETA.numbers.style
 
 function approval(n: number, kind: WaitingApproval['kind'], words: { en: string; it: string }, over: Partial<WaitingApproval> = {}): WaitingApproval {
-  return { id: id(n), kind, words, question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, ...over }
+  return { id: id(n), kind, words, question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, files: [], ...over }
 }
 
 // The record's label as the API sends it (a style its code and name; an order the customer's own number: F-PR-16).

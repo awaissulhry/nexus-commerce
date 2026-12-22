@@ -1,4 +1,4 @@
-import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { FactoryClient, LocationKind, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { NO_SUPPLY_RULES, supplyRulesFor, type SupplyRules } from '@nexus/factory-domain/planning/buy'
@@ -17,6 +17,8 @@ import {
 } from '@nexus/factory-domain/planning/explode'
 import { OPEN_PURCHASE_STATUSES, openQuantityOf, type LotFacts } from '@nexus/factory-domain/planning/netting'
 import { PRODUCTION_ORDER_KINDS } from '@nexus/factory-domain/purchasing/sample-orders/rules'
+import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
+import type { SubcontractOrderStatus } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../core/command'
 import { readLinesOf } from '../product/bom/store'
@@ -213,20 +215,65 @@ export async function issuedTo(db: Reader, siteId: string, open: readonly string
   }
   for (const row of out) add(row, 1)
   for (const row of back) add(row, -1)
+  // What its kit has at a workshop is with its work already: nobody finds it free (readStock), and it is not bought a second time.
+  for (const row of await atWorkshopsFor(db, siteId)) {
+    if (!open.includes(row.workOrderId)) continue
+    const key = `${row.workOrderId}|${row.itemId}|${row.itemColourId ?? '-'}`
+    const entry = net.get(key) ?? { workOrderId: row.workOrderId, itemId: row.itemId, itemColourId: row.itemColourId, quantity: ZERO }
+    net.set(key, { ...entry, quantity: entry.quantity.plus(row.quantity) })
+  }
   return [...net.values()].filter((entry) => entry.quantity.gt(0)).map((entry) => ({ ...entry, quantity: q4(entry.quantity) }))
+}
+
+const KIT_OUT = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED'] as const satisfies readonly SubcontractOrderStatus[]
+
+/**
+ * What still lies at the workshops for each work order: its kits' lines that were sent, as far as the workshop's place still holds them
+ * (used there it is issued to the work order, sent back it is on our shelf again). The kit sent last has it first.
+ */
+export async function atWorkshopsFor(db: Reader, siteId: string): Promise<WorkOrderIssue[]> {
+  const lines = await db.subcontractKitLine.findMany({
+    where: { siteId, status: 'SENT', subcontractOrder: { is: { status: { in: [...KIT_OUT] } } } },
+    select: { itemId: true, itemColourId: true, lotId: true, baseQuantity: true, subcontractOrder: { select: { locationId: true, workOrderId: true } } },
+    orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+  })
+  if (lines.length === 0) return []
+  const places = [...new Set(lines.map((line) => line.subcontractOrder.locationId))]
+  const by = ['itemId', 'itemColourId', 'lotId'] as const
+  const itemId = { in: [...new Set(lines.map((line) => line.itemId))] }
+  const into = await db.stockMove.groupBy({ by: ['toLocationId', ...by], where: { siteId, itemId, toLocationId: { in: places } }, _sum: { baseQuantity: true } })
+  const outOf = await db.stockMove.groupBy({ by: ['fromLocationId', ...by], where: { siteId, itemId, fromLocationId: { in: places } }, _sum: { baseQuantity: true } })
+  const keyAt = (locationId: string, row: { itemId: string; itemColourId: string | null; lotId: string | null }) => [locationId, row.itemId, row.itemColourId ?? '-', row.lotId ?? '-'].join('|')
+  const left = new Map<string, Decimal>()
+  for (const row of into) left.set(keyAt(row.toLocationId!, row), new Dec(row._sum.baseQuantity?.toString() ?? '0'))
+  for (const row of outOf) left.set(keyAt(row.fromLocationId!, row), (left.get(keyAt(row.fromLocationId!, row)) ?? ZERO).minus(row._sum.baseQuantity?.toString() ?? '0'))
+  return lines.flatMap((line) => {
+    const key = keyAt(line.subcontractOrder.locationId, line)
+    const there = left.get(key) ?? ZERO
+    const quantity = Dec.min(there, line.baseQuantity.toString())
+    if (!quantity.gt(0)) return []
+    left.set(key, there.minus(quantity))
+    return [{ workOrderId: line.subcontractOrder.workOrderId, itemId: line.itemId, itemColourId: line.itemColourId, quantity: q4(quantity) }]
+  })
 }
 
 // ---- stock and lots ---------------------------------------------------------------------------------------------------
 
 export type PlanStockRow = PlanStock
 
-/** The site's stock of these items, per colour and lot (on hand above 0), with the hides that hold it. */
-export async function readStock(db: Reader, siteId: string, itemIds: readonly string[] | null): Promise<PlanStock[]> {
+/**
+ * The site's stock of these items, per colour and lot (on hand above 0), with the hides that hold it: what somebody here can take for our
+ * work. Not in it: what lies outside the house (at a workshop, a customer, on a lorry between two plants) and what a customer owns, save
+ * that customer's own for `forPartyId`'s work.
+ */
+export async function readStock(db: Reader, siteId: string, itemIds: readonly string[] | null, forPartyId: string | null = null): Promise<PlanStock[]> {
   if (itemIds !== null && itemIds.length === 0) return []
-  const where: Prisma.StockMoveWhereInput = { siteId, ...(itemIds === null ? {} : { itemId: { in: [...itemIds] } }) }
+  const ours: Prisma.StockMoveWhereInput = { OR: [{ lotId: null }, { lot: { is: { ownerPartyId: null } } }, ...(forPartyId ? [{ lot: { is: { ownerPartyId: forPartyId } } }] : [])] }
+  const where: Prisma.StockMoveWhereInput = { AND: [{ siteId, ...(itemIds === null ? {} : { itemId: { in: [...itemIds] } }) }, ours] }
+  const here: Prisma.LocationWhereInput = { kind: { notIn: [...AWAY_PLACES] as LocationKind[] } }
   const by = ['itemId', 'itemColourId', 'lotId', 'hideId'] as const
-  const into = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { toLocationId: { not: null } }] }, _sum: { baseQuantity: true } })
-  const outOf = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { fromLocationId: { not: null } }] }, _sum: { baseQuantity: true } })
+  const into = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { toLocation: { is: here } }] }, _sum: { baseQuantity: true } })
+  const outOf = await db.stockMove.groupBy({ by: [...by], where: { AND: [where, { fromLocation: { is: here } }] }, _sum: { baseQuantity: true } })
   const perHide = new Map<string, { itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null; quantity: Decimal }>()
   const add = (row: (typeof into)[number], sign: 1 | -1) => {
     const key = [row.itemId, row.itemColourId ?? '-', row.lotId ?? '-', row.hideId ?? '-'].join('|')

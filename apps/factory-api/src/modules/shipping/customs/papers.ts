@@ -25,7 +25,7 @@ import { renderPostalFormPdf } from '../../../platform/print/layouts/cn22'
 import { officeContextOf } from '../access'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
-import { customsFactsOf, type CustomsFacts } from './facts'
+import { customsFactsOf, needsEori, type CustomsFacts } from './facts'
 
 /**
  * A shipment's customs papers (B-W2b-409; LOG-086 the commercial invoice, LOG-087 the CN 22 / CN 23, LOG-095 the EORI on them;
@@ -96,7 +96,7 @@ export function papersHeld(shipment: ShipmentHeader, facts: CustomsFacts): Custo
   if (shipment.status === 'CANCELLED') return 'CANCELLED'
   if (facts.destination === null) return 'NO_DESTINATION'
   if (facts.destination !== 'EXPORT') return 'NOT_EXPORT'
-  if (facts.eori === null) return 'NO_EORI'
+  if (needsEori(facts)) return 'NO_EORI'
   if (facts.lines.length === 0) return 'NO_LINES'
   const lines = customsLineProblems(facts.lines)
   if (lines.customsData.length > 0) return 'CUSTOMS_DATA'
@@ -157,7 +157,7 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
     paymentTerms: facts.paymentTerms,
     notes: body.notes?.trim() || null,
     facts: {
-      exporterEori: facts.eori!,
+      exporterEori: facts.eori,
       reason,
       reasonText: reason === 'OTHER' ? body.reasonText!.trim() : null,
       destinationCountry: facts.country!,
@@ -243,7 +243,7 @@ export async function makePostalForm(files: FilesRuntime, caller: CommandCaller,
     number: shipment.number,
     date: businessDate(serverClock.now()),
     currency: facts.currency,
-    sender: { name: company.tradeName?.trim() || company.legalName, lines: company.address ? [addressLine(company.address, language)] : [], eori: facts.eori! },
+    sender: { name: company.tradeName?.trim() || company.legalName, lines: company.address ? [addressLine(company.address, language)] : [], eori: facts.eori },
     addressee: { name: facts.deliverTo?.name ?? facts.party.name, lines: facts.deliverTo ? [addressLine(facts.deliverTo, language)] : facts.party.address ? [addressLine(facts.party.address, language)] : [] },
     reason,
     reasonText: reason === 'OTHER' ? body.reasonText!.trim() : null,

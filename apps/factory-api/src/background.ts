@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
+import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexus/factory-db/test-database'
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
@@ -14,12 +15,15 @@ import { invoiceFilesHandler } from './modules/invoicing/invoice-files'
 import { tellBuyerHandler } from './modules/purchasing/confirm/handler'
 // B-W2b-305: purchase_order.approved → the order sent with its yes, as the person who asked.
 import { approvedSendHandler } from './modules/purchasing/po-approvals/approved-send'
+import { orderGoesHandler } from './modules/purchasing/order-now/going'
+import { deliveryTellsHandler } from './modules/inventory/deliveries/tell'
 import { afterAcceptanceHandler } from './modules/sales/quotes/after-acceptance'
 import { orderHandlers } from './modules/sales/orders/handlers'
 import { structureHandlers } from './modules/production/structures/handlers'
 import { nightlyPlanCron } from './modules/planning/nightly'
 import { sdiArchiveHandler } from './modules/invoicing/sdi/archive'
 import { sdiCourtesyCopyHandler } from './modules/invoicing/sdi/copy'
+import { pressHandlers } from './modules/invoicing/presses/go'
 import { sdiPollCron, sdiPollHandler } from './modules/invoicing/sdi/poll'
 import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
@@ -91,6 +95,8 @@ import { earningsHandlers } from './modules/people/earnings/jobs'
 // B-W2b-24: the W2b data catch-ups (two-factor since, lifted blocks, first-load steps from their W2a audit rows).
 import { fillTwoFactorSinceAll, twoFactorSinceCron } from './platform/auth/roles/two-factor-since'
 import { liftCatchUpCron, moveLiftsAll } from './platform/email-out/delivery/lift-catch-up'
+// The factory's own mailbox: what waits goes when the day has room, and a new company gets its sender.
+import { mailboxQueueCron } from './platform/email-out/mailbox/queue'
 import { firstLoadCatchUpCron, writeStepsAll } from './platform/imports/guided/catch-up'
 // B-W2b-22: the cost ledger's nightly catch-up (what waited for a value or a rate).
 import { costCatchUpCron } from './modules/costing/actual/catch-up'
@@ -146,6 +152,8 @@ import { expiryRemindersCron } from './platform/files/expiry/remind'
 // B-W2b-184: approval requests to partners expire past their due time (and an answer's settle is caught up); office approvals by e-mail.
 import { approvalsSweepCron } from './platform/approvals-out/sweep'
 import { quietAskMailHandler } from './platform/approvals-out/quiet-mail'
+import { heldAnswerHandler } from './platform/approvals-out/hold-give'
+import { discardHeldHandler } from './modules/sales/portal-ordering/discard-held'
 import { officeApprovalsMailCron } from './modules/insights/sources/approvals-mail'
 // B-W2b-215: an approved SMV version takes effect on its day (hourly).
 import { smvTakeEffectCron } from './modules/product/minutes/take-effect'
@@ -164,6 +172,7 @@ import { lotLifecycleHandler } from './modules/inventory/lots-depth/lifecycle'
 import { creditHandlers } from './modules/sales/credit/handlers'
 // B-W2b-317 (PLN-200): a supplier's date that moves is checked against what it feeds at once (Supply too late).
 import { supplyLateHandler } from './modules/planning/exceptions/supply-late'
+import { afterConfirmHandler } from './modules/planning/after-confirm'
 // B-W2b-264: the claims' evidence check (daily 00:25 Europe/Rome; claim.evidence_expired once per claim and cause).
 import { claimEvidenceExpiryCron } from './modules/compliance/claims/expiry'
 // B-W2b-292: the warehouse task sources (a receipt, a released lot or hold, a hold that asks quarantine, a pick list; due counts).
@@ -187,8 +196,10 @@ import { requestReceiptHandler } from './modules/sales/inquiries/receipt' // th-
 // B-TH-013: the customer's answer takes a request waiting for it up again.
 import { resumeOnReplyHandler } from './modules/sales/inquiries/resume-on-reply'
 import { bounceTaskHandler } from './platform/email-out/delivery-status/tasks'
+import { confirmationMailHandler } from './modules/sales/orders-depth/confirmation-mail'
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
 import { customerNoticeHandler } from './modules/shipping/notices/handler'
+import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
 import { deliveryCheckCron, trackingProblemsHandler } from './modules/shipping/exceptions/check'
 import { packageHandlers, packageRemindersCron } from './modules/shipping/packages/handlers'
 import { carrierPodHandler } from './modules/shipping/pod/handler'
@@ -266,6 +277,8 @@ const W2A_32_HANDLERS: readonly EventHandler[] = searchHandlers(SEARCH_INDEXERS)
 // B-W2a-33: one record's exception rules again right after an event that changes it.
 const W2A_33_HANDLERS: readonly EventHandler[] = [alertsRecheckHandler()]
 // B-W2a-55: a ladder timer fired (prepare the customer's due reminders); a customer's money changed (re-plan its timers).
+/** Money acts whose seconds on the server are over ("Invoice and send", "Send the reminder"). */
+const MONEY_PRESS_HANDLERS: readonly EventHandler[] = pressHandlers()
 const W2A_55_HANDLERS: readonly EventHandler[] = ladderHandlers()
 // B-W2a-61: return.credit_due → the return's credit note drafts.
 const W2A_61_HANDLERS: readonly EventHandler[] = creditNoteHandlers()
@@ -299,7 +312,9 @@ const W2B_170_HANDLERS: readonly EventHandler[] = [trackingLinkHandler()]
 // B-W2b-200: a shared message on a record a partner is invited to → that person's mail when they asked for it.
 const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
-const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler()]
+// + approval_request.answer_held → the answer a customer could take back for some seconds becomes the answer.
+// + portal_order_request.discard_held → a draft its customer deleted, and did not bring back, is deleted.
+const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler()]
 // B-W2b-225: production.scan_recorded REPORT → the step's checkpoint opens its in-process check.
 const W2B_225_HANDLERS: readonly EventHandler[] = routingCheckpointHandlers()
 // B-W2b-251: an evidence pack asked for → its build job.
@@ -315,11 +330,11 @@ const W2B_313_HANDLERS: readonly EventHandler[] = [lotLifecycleHandler()]
 // B-W2b-292: a receipt posted or reversed, a lot or hold released, a hold asking quarantine, a pick list made or picked → the warehouse tasks they ask.
 const W2B_292_HANDLERS: readonly EventHandler[] = warehouseTaskHandlers()
 // B-W2b-305: purchase_order.approved → the purchase order sent with its yes (held in words when it cannot go).
-const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler()]
+const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler(), /* an order pressed with "Send the order" goes when its Undo is over */ orderGoesHandler(), /* what was wrong with a delivery is told when its Undo is over */ deliveryTellsHandler()]
 // B-W2b-304
 const W2B_304_HANDLERS: readonly EventHandler[] = creditHandlers()
 // B-W2b-317
-const W2B_317_HANDLERS: readonly EventHandler[] = [supplyLateHandler()]
+const W2B_317_HANDLERS: readonly EventHandler[] = [supplyLateHandler(), /* an order confirmed: what to buy is counted again */ afterConfirmHandler()]
 // B-W2b-294: an order that waited for a yes takes its quote's delivery schedule once it is CONFIRMED.
 const W2B_294_HANDLERS: readonly EventHandler[] = [orderScheduleHandler()]
 // B-W2b-340
@@ -333,9 +348,9 @@ const W2B_386_HANDLERS: readonly EventHandler[] = [systemHoldsHandler()]
 // B-W2b-F55: + money placed on a deposit request by any other command (payments.record, payments.allocate, deposit received without it, an online late success) → its deposit invoice (TD02), the same rule.
 const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bankDepositInvoiceHandler(), allocatedDepositInvoiceHandler()]
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
-const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
+const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
@@ -408,6 +423,8 @@ try {
 } catch (error) {
   refuse((error as Error).message)
 }
+// The links the worker and the scheduler mail carry the server's proof, as the API's do (platform/auth/token-gate.ts).
+setTokenProofKey(env.FACTORY_COOKIE_SECRET)
 const prefix = env.FACTORY_QUEUE_PREFIX
 if (env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test') {
   const own = checkTestDatabaseUrl(env.FACTORY_DATABASE_URL, worktreeDatabaseNames(readWorktree(fileURLToPath(new URL('.', import.meta.url)))))
@@ -441,7 +458,7 @@ if (mode === 'worker') {
   await moveLiftsAll({ database, log }).catch((error) => log.error({ err: error }, 'the unblocked addresses could not be moved at start'))
   await writeStepsAll({ database, log }).catch((error) => log.error({ err: error }, 'the first-load steps could not be written at start'))
   const relay = startRelay({ database, publish: queuePublisher(kit), log })
-  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS], database, live: redis, log })
+  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS], database, live: redis, log })
   stops.push(() => relay.stop(), () => workers.close())
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
@@ -474,7 +491,7 @@ if (mode === 'worker') {
   // B-W2b-37: attendance days as time passes (missing clock-outs, planned days nobody clocked in).
   crons.push(attendanceDaysCron({ database, log }))
   // B-W2b-24: the W2b data catch-ups again each night (idle passes write nothing).
-  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), firstLoadCatchUpCron({ database, log }))
+  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), mailboxQueueCron({ database, log }), firstLoadCatchUpCron({ database, log }))
   crons.push(costCatchUpCron({ database, log }))
   // B-W2b-408: daily at 04:10, every active company's named integrity checks run and are kept; changed exported documents flagged.
   crons.push(integrityNightlyCron({ database, log }))

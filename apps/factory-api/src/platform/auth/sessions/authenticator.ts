@@ -5,12 +5,13 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { idleEndAfter, isLiveAt, liveUntil, sessionLengthsMs, type SecurityRules } from '@nexus/factory-domain/auth/sessions/lengths'
 import type { Authenticator, SessionContext } from '../../../core/context'
 import type { Clock } from '../../../core/time'
-import { assertCsrf, isUnsafeMethod, sessionCookieOf } from './cookies'
+import { assertCsrf, isUnsafeMethod, renewSessionCookie, sessionCookieOf } from './cookies'
 import { contactsInForce } from '../../threads/designer/contacts'
 import { reachesCompany, sessionAccess } from './grants'
 import { securityRulesIn } from './rules'
 import { parseToken, tokenHash, type AuthToken } from './secrets'
 import { SESSION_LIFETIME } from './session-store'
+import { admitted, wasRight } from '../token-gate'
 
 /**
  * The real Authenticator for office cookies (plan A1 §3.2 step 1, §3.10). For every request that is not public:
@@ -112,7 +113,7 @@ async function companyOf(client: FactoryClient, request: FastifyRequest, row: Se
 
 export function officeAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext | null> => {
-    const token = parseToken(sessionCookieOf(request))
+    const token = admitted(request, parseToken(sessionCookieOf(request)))
     if (!token) return null
     const now = core.clock.now()
     return core.database.withScope({ audience: 'office', tenantId: token.tenantId, actorId: token.userId }, async (client) => {
@@ -122,6 +123,7 @@ export function officeAuthenticator(core: { readonly database: FactoryDatabase; 
       const lengths = sessionLengthsMs(security).office
       const ends = liveUntil(row, lengths)
       if (!isLiveAt(ends, now)) return null
+      wasRight(request, token, (reply) => renewSessionCookie(reply, token.value, ends.absoluteExpiresAt.getTime() - now.getTime()))
       if (isUnsafeMethod(request.method)) assertCsrf(request)
       const companyId = await companyOf(client, request, row)
       const access = await sessionAccess(client, { id: token.userId, requireMfa: row.user.requireMfa }, row, now)

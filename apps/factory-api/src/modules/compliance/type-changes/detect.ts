@@ -69,18 +69,26 @@ export interface ReleasedRevision {
   readonly companyId: string | null
 }
 
+/** What a revision would change of each certificate that covers its style, when it takes over from the one in use: said before the press. */
+export async function certificatesTouched(db: Reader, next: Pick<ReleasedRevision, 'styleId' | 'revisionId' | 'previousRevisionId'>): Promise<{ readonly certificate: CertificateRefRow; readonly base: string; readonly changes: TypeChange[] }[]> {
+  if (next.previousRevisionId === null) return []
+  const touched: { certificate: CertificateRefRow; base: string; changes: TypeChange[] }[] = []
+  for (const certificate of await coveringCertificates(db, next.styleId)) {
+    const existing = await db.typeChangeReview.findFirst({ where: { revisionId: next.revisionId, certificateId: certificate.id }, select: { id: true } })
+    if (existing) continue
+    const base = await approvedBaseFor(db, next.previousRevisionId, certificate.id)
+    if (base === null) continue
+    const changes = await changesBetween(db, base, next.revisionId)
+    if (changes.length > 0) touched.push({ certificate, base, changes })
+  }
+  return touched
+}
+
 /** THE hook of a revision's release (inside the BOM's release command): the reviews it opens; their ids. */
 export async function openTypeChangeReviewsInCommand(tools: CommandTools, released: ReleasedRevision): Promise<string[]> {
   const { tx, now } = tools
-  if (released.previousRevisionId === null) return []
   const opened: string[] = []
-  for (const certificate of await coveringCertificates(tx, released.styleId)) {
-    const existing = await tx.typeChangeReview.findFirst({ where: { revisionId: released.revisionId, certificateId: certificate.id }, select: { id: true } })
-    if (existing) continue
-    const base = await approvedBaseFor(tx, released.previousRevisionId, certificate.id)
-    if (base === null) continue
-    const changes = await changesBetween(tx, base, released.revisionId)
-    if (changes.length === 0) continue
+  for (const { certificate, base, changes } of await certificatesTouched(tx, released)) {
     const id = newId()
     await tx.typeChangeReview.create({
       data: {

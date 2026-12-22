@@ -655,11 +655,14 @@ export interface ChangeWorkOrderSource {
 }
 // ── end B-SA-041 ──
 
-/** A revision of this style a work order may be made to: a DRAFT or the RELEASED one (an OBSOLETE one never). */
-async function revisionOf(db: Reader, styleId: string, revisionId: string, path: string): Promise<RevisionRow> {
+/**
+ * A revision of this style a work order may be made to: a DRAFT or the RELEASED one. An OBSOLETE one only for the print of an order that keeps
+ * it (`kept`), and only when it was in use before: the release of the work order then asks (release-overrides OLD_VERSION).
+ */
+async function revisionOf(db: Reader, styleId: string, revisionId: string, path: string, kept = false): Promise<RevisionRow> {
   const revision = await db.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS })
   if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a revision of the style.', [{ path, message: 'Expected a revision of the order lines\' style.' }])
-  if (revision.status === 'OBSOLETE') throw new ValidationError(`Revision ${revision.revision} is OBSOLETE.`, [{ path, message: 'Expected the RELEASED revision (or a DRAFT one, released before the work order).' }])
+  if (revision.status === 'OBSOLETE' && !(kept && revision.releasedAt)) throw new ValidationError(`Revision ${revision.revision} is OBSOLETE.`, [{ path, message: 'Expected the RELEASED revision (or a DRAFT one, released before the work order).' }])
   return revision
 }
 
@@ -753,7 +756,7 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
     if (!can(actorOf(context), PRODUCTION_PRINT_START, { companyId: site.companyId, partyId: first.partyId })) throw new ForbiddenError()
   } else assertMay(context, WORKORDERS_MANAGE, { companyId: site.companyId, siteId: site.id, partyId: first.partyId /* B-PR-03 */ }, 'Sales order line')
   const askedId = sample?.revisionId ?? body.styleRevisionId
-  const asked = askedId ? await revisionOf(db, style.id, askedId, 'body/styleRevisionId') : null
+  const asked = askedId ? await revisionOf(db, style.id, askedId, 'body/styleRevisionId', right === 'PRINT') : null
   const released = await readReleasedRevision(db, style.id)
   const chosen = revisionFor(asked?.id ?? null, [...lines.values()], released?.id ?? null)
   if (chosen.problem) throw new ValidationError(chosen.problem, [{ path: 'body/styleRevisionId', message: chosen.problem }])
@@ -773,7 +776,7 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
   // B-PR-01: one customer per work order, the lines' (B-PR-02's lineProblems refuses a line of another customer).
   // vid PR-17 (the override kit's B14): the print makes a size out of the style's range all the same — its release warns SIZE_RANGE,
   // which the press passes only with a reason; every other way of making work orders refuses it, as before.
-  const target: CellTarget = { companyId: site.companyId, siteId: site.id, styleId: style.id, styleSizes: style.sizes, styleRevisionId: revisionId, partyId: first.partyId, ...(right === 'PRINT' ? { anySize: true } : {}) }
+  const target: CellTarget = { companyId: site.companyId, siteId: site.id, styleId: style.id, styleSizes: style.sizes, styleRevisionId: revisionId, partyId: first.partyId, ...(right === 'PRINT' ? { anySize: true, byPrint: true } : {}) }
   return { lineIds, first, kind, style, site, revisionId, dueDate, priority, target }
 }
 

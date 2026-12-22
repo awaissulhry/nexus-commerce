@@ -15,6 +15,7 @@ import { PAYMENT_METHODS } from './payments'
  *   payment.voided                a payment typed by mistake was voided
  *   payment.deposit_paid          the payments allocated to a deposit request cover it: the request is PAID (sales'
  *                                 order screens; the deposit gate before production, W2)
+ *   payment.deposit_reopened      the money on a paid request was a mistake and is off it: the request is OPEN again
  *
  * B-W2a-61 (FIN-127 refunds, FIN-122 the credit balance; modules/payments/refunds.ts, credit-balance.ts):
  *   refund.recorded               a refund to a customer was recorded, DUE (to make) or PAID (made): its source is a
@@ -77,6 +78,13 @@ export const events = [
     description: 'The payments allocated to a deposit request cover it: the request is PAID.',
     payload: z.strictObject({ depositRequestId: z.uuid(), partyId: z.uuid(), orderId: z.uuid().nullable() }),
     live: { permission: 'payments.view', fields: ['depositRequestId', 'partyId' /* F-CM-S1 */] },
+  }),
+  defineEvent({
+    type: 'payment.deposit_reopened',
+    context: 'payments',
+    description: 'The money on a paid deposit request was a mistake and is off it: the request is asked for again.',
+    payload: z.strictObject({ depositRequestId: z.uuid(), partyId: z.uuid(), orderId: z.uuid().nullable() }),
+    live: { permission: 'payments.view', fields: ['depositRequestId', 'partyId'] },
   }),
   // B-W2a-61: refunds and the credit balance.
   defineEvent({

@@ -225,7 +225,7 @@ export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise
   const stored = await storedStepsOf(db, pairs)
   const prices = await db.agreedPrice.findMany({
     where: { OR: pairs },
-    select: { id: true, partyId: true, year: true, styleId: true, materialValueId: true, stepId: true, unitPrice: true, state: true, version: true, createdAt: true },
+    select: { id: true, partyId: true, year: true, styleId: true, materialValueId: true, stepId: true, unitPrice: true, state: true, standingPrice: true, version: true, createdAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   const asked = await db.agreedPriceAsk.findMany({
@@ -275,6 +275,7 @@ export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise
           priceId: price?.id ?? null,
           price: asMoney('price', price ? priceText(price.unitPrice.toString()) : null),
           state: price?.state ?? null,
+          standing: asMoney('price', price?.standingPrice ? priceText(price.standingPrice.toString()) : null),
           ask: open ? { id: open.id, wish: asMoney('price', open.wish === null ? null : priceText(open.wish.toString())), at: toUtcIso(open.askedAt) } : null,
           version: price?.version ?? null,
         }
