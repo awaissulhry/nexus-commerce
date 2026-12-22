@@ -8,6 +8,7 @@
  *
  *   GET  /fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT   → 200 FbaSendDraft (+ the open draft's lines)
  *   GET  /fba/inbound/send-draft?planId=<draft>                          → 200 FbaSendDraft (the draft's own)
+ *        &readListing=1 also asks Amazon's listing for a unit weight nobody knows; `unitFactsBlocked` = this person may not save one
  *   POST /fba/inbound/drafts                    (Idempotency-Key)        → 200 { planId }      "Add to draft"
  *   POST /fba/inbound/drafts/from-need          (Idempotency-Key)        → 200 FbaDraftFromNeedAnswer   "Send 36 units"
  *   PATCH /fba/inbound/plans/:id                                         → 200 FbaPlanView     edit a DRAFT
@@ -18,6 +19,7 @@
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView     FbaBookRequest: with the shown price
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → 200 FbaPlanView
+ *   POST /fba/inbound/plans/:id/shipped         (Idempotency-Key)        → 200 FbaPlanShippedAnswer   every shipment of the send
  *   GET  /fba/inbound/shipments/:id/labels                               → 200 { downloadUrl }
  *   POST /fba/inbound/shipments/:id/shipped     (Idempotency-Key)        → 200 FbaPlanView
  *
@@ -25,16 +27,18 @@
  * only door to Amazon's final confirms, and it needs a signed-in person (`confirmedBy` = their user id).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { FEATURES as F } from '@nexus/shared/permissions'
 import {
   FBA_PLAN_VIEWS, FBA_SEND_COPY,
   type FbaAgreedPrice, type FbaBookRequest, type FbaDraftAddRequest, type FbaDraftFromNeedRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
-  type FbaPackingFeeOffer, type FbaShippedRequest,
+  type FbaPackingFeeOffer, type FbaPlanShippedRequest, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
-  addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
+  addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markPlanShipped, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, stopAutoPlan, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
 import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
 
 /** Who acts: the signed-in person's e-mail (or id), as the Matrix doors name the actor. */
 function actorOf(request: FastifyRequest): FbaActor {
@@ -92,11 +96,16 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
     const planId = typeof q.planId === 'string' && q.planId.trim() ? q.planId.trim() : null
     const productIds = idsOf(q.productIds)
     if (!planId && productIds.length === 0) return reply.code(400).send({ ok: false, code: 'REFUSED', error: 'Name the SKUs: productIds=a,b', problems: [] })
-    return answer(reply, () => readSendDraft({
-      productIds,
-      planId,
-      from: typeof q.from === 'string' && q.from.trim() ? q.from.trim() : null,
-      market: typeof q.market === 'string' && q.market.trim() ? q.market.trim() : null,
+    return answer(reply, async () => ({
+      ...(await readSendDraft({
+        productIds,
+        planId,
+        from: typeof q.from === 'string' && q.from.trim() ? q.from.trim() : null,
+        market: typeof q.market === 'string' && q.market.trim() ? q.market.trim() : null,
+        readListing: q.readListing === '1',
+      })),
+      // The weight is saved on the product (PATCH /api/products/bulk), which takes `products.edit` beside this page's right.
+      unitFactsBlocked: permissionCheckerFor(request)(F.productsEdit) ? null : FBA_SEND_COPY.unitFacts.askEditor,
     }))
   })
 
@@ -170,6 +179,15 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
   app.post('/fba/inbound/plans/:id/stop-run', async (request, reply) => {
     const { id } = request.params as { id: string }
     return answer(reply, () => stopAutoPlan(id, actorOf(request)))
+  })
+
+  app.post('/fba/inbound/plans/:id/shipped', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const who = actorOf(request)
+    return answer(reply, () => {
+      if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Shipped is pressed by a person, when the boxes are gone.')
+      return markPlanShipped(id, (request.body ?? {}) as FbaPlanShippedRequest, { ...who, userId: who.userId })
+    })
   })
 
   app.get('/fba/inbound/shipments/:id/labels', async (request, reply) => {

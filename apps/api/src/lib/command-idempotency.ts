@@ -96,6 +96,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
   '/api/fba/inbound/plans/:id/stop-run': 'fba-plan-stop-run',
+  // Easy Send — one Shipped press for the whole send. The answer may say that a shipment is still open; the next press then
+  // carries a new key (the same key repeats this answer).
+  '/api/fba/inbound/plans/:id/shipped': 'fba-plan-shipped',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
   // Visual pass B5c — FBA automation: one new rule per Save, one Run now, one Approve (one change of the draft), one Skip
   // and one Undo per press, even when the answer is lost. The Test (…/test) saves nothing and carries no key.
