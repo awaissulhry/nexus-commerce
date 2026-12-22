@@ -57,7 +57,8 @@
     "askMistake": "È stato premuto per sbaglio? Dopo “Sì” non viene nessuno per questa chiamata.",
     "noMistake": "No, serve aiuto",
     "yesMistake": "Sì, per sbaglio",
-    "another": "C’è un altro ferito: chiama anche per lui"
+    "another": "C’è un altro ferito: chiama anche per lui",
+    "rests": "Un momento: l’ultima chiamata è appena partita."
   },
   "notSent": {
     "title": "NON ANCORA INVIATO",

@@ -49,7 +49,11 @@ export const afterComers = (call: Pick<CallRow, 'comers'>, at: Date): Date => ne
 export async function giveWayInCommand(tools: CommandTools, call: CallRow, reason: string): Promise<void> {
   const { tx, now } = tools
   const at = afterComers(call, now)
-  await tx.helpCall.update({ where: { id: call.id }, data: { status: 'CANCELLED', cancelledAt: at, cancelledById: null, lapsedAt: at, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  // The first who came is written to the call's own times when it closes, as for every other end of it (./station.ts stepInCommand).
+  const first = call.onTheWayAt === null ? call.comers[0] : undefined
+  // Never before the times that stand there: a call that cannot be closed would swallow the press of today.
+  const came = first && new Date(Math.max(first.comingAt.getTime(), call.sentAt.getTime(), call.seenAt?.getTime() ?? 0))
+  await tx.helpCall.update({ where: { id: call.id }, data: { status: 'CANCELLED', ...(first ? { onTheWayAt: came, onTheWayById: first.personId } : {}), cancelledAt: at, cancelledById: null, lapsedAt: at, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   await closeComers(tx, call, at, now)
   const scope = scopeOfCall(call)
   tools.audit({ recordType: 'HelpCall', recordId: call.id, ...scope, before: { status: call.status }, after: { status: 'CANCELLED', lapsedAt: toUtcIso(at) }, reason })

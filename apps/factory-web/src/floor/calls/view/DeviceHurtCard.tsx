@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { BellRing, MapPin, MapPinCheck, Megaphone, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
+import { BellRing, CircleAlert, MapPin, MapPinCheck, Megaphone, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { placeFor, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
 import { deptOf } from '../../basket/model'
@@ -49,6 +49,8 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   return (
     <section className="fw-calls" aria-label={th('hurt')} aria-live="assertive">
       {hurt.failed ? <NotSentYet number={number} ticks="refused" /> : null}
+      {/* First, whatever stands under it. */}
+      <NumberLine number={number} />
       {calls.map((call) => (
         <article key={call.id} className="fw-call-alone">
           <p className="fw-call-who">
@@ -79,12 +81,10 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
           {call.asksPlace || (call.changesPlace && asked(call.id, 'place')) ? (
             <WhereAreYou
               departments={departments}
-              placing={hurt.telling}
+              placing={hurt.telling?.callId === call.id ? hurt.telling.state : null}
               online={online}
-              send={(action) => {
-                hurt.place(call.id, action.departmentId)
-                setAsks(null)
-              }}
+              // The question stays until the place went: a wrong one is never left there without a word.
+              send={(action) => void hurt.place(call.id, action.departmentId).then((went) => (went ? setAsks(null) : undefined))}
               t={th}
             />
           ) : null}
@@ -93,6 +93,11 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
               <p className="fw-call-state" role="alert">
                 {fw('alone.askMistake')}
               </p>
+              {hurt.telling?.callId === call.id && hurt.telling.state === 'failed' ? (
+                <TaskLine tone="danger" icon={<CircleAlert />} alert>
+                  {fw('failed')}
+                </TaskLine>
+              ) : null}
               <FloorButton size="lg" variant="primary" block icon={<X />} onClick={() => setAsks(null)}>
                 {fw('alone.noMistake')}
               </FloorButton>
@@ -102,8 +107,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
                 block
                 icon={<Undo2 />}
                 onClick={() => {
-                  setAsks(null)
-                  hurt.mistake(call.id)
+                  void hurt.mistake(call.id).then((went) => (went ? setAsks(null) : undefined))
                 }}
               >
                 {fw('alone.yesMistake')}
@@ -120,11 +124,11 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
         {calls.length > 0 ? t('callAgain') : th('hurt')}
       </FloorButton>
       {another ? (
-        <FloorButton size="lg" variant="danger" block icon={<UserPlus />} onClick={hurt.another}>
+        <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('alone.rests') : null} onClick={hurt.another}>
           {fw('alone.another')}
         </FloorButton>
       ) : null}
-      <NumberLine number={number} />
+      {another && hurt.rests ? <p className="fw-call-state">{fw('alone.rests')}</p> : null}
     </section>
   )
 }
