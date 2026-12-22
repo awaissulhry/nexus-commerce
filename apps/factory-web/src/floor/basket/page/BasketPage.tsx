@@ -40,8 +40,8 @@ import { doneEntryOf } from '../undo/done'
 import { helpTakeBasket, takeNeedsReason, takeReasonReady } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 // owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
-import { useLiveChanges } from '../../../record-panels/live'
-import { accessOutcomeOf, accessReadsAgainOn, lockFootOf } from '../access'
+import { callIsOpen, useRenew } from './renew'
+import { accessOutcomeOf, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
 import { raiseOutcome } from '../help/model'
 // owr-s5-41: a team leader's take over refused says the floor's words for a leader.
@@ -173,10 +173,11 @@ export function BasketPage({ code }: { readonly code: string }) {
   // Fix round 21 Dec (FR-5, R3 F3): only the latest read may write (an older answer that lands late is dropped: ./read-order.ts).
   const reads = useRef(readOrder())
   const read = useCallback(
-    async (asScan: boolean) => {
-      const turn = reads.current.begin()
-      if (!navigator.onLine) return setLoad({ state: 'offline' })
+    async (asScan: boolean, quiet = false) => {
+      const turn = reads.current.begin(quiet)
+      if (!navigator.onLine) return quiet ? undefined : setLoad({ state: 'offline' })
       const answer = await fetchBasket(api, code, asScan)
+      if (quiet && !answer.ok && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable' || answer.problem.kind === 'rateLimited')) return
       if (!turn.latest()) return
       if (answer.ok) {
         // owr-s5-24 step 9 (b): every refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
@@ -233,10 +234,19 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   const view = load.state === 'ready' ? viewOf(load.read) : null
   const gate = useOrderChangeGate({ api, online, workOrderIds: view ? [view.basket.workOrderId] : [], enabled: view !== null })
-  // owr-s5-15: while this person's ask waits on a locked basket, a call answered or a give changed reads the basket again (it opens
-  // once the team leader's Answered gave it). A hint only: nothing is replayed; after a break in the stream it reads again.
-  const accessWaits = load.state === 'ready' && lockFootOf(load.read, accessAsked) === 'asked'
-  useLiveChanges({ onChange: (change) => (accessReadsAgainOn(change.type) ? void read(scanned) : undefined), onReconnect: () => void read(scanned) }, accessWaits && online)
+  // The page renews itself (./renew.ts): a call answered, an answer, a give (a locked basket opens: owr-s5-15), when the phone wakes, every 30 s
+  // while a call is open. Quiet: a read that fails leaves the page as it is; ticks kept on the phone go first, so none is drawn away.
+  const renew = async () => {
+    if (!navigator.onLine || !(await followed(queue, ticksOf(code)).catch(() => false))) return
+    await read(scanned, true)
+  }
+  useRenew({
+    enabled: Boolean(me) && online && load.state !== 'loading',
+    basket: view ? { id: view.basket.id, workOrderId: view.basket.workOrderId } : null,
+    callOpen: load.state === 'ready' && (callIsOpen(load.read.flags) || lockFootOf(load.read, accessAsked) === 'asked'),
+    held: busy || anywayBusy || [sign, override, anyway, noPhoto, takeAnyway, photo, notGood, pointsCode].some((open) => open !== null),
+    read: () => void renew(),
+  })
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')

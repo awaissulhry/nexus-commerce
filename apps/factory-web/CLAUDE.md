@@ -85,6 +85,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   work centre, tiles = mode AND permission, only built pages open; `homeTiles` = every tile, the scan router reads it,
   `tilePage` = what one page shows, B-W2b-73: more than six, a More tile) and `floor/scan/scan-model.ts` (the scan router);
   calls in `floor/api.ts`. A step that builds a floor page sets its tile `built` in `TILE_RULES`.
+- `src/floor/basket/page/renew.ts` — the open basket page reads itself again: live changes about this basket, the phone wakes, every 30 s while a
+  call is open; never while somebody types or an act is on its way. Such a read is quiet: when it fails the page stays.
 - `src/floor/calls/` — somebody calls ME: `use-calls.ts` (in FloorApp; `GET /production/calls/for-me`, live, on a beat, when the screen wakes) feeds
   `FrameModel.calls`, so `CallsStrip` stands first on EVERY floor page and Baskets carries the number; a page never lists such a call again
   (`store.calledIds`). `heard.ts` + `HeardLine` = the one true sentence for the caller (sent to whom and not seen yet, seen, or nobody has it): never

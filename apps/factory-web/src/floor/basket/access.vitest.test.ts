@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { ACCESS_LIVE_TYPES, accessOutcomeOf, accessReadsAgainOn, lockFootOf } from './access'
+import { accessOutcomeOf, lockFootOf } from './access'
 import { basketReadSchema } from './api'
 import { basketRead, FRAME, STITCHING } from './fixtures'
 import { flag } from './help/fixtures'
@@ -123,13 +123,6 @@ describe('the one tap\'s outcome', () => {
     expect(accessOutcomeOf({ kind: 'department' }, 'Pick your department first.')).toEqual({ asked: false, problem: { kind: 'refused', code: 'NO_STATION', message: 'Pick your department first.', fix: null } })
     const refused = { kind: 'refused' as const, code: 'ACCESS_ASKED', message: 'Someone of your department asked for this basket already: the team leader answers that ask first.', fix: 'Ask your team leader out loud.' }
     expect(accessOutcomeOf({ kind: 'problem', problem: refused }, 'Pick your department first.')).toEqual({ asked: false, problem: refused })
-  })
-
-  it('the page reads again on a call answered or a give changed, nothing else', () => {
-    expect(ACCESS_LIVE_TYPES).toEqual(['help_call.answered', 'dispatch.assignment_changed'])
-    expect(accessReadsAgainOn('help_call.answered')).toBe(true)
-    expect(accessReadsAgainOn('dispatch.assignment_changed')).toBe(true)
-    expect(accessReadsAgainOn('production.basket_flag_changed')).toBe(false)
   })
 
   it('the read keeps `access`; an older answer reads as none', () => {
