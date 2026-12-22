@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Department } from '../../../../../../lib/department/model'
 import { PartReading } from '../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
-import type { MaterialsRead, PrintPreview } from '../api'
+import type { FirstPiece, MaterialsRead, PrintPreview } from '../api'
 import type { AskKey, StartAnswers } from '../asks'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
@@ -59,6 +59,8 @@ export interface PrintStartViewModel {
   readonly busy: boolean
   /** A refused start, in the Warehouse's refusal words (`shipments`: problem.write.*); a refusal's list is said again by the preview. */
   readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  /** The one piece that is made first while the rest waits (absent: none, or not to be read). */
+  readonly firstPiece?: FirstPiece | null
   /** owb-ss-lm2a: the pieces with their pages drawn (empty while the pages are read). */
   readonly pieces: readonly StartPieceView[]
   /** owb-ss-lm2a: the sample card's route (the first piece's route); empty: not known. */
@@ -137,6 +139,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
           <b className="fw-print-note-b">{t('start.designWaits')}</b>
           <span className="fw-print-why">{t('start.designWaitsWhy')}</span>
+        </Note>
+      ) : null}
+      {model.firstPiece ? (
+        <Note tone={model.firstPiece.step === 'YES' ? 'ok' : 'warn'} icon={<AlertTriangle aria-hidden />}>
+          <b className="fw-print-note-b">{t(`start.first.${model.firstPiece.step}`, { piece: `${model.firstPiece.label} · ${model.firstPiece.size}` })}</b>
+          {model.firstPiece.step !== 'YES' ? <span className="fw-print-why">{model.firstPiece.note ? `“${model.firstPiece.note}”` : t('start.first.why')}</span> : null}
         </Note>
       ) : null}
       <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null }} actions={actions} />

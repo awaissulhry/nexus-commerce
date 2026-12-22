@@ -9,7 +9,7 @@ import { companyPrefix } from '../../../../../lib/session/session'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { printAndStart, printStartPreview, readPlacements, readPrintMaterials, type MaterialsRead, type Placement, type PrintPreview } from './api'
+import { printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
 import { NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
@@ -98,6 +98,16 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     readPrintMaterials(api, orderId, abort.signal).then(setMaterials, () => undefined)
     return () => abort.abort()
   }, [api, orderId, asksMaterials])
+
+  // One piece is made first while the rest waits: said before the press (who does not read the work orders is told nothing).
+  const [firstPiece, setFirstPiece] = useState<FirstPiece | null>(null)
+  const readsWork = session.permissions.includes('workorders.view')
+  useEffect(() => {
+    if (!open || !readsWork) return
+    const abort = new AbortController()
+    readFirstPiece(api, orderId, abort.signal).then(setFirstPiece, () => undefined)
+    return () => abort.abort()
+  }, [api, orderId, open, readsWork])
 
   // The places of the code (a reader who may not read them sees the usual place: nothing is said).
   const loadPlaces = useCallback(() => {
@@ -211,6 +221,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     preview,
     answers,
     materials,
+    firstPiece,
     prefix: companyPrefix(session.company?.code ?? ''),
     held,
     busy,

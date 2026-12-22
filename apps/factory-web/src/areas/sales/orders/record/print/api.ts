@@ -103,6 +103,20 @@ export const materialsSchema = z.object({
 export type MaterialsRead = z.infer<typeof materialsSchema>
 export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })
 
+const firstPieceSchema = z.object({ piece: z.object({ step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']).nullable(), label: z.string(), size: z.string(), note: z.string().nullable() }).nullable() })
+export interface FirstPiece {
+  readonly step: 'MAKING' | 'WAITS' | 'YES' | 'CHANGE'
+  readonly label: string
+  readonly size: string
+  /** What the customer wants changed, as the office heard it. */
+  readonly note: string | null
+}
+/** The one piece of the order that is made first (Production's own read), while the rest waits; null: none, or the rest is started. */
+export const readFirstPiece = async (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<FirstPiece | null> => {
+  const { piece } = await api.get(`/production/orders/${enc(orderId)}/one-first`, { schema: firstPieceSchema, signal })
+  return piece && piece.step ? { step: piece.step, label: piece.label, size: piece.size, note: piece.note } : null
+}
+
 export interface StartBody {
   readonly version: number
   /** Every stop the person goes past: `ticked` those with a tick, the others with the words. */
