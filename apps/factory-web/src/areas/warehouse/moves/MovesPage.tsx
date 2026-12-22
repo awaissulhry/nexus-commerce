@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { isApiError } from '../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -297,7 +297,7 @@ function MovesContainer() {
         loadDetail()
       })
       .catch((error: unknown) => {
-        const key = isApiError(error) ? reverseProblemKey(error.kind, error.code, error.issues.length > 0, error.issues.map((issue) => /^refusal\/(.+)$/.exec(issue.path)?.[1]).find(Boolean) ?? null) : 'rev.problem.write'
+        const key = isApiError(error) ? reverseProblemKey(error.kind, error.code, error.issues.length > 0, error.issues.map((issue) => /^refusal[./](.+)$/.exec(issuePath(issue))?.[1]).find(Boolean) ?? null) : 'rev.problem.write'
         setReverse((now) => (now ? { ...now, posting: false, problem: { key } } : now))
       })
   }, [api, reverse, load, loadDetail, s])
