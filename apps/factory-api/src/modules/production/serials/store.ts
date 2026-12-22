@@ -59,11 +59,13 @@ export interface CellRow {
   /** The order line's party (the buyer whose market the label's languages serve); B-W2b-275: none for a SAMPLE cell without an
    * order line (the label's own languages). */
   readonly partyId: string | null
+  /** Made to measure: the record of measures it is cut to. */
+  readonly measurementProfileId: string | null
 }
 
 /** The work order's cells with their colourway, by colourway code and size. */
 export async function readCells(db: Reader, workOrderId: string): Promise<CellRow[]> {
-  const cells = await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, colourwayId: true, size: true, quantity: true, partyId: true } })
+  const cells = await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, colourwayId: true, size: true, quantity: true, partyId: true, measurementProfileId: true } })
   const colourways = new Map(
     (await db.colourway.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.colourwayId))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]),
   )

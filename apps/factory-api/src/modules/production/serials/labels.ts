@@ -31,7 +31,8 @@ import {
   labelPrinter,
   labelSize,
   labelWorkOrder,
-  languagesOf,
+  type ForWhom,
+  forWhomOf,
   mayLabel,
   printDay,
   probeIdentification,
@@ -192,7 +193,7 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
 
 async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
-  const languages = await languagesOf(caller, [...cells.values()])
+  const forWhom = await forWhomOf(caller, [...cells.values()])
   const date = printDay(serverClock.now())
   const statusOf = new Map<string, GarmentSerialStatus>()
   const serialIds = lines.flatMap((line) => line.serials.map((serial) => serial.id))
@@ -203,7 +204,7 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
   for (const line of lines) {
     const cell = cells.get(line.workOrderSizeId)!
     if (line.serials.length === 0) {
-      const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, languages))
+      const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, forWhom))
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, label)
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'WorkOrderSize', recordId: cell.id, copies: line.count, scanId: line.batchNumber }, `garment-labels:${line.entryId}`)
       answers.push({ ...line, serials: [], ...queued })
@@ -216,7 +217,7 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
         serials.push({ ...serial, job: null, problem: `Serial ${serial.serial} is ${status === undefined ? 'not found' : status.toLowerCase()}: its label is not printed.` })
         continue
       }
-      const label = await caller.withClient((client) => renderCell(client, header, cell, serialIdentification(header, serial), date, languages))
+      const label = await caller.withClient((client) => renderCell(client, header, cell, serialIdentification(header, serial), date, forWhom))
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, label)
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'GarmentSerial', recordId: serial.id, copies: 1, scanId: serial.serial }, `garment-label:${serial.id}:${line.entryId}`)
       serials.push({ ...serial, ...queued })
@@ -268,7 +269,7 @@ async function refuseHeldLabels(tools: CommandTools, workOrderId: string): Promi
  * The labels INSIDE their command. `forBasket`: part of the release of one basket — who may check and release it prints its labels (the
  * command checked those rights; no production.serials asked), on the floor or in the office, and new serials are that basket's.
  */
-export async function printInCommand(tools: CommandTools, workOrderId: string, body: PrintInput, languages: ReadonlyMap<string, string>, compliance?: LabelGate, forBasket?: ForBasket): Promise<PrintResult> {
+export async function printInCommand(tools: CommandTools, workOrderId: string, body: PrintInput, forWhom: ForWhom, compliance?: LabelGate, forBasket?: ForBasket): Promise<PrintResult> {
   const context = tools.context as Worker
   const { tx } = tools
   await scanWorkOrderLock(tx, context.tenantId, workOrderId)
@@ -297,7 +298,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
     const cell = byId.get(line.cellId)!
     const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, context.tenantId)
     // B-W2b-254: W1's certificate gate first (its words), then the requirements that block label print.
-    const refusal = gateRefusal(cell, await renderCell(tx, header, cell, identification, date, languages)) ?? compliance?.refusalFor(cell.cellId) ?? null
+    const refusal = gateRefusal(cell, await renderCell(tx, header, cell, identification, date, forWhom)) ?? compliance?.refusalFor(cell.cellId) ?? null
     if (refusal) refused.push(refusal)
     else printable.push({ cell, count: line.count })
   }
@@ -369,7 +370,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
  */
 export async function labelBasketInCommand(
   tools: CommandTools,
-  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelPrinterRow | null; readonly noPrinter: LabelRefusal | null; readonly languages: ReadonlyMap<string, string>; readonly compliance: LabelGate },
+  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelPrinterRow | null; readonly noPrinter: LabelRefusal | null; readonly forWhom: ForWhom; readonly compliance: LabelGate },
 ): Promise<{ readonly serialIds: string[]; readonly printed: PrintedLine[]; readonly refusal: LabelRefusal | null }> {
   const { tx } = tools
   const context = tools.context as Worker
@@ -392,7 +393,7 @@ export async function labelBasketInCommand(
   if (missing === 0) return { serialIds: ready, printed: [], refusal: null }
   if (!work.printer) return { serialIds: ready, printed: [], refusal: work.noPrinter }
   try {
-    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.languages, work.compliance, { bundleId: work.bundleId })
+    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.forWhom, work.compliance, { bundleId: work.bundleId })
     return { serialIds: [...ready, ...printed.flatMap((line) => line.serials.map((serial) => serial.id))], printed, refusal: null }
   } catch (error) {
     // Refused before anything was written (the plan and the gate come first): the check stands, the release waits.
@@ -407,13 +408,13 @@ export async function printLabels(caller: CommandCaller, workOrderId: string, bo
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
   await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
   // B-W2b-254: decided before the step with the tenant's system client (the floor role reads less); the refused sizes' GateEvents after it.
   const compliance = await labelPrintGate(caller, gatedLabel(header))
   const outcome = await withGateRecords(
     caller,
     idempotencyKey,
-    () => command(caller, { name: 'production.printGarmentLabels', idempotencyKey, input: { workOrderId, ...body, printerId: printer.id } }, (tools) => printInCommand(tools, workOrderId, { ...body, printerId: printer.id }, languages, compliance)),
+    () => command(caller, { name: 'production.printGarmentLabels', idempotencyKey, input: { workOrderId, ...body, printerId: printer.id } }, (tools) => printInCommand(tools, workOrderId, { ...body, printerId: printer.id }, forWhom, compliance)),
     (done) => (done.replayed ? [] : compliance.pendingFor(done.result.refused)),
     (error) => (error instanceof LabelRefusedError ? compliance.pendingFor([error.refusal, ...error.others]) : []),
   )
@@ -443,7 +444,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
   const reason = body.reason.trim()
   // B-W2b-254: a reprint stands before the label gate too.
   const compliance = await labelPrintGate(caller, gatedLabel(header), [body.workOrderSizeId])
@@ -459,7 +460,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     const cell = facts.cells.find((row) => row.cellId === body.workOrderSizeId)
     const refusal = batchReprintRefusal({ workOrder: current, tracking: facts.style.tracking, cell, cellId: body.workOrderSizeId, count: body.count })
     if (refusal) refuse(refusal)
-    const gate = gateRefusal(cell!, await renderCell(tx, current, cell!, batchIdentification(current), printDay(tools.now), languages)) ?? compliance.refusalFor(cell!.cellId)
+    const gate = gateRefusal(cell!, await renderCell(tx, current, cell!, batchIdentification(current), printDay(tools.now), forWhom)) ?? compliance.refusalFor(cell!.cellId)
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()
@@ -493,7 +494,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
   const { header } = await namedSerial(caller, serialId, options.checked)
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
   const reason = body.reason.trim()
   // B-W2b-254: a reprint stands before the label gate too.
   const compliance = await labelPrintGate(caller, gatedLabel(header))
@@ -508,7 +509,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
     const createdById = await namedBy(tools, current.siteId)
     const facts = await labelFacts(tx, current)
     const cell = facts.cells.find((row) => row.cellId === serial.workOrderSizeId)!
-    const gate = gateRefusal(cell, await renderCell(tx, current, cell, serialIdentification(current, serial), printDay(tools.now), languages)) ?? compliance.refusalFor(cell.cellId)
+    const gate = gateRefusal(cell, await renderCell(tx, current, cell, serialIdentification(current, serial), printDay(tools.now), forWhom)) ?? compliance.refusalFor(cell.cellId)
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()

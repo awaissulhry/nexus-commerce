@@ -51,7 +51,7 @@ import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
 import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
-import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
+import { assertFloorReady, forWhomOf, pressPrinter } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
@@ -123,7 +123,7 @@ interface Looked {
   readonly stationId: string | null
   readonly timeZone: string
   readonly printer: { readonly printer: LabelPrinterRow | null; readonly refusal: Awaited<ReturnType<typeof pressPrinter>>['refusal'] }
-  readonly languages: Awaited<ReturnType<typeof languagesOf>>
+  readonly forWhom: Awaited<ReturnType<typeof forWhomOf>>
   readonly labels: LabelGate
   /** Why these garments get no label now; what no reason passes comes first. */
   readonly labelStop: LabelStop | null
@@ -202,7 +202,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   }
 
   const printer = await pressPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
+  const forWhom = await forWhomOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
     cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
@@ -210,7 +210,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
   const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
-  const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, languages, gate: labels, certificateSaid: !gate.certificate.allowed })
+  const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, forWhom, gate: labels, certificateSaid: !gate.certificate.allowed })
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
   if (stage.kind === 'RELEASE') {
     const open = releaseWaits(gate.checks)
@@ -223,7 +223,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
       throw pass ? new OverrideNeededError([{ code: pass, words: refusal.message, overridable: true }]) : new ReleaseRefusedError([{ code: 'LABELS', state: 'OPEN', message: refusal.message, fix: refusal.fix }])
     }
   }
-  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, labelStop, compliance: { wait, pending } }
+  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, forWhom, labels, labelStop, compliance: { wait, pending } }
 }
 
 interface Passed {
@@ -332,7 +332,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
       garments,
       printer: seen.printer.printer,
       noPrinter: seen.printer.refusal,
-      languages: seen.languages,
+      forWhom: seen.forWhom,
       compliance: seen.labels,
     })
     printed = labelled.printed

@@ -27,7 +27,7 @@ const GOOD = allGood(POINTS, NEW_DRAFT)
 
 describe('a garment label that cannot print: why, and the one thing to do', () => {
   const NOTHING = { size: null, scaleId: null, open: [], languages: [], printer: null, label: null }
-  const may = { printers: true, sizes: true, labels: true, certificates: true }
+  const may = { printers: true, sizes: true, labels: true, certificates: true, personRecord: true, personReview: true }
   const line = (wait: Partial<Wait>, rights = may, locale: 'en' | 'it' = 'en') =>
     renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [CHECK_NS]) }, createElement(WaitLine, { wait: { ...LABEL, ...wait }, prefix: '/w/A', may: rights }))).replaceAll('&amp;', '&').replaceAll('&#x27;', "'")
 
@@ -47,6 +47,19 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(line(bare)).toContain('Size 50 does not say which body it is for')
     expect(line(bare)).toContain('href="/w/A/products/sizes/scale-1"')
     expect(line({ ...bare, labelWhy: { ...bare.labelWhy, open: [{ point: 'chest', missing: 'max' }] } })).toContain('Size 50 says one end only of: chest.')
+  })
+
+  it('a garment made to measure: the measure that is missing is added, the measures nobody confirmed are looked at, each with one button', () => {
+    const waits = { label: 'PERSON_TO_CHECK', labelWhy: { ...NOTHING, profileId: 'profile-1' } }
+    expect(line(waits)).toContain('This garment is made to measure, and nobody has confirmed the measures yet. You can release it without the label, with a reason.')
+    expect(line(waits)).toContain('href="/w/A/sales/made-to-measure/profile-1?do=review"')
+    expect(line(waits, { ...may, personReview: false })).not.toContain('<a')
+    const bare = { ...waits, label: 'NO_PERSON_MEASURES' }
+    expect(line(bare)).toContain('a body measure for the label is missing')
+    expect(line(bare)).toContain('href="/w/A/sales/made-to-measure/profile-1?do=revision"')
+    // The order names nobody's measures: there is no record to open.
+    expect(line({ ...bare, labelWhy: NOTHING })).toContain('its order has no record of measures')
+    expect(line({ ...bare, labelWhy: NOTHING })).not.toContain('<a')
   })
 
   it('a certificate that waits for an answer, or a rule: said, with the way to it, and no reason is offered', () => {

@@ -53,6 +53,8 @@ export const clearerOut = output({ name: z.string().nullable(), where: z.enum(['
 export const labelWhyOut = output({
   size: z.string().nullable(),
   scaleId: id().nullable(),
+  /** The record of measures that a made-to-measure label waits for: only its id. */
+  profileId: id().nullable(),
   /** Its body measures with one end only, and which end is missing. */
   open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
   languages: z.array(z.string()),

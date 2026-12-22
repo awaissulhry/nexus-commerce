@@ -19,7 +19,7 @@ import { derivedId } from '../../inventory/unplanned/store'
 import { finalWorkOrder, inspectorOf, mayOn } from '../../quality/final/access'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
-import { asTenantSystem, languagesOf, pressPrinter } from './facts'
+import { asTenantSystem, forWhomOf, pressPrinter } from './facts'
 import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog } from './label-log'
 import { gatedLabel, namedBy, printInCommand, printLines, reprintSerial, type PrintedLine } from './labels'
 import { labelStopOf, labelWhyOf } from './stop'
@@ -260,14 +260,14 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
   const cells = body.workOrderSizeId === undefined ? all : all.filter((cell) => cell.id === body.workOrderSizeId)
   const tracking = (await caller.withClient((client) => readStyle(client, header.styleId)))?.tracking ?? 'BATCH'
   const printer = await pressPrinter(caller, header, body.printerId)
-  const languages = await languagesOf(caller, all)
+  const forWhom = await forWhomOf(caller, all)
   const gate = await labelPrintGate(caller, gatedLabel(header), cells.map((cell) => cell.id))
   // What has left gets no label any more (the floor's own login sees no shipment).
   const gone = await asTenantSystem(caller).withClient((db: Reader) => goneOf(db, cells.map((cell) => cell.id)))
   // Why a size prints none now: read with the caller's own eyes, before the command opens.
   const stops = new Map<string, OwedWait>()
   for (const cell of cells) {
-    const stop = await labelStopOf(caller, header, { cellId: cell.id, tracking, printer: printer.refusal, languages, gate, certificateSaid: false })
+    const stop = await labelStopOf(caller, header, { cellId: cell.id, tracking, printer: printer.refusal, forWhom, gate, certificateSaid: false })
     if (stop) stops.set(cell.id, { workOrderSizeId: cell.id, label: stop.wait, labelWhy: labelWhyOf(stop.refusal.why) })
   }
   const { result } = await command(caller, { name: 'production.printLabelsOwed', idempotencyKey, input: { ...body } }, async (tools) => {
@@ -284,7 +284,7 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
       const now = owed.filter((cell) => !stops.has(cell.workOrderSizeId))
       work.waits = owed.flatMap((cell) => stops.get(cell.workOrderSizeId) ?? [])
       if (now.length > 0 && printer.printer) {
-        work.printed = (await printInCommand(tools, header.id, { cells: now.map((cell) => ({ ...cell, count: Math.min(cell.count, MAX_BATCH_LABELS) })), printerId: printer.printer.id }, languages, gate, { bundleId: null, owed: true })).printed
+        work.printed = (await printInCommand(tools, header.id, { cells: now.map((cell) => ({ ...cell, count: Math.min(cell.count, MAX_BATCH_LABELS) })), printerId: printer.printer.id }, forWhom, gate, { bundleId: null, owed: true })).printed
       }
     }
     // Written also when nothing prints: who pressed, and what every size waited for.

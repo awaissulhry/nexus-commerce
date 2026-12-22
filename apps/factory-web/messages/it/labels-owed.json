@@ -43,6 +43,8 @@
     "PRINTER_TOO_SMALL": "La stampante ha etichette più piccole.",
     "NO_MEASURES": "La taglia {size} non dice per quale corpo è.",
     "MEASURES_TO_CHECK": "La taglia {size} ha le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
+    "NO_PERSON_MEASURES": "È su misura, e manca una misura del corpo per l'etichetta.",
+    "PERSON_TO_CHECK": "È su misura, e nessuno ha ancora confermato le misure.",
     "NO_LANGUAGE": "Una lingua del cliente non è sull'etichetta.",
     "NO_ROOM": "Le parole non stanno sull'etichetta.",
     "RETIRED": "L'etichetta è stata messa via.",
@@ -54,6 +56,7 @@
     "printerAdd": "Aggiungi una stampante",
     "printerChange": "Cambia la stampante",
     "sizes": "Apri le taglie",
+    "measures": "Apri le misure",
     "certificate": "Apri la modifica",
     "label": "Apri l'etichetta"
   }

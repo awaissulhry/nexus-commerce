@@ -272,6 +272,9 @@ export interface LabelRights {
   readonly sizes: boolean
   readonly labels: boolean
   readonly certificates: boolean
+  /** The records of measures of garments made to measure: write one, confirm one. */
+  readonly personRecord: boolean
+  readonly personReview: boolean
 }
 
 /** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
@@ -286,6 +289,12 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
     case 'NO_MEASURES':
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: wait.label === 'NO_MEASURES' ? 'MEASURES' : 'MEASURES_TO_CHECK', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'NO_PERSON_MEASURES':
+    case 'PERSON_TO_CHECK': {
+      // Without a record of measures there is nothing to open: the label goes on from elsewhere, with a reason.
+      const review = wait.label === 'PERSON_TO_CHECK'
+      return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: review ? 'PERSON_TO_CHECK' : 'PERSON', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null
+    }
     case 'CERTIFICATE':
       return may.certificates ? { key: 'CHANGE', href: `${prefix}/compliance/certificates?view=changes` } : null
     case 'NO_LANGUAGE':
@@ -343,6 +352,7 @@ export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'lang
   if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
   if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
   if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
+  if (wait.label === 'NO_PERSON_MEASURES' && !wait.labelWhy?.profileId) return 'wait.NO_PERSON_RECORD'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
 }
 /** The facts in those words; `named`: a language, a paper by its name. */

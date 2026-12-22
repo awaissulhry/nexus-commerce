@@ -304,7 +304,7 @@ function QualityCheckContainer() {
           labelsOwed: <LabelsOwed on={{ ...(session.company ? { companyId: session.company.id } : {}) }} guard={guard} version={now.getTime()} />,
           // The label made, the lists and the piece are read again: the wait is gone.
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderOf(rows)} papersSaid={(baskets.value ?? []).some(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((wait) => wait.code === 'DOCUMENTS'))} onMade={() => void load()} />,
-          mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage') },
+          mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage'), personRecord: holds.has('sales.mtm.record') && holds.has('sales.measurements.view'), personReview: holds.has('sales.mtm.review') && holds.has('sales.measurements.view') },
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}
         onAction={onAction}

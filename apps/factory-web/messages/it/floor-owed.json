@@ -44,6 +44,8 @@
     "PRINTER_TOO_SMALL": "La stampante ha etichette più piccole. Mettine di più grandi, e dillo all'ufficio.",
     "NO_MEASURES": "La taglia {size} non ha ancora le misure del corpo. Le scrive l'ufficio.",
     "MEASURES_TO_CHECK": "Prima l'ufficio guarda le misure del corpo della taglia {size}.",
+    "NO_PERSON_MEASURES": "È su misura, e manca una misura del corpo. L'ufficio la aggiunge.",
+    "PERSON_TO_CHECK": "È su misura. Prima l'ufficio guarda le misure.",
     "NO_LANGUAGE": "Sull'etichetta manca una lingua. La aggiunge l'ufficio.",
     "NO_ROOM": "Le parole non stanno sull'etichetta. Fa spazio l'ufficio.",
     "RETIRED": "L'etichetta è stata messa via. Ne crea una nuova l'ufficio.",

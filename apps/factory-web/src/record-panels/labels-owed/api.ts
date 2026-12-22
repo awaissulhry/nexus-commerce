@@ -38,7 +38,7 @@ export const readLabelsOwed = (api: ApiClient, on: OwedSubject, signal?: AbortSi
 const waitSchema = z.object({
   workOrderSizeId: z.string(),
   label: z.enum(LABEL_WAITS),
-  labelWhy: z.object({ size: z.string().nullable(), scaleId: z.string().nullable(), printer: z.object({ id: z.string() }).nullable() }).nullable(),
+  labelWhy: z.object({ size: z.string().nullable(), scaleId: z.string().nullable(), profileId: z.string().nullable().optional(), printer: z.object({ id: z.string() }).nullable() }).nullable(),
 })
 export type OwedWait = z.infer<typeof waitSchema>
 export const owedPrintedSchema = z.object({ printed: z.number(), problem: z.boolean(), waits: z.array(waitSchema) })

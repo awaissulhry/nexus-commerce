@@ -17,7 +17,7 @@ export function usePeopleWords(): (people: readonly Person[]) => string {
   return (people) => people.map((person) => t(`where.${person.where}`, { name: person.name ?? t('anInspector') })).join(', ')
 }
 
-const NOBODY: LabelRights = { printers: false, sizes: false, labels: false, certificates: false }
+const NOBODY: LabelRights = { printers: false, sizes: false, labels: false, certificates: false, personRecord: false, personReview: false }
 
 /**
  * One thing a release waits for: what, who clears it, and when they were told (only when they were). A reader whose own role clears it is

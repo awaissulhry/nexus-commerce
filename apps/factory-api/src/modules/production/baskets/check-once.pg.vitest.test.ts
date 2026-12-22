@@ -1199,7 +1199,7 @@ describe('a label that cannot print is no dead end: the screen says why before t
   const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
   /** The one wait of a basket, as a screen reads it: why there is no label, with its facts, and the code a reason passes it with. */
   const stuck = (label: string, why: Json | null) => [expect.objectContaining({ code: 'LABELS', pass: 'GARMENT_LABELS_OUTSIDE', label, labelWhy: why })]
-  const NOTHING = { size: null, scaleId: null, open: [], languages: [], printer: null, label: null }
+  const NOTHING = { size: null, scaleId: null, profileId: null, open: [], languages: [], printer: null, label: null }
   const measures = (value: Json | null) => admin(`UPDATE "Size" s SET "bodyMeasures" = $2 FROM "Style" y WHERE y.id = $1 AND s."scaleId" = y."sizeScaleId" AND s.code = '50'`, [A.style, value === null ? null : JSON.stringify(value)])
   const printerIs = (set: string) => admin(`UPDATE "Printer" SET ${set} WHERE id = $1`, [A.printer])
   let usual: Json

@@ -25,7 +25,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   may: { print: true, elsewhere: true },
   ...extra,
 })
-const every = owedRightsOf(['print.manage', 'product.styles.manage', 'compliance.labels.manage', 'compliance.certificates.manage'])
+const every = owedRightsOf(['print.manage', 'product.styles.manage', 'compliance.labels.manage', 'compliance.certificates.manage', 'sales.measurements.view', 'sales.mtm.record', 'sales.mtm.review'])
 const draw = (lines: readonly OwedLine[], extra: Partial<LabelsOwedModel> = {}, locale: 'en' | 'it' = 'en') =>
   renderToStaticMarkup(
     createElement(I18nProvider, { locale, messages: messagesFor(locale, [LABELS_OWED_NS]) }, createElement(LabelsOwedView, { model: { read: { total: lines.reduce((sum, one) => sum + one.owed, 0), lines: [...lines] }, prefix: '/w/SEED', rights: every, busy: null, draft: null, waits: [], problem: null, ...extra }, onAction: () => undefined })),
@@ -85,6 +85,11 @@ describe('labels still to print', () => {
     const wait = { workOrderSizeId: 'cell-1', label: 'MEASURES_TO_CHECK' as const, labelWhy: { size: '50', scaleId: 'scale-1', printer: null } }
     expect(wayOf(wait, 'style-1', '/w/SEED', every)).toEqual({ key: 'sizes', href: '/w/SEED/products/sizes/scale-1' })
     expect(wayOf(wait, 'style-1', '/w/SEED', owedRightsOf([]))).toBeNull()
+    const made = (label: 'NO_PERSON_MEASURES' | 'PERSON_TO_CHECK') => ({ ...wait, label, labelWhy: { size: null, scaleId: null, profileId: 'profile-1', printer: null } })
+    expect(wayOf(made('PERSON_TO_CHECK'), 'style-1', '/w/SEED', every)?.href).toBe('/w/SEED/sales/made-to-measure/profile-1?do=review')
+    expect(wayOf(made('NO_PERSON_MEASURES'), 'style-1', '/w/SEED', every)?.href).toBe('/w/SEED/sales/made-to-measure/profile-1?do=revision')
+    // Who may not read a person's measures gets no way to them.
+    expect(wayOf(made('PERSON_TO_CHECK'), 'style-1', '/w/SEED', owedRightsOf(['sales.mtm.review']))).toBeNull()
   })
 
   it('an act that did not go says so in words', () => {

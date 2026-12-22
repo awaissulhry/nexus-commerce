@@ -1,0 +1,33 @@
+import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { certificateGateFor, measurementsOf, type GateAnswer } from '../certificates/gate'
+import type { Reader } from './store'
+
+/** One cell of a garment label: its size, and whose measures it is made to (WorkOrderSize.measurementProfileId). */
+export interface LabelledCell {
+  readonly styleId: string
+  readonly colourwayId: string
+  readonly size: string
+  readonly measurementProfileId?: string | null
+}
+
+/** What every garment label asks of the certificate, at this one place: does it cover the garment on that day. */
+export const labelCertificate = (client: Reader, cell: LabelledCell, date: BusinessDate): Promise<GateAnswer> => certificateGateFor(client, { styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size }, date)
+
+/**
+ * The records of measures that labels of garments made to measure speak from, by the revision each garment is cut to: that revision, then the
+ * later ones of the same person, the newest first (factory-domain compliance/labels/person says which one the label takes). Body data: the
+ * floor role reads none of it, so a floor request asks through the tenant's system view, and no screen shows what is read here.
+ */
+export async function personsOnLabels(client: Reader, profileIds: readonly string[]): Promise<Map<string, PersonMeasures[]>> {
+  const ids = [...new Set(profileIds)]
+  if (ids.length === 0) return new Map()
+  const own = await client.measurementProfile.findMany({ where: { id: { in: ids } }, select: { ...REVISION, partyId: true, riderName: true, garmentType: true, revision: true } })
+  const out = new Map<string, PersonMeasures[]>()
+  for (const row of own) {
+    const later = await client.measurementProfile.findMany({ where: { partyId: row.partyId, riderName: row.riderName, garmentType: row.garmentType, revision: { gt: row.revision } }, select: REVISION, orderBy: { revision: 'desc' } })
+    out.set(row.id, [row, ...later].map((revision) => ({ profileId: revision.id, checked: revision.reviewStatus === 'CONFIRMED', measures: measurementsOf(revision.measurements) })))
+  }
+  return out
+}
+const REVISION = { id: true, reviewStatus: true, measurements: true } as const

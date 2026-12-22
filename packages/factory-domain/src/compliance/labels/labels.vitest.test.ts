@@ -261,6 +261,37 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(paths(renderLabel(TEMPLATE, { ...waiting, size: { ...waiting.size, waitsForALook: false } }).problems)).toEqual([])
   })
 
+  it('a garment made to measure has no size: the label says so in its languages, and on a protective garment whose body it is made for', () => {
+    const active = { ...TEMPLATE, status: 'ACTIVE' as const }
+    const whole = { chest: { value: '102.5', unit: 'cm' }, waist: { value: '88', unit: 'cm' }, height: { value: '179', unit: 'cm' }, sleeve: { value: '64', unit: 'cm' } }
+    const made = (person: NonNullable<NonNullable<LabelValues['size']>['person']>, extra: Partial<LabelValues> = {}): LabelValues => ({
+      ...VALUES,
+      sample: false,
+      identification: { kind: 'BATCH', value: 'BA-00012', recordType: 'WorkOrder', recordId: '00000000-0000-7000-8000-0000000000f1', reference: 'WO-00012' },
+      size: { code: 'MTM', label: null, scaleId: VALUES.size!.scaleId, scaleCode: VALUES.size!.scaleCode, bodyMeasures: null, toMeasure: true, person },
+      ...extra,
+    })
+    const label = renderLabel(active, made([{ profileId: 'p1', checked: true, measures: whole }]))
+    expect(label).toMatchObject({ printable: true, problems: [] })
+    expect(block(label, 'size')).toMatchObject({ value: 'MTM', lines: [{ text: 'Su misura / Made to measure' }] })
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'chest 102.5 cm, height 179 cm, waist 88 cm', source: { kind: 'MEASUREMENTS', recordType: 'MeasurementProfile', recordId: 'p1' } })
+    expect(garmentLabelZpl(label, 203)).not.toContain('64')
+
+    // It waits in words, and those words hold no measure of the person.
+    const unseen = renderLabel(active, made([{ profileId: 'p1', checked: false, measures: whole }]))
+    expect(paths(unseen.problems)).toEqual(['personMeasuresToCheck'])
+    expect(JSON.stringify(unseen)).not.toMatch(/102\.5|179/)
+    expect(paths(renderLabel(active, made([{ profileId: 'p1', checked: true, measures: { chest: whole.chest } }])).problems)).toEqual(['personMeasures'])
+    expect(renderLabel(active, made([])).problems).toEqual([{ path: 'personMeasures', message: expect.stringContaining('names no record of measures') }])
+
+    // A preview has nobody yet; a garment that protects nobody says no body at all.
+    const sample = renderLabel(TEMPLATE, made([], { sample: true }))
+    expect(sample.problems).toEqual([])
+    expect(block(sample, 'bodyMeasures')).toMatchObject({ value: null, placeholder: true, lines: [{ text: 'height --- cm, chest --- cm' }] })
+    const plain = renderLabel({ ...active, layout: { ...active.layout, fields: ['model', 'size', 'bodyMeasures', 'care'] } }, made([{ profileId: 'p1', checked: true, measures: whole }], { style: { ...STYLE, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }, certificate: null }))
+    expect(plain.blocks.map((entry) => entry.field)).not.toContain('bodyMeasures')
+  })
+
   it('wraps, dates and measures as printed', () => {
     expect(wrapText('Contiene parti non tessili di origine animale', 20)).toEqual(['Contiene parti non', 'tessili di origine', 'animale'])
     expect(wrapText('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10)).toEqual(['ABCDEFGHIJ', 'KLMNOPQRST', 'UVWXYZ'])

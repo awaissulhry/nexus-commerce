@@ -79,7 +79,7 @@ describe('a garment label nobody can print', () => {
     const refused = (code: LabelRefusal['code'], cause?: LabelCause) => ({ code, ...(cause ? { why: { cause } } : {}) })
     expect([labelWaitOf(refused('LABEL_NOT_PRINTABLE'), false), labelWaitOf(refused('NO_PRINTER'), true), labelWaitOf(refused('LABEL_NOT_PRINTABLE'), true)]).toEqual(['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'])
     // Each thing that can be put right is said by its own name, never only "it cannot be printed".
-    expect((['PRINTER', 'MEASURES', 'TO_CHECK', 'LANGUAGE', 'ROOM', 'RULE'] as const).map((cause) => labelWaitOf(refused('LABEL_NOT_PRINTABLE', cause), true))).toEqual(['PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_LANGUAGE', 'NO_ROOM', 'RULE'])
+    expect((['PRINTER', 'MEASURES', 'TO_CHECK', 'PERSON', 'PERSON_TO_CHECK', 'LANGUAGE', 'ROOM', 'RULE'] as const).map((cause) => labelWaitOf(refused('LABEL_NOT_PRINTABLE', cause), true))).toEqual(['PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_TO_CHECK', 'NO_LANGUAGE', 'NO_ROOM', 'RULE'])
     expect(labelWaitOf(refused('TEMPLATE_NOT_ACTIVE'), true)).toBe('RETIRED')
   })
 

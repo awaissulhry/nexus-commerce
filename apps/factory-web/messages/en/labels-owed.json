@@ -43,6 +43,8 @@
     "PRINTER_TOO_SMALL": "The printer has smaller labels.",
     "NO_MEASURES": "Size {size} does not say which body it is for.",
     "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
+    "NO_PERSON_MEASURES": "It is made to measure, and a body measure for the label is missing.",
+    "PERSON_TO_CHECK": "It is made to measure, and nobody has confirmed the measures yet.",
     "NO_LANGUAGE": "A language of the buyer is not on the label.",
     "NO_ROOM": "The words do not fit on the label.",
     "RETIRED": "The label was put away.",
@@ -54,6 +56,7 @@
     "printerAdd": "Add a printer",
     "printerChange": "Change the printer",
     "sizes": "Open the size list",
+    "measures": "Open the measures",
     "certificate": "Open the change",
     "label": "Open the label"
   }

@@ -32,8 +32,11 @@ export interface OwedRights {
   readonly sizes: boolean
   readonly labels: boolean
   readonly certificates: boolean
+  /** The records of measures of garments made to measure: write one, confirm one. */
+  readonly personRecord: boolean
+  readonly personReview: boolean
 }
-export const owedRightsOf = (permissions: readonly string[]): OwedRights => ({ printers: permissions.includes('print.manage'), sizes: permissions.includes('product.styles.manage'), labels: permissions.includes('compliance.labels.manage'), certificates: permissions.includes('compliance.certificates.manage') })
+export const owedRightsOf = (permissions: readonly string[]): OwedRights => ({ printers: permissions.includes('print.manage'), sizes: permissions.includes('product.styles.manage'), labels: permissions.includes('compliance.labels.manage'), certificates: permissions.includes('compliance.certificates.manage'), personRecord: permissions.includes('sales.mtm.record') && permissions.includes('sales.measurements.view'), personReview: permissions.includes('sales.mtm.review') && permissions.includes('sales.measurements.view') })
 
 /** Why a label does not print now: where it is put right, for who may (`do.<key>`); an order without a label has its own act on the line. */
 export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: OwedRights): { readonly key: string; readonly href: string } | null {
@@ -46,6 +49,12 @@ export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: Owed
     case 'NO_MEASURES':
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: 'sizes', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'NO_PERSON_MEASURES':
+    case 'PERSON_TO_CHECK': {
+      // Without a record of measures there is nothing to open: the label goes on from elsewhere, with a reason.
+      const review = wait.label === 'PERSON_TO_CHECK'
+      return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: 'measures', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null
+    }
     case 'CERTIFICATE':
       return may.certificates ? { key: 'certificate', href: `${prefix}/compliance/certificates?view=changes` } : null
     case 'NO_TEMPLATE':
