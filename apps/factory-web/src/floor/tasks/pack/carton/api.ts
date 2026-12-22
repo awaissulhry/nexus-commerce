@@ -78,6 +78,8 @@ export const benchSchema = z.object({
     }),
   ),
   cartons: z.array(cartonSchema),
+  /** False: garments on it are not all released by quality. */
+  allReleased: z.boolean(),
   openCartonId: z.string().nullable(),
   packagingTypes: z.array(packagingSchema),
   suggestedPackagingTypeId: z.string().nullable(),

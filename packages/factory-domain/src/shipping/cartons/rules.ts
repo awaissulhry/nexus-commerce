@@ -32,6 +32,8 @@ export const CARTON_REFUSALS = [
   'SERIAL_NEEDED',
   'SIZE_NEEDED',
   'NOT_RELEASED',
+  /** The garments are beyond their release and no reason on the shipment passed them (modules/shipping/cells passStoredUnreleased). */
+  'BEYOND_RELEASE',
   'NOT_FOR_ORDER',
   'OTHER_SHIPMENT',
   'ALREADY_PACKED',
@@ -338,6 +340,12 @@ export function renumbered(parcels: readonly NumberedParcel[]): { readonly id: s
 
 /** The carton's marks say what it is now: closed, its "n of N" its place and the shipment's count, printed since. */
 export const marksCurrent = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber !== null && parcel.marksPrinted && parcel.cartonNumber === parcel.seq && parcel.cartonCount === count
+
+/**
+ * The box's printed label says what the box is now. A box without a number (the office's, in a DRAFT) is labelled with its place and
+ * the count of that moment: whatever changes them, or anything else its label shows, clears its mark (modules/shipping/cartons/store).
+ */
+export const labelCurrent = (parcel: NumberedParcel, count: number): boolean => (parcel.cartonNumber === null ? parcel.marksPrinted : marksCurrent(parcel, count))
 
 /**
  * Whether a box's label prints now. A closed (numbered) box always. A box the office packed was never closed at the bench, so it has no

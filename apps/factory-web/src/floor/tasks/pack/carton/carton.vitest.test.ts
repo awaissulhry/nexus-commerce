@@ -82,6 +82,7 @@ const bench = (extra: Partial<Bench> = {}): Bench => ({
   hold: null,
   grid: [row([0, 0, 0])],
   cartons: [],
+  allReleased: true,
   openCartonId: null,
   packagingTypes: TYPES,
   suggestedPackagingTypeId: 'big',

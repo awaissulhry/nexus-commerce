@@ -38,6 +38,7 @@
     "SERIAL_NEEDED": "Questo modello si traccia per seriale: scansiona l'etichetta seriale del capo.",
     "SIZE_NEEDED": "Questa etichetta di lotto non dice la taglia: tocca la taglia nella griglia.",
     "NOT_RELEASED": "Non ancora rilasciato dalla qualità: resta fuori dal cartone.",
+    "BEYOND_RELEASE": "Questi capi non sono ancora rilasciati dalla qualità: chiedi alla qualità o all'ufficio.",
     "NOT_FOR_ORDER": "Un campione fatto per nessun ordine: non parte con la spedizione di un ordine.",
     "OTHER_SHIPMENT": "Già imballato in un'altra spedizione.",
     "ALREADY_PACKED": "Già in un cartone di questa spedizione.",

@@ -8,7 +8,7 @@ import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '..
 import { readShipment } from '../store'
 import { benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from './garments'
 import { printMarks } from './marks'
-import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, readBench, renumberCartons, scannedOf } from './store'
+import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf } from './store'
 
 /**
  * The packing bench's cartons (B-W2b-384; LOG-007, LOG-010, LOG-013, LOG-008; design floor.pack "Scan into the carton",
@@ -27,14 +27,18 @@ import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, readBench,
  * Every write is one command on the Shipment while it is a DRAFT and not held. The scan itself is packing/scan.ts.
  */
 
-export async function getBench(caller: CommandCaller, shipmentId: string) {
+export async function getBench(callers: PackCallers, shipmentId: string) {
+  const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
-  return caller.withClient((client) => benchView(client, shipment))
+  const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
+  return caller.withClient((client) => benchView(client, shipment, pdfPrinted))
 }
 
-export async function getShipmentCartons(caller: CommandCaller, shipmentId: string) {
+export async function getShipmentCartons(callers: PackCallers, shipmentId: string) {
+  const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId, SHIPPING_VIEW, SHIPPING_VIEW)
-  return caller.withClient((client) => benchView(client, shipment))
+  const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
+  return caller.withClient((client) => benchView(client, shipment, pdfPrinted))
 }
 
 /** shipping.pack: one scanned garment out of the carton. */
@@ -42,6 +46,7 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
   const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
   const floorReason = await floorUnreleasedReason(callers, shipment.id)
+  const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(caller, { name: 'shipping.takeOutOfCarton', idempotencyKey, input: { shipmentId, parcelId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     if (current.status !== 'DRAFT') refused(cartonRefusal('NOT_DRAFT', { status: current.status }))
@@ -69,6 +74,7 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     // A closed carton opens again: its contents changed, so its number and marks no longer say what it holds.
     const reopened = carton.closed
     if (reopened) await tools.tx.parcel.update({ where: { id: carton.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+    else await draftLabelsDue(tools.tx, { shipmentId: current.id, parcelIds: [carton.id] })
     tools.audit({
       action: 'shipping.takeOutOfCarton',
       recordType: 'Shipment',
@@ -79,7 +85,7 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     })
     tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: current.status, change: piece.kind === 'SERIAL' ? 'serials' : 'lines', partyId: current.partyId /* B-SA-004 */ } })
     const after = (await readShipment(tools.tx, current.id))!
-    return { takenOut: { parcelId: carton.id, cartonSeq: carton.seq, cellId: line.workOrderSizeId, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened }, bench: await benchView(tools.tx, after) }
+    return { takenOut: { parcelId: carton.id, cartonSeq: carton.seq, cellId: line.workOrderSizeId, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened }, bench: await benchView(tools.tx, after, pdfPrinted) }
   })
   return result
 }
@@ -167,5 +173,6 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
     }
   }
   const after = await caller.withClient((client) => readShipment(client, shipment.id))
-  return { ...result, marks, bench: await caller.withClient((client) => benchView(client, after!)) }
+  const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
+  return { ...result, marks, bench: await caller.withClient((client) => benchView(client, after!, pdfPrinted)) }
 }

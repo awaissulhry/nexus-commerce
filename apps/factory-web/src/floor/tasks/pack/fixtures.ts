@@ -142,6 +142,7 @@ const bench = (extra: Partial<Bench> = {}): Bench => ({
   hold: null,
   grid: grid({}),
   cartons: [],
+  allReleased: true,
   openCartonId: null,
   packagingTypes: TYPES,
   suggestedPackagingTypeId: 'pk-big',
@@ -212,6 +213,7 @@ function step(value: Bench, screen: Screen = {}): BenchStep {
     left,
     main: benchMain(cartons, left),
     hold: value.hold ? holdReasonOf(value.hold.reason) : null,
+    allReleased: value.allReleased,
     flash: screen.flash ?? null,
     takeOut: out ? { cartonId: out.id, seq: out.seq } : null,
     choosing: screen.choosing ?? null,
@@ -328,6 +330,7 @@ export const designScreen = defineDesignScreen<PackViewModel>({
     { id: 'refused-size', label: 'A wrong piece: wrong size', model: base(pack(inProgress, { flash: refused('GIA-01-NERO-56', 'WRONG_SIZE') })) },
     { id: 'refused-extra', label: 'An extra piece', model: base(pack(complete, { flash: refused('GIA-01-NERO-50', 'EXTRA_PIECE') })) },
     { id: 'refused-not-released', label: 'Not released by quality yet', model: base(pack(inProgress, { flash: refused('SN-7K-00A09X-1', 'NOT_RELEASED') })) },
+    { id: 'refused-beyond-release', label: 'Garments beyond their release, no reason from the office', model: base(pack(bench({ ...inProgress, allReleased: false }), { flash: refused('GIA-01-NERO-52', 'BEYOND_RELEASE') })) },
     { id: 'refused-serial-needed', label: 'A serial-tracked style scanned by its batch label', model: base(pack(withSerials, { flash: refused('BT-DM-26-055', 'SERIAL_NEEDED') })) },
     { id: 'refused-unknown', label: 'A code that is no garment label', model: base(pack(inProgress, { flash: refused('XYZ-123', 'UNKNOWN_CODE') })) },
     {

@@ -3,12 +3,12 @@
   "empty": "Vuoto · non compare sull’etichetta",
   "hint": "Vuoto = la riga non compare sull’etichetta.",
   "due": {
-    "before_one": "Il collo {boxes} è stato stampato prima di questa modifica: ristampa la sua etichetta.",
-    "before_other": "I colli {boxes} sono stati stampati prima di questa modifica: ristampa le loro etichette.",
+    "before_one": "L’etichetta stampata del collo {boxes} non è più aggiornata: ristampala.",
+    "before_other": "Le etichette stampate dei colli {boxes} non sono più aggiornate: ristampale.",
     "other_one": "L’etichetta del collo {boxes} non è ancora stampata o non è aggiornata.",
     "other_other": "Le etichette dei colli {boxes} non sono ancora stampate o non sono aggiornate.",
-    "draft_one": "L’etichetta del collo {boxes} si può già stampare. Se cambia il contenuto, ristampala.",
-    "draft_other": "Le etichette dei colli {boxes} si possono già stampare. Se cambia il contenuto, ristampale."
+    "draft_one": "L’etichetta del collo {boxes} si può già stampare. Resta valida dopo «Segna come imballata», se non cambia nulla di ciò che riporta.",
+    "draft_other": "Le etichette dei colli {boxes} si possono già stampare. Restano valide dopo «Segna come imballata», se non cambia nulla di ciò che riportano."
   },
   "print": "Stampa le etichette",
   "printAgain": "Ristampa",

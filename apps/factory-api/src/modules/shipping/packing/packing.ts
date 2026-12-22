@@ -32,7 +32,7 @@ import { holdOnPacking } from '../../quality/holds/checks'
 import { pdfFileIdsOf } from '../ddt/store'
 import { readSettings } from '../settings/settings'
 import { PACKING_DOCUMENTS } from './contract'
-import { numberPackedBoxes, reopenUnscannedBoxes, settleBoxes } from '../cartons/store'
+import { draftLabelsDue, numberPackedBoxes, reopenUnscannedBoxes, settleBoxes } from '../cartons/store'
 import { contentsView, lockedStatus, packLineOf, packParcelOf, readContents, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { currentPackingListFile } from '../shipments/packing-list'
 
@@ -223,6 +223,7 @@ export async function addParcel(caller: CommandCaller, shipmentId: string, body:
       data: { id: parcelId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, seq, ...data, createdById: creatorOf(tools) },
       select: { id: true },
     })
+    await draftLabelsDue(tools.tx, { shipmentId: shipment.id }) // "of N" is another
     tools.audit({ action: 'shipping.addParcel', recordType: 'Parcel', recordId: parcelId, companyId: shipment.companyId, siteId: shipment.siteId, after: { shipmentId: shipment.id, seq, ...data } })
     return { parcelId }
   })
@@ -256,6 +257,7 @@ export async function removeParcel(caller: CommandCaller, shipmentId: string, pa
     for (const moved of renumberedParcels(rest)) {
       await tools.tx.parcel.update({ where: { id: moved.id }, data: { seq: moved.seq, version: { increment: 1 } }, select: { id: true } })
     }
+    await draftLabelsDue(tools.tx, { shipmentId: shipment.id })
     tools.audit({ action: 'shipping.removeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentId: shipment.id, seq: parcel.seq, ...measuresOf(parcel) } })
   })
 }
