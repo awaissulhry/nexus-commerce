@@ -2,6 +2,8 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_COUNTS_SCAN } from '@nexus/factory-domain/inventory/counts-depth/permissions'
 import { INVENTORY_ISSUE, INVENTORY_RECEIVE, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
+import { SALES_RETURNS_RECEIVE } from '@nexus/factory-domain/sales/returns/permissions'
+import { RECEIVING_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -58,6 +60,7 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
       later: orders.length - due.length,
     }
   })
+  const comesBack = await part('comesBack', may(SALES_RETURNS_RECEIVE), () => caller.withClient((db) => db.returnAuthorisation.count({ where: { siteId: context.siteId, status: { in: [...RECEIVING_STATUSES] } } })))
   const putAway = await part('putAway', may(INVENTORY_TRANSFER), async () => {
     const { tasks, more } = await inbox(caller, now)
     const mine = tasks.filter((task) => (PUT_AWAY as readonly string[]).includes(task.kind))
@@ -72,5 +75,5 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
     const places = (await toCount(caller, {}, now)).bins.filter((bin) => !bin.yours).map((bin) => ({ countId: bin.count.id, number: bin.count.number, locationId: bin.location.id, code: bin.location.labelCode ?? bin.location.code, name: bin.location.name, things: bin.lines }))
     return { places: places.slice(0, COUNT_MOST), more: Math.max(0, places.length - COUNT_MOST) }
   })
-  return { asOf: toUtcIso(now), today, calls, give, comesIn, putAway, send, count, unread }
+  return { asOf: toUtcIso(now), today, calls, give, comesIn, comesBack, putAway, send, count, unread }
 }

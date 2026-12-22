@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { NOT_GOOD_FAULTS } from '@nexus/factory-domain/inventory/deliveries/came'
 import { departmentView } from '../../production/baskets/contract'
 import { taskView } from '../tasks/contract'
 
@@ -45,7 +46,7 @@ export const callRow = output({
 
 const delivery = output({ id: id(), number: z.string(), supplier: z.string(), due: businessDate().nullable(), late: z.boolean(), things: z.number().int(), startedBefore: z.boolean() })
 
-export const PARTS = ['calls', 'give', 'comesIn', 'putAway', 'send', 'count'] as const
+export const PARTS = ['calls', 'give', 'comesIn', 'comesBack', 'putAway', 'send', 'count'] as const
 
 export const homeContract = defineContract({
   response: {
@@ -60,6 +61,8 @@ export const homeContract = defineContract({
       send: output({ boxes: z.number().int(), more: z.boolean() }).nullable(),
       count: output({ places: z.array(output({ countId: id(), number: z.string(), locationId: id(), code: z.string(), name: z.string(), things: z.number().int() })), more: z.number().int() }).nullable(),
       /** Parts that could not be read now: the phone says so and never "nothing to do". */
+      /** Boxes a customer sends back that the site expects; the grading is the office's. */
+      comesBack: z.number().int().nullable(),
       unread: z.array(z.enum(PARTS)),
     }),
   },
@@ -67,3 +70,69 @@ export const homeContract = defineContract({
 
 export const placeReadContract = defineContract({ response: { 200: output({ atWarehouse: z.boolean() }) } })
 export const placeContract = defineContract({ body: input({}), response: { 200: output({ atWarehouse: z.literal(true) }) } })
+
+// ---- a delivery at the door ------------------------------------------------------------------------------------------------------------
+
+const orderParams = input({ orderId: id() })
+export const deliveryContract = defineContract({
+  params: orderParams,
+  response: {
+    200: output({
+      order: output({ id: id(), number: z.string(), version: z.number().int(), supplier: z.string(), due: businessDate().nullable() }),
+      /** It takes no goods now (closed, not sent, all here already): the phone says so and shows no button. */
+      closed: z.boolean(),
+      lines: z.array(
+        output({
+          id: id(),
+          name: z.string(),
+          colour: z.string().nullable(),
+          /** HIDE: counted hide by hide, `open` is the area; else `open` is how many, in the order's own unit. */
+          tracking: z.string(),
+          uom: z.string(),
+          ordered: z.string(),
+          open: z.string(),
+          /** Leather: how many hides the order speaks of; null: it does not say. */
+          hides: z.number().int().nullable(),
+          /** It waits for a test or a paper after it came: it goes to the hold place by itself. */
+          waits: z.boolean(),
+        }),
+      ),
+    }),
+  },
+})
+
+export const takeInContract = defineContract({
+  params: orderParams,
+  body: input({
+    version: z.number().int().min(1),
+    lines: z
+      .array(
+        input({
+          purchaseOrderLineId: id(),
+          came: quantity().optional(),
+          /** Leather: how many hides, and the area of all of them. */
+          sum: input({ area: quantity(), hides: z.number().int().min(1).max(200) }).optional(),
+          notGood: input({ fault: z.enum(NOT_GOOD_FAULTS), quantity: quantity(), word: z.string().trim().max(200).nullish() }).optional(),
+        }),
+      )
+      .min(1)
+      .max(200),
+  }),
+  response: {
+    201: output({
+      receiptId: id(),
+      number: z.string(),
+      things: z.number().int(),
+      /** What lies at the door now and waits for its shelf. */
+      atDoor: z.number().int(),
+      onHold: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+      /** What the order still waits for after this. */
+      missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
+      /** Labels sent to the site's label printer; null: it has none. */
+      labels: z.number().int().nullable(),
+      undoUntil: instant(),
+    }),
+  },
+})
+
+export const deliveryBackContract = defineContract({ params: input({ receiptId: id() }), body: input({}), response: { 200: output({ receiptId: id(), number: z.string() }) } })
