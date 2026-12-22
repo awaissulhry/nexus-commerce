@@ -8,6 +8,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { DESIGNER_CONTACT_NS } from '../../../lib/designer-contact/model'
 import { isPdfFile } from '../../../lib/pdf/file-picture'
+import { inItsPlace, onlyReplaces } from './replaces'
 import { DesignLookWindow, lookHeldKey, type DesignLookModel } from './view/DesignLookWindow'
 
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
@@ -15,9 +16,9 @@ vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
 }))
 
 /** The look before a design goes to a customer: which design it is, its picture whatever the file is, and no send of what nobody saw. */
-const draw = (design: DesignLookModel['design']): string =>
+const draw = (design: DesignLookModel['design'], replaces = false): string =>
   renderToString(
-    createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DESIGNER_CONTACT_NS]) }, createElement(DesignLookWindow, { model: { open: true, customer: 'Seed Racing', order: 'SEED-SO-0107', design, busy: false, problem: null }, onSend: vi.fn(), onClose: vi.fn(), onOpenFile: vi.fn() })),
+    createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DESIGNER_CONTACT_NS]) }, createElement(DesignLookWindow, { model: { open: true, customer: 'Seed Racing', order: 'SEED-SO-0107', design, busy: false, problem: null, replaces }, onSend: vi.fn(), onClose: vi.fn(), onOpenFile: vi.fn() })),
   ).replaceAll('<!-- -->', '')
 
 describe('the look', () => {
@@ -34,6 +35,19 @@ describe('the look', () => {
   })
   it('no file, one still read and one that cannot be read: it does not go, and says why', () => {
     expect((['none', 'reading', 'failed'] as const).map(lookHeldKey)).toEqual(['look.none', 'look.reading', 'look.failed'])
+  })
+})
+
+describe('a new design in the place of an old one', () => {
+  it('is one yes in the same window: it says what happens, and asks no reason', () => {
+    const html = draw({ name: 'a.pdf', src: 'data:x', pages: 1, seen: true }, true)
+    expect(html).toContain('Seed Racing did not answer the last design yet. This one takes its place.')
+    expect(html).toContain('Send in its place')
+    expect(html).not.toContain('textarea')
+    expect(inItsPlace('A newer design takes its place.')).toEqual({ reason: 'A newer design takes its place.', codes: ['REPLACES_WAITING'] })
+  })
+  it('only when nothing else stands in the way', () => {
+    expect([onlyReplaces([{ code: 'REPLACES_WAITING' }]), onlyReplaces([{ code: 'REPLACES_WAITING' }, { code: 'ORDER_NO_PRICE' }]), onlyReplaces([]), onlyReplaces(null)]).toEqual([true, false, false, false])
   })
 })
 

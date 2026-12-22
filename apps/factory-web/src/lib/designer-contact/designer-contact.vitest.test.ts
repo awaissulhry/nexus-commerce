@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
-import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, untilsOf, type ContactForm } from './model'
+import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, untilsOf, usualEnd, type ContactForm } from './model'
 import { passSchema, type Contact, type Pass } from './schemas'
 import { ContactMenuView } from './view/ContactMenuView'
 import { PassCards, PassTo, WallBand, WallMarks } from './view/PassCards'
@@ -25,6 +25,14 @@ describe('the small menu', () => {
     expect(formOf(null, false)).toEqual({ step: 'NONE', scope: 'all', until: 'NO_END', day: '' })
     expect(formOf({ step: 'PASS', here: contact(), all: null }, true)).toEqual({ step: 'PASS', scope: 'order', until: 'DESIGN_APPROVED', day: '' })
     expect(formOf({ step: 'WRITE', here: null, all: contact({ step: 'WRITE', record: null, until: 'DAY', untilDay: '2026-12-28' }) }, true)).toEqual({ step: 'WRITE', scope: 'all', until: 'DAY', day: '2026-12-28' })
+  })
+
+  it('an approved design is no end that can still come: a week is offered instead, and the menu does not name it', () => {
+    const facts = { approved: true, today: '2026-12-28' }
+    expect(formOf(null, true, facts)).toEqual({ step: 'NONE', scope: 'order', until: 'DAY', day: '2027-01-04' })
+    expect(untilsOf('order', true)).toEqual(['DAY', 'NO_END'])
+    expect(changed(formOf(null, true, facts), { step: 'PASS' }, true)).toEqual({ form: { step: 'PASS', scope: 'order', until: 'DAY', day: '2027-01-04' }, send: true })
+    expect(usualEnd({ approved: false, today: '2026-12-28' })).toEqual({ until: 'DESIGN_APPROVED', day: '' })
   })
 
   it('a pick counts at once; a day only once it is there; with no contact a change of "For" or "Until" sends nothing', () => {

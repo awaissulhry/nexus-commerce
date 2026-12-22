@@ -87,23 +87,24 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, login
     if (chip && typeof document !== 'undefined' && SECTION_OF[chip] === 'people') document.getElementById(PEOPLE_MORE_ID)?.setAttribute('open', '')
     if (chip && typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(SECTION_OF[chip])?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
-  const faces = facesOf(model.people.all, factoryPeople)
+  const all = facesOf(model.people.all, factoryPeople)
+  const faces = factory ? all.filter((face) => face.side === 'customer') : all // the factory's people stand once: in their own card
   return (
     <div className="fw-pt fw-ca">
       {/* owr-s2-18 (look round 2, S2-23 / C-O12; prototype rec.js:232): the tab's ONE answer line is the design's sentence — "4 people of
           the customer, 3 of the factory work for this customer." — with its People by customer door; no extra line of facts and chips. */}
-      <PeopleLine faces={faces} byCustomerHref={byCustomerHref} />
+      <PeopleLine faces={all} byCustomerHref={byCustomerHref} />
+      {/* owb-of7 step 3: who of the factory works for this customer, each designer with the menu of their contact: on top, one press away. */}
+      {factory}
       {detailsHidden ? <Banner tone="info" title={t('detailsHidden')} /> : null}
       {logins}
-      {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's and the factory's together;
-          the full table (e-mail, portal, personal data, each person's acts) and the Factory people card in ONE closed "More". owr-s2-18:
+      {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's (the factory's stand above,
+          in their own card); the full table (e-mail, portal, personal data, each person's acts) in ONE closed "More". owr-s2-18:
           the facts and the chips of what waits on us (each a door to exactly its rows) open that "More". */}
       <PeopleFaces faces={faces} customer={model.name} onAdd={model.can.manage && model.editable ? actions?.onAddContact : undefined} />
       <Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more" summary={t('faces.more')}>
         <PeopleAnswer answer={model.answer} filter={model.filter} onChip={onChip} />
         <PeopleSection model={model} actions={actions} recordHref={recordHref} />
-        {/* owb-of7 step 3: who of the factory is given to this customer (People by customer). */}
-        {factory}
       </Disclosure>
       {/* owb-of-lm8 (LOOK MATCH; prototype rec.js custBody people): Addresses | Riders & measurements side by side, each from the top. */}
       <div className="fw-pt-pairs fw-pt-cols">

@@ -151,6 +151,8 @@
     "title": "The design for {customer}",
     "says": "{customer} gets this design and says yes, or asks a change.",
     "send": "Send to {customer}",
+    "sendInstead": "Send in its place",
+    "replaces": "{customer} did not answer the last design yet. This one takes its place.",
     "alt": "The design for {customer}",
     "openFile": "Open the file",
     "openFirst": "This file has no picture here. Open it first, then send it.",

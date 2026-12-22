@@ -34,6 +34,8 @@ export const contactsContract = defineContract({
   response: {
     200: output({
       party: output({ id: id(), code: z.string(), name: z.string() }),
+      /** Every design asked on this order is approved: "until the design is approved" is no end for a contact any more. */
+      designApproved: z.boolean(),
       designers: z.array(output({ user: person, /** They work on this order (or are given to this customer): a word may be passed to them. */ works: z.boolean(), /** The step that counts here. */ step: z.enum(CONTACT_STEPS), /** Of this order. */ here: contactView.nullable(), /** For all orders. */ all: contactView.nullable() })),
       mayChange: z.boolean(),
     }),
