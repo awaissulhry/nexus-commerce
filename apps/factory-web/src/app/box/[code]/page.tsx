@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { BoxPage, BoxUnavailable } from '../../../box/BoxPage'
 import { boxHref, officeBoxData, portalBoxData, qrPortal, scannedBoxHref, signInDoor, type BoxPageData } from '../../../box/model'
 import { BoxNotFoundView, BoxSignInView } from '../../../box/view/BoxPageView'
+import { brandingTokensOf } from '../../../lib/api/branding'
 import { isApiError } from '../../../lib/api/errors'
 import { serverApi } from '../../../lib/api/server'
 import { fetchOfficeBox, fetchPortalBox } from '../../../lib/box-receipt/api'
@@ -16,7 +17,7 @@ import { requestLocale } from '../../../lib/i18n/server'
 import { landingCompany, SCOPE_COOKIE } from '../../../lib/session/scope-memory'
 import { loadOfficeSession } from '../../../lib/session/server'
 import { localeOfPerson, signInHref as portalSignInHref } from '../../../portal/shell/model'
-import { loadPortalSession, portalServerApi } from '../../../portal/shell/server'
+import { loadPortalBranding, loadPortalSession, portalServerApi } from '../../../portal/shell/server'
 import { addressFromCookie, PORTAL_ADDRESS_COOKIE } from '../../../portal/signin/model'
 import { signInHref as officeSignInHref, TENANT_COOKIE } from '../../(auth)/_auth/auth-model'
 
@@ -57,7 +58,9 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
     // The first visit's terms come first, on the portal's sign-in page.
     if (me.termsDue && office.kind !== 'signed_in') redirect(portalSignInHref(path))
     const locale = localeOfPerson(me.user.locale)
-    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code, named !== null))
+    const branding = await loadPortalBranding(me.company.id)
+    const brandingTokens = branding ? brandingTokensOf(branding, 'portal') : { name: me.company.name }
+    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code, named !== null, brandingTokens))
     if (found === 'unavailable') return page(locale, 'outside', <BoxUnavailable />)
     if (found) return page(locale, 'outside', <BoxPage data={found} />)
     return page(locale, 'outside', <BoxNotFoundView customer />)

@@ -27,6 +27,10 @@ export function failureOf(issues: readonly { readonly path?: string | readonly (
 
 export const failureWords = (failure: BoxFailure, door: BoxDoor, t: Translate): string => (failure === 'failed' ? t('failed') : t(`held.${door}.${failure}`))
 
+/** What the customer says of a box in its own words: "It is here", as of a package. The office's word is "Received". One act, one name on each side. */
+const CUSTOMER_SAYS: ReadonlySet<string> = new Set(['receive', 'receiveOf', 'undoOf', 'receivedWord', 'count', 'markAll', 'markBoth', 'markOther', 'allReceived', 'bothReceived', 'page.received'])
+export const boxWords = (t: Translate, door: BoxDoor): Translate => (door === 'portal' ? (key, params) => t(CUSTOMER_SAYS.has(key) ? `customer.${key}` : key, params) : t)
+
 /** "JKT-02 Racing jacket, Black". */
 export const productName = (product: Pick<BoxProduct, 'styleCode' | 'styleName' | 'colour'>): string => `${[product.styleCode, product.styleName].filter(Boolean).join(' ')}${product.colour ? `, ${product.colour}` : ''}`
 
