@@ -77,24 +77,41 @@ export async function partsOn(db: Db, companyId: string): Promise<readonly Part[
   return PARTS.filter((part) => isPartOn(chosen.get(part), inUse.has(part)))
 }
 
+/**
+ * How much work of a part is not finished yet: jobs at another workshop, cut orders, sample rounds and projects, corrective actions, goods on
+ * the way to another site. Whoever switches the part off reads it, so no work goes out of sight unsaid.
+ */
+async function openOf(db: Db, companyId: string, part: Part): Promise<number> {
+  const own = { companyId }
+  if (part === 'outsideWork') return db.subcontractOrder.count({ where: { ...own, status: { notIn: ['CLOSED', 'CANCELLED'] } } })
+  if (part === 'cuttingRoom') return db.cutOrder.count({ where: { ...own, status: { notIn: ['RECONCILED', 'CANCELLED'] } } })
+  if (part === 'samples') return (await db.sampleRound.count({ where: { ...own, stage: { notIn: ['DECIDED', 'CANCELLED'] } } })) + (await db.project.count({ where: { ...own, status: { not: 'CLOSED' } } }))
+  if (part === 'fullQuality') return db.capa.count({ where: { ...own, status: { notIn: ['CLOSED', 'CANCELLED'] } } })
+  if (part === 'giveOut') return db.transferOrder.count({ where: { ...own, status: { notIn: ['RECEIVED', 'CANCELLED'] } } })
+  return 0
+}
+
 async function viewOf(db: Db, companyId: string, only?: Part): Promise<PartView[]> {
   const rows = new Map((await choicesOf(db, companyId)).map((row) => [row.part, row]))
   const people = [...new Set([...rows.values()].flatMap((row) => (row.updatedById ? [row.updatedById] : [])))]
   const names = new Map(people.length === 0 ? [] : (await db.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
   const inUse = await inUseOf(db, companyId)
-  return (only ? [only] : PARTS).map((part) => {
+  const views: PartView[] = []
+  for (const part of only ? [only] : PARTS) {
     const row = rows.get(part)
     const name = row?.updatedById ? names.get(row.updatedById) : undefined
-    return {
+    views.push({
       part,
       on: isPartOn(row?.chosen, inUse.has(part)),
       inUse: inUse.has(part),
+      open: row?.chosen === false && inUse.has(part) ? await openOf(db, companyId, part) : 0,
       chosen: row?.chosen ?? null,
       version: row?.version ?? 0,
       changedAt: row ? toUtcIso(row.updatedAt) : null,
       changedBy: row?.updatedById && name ? { id: row.updatedById, name } : null,
-    }
-  })
+    })
+  }
+  return views
 }
 
 /** The company, when the caller may see it (else 404), and whether they may change it. */

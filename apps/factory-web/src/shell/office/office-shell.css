@@ -303,9 +303,9 @@ body:has(.fw-office) > .fw-skip {
 .fw-nav-another {
   display: flex;
   align-items: center;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-6);
   width: 100%;
-  padding: var(--nds-space-8);
+  padding: var(--nds-space-8) 0;
   border: 0;
   border-radius: var(--nds-radius-md);
   background: none;
@@ -314,6 +314,12 @@ body:has(.fw-office) > .fw-skip {
   font-size: var(--nds-font-size-sm);
   text-align: start;
   cursor: pointer;
+}
+/* The foot of the menu breaks words anywhere; the key signs and the glass keep their size. */
+.fw-nav-another > svg,
+.fw-nav-another > .nds-kbd {
+  flex: none;
+  white-space: nowrap;
 }
 .fw-nav-another > span {
   flex: 1 1 auto;

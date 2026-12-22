@@ -1,7 +1,7 @@
 {
   "title": "Parts we use",
   "of": "Parts {name} uses",
-  "body": "A part that is off is not shown in the settings and the rules. Nothing is deleted, and every page still opens by its address.",
+  "body": "A part that is off is not shown in the settings and the rules. The search still finds it, and nothing is deleted.",
   "reading": "The parts are read…",
   "failed": "The parts could not be read.",
   "retry": "Try again",
@@ -13,13 +13,17 @@
     "off": "{name} switched it off · {day}",
     "onPlain": "Switched on",
     "offPlain": "Switched off",
-    "stillHas": "its records are kept"
+    "stillHas": "its records are kept",
+    "open_one": "{count} job of it is still open: the search finds it",
+    "open_other": "{count} jobs of it are still open: the search finds them"
   },
   "said": {
     "on": "“{part}” is on.",
     "off": "“{part}” is off.",
     "back": "“{part}” is as before."
   },
+  "undo": "Undo",
+  "saving": "It is being saved",
   "close": "Done",
   "wrong": {
     "changed": "Somebody else changed this part a moment ago. It is read again.",

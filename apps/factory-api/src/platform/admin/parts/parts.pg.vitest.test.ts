@@ -85,7 +85,11 @@ describe('while nobody chose', () => {
 describe('a choice', () => {
   it('wins over the records, is named, and goes back to exactly what was before', async () => {
     const off = await choose(A, 'samples', false, 0)
-    expect(off).toMatchObject({ before: null, part: { on: false, inUse: true, chosen: false, version: 1, changedBy: { name: 'Seed boss' } } })
+    // The project is not finished: whoever switches the part off reads that one job of it is still open. While it is on, nobody is asked.
+    expect(off).toMatchObject({ before: null, part: { on: false, inUse: true, open: 1, chosen: false, version: 1, changedBy: { name: 'Seed boss' } } })
+    expect((await listOf(A)).parts.filter((row: Json) => row.on).every((row: Json) => row.open === 0)).toBe(true)
+    await admin(`UPDATE "Project" SET status = 'ON_HOLD' WHERE "companyId" = $1`, [A])
+    expect(await partOf(A, 'samples')).toMatchObject({ open: 1 })
     expect(await onOf(A)).not.toContain('samples')
     // Undo: what was before is sent back. Nobody has chosen again, and the records decide.
     expect(await choose(A, 'samples', off.before, 1)).toMatchObject({ before: false, part: { on: true, chosen: null, version: 2 } })
