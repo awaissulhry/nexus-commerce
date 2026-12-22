@@ -30,6 +30,8 @@ export interface PackDocument {
   readonly translationStatus: string | null
   readonly marketCode: string | null
   readonly number: string | null
+  /** Its signed PDF is there and in force (one taken back is not). */
+  readonly hasFile: boolean
 }
 
 export interface PackLanguage {
@@ -52,7 +54,7 @@ export interface LanguagePack {
 /** The state of one language of a revision: the signed leaflet first (live), else the generated draft. */
 export function packLanguage(language: string, documents: readonly PackDocument[]): PackLanguage {
   const own = documents.filter((document) => document.language === language)
-  const signed = own.find((document) => document.origin === 'SIGNED' && document.status === 'ISSUED') ?? null
+  const signed = own.find((document) => document.origin === 'SIGNED' && document.status === 'ISSUED' && document.hasFile) ?? null
   const generated = own.find((document) => document.origin === 'GENERATED') ?? null
   let state: PackState = 'MISSING'
   if (signed) state = 'ISSUED'
@@ -152,7 +154,7 @@ export function batchLeaflets(input: {
   const revision = input.workOrder?.revision ?? null
   if (revision !== null) {
     for (const document of input.documents) {
-      if (document.origin !== 'SIGNED' || document.status !== 'ISSUED' || document.revision !== revision || byDocument.has(document.id)) continue
+      if (document.origin !== 'SIGNED' || document.status !== 'ISSUED' || !document.hasFile || document.revision !== revision || byDocument.has(document.id)) continue
       if (leaflets.some((entry) => entry.language === document.language && entry.revision === revision)) continue
       leaflets.push({ language: document.language, documentId: document.id, number: document.number, revision: document.revision, status: document.status, recorded: null })
     }

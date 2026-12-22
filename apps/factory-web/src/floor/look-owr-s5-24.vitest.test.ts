@@ -70,12 +70,8 @@ describe('step 3 — the Office bubble\'s face and name BLUE, as the prototype (
   })
 })
 
-describe('steps 10 + 10b — the pressed @ in the floor chat: the prototype\'s look straight on DS tokens, no chip re-point (S5-5 (1); BASE\'s pin)', () => {
+describe('steps 10 + 10b — the floor chat re-points no chip of the design system (BASE\'s pin)', () => {
   const css = src('./chat/chat.css')
-
-  it('P v2.css:802-803 `.rbtn[aria-pressed="true"]`: the primary\'s soft ground, the primary\'s line and colour, a 3 px soft ring', () => {
-    expect(css).toContain(/* session 5 N24: the @ stands beside Message · Update · Question */ ".fw-fchat .fw-fchat-kinds > .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
-  })
 
   it('the floor chat\'s sheet never names the DS chip\'s pressed variables (only the portal and the office kit re-point them)', () => {
     expect(css).not.toContain('--nds-fchip-on-')

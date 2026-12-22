@@ -172,15 +172,15 @@ describe('pt-w2 W2.3 — the portal thread’s host on the partner face', () => 
     expect(thread).toContain('limit: JUMP_LIMIT,')
     expect(thread).toContain('requestAnimationFrame(() => lightRow(messageId))')
     expect(thread).not.toMatch(/scrollIntoView\(|\bfetch\(|api\.get\(/)
-    // The only routes the portal thread reads are its page, its post, its mark and its pins.
+    // The only routes the portal thread uses are its page, its post, its own message in its ten seconds, its mark and its pins.
     const api = readFileSync(new URL('../api.ts', import.meta.url), 'utf8')
-    expect([...threadBlock.matchAll(/`([^`]*\/portal\/threads[^`]*)`/g)].map((found) => found[1])).toEqual(['/portal/threads/${encodeURIComponent(type)}/${encodeURIComponent(id)}'])
+    expect([...threadBlock.matchAll(/`([^`]*\/portal\/threads[^`]*)`/g)].map((found) => found[1])).toEqual(['/portal/threads/${encodeURIComponent(type)}/${encodeURIComponent(id)}', '/portal/threads/waiting/${encodeURIComponent(id)}/${act}'])
     expect(api).toContain('`${recordPath(type, id)}/messages`')
   })
 
   it('Reply sends replyToMessageId only; Correct is never offered; a refused reply keeps the text and the bar, the words say why', () => {
     // owr-s1-7b (moved): the post also names the chat's people the text names (`mentions`; none: no key — api.ts).
-    expect(thread).toContain('{ askFactoryDesigner: asking, replyToMessageId: replyTo, mentions }')
+    expect(thread).toContain('{ askFactoryDesigner: asking, replyToMessageId: replyTo, mentions, attachments }')
     expect(thread).not.toMatch(/corrects?MessageId|onCorrect/)
     expect(view).not.toContain('onCorrect')
     expect(partnerMenuOf({ body: 'x' }, { reply: true })).not.toContain('correct')
@@ -203,7 +203,8 @@ describe('pt-w2 W2.3 — the portal thread’s host on the partner face', () => 
     expect(load).toContain('setOlder((now) => now.filter((message) => !newest.has(message.id)))')
     expect(load).toContain('if (!olderRead.current) setCursor(answer.nextCursor)')
     expect(load.slice(0, load.indexOf('useEffect('))).not.toContain('setOlder([])')
-    expect(thread).toContain('await load()')
+    // …and when a message of one's own went, the page is read again (its row stood there while it waited).
+    expect(thread).toMatch(/letGo\(item\.id\)\s*void load\(\)/)
   })
 
   it('A6: off a record frame the column is bounded (its list scrolls itself); the frame’s dock it fills', () => {

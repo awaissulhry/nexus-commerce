@@ -9,10 +9,11 @@ import { myDayContract, profileContract, suggestionContract, suggestionVoiceComp
 import { myDay, myProfile } from './profile'
 import { announceSuggestionVoice, completeSuggestionVoice, tellOffice } from './suggestions'
 // owr-s5-1 (lane owr-, S5): the floor chat (platform/threads/floor).
-import { floorChatFileCompleteContract, floorChatFileContract, floorChatListContract, floorChatMessagesContract, floorChatPostContract, floorChatSearchContract, floorChatStateContract } from '../../../platform/threads/floor/contract'
+import { floorChatDeleteContract, floorChatFileCompleteContract, floorChatFileContract, floorChatListContract, floorChatMessagesContract, floorChatPostContract, floorChatSearchContract, floorChatStateContract } from '../../../platform/threads/floor/contract'
 import { floorChatOn } from '../../../platform/threads/floor/access'
 import { floorChatList, floorChatMessages, floorChatSearch } from '../../../platform/threads/floor/read'
-import { announceChatFile, completeChatFile, postFloorChat } from '../../../platform/threads/floor/write'
+import { okFloorMessageContract } from '../../../platform/threads/chat/oks-contract'
+import { announceChatFile, completeChatFile, deleteFloorMessage, okFloorMessage, postFloorChat } from '../../../platform/threads/floor/write'
 
 /**
  * A comment or a photo from the floor (B-W2b-47; MES-101, COL-017): the tiles and the reminder, a file announced and
@@ -62,6 +63,10 @@ export default defineRoutes('production.floornotes', manifest, async (app) => {
     const { replayed, ...rest } = answer
     return reply.code(replayed ? 200 : 201).send(rest)
   })
+
+  // A worker's own message, taken away for everyone.
+  app.post('/floor/chat/:key/messages/:messageId/ok', { schema: okFloorMessageContract }, async (request) => okFloorMessage(request, request.params.key, request.params.messageId, request.body.word, idempotencyKeyFrom(request)))
+  app.post('/floor/chat/:key/messages/:messageId/delete', { schema: floorChatDeleteContract }, async (request) => deleteFloorMessage(request, request.params.key, request.params.messageId, idempotencyKeyFrom(request)))
 
   app.post('/floor/chat/:key/files', { schema: floorChatFileContract }, async (request, reply) => reply.code(201).send(await announceChatFile(request, request.params.key, request.body, idempotencyKeyFrom(request))))
 

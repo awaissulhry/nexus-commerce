@@ -16,7 +16,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 // B-W2b-157: the card payment provider (factory-db wave 21/22): the FAKE one of local and test runs, and Stripe, read the
 // same way (GATE-SPEND, W2b-3 question 2).
 // B-W2b-369 (factory-db wave 49/57): the ECB's daily reference rates (a free public file; B-W2b-389 reads it), read the same way.
-export const INTEGRATION_PROVIDERS = ['SES', 'R2', 'SDI', 'SENDCLOUD', 'VIES', 'CLAMAV', 'ERROR_TRACKING', 'PAYMENT_FAKE', 'STRIPE', 'ECB', 'MAILBOX'] as const
+// WEB_PUSH: the alarm on a phone or a computer that sleeps, handed to the push service of its browser; read the same way.
+export const INTEGRATION_PROVIDERS = ['SES', 'R2', 'SDI', 'SENDCLOUD', 'VIES', 'CLAMAV', 'ERROR_TRACKING', 'PAYMENT_FAKE', 'STRIPE', 'ECB', 'MAILBOX', 'WEB_PUSH'] as const
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number]
 export const INTEGRATION_MODES = ['LIVE', 'SANDBOX', 'FAKE'] as const
 export type IntegrationMode = (typeof INTEGRATION_MODES)[number]

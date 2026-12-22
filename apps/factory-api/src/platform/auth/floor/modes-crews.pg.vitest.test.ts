@@ -257,6 +257,32 @@ describe("a person's own phone stays signed in until the shift ends", { timeout:
     expect(await stood(phone.deviceId)).toEqual({ departmentId: null, stationId: null, told: false })
   })
 
+  it('who stood at the warehouse last starts with none, never at the table of before; the warehouse then says that they were there', async () => {
+    const owner = await worker('Made-up store worker')
+    const phone = await tablet({ mode: 'PHONE', kind: 'HANDHELD', personalWorkerId: owner.id })
+    const department = newId()
+    await admin(`INSERT INTO "Department" (id, "tenantId", number, name, "shortName", "workCentreKind", tone, icon, seq, "updatedAt") VALUES ($1, $2, 78, 'Made-up table', 'Table', 'SEWING'::"WorkCentreKind", 'slate', 'scissors', 78, now())`, [department, alpha.id])
+    const stood = async () => (await admin('SELECT s."departmentId", s."atWarehouse" FROM "FloorSession" s JOIN "Device" d ON d."currentSessionId" = s.id WHERE d.id = $1::uuid', [phone.deviceId]))[0]!
+    const again = async () => {
+      expect((await phone.browser.post('/floor/sign-out')).status).toBe(200)
+      expect((await signIn(phone, owner)).status).toBe(200)
+    }
+    // Monday at the table, Tuesday at the warehouse.
+    expect((await signIn(phone, owner)).status).toBe(200)
+    await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE "deviceId" = $1::uuid AND "endedAt" IS NULL', [phone.deviceId, department])
+    await again()
+    expect(await stood()).toEqual({ departmentId: department, atWarehouse: false })
+    expect((await phone.browser.post('/floor/session/warehouse')).status).toBe(200)
+    expect(await stood()).toEqual({ departmentId: null, atWarehouse: true })
+    // Wednesday: no place is said yet, and the list of the warehouse is what the phone opens.
+    await again()
+    expect(await stood()).toEqual({ departmentId: null, atWarehouse: false })
+    expect((await phone.browser.get('/floor/session/warehouse')).body).toEqual({ atWarehouse: false, lastTime: true })
+    // Nothing said that day either: the next one still knows it.
+    await again()
+    expect((await phone.browser.get('/floor/session/warehouse')).body).toEqual({ atWarehouse: false, lastTime: true })
+  })
+
   it('"do it anyway" there asks the PIN of its person, unless they typed it in the last two minutes; a shared tablet asks nothing more', async () => {
     const owner = await worker('Made-up Pin Owner')
     const phone = await tablet({ mode: 'PHONE', kind: 'HANDHELD', personalWorkerId: owner.id })

@@ -53,7 +53,11 @@ export type BodyMeasureUnit = (typeof BODY_MEASURE_UNITS)[number]
 export const MEASURE_POINT = /^[a-z][a-z0-9_]{0,39}$/
 export const MAX_MEASURE_POINTS = 30
 
-/** The range of one body measure: at least one end, decimal strings, `min` ≤ `max`. */
+/**
+ * The range of one body measure: decimal strings, `min` ≤ `max`. A size is made for bodies from one measure to another, and the label of a
+ * protective garment prints that range (EN ISO 13688), so a measure is written with both ends. One end can be null in a list that was
+ * written before this rule: the label asks for the other one by name.
+ */
 export interface BodyMeasure {
   readonly min: string | null
   readonly max: string | null
@@ -79,8 +83,11 @@ export function bodyMeasuresProblems(measures: BodyMeasures | null, at = 'bodyMe
     }
     if (!(BODY_MEASURE_UNITS as readonly string[]).includes(measure.unit)) issues.push({ path: `${path}/unit`, message: `Expected one of ${BODY_MEASURE_UNITS.join(', ')}.` })
     if (measure.min === null && measure.max === null) {
-      issues.push({ path, message: 'Give at least the smallest or the largest value.' })
+      issues.push({ path, message: 'Give the smallest and the largest value.' })
       continue
+    }
+    for (const end of ['min', 'max'] as const) {
+      if (measure[end] === null) issues.push({ path: `${path}/${end}`, message: `Give the ${end === 'min' ? 'smallest' : 'largest'} value too: the label of the garment prints from which measure to which.` })
     }
     for (const end of ['min', 'max'] as const) {
       const value = measure[end]

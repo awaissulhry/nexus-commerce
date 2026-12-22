@@ -13,7 +13,7 @@ import { markThreadRead, markThreadUnread, unreadCounts } from './reads'
 import { setOwnerContract } from './contract'
 import { setThreadOwner } from './owner'
 // B-TH-044: a reply the record's party reads in its portal (no mail).
-import { postReplyContract } from './contract'
+import { postReplyContract, waitingActContract, waitingReplyContract } from './contract'
 import { postPortalReply } from './replies'
 // B-TH-047: conversations waiting on us across records.
 import { waitingContract } from './contract'
@@ -40,6 +40,8 @@ import { addPersonContract, takeOutPersonContract } from './chat/contract'
 import { officeAddPerson, officeTakeOutPerson, portalAddPerson, portalTakeOutPerson } from './chat/people-write'
 import { deleteMessageContract } from './chat/contract'
 import { deleteOfficeMessage, deletePortalMessage } from './chat/deletions'
+import { okOfficeMessage, okPortalMessage } from './chat/oks'
+import { okMessageContract } from './chat/oks-contract'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 // ---- owr-s1-3 (S1 the chat, server B): search, voice messages, small previews, profiles, "For the floor".
 import { chatInfoContract, chatMediaContract, floorNoteContract, personProfileContract, searchContract, thumbnailsContract, voiceContract } from './chat/contract'
@@ -48,6 +50,7 @@ import { chatInfo, chatMedia, personProfile } from './chat/profile'
 import { searchChats } from './chat/search'
 import { chatThumbnails } from './chat/thumbnails'
 import { announceVoice } from './chat/voice'
+import { sendWaiting, undoWaiting, writeToCustomer } from './chat/waiting'
 // ---- end owr-s1-3
 // ---- session 5 (Owner round 2026-12-17, N23): a chat the office opens with a brand and its team leaders.
 import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, hideBridgeFileContract, openBridgeContract, readBridgeContract, setBridgeStatusContract, showBridgeFileContract } from './chat/bridge-contract'
@@ -128,6 +131,10 @@ export default defineRoutes('threads', manifest, async (app) => {
   // ---- B-TH-044
   app.post('/threads/:recordType/:recordId/replies', { schema: postReplyContract }, async (request, reply) => reply.code(201).send(await postPortalReply(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
   // ---- end B-TH-044
+  // The ten seconds before the customer reads it: written, taken back, sent when its time is over (the worker does it too).
+  app.post('/threads/:recordType/:recordId/replies/waiting', { schema: waitingReplyContract }, async (request, reply) => reply.code(201).send(await writeToCustomer(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
+  app.post('/threads/waiting/:waitId/undo', { schema: waitingActContract }, async (request) => undoWaiting(request, request.params.waitId, idempotencyKeyFrom(request)))
+  app.post('/threads/waiting/:waitId/send', { schema: waitingActContract }, async (request) => sendWaiting(request, request.params.waitId))
 
   app.get('/threads/:recordType/:recordId/people', { schema: mentionablePeopleContract }, async (request) => {
     const { recordType, recordId } = request.params
@@ -183,6 +190,9 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.delete('/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => officeTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
   app.post('/portal/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => portalAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
   app.delete('/portal/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => portalTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
+  // One tap under a message: "OK", "Later", or taken back.
+  app.post('/chat/messages/:messageId/ok', { schema: okMessageContract }, async (request) => okOfficeMessage(request, request.params.messageId, request.body.word, idempotencyKeyFrom(request)))
+  app.post('/portal/chat/messages/:messageId/ok', { schema: okMessageContract }, async (request) => okPortalMessage(request, request.params.messageId, request.body.word, idempotencyKeyFrom(request)))
   app.post('/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deleteOfficeMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   app.post('/portal/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deletePortalMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   // ---- end owr-s1-2

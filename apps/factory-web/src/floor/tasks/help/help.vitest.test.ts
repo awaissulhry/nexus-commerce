@@ -176,7 +176,10 @@ describe('a call for help never waits for a question', () => {
   })
 
   it('with no network and nothing kept it says to call out loud; what was kept brings the buttons back, with no call and no person', () => {
-    expect(drawn('no-network')).toContain('Call out loud, or use the line lamp.')
+    // The call for a person hurt goes all the same, so its button stands first and nothing says that nobody can be called.
+    expect(drawn('no-network')).toMatch(/A person is hurt: call for help[^]*No network now[^]*goes out by itself when the network is back\. Call out loud too\./)
+    expect(drawn('no-network')).not.toMatch(/nobody can be called/)
+    expect(drawn('no-answer')).toContain('The office does not answer now')
     const store = new Map<string, string>()
     const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) }
     const read: HelpStation = { station: null, tiles: [tile(call({ note: 'words of a person' }))], open: [call({ note: 'words of a person' })] }
@@ -202,7 +205,7 @@ describe('a call for help never waits for a question', () => {
   it('has its words in every floor language, and nobody signed in reads what to do now', () => {
     for (const locale of FLOOR_LOCALES) {
       const words = messagesFor(locale, ['floor-help', 'floor'])
-      for (const key of ['tiles.placeAfter', 'place.title', 'place.lead', 'place.notSaid', 'place.done', 'place.offline', 'place.failed', 'place.inWords', 'noNetwork.title', 'noNetwork.body', 'queued.recorded', 'fact.place']) expect(words['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['tiles.placeAfter', 'place.title', 'place.lead', 'place.notSaid', 'place.done', 'place.offline', 'place.failed', 'place.inWords', 'noNetwork.title', 'noNetwork.noAnswer', 'noNetwork.body', 'queued.recorded', 'fact.place']) expect(words['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
       expect(words.floor?.['frame.helpDialog.body'], locale).toBeTruthy()
     }
     expect(CATALOGUE.en.floor?.['frame.helpDialog.body']).toBe('Call out loud now, or use the line lamp.')

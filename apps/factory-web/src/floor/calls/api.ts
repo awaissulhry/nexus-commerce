@@ -15,10 +15,13 @@ const callForMe = z.object({
   type: z.object({ code: z.string(), kind: z.enum(CALL_KINDS), labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()) }),
   group: z.enum(['PROBLEM', 'ASK']).nullable(),
   hurt: z.boolean(),
-  place: z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+  /** `maybe`: where they may be too, a line of its own under the station. */
+  place: z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable().default(null) }),
   basket: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   note: z.string().nullable(),
   by: z.string().nullable(),
+  /** A person hurt whose call names nobody: the device it came from. */
+  device: z.string().nullable().default(null),
   sentAt: z.string(),
   escalated: z.boolean(),
   mine: z.boolean(),

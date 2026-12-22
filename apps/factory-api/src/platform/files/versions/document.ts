@@ -12,6 +12,7 @@ import { MADE_WORDS, madePapersOf } from '../made'
 import { assertGenericPath } from '../owned'
 import { fileLivePartyId } from '../record-scope'
 import { cleanFileName, fileMachine, normaliseVisibility, uploadProblems, type FileAudience, type FileKind, type Sharing } from '../rules'
+import { removeContent } from '../gone'
 import type { FilesRuntime } from '../service'
 import { seriesOf, supersedeEarlierVersions } from './supersede'
 import { lockSeries } from './versions'
@@ -80,14 +81,7 @@ export async function deleteDocument(runtime: FilesRuntime, caller: CommandCalle
       return { file: viewOf(shown), removed: fresh.length }
     },
   )
-  // The rows are DELETED: gone for every caller. An object left behind is invisible and removed again by a later sweep.
-  for (const row of versions) {
-    try {
-      await runtime.storage.remove(caller, row.storeAccountId, { key: row.storageKey, legalHold: row.legalHold, retainUntil: row.retainUntil }, runtime.clock.now())
-    } catch {
-      // The gateway's ledger row records the failure.
-    }
-  }
+  await removeContent(runtime, caller, versions.map((row) => row.id))
   return result
 }
 

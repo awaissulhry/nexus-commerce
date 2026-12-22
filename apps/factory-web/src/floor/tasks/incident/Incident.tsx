@@ -342,7 +342,7 @@ export function FloorIncident() {
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
     if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && view?.ticks !== 'refused') {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [] }
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt }
     }
     // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
     const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId

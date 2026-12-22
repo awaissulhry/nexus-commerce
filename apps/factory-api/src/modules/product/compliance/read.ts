@@ -32,6 +32,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { gateRequestFor } from '../../compliance/certificates/gate'
+import { ownLabelOf } from '../../compliance/labels/own-label'
 import { coloursOfOthers } from '../styles/colours-of-others'
 import { styleScope } from '../styles/store' // B-PR-10
 
@@ -187,6 +188,16 @@ export function currentFileOf(files: readonly FileRow[]): FileRow | null {
   )
 }
 
+/**
+ * THE rule of every reader that asks whether a paper is there: "issued" is not enough, its signed file is in force too. A file taken back
+ * leaves its document issued (a new file follows on it): until then the paper is missing, at the check of the market too. Of these documents:
+ * those with a file in force.
+ */
+export async function documentsInForce(client: Reader, documentIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const files = await readDocumentFiles(client, documentIds)
+  return new Set(documentIds.filter((id) => currentFileOf(files.filter((file) => file.recordId === id)) !== null))
+}
+
 /** Made after the other file (the ids are UUIDv7: time ordered, for files made in the same millisecond). */
 const newer = (file: FileRow, than: FileRow): boolean => file.createdAt.getTime() > than.createdAt.getTime() || (file.createdAt.getTime() === than.createdAt.getTime() && file.id > than.id)
 
@@ -219,6 +230,19 @@ export async function readDocuments(client: Reader, styleId: string, filter: { k
   })
   const files = await readDocumentFiles(client, rows.map((row) => row.id))
   return { rows, files, facts: rows.map((row) => documentFactsOf(row, files)) }
+}
+
+/** The files taken back that still say something: PDFs once confirmed, of a paper that was not withdrawn, the newest first. */
+const TAKEN_BACK_SHOWN = 20
+function takenBackOf(rows: readonly DocumentRow[], files: readonly FileRow[]) {
+  const paperOf = new Map(rows.filter((row) => row.status !== 'WITHDRAWN').map((row) => [row.id, row]))
+  return files
+    .filter((file) => file.status === 'REMOVED' && file.availableAt !== null && file.contentType === DOCUMENT_CONTENT_TYPE && paperOf.has(file.recordId))
+    .slice(0, TAKEN_BACK_SHOWN)
+    .map((file) => {
+      const row = paperOf.get(file.recordId)!
+      return { documentId: row.id, kind: row.kind as DocumentKind, language: row.language, revision: row.revision, file: { id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, sha256: file.sha256, availableAt: toUtcIso(file.availableAt!) } }
+    })
 }
 
 export interface CurrentDoc {
@@ -307,7 +331,9 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const revisions = await client.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'asc' } })
     const revision = chosenRevision(revisions, query.revisionId)
     const released = revisions.find((entry) => entry.status === 'RELEASED') ?? null
-    const label = await readLabel(client, revision?.labelTemplateId ?? null)
+    // A revision that was released without a label is frozen: its garments use the label made for the product afterwards, so it is read here too.
+    const own = revision && !revision.labelTemplateId ? await ownLabelOf(client, styleId, revision.id) : null
+    const label = await readLabel(client, revision?.labelTemplateId ?? own?.id ?? null)
 
     // Coverage: rows = the style's colourways (archived ones too, so a gap on them stays visible), columns = its range.
     const others = customerCopy ? await coloursOfOthers(client, { styleId }, customerCopy.partyId) : new Set<string>()
@@ -325,7 +351,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
       )
     }
 
-    const { facts } = await readDocuments(client, styleId)
+    const { facts, rows: papers, files: paperFiles } = await readDocuments(client, styleId)
     const expectedLanguages = label?.languages ?? []
     const number = revision?.revision ?? null
     const statuses = (kind: DocumentKind) => documentLanguages(kind, facts, expectedLanguages).map((language) => documentStatus(kind, language, number, facts))
@@ -393,7 +419,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
           },
         })),
       },
-      documents: { required: classification.documentsRequired, expectedLanguages, declarations, leaflets, maker },
+      documents: { required: classification.documentsRequired, expectedLanguages, declarations, leaflets, takenBack: takenBackOf(papers, paperFiles), maker },
       checks: checks.map(checkView),
       blockers: blockersOf(checks).map(checkView),
     }

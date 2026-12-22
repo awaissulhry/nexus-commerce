@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Ban, Check } from 'lucide-react'
 import { MAX_REFUSE_REASON } from '@nexus/factory-domain/sales/line-asks/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Skeleton } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -13,6 +14,7 @@ import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywa
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { legalMoney, unitPrice } from '../../../quotes/model'
 import type { Order } from '../../api'
+import { NewAddresses } from '../../draft/view/NewAddresses'
 import { useFlowWords } from '../../record/flow-words'
 import { anywayReasonOf } from '../anyway-reason'
 import type { LineAsk, LineFacts, LineNeed, LinesEntry } from '../model'
@@ -50,6 +52,9 @@ export interface NewLinesModel {
   /** The warnings of the "Do it anyway…" window; null: none. */
   readonly anyway: readonly OverrideWarning[] | null
   readonly refusing: { readonly askId: string; readonly busy: boolean; readonly failed: string | null } | null
+  /** The delivery addresses the customer added for these lines, above the button; `readAddress`: a press was refused for one nobody had read. */
+  readonly addresses?: readonly AddressShown[]
+  readonly readAddress?: boolean
 }
 export interface NewLinesActions {
   readonly lines?: ConfirmLinesActions
@@ -99,6 +104,7 @@ export function ConfirmNewLinesView({ model, actions, onClose }: { readonly mode
         onClose={onClose}
         closeHeld={busy ? f('cn.sending') : null}
         title={alone ? `${f('cn.one')} · ${nameOfNewLine(alone, f)}` : asked.length > 1 ? f('cn.many', { count: asked.length }) : f('cn.one')}
+        above={acts && model.addresses && model.addresses.length > 0 ? <NewAddresses addresses={model.addresses} asked={model.readAddress === true} /> : undefined}
         more={alone ? refuse(alone) : undefined}
         act={acts ? { ...confirm, icon: <Check aria-hidden />, held, onAct: () => actions?.onSend?.() } : null}
       >

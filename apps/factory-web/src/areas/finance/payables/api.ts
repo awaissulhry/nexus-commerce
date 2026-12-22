@@ -99,6 +99,8 @@ export const matchSchema = z.object({
     })
     .nullable(),
   receipt: z.object({ receiptLineId: z.string(), receiptId: z.string(), number: z.string(), supplierDdtNumber: z.string().nullable(), supplierDdtDate: z.string().nullable() }).nullable(),
+  /** What of the arrived goods is not good and not settled yet. */
+  notGood: z.array(z.object({ receiptNumber: z.string(), kind: z.enum(['DAMAGED', 'WRONG_ITEM', 'WRONG_COLOUR', 'OTHER']), quantity: z.string().nullable(), uom: z.string().nullable() })).optional(),
   unit: z.string(),
   orderedQuantity: z.string().nullable(),
   orderedUnitPrice: cost(z.string()),

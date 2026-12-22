@@ -22,6 +22,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { completeUpload, prepareFileCopy, presignedView, recordGeneratedFile, requestUpload, storeAccountOf, storeCall, viewOf } from '../../../platform/files/files'
+import { removeContent } from '../../../platform/files/gone'
 import { cleanFileName, fileMachine, normaliseContentType, UPLOAD_URL_SECONDS, uploadProblems, type FileKind } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { insertNewVersion, versionKeyOf, type VersionPlan } from '../../../platform/files/versions/versions'
@@ -244,15 +245,9 @@ export async function removeProof(files: FilesRuntime, caller: CommandCaller, qu
     const ids = rows.map((row) => row.id)
     tools.audit({ action: 'quotes.removeProof', recordType: 'Quote', recordId: quote.id, companyId: quote.companyId, before: { versionId: version.id, revision: version.revision, name: named.originalName, fileIds: ids } })
     tools.emit({ type: 'quote.proofs_changed', subject: quote.id, companyId: quote.companyId, payload: { quoteId: quote.id, versionId: version.id, change: 'removed', fileIds: ids, partyId: quote.partyId /* B-SA-004b */ } })
-    return rows.map((row) => ({ storeAccountId: row.storeAccountId, key: row.storageKey, legalHold: row.legalHold, retainUntil: row.retainUntil === null ? null : toUtcIso(row.retainUntil) }))
+    return ids
   })
-  for (const object of result) {
-    try {
-      await files.storage.remove(caller, object.storeAccountId, { key: object.key, legalHold: object.legalHold, retainUntil: object.retainUntil === null ? null : new Date(object.retainUntil) }, files.clock.now())
-    } catch {
-      // The rows are DELETED: gone for every caller. An object left behind is invisible; the gateway's ledger has the failure.
-    }
-  }
+  await removeContent(files, caller, result)
   return listProofs(caller, quoteId)
 }
 

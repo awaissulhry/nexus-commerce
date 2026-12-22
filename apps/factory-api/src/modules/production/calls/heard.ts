@@ -2,11 +2,12 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
-import { isPerPersonCode, placeOfStation, stationShown, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, maybeShown, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import { hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
+import { isUnanswered, type RangFacts } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { basketNameOfCode } from '../baskets/name'
@@ -18,6 +19,8 @@ import { floorOf, mayCall } from './access'
 import { designerHeard } from './designer-asks'
 import { placeReaderOf } from './place-words'
 import { siteNumberOf } from './emergency'
+import { ringingPhones } from './phone-ring/phones'
+import { rangFor } from './phone-ring/rang'
 import { CALL_COLUMNS, codeWordsOf, placeLocalesOf, readCall, statusOf, wordsOf, type CallRow, type Reader, readsHealth } from './store'
 
 /**
@@ -30,7 +33,8 @@ import { CALL_COLUMNS, codeWordsOf, placeLocalesOf, readCall, statusOf, wordsOf,
  *                                        that nobody on the floor has it now, or that it is on the Design desk
  *
  * Read in the tenant's system view: the floor's own login reads no roles of other people. Nothing of it goes back but the names above. A
- * person is "there" while a session of theirs is open on a device; nothing about them is kept.
+ * person is "there" while a session of theirs is open on a device, or while their own phone rings for them in this shift
+ * (./ring/phones.ts); nothing about them is kept.
  */
 
 const OPEN = [...OPEN_CALL_STATUSES]
@@ -110,6 +114,7 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
     ? []
     : await db.teamMember.findMany({ where: { siteId, employeeId: { in: employeeIds }, since: { lte: day }, OR: [{ until: null }, { until: { gte: day } }], team: { status: 'ACTIVE' } }, select: { employeeId: true, teamId: true, isLead: true } })
   const live = new Set((await db.floorSession.findMany({ where: { siteId, workerId: { in: [...people.keys()] }, endedAt: null, endsAt: { gt: now }, idleExpiresAt: { gt: now } }, select: { workerId: true } })).map((row) => row.workerId))
+  const ringing = new Set((await ringingPhones(db, siteId, now, [...people.keys()])).map((phone) => phone.workerId))
   return [...people].map(([workerId, person]) => {
     const own = members.filter((member) => member.employeeId === person.employeeId)
     return {
@@ -117,6 +122,7 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
       answers: answering.has(workerId),
       firstAider: aiders.some((aider) => aider.id === workerId),
       on: live.has(workerId),
+      rings: ringing.has(workerId),
       leader: person.permissions.has('floor.lead'),
       inspector: person.permissions.has('quality.inspections.record'),
       technician: person.permissions.has('plant.jobs.work'),
@@ -126,10 +132,18 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
   })
 }
 
-type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo' | 'escalatedAt'> & { readonly type: Pick<CallRow['type'], 'code' | 'kind' | 'responderTeamId'>; readonly bundle: { readonly id: string } | null }
+/** The people of the site who can be called at all: whose role answers calls, and the first aiders in force today. */
+export async function calledPeople(db: Reader, siteId: string, now: Date): Promise<string[]> {
+  return (await earsOf(db, siteId, await dayAt(db, siteId, now), now)).map((ear) => ear.workerId)
+}
+
+type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo' | 'escalatedAt'> & { readonly type: Pick<CallRow['type'], 'code' | 'kind' | 'responderTeamId'>; readonly bundle: { readonly id: string } | null; } & Pick<CallRow, 'sentAt' | 'createdAt' | 'pressedAgainAt' | 'comers'>
+
+/** Who hears a call, and whose own phone rings for it besides those who have it on a screen. */
+export type HeardNow = Heard & { readonly ringing: readonly string[] }
 
 /** Who hears each of these open calls of the site. */
-export async function heardOf(db: Reader, siteId: string, calls: readonly HeardRow[], now: Date): Promise<Map<string, Heard>> {
+export async function heardOf(db: Reader, siteId: string, calls: readonly HeardRow[], now: Date): Promise<Map<string, HeardNow>> {
   if (calls.length === 0) return new Map()
   const day = await dayAt(db, siteId, now)
   const ears = await earsOf(db, siteId, day, now)
@@ -168,8 +182,10 @@ export async function heardOf(db: Reader, siteId: string, calls: readonly HeardR
         basketTeamId: call.bundle ? basketTeamOf(scopes.get(call.bundle.id)?.teams ?? [], call.bundle.id) : null,
         placeTeamIds: lineTeams.filter((team) => team.lineId === call.lineId).map((team) => team.id),
         escalated: call.escalatedAt !== null,
+        unanswered: isPerPersonCode(call.type.code) && isUnanswered(call, now),
       }
-      return [call.id, hearersOf(facts, ears)] as const
+      const heard = hearersOf(facts, ears)
+      return [call.id, { ...heard, ringing: heard.workerIds.filter((id) => !heard.now.includes(id) && ears.some((ear) => ear.workerId === id && ear.rings)) }] as const
     }),
   )
 }
@@ -182,11 +198,14 @@ export interface CallForMe {
   readonly group: FloorCallGroup | null
   /** A person is hurt. */
   readonly hurt: boolean
-  readonly place: { readonly told: ToldPlace; readonly name: string | null }
+  /** `maybe`: they called again from a phone, and may be there now: said under the station. */
+  readonly place: { readonly told: ToldPlace; readonly name: string | null; readonly maybe: string | null }
   readonly basket: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly note: string | null
   /** Who calls, where the site names workers. */
   readonly by: string | null
+  /** A person hurt whose call names nobody: the device it came from, so they can be found. */
+  readonly device: string | null
   readonly sentAt: string
   readonly minutes: number
   /** Nobody came in its minutes. */
@@ -251,11 +270,21 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
     const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await namesOf(db, mine.flatMap((row) => [...(row.workerId ? [row.workerId] : []), ...row.comers.map((comer) => comer.personId)])) : new Map<string, string>()
     const floorIds = new Set((await db.worker.findMany({ where: { id: { in: mine.flatMap((row) => row.comers.map((comer) => comer.personId)) } }, select: { id: true } })).map((worker) => worker.id))
+    const alone = mine.flatMap((row) => (row.perPerson && row.deviceId ? [row.deviceId] : []))
+    const devices = new Map((alone.length === 0 ? [] : await db.device.findMany({ where: { id: { in: alone } }, select: { id: true, name: true } })).map((device) => [device.id, device.name]))
     const left = await db.helpCall.findMany({
       where: { siteId: context.siteId, outcomeRecordType: 'HelpCall', outcomeRecordId: { in: mine.filter((row) => row.perPerson).map((row) => row.id) }, comers: { some: { personId: context.actorId, ended: 'CLOSED' } } },
-      select: { outcomeRecordId: true, station: { select: { code: true, name: true } } },
+      select: { outcomeRecordId: true, standsElsewhere: true, place: true, station: { select: { code: true, name: true, companyId: true } } },
     })
-    const before = new Map(left.map((row) => [row.outcomeRecordId!, placeOfStation(row.station)]))
+    // Where they were then, when it is not where they are now.
+    const readLeft = await placeReaderOf(db, context, left.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, left.map((row) => row.station.companyId)))
+    const wordsOfPlace = (row: { readonly standsElsewhere: boolean; readonly place: string | null; readonly station: { readonly code: string; readonly name: string; readonly companyId: string } }, read: typeof readLeft) =>
+      row.standsElsewhere ? (row.place === null ? null : read({ place: row.place, companyId: row.station.companyId }).place) : placeOfStation(row.station)
+    const nowAt = new Map(mine.map((row) => [row.id, wordsOfPlace(row, readPlace)]))
+    const before = new Map(left.flatMap((row) => {
+      const [then, now] = [wordsOfPlace(row, readLeft), nowAt.get(row.outcomeRecordId!) ?? null]
+      return then !== null && now !== null && then !== now ? [[row.outcomeRecordId!, then] as const] : []
+    }))
     const closers = new Map(await Promise.all(closed.map(async (row) => [row.id, await closerOfCall(caller, row)] as const)))
     // A restricted order's basket is named to team leaders only: anybody else reads that a basket is meant, and asks the person.
     const bundleIds = holds(actorOf(context), 'floor.lead') ? [] : mine.flatMap((row) => row.bundle?.id ?? [])
@@ -272,11 +301,12 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           type: { code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
           group: floorGroupOf(row.type.code),
           hurt: isPerPersonCode(row.type.code),
-          place: { told: place.told, name: place.told === 'STATION' ? stationShown(placeOfStation(row.station), said.place, said.locale) : place.told === 'NEAR' ? said.place : null },
+          place: { told: place.told, name: place.told === 'STATION' ? placeOfStation(row.station) : place.told === 'NEAR' ? said.place : null, maybe: place.told === 'STATION' ? maybeShown(said.place, said.locale) : null },
           basket,
           // Closed a moment ago for who was coming: its words and the name are for safety from now on.
           note: readsHealth(context, row) ? row.note : null,
           by: row.workerId && readsHealth(context, row) ? (names.get(row.workerId) ?? null) : null,
+          device: row.perPerson && row.deviceId && readsHealth(context, row) && !(row.workerId && names.has(row.workerId)) ? (devices.get(row.deviceId) ?? null) : null,
           sentAt: toUtcIso(row.sentAt),
           minutes: minutesOpen(row.sentAt, now),
           escalated: row.escalatedAt !== null,
@@ -302,11 +332,13 @@ const namesOf = async (db: Reader, ids: readonly string[]): Promise<Map<string, 
 /** What the caller reads of who has their call. */
 export interface HeardWords {
   readonly at: HeardAt
-  /** Somebody of the floor who is signed in now has it on their screen. */
+  /** Somebody of the floor who is signed in now has it on their screen. (That it was sent to a phone in a pocket is `phones`.) */
   readonly now: boolean
-  /** Their names, where the site names workers (else none), and how many more there are than are named. */
+  /** Whom it went to, by name where the site names workers (else none): who has it on a screen first, then whose phone rings; and how many more. */
   readonly names: string[]
   readonly more: number
+  /** What its alarm did on the phones; absent: it did not ring (it is of a kind that waits on the screen, or no phone here can ring yet). */
+  readonly phones?: RangFacts
 }
 
 const NAMES_MAX = 3
@@ -322,9 +354,11 @@ export async function heardWords(caller: CommandCaller, call: Pick<CallRow, 'sit
       const heard = (await heardOf(db, call.siteId, [call], new Date())).get(call.id)!
       // A question to the designer: by name to who is on the order, else it is at the office (./designer-asks.ts).
       if (heard.at === 'DESIGN_DESK') return designerHeard(db, call.bundle?.id ?? null, new Date())
-      const named = heard.now.length > 0 && (await scanSubjectFor(db, call.siteId)) === 'WORKER' ? await namesOf(db, heard.now.slice(0, NAMES_MAX)) : new Map<string, string>()
-      const names = heard.now.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? [])
-      return { at: heard.at, now: heard.now.length > 0, names, more: names.length === 0 ? 0 : heard.now.length - names.length }
+      const to = [...new Set([...heard.now, ...heard.ringing])]
+      const named = to.length > 0 && (await scanSubjectFor(db, call.siteId)) === 'WORKER' ? await namesOf(db, to.slice(0, NAMES_MAX)) : new Map<string, string>()
+      const names = to.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? [])
+      const phones = await rangFor(db, call.siteId, call.id)
+      return { at: heard.at, now: heard.now.length > 0, names, more: names.length === 0 ? 0 : to.length - names.length, ...(phones ? { phones } : {}) }
     })
   } catch {
     return null

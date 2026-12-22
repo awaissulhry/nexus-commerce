@@ -33,7 +33,7 @@ describe('the card of a basket scanned into a box', () => {
 })
 
 describe('the boxes to pack', () => {
-  const facts = (name: string, values: Partial<BoxOrderFacts>) => ({ name, day: '2026-12-22' as BusinessDate, mine: false, packed: 0, createdAt: '2026-12-01T08:00:00Z', ...values })
+  const facts = (name: string, values: Partial<BoxOrderFacts>) => ({ name, day: '2026-12-22' as BusinessDate, mine: false, packed: 0, waits: false, createdAt: '2026-12-01T08:00:00Z', ...values })
   it('mine first, then the first day, then the one that is begun, then the oldest; no day comes last', () => {
     const boxes = [
       facts('no day', { day: null }),
@@ -44,6 +44,10 @@ describe('the boxes to pack', () => {
       facts('mine', { mine: true, day: '2026-12-30' as BusinessDate }),
     ]
     expect([...boxes].sort(compareBoxes).map((box) => box.name)).toEqual(['mine', 'yesterday', 'begun', 'old', 'young', 'no day'])
+  })
+  it('a full box that only waits for its paper comes after every box that needs hands, also when it is mine and leaves first', () => {
+    const boxes = [facts('full, no paper', { waits: true, mine: true, packed: 1, day: '2026-12-20' as BusinessDate }), facts('no day', { day: null }), facts('today', {})]
+    expect([...boxes].sort(compareBoxes).map((box) => box.name)).toEqual(['today', 'no day', 'full, no paper'])
   })
   it('says how a box travels in the packer\'s words', () => {
     expect([wayOf('SENDER'), wayOf('RECIPIENT'), wayOf('CARRIER')]).toEqual(['DRIVER', 'COLLECTS', 'COURIER'])

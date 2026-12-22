@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { notMoney } from '@nexus/factory-domain/money/marked'
 import { GARMENT_SERIAL_STATUSES, GARMENT_TRACKINGS, LABEL_LOG_KINDS, LABEL_REFUSALS, MAX_BATCH_LABELS, MAX_SERIALS_AT_ONCE, REASON_MAX, REASON_MIN } from '@nexus/factory-domain/production/serials/rules'
+import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import { renderedLabelView } from '../../compliance/labels/contract'
 import { printJobView } from '../../../platform/print/contract'
+import { labelWhyOut } from '../baskets/check-once-contract'
 
 /**
  * Batch or serial at the final operation and the garment labels (B-W1-44; MES-076, PRD-348, QHS-051, PRD-331; A2 SCR-096,
@@ -165,6 +168,58 @@ export const reprintSerialContract = defineContract({
   params: serialParams,
   body: input({ reason: reason(), printerId }),
   response: { 200: reprintSerialAnswer, 201: reprintSerialAnswer },
+})
+
+/** Labels still to print (./owed.ts): of one order, work order, shipment or basket, else of the company (the device's site). */
+export const labelsOwedContract = defineContract({
+  querystring: input({ orderId: id().optional(), workOrderId: id().optional(), shipmentId: id().optional(), bundleId: id().optional(), companyId: id().optional() }),
+  response: {
+    200: output({
+      /** The garments that have no label, of what was asked. */
+      total: notMoney(z.number().int()),
+      lines: z.array(
+        output({
+          workOrder: output({ id: id(), number: z.string() }),
+          style: output({ id: id(), code: z.string(), name: z.string() }),
+          workOrderSizeId: id(),
+          colourway: output({ code: z.string(), name: z.string() }),
+          size: z.string(),
+          tracking: z.enum(GARMENT_TRACKINGS),
+          owed: z.number().int(),
+          /** They left without one. */
+          left: z.number().int(),
+          /** Garments of the size without one, here or gone: "from elsewhere" is said of these at most. */
+          unlabelled: z.number().int(),
+          /** The printer did not print a label it was sent. */
+          printerFailed: z.boolean(),
+          serials: z.array(output({ id: id(), serial: z.string() })),
+          /** "It has one from elsewhere": how many, why, when. */
+          elsewhere: z.array(output({ id: id(), quantity: z.number().int(), reason: z.string(), at: instant() })),
+          may: output({ print: z.boolean(), elsewhere: z.boolean() }),
+        }),
+      ),
+    }),
+  },
+})
+
+const owedPrinted = output({
+  printed: z.number().int(),
+  /** Some went to no printer: they are owed still. */
+  problem: z.boolean(),
+  /** The sizes that print none now, and why. */
+  waits: z.array(output({ workOrderSizeId: id(), label: z.enum(LABEL_WAITS), labelWhy: labelWhyOut.nullable() })),
+})
+export const printOwedContract = defineContract({
+  body: input({ workOrderId: id(), workOrderSizeId: id().optional(), printerId: id().optional() }),
+  response: { 200: owedPrinted },
+})
+export const elsewhereContract = defineContract({
+  body: input({ workOrderSizeId: id(), quantity: z.number().int().min(1).max(100_000).optional(), reason: reason() }),
+  response: { 201: output({ id: id(), quantity: z.number().int() }) },
+})
+export const elsewhereUndoContract = defineContract({
+  params: input({ noteId: id() }),
+  response: { 200: output({ quantity: z.number().int() }) },
 })
 
 const voidAnswer = output({ serial, cell, replayed: z.boolean() })

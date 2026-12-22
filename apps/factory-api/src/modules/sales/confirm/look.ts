@@ -2,6 +2,7 @@ import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrid
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -24,6 +25,7 @@ class LookAnswer extends Error {
     readonly held: string | null,
     readonly ahead: readonly Ahead[] = [],
     readonly waits: readonly WillWait[] = [],
+    readonly newAddresses: readonly AddressShown[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -61,6 +63,7 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
         ...(later ? [later] : []),
         ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
       ],
+      newAddresses: met.newAddresses.map((address) => ({ ...address })),
       held: met.held,
       ahead: [...met.ahead],
     }
@@ -73,7 +76,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [])
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses)
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

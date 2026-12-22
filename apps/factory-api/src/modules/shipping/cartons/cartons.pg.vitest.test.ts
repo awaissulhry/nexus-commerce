@@ -73,6 +73,7 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office([grant(['shipping.view'])]),
   // B-W2b-GF6: the packaging is read with shipping.settings.view (the right Carriers & shipping opens with).
   settingsViewer: office([grant(['shipping.settings.view'])]),
+  settingsKeeper: office([grant(['shipping.settings.view', 'shipping.settings.manage'])]),
   companyB: office([grant(['shipping.settings.view', 'shipping.packaging.manage'], [A.companyB])]),
   // May ship a batch style's garments before their release (with a reason).
   unreleased: office([grant([...SHIPPING, 'shipping.unreleased.override'])]),
@@ -419,6 +420,9 @@ describe('box labels (2026-12-22): rows, own rows, logos, the QR code, the value
   })
 
   it('a value typed on the shipment prints on its boxes and makes every closed box due again; the same value again changes nothing', async () => {
+    // The label got other rows and logos above: the labels printed of these closed boxes show the old ones.
+    expect((await ok('warehouse', 'GET', valuesUrl())).due.map((box: Json) => box.number)).toEqual([1, 2])
+    await ok('packer', 'POST', `/shipping/packing/${ids.shipment}/cartons/marks/print`, { printerId: ids.printer }, 201)
     const before = await ok('warehouse', 'GET', valuesUrl())
     expect(before).toMatchObject({ shipment: { id: ids.shipment, number: ids.number }, editable: true, values: [{ rowId: ids.season, name: 'Season', value: null }], due: [] })
     const saved = await ok('warehouse', 'PUT', valuesUrl(), { version: before.shipment.version, values: [{ rowId: ids.season, value: ' SS27 ' }] })
@@ -794,8 +798,16 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
     }
   }
 
-  // The garments of the shipment before are free again.
-  beforeAll(() => force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [ids.moved]))
+  const template = () => `/shipping/packaging/mark-templates/${packingA.markTemplateIds.brandP1}`
+  let rows: Json[] = []
+  beforeAll(async () => {
+    // The garments of the shipment before are free again.
+    await force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [ids.moved])
+    // The customer's label names the address from here on.
+    const { templates } = await ok('warehouse', 'GET', '/shipping/packaging/mark-templates')
+    rows = [...templates.find((entry: Json) => entry.id === packingA.markTemplateIds.brandP1).rows, { kind: 'FIELD', field: 'SHIP_TO', on: true, name: null, big: true }]
+    await ok('warehouse', 'PATCH', template(), { rows })
+  })
 
   it('whatever a label printed in the draft shows and then changes makes it due, in the draft already', async () => {
     const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: shippingA.quality.production.salesOrderId, lines: [{ workOrderSizeId: cell('RED-50'), quantity: 1 }, { workOrderSizeId: cell('BLK-54'), quantity: 1 }] }, 201)
@@ -825,7 +837,9 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
     await after('a value typed for the label', () => ok('warehouse', 'PUT', `/shipping/shipments/${shipment.id}/mark-values`, { values: [{ rowId: ids.season, value: 'SS28' }] }))
     await after('a line taken off the shipment', () => ok('warehouse', 'DELETE', `/shipping/shipments/${shipment.id}/lines/${line('54')}`))
     const [address] = await admin<{ id: string }>(`SELECT a.id FROM "PartyAddress" a JOIN "Shipment" s ON s."partyId" = a."partyId" WHERE s.id = $1 AND a.status = 'ACTIVE' AND 'SHIP_TO' = ANY (a.kinds) LIMIT 1`, [shipment.id])
-    await after('another address', () => ok('warehouse', 'PATCH', `/shipping/shipments/${shipment.id}`, { shipToAddressId: address!.id }))
+    const other = newId()
+    await force(`INSERT INTO "PartyAddress" SELECT * FROM jsonb_populate_record(NULL::"PartyAddress", (SELECT to_jsonb(a) || jsonb_build_object('id', $1::text, 'line1', 'Seed Harbour Road 7', 'isDefault', false) FROM "PartyAddress" a WHERE id = $2))`, [other, address!.id])
+    await after('another address', () => ok('warehouse', 'PATCH', `/shipping/shipments/${shipment.id}`, { shipToAddressId: other }))
     await after('its label template', () => ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.brandP1}`, { showCode: false }))
     await ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.brandP1}`, { showCode: true })
 
@@ -840,6 +854,59 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
     await ok('warehouse', 'POST', `${at}/pack`, {})
     expect(await dueNow()).toEqual([1])
     await force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [shipment.id])
+  })
+
+  it('a box closed at the bench: another address, another sender or another look of the label makes its printed label due, packed too', async () => {
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: order(), lines: [{ workOrderSizeId: cell('RED-50'), quantity: 1 }] }, 201)
+    const { scan } = await ok('warehouse', 'POST', `${at(shipment.id)}/scan`, { code: (await skuOf('SEED-JKT-02', 'RED', '50')).sku })
+    await ok('packer', 'POST', `${at(shipment.id)}/cartons/${scan.parcelId}/close`, { packagingTypeId: ids.testCarton, grossWeightKg: '3', printerId: ids.printer })
+    const dueNow = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${shipment.id}/mark-values`)).due.map((entry: Json) => entry.number)
+    const print = async (): Promise<string> => {
+      const { jobs } = await ok('packer', 'POST', `${at(shipment.id)}/cartons/marks/print`, { printerId: ids.printer }, 201)
+      return (await admin<{ zpl: string }>('SELECT zpl FROM "PrintJob" WHERE id = $1', [jobs[0].jobId]))[0]!.zpl
+    }
+    /** The printed label is good; after the change the office and the bench both say that it is not. */
+    const makesDue = async (what: string, change: () => Promise<unknown>) => {
+      expect(await dueNow(), `before: ${what}`).toEqual([])
+      await change()
+      expect(await dueNow(), what).toEqual([1])
+      expect((await bench(shipment.id)).cartons[0], what).toMatchObject({ closed: true, marksCurrent: false, marksPrintedBefore: true })
+      return print()
+    }
+    const keepsGood = async (what: string, change: () => Promise<unknown>) => {
+      await change()
+      expect(await dueNow(), what).toEqual([])
+    }
+    const [first] = await admin<{ id: string }>(`SELECT a.id FROM "PartyAddress" a JOIN "Shipment" s ON s."partyId" = a."partyId" WHERE s.id = $1 AND a.status = 'ACTIVE' AND 'SHIP_TO' = ANY (a.kinds) LIMIT 1`, [shipment.id])
+    const second = newId()
+    await force(`INSERT INTO "PartyAddress" SELECT * FROM jsonb_populate_record(NULL::"PartyAddress", (SELECT to_jsonb(a) || jsonb_build_object('id', $1::text, 'line1', 'Seed Harbour Road 77', 'isDefault', false) FROM "PartyAddress" a WHERE id = $2))`, [second, first!.id])
+    const sendTo = (id: string) => () => ok('warehouse', 'PATCH', `/shipping/shipments/${shipment.id}`, { shipToAddressId: id })
+    await sendTo(first!.id)()
+    if ((await dueNow()).length > 0) await print()
+    expect(await makesDue('another address', sendTo(second))).toContain('Seed Harbour Road 77')
+    await keepsGood('the same address again', sendTo(second))
+    await ok('packer', 'POST', `${at(shipment.id)}/pack`, {})
+    expect(await makesDue('another address of a packed box', sendTo(first!.id))).not.toContain('Seed Harbour Road 77')
+
+    const asKept = (await ok('warehouse', 'GET', '/shipping/packaging/mark-templates')).templates.find((entry: Json) => entry.id === packingA.markTemplateIds.brandP1).rows
+    const { settings } = await ok('settingsKeeper', 'GET', `/shipping/settings/${A.siteA1}`)
+    const sender = async (line1: string) => {
+      const { settings: now } = await ok('settingsKeeper', 'GET', `/shipping/settings/${A.siteA1}`)
+      const kept = Object.fromEntries(['returnAddress', 'integrationAccountId', 'defaultCarrierCode', 'defaultServiceCode', 'defaultTransportBy', 'defaultGoodsAppearance', 'labelPrinterId', 'documentPrinterId', 'cutOffTime'].map((key) => [key, now[key]]))
+      return ok('settingsKeeper', 'PUT', `/shipping/settings/${A.siteA1}`, { ...kept, version: now.version, senderAddress: { ...now.senderAddress, line1 } })
+    }
+    try {
+      await keepsGood('another sender, whom this label does not name', () => sender('Via Seme 5'))
+      await keepsGood('the label saved without a change', () => ok('warehouse', 'PATCH', template(), { rows: asKept }))
+      await keepsGood('another look of the label of the other customers', () => ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.defaultA}`, { showCode: false }))
+      expect(await makesDue('the sender put on its label', () => ok('warehouse', 'PATCH', template(), { rows: [...asKept, { kind: 'FIELD', field: 'SENDER', on: true, name: null, big: false }] }))).toContain('Via Seme 5')
+      expect(await makesDue('another sender', () => sender('Via Seme 6'))).toContain('Via Seme 6')
+    } finally {
+      await ok('warehouse', 'PATCH', template(), { rows: asKept })
+      await ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.defaultA}`, { showCode: true })
+      await sender(settings.senderAddress.line1)
+      await force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [shipment.id])
+    }
   })
 
   it('a box closed without a printer was never printed; a printed one whose weight changed was printed before', async () => {

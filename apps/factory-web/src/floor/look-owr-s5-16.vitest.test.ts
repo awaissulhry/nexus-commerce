@@ -148,7 +148,7 @@ describe('W-4: the department window, the skip link, the no-network words', () =
     for (const locale of ['it', 'ur'] as const) expect(words(locale, 'floor-basket', 'dept.noteWorker'), locale).toBeTruthy()
     // Both hosts of the window say who reads it.
     expect(src('./basket/home/home-kit.ts')).toContain("leader: me?.permissions.includes('floor.lead') ?? false")
-    expect(src('./frame/PhoneHeadHost.tsx')).toContain('useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader }')
+    expect(src('./frame/PhoneHeadHost.tsx')).toContain('useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader, warehouse }')
   })
 
   it('"Skip to content" speaks the floor\'s language (the frame sets the root link\'s words, and puts them back when it leaves)', () => {

@@ -282,3 +282,6 @@ export const COUNT_REFUSALS = [
 export type CountRefusal = (typeof COUNT_REFUSALS)[number]
 
 export const knownRefusal = (code: string): code is CountRefusal => (COUNT_REFUSALS as readonly string[]).includes(code)
+
+/** On a phone a shelf without a difference, into which nothing moved meanwhile, is finished with the one press "Bin done". */
+export const endsAtOnce = (done: Pick<BinDone, 'none' | 'movedSinceStart'>, phone: boolean): boolean => phone && done.none && done.movedSinceStart === 0

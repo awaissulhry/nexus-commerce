@@ -38,7 +38,6 @@
     "price": "Un prezzo",
     "portalRules": "Regole del portale",
     "customer": "Un primo cliente",
-    "packages": "I clienti possono chiederti di spedire un pacco",
     "mail": "Il tuo indirizzo di posta",
     "baskets": "Cesti alla stampa",
     "places": "Posti in magazzino",
@@ -53,6 +52,8 @@
     "people": "Le tue persone",
     "languages": "Lingue del reparto",
     "team": "Una squadra",
+    "phones": "Telefoni che suonano quando qualcuno ha bisogno di aiuto",
+    "packages": "I clienti possono chiederti di spedire un pacco",
     "emergency": "Numero di emergenza"
   },
   "detail": {
@@ -136,11 +137,6 @@
       "done_one": "1 cliente o marchio",
       "done_other": "{count} clienti e marchi"
     },
-    "packages": {
-      "off": "Spento: nessun cliente vede “Pacchi” nel portale",
-      "offAt": "{name}: spento, i suoi clienti non vedono “Pacchi” nel portale",
-      "done": "Attivo: {names}"
-    },
     "mail": {
       "none": "Così le e-mail arrivano da te",
       "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
@@ -176,7 +172,7 @@
       "done_other": "{count} collegati"
     },
     "printer": {
-      "none": "Fino ad allora le etichette si stampano in PDF",
+      "none": "Senza una stampante ogni capo chiede un motivo",
       "done_one": "1 stampante",
       "done_other": "{count} stampanti"
     },
@@ -236,6 +232,17 @@
       "notMine": "{name} non ne ha: nessuna scatola si può chiudere. Le crea chi gestisce il magazzino",
       "done_one": "1 scatola",
       "done_other": "{count} scatole"
+    },
+    "phones": {
+      "off": "Gli allarmi sui telefoni che dormono non sono ancora attivi: il server non ha le chiavi. Fino ad allora una chiamata si vede solo su una pagina aperta.",
+      "none": "Nessuno di chi viene chiamato ha ancora un telefono suo qui.",
+      "some": "{broken} telefoni su {count} non possono suonare: {names}",
+      "done": "{count} telefoni possono suonare, anche quando dormono."
+    },
+    "packages": {
+      "off": "Spento: nessun cliente vede “Pacchi” nel portale",
+      "offAt": "{name}: spento, i suoi clienti non vedono “Pacchi” nel portale",
+      "done": "Attivo: {names}"
     },
     "emergency": {
       "open": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Il numero è giusto?",

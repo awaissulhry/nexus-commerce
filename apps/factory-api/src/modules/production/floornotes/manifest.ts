@@ -29,6 +29,8 @@ export const manifest = defineManifest({
   'GET /floor/chat': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /floor/chat/:key/messages': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /floor/chat/:key/messages': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /floor/chat/:key/messages/:messageId/ok': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /floor/chat/:key/messages/:messageId/delete': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /floor/chat/:key/files': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /floor/chat/:key/files/:fileId/complete': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // ── end owr-s5-1 ──

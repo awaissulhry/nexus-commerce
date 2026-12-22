@@ -702,6 +702,21 @@
     "cameThere": "{name} {at} (there {there})",
     "officePerson": "somebody of the office",
     "floorPerson": "somebody of the floor",
-    "cameInReport": "Came to help: {people}."
+    "cameInReport": "Came to help: {people}.",
+    "takenBack": "Taken back after help came",
+    "open": "Who called and what was said",
+    "openTitle": "The call for a hurt person",
+    "close": "Close",
+    "reading": "Reading the call…",
+    "who": "Who called",
+    "nobodySignedIn": "Nobody was signed in on the tablet",
+    "words": "What they wrote",
+    "answer": "What was answered",
+    "files": "Photos and voice notes",
+    "photo": "Photo {n}",
+    "voice": "Voice note {n}",
+    "erased": "Who called and the words were erased after their time.",
+    "recorded": "This opening was recorded.",
+    "nothingLeft": "Nothing is left to read."
   }
 }

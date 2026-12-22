@@ -517,7 +517,9 @@ describe('a person hurt is never answered by an old call, and never silent while
     // The old one is closed by nobody, in words, by the system.
     expect(await admin(`SELECT status::text AS status, "cancelledById" AS by, "lapsedAt" IS NOT NULL AS lapsed FROM "HelpCall" WHERE id = $1`, [monday.id])).toEqual([{ status: 'CANCELLED', by: null, lapsed: true }])
     expect((await admin(`SELECT reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.lapseCall'`, [monday.id]))[0]!.reason).toContain('Not closed by anybody')
-    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED' })
+    // It leads to the new one; who was coming then reads no other place, because it is the same.
+    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED', outcome: { recordType: 'HelpCall', recordId: today.id } })
+    expect((await ok('line', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ id: today.id, before: null })
   })
 
   it('pressed again while it is open: everybody hears it again, once for each press; the second tap of one press rings nothing', async () => {
@@ -561,12 +563,60 @@ describe('a person hurt is never answered by an old call, and never silent while
     await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(9)} WHERE id = $1`, [sent.id])
     await minute()
     expect(await rings(sent.id)).toHaveLength(2)
-    // Half an hour with no sign of life: it rings no more by itself, and stays on the screens.
+    // Half an hour with no sign of life, and nobody there: they may have fainted. It rings on every ten minutes, for a shift.
     const old = await send('green', SAFETY_CODE)
+    const back = (minutes: number) => replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(minutes)} WHERE id = $1`, [old.id])
     await age(old.id, 31)
     await minute()
-    expect(await rings(old.id)).toEqual([])
+    expect(await rings(old.id)).toEqual(['TIME'])
+    await back(9)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(1)
+    await back(10)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(2)
     expect(await screensOf(old.id)).toContain('red')
+    await age(old.id, 8 * 60 + 1)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(2)
+  })
+
+  it('a call that rings for hours is ONE notice in the bell: on top and unread at each ring, with how long it waits; one that gave way to a new call has none', async () => {
+    const openNotices = () => admin<{ recordId: string; read: boolean; title: string; key: string }>(`SELECT "recordId", "readAt" IS NOT NULL AS read, params->>'title' AS title, "messageKey" AS key FROM "Notification" WHERE "userId" = $1 AND "recordType" = 'HelpCall' AND "doneAt" IS NULL AND "recordId" = ANY(SELECT id FROM "HelpCall" WHERE status <> 'SOLVED' AND "sentAt" > now() - interval '9 hours' AND "tenantId" = $2) ORDER BY "createdAt" DESC`, [A.actor, A.tenant])
+    await replica(`UPDATE "Notification" SET "doneAt" = now(), "readAt" = coalesce("readAt", now()) WHERE "tenantId" = $1 AND "doneAt" IS NULL`, [A.tenant])
+    const sent = await send('caller', SAFETY_CODE)
+    await bellsOf(sent.id)
+    expect(await openNotices()).toMatchObject([{ recordId: sent.id, read: false }])
+    for (const minutes of [3, 45, 187]) {
+      // They read it, and it rings again.
+      await replica(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1 AND "doneAt" IS NULL`, [sent.id])
+      await age(sent.id, minutes)
+      await minute()
+      await officeReads(sent.id, ['help_call.rung'])
+      const [one, ...more] = await openNotices()
+      expect(more, `${minutes} min`).toEqual([])
+      expect(one).toMatchObject({ recordId: sent.id, read: false, key: expect.stringMatching(/^notifications\.calls\.escalated/) })
+      expect(one!.title).toContain(minutes < 60 ? `${minutes} min` : '3 h 7 min')
+    }
+    // Every ring is kept in the list of what is done.
+    expect((await admin(`SELECT count(*)::int AS n FROM "Notification" WHERE "userId" = $1 AND "recordId" = $2`, [A.actor, sent.id]))[0]).toEqual({ n: 4 })
+    // Today's press is a new call: the notice of the old one goes with it.
+    const today = await send('caller', SAFETY_CODE)
+    expect(today.id).not.toBe(sent.id)
+    await bellsOf(today.id)
+    await officeReads(sent.id, ['help_call.changed'])
+    expect((await openNotices()).map((row) => row.recordId)).toEqual([today.id])
+  })
+
+  it('somebody waits with them for the ambulance: the call is not old after half an hour, and a press rings it, never "not closed by anybody"', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await ok('line', 'POST', `/production/calls/${sent.id}/here`, {})
+    await age(sent.id, 45)
+    expect(await stationCall(sent.id)).toMatchObject({ old: false })
+    await minute()
+    expect(await rings(sent.id)).toEqual([])
+    expect(await pressAgain()).toMatchObject({ existing: true, call: { id: sent.id } })
+    expect(await rings(sent.id)).toEqual(['PRESSED'])
   })
 
   it('the person calls again after somebody said "I am here": that counts no more, and it rings every two minutes until somebody says it anew', async () => {
@@ -685,13 +735,14 @@ describe('a person hurt is never answered by an old call, and never silent while
     const both = (words: string) => {
       expect(words).toMatch(/SEW-01|Sewing 1|Cucitura 1/)
       expect(there.names.some((name) => words.includes(name)), words).toBe(true)
-      expect(words).toMatch(/maybe near|forse vicino/)
+      expect(words).toMatch(/maybe near|forse vicino/i)
     }
     both(`${again.call.station.code} ${again.call.station.name}`)
     for (const who of ['line', 'red', 'green'] as const) {
       const [card] = await hurtCards(who)
       expect(card).toMatchObject({ id: sent.id, before: null, place: { told: 'STATION' } })
-      both(card.place.name)
+      expect(card.place.name).toMatch(/^SEW-01 · /)
+      both(`${card.place.name} ${card.place.maybe}`)
     }
     const office = (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.find((row: Json) => row.id === sent.id)
     expect(office.station.code).toBe('SEW-01')
@@ -703,7 +754,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     // Pressed at the tablet again: they are there.
     await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(1)} WHERE id = $1`, [sent.id])
     expect(await pressAgain('tablet')).toMatchObject({ existing: true, call: { id: sent.id } })
-    expect((await hurtCards('red'))[0].place.name).not.toMatch(/maybe near|forse vicino/)
+    expect((await hurtCards('red'))[0].place).toMatchObject({ told: 'STATION', maybe: null })
     await signOut('caller')
     await signIn('caller')
   })
@@ -726,6 +777,20 @@ describe('a person hurt is never answered by an old call, and never silent while
     await pressAgain()
     expect(await rings(sent.id)).toEqual(['PRESSED', 'TIME', 'PRESSED'])
     expect((await hurtCards('green'))[0]).toMatchObject({ here: false, again: true })
+  })
+
+  it('the same answer sent again because the first one got no answer back is that answer, never refused, whatever the clock says at each send', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    for (const step of ['ON_THE_WAY', 'HERE', 'NOT_COMING'] as const) {
+      const event = { clientEventId: clientId(), seq: 1, kind: 'andon.call.answer', occurredAt: new Date(Date.now() - 5_000).toISOString(), workerId: P.green.worker, payload: { callId: sent.id, step } }
+      const again = async (sentAt: number) => (await ok('green', 'POST', '/floor/sync', { sentAt: new Date(sentAt).toISOString(), events: [event] })).events[0]
+      expect(await again(Date.now())).toMatchObject({ status: 'accepted' })
+      // The office had done it, and the line of the queue's own list was not written yet.
+      await replica(`DELETE FROM "FloorSyncEvent" WHERE "clientEventId" = $1`, [event.clientEventId])
+      await replica(`DELETE FROM "IdempotencyReceipt" WHERE key = $1`, [`fs.e.${P.green.phone}.${event.clientEventId}`])
+      expect(await again(Date.now() + 8_000), step).toMatchObject({ status: 'duplicate', result: { id: sent.id } })
+    }
+    expect(await admin(`SELECT count(*)::int AS n FROM "FloorRefusedAction" WHERE "deviceId" = $1`, [P.green.phone])).toEqual([{ n: 0 }])
   })
 
   it('called at a tablet, and pressed again on a phone that says the department of that tablet: nothing new of the place, so the same call stays there, and rings again', async () => {

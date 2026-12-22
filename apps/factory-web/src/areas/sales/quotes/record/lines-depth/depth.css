@@ -224,3 +224,11 @@ textarea.fw-qd-paste {
     grid-column: 2;
   }
 }
+
+/* On a phone the name wraps in its card. */
+@media (max-width: 760px) {
+  .fw-qd-rowlink {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Camera, ExternalLink, Image as ImageIcon, Pencil } from 'lucide-react'
+import { Camera, ExternalLink, Eye, Image as ImageIcon, Pencil } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { ProtectedValue } from '@nexus/ui/components/ProtectedValue/index'
@@ -48,7 +48,7 @@ export function ReportTab({ model, incident, actions }: { model: IncidentRecordM
             </Button>
           )}
         </SectionHead>
-        <Card padded>{edit ? <EditForm model={model} incident={incident} actions={actions} /> : <Facts incident={incident} reporter={reporter} prefix={model.prefix} />}</Card>
+        <Card padded>{edit ? <EditForm model={model} incident={incident} actions={actions} /> : <Facts incident={incident} reporter={reporter} prefix={model.prefix} onCall={() => actions?.onCallOpen?.()} />}</Card>
       </section>
 
       <section className="fw-inc-section" aria-labelledby="fw-inc-photos">
@@ -79,7 +79,7 @@ export function ReportTab({ model, incident, actions }: { model: IncidentRecordM
   )
 }
 
-function Facts({ incident, reporter, prefix }: { incident: IncidentRecord; reporter: string; prefix: string }) {
+function Facts({ incident, reporter, prefix, onCall }: { incident: IncidentRecord; reporter: string; prefix: string; onCall: () => void }) {
   const t = useWords()
   const when = useWhen()
   const where = whereText(incident)
@@ -114,7 +114,19 @@ function Facts({ incident, reporter, prefix }: { incident: IncidentRecord; repor
             </span>
           ),
         },
-        ...(incident.fromCall ? [{ label: t('what.fromCall'), value: t('what.calledAt', { at: when.at(incident.fromCall.calledAt) }) }] : []),
+        ...(incident.fromCall ? [{
+              label: t('what.fromCall'),
+              value: (
+                <span className="fw-inc-cell">
+                  <span>{t('what.calledAt', { at: when.at(incident.fromCall.calledAt) })}</span>
+                  {incident.canPeople ? (
+                    <Button size="sm" variant="quiet" onClick={onCall}>
+                      <Eye size={13} aria-hidden /> {t('hurtCall.open')}
+                    </Button>
+                  ) : null}
+                </span>
+              ),
+            }] : []),
         { label: t('what.seen'), value: incident.seen ? t('what.seenBy', { at: when.at(incident.seen.at), by: incident.seen.by ?? t('record.someone') }) : t('what.notSeen') },
         ...(incident.closed ? [{ label: t('what.closed'), value: t('what.closedBy', { at: when.at(incident.closed.at), by: incident.closed.by ?? t('record.someone') }) }] : []),
       ]}

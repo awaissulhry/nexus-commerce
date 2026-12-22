@@ -10,7 +10,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { readDdts } from '../from-shipment/store'
 import { outcomeOf } from '../presses/store'
 import { officeInvoice, type Reader } from '../store'
-import { taxOfficeOf } from '../tax-office'
+import { SENT_ELSEWHERE, sentElsewhere, taxOfficeOf } from '../tax-office'
 import { readSettings } from '../test-mode/store'
 import { MAX_WORK_ROWS } from './contract'
 
@@ -19,15 +19,6 @@ import { MAX_WORK_ROWS } from './contract'
  * nobody asked it for, or a company without a connection, whose bookkeeper sends the file. Each with the day it must be there. A person says
  * "It went another way" (one row in the history, POST /invoicing/invoices/sent-elsewhere), and the row goes; the same press takes that back.
  */
-export const SENT_ELSEWHERE = 'invoices.sentElsewhere'
-
-/** Of these invoices, those a person said went another way (the newest word counts). */
-export async function sentElsewhere(db: Reader, invoiceIds: readonly string[]): Promise<Set<string>> {
-  const rows = invoiceIds.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...invoiceIds] }, action: SENT_ELSEWHERE }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
-  const last = new Map(rows.map((row) => [row.recordId, (row.after as { sent?: unknown } | null)?.sent === true]))
-  return new Set([...last].flatMap(([id, sent]) => (id && sent ? [id] : [])))
-}
-
 export async function notSentOf(db: Reader, where: Prisma.InvoiceWhereInput, today: BusinessDate) {
   const found = await db.invoice.findMany({
     where: { AND: [where, { status: 'ISSUED' }] },

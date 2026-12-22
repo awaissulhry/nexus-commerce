@@ -2,6 +2,7 @@ import type { QueueItem } from '../../../queue/model'
 import type { TaskProblem } from '../../shared/task-api'
 import type { Bench, BenchPackaging } from '../carton/api'
 import { basketNameOf } from '../../../basket/model'
+import { basketRefOf } from '../../../../lib/production/basket-name'
 import type { Box, Boxes, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
 
 /**
@@ -42,7 +43,8 @@ export const keptScans = (items: readonly QueueItem[], shipmentId: string): Queu
 export const refusedScans = (items: readonly QueueItem[], shipmentId: string): QueueItem[] => items.filter((item) => item.kind === CARTON_SCAN && item.payload.shipmentId === shipmentId && item.state === 'refused')
 
 const upper = (code: unknown): string => String(code ?? '').trim().toUpperCase()
-const names = (code: string): readonly string[] => [upper(code), upper(basketNameOf(code))]
+/** What a person may type for a basket: its card's code, its name ("B-0001J2"), its number alone. */
+const names = (code: string): readonly string[] => [upper(code), upper(basketNameOf(code)), upper(basketRefOf(code))]
 
 export function pieceRows(box: Pick<Box, 'contents' | 'baskets' | 'noCard'>, kept: readonly QueueItem[] = [], grid: Bench['grid'] = []): PieceRow[] {
   const codes = kept.map((item) => upper(item.payload.code))
@@ -246,10 +248,13 @@ export const pieceRef = (piece: PackagePiece) => ({ salesOrderLineId: piece.sale
 export const nameOf = (person: Person | null): string | null => person?.name ?? null
 export const samePerson = (a: Person | null, b: Person | null): boolean => a !== null && b !== null && a.name === b.name && a.others === 0 && b.others === 0
 
-export type LabelState = 'printing' | 'printed' | 'failed'
-export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean }): LabelState {
+/** `slow`: it waits at the printer (off, or nobody serves it); `sent`: the printer has it and says no more. */
+export type LabelState = 'printing' | 'slow' | 'sent' | 'printed' | 'failed'
+/** A label comes out in a few seconds; after this the page says what to look at. */
+export const LABEL_COMES_MS = 20_000
+export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean; /** How long the job is on its way. */ readonly ms?: number }): LabelState {
   if (input.problem || input.job === 'FAILED') return 'failed'
-  if (input.job === 'QUEUED' || input.job === 'SENT') return 'printing'
+  if (input.job === 'QUEUED' || input.job === 'SENT') return (input.ms ?? 0) < LABEL_COMES_MS ? 'printing' : input.job === 'QUEUED' ? 'slow' : 'sent'
   return input.job === 'PRINTED' || input.current ? 'printed' : 'failed'
 }
 

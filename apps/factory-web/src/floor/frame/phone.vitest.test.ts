@@ -95,6 +95,23 @@ describe('the head and the bar drawn', () => {
   const draw = (locale: (typeof LOCALES)[number], model = frame('/floor')) =>
     renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model }, 'job')))
 
+  it('their own call for a person hurt that the office has not yet is said on every page, first, also when nobody else calls them', () => {
+    const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
+    // Only the two pages that say it themselves are left out.
+    expect(app).toContain('const SAYS_UNSENT: ReadonlySet<string> = new Set([TASK_ROUTES.help, TASK_ROUTES.incident])')
+    expect(app).toContain('unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt')
+    const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-basket', 'floor-chat', 'floor-calls', 'floor-tasks']) }
+    for (const path of ['/floor', '/floor/chat', '/floor/scan', '/floor/me', '/floor/board', '/floor/basket/B-0405']) {
+      const at = (unsent: 'saved' | null) => {
+        const nav = phoneNavOf({ leader: true, onChain: false, path, from: null, chat: 0 })
+        const model = { ...signedInFrame('tile.baskets'), online: false, calls: { list: [], sent: {}, cards: {}, number: '1122', unsent }, phone: { nav, person: 'w-1' } }
+        return renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: model }, 'the page itself'))).replace(/<!-- -->/g, '')
+      }
+      expect(at('saved'), path).toMatch(/NOT SENT YET[^]*Call 1122\. Call out loud\.[^]*the page itself/)
+      expect(at(null), path).not.toContain('NOT SENT YET')
+    }
+  })
+
   for (const locale of LOCALES) {
     it(`in ${locale}: the department's pill, the red Help in the head, the bar's words, no Chat, no key left`, () => {
       phoneHead.noteDepartment('w-1', { id: 'd-3', number: 3, name: 'Patch & print', shortName: 'Patch & print', tone: 'pink', icon: 'layers' })

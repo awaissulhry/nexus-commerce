@@ -107,6 +107,9 @@ const refusedView = output({
   version: z.number().int(),
 })
 
+/** As the office reads it. A closed one about a hurt person says neither who nor which device, but to the safety people (./hurt.ts). */
+const officeRefused = refusedView.extend({ deviceId: id().nullable(), healthHidden: z.boolean() })
+
 export const mineContract = defineContract({
   response: {
     200: output({
@@ -144,7 +147,7 @@ export const listRefusedContract = defineContract({
   }),
   response: {
     200: output({
-      refused: z.array(refusedView.extend({ device: output({ id: id(), name: z.string() }) })),
+      refused: z.array(officeRefused.extend({ device: output({ id: id(), name: z.string() }).nullable() })),
     }),
   },
 })
@@ -153,8 +156,8 @@ export const refusedOneContract = defineContract({
   params: refusedParams,
   response: {
     200: output({
-      refused: refusedView.extend({
-        device: output({ id: id(), name: z.string() }),
+      refused: officeRefused.extend({
+        device: output({ id: id(), name: z.string() }).nullable(),
         /** Who sent it, by name, where the site names workers and its PERFORMANCE gate is on (inside this one record only). */
         worker: output({ id: id(), name: z.string() }).nullable(),
         /** The action names a person and the gate keeps back who. */
@@ -175,5 +178,5 @@ export const officeDiscardContract = defineContract({
     reason: z.string().trim().min(DISCARD_REASON_MIN).max(DISCARD_REASON_MAX),
     version: z.number().int().min(1),
   }),
-  response: { 200: output({ refused: refusedView }) },
+  response: { 200: output({ refused: officeRefused }) },
 })

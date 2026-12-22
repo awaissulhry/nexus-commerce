@@ -50,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'PRICE_YES_WAITS', 'PRICE_YES_NO'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -84,6 +84,8 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   // The price came after the Confirm and a second person has not said yes to it: whoever starts the work writes why.
   PRICE_YES_WAITS: 'WARN',
   PRICE_YES_NO: 'WARN',
+  // A wish of the customer that nobody settled (./customer-asks): the work would start on what they no longer want.
+  CUSTOMER_ASKS: 'WARN',
   // vid PR-17: why a work order the print makes cannot be made, each cause its own code (WORK_ORDERS: any other, in its own words).
   MAKING_SITE: 'STRUCTURE',
   WORK_ORDER_SERIES: 'STRUCTURE',

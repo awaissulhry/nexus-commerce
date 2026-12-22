@@ -38,6 +38,11 @@ export function modeOf(station: { workCentreKind: WorkCentreKind } | null, devic
   }
 }
 
+/** May this person say "I am at the warehouse"? On a phone, who gives, receives or moves material (a warehouse's tablet is there already). */
+export function mayBeAtWarehouse(me: { readonly device: { readonly mode?: string | undefined }; readonly permissions: readonly string[] } | null | undefined): boolean {
+  return me?.device.mode === 'PHONE' && ['inventory.issue', 'inventory.receive', 'inventory.transfer'].some((right) => me.permissions.includes(right))
+}
+
 // ---- the home tiles (design floor.home "tiles": the station's mode AND the person's permissions, fail closed) ----
 
 export const TILE_KEYS = ['mywork', 'operation', 'cut', /* B-W2b-121 */ 'fabriccut', 'bundles', 'receive', /* B-W2b-F37: Pick & issue before Move & put away, the design tree's order */ 'pick', /* B-W2b-308 */ 'move', /* B-W2b-310 */ 'count', /* B-W2a-76 */ 'returnsin', 'kits', 'labels', 'pack', /* B-W2b-115 */ 'incoming', 'final', /* B-W2b-105 */ 'inline', 'machine', /* B-W2b-67 */ 'clock', /* B-W2b-68 */ 'myday', /* B-W2b-145 */ 'training', /* B-W2b-232 */ 'instructions', /* B-W2b-70 */ 'help', /* B-W2b-137 */ 'incident', 'lineview', 'scan'] as const

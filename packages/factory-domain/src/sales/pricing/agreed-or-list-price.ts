@@ -12,11 +12,12 @@ import { listPriceText, priceFrom, type ChainLevel, type ListPrice } from '../pr
  *   1. AGREED / OFFER  the customer's agreed price for that product in that leather (R19 a: the key is product + leather), at the
  *                      quantity step that `orderQuantity` reaches — ALL pieces of that product and leather in one order or request,
  *                      summed by the caller with `piecesByKey` — for the year of `day`; a key with no price in that year takes the
- *                      latest EARLIER year that has one (lead 68 answer 6: no cliff on 1 January; no automatic copy). The step is
+ *                      latest EARLIER year that has one (lead 68 answer 6: no cliff on 1 January; no automatic copy). A price of
+ *                      the year that the customer has not said yes to does not push out the last one they did (agreedBefore). The step is
  *                      the last whose first quantity is at most the pieces; the first step also holds fewer pieces (the design's
  *                      first step starts at 1, prototype core.js tierOf); the last step is open. A step with no price for the key
- *                      is no agreed price (the list then). The factory's OFFER that waits for the customer's yes prices too and
- *                      says so (S4 lead answer 2; prototype "offered"): source OFFER.
+ *                      is no agreed price (the list then). The factory's OFFER that waits for the customer's yes prices too where
+ *                      nothing was agreed before, and says so (S4 lead answer 2; prototype "offered"): source OFFER.
  *   2. LIST            else today's customer price list chain, unchanged (the colourway's own entry, else the style's, else the list
  *                      it falls back to; sales/pricelists priceFrom). Each reader passes the chain it builds TODAY (S4 lead answer
  *                      8): the portal's (portal-ordering catalogue partyListOf, by the assignment of the day) or the orders' (quotes
@@ -141,21 +142,52 @@ export function yearFor(years: Iterable<number>, dayYear: number): number | null
   return found
 }
 
+type PriceKey = Pick<AgreedPriceFact, 'styleId' | 'materialValueId'>
+const sameKey = (fact: PriceKey, key: PriceKey): boolean => fact.styleId === key.styleId && fact.materialValueId === key.materialValueId
+
+/** A key's price of one year for so many pieces. Without the year's steps: the steps its facts name (every product of that year). */
+function factAt(key: PriceKey, year: number, pieces: number, agreed: readonly AgreedPriceFact[], steps: readonly AgreedStepFact[] | undefined): AgreedPriceFact | null {
+  const given = (steps ?? []).filter((step) => step.year === year)
+  const yearSteps = given.length > 0 ? given : [...new Set(agreed.filter((fact) => fact.year === year).map((fact) => fact.fromQuantity))].map((fromQuantity) => ({ year, fromQuantity }))
+  const step = stepOf(yearSteps, pieces)
+  return step === null ? null : (agreed.find((fact) => sameKey(fact, key) && fact.year === year && fact.fromQuantity === step.fromQuantity) ?? null)
+}
+
+/** The latest price of a year before `year` that the customer said yes to, for so many pieces; null: never one. */
+export function agreedBefore(key: PriceKey, year: number, pieces: number, agreed: readonly AgreedPriceFact[], steps?: readonly AgreedStepFact[]): AgreedPriceFact | null {
+  for (const earlier of [...new Set(agreed.filter((fact) => sameKey(fact, key) && fact.year < year).map((fact) => fact.year))].sort((a, b) => b - a)) {
+    const fact = factAt(key, earlier, pieces, agreed, steps)
+    if (fact?.state === 'AGREED') return fact
+  }
+  return null
+}
+
+/**
+ * The agreed (or offered) price that prices `ask`, with its year and step, or null. A new year's price is an offer until the customer says
+ * yes: while they have not, the price of an earlier year they did say yes to counts on, also after 1 January. An offer prices only what was
+ * never agreed.
+ */
+export function agreedFactOf(ask: Pick<AgreedOrListPriceAsk, 'styleId' | 'materialValueId' | 'orderQuantity' | 'day'>, agreed: readonly AgreedPriceFact[], steps?: readonly AgreedStepFact[]): AgreedPriceFact | null {
+  if (ask.materialValueId === null) return null
+  const key = { styleId: ask.styleId, materialValueId: ask.materialValueId }
+  const year = yearFor(agreed.filter((fact) => sameKey(fact, key)).map((fact) => fact.year), yearOfDay(ask.day))
+  if (year === null) return null
+  const fact = factAt(key, year, ask.orderQuantity, agreed, steps)
+  return fact?.state === 'OFFER' ? (agreedBefore(key, year, ask.orderQuantity, agreed, steps) ?? fact) : fact
+}
+
+/** The prices of one key that count on a day, one per step of its latest year (for a range, a card). */
+export function countingFactsOf(ofKey: readonly AgreedPriceFact[], day: BusinessDate, steps?: readonly AgreedStepFact[]): AgreedPriceFact[] {
+  const year = yearFor(ofKey.map((fact) => fact.year), yearOfDay(day))
+  return ofKey.filter((fact) => fact.year === year).map((fact) => {
+    const before = fact.state === 'OFFER' ? agreedBefore(fact, fact.year, fact.fromQuantity, ofKey, steps) : null
+    return before ? { ...fact, unitPrice: before.unitPrice, state: 'AGREED' as const } : fact
+  })
+}
+
 /** The agreed or offered price of `ask` (see the module comment, 1), or null. */
 export function agreedPriceOf(ask: AgreedOrListPriceAsk, agreed: readonly AgreedPriceFact[], steps?: readonly AgreedStepFact[]): AgreedPick | null {
-  if (ask.materialValueId === null) return null
-  const ofKey = agreed.filter((fact) => fact.styleId === ask.styleId && fact.materialValueId === ask.materialValueId)
-  const year = yearFor(
-    ofKey.map((fact) => fact.year),
-    yearOfDay(ask.day),
-  )
-  if (year === null) return null
-  const given = (steps ?? []).filter((step) => step.year === year)
-  // Without the year's steps: the steps its facts name (every product of that year), once each.
-  const yearSteps = given.length > 0 ? given : [...new Set(agreed.filter((fact) => fact.year === year).map((fact) => fact.fromQuantity))].map((fromQuantity) => ({ year, fromQuantity }))
-  const step = stepOf(yearSteps, ask.orderQuantity)
-  if (step === null) return null
-  const fact = ofKey.find((candidate) => candidate.year === year && candidate.fromQuantity === step.fromQuantity)
+  const fact = agreedFactOf(ask, agreed, steps)
   return fact ? { unitPrice: listPriceText(fact.unitPrice), source: fact.state } : null
 }
 

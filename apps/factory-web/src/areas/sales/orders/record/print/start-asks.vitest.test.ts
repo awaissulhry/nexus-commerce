@@ -4,6 +4,7 @@ import type { Locale } from '../../../../../lib/i18n/locales'
 import { leftKeys, render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { missingRowsOf } from '../before-print/model'
 import { BeforePrintView } from '../before-print/BeforePrintPart'
+import { ASK_KEYS, startAsksOf, startBodyOf, startHeldOf } from './asks'
 import { designScreen } from './fixtures'
 import { PrintStartReady, type PrintStartViewModel } from './view/PrintStartView'
 
@@ -56,5 +57,36 @@ describe('the card "Before it can print" says the same', () => {
     expect(textOf(html)).toContain('Seed cowhide · Black (lines 1, 2)')
     expect(textOf(html)).toContain('DEMO-SUIT-01: No valid certificate covers it.')
     expect(html).toContain('/w/DEMO/products/styles/st-1?tab=compliance')
+  })
+})
+
+describe('the customer asked for something else and nobody answered', () => {
+  const ask = { code: 'CUSTOMER_ASKS', class: 'WARN' as const, workOrderNumber: null, words: 'x', said: { en: 'The customer asks to change 2 sizes. Answer it first.', it: 'Il cliente chiede di cambiare 2 taglie. Prima rispondi.' }, params: { orderId: 'so-1', requestId: 'r-1' } }
+  const ready = modelOf('warn').preview!
+  const preview = { ...ready, problems: [...ready.problems, ask], overrideCodes: [...(ready.overrideCodes ?? []), 'CUSTOMER_ASKS'] }
+
+  it('stands first in the window, with a button to the answer; going on all the same needs words, no tick', () => {
+    const html = body('warn', 'en', { preview })
+    const text = textOf(html)
+    expect(text.indexOf('The customer asks to change 2 sizes. Answer it first.')).toBeGreaterThan(0)
+    expect(text.indexOf('The customer asks to change 2 sizes.')).toBeLessThan(text.indexOf('Seed cowhide'))
+    expect(html).toContain('href="/w/DEMO/sales/orders/so-1?tab=changes&amp;open=r-1"')
+    expect(text).toContain('Answer it')
+    expect(html).toContain('<textarea')
+    expect(textOf(body('warn', 'it', { preview }))).toContain('Il cliente chiede di cambiare 2 taglie. Prima rispondi.')
+    expect(startAsksOf(preview)[0]).toMatchObject({ key: 'CUSTOMER', codes: ['CUSTOMER_ASKS'] })
+    const ticks = Object.fromEntries(ASK_KEYS.map((key) => [key, true]))
+    expect(startHeldOf({ may: true, preview, answers: { ticks, words: '' }, busy: false })).toEqual({ key: 'held.reason', params: { min: 3 } })
+    expect(startHeldOf({ may: true, preview, answers: { ticks, words: 'Said on the phone: the sizes stay' }, busy: false })).toBeNull()
+    expect(startBodyOf(preview, { ticks, words: 'Said on the phone' }).override).toMatchObject({ reason: 'Said on the phone', codes: expect.arrayContaining(['CUSTOMER_ASKS']) })
+    expect(startBodyOf(preview, { ticks, words: 'Said on the phone' }).override!.ticked ?? []).not.toContain('CUSTOMER_ASKS')
+  })
+
+  it('the order’s page says it first too: the print waits for it', () => {
+    const rows = missingRowsOf({ state: 'READY', problems: [...ready.problems, { ...ask, code: 'CERTIFICATE', class: 'LAW', said: undefined }, ask] }, [])
+    expect(rows[0]).toMatchObject({ code: 'CUSTOMER_ASKS', solver: 'OFFICE', stops: true })
+    const html = render(createElement(BeforePrintView, { rows, prefix: '/w/DEMO' }))
+    expect(textOf(html)).toContain('The customer asks to change 2 sizes. Answer it first.')
+    expect(html).toContain('/w/DEMO/sales/orders/so-1?tab=changes&amp;open=r-1')
   })
 })

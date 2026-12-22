@@ -13,8 +13,9 @@ import { KindTag } from '../../../lib/record-thread/parts/FloorMarks' // session
 import { MediaWindow } from '../../basket/help/view/MediaWindow'
 import { basketPath } from '../../board/model'
 import { EVERYBODY, type FloorMessage, type FloorPinned } from '../api'
-import { chatKindOf, feedItemsOf, FLOOR_TONES, floorToneOf, mentionsIn, NO_FIND, rowModelOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
+import { chatKindOf, feedItemsOf, FLOOR_TONES, floorToneOf, handIn, NO_FIND, rowModelOf, toAnswer, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
 import { asksServer, listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
+import { Answers } from './Answers'
 import { Composer, type ComposerAction, type ComposerModel } from './Composer'
 import { FindBar, SearchTold } from './FindBar'
 import { ChatFace, HitThumb, HitWords, MentionFlag, PaperBlock, PaperWaits, PhotoBlock, VoiceBubble } from './parts'
@@ -101,6 +102,8 @@ export function Conversation({ model, row, words, onAction }: { model: Conversat
     [title, basket, kind, row?.sub, model.find, onAction, t],
   )
   const chatName = title
+  // Something to answer: somebody else spoke last, and nothing is written, asked or on its way here.
+  const answer = model.state === 'ready' && model.composer.text === '' && !model.composer.replyTo && !model.composer.deleting && model.waiting.length === 0 ? toAnswer(model.messages, new Set(model.mine)) : null
   return (
     <PanelPlaceContext.Provider value={place}>
       <PanelHead />
@@ -115,7 +118,8 @@ export function Conversation({ model, row, words, onAction }: { model: Conversat
           ) : null}
           <Pinned model={model} t={t} onAction={onAction} />
           <Feed model={model} words={words} reply={row?.closed !== true} onAction={onAction} />
-          <Composer model={model.composer} t={t} mentions={mentionsIn(model.key)} closed={row?.closed === true} onAction={onAction} />
+          {answer && row?.closed !== true ? <Answers messageId={answer.id} problem={handIn(model.key)} busy={model.composer.busy} t={t} onAction={onAction} /> : null}
+          <Composer model={model.composer} t={t} hand={handIn(model.key)} closed={row?.closed === true} onAction={onAction} />
         </>
       )}
       <MediaWindow
@@ -301,8 +305,8 @@ function Feed({ model, words, reply, onAction }: { model: ConversationModel; wor
               message={rowModelOf(message, item.mine, words, { waiting: item.waiting, quotedAt: message.quote ? (quotedAt.get(message.quote.id) ?? null) : null })}
               context={FEED_CONTEXT}
               run={item.place}
-              actions={{ onJump: (id) => onAction({ type: 'jump', id }) }}
-              menu={reply && !item.waiting && !message.erased ? { rows: ['reply'], onPick: () => onAction({ type: 'reply', id: message.id }), quickOnly: true } : null}
+              actions={{ onJump: (id) => onAction({ type: 'jump', id }), ...(reply ? { onOk: (id: string, word: 'OK' | 'LATER' | null) => onAction({ type: 'ok', id, word }) } : {}) }}
+              menu={reply && !item.waiting && !message.erased ? { rows: item.mine && message.face !== 'OFFICE' ? ['reply', 'delete'] : ['reply'], onPick: (action) => onAction({ type: action === 'delete' ? 'delete' : 'reply', id: message.id }), quickOnly: true } : null}
               top={
                 message.erased ? null : (
                   <>

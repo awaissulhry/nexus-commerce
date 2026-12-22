@@ -18,7 +18,7 @@ import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
-import { WhereAreYou } from '../../help/view/HelpView'
+import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
 
@@ -43,7 +43,7 @@ export type HelpButton =
   /** Somebody else closed it: who, as a role. */
   | { readonly kind: 'closed'; readonly label: string; readonly by: CallCloser }
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
-  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null }
+  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null; readonly sentAt?: string }
 
 /** Where the page says what became of the red button. */
 export const HURT_STATE_ID = 'fw-in-hurt-state'
@@ -183,7 +183,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
           <ComingLines comers={help.comers ?? []} />
-          {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} /> : null}
+          {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
           {help.place ? <WhereAreYou departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}

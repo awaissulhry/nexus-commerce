@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { AddressRead } from '@nexus/factory-domain/parties/address-approval'
 import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { closeProductSchema, otherKindSchema } from '../confirm-row/api'
@@ -80,6 +81,8 @@ export interface ConfirmBody {
   priceLater?: boolean
   /** The customer's own order number, typed in the window. */
   customerRef?: string
+  /** The new delivery addresses the window showed, each at the version it showed. */
+  addressesRead?: AddressRead[]
 }
 
 const confirmAnswer = z.object({

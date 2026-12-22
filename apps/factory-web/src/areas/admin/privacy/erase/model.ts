@@ -22,6 +22,8 @@ export const ERASURE_TYPES = [
   'WorkerNoticeAck',
   'StaffNoticeAck',
   'Message',
+  // What they wrote in a chat and that could not go.
+  'ChatWait',
   'InboundEmail',
   'EmailOutbound',
   'AuditLog',

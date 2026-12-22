@@ -7,6 +7,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
+import { postFloorNote } from './floor'
 import { escapeLike, excerptAround, searchChats, SEARCH_SCOPE_MAX } from './search'
 import { adminOf, DESIGNER, erased, everywhere, fileOf, groupOf, hiddenFor, idOf, keysOf, officeAs, onlyParty, onOrder, OWNER, planted, portalAs, postedByPortal, SALES, s3World, written, type S3World } from './testing/s3-world'
 
@@ -147,6 +148,23 @@ describe('owr-s1-3 s3.1 search across chats', { timeout: SLOW_TEST_TIMEOUT_MS },
     const office = await searchChats(salesB, { q: secret, kind: 'ALL', limit: 50 })
     expect(JSON.stringify(office)).not.toContain(secret)
     await expect(searchChats(salesB, { q: 'secret', kind: 'ALL', chat: `SalesOrder:${order}`, limit: 50 })).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('the words with the floor are found in the order’s chat they stand in — by the office with that order alone, never on the portal; another note of the work order never', async () => {
+    const word = `Floor-word-${newId().slice(0, 8)}`
+    const made = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
+    const [work] = await adminOf(h)<{ id: string }>(`SELECT DISTINCT w.id FROM "WorkOrder" w JOIN "WorkOrderSize" s ON s."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" WHERE l."orderId" = $1 AND w.kind <> 'REPAIR' AND w.status IN ('DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD') LIMIT 1`, [made])
+    const said = await postFloorNote(owner(), made, { body: `${word} for the floor`, workOrderId: work!.id }, `floor-${newId()}`)
+    await written(h, world, { type: 'SalesOrder', id: made }, { bodyText: 'Made-up: the chat of the order itself' })
+    const inside = await written(h, world, { type: 'WorkOrder', id: work!.id }, { bodyText: `${word} for the planners alone` })
+    for (const chat of [undefined, `SalesOrder:${made}`]) {
+      const found = await searchChats(owner(), { q: word, kind: 'ALL', limit: 50, ...(chat ? { chat } : {}) })
+      expect(ids(found), chat ?? 'all').toEqual([said.message.id])
+      expect(found.hits[0]!.key).toMatchObject({ recordType: 'SalesOrder', recordId: made })
+      expect(ids(found)).not.toContain(inside.messageId)
+    }
+    expect(JSON.stringify((await portalSearch(buyer, `q=${word}`)).body)).not.toContain('for the floor')
+    expect(ids(await searchChats(officeAs(h, world, world.office.salesB, onlyParty(SALES, world.p3)), { q: word, kind: 'ALL', limit: 50 }))).toEqual([])
   })
 
   it('ORDER WALL: a designer with orders.view.own finds nothing of an order he is not on', async () => {

@@ -6,6 +6,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { companyReach, dayOf, seen, type Reader } from './common'
 import { styleWorkWall } from '../wall' // B-PR-10
+import { documentsInForce } from '../../product/compliance/read'
 import { TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions' // B-PR-10
 
 /**
@@ -169,8 +170,10 @@ const RESOLVERS: Readonly<Record<string, Resolver>> = {
   },
   async ComplianceDocument(db, ids) {
     const rows = await db.complianceDocument.findMany({ where: { id: { in: [...ids] } }, select: { id: true, styleId: true, kind: true, language: true, revision: true, number: true, status: true, origin: true, companyId: true } })
+    const inForce = await documentsInForce(db, rows.map((row) => row.id))
     return new Map(rows.map((row) => {
-      const state: EvidenceState = row.status === 'ISSUED' ? 'CURRENT' : (row.status as EvidenceState)
+      // Its signed file was taken back: the paper is not there, a new one follows on it.
+      const state: EvidenceState = row.status === 'ISSUED' ? (inForce.has(row.id) ? 'CURRENT' : 'GONE') : (row.status as EvidenceState)
       const kind = row.kind === 'DECLARATION_OF_CONFORMITY' ? 'Declaration of conformity' : 'User information'
       const note = row.origin === 'GENERATED' ? 'A generated draft: it stays a draft until the PPE consultant checked the texts (GATE-PPE-TEXTS).' : stateWords(state, 'document')
       return [row.id, { label: `${kind} ${row.language} revision ${row.revision}${row.number ? ` (${row.number})` : ''}`, state, words: note, styles: [row.styleId], companyId: row.companyId }]

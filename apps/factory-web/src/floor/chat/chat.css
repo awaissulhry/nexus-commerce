@@ -86,9 +86,17 @@
     padding: 8px;
   }
 
+  /* The card fills what is left: under a call for help it is lower, and its box still stands in view. */
+  .fw-floor-phone .fw-floor-job:has(> .fw-fchat) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));
+  }
+
   .fw-floor-phone .fw-cp.is-floor.fw-fchat {
-    block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));
-    min-block-size: 440px;
+    flex: 1 0 360px;
+    block-size: auto;
+    min-block-size: 0;
   }
 }
 
@@ -500,31 +508,34 @@
 }
 
 .fw-fchat-paper-open:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: 2px;
 }
 
-/* Session 5 (N24): the Reply button beside a bubble, 48 px to tap (S1's row keeps 54 px free there at 390), always there: a tablet has no hover */
-.fw-fchat .fw-rt-tools {
-  margin-block-start: -24px;
-  opacity: 1;
+/* On a touch screen a finger held on a message opens its sheet (the shared row): nothing stands beside the bubble. With a mouse (a PC at a line) Reply and
+   the bin stand there, big enough for a glove. */
+@media (hover: hover) {
+  .fw-fchat .fw-rt-tools {
+    margin-block-start: -24px;
+    opacity: 1;
+  }
+
+  .fw-fchat .fw-rt-tools .fw-rt-quick {
+    display: inline-flex;
+    inline-size: 48px;
+    block-size: 48px;
+    background: transparent;
+    box-shadow: none;
+    opacity: 1;
+  }
+
+  .fw-fchat .fw-rt-tools .fw-rt-quick svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
 }
 
-.fw-fchat .fw-rt-tools .fw-rt-quick {
-  display: inline-flex;
-  inline-size: 48px;
-  block-size: 48px;
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
-}
-
-.fw-fchat .fw-rt-tools .fw-rt-quick svg {
-  inline-size: 22px;
-  block-size: 22px;
-}
-
-[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick svg {
+[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick:not(.is-bin) svg {
   transform: scaleX(-1);
 }
 
@@ -564,7 +575,7 @@
 }
 
 .fw-fchat-play:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: 2px;
 }
 
@@ -602,7 +613,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ── the composer (prototype .fl .cd-comp, .fl .rbtn 56, .fl .cd-in 56 / 18 px, .cd-at, .fl .cd-atr) ──────────────────────────────── */
+/* ── the composer (prototype .fl .cd-comp, .fl .rbtn 56, .fl .cd-in 56 / 18 px) ──────────────────────────────── */
 .fw-fchat .fw-rt-composer {
   padding: 10px 12px 12px;
 }
@@ -615,7 +626,7 @@
 }
 
 /* owr-s5-16 (look S5-3a; P css v2 :644 `.fl .rbtn .ic{width:24px;height:24px}`, :548 `.rbtn.send,.rbtn.mic` the primary ground and
-   its own text colour — in dark, as in the shots, the light blue with the dark icon): the floor's round buttons — camera, @, the
+   its own text colour — in dark, as in the shots, the light blue with the dark icon): the floor's round buttons — camera, hand, the
    microphone, Send and the recording strip's × and Send — draw their icons at 24 px (S1's composer draws 18) */
 .fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn svg,
 .fw-fchat .fw-rt-composer .fw-rt-cx-send.nds-btn svg,
@@ -634,28 +645,20 @@
   font-size: 17px;
 }
 
-/* owr-s5-20 step 4 (look S5-5 (1)): the @ is drawn PRESSED while its choice is open or one is picked, one class above S1's round-button
-   rule (`.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn`), which drew it plain. owr-s5-24 steps 10 + 10b (BASE's pin portal/shell/
-   pressed-chip.vitest: no floor sheet re-points the DS chip's pressed colours; they never reach a plain DS button anyway): the pressed
-   look written straight from the prototype, P v2.css:802-803 `.rbtn[aria-pressed="true"]` — the primary's soft ground, the primary's
-   line and colour, a 3 px ring of the soft step — on the DS tokens of the same names */
-.fw-fchat .fw-fchat-kinds > .nds-btn.fw-fchat-atb[aria-pressed='true'] {
-  border-color: var(--nds-primary);
-  background: var(--nds-primary-soft);
-  color: var(--nds-primary);
-  box-shadow: 0 0 0 3px var(--nds-primary-soft);
-}
-
 .fw-fchat .fw-rt-cx-box {
   min-block-size: 56px;
   border-radius: 28px;
   border-width: 2px;
 }
 
-.fw-fchat .fw-fchat-in {
-  min-block-size: 52px;
+/* One line of big words, in the middle beside the round buttons (56 with the box's own edge). */
+.fw-fchat .fw-rt-composer .fw-rt-cx-row .fw-rt-cx-box textarea.fw-fchat-in {
+  min-block-size: 50px;
+  max-block-size: calc(8 * 26px + 24px);
+  padding-block: 12px;
+  line-height: 26px;
   font-size: 18px;
-  padding-inline: 18px 8px;
+  padding-inline: 8px;
 }
 
 /* owr-s5-20 step 4 (look S5-3 (3); P chat.js chatComposer `<input class="cd-in">`: ONE line): "Write a message" stays on one line in the
@@ -664,28 +667,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* Session 5 (N24; design floor-bridge): Message · Update · Question above the row, the @ at the row's end; 48 px to tap */
-.fw-fchat-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-block-end: 8px;
-}
-
-.fw-fchat-kinds > .fw-fchat-atb.nds-btn {
-  inline-size: 48px;
-  min-inline-size: 48px;
-  block-size: 48px;
-  margin-inline-start: auto;
-  border-radius: 50%;
-}
-
-.fw-fchat-kinds > .fw-fchat-atb.nds-btn svg {
-  inline-size: 24px;
-  block-size: 24px;
 }
 
 .fw-fchat .fw-rt-cx-bar.is-link .nds-btn.icon {
@@ -702,68 +683,6 @@
   font-size: 16px;
 }
 
-.fw-fchat-at {
-  display: grid;
-  gap: 4px;
-  padding: 6px;
-  margin-block-end: 6px;
-  border: 1px solid var(--nds-border);
-  border-radius: 12px;
-  background: var(--nds-surface);
-  box-shadow: var(--nds-shadow-menu);
-}
-
-.fw-fchat-atr {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  inline-size: 100%;
-  min-block-size: 56px;
-  padding: 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--nds-text);
-  font: inherit;
-  font-size: 18px;
-  text-align: start;
-  cursor: pointer;
-}
-
-.fw-fchat-atr svg {
-  inline-size: 24px;
-  block-size: 24px;
-  color: var(--fw-dept-fg, var(--nds-text-2));
-}
-
-.fw-fchat-atr:hover,
-.fw-fchat-atr[aria-pressed='true'] {
-  background: var(--nds-surface-hover);
-}
-
-.fw-fchat-atr:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
-  outline-offset: 1px;
-}
-
-/* the @ picked: ONE bar in its colour (prototype .cd-reply t-<tone>) */
-.fw-fchat-role {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-inline-start: 3px solid var(--fw-dept-rule, var(--nds-border-strong));
-  background: var(--fw-dept-bg, var(--nds-surface-raised));
-  border-radius: 6px;
-  padding-block: 4px;
-  padding-inline: 10px 4px;
-}
-
-.fw-fchat-role-w {
-  flex: 1 1 auto;
-  color: var(--fw-dept-fg, var(--nds-text));
-  font-size: 17px;
-}
-
 .fw-fchat-said[data-tone='danger'] .fw-rt-cx-line {
   color: var(--nds-danger-text);
 }
@@ -774,4 +693,82 @@
 
 .fw-fchat-said[data-tone='success'] .fw-rt-cx-line {
   color: var(--nds-success-text);
+}
+
+/* "You said OK." has its Undo, "Delete your message for everyone?" its two answers: a finger's size */
+.fw-fchat .fw-rt-cx-bar.fw-fchat-said,
+.fw-fchat .fw-rt-cx-bar.fw-fchat-sure {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fw-fchat-said .fw-rt-cx-line,
+.fw-fchat-sure .fw-rt-cx-line {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  font-size: 17px;
+}
+
+.fw-fchat-said .nds-btn,
+.fw-fchat-sure .nds-btn {
+  min-block-size: 48px;
+  font-size: 17px;
+}
+
+/* ── somebody else spoke last: three big answers over the box, one tap each ── */
+.fw-fchat-answers {
+  display: grid;
+  grid-auto-columns: minmax(max-content, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  padding: 10px 12px 8px;
+}
+
+.fw-fchat .fw-fchat-answers .fw-fchat-answer {
+  min-inline-size: 0;
+  min-block-size: 56px;
+  padding-inline: 6px;
+  gap: 6px;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.fw-fchat .fw-fchat-answers .fw-fchat-answer svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.fw-fchat .fw-fchat-answers .fw-fchat-answer.is-ok {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+
+.fw-fchat .fw-fchat-answers .fw-fchat-answer.is-later {
+  border-color: var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+
+.fw-fchat .fw-fchat-answers .fw-fchat-answer.is-problem {
+  border-color: var(--nds-danger);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+
+/* the pill under a bubble and the bubble's two buttons are pressed with a glove */
+.fw-fchat .fw-rt-ok {
+  min-block-size: 30px;
+  padding-inline: 12px;
+  font-size: 14px;
+}
+
+.fw-fchat .fw-rt-msg.has-oks {
+  margin-block-end: 20px;
+}
+
+.fw-fchat .fw-rt-oks {
+  inset-block-end: -18px;
 }

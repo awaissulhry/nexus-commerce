@@ -29,7 +29,7 @@ export interface LineFacts {
   readonly customer: string
   readonly before: BeforeWork | null
   readonly price: PriceState | null
-  readonly pieces: { readonly count: number; readonly lines: number; readonly open: readonly string[]; readonly sizes: readonly { readonly size: string; readonly count: number }[]; readonly sheet: string | null }
+  readonly pieces: { readonly count: number; readonly lines: number; readonly open: readonly string[]; readonly sizes: readonly { readonly size: string; readonly count: number }[]; readonly sheet: string | null; /** What the Confirm asks of the lines first. */ readonly asks?: { readonly lines: number; readonly what: readonly ('PRODUCT' | 'COLOUR' | 'PIECES')[] } }
   readonly may: { /** orders.manage */ readonly manage: boolean; readonly look: boolean; readonly pass: boolean; readonly answer: boolean; /** The designer: the design is theirs to send to the office. */ readonly draws: boolean }
   /** A moment as the page says it; a day as the page says it. */
   readonly when: (at: string) => string
@@ -127,3 +127,12 @@ export function workLinesOf(facts: LineFacts): readonly WorkLine[] {
 /** The one line whose button is the page's marked one: the first that is this reader's turn. */
 export const nextOf = (lines: readonly WorkLine[]): LineKind | null => lines.find((line) => line.mine)?.kind ?? null
 export const readyCount = (lines: readonly WorkLine[]): number => lines.filter((line) => line.ready).length
+
+/** The card's last words: what the Confirm asks first and of how many lines, or that it can be pressed now. Who does not confirm reads only what goes on after it. */
+export function confirmNoteOf(pieces: LineFacts['pieces'], manage: boolean, t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (!manage) return t('note.after')
+  if (pieces.lines === 0) return t('note.noLine')
+  const asks = pieces.asks
+  if (!asks || asks.lines === 0) return `${t('note.now')} ${t('note.after')}`
+  return `${t('note.asks', { count: asks.lines, what: asks.what.map((kind) => t(`note.what.${kind}`)).join(', ') })} ${t('note.after')}`
+}

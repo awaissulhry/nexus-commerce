@@ -9,6 +9,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { actorOf } from '../../../core/context'
 import { readsHealthOfCall } from '../../safety/incidents/call-health'
 import type { CallContext } from './access'
+import { siteNumberOf } from './emergency'
 import { placeReaderOf } from './place-words'
 import type { HeardWords } from './heard'
 
@@ -407,6 +408,9 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
   const teams = new Map((teamIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true } })).map((team) => [team.id, team]))
   const people = await peopleOf(db, context, rows.map((row) => row.seenById), false)
   const callers = options.callers ? await peopleOf(db, context, rows.map((row) => (row.perPerson ? row.workerId : null)), true) : null
+  const numbers = new Map(options.callers ? await Promise.all([...new Set(rows.flatMap((row) => (row.perPerson ? [row.siteId] : [])))].map(async (siteId) => [siteId, await siteNumberOf(db, siteId)] as const)) : [])
+  // The office's own read: the floor's role reads nothing of the alarms.
+  const ringing = new Set(options.callers ? (await db.callAlarm.findMany({ where: { callId: { in: rows.flatMap((row) => (row.perPerson ? [row.id] : [])) }, endedAt: null, nextRoundAt: { not: null } }, select: { callId: true } })).map((alarm) => alarm.callId) : [])
   const waiting = await waitingOf(db, rows.map((row) => row.id))
   const elsewhere = rows.filter((row) => row.standsElsewhere || row.place !== null)
   const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
@@ -435,6 +439,8 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: read && health ? stationShown(row.station.name, read.place, read.locale) : row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
       calledBy: callers && health && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
+      emergency: row.perPerson ? (numbers.get(row.siteId) ?? null) : null,
+      ring: row.perPerson ? { count: row.rungCount, comingAt: iso(row.comers.at(-1)?.comingAt ?? null), here: row.comers.some((comer) => hereSince(row, comer) !== null), rings: ringing.has(row.id) } : null,
       line: row.line && !row.standsElsewhere ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,

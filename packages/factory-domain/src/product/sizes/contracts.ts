@@ -47,8 +47,14 @@ export const createScaleBody = input({
 })
 export type CreateScaleBody = z.output<typeof createScaleBody>
 
+/**
+ * What a person says of the usual body measures (./usual.ts). FILL_IN: write them into the sizes that have none. ARE_RIGHT: somebody of
+ * the maker looked at them. TO_CHECK: not yet after all (the way back of ARE_RIGHT).
+ */
+export const USUAL_MEASURES_ACTS = ['FILL_IN', 'ARE_RIGHT', 'TO_CHECK'] as const
+
 /** The name always; the code only while no style uses the scale. */
-export const updateScaleBody = input({ version: version(), code: scaleCode().optional(), name: text(120).optional() })
+export const updateScaleBody = input({ version: version(), code: scaleCode().optional(), name: text(120).optional(), usualMeasures: z.enum(USUAL_MEASURES_ACTS).optional() })
 export type UpdateScaleBody = z.output<typeof updateScaleBody>
 
 /** Sizes added to a scale (also one in use): before the size `before`, or at the end. */
@@ -113,6 +119,8 @@ const summary = {
   name: z.string(),
   /** B-W2b-224 (PRD-049): 1 (size) or 2 (size and fit). Always sent (optional for older readers). */
   dimensions: z.number().int().optional(),
+  /** Its body measures are the usual ones and nobody of the maker looked at them yet. Always sent (optional for older readers). */
+  usualMeasures: z.boolean().optional(),
   /** The active size codes, from small to large. */
   codes: z.array(z.string()),
   /** The styles that use it (any status): while there are none, its codes and order may change. */

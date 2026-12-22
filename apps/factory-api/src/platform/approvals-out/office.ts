@@ -33,6 +33,7 @@ import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
+import { designIsThePicture } from '../../modules/sales/orders/picture-set'
 import { designGone, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
@@ -365,6 +366,8 @@ export interface AskBody {
   readonly question: string
   readonly dueAt?: string | undefined
   readonly fileIds?: readonly string[] | undefined
+  /** A factory designer's word to the office (./design-to-office.ts); never the customer's to read. */
+  readonly officeNote?: string | undefined
   readonly send: boolean
   readonly language?: ApprovalLocale | undefined
   /** B-TH-004: "Send outside this customer" ticked: the address may be another party's contact (recorded). */
@@ -594,8 +597,11 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
       if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
         const at = { type: place.type as OrderType, id: place.id }
-        const whose = await designSent(tools, at, requestId, context.actorId)
-        if (path === 'on' || whose.length > 0) await designGone(tools, at, context.actorId, whose)
+        const { files, designers } = await designSent(tools, at, requestId, context.actorId)
+        // The customer reads it now: a designer's design is the picture of its order from here on (never before: nothing of it is the customer's to see).
+        const shown = body.kind === 'ARTWORK' ? picked.find((fileId) => files.includes(fileId) || path === 'on') : undefined
+        if (shown) await designIsThePicture(tools, { type: place.type, id: place.id }, shown, context.actorId)
+        if (path === 'on' || designers.length > 0) await designGone(tools, at, context.actorId, designers)
       }
       return { requestId, outboundId }
     },

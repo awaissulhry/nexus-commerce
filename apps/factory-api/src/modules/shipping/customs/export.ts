@@ -63,7 +63,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
   const mayManage = mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment)
   return caller.withClient(async (db) => {
     const facts = await customsFactsOf(db, shipment)
-    const documents = await customsDocumentsOf(db, shipment.id)
+    const documents = await customsDocumentsOf(db, shipment)
     const row = await declarationOf(db, shipment.id)
     const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { brokerPackOn: true } })
     const held = papersHeld(shipment, facts)

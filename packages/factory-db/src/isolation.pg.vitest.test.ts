@@ -141,7 +141,9 @@ import { seedDesignerContact } from './testing/designer-contact' // a factory de
 import { seedPackages } from './testing/packages' // packages a customer asks for
 import { seedFirstPiece } from './testing/first-piece' // one piece of an order, made before the rest
 import { seedWarehouseParts } from './testing/warehouse-parts' // pieces that left our warehouse on their own
+import { PHONE_ALARM_FREE, seedPhoneAlarm } from './testing/phone-alarm' // the alarm on a phone that sleeps
 import { seedBasketsPressesAnswers, type BasketsPressesAnswersFixture } from './testing/baskets-presses-answers' // a basket in a carton, a money press, a company's part, a portal answer
+import { seedChatWaitsOks } from './testing/chat-waits-oks' // messages of a chat that wait, and the OK under a message
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -278,6 +280,12 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   }
   // A person comes to a call once (HelpCallComer_one_for_each): the copy is another person.
   if (model === 'HelpCallComer') return { ...copy, personId: randomUUID() }
+  // One alarm for each phone and for each call, one ring for each phone of an alarm: the copy goes to a free one (testing/phone-alarm.ts).
+  if (model === 'PhoneAlarm' || model === 'CallAlarm' || model === 'CallRing') {
+    const [free] = await admin(PHONE_ALARM_FREE[model].sql, [copy.siteId])
+    expect(free, `a free ${PHONE_ALARM_FREE[model].column} of the site (testing/phone-alarm.ts)`).toBeDefined()
+    return { ...copy, [PHONE_ALARM_FREE[model].column]: free!.id }
+  }
   // A step's year is 2000 to 2999 (AgreedPriceStep_range_check): the copy keeps its year (its quantity, moved a million, is new).
   if (model === 'AgreedPriceStep') return { ...copy, year: Number(copy.year) - 1_000_000 }
   // One price per customer, year, product, leather and step: the copy keeps its year and goes to the grid's free cell of the same
@@ -666,6 +674,8 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   }
   // A basket lies once in a carton (its unique key): the copy goes to the shipment's empty carton (testing/baskets-presses-answers.ts).
   if (model === 'ParcelBasket') return { ...copy, parcelId: carton.parcelIds[1] }
+  // A person says OK once under a message (its unique key): the copy is another person's.
+  if (model === 'MessageOk') return { ...copy, byId: randomUUID() }
   // A press and a portal answer start WAITING, with nothing done: the seeded ones were taken back.
   if (model === 'MoneyPress') return { ...copy, status: 'WAITING', takenBackAt: null, takenBackById: null, version: 1 }
   if (model === 'ApprovalAnswerHold') return { ...copy, state: 'WAITING', endedAt: null, version: 1 }
@@ -856,6 +866,9 @@ beforeAll(async () => {
     await db.admin.query(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "sentAt") SELECT $1, s."tenantId", s."siteId", $2, s.id, s."lineId", now() FROM "Station" s WHERE s."siteId" = $3 AND s.status = 'ACTIVE' ORDER BY s.code LIMIT 1`, [call, type, tenant.sites[0]!.id])
     await db.admin.query(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt") SELECT $1, "tenantId", "siteId", id, $2, now() FROM "HelpCall" WHERE id = $3`, [randomUUID(), tenant.actorId, call])
   }
+  // The alarm of a call for help on the phones: no seed rings one.
+  await seedPhoneAlarm({ db: factory, namespace: 'iso-a' })
+  await seedPhoneAlarm({ db: factory, namespace: 'iso-b' })
   // The files in depth schema of W2b (wave 18/22).
   await seedFilesDepth({ db: factory, namespace: 'iso-a' })
   await seedFilesDepth({ db: factory, namespace: 'iso-b' })
@@ -1223,6 +1236,9 @@ beforeAll(async () => {
   // (testing/baskets-presses-answers.ts).
   carton = await seedBasketsPressesAnswers({ db: factory, namespace: 'iso-a' })
   await seedBasketsPressesAnswers({ db: factory, namespace: 'iso-b' })
+  // Messages of a chat that wait, and the OK under a message (no CLI seed change), in each tenant (testing/chat-waits-oks.ts).
+  await seedChatWaitsOks({ db: factory, namespace: 'iso-a' })
+  await seedChatWaitsOks({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1329,6 +1345,8 @@ it('covers every classified table and every runtime role', () => {
     'BundleCoupon',
     'BundleReprint',
     'CalendarDay',
+    'CallAlarm',
+    'CallRing',
     'Capa',
     'CapaAction',
     'CapaSource',
@@ -1348,6 +1366,7 @@ it('covers every classified table and every runtime role', () => {
     'ChatGroup', // owr-b-1
     'ChatGroupMember', // owr-b-1
     'ChatMention', // owr-b-1
+    'ChatWait',
     'Chemical',
     'ClaimUse',
     'ClickingDie',
@@ -1566,6 +1585,7 @@ it('covers every classified table and every runtime role', () => {
     'MessageErasure', // owr-b-1
     'MessageHide', // owr-b-1
     'MessageMention',
+    'MessageOk',
     'MessageTemplate',
     'MoneyPress',
     'MoqRule',
@@ -1667,6 +1687,7 @@ it('covers every classified table and every runtime role', () => {
     'PeopleLegalGate',
     'PeopleSettings',
     'PeriodLock',
+    'PhoneAlarm',
     'Phrase',
     'PhraseTranslation',
     'Picklist',

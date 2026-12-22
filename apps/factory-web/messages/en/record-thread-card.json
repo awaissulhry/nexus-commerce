@@ -96,7 +96,8 @@
   "outbox": {
     "sending": "Sending…",
     "failed": "Not sent · {reason}. Your text is kept.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "back": "Back to the box"
   },
   "reason": {
     "network": "the connection dropped",
@@ -106,7 +107,13 @@
     "conflict": "the thread changed meanwhile",
     "unavailable": "Nexus could not be reached",
     "outside": "an address belongs to another customer",
-    "failed": "something went wrong"
+    "failed": "something went wrong",
+    "closed": "the chat is closed",
+    "noPortal": "nobody of the customer can read here now",
+    "noParty": "this record has no customer",
+    "namesOther": "the text names another customer",
+    "noRight": "you may not write here any more",
+    "files": "one of its files cannot go"
   },
   "link": {
     "replyTo": "In reply to {who}, {when}: “{excerpt}”",
@@ -117,8 +124,9 @@
     "line": "Amount {amount}"
   },
   "undo": {
-    "button": "Undo ({seconds})",
-    "label": "Take the mail back: {seconds} seconds left"
+    "goes": "Goes in {seconds} s",
+    "button": "Undo",
+    "label": "Take it back: it goes in {seconds} seconds"
   },
   "erased": {
     "line": "Message removed after a privacy request"
@@ -177,7 +185,6 @@
     "corrected": "Corrected",
     "floor": "Also on the floor",
     "fromFloor": "From the floor",
-    "sending": "Sending",
     "followUp": "Reminds you {date} if no answer",
     "sent": "Sent",
     "seen": "{party} opened it"
@@ -235,7 +242,8 @@
   "voice": {
     "play": "Play the voice message",
     "stop": "Stop the voice message",
-    "label": "Voice message"
+    "label": "Voice message",
+    "speed": "Speed {speed}×. Press for {next}×"
   },
   "photo": "Photo",
   "deleted": "This message was deleted",
@@ -264,5 +272,18 @@
   "hide": {
     "brand": "Hide from the brand",
     "floor": "Hide from the floor"
+  },
+  "oks": {
+    "ok": "OK",
+    "later": "Later",
+    "count": "{word} · {count}",
+    "say": "Say OK: you read it",
+    "saidWord": "You said {word}. Press to take it back",
+    "who": "{word}: {names}",
+    "whoMore": "{word}: {names} and {count} more",
+    "counted": "{count} said {word}"
+  },
+  "sheet": {
+    "of": "{author}, {time}"
   }
 }

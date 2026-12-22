@@ -189,7 +189,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // 1. The partner's own.
   const own = await request.withClient(async (client) => {
     // of-fx6s (B-OF-005): no priced file without prices; s2-draft-files: a draft's only for who reads that draft.
-    const files = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price))
+    const files = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price, reader.session.person.locale))
     const invoices = await readInvoices(client, companyId)
     const shipments = await readShipments(client, uniq(files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId)))
     const quotes = await readQuotes(client, uniq(files.filter((file) => file.recordType === 'Quote').map((file) => file.recordId)))

@@ -6,7 +6,9 @@
       "AGENT": "Il nostro spedizioniere fa i documenti doganali. Serve dargli il documento di trasporto, la lista dei colli e la fattura commerciale.",
       "US": "I documenti doganali li facciamo noi qui."
     },
-    "ownRules": "Questo posto ha regole doganali sue: chiedi all’agente doganale prima che parta."
+    "ownRules": "Questo posto ha regole doganali sue: chiedi all’agente doganale prima che parta.",
+    "noCountry": "L’indirizzo non ha un paese",
+    "noCountryText": "Completalo: così l’app sa se passa una frontiera doganale."
   },
   "paper": {
     "NOTE": "Documento di trasporto",

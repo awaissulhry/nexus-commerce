@@ -18,7 +18,7 @@ import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
-import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf, ownPersonOf, signedOutLocale } from './model'
+import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, mayBeAtWarehouse, modeOf, ownPersonOf, signedOutLocale } from './model'
 import { forgetSessionLocales, keepSessionLocale, readSessionLocale, sessionKeyOf, sessionLocaleMemory } from './session-locale'
 import { FLOOR_PAGES, FloorMoves, PREFETCH_EVERY_MS, serverAnswers } from './moves'
 import { numberKindsOf } from './queue/actions'
@@ -41,7 +41,10 @@ import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { keepSiteNumber, siteNumberOf } from './frame/site-number'
+import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
+import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
+import { NumberLine } from './calls/view/NumberLine'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
@@ -165,6 +168,8 @@ export interface FloorStore {
   landing: string
   /** B-W2b-F6: every floor move goes through it (moves.ts): with the network gone it never ends on the browser's error page. */
   router: Pick<FloorMoves, 'push' | 'replace'>
+  /** Holds a page whole while there is a network, so a move to it opens where there is none (moves.ts holds the fixed ones). No move. */
+  holdPage: (path: string) => void
   /** The offline queue: actions saved here first, sent in order (queue/queue.ts). */
   queue: FloorQueue
   queueSnapshot: QueueSnapshot
@@ -266,6 +271,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     [pinGate],
   )
   const nextRouter = useRouter()
+  const holdPage = useCallback((path: string) => nextRouter.prefetch(path, { kind: PrefetchKind.FULL }), [nextRouter])
   const [moveHeld, setMoveHeld] = useState(false)
   const router = useMemo(
     () => new FloorMoves({ push: (path) => nextRouter.push(path), replace: (path) => nextRouter.replace(path), at: () => `${window.location.pathname}${window.location.search}`, reachable: serverAnswers, held: setMoveHeld }),
@@ -517,12 +523,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   useEffect(() => {
     if (!online || !holdsPages) return
     const hold = () => {
-      for (const path of FLOOR_PAGES) nextRouter.prefetch(path, { kind: PrefetchKind.FULL })
+      for (const path of FLOOR_PAGES) holdPage(path)
     }
     hold()
     const timer = window.setInterval(hold, PREFETCH_EVERY_MS)
     return () => window.clearInterval(timer)
-  }, [nextRouter, online, holdsPages])
+  }, [holdPage, online, holdsPages])
   // B-W2b-143: the safety data sheets the cabinet QR opens are kept on the tablet while online with someone signed in (the API
   // asks floor.work), on the same beat, so a tablet that never opened the cabinet page still reads them with the network gone.
   const keepsSheets = holdsPages && me !== null && me.permissions.includes('floor.work')
@@ -682,8 +688,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     const waits = me ? queueSnapshot.items.find((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : undefined
     return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
   }, [me, queueSnapshot])
-  // Nobody is signed in: the device calls by itself.
-  const alone = device !== null && me === null
+  // Nobody is signed in, or a new person must choose their PIN first and may do nothing else yet: the device calls by itself.
+  const alone = device !== null && (me === null || me.pinMustChange)
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
   // The number to call for a person hurt: of this device's own site, before the sign-in too, and kept for a start with no network.
   // The sign-in brings the number (kept on the device); a page that asked the office since knows the newest (tasks/help/kept.ts).
@@ -691,6 +697,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
   const deviceKey = me?.device.id ?? device?.device.id ?? null
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
+  const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -727,8 +734,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
+        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -802,7 +810,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -884,6 +892,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     keptSnapshot,
     landing: device?.rules?.landing === 'LINE_VIEW' && me?.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
     router,
+    holdPage,
     queue,
     queueSnapshot,
     shellQueue,
@@ -906,11 +915,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
           <WindowHelpContext.Provider value={ABOUT_HELP.has(pathname) ? null : WindowHelpHere}>
             <EmergencyNumber number={siteNumber}>
               {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-              <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+              <AlarmKeeper />
+              <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
               <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
               {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
               <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
-              {me ? <HurtAbove calls={callsForMe.calls} sent={callsForMe.sent} cards={callsForMe.cards} onPress={callsForMe.press} onDrawn={callsForMe.drawn} onBasket={(code) => router.push(basketPath(code))} number={siteNumber} /> : null}
+              {me ? <HurtAbove calls={callsForMe.calls} sent={callsForMe.sent} cards={callsForMe.cards} onPress={callsForMe.press} onDrawn={callsForMe.drawn} onBasket={(code) => router.push(basketPath(code))} number={siteNumber} onceMore={callsForMe.onceMore} /> : null}
             </EmergencyNumber>
           </WindowHelpContext.Provider>
         </FloorContext.Provider>
@@ -974,7 +984,11 @@ function Starting({ status, onRetry, frame }: { status: 'loading' | 'unavailable
       {status === 'loading' ? (
         <FloorState tone="info" icon={<Smartphone />} title={t('start.loading')} busy />
       ) : (
-        <FloorState tone="warning" icon={<CircleAlert />} title={t('start.unavailable.title')} text={t('start.unavailable.body')} alert />
+        <>
+          <FloorState tone="warning" icon={<CircleAlert />} title={t('start.unavailable.title')} text={t('start.unavailable.body')} alert />
+          {/* Nothing goes out from here: a person hurt has the number at least. */}
+          <NumberLine number={numberHere(null)} />
+        </>
       )}
     </FloorFrameView>
   )

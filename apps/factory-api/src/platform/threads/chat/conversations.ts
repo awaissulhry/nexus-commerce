@@ -45,7 +45,8 @@ import { contextOf } from '../threads'
 import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PORTAL_CHAT_GROUPS_MANAGE } from '@nexus/factory-domain/threads/chat/permissions'
-import { plainFloorNames, walledForOutside } from '../../files/content-wall'
+import { namesForCustomer } from '../../files/chat-names'
+import { walledForOutside } from '../../files/content-wall'
 import { kindsOfSession, partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
 import type { PartnerReader } from '../../search/partner/view'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
@@ -126,6 +127,8 @@ export interface ChatRowReader {
   readonly actor: Actor
   /** The portal: the factory's company name (General's title, its picture's letters). */
   readonly companyName: string | null
+  /** The portal person's language (a file the office sent is named in it); the office reads the uploaded names. */
+  readonly locale?: string | null
   /** The portal: which of these factory messages' writers it may read by name (the face rule); the office: unused. */
   shownFactory(messageIds: readonly string[]): Promise<ReadonlySet<string>>
   /** The portal: which of these messages the reader posted (their posts' audit rows); the office reads the author id. */
@@ -647,7 +650,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const lastFileIds = unique(lastRows.flatMap((row) => row.attachmentFileIds))
   const keptRows = lastFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: lastFileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, contentType: true, originalName: true, priced: true, status: true, visibility: true, durationSeconds: true } })
   // Session 5 N23 (the brand wall): the portal reads a floor person's file of a chat with the brand by its plain name.
-  const fileRows = office ? keptRows : await plainFloorNames(client, keptRows)
+  const fileRows = office ? keptRows : await namesForCustomer(client, keptRows, reader.locale ?? null)
   const walled = office ? new Set<string>() : await reader.walled(lastFileIds)
   const sees = seesPrices(reader.actor)
   const files = new Map(
@@ -1031,6 +1034,7 @@ export function portalRowReader(request: FastifyRequest, caller: PartnerCaller, 
     partyId: caller.context.partyId,
     actor: caller.actor,
     companyName: caller.session.company.name,
+    locale: caller.session.person.locale,
     shownFactory: (messageIds) => (messageIds.length === 0 ? Promise.resolve(new Set<string>()) : reader.inTenant((db) => shownFactoryAuthors(db, caller.context.partyId, messageIds))),
     mine: (rows) => minePosts(request, caller, rows),
     walled: (fileIds) => (fileIds.length === 0 ? Promise.resolve(new Set<string>()) : walledForOutside(request as unknown as CommandCaller, fileIds)),

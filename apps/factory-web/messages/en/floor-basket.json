@@ -579,7 +579,15 @@
     "label": {
       "NO_TEMPLATE": "This order was started without one.",
       "NO_PRINTER": "There is no label printer here.",
-      "NOT_PRINTABLE": "It cannot be printed."
+      "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm. The office changes it.",
+      "NO_MEASURES": "Size {size} has no body measures yet. The office writes them.",
+      "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
+      "NO_LANGUAGE": "It is not in the language of the customer. The office adds it.",
+      "NO_ROOM": "The words do not fit on it. The office makes it bigger.",
+      "RETIRED": "It was put away. The office makes a new one.",
+      "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
+      "RULE": "A rule stops it. The office sees which.",
+      "NOT_PRINTABLE": "It cannot be printed. The office sees why."
     },
     "withoutMay": "You can release it without the label, with a reason.",
     "withoutLabel": "Release without the label…",

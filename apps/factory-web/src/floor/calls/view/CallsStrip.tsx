@@ -29,11 +29,13 @@ export interface CallsStripProps {
   readonly onBasket: (code: string) => void
   /** The emergency number of this device's site; a call for a person hurt brings the number of its own site. Null: none is known. */
   readonly number: string | null
+  /** The call whose button was pressed too soon after it appeared: said in that very place. */
+  readonly onceMore?: string | null
   /** This person's own call for a person hurt that the office has not yet: where it stands. Null: none (or its own page says it). */
   readonly unsent?: TickState | null
 }
 
-export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, unsent = null }: CallsStripProps) {
+export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, onceMore = null, unsent = null }: CallsStripProps) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const [all, setAll] = useState(false)
@@ -55,7 +57,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
     <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
       {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {open.map((call) => (
-        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} />
+        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
       ))}
       {more > 0 ? (
         <FloorButton size="md" variant="secondary" block icon={all ? <ChevronUp /> : <ChevronDown />} aria-expanded={all} onClick={() => setAll(!all)}>
@@ -68,7 +70,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
 
 const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, withThem: MapPinCheck, cannot: Undo2, solved: Check, helped: Check, answered: Check, notYet: X, ok: Check }
 
-function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }: { call: CallForMe; now: number; number: string | null; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
+function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, onceMore }: { call: CallForMe; now: number; number: string | null; onceMore: boolean; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
@@ -100,8 +102,10 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
           </span>
           <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
         </p>
+        {call.device ? <p className="fw-call-state">{t('from', { name: call.device })}</p> : null}
         {call.hurt ? <NumberLine number={call.emergency ?? number} /> : null}
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
+        {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
         {call.before ? <p className="fw-call-state">{t('moved', { name: call.before })}</p> : null}
         {asks ? (
           <p className="fw-call-state" role="alert">
@@ -134,6 +138,11 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
         ) : null}
       </div>
       <div className="fw-call-acts">
+        {onceMore ? (
+          <p className="fw-call-again" role="alert">
+            {fw('onceMore')}
+          </p>
+        ) : null}
         {buttons.map(({ word }) => {
           const ButtonIcon = ICONS[word]
           return (

@@ -183,6 +183,15 @@ describe('a deposit paid without a deposit invoice, carried onto its order’s i
     expect(again.message).toContain('carried onto the invoice already')
   })
 
+  it('money of the wrong customer: off the invoice first, then the payment back; the deposit is asked for again, not paid with nothing', async () => {
+    const held = await refused('finance', 'POST', `/payments/${paymentId}/take-back`, { reason: 'The wrong customer' }, 409)
+    expect(held.issues[0].path).toBe('refusal/CARRIED')
+    const { payment } = await ok('finance', 'GET', `/payments/${paymentId}`)
+    await ok('finance', 'POST', `/payments/${paymentId}/allocations/${payment.allocations.find((row: Json) => row.carriedFromId !== null).id}/reverse`, { note: 'Off the invoice first' })
+    expect((await ok('finance', 'POST', `/payments/${paymentId}/take-back`, { reason: 'The wrong customer' })).payment.status).toBe('VOIDED')
+    expect(await admin(`SELECT status::text AS status, "paidAt" FROM "DepositRequest" WHERE id = $1`, [request])).toEqual([{ status: 'OPEN', paidAt: null }])
+  })
+
   // ---- B-W2b-GB02 (G088; B-W2b-21's gap "no auto-carry"): the system carries it when the order's invoice is issued, only
   // while the company's switch is on.
   it('carried by the system when the order’s invoice is issued, only while the switch is on', async () => {

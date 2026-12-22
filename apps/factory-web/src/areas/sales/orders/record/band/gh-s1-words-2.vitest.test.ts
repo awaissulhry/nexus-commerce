@@ -35,6 +35,6 @@ describe('the acts and their draws use it', () => {
     expect(flow).not.toMatch(/error\.message : '(solve|design|restrict|give)\.failed'/)
     const desk = read('../../../../home/design-desk/DesignDeskPage.tsx')
     expect(desk).toContain("const said = flowProblemOf(error, 'design.failed')")
-    expect(desk).toContain('setProblem(office(said.key))')
+    expect(desk).toContain('return { words: office(said.key), reread: said.reread === true }')
   })
 })

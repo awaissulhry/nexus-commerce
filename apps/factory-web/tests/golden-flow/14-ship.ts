@@ -50,10 +50,10 @@ export default defineStage({
     const ddt = await flow.step('the DDT: checked (draft with the SAMPLE banner), then issued with its number', async () => {
       await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=documents`)
       await expect(page.getByText(/^Every field is there: issuing takes number /).first()).toBeVisible({ timeout: 60_000 })
-      await press(page.getByRole('button', { name: /^Issue DDT/ }).first())
+      await press(page.getByRole('button', { name: /^Issue delivery note/ }).first())
       const form = dialog(page)
-      const issued = await answerOf(page, 'POST', /^\/shipping\/shipments\/[0-9a-f-]+\/ddt$/, () => press(form.getByRole('button', { name: /^Issue DDT / })))
-      await expect(page.getByText('DDT issued.').first()).toBeVisible()
+      const issued = await answerOf(page, 'POST', /^\/shipping\/shipments\/[0-9a-f-]+\/ddt$/, () => press(form.getByRole('button', { name: /^Issue delivery note / })))
+      await expect(page.getByText('Delivery note issued.').first()).toBeVisible()
       await flow.shot(page, 'ddt-issued')
       return { id: issued.ddt.id as string, number: issued.ddt.number as string }
     })

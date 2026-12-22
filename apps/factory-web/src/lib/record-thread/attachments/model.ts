@@ -116,6 +116,10 @@ export interface DraftFile {
   problem?: Problem
   /** B-TH-283: it goes up as a measurement sheet (body data: only holders of the measurements right open it). */
   sheet?: boolean
+  /** A picture's look, for the box: the device's own file (blob:), or the record's small preview. */
+  preview?: string
+  /** A voice message's length in seconds. */
+  seconds?: number
 }
 
 /**
@@ -222,16 +226,9 @@ export function kindKey(contentType: string): string {
   return 'kind.file'
 }
 
-// ---- owr-s1-c1 (finish audit CHAT row 1; prototype chat.js:141, core.js:602-605) ---------------------------------------------------
-/**
- * Where the files chosen to go AT ONCE stand (the paperclip's Document · Photos or the camera, in a chat): `none` — nothing waits;
- * `wait` — one is still uploading; `send` — every one has ended and at least one is done (the message goes; a failed one stays in the
- * tray with its problem); `stop` — none is done (all failed or were taken out: nothing goes, the tray says why).
- */
-export function sendAtOnceStep(files: readonly Pick<DraftFile, 'key' | 'phase'>[], waiting: ReadonlySet<string>): 'none' | 'wait' | 'send' | 'stop' {
-  if (waiting.size === 0) return 'none'
-  const rows = files.filter((file) => waiting.has(file.key))
-  if (rows.some((file) => file.phase === 'uploading')) return 'wait'
-  return rows.some((file) => file.phase === 'done') ? 'send' : 'stop'
+/** A picture's look while it stands in the box: the file on this device itself (null-safe: a browser that cannot draw it shows its name). */
+export const previewOf = (file: File): Pick<DraftFile, 'preview'> => (file.type.startsWith('image/') && typeof URL.createObjectURL === 'function' ? { preview: URL.createObjectURL(file) } : {})
+/** The look's own memory, given back once the picture left the box. */
+export const dropPreview = (file: Pick<DraftFile, 'preview'> | undefined): void => {
+  if (file?.preview?.startsWith('blob:')) URL.revokeObjectURL(file.preview)
 }
-// ---- end owr-s1-c1

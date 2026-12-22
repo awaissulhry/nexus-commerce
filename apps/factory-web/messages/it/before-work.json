@@ -1,7 +1,18 @@
 {
   "title": "Prima che il lavoro inizi",
   "ready": "{done} su {all} sono pronti",
-  "note": "Puoi confermare quando vuoi. Ciò che è aperto continua dopo, e ce l’ha la persona giusta.",
+  "note": {
+    "now": "Puoi confermare ora.",
+    "after": "Il resto va avanti dopo la conferma: lo ha la persona giusta.",
+    "noLine": "Aggiungi prima un prodotto. Poi puoi confermare.",
+    "asks_one": "La conferma chiede prima questo, per {count} riga: {what}.",
+    "asks_other": "La conferma chiede prima questo, per {count} righe: {what}.",
+    "what": {
+      "PRODUCT": "il prodotto",
+      "COLOUR": "il colore",
+      "PIECES": "quanti pezzi"
+    }
+  },
   "hold": {
     "title": "{customer} è bloccato",
     "sub": "Guarda il blocco prima di confermare.",

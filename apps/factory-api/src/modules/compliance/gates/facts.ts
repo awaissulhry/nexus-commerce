@@ -20,13 +20,14 @@ import { operatorsFor } from '../operators/operators'
 import { gatePlugOf, type GateCheck, type GateCheckPlug } from './plugs'
 // B-W2b-253's label rules, plugged in by name (its registration runs when this module loads).
 import './label-plug'
+import { documentsInForce } from '../../product/compliance/read'
 import type { Reader } from '../register-of-rules/common'
 
 /**
  * What the one gate reads (B-W2b-254): the style (its product type with the type profile's ancestors, its PPE category,
  * its brand), the market profiles by code, the goods' destination as a market, the overrides in force for the subject,
  * and the facts each check computes from — W1's certificate gate (B-W1-12's `gateRequestFor`, so B-W2b-255's base
- * certificate rule comes with it), the style's ISSUED DoCs and user information per language, the label template, the
+ * certificate rule comes with it), the style's ISSUED DoCs and user information per language with their signed file in force, the label template, the
  * economic operators (B-W2b-249's `operatorsFor`). Reads run one after another (one connection, one query at a time) and
  * only for the checks the requirements ask.
  */
@@ -187,7 +188,9 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
       select: { id: true, kind: true, language: true, number: true, revision: true, marketCode: true },
       orderBy: [{ revision: 'desc' }, { id: 'asc' }],
     })
-    for (const row of rows) documents.get(row.kind as 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION')?.push({ id: row.id, language: row.language, number: row.number, revision: row.revision, marketCode: row.marketCode })
+    // Issued and with its signed file in force: one taken back is missing here as it is on the page.
+    const inForce = await documentsInForce(read, rows.map((row) => row.id))
+    for (const row of rows.filter((entry) => inForce.has(entry.id))) documents.get(row.kind as 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION')?.push({ id: row.id, language: row.language, number: row.number, revision: row.revision, marketCode: row.marketCode })
   }
 
   const template =

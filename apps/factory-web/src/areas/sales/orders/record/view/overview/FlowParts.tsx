@@ -115,6 +115,9 @@ export interface NextFacts {
   readonly label?: boolean | null
   /** gh-s1-walk2-order (E19): the order was printed once (print/model.ts printedOnceOf — its FIRST print exists). */
   readonly printed?: boolean
+  /** What stops the first print (before-print): how many points; and whether they are still read. */
+  readonly printStops?: number
+  readonly printReading?: boolean
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
@@ -122,6 +125,8 @@ export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts =
   // moves it (the API's sales.ordersFollowWorkOrders on workorder.released) — the box said "Print and start the work" beside "Printed ✓".
   if (life === 'CONFIRMED' && next.printed) return 'next.printed'
   if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
+  if (life === 'CONFIRMED' && (next.printStops ?? 0) > 0) return 'next.printStops'
+  if (life === 'CONFIRMED' && next.printReading) return 'next.printReading'
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
   if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
   return `next.${life}`
@@ -144,7 +149,7 @@ export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }
         </span>
         <span className="fw-flow-next-said">
           <span className="fw-flow-next-h">{f('next.title')}</span>
-          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next))}</span>
+          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next), { count: next?.printStops ?? 0 })}</span>
         </span>
       </span>
       {facts && facts.length > 0 ? (

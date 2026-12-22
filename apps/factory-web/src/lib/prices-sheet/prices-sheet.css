@@ -512,7 +512,7 @@
   cursor: pointer;
 }
 .fw-prs-door:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 /* "≠ € 40" (prototype .eq.no): a red chip, a button that opens the window */
@@ -740,6 +740,6 @@
   cursor: zoom-in;
 }
 .fw-prs-mockup:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }

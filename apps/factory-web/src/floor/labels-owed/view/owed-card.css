@@ -1,0 +1,45 @@
+/* Labels still to print, on the phone and the tablet: one block a size, its buttons under its words. Floor tokens, light and dark by name. */
+.fw-fo-card {
+  display: grid;
+  gap: var(--nds-space-14);
+  min-width: 0;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+}
+.fw-fo-line {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-fo-title {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-density-font-label);
+}
+.fw-fo-title svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--nds-warning-text);
+}
+.fw-fo-sub {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+  overflow-wrap: anywhere;
+}
+.fw-fo-note,
+.fw-fo-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+.fw-fo-note > :first-child {
+  flex: 1 1 10rem;
+}

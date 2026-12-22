@@ -36,7 +36,7 @@ describe("the customer's own carrier collects (LOG-053)", () => {
     expect(missingParts({ collectedByName: null, vehiclePlate: null, signatureFileId: null })).toEqual(['NAME', 'PLATE', 'SIGNATURE'])
     const refusal = leaveRefusal({ ...complete, vehiclePlate: null, signatureFileId: null })
     expect(refusal?.code).toBe('INCOMPLETE')
-    expect(refusal?.message).toMatch(/Still missing: the vehicle's plate, the DDT signed by the driver\.$/)
+    expect(refusal?.message).toMatch(/Still missing: the vehicle's plate, the delivery note signed by the driver\.$/)
     expect(leaveRefusal({ ...complete, transportBy: 'CARRIER', collectedByName: null })).toBeNull()
   })
 

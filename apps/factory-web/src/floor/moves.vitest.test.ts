@@ -22,7 +22,7 @@ function setUp(answers: () => boolean | Promise<boolean>) {
     reachable: async () => answers(),
     held: (value) => held.push(value),
   })
-  return { moves, calls, held, land: (path: string) => ((at = path), moves.arrived()) }
+  return { moves, calls, held, land: (path: string) => ((at = path), moves.arrived()), /** The address changed, and nobody says so. */ stand: (path: string) => void (at = path) }
 }
 
 describe('a floor move with the network gone', () => {
@@ -46,6 +46,21 @@ describe('a floor move with the network gone', () => {
     expect(held.at(-1)).toBe(true)
     await vi.advanceTimersByTimeAsync(HELD_SHOWN_MS)
     expect(held.at(-1)).toBe(false)
+  })
+
+  it('another box on the same page has arrived with its address: the server is not asked for ever, and the box stays when the network goes later', async () => {
+    let asked = 0
+    let network = true
+    const { moves, calls, held, stand } = setUp(() => ((asked += 1), network))
+    stand('/floor/pack?box=1')
+    moves.replace('/floor/pack?box=2')
+    stand('/floor/pack?box=2')
+    await vi.advanceTimersByTimeAsync(MOVE_WAIT_MS * 5)
+    network = false
+    await vi.advanceTimersByTimeAsync(MOVE_WAIT_MS * 5)
+    expect(calls).toEqual(['replace /floor/pack?box=2'])
+    expect(asked).toBe(0)
+    expect(held).not.toContain(true)
   })
 
   it('a slow server is no reason to hold: the move goes on waiting until it lands', async () => {

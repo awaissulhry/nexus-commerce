@@ -6,8 +6,8 @@
   "done": {
     "left_one": "{numbers} left. The customer hears it in 10 seconds.",
     "left_other": "{count} left: {numbers}. The customers hear it in 10 seconds.",
-    "undone_one": "{numbers} is here again. It waits for the driver.",
-    "undone_other": "{numbers} are here again. They wait for the driver.",
+    "undone_one": "{numbers} is here again. It waits to leave.",
+    "undone_other": "{numbers} are here again. They wait to leave.",
     "onTheWay": "{number} is on its way again."
   },
   "undo": {
@@ -38,7 +38,8 @@
     "ready": {
       "driver": "The driver did not take it",
       "wrong": "The wrong box was marked",
-      "more": "A piece must still go in"
+      "more": "A piece must still go in",
+      "customer": "They did not take it"
     },
     "titleArrived": "{number} did not arrive?",
     "subArrived": "It is marked as arrived",
@@ -72,5 +73,26 @@
   "papers": {
     "title": "{number} can not leave yet",
     "text": "A paper of the law is missing."
+  },
+  "unpaid": {
+    "title": "A payment is still open",
+    "sub_one": "It was due before the goods leave",
+    "sub_other": "It was due before these {count} leave",
+    "of": "{customer}: {numbers}",
+    "what": "The history keeps that they left all the same, with your name.",
+    "go_one": "It left all the same",
+    "go_other": "All {count} left all the same"
+  },
+  "took": {
+    "title": "Who took it?",
+    "name": "Name",
+    "nameFirst": "Say who took it.",
+    "plate": "Plate of the car",
+    "plateHint": "You can leave it empty",
+    "plateWrong": "Write the plate with letters and numbers only.",
+    "later": "The delivery note they signed: add it on the shipment when you have it.",
+    "reason": "Handed over to the customer; the signed note comes later",
+    "go_one": "They took it",
+    "go_other": "They took all {count}"
   }
 }

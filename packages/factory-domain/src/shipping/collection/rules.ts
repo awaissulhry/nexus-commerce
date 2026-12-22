@@ -43,16 +43,16 @@ export const collectionRefusalPath = (code: CollectionRefusalCode): string => `r
 export const COLLECTION_WORDS: Readonly<Record<CollectionRefusalCode, string>> = Object.freeze({
   NOT_COLLECTED: "The customer's own carrier does not collect these goods (they travel with a carrier or our van): set the transport to the customer collecting first.",
   NOT_PACKED: 'Who collected is recorded once the goods are packed and wait at the dock.',
-  LEFT: 'The goods left: who collected, the plate and the signed DDT no longer change once recorded; only a part still missing is added.',
+  LEFT: 'The goods left: who collected, the plate and the signed delivery note no longer change once recorded; only a part still missing is added.',
   CANCELLED: 'The shipment is cancelled.',
-  INCOMPLETE: "The customer's carrier collects these goods: record who collected, the vehicle's plate and the DDT signed by the driver before they leave.",
+  INCOMPLETE: "The customer's carrier collects these goods: record who collected, the vehicle's plate and the delivery note signed by the driver before they leave.",
 })
 
 /** The words of the parts a collection lacks. */
 export const COLLECTION_PART_WORDS: Readonly<Record<CollectionPart, string>> = Object.freeze({
   NAME: 'who collected',
   PLATE: "the vehicle's plate",
-  SIGNATURE: 'the DDT signed by the driver',
+  SIGNATURE: 'the delivery note signed by the driver',
 })
 
 /** A plate as kept: trimmed, in capitals, spaces run together. */

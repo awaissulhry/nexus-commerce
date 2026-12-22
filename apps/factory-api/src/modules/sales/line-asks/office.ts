@@ -8,6 +8,7 @@ import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 import { ASK_MISSING_WORDS, askConfirmLine, askLineWords, askMissing, askMoveProblem, MADE_TO_MEASURE_WORDS, refuseAskProblems, type AskConfirmLine, type AskConfirmTyped, type AskMissing } from '@nexus/factory-domain/sales/line-asks/rules'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
+import type { AddressRead } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { COLOUR_NAME_MAX, kindOfGarment, sizeInWordsWarning, sizeOnLine, type SizeOnLine } from '@nexus/factory-domain/sales/other-products/rules'
 import { sizeNotNamedCheck } from '@nexus/factory-domain/sales/other-products/size-not-named'
@@ -33,7 +34,7 @@ import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow } from '../orders/store'
 import { writeOwnValueInCommand } from '../own-columns/commands'
 import { COLUMN_SELECT } from '../own-columns/store'
-import { approveWaitingInCommand } from '../portal-ordering/address-check'
+import { addressUnreadError, approveReadAddresses, waitingAddresses } from '../portal-ordering/address-check'
 import { choiceLeatherOf } from '../portal-ordering/choice-leather'
 import { assertBrandWall, didYouMean, makeOtherProductsInCommand, mayMakeProducts, ownProductsOf, type MadeFor, type NewProductInput } from '../other-products/make'
 import { completeDesignsInCommand, withDesignChecks } from '../other-products/own-design'
@@ -88,6 +89,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
     const inWords = (ask: AskRow): boolean => ask.status === 'ASKED' && ask.styleId === null
     const own = asks.some(inWords) ? await ownProductsOf(client, order) : []
     const sees = await officeSees(client, officeContextOf(caller), order, { salesOrderId: order.id }) // N22 (session 6)
+    const addresses = sees.address ? await waitingAddresses(client, order.partyId, asks.filter((ask) => ask.status === 'ASKED').map((ask) => ask.shipToAddressId)) : []
     return {
       asOf: toUtcIso(now),
       orderId: order.id,
@@ -105,6 +107,8 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
           askedBy: ask.createdById === null ? null : (people.get(ask.createdById) ?? null),
           /** The size its line is made in when its own is none of the product's (the words stay on the line); null: as asked. */
           madeAs: made && made.words !== null ? { size: made.size, words: made.words } : null,
+          /** The delivery address the customer added for it: a yes to the line is the yes to it. */
+          newAddress: ask.status === 'ASKED' ? (addresses.find((address) => address.id === ask.shipToAddressId) ?? null) : null,
           productKind: inWords(ask) ? kindOfGarment(ask.garmentType) : null,
           close: inWords(ask) ? didYouMean(ask.description ?? ask.garmentType, own) : [],
         }
@@ -144,6 +148,8 @@ export interface ConfirmAsksBody {
   readonly reason?: string | undefined
   readonly extraOutcome?: ExtraOutcome | null | undefined
   readonly override?: OverrideInput | undefined
+  /** The new delivery addresses the window showed, each at the version it showed: this yes is the yes to them, and to no other. */
+  readonly addressesRead?: readonly AddressRead[] | undefined
 }
 
 interface PlannedAsk {
@@ -309,6 +315,10 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
         for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: line.change === 'ADDED' ? 'quiet.lineAdded' : line.change === 'REMOVED' ? 'quiet.lineTakenOut' : 'quiet.lineChanged', eventArgs: { lineId: line.lineId } })
         const warnings: Words[] = [...madeWarnings]
         const lines: { askId: string; lineId: string }[] = []
+        // A delivery address the customer added in the portal waits for our check: confirming the line that goes there approves it, as it was read. One nobody
+        // read refuses all of it. Here, after the order: a party's lock is always taken after its order's.
+        const { unread } = await approveReadAddresses(tools, { partyId: order.partyId, addressIds: rows.map((row) => row.shipToAddressId), read: sent.addressesRead, because: { type: 'SalesOrder', id: order.id, number: order.number } })
+        if (unread.length > 0) throw addressUnreadError(unread)
         for (const [index, plan] of plans.entries()) {
           const line = made[index]!
           if (plan.size.words !== null && plan.size.guessed === undefined) warnings.push(sizeInWordsWarning(nameOf(plan.ask, index), plan.size.words, line.sizes[0]?.size ?? plan.size.size))
@@ -332,8 +342,6 @@ async function finishLine(tools: CommandTools, input: { readonly order: OrderRow
   const { order, plan, lineId } = input
   const { ask } = plan
   const sizeText = plan.size.words ?? input.made.words ?? (plan.line.madeToMeasure && plan.line.size === null ? MADE_TO_MEASURE_WORDS[order.language === 'it' ? 'it' : 'en'] : null)
-  // A delivery address the customer added in the portal waits for our check: confirming the line that goes there approves it.
-  if (ask.shipToAddressId !== null) await approveWaitingInCommand(tools, ask.shipToAddressId, { type: 'SalesOrder', id: order.id, number: order.number })
   const words = { customerNote: ask.note, materialText: plan.materialText, sizeText: sizeText?.slice(0, 100) ?? null }
   if (ask.shipTo !== null || Object.values(words).some((value) => value !== null)) {
     await tx.salesOrderLine.update({ where: { id: lineId }, data: { ...words, ...(ask.shipTo !== null ? { shipTo: ask.shipTo as Prisma.InputJsonValue, shipToAddressId: ask.shipToAddressId } : {}) }, select: { id: true } })

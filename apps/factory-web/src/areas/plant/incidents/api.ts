@@ -369,10 +369,10 @@ export const setFilingNeeded = async (api: ApiClient, incidentId: string, filing
 
 const presigned = z.object({ method: z.enum(['PUT', 'GET']), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() })
 const uploadOut = z.object({ file: z.object({ id: z.string() }).passthrough(), upload: presigned })
-const downloadOut = z.object({ download: presigned })
+export const downloadOut = z.object({ download: presigned })
 
 /** A presigned GET as an address the browser opens (a same-origin path goes through this app's /api). */
-const addressOf = (url: string): string => (url.startsWith('/') && !url.startsWith('//') ? `/api${url}` : url)
+export const addressOf = (url: string): string => (url.startsWith('/') && !url.startsWith('//') ? `/api${url}` : url)
 
 async function sendFile(api: ApiClient, path: string, file: Blob, name: string, idempotencyKey: string): Promise<string> {
   const bytes = await file.arrayBuffer()
