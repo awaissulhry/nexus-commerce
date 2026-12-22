@@ -286,7 +286,7 @@ interface Told extends GivenOnce {
 
 /**
  * The prices that changed with the order's lines (the Lines tab, a priced change), as the customer answered them: its yes to a changed order is a yes
- * to every price of it, its no is a no to the prices that change moved. The price window writes such a change too: that is its own row, not two.
+ * to every price of it; its no, and a change it wished for itself, speak of the prices that change moved. The price window writes such a change too: that is its own row, not two.
  */
 async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly SplitSource[]): Promise<Told[]> {
   if (record.kind !== 'ORDER') return []
@@ -301,12 +301,14 @@ async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly 
     for (const change of changes) {
       if (presses.has(change.requestId)) continue
       const answers = asked.filter((row) => row.recordId === change.id).map((row) => row.status)
-      const said: GivenOnce['said'] = answers.some((status) => SAID[status] === 'YES') || theirs.has(change.id) ? 'YES' : answers.some((status) => SAID[status] === 'NO') ? 'NO' : answers.includes('OPEN') ? 'NO_ANSWER' : 'NOT_ASKED'
+      // The customer said yes to the changed order as it is shown: to every price of it. A change that is their own wish is a yes to what it moved, no more.
+      const toAll = answers.some((status) => SAID[status] === 'YES')
+      const said: GivenOnce['said'] = toAll || theirs.has(change.id) ? 'YES' : answers.some((status) => SAID[status] === 'NO') ? 'NO' : answers.includes('OPEN') ? 'NO_ANSWER' : 'NOT_ASKED'
       const before = new Map(pricesIn(change.before).map((line) => [line.id, line.price]))
       for (const line of pricesIn(change.after)) {
         const was = before.get(line.id) ?? null
         // A line the change left at its price is spoken of by a yes to the whole order only.
-        if (said !== 'YES' && (was === null || samePrice(was, line.price))) continue
+        if (!toAll && (was === null || samePrice(was, line.price))) continue
         for (const lineId of into ? (into.get(line.id) ?? []) : [line.id]) out.push({ at: change.createdAt, lineId, before: was, price: line.price, said })
       }
     }

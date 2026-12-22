@@ -503,6 +503,25 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await holdsOf([line!.id])).toEqual({})
   })
 
+  it('the customer’s own wish for one line is a yes to that line, never to a price of another line that they refused', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, one refused and one at their own price', 2))
+    const [refused, theirs] = await linesNow(orderId)
+    await toFollow([refused!.id, theirs!.id])
+    await priced(orderId, ['620', '100'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: too high.')
+    expect(await holdsOf([refused!.id, theirs!.id])).toEqual({ [refused!.id]: 'TOO_HIGH', [theirs!.id]: 'TOO_HIGH' })
+    // The price the customer typed for the second line in the portal; the office takes it over in the Prices sheet.
+    await force(
+      `INSERT INTO "OrderBrandPrice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "unitPrice", currency, source, "updatedAt")
+         SELECT $2, l."tenantId", o."companyId", o."partyId", o.id, l.id, 90, o.currency, 'PORTAL', now() FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1`,
+      [theirs!.id, newId()],
+    )
+    const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [theirs!.id])
+    await as(owner, 'PUT', `/pricing/prices/lines/${theirs!.id}`, { orderId, version, price: '90' })
+    expect(await one(`SELECT after->>'customerSaidYes' AS yes FROM "AuditLog" WHERE action = 'orders.amend' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [orderId])).toEqual({ yes: 'true' })
+    expect(await holdsOf([refused!.id, theirs!.id])).toEqual({ [refused!.id]: 'TOO_HIGH' })
+  })
+
   it('after a no every next price waits for a yes, a lower one too', async () => {
     const orderId = await confirmed(await sentOrder('Made-up suits, 580 at most'))
     const [line] = await linesNow(orderId)
