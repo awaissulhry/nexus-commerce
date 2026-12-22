@@ -1,22 +1,21 @@
-import { customerNumberOf, type CustomerNumberKind } from '../../sales/customer-numbers'
-import { floorFileName } from './floor-chat'
+import { customerNumberOf, type CustomerNumberKind } from '../sales/customer-numbers'
+import { floorFileName } from '../threads/chat/floor-chat'
 
 /**
- * How a customer reads a photo, a voice message or a paper the office sent in its chat: what it is, the how-manieth, and the customer's own number of the
- * record ("Photo 1 of your order 15.jpg"). Never the name it was uploaded with: that one can hold another customer, a person or a place, and it goes to
- * the customer's own disk with the download. The office keeps reading the uploaded name.
+ * How a customer reads a file WE put there: what it is, the how-manieth, and the customer's own number of the record ("Photo 1 of your order 15.jpg",
+ * "Design 2 of your order 15, line 3.pdf"). Never the name it was uploaded with: that one can hold another customer, a person, a place or a price, and it
+ * goes to the customer's own disk with the download. The office keeps reading the uploaded name; the customer's own files and the papers the app makes
+ * (an invoice, a delivery note) keep theirs. Who put it there, and which way out it takes: factory-api platform/files/shown-names.ts.
  */
 
-/** What people send in a chat. A paper of the factory (a document, a certificate, a tax document) carries the name the factory gave it. */
-export const SENT_FILE_KINDS: readonly string[] = ['PHOTO', 'AUDIO', 'ATTACHMENT']
-
-export type SentFileNoun = 'PHOTO' | 'VOICE' | 'DOCUMENT'
-export const sentFileNoun = (contentType: string): SentFileNoun => (/^image\//i.test(contentType) ? 'PHOTO' : /^audio\//i.test(contentType) ? 'VOICE' : 'DOCUMENT')
+export type ShownNoun = 'PHOTO' | 'VOICE' | 'DESIGN' | 'CERTIFICATE' | 'DOCUMENT'
 
 type Words = { readonly en: string; readonly it: string }
-const NOUNS: Readonly<Record<SentFileNoun, Words>> = Object.freeze({
+const NOUNS: Readonly<Record<ShownNoun, Words>> = Object.freeze({
   PHOTO: { en: 'Photo', it: 'Foto' },
   VOICE: { en: 'Voice message', it: 'Messaggio vocale' },
+  DESIGN: { en: 'Design', it: 'Design' },
+  CERTIFICATE: { en: 'Certificate', it: 'Certificato' },
   DOCUMENT: { en: 'Document', it: 'Documento' },
 })
 const OF: Readonly<Record<CustomerNumberKind, Words>> = Object.freeze({
@@ -26,9 +25,18 @@ const OF: Readonly<Record<CustomerNumberKind, Words>> = Object.freeze({
   RETURN: { en: 'of your return', it: 'del vostro reso' },
   COMPLAINT: { en: 'of your complaint', it: 'del vostro reclamo' },
 })
+const LINE: Words = { en: 'line', it: 'riga' }
+
+/** What a file is to who gets it. `design`: it was asked about as a design, or is filed as artwork. */
+export function shownNounOf(file: { readonly kind: string; readonly contentType: string }, design: boolean): ShownNoun {
+  if (/^audio\//i.test(file.contentType)) return 'VOICE'
+  if (design) return 'DESIGN'
+  if (/^image\//i.test(file.contentType)) return 'PHOTO'
+  return file.kind === 'CERTIFICATE' ? 'CERTIFICATE' : 'DOCUMENT'
+}
 
 /** The endings an uploaded name may keep (its program opens it by them); any other ending is dropped: it is free text too. */
-const ENDINGS = /\.(jpe?g|png|webp|heic|heif|gif|avif|svg|tiff?|pdf|docx?|odt|xlsx?|ods|csv|txt|pptx?|zip|ai|eps|psd|cdr|dxf|dst|emb|mp4|mov|webm|ogg|m4a|mp3|aac|wav)$/i
+const ENDINGS = /\.(jpe?g|png|webp|heic|heif|gif|avif|svg|tiff?|pdf|docx?|odt|xlsx?|ods|csv|txt|pptx?|zip|ai|eps|psd|cdr|dxf|dst|emb|pes|mp4|mov|webm|ogg|m4a|mp3|aac|wav)$/i
 function endingOf(contentType: string, uploaded: string): string {
   const kept = ENDINGS.exec(uploaded)?.[0]
   if (kept) return kept.toLowerCase()
@@ -37,8 +45,19 @@ function endingOf(contentType: string, uploaded: string): string {
   return dot < 0 ? '' : plain.slice(dot)
 }
 
-export function officeFileName(file: { readonly contentType: string; readonly originalName: string }, nth: number, of: { readonly kind: CustomerNumberKind; readonly seq: number | null } | null, locale: string | null): string {
-  const language = locale === 'it' ? 'it' : 'en'
-  const own = of ? customerNumberOf(of.kind, of.seq) : null
-  return `${NOUNS[sentFileNoun(file.contentType)][language]} ${nth}${own ? ` ${OF[of!.kind][language]} ${own.seq}` : ''}${endingOf(file.contentType, file.originalName)}`
+/** The customer's own number of the record it stands on, and the line of it. */
+export interface ShownPlace {
+  readonly kind: CustomerNumberKind
+  readonly seq: number | null
+  readonly line?: number | null
 }
+
+export function shownFileName(file: { readonly contentType: string; readonly originalName: string }, noun: ShownNoun, nth: number, place: ShownPlace | null, locale: string | null): string {
+  const language = locale?.toLowerCase().startsWith('it') ? 'it' : 'en'
+  const own = place ? customerNumberOf(place.kind, place.seq) : null
+  const of = own ? ` ${OF[place!.kind][language]} ${own.seq}${place!.line ? `, ${LINE[language]} ${place!.line}` : ''}` : ''
+  return `${NOUNS[noun][language]} ${nth}${of}${endingOf(file.contentType, file.originalName)}`
+}
+
+/** A text that reads like a file's name: an ending with a letter in it ("jacket.jpg"; never "12.50"). */
+export const looksLikeFileName = (text: string): boolean => text.length <= 400 && /\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,8}$/i.test(text)

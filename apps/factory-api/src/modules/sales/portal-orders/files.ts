@@ -5,6 +5,7 @@ import { notMoney } from '@nexus/factory-domain/money/marked'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { KIND_RULES, type PortalDocumentKind } from '@nexus/factory-domain/sales/portal-documents/library'
+import { shownNamesFor } from '../../../platform/files/shown-names'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { ORDER_FILE_GROUP_WORDS } from '../orders/order-files'
 import { readLibrary, visibleEntries, type LibraryEntry } from '../portal-documents/library'
@@ -156,6 +157,8 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   })
   // The content wall: a copy whose content is another customer's is left out, uncounted (read as the tenant, for exactly these).
   const walled = own.files.length === 0 ? new Set<string>() : await reader.inTenant((client) => contentWalledFor(client, reader.session.partyId, own.files.map((file) => file.id)))
+  // By their shown names: the list, and the zip made of it.
+  const shown = await shownNamesFor(request, own.files.map((file) => file.id))
   const lineOf = new Map(own.lines.map((line) => [line.id, line]))
   const orderLabel = customerRefOf('ORDER', order.customerSeq) ?? order.customerRef
   const byId = new Map<string, PortalOrderFile>()
@@ -168,7 +171,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     byId.set(file.id, {
       id: file.id,
       group,
-      name: file.originalName,
+      name: shown.get(file.id)?.shown ?? file.originalName,
       kind: file.kind,
       category: file.category,
       documentKind: null,

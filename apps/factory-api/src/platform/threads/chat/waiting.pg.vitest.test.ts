@@ -386,6 +386,31 @@ describe('the name of a file that goes to the customer', { timeout: SLOW_TEST_TI
       expect([200, 403, 404], path).toContain(answer.status)
       expect(JSON.stringify(answer.body), path).not.toContain('Beta')
     }
+    // The other ways out: a design we uploaded, on the order's Files tab, in a question about it, on the Documents page and its search, in the zip.
+    const design = await named(`${BAD} front.png`, 'image/png')
+    const sheet = await named(`${BAD} sheet.pdf`, 'application/pdf')
+    const ask = newId()
+    await planted(h, [
+      { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdById", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: is it right?', $7::timestamptz + interval '5 days', $6, $7, $7)`, values: [ask, world.tenantId, world.companyA, order, world.p1, world.office.owner, h.clock.now()] },
+      // Uploaded by hand: confirmed a moment after it was announced; shown to the customer on the Files tab.
+      { sql: `UPDATE "StoredFile" SET "createdAt" = "createdAt" - interval '5 seconds', visibility = '{OFFICE,PARTNER}', "partyId" = $2 WHERE id = ANY($1::uuid[])`, values: [[design.id, sheet.id], world.p1] },
+    ])
+    const asked = await storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'ApprovalRequest', recordId: ask, kind: 'PHOTO', originalName: `${BAD} front.png`, contentType: 'image/png', body: await picture(), visibility: ['OFFICE', 'PARTNER'], partyId: world.p1 })
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [asked.id, design.id] }])
+    const says = async (path: string, name: string | null) => {
+      const answer = await buyer.get(path)
+      expect(answer.status, `${path} ${JSON.stringify(answer.body).slice(0, 200)}`).toBe(200)
+      expect(JSON.stringify(answer.body), path).not.toContain('Beta')
+      if (name) expect(JSON.stringify(answer.body), path).toContain(name)
+    }
+    await says(`/portal/sales-orders/${order}/files`, `Documento 2 ${of}.pdf`)
+    await says(`/portal/chat/threads/SalesOrder/${order}/cards`, `Design 1 ${of}.png`)
+    await says(`/portal/approvals/${ask}`, `Design 1 ${of}.png`)
+    await says('/portal/customer-documents', null)
+    await says('/portal/customer-documents?q=Beta', null)
+    const zip = await buyer.post(`/portal/sales-orders/${order}/files/zip`, {}, { headers: { 'idempotency-key': `zip-${newId()}` } })
+    expect(zip.status).toBeLessThan(300)
+    expect(String(zip.body)).not.toContain('Beta')
     // The office reads the name it was given.
     expect(JSON.stringify(await readThread(owner(), ORDER(), { limit: 50 }))).toContain(`${BAD} 1.jpg`)
   })
@@ -424,6 +449,35 @@ describe('one that could not go tells its writer', { timeout: SLOW_TEST_TIMEOUT_
     expect(notices).not.toContain('bell three') // which chat, never the words
     await undoWaiting(owner(), ours.id)
     await buyer.post(`/portal/threads/waiting/${theirs.id}/undo`, {})
+  })
+
+  it('a newer version of its file came in the seconds since: it does not go, and says it; an old one is refused at the press', async () => {
+    const old = await photo()
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: the old one', attachments: [old.id] }, `wait-${newId()}`)
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET "supersededAt" = now() WHERE id = $1`, values: [old.id] }])
+    later(CHAT_WAIT_MS + 1)
+    expect(await sendDue(system(), waiting.id)).toBe('FAILED')
+    expect((await own())[0]).toMatchObject({ id: waiting.id, state: 'FAILED', problem: 'FILES' })
+    await undoWaiting(owner(), waiting.id)
+    await expect(writeToCustomer(owner(), ORDER(), { body: 'Made-up: the old one again', attachments: [old.id] })).rejects.toMatchObject({ code: 'validation_failed', issues: [expect.objectContaining({ path: 'body/attachments/0' })] })
+  })
+
+  it('one that never can go does not hang for ever: ten minutes after its time it counts as not sent, and its writer is told', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: never' }, `wait-${newId()}`)
+    // The post fails every time, by no rule of ours: whatever it is, it is no refusal.
+    const base = system()
+    const broken: CommandCaller = {
+      factoryContext: base.factoryContext,
+      withClient: (work) => base.withClient((client) => work(new Proxy(client, { get: (at, key) => (key === 'user' ? { findUnique: () => Promise.reject(new Error('it breaks here')) } : Reflect.get(at, key)) }))),
+    }
+    later(CHAT_WAIT_MS + 1)
+    await expect(sendDue(broken, waiting.id)).rejects.toThrow('it breaks here')
+    expect((await rowOf(waiting.id)).state).toBe('GOING')
+    later(10 * 60_000)
+    expect(await sendDue(broken, waiting.id)).toBe('FAILED')
+    expect((await own())[0]).toMatchObject({ id: waiting.id, state: 'FAILED', problem: 'OTHER' })
+    expect((await eventOf(waiting.id)) as unknown).toMatchObject({ type: 'thread.message_not_sent' })
+    await undoWaiting(owner(), waiting.id)
   })
 
   it('the right to share files, taken away in the seconds since: it does not go, and the customer never sees the file', async () => {

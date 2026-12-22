@@ -5,6 +5,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { storeCall, systemCallerOf } from '../../../platform/files/files'
+import { shownNamesFor } from '../../../platform/files/shown-names'
 import { attachmentDisposition } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { commandOn } from '../../../platform/portal/tasks/clock'
@@ -40,7 +41,8 @@ export async function portalRequestFilesZip(app: FastifyInstance, request: Fasti
   )
   const walled = shared.length > 0 ? await reader.inTenant((client) => contentWalledFor(client, reader.session.partyId, shared.map((file) => file.id))) : new Set<string>()
   const open = new Set(shared.map((file) => file.id).filter((fileId) => !walled.has(fileId)))
-  const files = listed.filter((file) => open.has(file.id)).map((file) => ({ id: file.id, group: file.recordType === 'PortalOrderRequestLine' ? 'LINES' : 'ORDER', name: file.originalName, sizeBytes: file.sizeBytes }))
+  const shown = await shownNamesFor(request, open)
+  const files = listed.filter((file) => open.has(file.id)).map((file) => ({ id: file.id, group: file.recordType === 'PortalOrderRequestLine' ? 'LINES' : 'ORDER', name: shown.get(file.id)?.shown ?? file.originalName, sizeBytes: file.sizeBytes }))
   if (files.length === 0) throw new ConflictError(ZIP_EMPTY_WORDS[locale])
   if (files.length > ORDER_ZIP_LIMITS.files || files.reduce((sum, file) => sum + file.sizeBytes, 0) > ORDER_ZIP_LIMITS.zipBytes) throw new ConflictError(ZIP_TOO_BIG_WORDS[locale])
   // The bytes, read as the tenant's system for exactly the listed ids (the walls were the list's).
