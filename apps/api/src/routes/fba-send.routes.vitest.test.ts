@@ -43,6 +43,7 @@ vi.mock('../services/fba-inbound/send.service.js', () => ({
   readSendDraft: vi.fn(), createSendPlan: vi.fn(), confirmChoice: vi.fn(), cancelPlan: vi.fn(), retryPlan: vi.fn(),
 }))
 vi.mock('../services/fba-inbound/draft.service.js', () => ({ addToDraft: vi.fn(), updateDraft: vi.fn(), deleteDraft: vi.fn(), sendDraft: vi.fn() }))
+vi.mock('../services/fba-inbound/draft-from-need.service.js', () => ({ draftFromNeed: vi.fn() }))
 vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn(), labelsFor: vi.fn() }))
 vi.mock('../services/fba-inbound/plan-detail.service.js', () => ({ readPlanDetail: vi.fn() }))
 vi.mock('../services/fba-inbound/read.service.js', () => ({
@@ -59,6 +60,7 @@ import {
   addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, updateDraft,
 } from '../services/fba-inbound/contract.js'
+import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -123,6 +125,23 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect((await call('POST', '/api/fba/inbound/drafts', body, { 'idempotency-key': 'add-refused' })).status).toBe(400)
     expect((await call('POST', '/api/fba/inbound/plans', body)).status).toBe(404)
     expect(createSendPlan).not.toHaveBeenCalled()
+  })
+
+  it('POST drafts/from-need ("Send 36 units"): the answer as the service gives it, also with no draft; one Idempotency-Key runs once', async () => {
+    const answer = { planId: 'draft-1', units: 36, lines: [], leftOut: [], message: null }
+    vi.mocked(draftFromNeed).mockResolvedValue(answer as never)
+    const body = { from: 'TEST-MAIN', market: 'IT', productIds: ['a'] }
+    const first = await call('POST', '/api/fba/inbound/drafts/from-need', body, { 'idempotency-key': 'need-once' })
+    expect(first).toEqual({ status: 200, body: answer })
+    expect(draftFromNeed).toHaveBeenCalledWith(body, WHO)
+    expect(await call('POST', '/api/fba/inbound/drafts/from-need', body, { 'idempotency-key': 'need-once' })).toEqual(first)
+    expect(draftFromNeed).toHaveBeenCalledTimes(1)
+    vi.mocked(draftFromNeed).mockResolvedValueOnce({ ...answer, planId: null, units: 0, message: 'No SKU needs units' } as never)
+    expect(await call('POST', '/api/fba/inbound/drafts/from-need')).toMatchObject({ status: 200, body: { planId: null, message: 'No SKU needs units' } })
+    expect(draftFromNeed).toHaveBeenLastCalledWith({}, WHO)
+    vi.mocked(draftFromNeed).mockRejectedValueOnce(new FbaSendError('REFUSED', FBA_SEND_COPY.problem.notWarehouse))
+    expect(await call('POST', '/api/fba/inbound/drafts/from-need', { from: 'X' })).toEqual({ status: 400, body: { ok: false, code: 'REFUSED', error: FBA_SEND_COPY.problem.notWarehouse, problems: [] } })
+    expect((await call('POST', '/api/fba/inbound/drafts/from-need', body, { 'x-test-permissions': VIEWER })).status).toBe(403)
   })
 
   it('PATCH / DELETE a draft and "Send to Amazon" (202, one Idempotency-Key runs once); DRAFT_EXISTS and WRONG_STATE are 409', async () => {
@@ -207,7 +226,7 @@ describe('/api/fba/inbound — Send to FBA', () => {
   })
 
   it('every POST is a durable command; the routes need inbound.manage (inventory.view alone is refused)', async () => {
-    for (const route of ['/api/fba/inbound/drafts', '/api/fba/inbound/plans/:id/send', '/api/fba/inbound/plans/:id/choice', '/api/fba/inbound/plans/:id/cancel', '/api/fba/inbound/plans/:id/retry', '/api/fba/inbound/shipments/:id/shipped']) {
+    for (const route of ['/api/fba/inbound/drafts', '/api/fba/inbound/drafts/from-need', '/api/fba/inbound/plans/:id/send', '/api/fba/inbound/plans/:id/choice', '/api/fba/inbound/plans/:id/cancel', '/api/fba/inbound/plans/:id/retry', '/api/fba/inbound/shipments/:id/shipped']) {
       expect(COMMAND_SCOPE_ROUTES).toContain(route)
       expect(permissionForRoute('POST', route)).toBe('inbound.manage')
     }

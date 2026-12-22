@@ -12,6 +12,8 @@ import {
   fbaPack,
   fbaSendQty,
   fbaSendSettingsOf,
+  fbaSkuNeed,
+  fbaUse,
   fbaWarehouseFree,
   type FbaSendQtyInput,
 } from './fba-send-qty'
@@ -215,5 +217,22 @@ describe('fbaRuleSettings — one source of a rule’s target days', () => {
       ownChannelsPerDay: 0, fromAvailable: 1000, inOpenDraftsFromHere: 0, freeSealed: [], soldFbaAndFbm: false, settings: s,
     })
     expect(r.need).toBe(2 * fbaTargetDays(s) - 100)
+  })
+})
+
+describe('"Need 25 · Use 25" — one SKU inside a draft that is counted in its own numbers', () => {
+  // 1 a day × 51 d = 51; 26 at Amazon → needs 25. 40 at From, 6 kept back. The draft already holds 10 of it.
+  const facts = { speed: 1, fbaAvailable: 26, fbaInTransit: 0, inOpenPlansOrDrafts: 10, keepBack: 6, fromAvailable: 40, inOpenDraftsFromHere: 10 }
+
+  it('gives this draft\'s own units back: the need is the whole 25, never the 15 that are missing', () => {
+    expect(fbaSkuNeed(facts, S, 10)).toMatchObject({ need: 25, others: 0, free: 34, has: 40, inDrafts: 0 })
+    expect(fbaSkuNeed(facts, S, 0)).toMatchObject({ need: 15, others: 10, free: 24, inDrafts: 10 })
+    expect(fbaUse(fbaSkuNeed(facts, S, 10), [{ unitsPerCase: 12, cases: 5 }], S)).toEqual({ cases: [{ unitsPerCase: 12, cases: 2 }], looseUnits: 1, units: 25 })
+  })
+
+  it('never more than is free, never more than one plan takes', () => {
+    expect(fbaUse({ need: 25, free: 10 }, [], S)).toEqual({ cases: [], looseUnits: 10, units: 10 })
+    expect(fbaUse({ need: 12_345, free: 50_000 }, [], S, 10_000).units).toBe(10_000)
+    expect(fbaUse({ need: 25, free: 0 }, [], S).units).toBe(0)
   })
 })

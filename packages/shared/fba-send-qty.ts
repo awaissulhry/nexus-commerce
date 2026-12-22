@@ -232,6 +232,54 @@ export function fbaPack(i: { need: number; cap: number; freeSealed: readonly Cas
   return { cases, looseUnits: 0, units: chosen }
 }
 
+/* ── one SKU inside a draft (Easy Send slice 1) ───────────────────────────────────────────────── */
+
+/** The need numbers of one SKU, as the send quantity answers them (`FbaSendQtyRow` fits). */
+export interface FbaNeedFacts {
+  speed: number
+  fbaAvailable: number
+  fbaInTransit: number
+  inOpenPlansOrDrafts: number
+  keepBack: number
+  fromAvailable?: number
+  inOpenDraftsFromHere?: number
+}
+
+/** The SKU's numbers with this draft's own units given back (the server counts every open draft, this one too). */
+export interface FbaSkuNeed {
+  /** Units this SKU needs at Amazon, this draft left out. */
+  need: number
+  /** In open plans and the OTHER drafts. */
+  others: number
+  /** The From warehouse's free units for this send: available − the other drafts from it − the own floor. */
+  free: number
+  /** The From warehouse's available − the other drafts from it (before the own floor). */
+  has: number
+  /** Units the other drafts send from it. */
+  inDrafts: number
+  gross: number
+}
+
+/** `savedHere` = this SKU's units saved in this draft when the facts were counted (they are in its draft numbers). */
+export function fbaSkuNeed(row: FbaNeedFacts, settings: FbaSendSettings, savedHere: number): FbaSkuNeed {
+  const mine = units(savedHere)
+  const others = Math.max(0, row.inOpenPlansOrDrafts - mine)
+  const need = fbaNeed({ speed: row.speed, available: row.fbaAvailable, inTransit: row.fbaInTransit, inPlansOrDrafts: others, settings })
+  const inDrafts = Math.max(0, (row.inOpenDraftsFromHere ?? 0) - mine)
+  const has = Math.max(0, (row.fromAvailable ?? 0) - inDrafts)
+  const free = fbaWarehouseFree({ fromAvailable: row.fromAvailable ?? 0, inOpenDraftsFromHere: inDrafts, keepBack: row.keepBack })
+  const gross = Math.ceil(Math.round(row.speed * fbaTargetDays(settings) * 1e6) / 1e6)
+  return { need, others, free, has, inDrafts, gross }
+}
+
+/**
+ * "Need 25 · Use 25": the WHOLE line that fills the need, packed into what is free. A write REPLACES a draft line, so this
+ * is never "what is missing". `maxUnits` = the most units of one SKU in a plan.
+ */
+export function fbaUse(n: Pick<FbaSkuNeed, 'need' | 'free'>, freeSealed: readonly CaseCount[], settings: Pick<FbaSendSettings, 'packMode' | 'rounding'>, maxUnits = Number.MAX_SAFE_INTEGER): FbaPack {
+  return fbaPack({ need: Math.min(n.need, maxUnits), cap: Math.min(n.free, maxUnits), freeSealed, packMode: settings.packMode, rounding: settings.rounding })
+}
+
 /* ── one SKU ──────────────────────────────────────────────────────────────────────────────────── */
 
 /**

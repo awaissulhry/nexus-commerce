@@ -11,12 +11,12 @@
  * The numbers are the server's: GET /api/fulfillment/replenishment/fba (the R-14 send quantity, FB-8 basis) for the
  * need, Amazon's advice and the From warehouse's free units, and the draft read for the cases. The need is the SKU's
  * need with THIS draft's own units given back (the server counts every open draft, this one too), through the shared
- * `fbaNeed` / `fbaWarehouseFree` / `fbaCapReason`, never a copy. Nothing here changes an Amazon FBA quantity: the
+ * `fbaSkuNeed` / `fbaCapReason`, never a copy. Nothing here changes an Amazon FBA quantity: the
  * person only chooses what we send.
  */
 import { fbaCapReason } from '@nexus/shared/fba-cap-reason'
 import { lineUnits, type FbaPlanCapacity, type FbaPlanView, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
-import { fbaNeed, fbaPack, fbaWarehouseFree, fbaTargetDays, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import { fbaPack, fbaSkuNeed, fbaTargetDays, type FbaSendSettings, type FbaSkuNeed } from '@nexus/shared/fba-send-qty'
 import type { SupplyLevel, SupplyStatus } from '@nexus/shared/supply-status'
 
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
@@ -92,32 +92,9 @@ export function typedLine(units: number, sku: Pick<FbaSendSku, 'productId' | 'ca
 
 /* ── one SKU's numbers ────────────────────────────────────────────────────────────────────────── */
 
-/** The SKU's numbers with this draft's own units given back (the server counts every open draft, this one too). */
-export interface SkuNeed {
-  /** Units this SKU needs at Amazon, this draft left out. */
-  need: number
-  /** In open plans and the OTHER drafts. */
-  others: number
-  /** The From warehouse's free units for this send: available − the other drafts from it − the own floor. */
-  free: number
-  /** The From warehouse's available − the other drafts from it (before the own floor). */
-  has: number
-  /** Units the other drafts send from it. */
-  inDrafts: number
-  gross: number
-}
-
-/** `savedHere` = this SKU's units saved in this draft when the server counted (they are in its draft numbers). */
-export function skuNeed(row: FbaSkuRow, settings: FbaSendSettings, savedHere: number): SkuNeed {
-  const mine = Math.max(0, Math.floor(savedHere))
-  const others = Math.max(0, row.inOpenPlansOrDrafts - mine)
-  const need = fbaNeed({ speed: row.speed, available: row.fbaAvailable, inTransit: row.fbaInTransit, inPlansOrDrafts: others, settings })
-  const draftsHere = Math.max(0, (row.inOpenDraftsFromHere ?? 0) - mine)
-  const has = Math.max(0, (row.fromAvailable ?? 0) - draftsHere)
-  const free = fbaWarehouseFree({ fromAvailable: row.fromAvailable ?? 0, inOpenDraftsFromHere: draftsHere, keepBack: row.keepBack })
-  const gross = Math.ceil(Math.round(row.speed * fbaTargetDays(settings) * 1e6) / 1e6)
-  return { need, others, free, has, inDrafts: draftsHere, gross }
-}
+/** The need with this draft's own units given back: ONE sum for this window and the server's "Send 36 units". */
+export const skuNeed = fbaSkuNeed
+export type SkuNeed = FbaSkuNeed
 
 /** "Capped · own floor" / "Capped · own stock" under Send: the own warehouse holds the send below the need. */
 export function capTag(n: SkuNeed, row: FbaSkuRow, settings: FbaSendSettings, from: string, units: number): string | null {

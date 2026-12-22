@@ -10,12 +10,14 @@
  *      (Σ sealed cases × units per case never exceed the units).
  *   5. Drafts (Owner 2026-10-08): two "Add to draft" at once for one From + To make ONE draft holding both SKUs; two
  *      "Send to Amazon" at once without a shared key (two tabs) send it once and hold once.
+ *   6. "Send 36 units" (Easy Send): two presses at once without a shared key make one draft with 36 units, not 72; a press for
+ *      IT and one for DE at once (one Amazon stock) send the need once.
  *
  * Why a real server: on PGlite (one connection) every transaction queues, so none of these can race there.
  * Part B's job (dispatchFbaPlan) is a spy: nothing reaches Amazon.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL; without one the suite SKIPS. From the repo root:
- * `node scripts/run-real-postgres-tests.mjs --suites '[{"name":"fba send","file":"src/services/fba-inbound/fba-send-postgres.vitest.test.ts","expect":5}]'`
+ * `node scripts/run-real-postgres-tests.mjs --suites '[{"name":"fba send","file":"src/services/fba-inbound/fba-send-postgres.vitest.test.ts","expect":6}]'`
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -284,4 +286,34 @@ describe.skipIf(!concurrentDatabaseUrl())(`Step 4 Send to FBA — races on a rea
     expect(Number(holds[0].n)).toBe(1)
     expect(dispatchFbaPlan).toHaveBeenCalledTimes(1)
   }, 60_000)
+
+  it('6. "Send 36 units": presses at once make one draft with 36 units, never 72; IT and DE at once share one need', async () => {
+    const { draftFromNeed } = await import('./draft-from-need.service.js')
+    await q(`UPDATE "Marketplace" SET "marketplaceId" = 'APJ6JRA9NG5V4' WHERE code = 'IT'`)
+    await q(`INSERT INTO "Marketplace" (id,"workspaceId",channel,code,name,"marketplaceId",region,currency,language,"updatedAt") VALUES ($1,$2,'AMAZON','DE','Amazon Germany','A1PA6795UKMFR9','EU','EUR','de',now())`, [randomUUID(), WS])
+    const fba = randomUUID()
+    await q(`INSERT INTO "StockLocation" (id,"workspaceId",type,code,name,"servesMarketplaces","updatedAt") VALUES ($1,$2,'AMAZON_FBA','AMAZON-EU-FBA','Amazon FBA',ARRAY['IT','DE'],now())`, [fba, WS])
+    // 1 a day × 51 days = 51 wanted; 47, 26, 48 and 47 are at Amazon → 4 + 25 + 3 + 4 = 36.
+    const productIds: string[] = []
+    for (const atAmazon of [47, 26, 48, 47]) {
+      const p = await seed()
+      productIds.push(p.productId)
+      await q(`INSERT INTO "StockLevel" (id,"workspaceId","locationId","productId",quantity,reserved,available,"lastUpdatedAt") VALUES ($1,$2,$3,$4,$5,0,$5,now())`, [randomUUID(), WS, fba, p.productId, atAmazon])
+      await q(`INSERT INTO "DailySalesAggregate" (id,"workspaceId",sku,channel,marketplace,day,"unitsSold","updatedAt") SELECT gen_random_uuid()::text,$1,$2,'AMAZON','IT',(now() - (d || ' days')::interval)::date,1,now() FROM generate_series(1,30) d`, [WS, p.sku])
+      await inBusiness(() => database.client.channelListing.create({ data: {
+        productId: p.productId, channel: 'AMAZON', marketplace: 'DE', region: 'DE', channelMarket: 'AMAZON_DE', channelConnectionId: s.account, aliasKey: '',
+        listingStatus: 'ACTIVE', isPublished: true, fulfillmentMethod: 'FBA' } as never }))
+    }
+    const open = async () => (await q<{ id: string; units: string }>(`SELECT p.id, COALESCE(SUM(l.quantity),0)::text AS units FROM "FbaInboundPlanV2" p LEFT JOIN "FbaInboundPlanLine" l ON l."planRowId" = p.id WHERE p.status = 'DRAFT' AND p.source IS NOT NULL GROUP BY p.id`)).map((row) => Number(row.units))
+    const press = (market: string) => settled(inBusiness(() => draftFromNeed({ from: 'IT-MAIN', market, productIds }, person)))
+    for (let round = 0; round < 4; round++) {
+      for (const markets of [['IT', 'IT', 'IT'], ['IT', 'DE']]) {
+        await q(`DELETE FROM "FbaInboundPlanV2" WHERE status = 'DRAFT'`)
+        const presses = await Promise.all(markets.map(press))
+        expect(presses.map((r) => (r.ok ? 'ok' : String(r.error?.message)))).toEqual(markets.map(() => 'ok'))
+        expect(await open()).toEqual([36])
+      }
+    }
+    expect(dispatchFbaPlan).not.toHaveBeenCalled()
+  }, 120_000)
 })

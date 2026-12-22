@@ -9,6 +9,7 @@
  *   GET  /fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT   → 200 FbaSendDraft (+ the open draft's lines)
  *   GET  /fba/inbound/send-draft?planId=<draft>                          → 200 FbaSendDraft (the draft's own)
  *   POST /fba/inbound/drafts                    (Idempotency-Key)        → 200 { planId }      "Add to draft"
+ *   POST /fba/inbound/drafts/from-need          (Idempotency-Key)        → 200 FbaDraftFromNeedAnswer   "Send 36 units"
  *   PATCH /fba/inbound/plans/:id                                         → 200 FbaPlanView     edit a DRAFT
  *   DELETE /fba/inbound/plans/:id                                        → 200 { planId, deleted: true }
  *   POST /fba/inbound/plans/:id/send            (Idempotency-Key)        → 202 { planId }      "Send to Amazon"
@@ -26,13 +27,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   FBA_PLAN_VIEWS,
-  type FbaChoiceRequest, type FbaDraftAddRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
+  type FbaChoiceRequest, type FbaDraftAddRequest, type FbaDraftFromNeedRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
   type FbaPackingFeeOffer, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
   addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, stopAutoPlan, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
+import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
 
 /** Who acts: the signed-in person's e-mail (or id), as the Matrix doors name the actor. */
 function actorOf(request: FastifyRequest): FbaActor {
@@ -92,6 +94,10 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
   app.post('/fba/inbound/drafts', async (request, reply) => {
     const body = (request.body ?? {}) as FbaDraftAddRequest
     return answer(reply, () => addToDraft(body, actorOf(request), 'matrix'))
+  })
+
+  app.post('/fba/inbound/drafts/from-need', async (request, reply) => {
+    return answer(reply, () => draftFromNeed((request.body ?? {}) as FbaDraftFromNeedRequest, actorOf(request)))
   })
 
   app.get('/fba/inbound/plans', async (request, reply) => {

@@ -307,6 +307,8 @@ describe('the API’s command receipts', () => {
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
+      // Easy Send — "Send 36 units" (the need put in the draft). No web caller yet: the Today, SKUs and Supply buttons bring it.
+      '/api/fba/inbound/drafts/from-need',
       '/api/fba/inbound/plans/:id/book',
       '/api/fba/inbound/plans/:id/cancel',
       '/api/fba/inbound/plans/:id/choice',

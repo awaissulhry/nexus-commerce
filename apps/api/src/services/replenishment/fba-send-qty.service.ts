@@ -193,6 +193,12 @@ const marketOf = (value: string | null | undefined): string => {
   return m
 }
 
+/** Does a draft go to this pool? Its units are then taken off the need (also "Send 36 units", draft-from-need.service). */
+export function draftInPool(poolMarkets: readonly string[]): (marketplaceId: string | null) => boolean {
+  const ids = new Set(poolMarkets.map((m) => amazonMarketplaceId(m)))
+  return (marketplaceId) => poolMarkets.length === 0 || (marketplaceId !== null && ids.has(marketplaceId))
+}
+
 /** Every FBA SKU's send quantity from one From warehouse, with every number behind it. */
 export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma, deps: FbaSendQtyDeps = DEFAULT_DEPS): Promise<FbaSendQtyAnswer> {
   const market = marketOf(query.market)
@@ -226,8 +232,7 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
   if (!pool) throw new FbaSendQtyError('NO_FBA_POOL', 'this business has no Amazon FBA stock location', 404)
   const poolMarkets = pool.servesMarketplaces.map((m) => m.toUpperCase())
   const inPool = (code: string) => poolMarkets.length === 0 || poolMarkets.includes(code.toUpperCase())
-  const poolMarketplaceIds = new Set(poolMarkets.map((m) => amazonMarketplaceId(m)))
-  const draftInPool = (marketplaceId: string | null) => poolMarkets.length === 0 || (marketplaceId !== null && poolMarketplaceIds.has(marketplaceId))
+  const ofPool = draftInPool(poolMarkets)
 
   // The FBA SKUs (fba-sku.ts, the supply status's own rule), also inside a list of ids. Parents are never sent.
   // A SKU the last stock read names is in Amazon's FBA report, so it is one too, with no FBA row of its own yet.
@@ -320,7 +325,7 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     const fromAvailable = Math.max(0, fromRow?.available ?? (level ? level.quantity - level.reserved : 0))
     const freeSealed = level ? caseSplit({ quantity: level.quantity, reserved: level.reserved, cases: sealed.get(level.id) ?? [] }).freeSealed : []
     const draftList = drafts.get(p.id) ?? []
-    const inDrafts = draftList.filter((d) => draftInPool(d.marketplaceId)).reduce((n, d) => n + d.units, 0)
+    const inDrafts = draftList.filter((d) => ofPool(d.marketplaceId)).reduce((n, d) => n + d.units, 0)
     const inOpenDraftsFromHere = draftList.filter((d) => d.sourceLocationId === from.id).reduce((n, d) => n + d.units, 0)
     const speed = (amazonUnits.get(p.sku) ?? 0) / FBA_SPEED_WINDOW_DAYS
     const demand = sendDemandBasis({

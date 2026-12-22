@@ -89,6 +89,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // set of holds; one pick confirmed at Amazon; one cancel, one "Try again", one "Mark shipped" (one stock movement) per
   // press, even when the answer is lost.
   '/api/fba/inbound/drafts': 'fba-draft-add',
+  // Easy Send — one "Send 36 units" press, one answer (a second press adds nothing by itself: the need is in the draft).
+  '/api/fba/inbound/drafts/from-need': 'fba-draft-from-need',
   '/api/fba/inbound/plans/:id/send': 'fba-plan-send',
   '/api/fba/inbound/plans/:id/choice': 'fba-plan-choice',
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',

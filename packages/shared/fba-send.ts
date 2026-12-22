@@ -291,6 +291,67 @@ export interface FbaDraftAddRequest {
   owners?: FbaSendOwners | null
 }
 /**
+ * POST /api/fba/inbound/drafts/from-need (Idempotency-Key) — "Send 36 units": what Amazon needs now, put in the ONE open draft
+ * for this From + To. A SKU already in the draft is NEVER changed (`use` = the line to write when the person wants the need).
+ * No Amazon call, no hold. Safe to press again: only SKUs that are missing are added. → 200 FbaDraftFromNeedAnswer.
+ */
+export interface FbaDraftFromNeedRequest {
+  /** StockLocation.code; absent = the business's default warehouse. */
+  from?: string | null
+  /** Market code; absent = IT. */
+  market?: string | null
+  /** Only these SKUs (a parent stands for its variations); absent = every SKU that needs units. */
+  productIds?: string[] | null
+}
+/** One line of the draft after the press, with the need beside it. */
+export interface FbaDraftNeedLine {
+  productId: string
+  sku: string
+  /** Units in the draft now. */
+  units: number
+  /** Units the SKU needs at Amazon, this draft's own units given back; null = not known (`words` says why). */
+  need: number | null
+  /** Units that may leave From in this send: available − other drafts − kept for the own channels; null = not known. */
+  free: number | null
+  /** The WHOLE line to save for "Use 25" (a save replaces the line); null = the line already has that or more. */
+  use: FbaSendLine | null
+  /** This press put it in; false = it was there already and nothing changed on it. */
+  added: boolean
+  /** Loose units and no unit weight: Amazon cannot be asked for a price until the weight is set. */
+  weightMissing: boolean
+  words: string | null
+}
+export type FbaNeedLeftOutCode = 'NOT_FOUND' | 'NOT_FBA' | 'NOT_READ' | 'NO_NEED' | 'NO_LISTING' | 'NO_STOCK' | 'NO_CASE' | 'DRAFT_FULL'
+/** A SKU that is not in the draft, and why. */
+export interface FbaNeedLeftOut {
+  productId: string
+  sku: string
+  /** null = not known. */
+  need: number | null
+  code: FbaNeedLeftOutCode
+  words: string
+}
+export interface FbaDraftFromNeedAnswer {
+  /** The draft; null = nothing can go, and no draft was made (`message` says why). */
+  planId: string | null
+  /** The From warehouse's code and the market's code. */
+  from: string
+  market: string
+  /** The draft's ready day; null = the next working day at "Get Amazon's price". */
+  readyToShipOn: string | null
+  /** The draft's day had passed: moved to the next working day. */
+  readyDayMoved: { from: string; to: string } | null
+  /** Σ units in the draft now. */
+  units: number
+  /** Every line of the draft, the ones that were there first. */
+  lines: FbaDraftNeedLine[]
+  /** With no `productIds`: only the SKUs that need units (or whose Amazon number is not read). */
+  leftOut: FbaNeedLeftOut[]
+  message: string | null
+  /** The business has more FBA SKUs than one read answers: not every SKU was looked at. */
+  truncated: boolean
+}
+/**
  * PATCH /api/fba/inbound/plans/:id — edit a DRAFT on the page (it saves as you type). Each field absent = keep. `lines`
  * replaces every line; a 0-unit line stays in the draft (a SKU added, its numbers to come) and is left out at Send. A From
  * + To that already has another open draft → 409 DRAFT_EXISTS. → 200 FbaPlanView.
@@ -1213,6 +1274,20 @@ export const FBA_SEND_COPY = {
   inboundDetail: (units: number, working: number, shipped: number, receiving: number) =>
     `inbound ${units} (working ${working}, shipped ${shipped}, receiving ${receiving})`,
   inPlan: (units: number, plan: string) => `${units} in Nexus plan ${plan}`,
+  /** "Send 36 units" (`FbaDraftFromNeedAnswer`): why a SKU is not in the draft, and why there is no draft. */
+  fromNeed: {
+    notFound: 'Product not found',
+    notFba: (sku: string) => `${sku}: not sold on FBA`,
+    notRead: (sku: string, why: string) => `${sku}: ${why}`,
+    noNeed: (sku: string, planned: number) => `${sku}: no units needed now${planned > 0 ? `, ${planned} already in other sends` : ''}`,
+    noSales: (sku: string) => `${sku}: no Amazon sales, so the need is not worked out. Type the units yourself`,
+    noStock: (sku: string, from: string) => `${sku}: no stock at ${from}`,
+    noneFree: (sku: string, units: number, from: string) => `${sku}: ${units} at ${from}, none free: kept for your own channels or in another draft`,
+    noCase: (sku: string, from: string) => `${sku}: no whole case fits: only whole cases are sent (Settings › FBA), and the free ones at ${from} do not fit the need`,
+    draftFull: (sku: string) => `${sku}: the draft is full (${FBA_SEND_MAX_SKUS} SKUs). Send this one first`,
+    nothing: 'No SKU needs units at Amazon now. No draft was made.',
+    noneCanGo: (skus: number) => `${plural(skus, 'SKU', 'SKUs')} cannot go now. No draft was made.`,
+  },
   /** The FBA cell's tooltip when Nexus's shipped units are more than Amazon's inbound count (`fbaInboundShown`). */
   sentNotCounted: (units: number) => `${units} shipped by Nexus — Amazon has not counted them yet`,
   /** One Banner title per kind of problem. */
