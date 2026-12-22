@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { CertificatesPage } from '../../../../../../areas/compliance/certificates/CertificatesPage'
+import { PaperTabsOver } from '../../../../../../areas/compliance/_tabs/PaperTabs'
 
 export const generateMetadata = officeTitle('shell:nav.compliance.certificates')
 
@@ -11,6 +12,7 @@ export const generateMetadata = officeTitle('shell:nav.compliance.certificates')
 export default function Page() {
   return (
     <Suspense>
+      <PaperTabsOver on="certificates" />
       <CertificatesPage />
     </Suspense>
   )

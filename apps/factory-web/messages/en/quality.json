@@ -453,7 +453,7 @@
       "FINAL": "Final",
       "FINALHint": "The finished garments of a work order.",
       "INLINE": "In-line",
-      "INLINEHint": "During production; comes with a later wave.",
+      "INLINEHint": "During production: ticks on the basket do it",
       "RETURN": "Return",
       "RETURNHint": "Garments a customer sent back: grade each one.",
       "held": {

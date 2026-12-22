@@ -39,7 +39,7 @@
   "views": {
     "label": "Views",
     "claims": "Claims",
-    "custodyLater": "Chain of custody · comes later"
+    "custodyLater": "Chain of custody · not in the app"
   },
   "held": {
     "company": "Open a company first: a claim belongs to one company.",

@@ -391,6 +391,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/compliance/evidence/[kind]/[subject]',
   // B-W2b-266: Compliance › Status board (SCR-119) and its print window (SCR-314, a new tab).
   '/compliance/status',
+  // Certificates & papers: the first tab, Missing (no menu row of its own; the tabs open it).
+  '/compliance/status/missing',
   '/compliance/status/print',
   // B-W2b-264: Compliance › Sustainability › Sourcing & claims (SCR-215).
   '/compliance/sourcing',

@@ -36,8 +36,8 @@
     "thisBrand": "Questo marchio",
     "rows": "Righe",
     "rowsStyles": "Righe: modelli",
-    "rowsOrders": "Ordini in produzione (in arrivo)",
-    "rowsLots": "Lotti di materiale (in arrivo)",
+    "rowsOrders": "Ordini in produzione (non c’è nell’app)",
+    "rowsLots": "Lotti di materiale (non c’è nell’app)",
     "gapChip": "Lacuna: {gap}",
     "gapClear": "Togli il filtro lacuna",
     "every": "Ogni azienda raggiunta dal tuo ruolo (i suoi modelli e quelli comuni a tutte le aziende)"

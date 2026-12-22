@@ -453,7 +453,7 @@
       "FINAL": "Finale",
       "FINALHint": "I capi finiti di un ordine di lavoro.",
       "INLINE": "In linea",
-      "INLINEHint": "Durante la produzione; arriva con un'ondata successiva.",
+      "INLINEHint": "Durante la produzione: bastano le spunte sul cesto",
       "RETURN": "Reso",
       "RETURNHint": "Capi resi da un cliente: classifica ciascuno.",
       "held": {

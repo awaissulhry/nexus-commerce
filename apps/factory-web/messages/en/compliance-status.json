@@ -36,8 +36,8 @@
     "thisBrand": "This brand",
     "rows": "Rows",
     "rowsStyles": "Rows: styles",
-    "rowsOrders": "Orders in production (comes later)",
-    "rowsLots": "Material lots (comes later)",
+    "rowsOrders": "Orders in production (not in the app)",
+    "rowsLots": "Material lots (not in the app)",
     "gapChip": "Gap: {gap}",
     "gapClear": "Clear the gap filter",
     "every": "Every company your role reaches (its styles and those shared by every company)"
@@ -71,7 +71,7 @@
     },
     "notInRole": "Not in your role",
     "held": {
-      "noList": "Its list is not built yet",
+      "noList": "This number has no list of its own",
       "role": "Its list is not in your role"
     }
   },

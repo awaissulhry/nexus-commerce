@@ -43,7 +43,7 @@
     "signedFile": "This is a signed file: its words are the PDF uploaded on the style.",
     "notDraft": "It is no longer a draft.",
     "checkedEdit": "This translation is checked: send it back to the translator first (Languages).",
-    "gate": "A generated document stays a draft until a PPE consultant checks its template (GATE-PPE-TEXTS). Upload the signed PDF on the style instead.",
+    "gate": "A paper the app filled in stays a draft: let it be signed, and add the signed PDF.",
     "issuedAlready": "This signed document is issued already.",
     "signedRoute": "A signed document is issued when its PDF is uploaded on the style.",
     "signedWithdraw": "A signed document is replaced by uploading a new one on the style, not withdrawn here.",
@@ -81,7 +81,7 @@
     },
     "drafts": {
       "label": "Drafts",
-      "hint": "Generated drafts stay drafts until GATE-PPE-TEXTS"
+      "hint": "Generated drafts stay drafts until an expert for protective clothing has checked the text"
     },
     "languagesMissing": {
       "label": "Languages missing for markets sold",
@@ -163,7 +163,7 @@
     "noNumber": "No number yet",
     "translation": "Translation",
     "original": "Original",
-    "draftUntilChecked": "Draft until checked (GATE-PPE-TEXTS)",
+    "draftUntilChecked": "Draft until checked",
     "checkedBy": "by {name}",
     "toType_one": "{count} point to type",
     "toType_other": "{count} points to type",
@@ -184,7 +184,7 @@
     "noneFiltered": "No declaration matches",
     "noneFilteredHint": "Change or clear the filters.",
     "emptyTitle": "No declarations yet",
-    "empty": "W1 keeps the signed DoC as a file on the style (Products › Products › Compliance); here you generate drafts from the records and see every language.",
+    "empty": "No declaration is made here yet. The signed paper of a product stands on the page of the product; here the app fills in new ones, in every language.",
     "col": {
       "style": "Style",
       "kind": "Kind",
@@ -211,7 +211,7 @@
   },
   "gate": {
     "title": "Generated declarations and leaflets are drafts until checked",
-    "body": "A PPE consultant checks each generated template once (GATE-PPE-TEXTS). Until then nothing generated here is issued: the signed PDF uploaded on the style stays the declaration in force and goes with the goods.",
+    "body": "A PPE consultant checks each generated template once. Until then nothing generated here is issued: the signed PDF uploaded on the style stays the declaration in force and goes with the goods.",
     "signedRoute": "Upload the signed PDF on the style (Products › Products › Compliance)",
     "signedRouteWhere": "The signed PDF is uploaded on each style: Products › Products › Compliance."
   },
@@ -303,7 +303,7 @@
     "title": "New declaration",
     "create_one": "Create draft ({count} language)",
     "create_other": "Create draft ({count} languages)",
-    "draftNote": "What you make here is a draft until a PPE consultant checks its template (GATE-PPE-TEXTS). The signed PDF stays the live route.",
+    "draftNote": "What you make here is a draft until a PPE consultant checks its template. The signed PDF stays the live route.",
     "style": "Style",
     "noStyles": "No PPE style in production yet.",
     "styleHint": "PPE styles; the draft is made for the style's current revision.",
@@ -362,7 +362,7 @@
     "start_other": "Start {count} translations",
     "body": "Each language is composed from the phrase library first. Words the library does not have keep the original's and wait for a translator, who types them here.",
     "languages": "Languages to add",
-    "check": "A second person — never the one who started it or typed its words — checks each translation. It stays a draft until GATE-PPE-TEXTS."
+    "check": "A second person — never the one who started it or typed its words — checks each translation. It stays a draft until an expert for protective clothing has checked the text."
   },
   "check": {
     "title": "Language check",
@@ -386,7 +386,7 @@
   },
   "unrecorded": {
     "title": "Batches shipped without a recorded version",
-    "body": "Shipments that left with PPE whose DoC and leaflet version is not recorded for the batch (PRD-295). Recording takes the signed documents the shipment chose and keeps the record for 10 years.",
+    "body": "Shipments that left with PPE whose DoC and leaflet version is not recorded for the batch. Recording takes the signed documents the shipment chose and keeps the record for 10 years.",
     "failed": "The list could not be read",
     "noneTitle": "Every batch is recorded",
     "none": "Every PPE batch that left has its DoC and user information version on record.",
@@ -639,12 +639,12 @@
     "everyMarket": "Every market",
     "thisOne": "Shown",
     "open": "Open",
-    "checkedNote": "Checked by a second person; still a draft until GATE-PPE-TEXTS.",
+    "checkedNote": "Checked by a second person; still a draft until an expert for protective clothing has checked the text.",
     "undoCheck": "Send back to the translator"
   },
   "packs": {
     "title": "Language packs per market",
-    "sub": "Per market: the user-information languages it needs and their state for this revision (PRD-351).",
+    "sub": "Per market: the user-information languages it needs and their state for this revision.",
     "col": {
       "market": "Market",
       "languages": "Languages",
@@ -657,7 +657,7 @@
   },
   "batches": {
     "title": "Versions by batch",
-    "sub": "Which revision went with which batch and which shipment (PRD-295, PRD-352). Kept 10 years.",
+    "sub": "Which revision went with which batch and which shipment. Kept 10 years.",
     "noneTitle": "No batch recorded yet",
     "none": "When a shipment carries this style, recording what travelled names the signed revision for each batch.",
     "revision_one": "Revision {revision} · {count} batch",
@@ -684,7 +684,7 @@
     "openLabels": "Labels & marking of this style",
     "portal": "Customers see the signed DoC of the styles they received in their portal Documents.",
     "packsTitle": "Compliance packs sent",
-    "packsSub": "Shipments that carried this document (PRD-300). Each pack is reviewed and shared per recipient.",
+    "packsSub": "Shipments that carried this document. Each pack is reviewed and shared per recipient.",
     "noShipments": "No shipment recorded yet.",
     "openPack": "Open the pack"
   },
@@ -692,7 +692,7 @@
     "title": "Issue revision {revision}",
     "do": "Issue revision {revision}",
     "gateTitle": "Not issued here: a generated document stays a draft",
-    "gateBody": "A PPE consultant checks each generated template once (GATE-PPE-TEXTS, Owner decision). Until then, print or export this draft for the signature and upload the signed PDF on the style: that upload issues the declaration.",
+    "gateBody": "A PPE consultant checks each generated template once. Until then, print or export this draft for the signature and upload the signed PDF on the style: that upload issues the declaration.",
     "review": "Review before signing",
     "freeze": "When the signed PDF of revision {revision} is uploaded, batches already shipped keep their recorded version; new batches carry revision {revision}.",
     "signedBody": "The signed PDF on the style is the declaration in force. A new version is uploaded there.",
@@ -707,7 +707,7 @@
       "records": "Nothing in the records refuses it.",
       "recordsRefuse_one": "{count} thing in the records refuses it.",
       "recordsRefuse_other": "{count} things in the records refuse it.",
-      "gate": "A PPE consultant checked this template (GATE-PPE-TEXTS): not yet."
+      "gate": "A PPE consultant checked this template: not yet."
     }
   },
   "withdraw": {
@@ -724,7 +724,7 @@
     "title": "Check the {language} translation",
     "do": "Mark as checked",
     "body": "Read it against the original ({original}): every point says the same in this language.",
-    "stillDraft": "Checked, it is still a draft until GATE-PPE-TEXTS.",
+    "stillDraft": "Checked, it is still a draft until an expert for protective clothing has checked the text.",
     "openOriginal": "Open the original in a new tab"
   },
   "refresh": {
@@ -735,7 +735,7 @@
     "edited": "Draft saved. The preview shows it.",
     "refreshed": "Composed again from today's records; typed words kept.",
     "withdrawn": "Withdrawn.",
-    "checked": "Translation checked. It stays a draft until GATE-PPE-TEXTS.",
+    "checked": "Translation checked. It stays a draft until an expert for protective clothing has checked the text.",
     "backToTranslator": "Sent back to the translator."
   },
   "window": {
@@ -749,7 +749,7 @@
     "loading": "Reading the declarations…",
     "retry": "Try again",
     "notPpe": "Not PPE: no declaration needed.",
-    "intro": "Revision {revision}, per language the markets need. Generated drafts stay drafts until GATE-PPE-TEXTS.",
+    "intro": "Revision {revision}, per language the markets need. Generated drafts stay drafts until an expert for protective clothing has checked the text.",
     "none": "No market needs a language for this style yet.",
     "col": {
       "language": "Language"

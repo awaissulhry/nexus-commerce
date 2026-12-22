@@ -53,7 +53,7 @@
   },
   "cr6": {
     "title": "Chromium VI evidence",
-    "description": "What counts as evidence that a leather lot is under the chromium VI limit (Owner answer Q14).",
+    "description": "What counts as evidence that a leather lot is under the chromium VI limit.",
     "scope": "Whose rule",
     "scopeCompany": "This company ({company})",
     "thisCompany": "this company",
@@ -129,7 +129,7 @@
     "title": "Which requirement blocks what",
     "note": "A padlock is the law: it never opens. The other cells are the company's choice.",
     "add": "Add requirement",
-    "writeW1": "Write the W1 certificate rule as a row",
+    "writeW1": "Write the certificate rule as a row",
     "builtIn": "built in",
     "builtInNote": "The original certificate rule is built in until the first refusal writes it as a row (or you write it now); until then it cannot change.",
     "failed": "The gates could not be read.",

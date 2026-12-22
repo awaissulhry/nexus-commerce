@@ -55,7 +55,7 @@
       "record": "Registra il sì di un consulente"
     },
     "gate": {
-      "title": "I testi generati restano bozze finché un consulente DPI non dice sì (GATE-PPE-TEXTS)",
+      "title": "I testi generati restano bozze finché un consulente DPI non dice sì",
       "body": "Una dichiarazione, una nota informativa o un'avvertenza in etichetta generate possono uscire dalla bozza solo nelle lingue e per le aziende coperte da un sì in vigore. Il sì è una tua decisione: registralo solo quando il consulente ha controllato il modello. Ritirarlo ferma subito i nuovi testi; quelli emessi prima restano emessi."
     },
     "record": {

@@ -97,7 +97,7 @@
     "title": "Class warnings",
     "none": "This label needs no class warning.",
     "draftTitle": "Not printed yet: the warnings wait for the PPE consultant",
-    "draftBody": "Their words come from the phrase library and stay drafts until a PPE consultant says yes to this label's texts (GATE-PPE-TEXTS).",
+    "draftBody": "Their words come from the phrase library and stay drafts until a PPE consultant says yes to this label's texts.",
     "draft": "Draft",
     "languages": "Their translations: the Languages tab"
   },
@@ -342,7 +342,7 @@
   },
   "held": {
     "busy": "Wait: the last change is being saved.",
-    "brandLater": "Brand approval through the portal comes later; record the brand's written yes in the proof's note.",
+    "brandLater": "Write the yes of the brand into the note of the proof.",
     "noFile": "The proof's file can no longer be read.",
     "noOperator": "No economic operator row names the manufacturer: add one in Rules & markets › Operators.",
     "sameContact": "The contact already says this.",
