@@ -286,10 +286,8 @@ export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Prom
   } else if (await home.first().isVisible()) {
     const chip = page.getByRole('button', { name: /: sign out, switch person or language$/ })
     if ((await chip.getAttribute('aria-label').catch(() => null))?.startsWith(who.name) || (await chip.innerText().catch(() => '')).includes(who.name)) {
-      if ((await page.locator('[aria-description="Read the notice first"]').count()) > 0) {
-        await gotoSettled(page, '/floor/notice')
-        await arriveHome(page)
-      }
+      // Home, or the notice first when it is still to be read.
+      await arriveHome(page)
       return
     }
     // Someone else is signed in: they sign out first (the operator chip's menu).
@@ -323,7 +321,13 @@ async function arriveHome(page: Page): Promise<void> {
   const welcome = page.getByRole('button', { name: f('signIn.welcome.seen'), exact: true }).or(page.getByRole('button', { name: f('signIn.welcome.later'), exact: true })).or(page.getByRole('button', { name: f('signIn.welcome.onward'), exact: true }))
   for (let turn = 0; turn < 10; turn++) {
     await expect(home.or(notice).or(welcome).first()).toBeVisible({ timeout: 30_000 })
-    if (await home.isVisible()) return
+    if (await home.isVisible()) {
+      // Home stands for a moment while the notice is still to be read (its tiles say so); then the notice opens by itself.
+      await quiet(page)
+      if ((await home.isVisible()) && (await page.getByText(f('tile.held.notice')).count()) === 0) return
+      if (!(await notice.first().isVisible())) await gotoSettled(page, '/floor/notice')
+      continue
+    }
     if (await notice.first().isVisible()) await acknowledgeNotice(page)
     else await press(welcome.first())
   }
