@@ -428,6 +428,18 @@ describe('leaving and coming back', () => {
     expect(await rowOf(owner, 'Lena Later')).toMatchObject({ state: 'STARTS', floor: { active: false, badge: null } })
   })
 
+  it('after the last day an open step is no button for nobody: the row does not say that HR does it', async () => {
+    const ola = await addUser(h, tenant, { email: 'ola@example.com', role: 'sales' })
+    const made = await ok(hr.post('/people/employees/from-user', { siteId: site.id, userId: ola.id, firstName: 'Ola', lastName: 'Officeleaver', startDate: '2026-01-05' }), 201)
+    await ok(hr.post(`/people/employees/${made.employee.id}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
+    // The office login is still open: somebody closes it; until then the leaving is not done, and nobody can say "Stays" any more.
+    for (const reader of [owner, hr, supervisor]) {
+      const row = (await ok(reader.get('/people/everybody'))).people.find((one: any) => one.name === 'Ola Officeleaver')
+      if (row) expect(row).toMatchObject({ state: 'LEAVES', act: null, waitsFor: null, leaving: { openSteps: 1 } })
+    }
+    expect(await rowOf(owner, 'Ola Officeleaver')).toBeDefined()
+  })
+
   it('HR opens the record; the sign-in waits for who keeps the badges', async () => {
     await stepped(owner)
     const made = await ok(add(owner, [['Hugo', 'Home']]), 201)

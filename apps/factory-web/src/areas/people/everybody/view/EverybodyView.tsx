@@ -155,7 +155,7 @@ function Row({ person, model, onAction }: { readonly person: Person; readonly mo
       <span className="fw-ev-two">
         <button type="button" className="fw-ev-plain" onClick={open}>
           <Tag tone={STATE_TONE[person.state]}>
-            {person.state === 'WORKS' ? <Check size={12} aria-hidden /> : null} {t(`state.${person.state}`, { day: person.leaving ? formatDate(`${person.leaving.lastWorkingDay}T12:00:00Z`, place) : person.since ? formatDate(`${person.since}T12:00:00Z`, place) : '' })}
+            {person.state === 'WORKS' ? <Check size={12} aria-hidden /> : null} {t(person.leaving && person.leaving.lastWorkingDay < (model.all?.today ?? '') ? 'state.LEAVES_PAST' : `state.${person.state}`, { day: person.leaving ? formatDate(`${person.leaving.lastWorkingDay}T12:00:00Z`, place) : person.since ? formatDate(`${person.since}T12:00:00Z`, place) : '' })}
           </Tag>
         </button>
         <span className="fw-ev-hint">

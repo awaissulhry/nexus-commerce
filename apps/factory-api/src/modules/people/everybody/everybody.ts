@@ -236,7 +236,8 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
       }
       const state = stateOf(facts)
       const needs = needsOf(facts)
-      const rights = rightsOf(context, logins, at, floor, office, { left: state === 'LEFT', leaving: open !== null, lastDayPassed: open !== null && dayOf(open.lastWorkingDay) < today })
+      const lastDayPassed = open !== null && dayOf(open.lastWorkingDay) < today
+      const rights = rightsOf(context, logins, at, floor, office, { left: state === 'LEFT', leaving: open !== null, lastDayPassed })
       const mayAct = (act: PersonAct) => rights.acts.has(act)
       const act = actOf(state, needs, mayAct)
       const first = actOf(state, needs, () => true)
@@ -266,7 +267,8 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
         state,
         needs,
         act,
-        waitsFor: first !== null && !mayAct(first) ? first : null,
+        // After the last day nobody can say "Stays": what is still open stands on the side, with the way to it.
+        waitsFor: first !== null && !mayAct(first) && !(first === 'STAYS' && lastDayPassed) ? first : null,
         lastIn: { shown: shown || (login !== null && logins.view), now: shown && worker !== null && inNow.has(worker.id), at: lastAt ? toUtcIso(lastAt) : null },
         floor,
         otherSites: Math.max(0, own.filter((entry) => entry.status === 'ACTIVE' && entry.id !== worker?.id).length),

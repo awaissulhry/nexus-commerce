@@ -83,9 +83,11 @@ describe('the first PIN', () => {
 describe('leaving, coming back, taking back', () => {
   it('only the steps somebody needs, so the leaving closes by itself', () => {
     const has = { floorSignIns: 1, activeBadges: 1, officeAccount: false }
-    const kinds = (openWork: boolean, payroll: boolean) => leaverStepsFor(has, { exitVisit: false, ppeReturn: false, onlyNeeded: { openWork, payroll } }, TODAY).map((step) => step.kind)
-    expect(kinds(false, false)).toEqual(['BADGE_OFF', 'SESSIONS_ENDED', 'SHIFTS_CLEARED'])
-    expect(kinds(true, true)).toEqual(['BADGE_OFF', 'SESSIONS_ENDED', 'WORK_HANDED_OVER', 'SHIFTS_CLEARED', 'PAYROLL_FLAGGED'])
+    const kinds = (openWork: boolean) => leaverStepsFor(has, { exitVisit: false, ppeReturn: false, onlyNeeded: { openWork } }, TODAY).map((step) => step.kind)
+    // No step for the payroll: its file finds the last day in the staff record, and a step would keep the person "leaving" until the next file.
+    expect(kinds(false)).toEqual(['BADGE_OFF', 'SESSIONS_ENDED', 'SHIFTS_CLEARED'])
+    expect(kinds(true)).toEqual(['BADGE_OFF', 'SESSIONS_ENDED', 'WORK_HANDED_OVER', 'SHIFTS_CLEARED'])
+    // The whole checklist keeps every step.
     expect(leaverStepsFor(has, { exitVisit: false, ppeReturn: false }, TODAY).map((step) => step.kind)).toEqual(['BADGE_OFF', 'SESSIONS_ENDED', 'BADGE_RETURNED', 'WORK_HANDED_OVER', 'SHIFTS_CLEARED', 'PAYROLL_FLAGGED'])
   })
   it('a person comes back after their last day only', () => {

@@ -73,7 +73,8 @@
     "NO_SIGN_IN": "No sign-in",
     "INVITE_OVER": "Link ran out",
     "INVITED": "Invited",
-    "NOT_YET_IN": "Not yet in"
+    "NOT_YET_IN": "Not yet in",
+    "LEAVES_PAST": "Last day was {day}"
   },
   "last": {
     "left": "On {day}",
