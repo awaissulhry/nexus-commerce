@@ -997,6 +997,14 @@ export const events = [
     payload: z.strictObject({ salesOrderId: z.uuid(), printId: z.uuid(), workOrderIds: z.array(z.uuid()), baskets: z.number().int().min(0), partyId: livePartyId() }),
     live: { permission: 'orders.view', also: 'workorders.view', fields: ['salesOrderId', 'printId', 'workOrderIds', 'baskets'] },
   }),
+  // "Make one first" (production/one-first): the customer's answer, written by the office. Who made the piece and who prints the rest are told.
+  defineEvent({
+    type: 'production.first_piece_answered',
+    context: 'production',
+    description: "The office wrote what the customer says to the piece that was made first: a yes, a change they want, or the answer was taken back.",
+    payload: z.strictObject({ firstPieceId: z.uuid(), salesOrderId: z.uuid(), answer: z.enum(['SAID_YES', 'CHANGE', 'MAKING']), partyId: livePartyId() }),
+    live: { permission: 'workorders.view', fields: ['firstPieceId', 'salesOrderId', 'answer'] },
+  }),
   // The start of the work taken back before any basket was started (print-start/take-back): its work orders cancelled, its baskets void. The
   // floor's lists read again; ids and a count only, as the start's event.
   defineEvent({

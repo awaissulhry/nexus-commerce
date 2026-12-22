@@ -76,7 +76,7 @@ export function BeforePrintView({ rows, prefix, materials = null, checks = 'read
             : row.code === 'MATERIAL' && materials && materials.missing.length > 0 ? f('bp.material', { count: materials.missing.length })
             : row.code === 'NO_MATERIAL_LIST' ? f('bp.noList')
             : phrase ? p(phrase.key, phrase.params)
-            : (row.problem?.words ?? '')
+            : (row.problem?.said?.[locale === 'it' ? 'it' : 'en'] ?? row.problem?.words ?? '')
           return (
             <li key={`${row.code}-${index}`}>
               <span className="fw-tb-said">

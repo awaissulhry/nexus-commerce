@@ -45,7 +45,7 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { giveToOnlyTeam } from '../order-teams/no-team'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
-import { holdFirstPieces, keepWithoutYes, yesProblems } from '../one-first/yes'
+import { holdFirstPieces, keepWithoutYes, linesAtStart, startProblems } from '../one-first/yes'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -66,7 +66,7 @@ import { holdFirstPieces, keepWithoutYes, yesProblems } from '../one-first/yes'
  *      (work-orders/release-overrides: BOM_GAP, SIZE_RANGE, RELEASE_SCOPE with product.bom.release, MEASUREMENTS — a made-to-measure
  *      unit's draft is made all the same in step 3) goes on only with `override: { reason, codes }` naming every one (the kit)
  *      and so do the two questions of the whole order: REST_WITHOUT_YES (../one-first/yes: a first piece without the customer's yes, or a yes to
- *      another version) and CERTIFICATE_CHECK (compliance/type-changes/waiting: a change of what the certificate covers, not checked yet)
+ *      another version; a line that waits for its own yes while others can start is left out, FIRST_YES_WAITS) and CERTIFICATE_CHECK (compliance/type-changes/waiting: a change of what the certificate covers, not checked yet)
  *   5. each DRAFT released (releaseInCommand: today's release, moved not changed — its credit gate and compliance gate included)
  *   6. the design of every line, and the order's picture, shared with the floor that makes them (shareDesignsWithFloor)
  *   7. where the site makes baskets at print (ProductionSettings.basketsAtPrint): the baskets of the work orders released here
@@ -107,7 +107,7 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
 
-export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean } = {}) {
+export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean; /** Also what waits for the yes to its own first piece: the press asks why. */ readonly withoutYes?: boolean | undefined } = {}) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
   // "Start anyway", a tick: the release keeps why it went on in the app's own words.
@@ -121,20 +121,24 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 1. Only a confirmed order, printed once.
         if (!PRINT_START_ORDER_STATUSES.includes(current.status)) refusedPrint('NOT_CONFIRMED', notConfirmedWords(current.status))
         const earlier = (await printsOf(tx, current.id)).find((row) => row.kind === 'FIRST')
-        if (earlier) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
+        if (earlier && !options.kit) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
 
-        // The series of an order whose first piece has no yes: read before the print's own row stands there.
+        // What this press starts: the lines that wait for the yes to their own first piece stay ("Make the rest" starts them later, also after
+        // the others were printed); when nothing else is left, the press asks. Read before the print's own row stands there.
         await holdFirstPieces(tx, [current.id])
-        const yes = await yesProblems(tx, current.id)
+        const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id), earlier !== undefined, options.withoutYes === true)
+        if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
+        const yes = startProblems(at)
 
-        // 2. The FIRST print, first.
-        const lines = await goodsLinesOf(tx, current.id)
+        // 2. The FIRST print, first. Of an order that starts in parts each part has its own, with a page row for every line of it.
+        const { lines } = at
+        const inParts = earlier !== undefined || at.left.length > 0
         const lineIds = lines.map((line) => line.id)
         const seqOf = new Map(lines.map((line) => [line.id, line.seq]))
         const files = await designFilesOf(tx, lines)
         const printId = newId()
         await tx.orderPrint.create({
-          data: { id: printId, companyId: current.companyId, partyId: current.partyId, salesOrderId: current.id, kind: 'FIRST', pages: lines.filter((line) => files.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 })), cards: [], createdById: context.actorId },
+          data: { id: printId, companyId: current.companyId, partyId: current.partyId, salesOrderId: current.id, kind: 'FIRST', pages: lines.filter((line) => inParts || files.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 })), cards: [], createdById: context.actorId },
           select: { id: true },
         })
 
@@ -161,7 +165,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         }
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
         const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
-        if (asked.some((check) => check.code === REST_WITHOUT_YES)) await keepWithoutYes(tools, [current.id])
+        if (asked.some((check) => check.code === REST_WITHOUT_YES)) keepWithoutYes(tools, at.ask.map(({ piece }) => piece))
         const priceYes = answer.overrideCodes.filter((code) => code.startsWith('PRICE_YES_'))
         if (priceYes.length > 0) tools.overridden({ codes: priceYes, reason: body.override!.reason })
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.

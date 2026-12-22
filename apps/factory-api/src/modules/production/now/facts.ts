@@ -6,6 +6,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import type { CommandTx } from '../../../core/command'
 import { reasonWords, type ReasonFact } from '../../../platform/reasons/service'
 import { basketFacts, LIVE_WORK, type BasketFact } from '../baskets/board-store'
+import { STANDING_PRINT } from '../print-start/store'
 import type { Reader } from '../scans/store'
 import { workOrderWhere } from '../work-orders/scope'
 
@@ -39,9 +40,9 @@ const ORDER = {
   promiseDate: true,
   customerRef: true,
   portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 },
-  prints: { where: { kind: 'FIRST' }, select: { id: true }, take: 1 },
+  prints: { where: STANDING_PRINT, select: { id: true }, take: 1 },
   orderTeams: { where: { endedAt: null }, orderBy: { inCharge: 'desc' }, select: { team: { select: { id: true, name: true } } } },
-  lines: { where: { takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { id: true, siteId: true, quantity: true, style: { select: { name: true } } } },
+  lines: { where: { takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { id: true, siteId: true, quantity: true, styleId: true, colourwayId: true, style: { select: { name: true } } } },
 } as const satisfies Prisma.SalesOrderSelect
 export type OrderNow = Prisma.SalesOrderGetPayload<{ select: typeof ORDER }>
 

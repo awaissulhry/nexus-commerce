@@ -12,7 +12,7 @@ import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindo
 import { PrintSheet } from '../../sales/orders/record/print/sheet/PrintSheet'
 import { undoLost } from '../../../lib/undo/model'
 import { makeOneFirst, makeTheRest, readOneFirst, takeBackFirst, type OneFirst } from './api'
-import { NEWER, ONE_FIRST_NS, pickFor, samePick, stopsSaid, type Pick } from './model'
+import { NEWER, offerOf, ONE_FIRST_NS, pickFor, samePick, stopsSaid, type Pick } from './model'
 import { OneFirstWindow } from './view/OneFirstWindow'
 
 /**
@@ -21,9 +21,10 @@ import { OneFirstWindow } from './view/OneFirstWindow'
  * catalogue `production-one-first` stands in the page's messages.
  */
 export interface OneFirstDoor {
-  /** `another`: in place of the piece that is there. */
-  readonly open: (orderId: string, another?: boolean) => void
-  readonly makeRest: (order: { readonly id: string; readonly number: string }) => void
+  /** `another`: in place of this piece. */
+  readonly open: (orderId: string, another?: string) => void
+  /** `withoutYes`: also what still waits for the customer's yes (the press asks why). */
+  readonly makeRest: (order: { readonly id: string; readonly number: string }, withoutYes?: boolean) => void
   readonly busy: boolean
   /** Why "Make the rest" stopped, one sentence each (the window of the first piece says its own). */
   readonly stops: readonly string[]
@@ -46,7 +47,8 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
   const [offer, setOffer] = useState<OneFirst | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
   const [old, setOld] = useState<OldPiece | null>(null)
-  const another = old !== null
+  /** The piece that another one is made in place of; null: it is the first of its product. */
+  const [another, setAnother] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [stops, setStops] = useState<readonly string[]>([])
   const [held, setHeld] = useState<{ readonly words: string; readonly warnings: readonly OverrideWarning[]; readonly go: (override: OverrideInput) => void } | null>(null)
@@ -61,9 +63,10 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
     readOneFirst(api, orderId, controller.signal)
       .then((answer) => {
         setOffer(answer)
-        const fate = !another ? null : answer.piece?.another.counts ? 'COUNTS' : 'OUT'
-        if (fate) setOld(fate)
-        setPick(pickFor(answer, fate, fate ? samePick(answer) : null))
+        const open = offerOf(answer, another)
+        const fate = !open.piece ? null : open.piece.another.counts ? 'COUNTS' : 'OUT'
+        setOld(fate)
+        setPick(pickFor(open, fate, samePick(open)))
       })
       .catch(() => (controller.signal.aborted ? undefined : setStops([t('failed')])))
     return () => controller.abort()
@@ -102,7 +105,7 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
 
   const make = () => {
     if (!orderId || !offer || !pick) return
-    const body = { ...pick, version: offer.order.version, ...(old && offer.piece ? { another: { pieceId: offer.piece.id, old } } : {}) }
+    const body = { ...pick, version: offer.order.version, ...(old && another ? { another: { pieceId: another, old } } : {}) }
     void press('one-first', { orderId, ...body }, t('make'), (key, override) => makeOneFirst(api, orderId, body, override, key), (answer) => {
       setOrderId(null)
       onChanged()
@@ -119,15 +122,16 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
     })
   }
 
-  const makeRest = (order: { readonly id: string; readonly number: string }) =>
-    void press('make-the-rest', { orderId: order.id }, t('rest'), (key, override) => makeTheRest(api, order.id, override, key), (answer) => {
+  const makeRest = (order: { readonly id: string; readonly number: string }, withoutYes = false) =>
+    void press('make-the-rest', { orderId: order.id, withoutYes }, t('rest'), (key, override) => makeTheRest(api, order.id, withoutYes, override, key), (answer) => {
       onChanged()
       setPaper({ orderId: order.id, printId: answer.printId, firstPieceId: null, said: () => undefined })
     })
 
   return {
-    open: (id, again = false) => {
-      setOld(again ? 'OUT' : null)
+    open: (id, again) => {
+      setOld(null)
+      setAnother(again ?? null)
       setOffer(null)
       setPick(null)
       setStops([])
@@ -138,9 +142,9 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
     stops: orderId ? [] : stops,
     element: (
       <>
-        {orderId ? <OneFirstWindow model={{ offer, pick, busy, stops, refusal: !another && offer?.refusal ? offer.refusal[locale === 'it' ? 'it' : 'en'] : null, old }} actions={{ onPick: setPick, onOld: (next) => {
+        {orderId ? <OneFirstWindow model={{ offer, another, pick, busy, stops, refusal: !another && offer?.refusal ? offer.refusal[locale === 'it' ? 'it' : 'en'] : null, old }} actions={{ onPick: setPick, onOld: (next) => {
           setOld(next)
-          if (offer) setPick((current) => pickFor(offer, next, current))
+          if (offer) setPick((current) => pickFor(offerOf(offer, another), next, current))
         }, onMake: make, onClose: () => setOrderId(null) }} /> : null}
         {held ? <DoItAnywayWindow open onClose={() => setHeld(null)} warnings={held.warnings} act={{ words: held.words, run: held.go, busy }} /> : null}
         {paper ? (

@@ -77,15 +77,19 @@ export interface NotStarting {
   readonly label: string
   /** How many of its pieces; null: all of it. */
   readonly count: number | null
-  readonly why: 'SIZE' | 'NOTHING'
+  /** SIZE: no size yet. YES: it waits for the customer's yes to its own first piece. NOTHING: no basket is made of it. */
+  readonly why: 'SIZE' | 'YES' | 'NOTHING'
 }
+
+/** The checks that say of a line that pieces of it do not start now. */
+const LEFT_OUT: Readonly<Record<string, NotStarting['why']>> = { SIZES_TO_FOLLOW: 'SIZE', FIRST_YES_WAITS: 'YES' }
 
 /** The lines whose pieces do not start with this press: a size that is not known yet, or a line that would get no basket. */
 export function notStartingOf(preview: Pick<PrintPreview, 'state' | 'problems' | 'pages' | 'baskets' | 'basketsAtPrint'>): NotStarting[] {
   if (preview.state !== 'READY') return []
   const labelOf = (seq: number) => preview.pages.find((page) => page.seq === seq)?.label ?? ''
-  const later = preview.problems.filter((problem) => problem.code === 'SIZES_TO_FOLLOW' && typeof problem.params?.line === 'number')
-  const out: NotStarting[] = later.map((problem) => ({ line: problem.params!.line as number, label: labelOf(problem.params!.line as number), count: typeof problem.params!.count === 'number' ? problem.params!.count : null, why: 'SIZE' }))
+  const later = preview.problems.filter((problem) => LEFT_OUT[problem.code] !== undefined && typeof problem.params?.line === 'number')
+  const out: NotStarting[] = later.map((problem) => ({ line: problem.params!.line as number, label: labelOf(problem.params!.line as number), count: typeof problem.params!.count === 'number' ? problem.params!.count : null, why: LEFT_OUT[problem.code]! }))
   if (!preview.basketsAtPrint || preview.baskets.count === 0) return out
   const makes = new Set(preview.baskets.lines.map((line) => line.salesOrderLineId))
   // A line whose work was released before has its baskets already.
@@ -96,7 +100,7 @@ export function notStartingOf(preview: Pick<PrintPreview, 'state' | 'problems' |
 /** The warnings that ask nothing: a look at the credit, the way of a line the floor cannot go. A piece that does not start is said in red. */
 export function goodToKnowOf(preview: Asked): PrintProblem[] {
   const asked = new Set(startAsksOf(preview).flatMap((ask) => ask.codes))
-  return problemGroupsOf(preview.problems).warnings.filter((problem) => !asked.has(problem.code) && problem.code !== 'SIZES_TO_FOLLOW')
+  return problemGroupsOf(preview.problems).warnings.filter((problem) => !asked.has(problem.code) && LEFT_OUT[problem.code] === undefined)
 }
 
 /** The materials that are short, for the names in the window: null while they are read (or could not be): the ask then says it without names. */

@@ -8,7 +8,7 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
 import type { OneFirst } from '../api'
 import { OLD_PIECE } from '@nexus/factory-domain/production/one-first/rules'
-import { offeredLines, ONE_FIRST_NS, restOf, type Pick } from '../model'
+import { offeredLines, offerOf, ONE_FIRST_NS, othersToo, restOf, type Pick } from '../model'
 import '../one-first.css'
 
 export interface OneFirstModel {
@@ -19,7 +19,9 @@ export interface OneFirstModel {
   /** What stops it, one sentence each. */
   readonly stops: readonly string[]
   readonly refusal: string | null
-  /** Another one in place of the piece that is there: what becomes of that one. null: it is the first. */
+  /** The piece another one is made in place of; null: it is the first of its product. */
+  readonly another: string | null
+  /** What becomes of the piece that is there. */
   readonly old: OldPiece | null
 }
 export interface OneFirstActions {
@@ -33,8 +35,9 @@ export interface OneFirstActions {
 export function OneFirstWindow({ model, actions }: { readonly model: OneFirstModel; readonly actions: OneFirstActions }) {
   const t = useT(ONE_FIRST_NS)
   const { offer, pick, old } = model
-  const counts = offer?.piece?.another.counts ?? null
-  const lines = offer ? offeredLines(offer, old) : []
+  const open = offer ? offerOf(offer, model.another) : null
+  const counts = open?.piece?.another.counts ?? null
+  const lines = open ? offeredLines(open, old) : []
   const line = lines.find((one) => one.salesOrderLineId === pick?.salesOrderLineId) ?? null
   const held = model.refusal ?? (offer === null ? t('reading') : pick === null ? t('pickOne') : null)
   return (
@@ -44,7 +47,7 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
       icon={Sparkles}
       tone="violet"
       width={520}
-      title={t(old ? 'another.title' : 'title')}
+      title={t(model.another ? 'another.title' : 'title')}
       subtitle={offer ? t('line', { order: offer.order.number }) : undefined}
       closeHeld={model.busy ? t('busy') : null}
       act={{ words: t('make'), onAct: actions.onMake, busy: model.busy, held, icon: <Printer size={14} /> }}
@@ -91,7 +94,7 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
               </div>
             </Field>
           ) : null}
-          {model.refusal ? null : <p>{[t('then', { count: restOf(offer, old) }), old === 'OUT' && !counts ? t('another.noUndo') : null].filter(Boolean).join(' ')}</p>}
+          {model.refusal ? null : <p>{[t('then', { count: restOf(line, old) }), offer && !model.another && othersToo(offer, line) ? t('others') : null, old === 'OUT' && !counts ? t('another.noUndo') : null].filter(Boolean).join(' ')}</p>}
         </>
       )}
     </WindowShell>

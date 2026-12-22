@@ -5,6 +5,8 @@ import { thingsChanged, type Eye } from '@nexus/factory-domain/product/versions/
 import type { SpecSnapshot } from '@nexus/factory-domain/product/versions/compare'
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { piecesWithRest } from '../../production/one-first/store'
+import { STANDING_PRINT } from '../../production/print-start/store'
 import { clearDraftMaterials, draftHeld, readOrderLines, removeDraftOperations } from '../../production/work-orders/store'
 import { orderDesignRecords } from '../../sales/orders/design-records'
 import { readSnapshots, REVISION_COLUMNS } from '../versions/read'
@@ -89,7 +91,9 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
 
   const orderIds = [...new Set(lines.map((line) => line.orderId))]
   const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, companyId: true, partyId: true }, orderBy: [{ number: 'desc' }] })
-  const printed = new Set((await tx.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const printed = new Set((await tx.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  // The other lines of the order were started, this product still waits behind its first piece.
+  for (const piece of await piecesWithRest(tx, [...printed])) if (piece.line.styleId === styleId) printed.delete(piece.salesOrderId)
   const ways = new Map<string, Picked | 'GONE' | null>()
   for (const line of lines) ways.set(line.id, await pickedRoute(tx, line.id, to.id))
   const yesses = await saidYesTo(tx, lines.map((line) => ({ ...line, styleRevisionId: line.styleRevisionId! })), versions, to)

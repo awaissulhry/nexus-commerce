@@ -1,7 +1,7 @@
 import { ConflictError, DomainError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { TICKED_WORDS, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { FIRST_REFUSALS, firstRefusal, type FirstRefusal, type OldPiece } from '@nexus/factory-domain/production/one-first/rules'
+import { FIRST_REFUSALS, firstRefusal, sameThing, type FirstRefusal, type OldPiece } from '@nexus/factory-domain/production/one-first/rules'
 import { PRINT_REFUSED_WORDS, printProblems } from '@nexus/factory-domain/production/print-start/checks'
 import { PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
@@ -15,15 +15,14 @@ import { basketNameOfCode } from '../baskets/name'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
 import { stopNames } from '../print-start/names'
-import { basketsAtPrintBySite, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, workOrdersOf } from '../print-start/store'
+import { basketsAtPrintBySite, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, workOrdersOf, type PrintLine } from '../print-start/store'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
-import { FIRST_PIECE_OVER } from '@nexus/factory-domain/production/one-first/rules'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { moveInCommand } from '../work-orders/moves'
-import { oldPieceCounts, PIECE, type PieceRow } from './store'
+import { livePieces, oldPieceCounts, restStarted, type PieceRow } from './store'
 
 /**
- * POST /production/orders/:orderId/one-first — ONE piece of a confirmed order that is not started: its own work order of one piece, released
+ * POST /production/orders/:orderId/one-first — ONE piece of a confirmed order, of a product and colour that is not started (rules sameThing): its own work order of one piece, released
  * as "Print and start the work" releases them (the same checks, ../print-start/start printChecksInCommand: law, money, structure and holds
  * refuse, each problem an issue `problem/<CODE>`), its basket where the site makes baskets at print, and the row that waits for the
  * customer's answer. The order is NOT printed: its other pieces stay to make. What may be passed (a material short, a size out of the range)
@@ -60,12 +59,13 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const lines = await goodsLinesOf(tx, current.id)
         const line = lines.find((row) => row.id === body.salesOrderLineId)
         if (!line) throw new NotFoundError('Order line not found.')
-        const live = await tx.firstPiece.findFirst({ where: { salesOrderLineId: line.id, state: { notIn: [...FIRST_PIECE_OVER] } }, select: PIECE })
-        const printed = (await printsOf(tx, current.id)).some((row) => row.kind === 'FIRST')
-        if (body.another && !printed) await makeRoom(tools, context, live, body.another)
+        // One at a time of a product in a colour: it speaks for all of its lines. The others may be started already; its own rest may not.
+        const live = (await livePieces(tx, [current.id])).find((piece) => sameThing(piece.line) === sameThing(line)) ?? null
+        const begun = live ? (await restStarted(tx, [live])).has(live.id) : (await printsOf(tx, current.id)).some((row) => row.kind === 'FIRST')
+        if (body.another && !begun) await makeRoom(tools, context, live, body.another)
         const groups = await draftGroupsOf(tx, current, lines)
         const openHere = groups.flatMap((group) => group.lines).filter((row) => row.salesOrderLineId === line.id).flatMap((row) => row.sizes).filter((size) => size.size === body.size).reduce((sum, size) => sum + size.quantity, 0)
-        const refusal = firstRefusal({ status: current.status, startable: PRINT_START_ORDER_STATUSES, printed, live: live !== null && !body.another, open: groups.reduce((sum, group) => sum + group.pieces, 0), openHere })
+        const refusal = firstRefusal({ status: current.status, startable: PRINT_START_ORDER_STATUSES, printed: begun, live: live !== null && !body.another, open: openOf(groups, lines, line), openHere })
         if (refusal) refuse(refusal)
 
         // The work order of the one piece, and the checks of its release, as the print's (its other drafts are not this press's).
@@ -101,6 +101,12 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
   return answer
 }
 
+/** The pieces still to make that a first piece of this line speaks for (rules sameThing). */
+export function openOf(groups: Awaited<ReturnType<typeof draftGroupsOf>>, lines: readonly PrintLine[], line: PrintLine): number {
+  const mine = new Set(lines.filter((one) => sameThing(one) === sameThing(line)).map((one) => one.id))
+  return groups.flatMap((group) => group.lines).filter((one) => mine.has(one.salesOrderLineId)).flatMap((one) => one.sizes).reduce((sum, size) => sum + size.quantity, 0)
+}
+
 /** The piece that is there makes room for another one: it keeps its answer, and it is one of the order or its work is cancelled. */
 async function makeRoom(tools: CommandTools, context: OfficeContext, live: PieceRow | null, another: NonNullable<OneFirstBody['another']>): Promise<void> {
   if (!live || live.id !== another.pieceId) throw new ConflictError('Somebody changed the first piece at the same time: load it again.')
@@ -123,4 +129,5 @@ const COUNTS_WORDS = {
   WORK_OVER: { en: 'The work of the first piece is closed: it counts as one of the order.', it: 'Il lavoro del primo pezzo è chiuso: conta come uno dell’ordine.' },
 } as const
 
-export const makeTheRest = (caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) => printAndStart(caller, orderId, body, idempotencyKey, { kit: true })
+/** The rest of the first pieces they said yes to, and what never waited. `withoutYes`: also what still waits; the press then asks why. */
+export const makeTheRest = (caller: CommandCaller, orderId: string, { withoutYes, ...body }: PrintAndStartInput & { readonly withoutYes?: boolean | undefined }, idempotencyKey?: string) => printAndStart(caller, orderId, body, idempotencyKey, { kit: true, withoutYes })

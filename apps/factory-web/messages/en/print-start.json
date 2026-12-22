@@ -141,6 +141,8 @@
       "line": "Line {line}",
       "size_one": "{piece}: {count} piece has no size yet. Pick its size on Lines; its work starts then.",
       "size_other": "{piece}: {count} pieces have no size yet. Pick their size on Lines; their work starts then.",
+      "yes_one": "{piece}: {count} piece waits for the customer’s yes to the first piece. Then press “Make the rest”.",
+      "yes_other": "{piece}: {count} pieces wait for the customer’s yes to the first piece. Then press “Make the rest”.",
       "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
       "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines."
     },

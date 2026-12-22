@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { sameThing } from '@nexus/factory-domain/production/one-first/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { whenWords } from '@nexus/factory-domain/planning/schedule/time'
 import type { OrderLineFacts } from '@nexus/factory-domain/production/work-orders/cells'
@@ -9,6 +10,8 @@ import type { PlannedOperation } from '@nexus/factory-domain/production/work-ord
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { piecesWithRest } from '../one-first/store'
+import { STANDING_PRINT } from '../print-start/store'
 // B-W2b-368 (XF1:01): a made-to-measure unit reads as one piece of its base size.
 import { unitSizes } from './mtm-cells'
 
@@ -234,9 +237,10 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
     _sum: { quantity: true },
   })
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, status: true } })
-  // A part-shipped order makes work orders only while its papers were never printed: its first piece left before the rest was started.
+  // A part-shipped order makes work orders only of what was never started: before its first print, and the rest of a first piece that left.
   const partShipped = orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id)
-  const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const rests = new Set((await piecesWithRest(db, [...printed])).map((piece) => `${piece.salesOrderId}|${sameThing(piece.line)}`))
   const colourways = await db.colourway.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.colourwayId))] } }, select: { id: true, code: true } })
   const unsized = lines.filter((line) => line.kind === 'MADE_TO_MEASURE' && line.baseSize === null).map((line) => line.styleId)
   const styles = new Map((unsized.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(unsized)] } }, select: { id: true, baseSize: true, sizes: true } })).map((style) => [style.id, style.baseSize ?? style.sizes[0] ?? null]))
@@ -252,7 +256,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           ...line,
           orderNumber: orderOf.get(line.orderId)?.number ?? '',
           orderStatus: orderOf.get(line.orderId)?.status ?? '',
-          orderPrinted: printed.has(line.orderId),
+          orderPrinted: printed.has(line.orderId) && !rests.has(`${line.orderId}|${sameThing(line)}`),
           colourwayCode: colourwayOf.get(line.colourwayId) ?? '',
           // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size,
           // else of the size its product starts from, else "to measure".

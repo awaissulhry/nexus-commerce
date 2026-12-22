@@ -1,7 +1,9 @@
 import type { Words } from '../../sales/portal-ordering/rules'
 
 /**
- * "Make one first": of an order that is not started, one piece is made, the customer says yes to it, and one press makes the rest. Pure:
+ * "Make one first": of an order that is not started, one piece is made, the customer says yes to it, and one press makes the rest. It speaks for
+ * the lines of its own product in its own colour (sameThing): of ten suits made to measure one is made first and nine wait; the trousers of the
+ * same order, and the red suit, do not wait for the yes to the black one, and that yes does not start them. Pure:
  * apps/factory-api modules/production/one-first reads the facts and writes, Production › Now shows it.
  *
  *   MAKING     the piece is on the floor; made (its basket is ready), it waits for the customer's answer
@@ -30,6 +32,43 @@ export const restWithoutYesWords = (state: FirstPieceState): Words =>
   state === 'CHANGE'
     ? { en: 'The customer wants something changed on the first piece: the rest is made as it is.', it: 'Il cliente vuole un cambio sul primo pezzo: il resto si fa com’è.' }
     : { en: 'The customer did not say yes to the first piece yet.', it: 'Il cliente non ha ancora detto di sì al primo pezzo.' }
+
+/** The print's line for what does not start with it: these pieces wait for the yes to their own first piece. */
+export const FIRST_YES_WAITS = 'FIRST_YES_WAITS'
+export const firstYesWaitsWords = (line: number, count: number): Words => ({
+  en: `Line ${line}: ${count} ${count === 1 ? 'piece waits' : 'pieces wait'} for the customer’s yes to the first piece.`,
+  it: `Riga ${line}: ${count} ${count === 1 ? 'pezzo aspetta' : 'pezzi aspettano'} il sì del cliente al primo pezzo.`,
+})
+
+/** The key of what one first piece speaks for: a product in a colour. */
+export const sameThing = (line: { readonly styleId: string; readonly colourwayId: string }): string => `${line.styleId}|${line.colourwayId}`
+
+export interface StartLine {
+  readonly id: string
+  /** Its product in its colour (sameThing). */
+  readonly thing: string
+  /** Something of it is still to start. */
+  readonly open: boolean
+}
+/**
+ * What one press starts of an order with a first piece. `waits`: the things whose first piece has no yes (or a yes to another version); `asked`: the
+ * things whose first piece was made and whose rest is not started. `together`: lines on one prepared work order start together or not at all.
+ *
+ *   printed: false   everything that does not wait; when nothing else is left to start, what waits, with the question (`ask`)
+ *   printed: true    only the rest of the first pieces: every other line was started with that print
+ *   anyway: true     what waits too: a person wants it without the yes, and the press asks for the reason
+ */
+export function linesToStart(facts: { readonly lines: readonly StartLine[]; readonly waits: ReadonlySet<string>; readonly asked: ReadonlySet<string>; readonly together: readonly (readonly string[])[]; readonly printed: boolean; readonly anyway?: boolean | undefined }): { readonly starts: readonly string[]; readonly left: readonly string[]; readonly ask: readonly string[] } {
+  const mine = facts.printed ? facts.lines.filter((line) => facts.asked.has(line.thing)) : facts.lines
+  const waiting = new Set(mine.filter((line) => line.open && facts.waits.has(line.thing)).map((line) => line.id))
+  for (let before = -1; before !== waiting.size; ) {
+    before = waiting.size
+    for (const group of facts.together) if (group.some((id) => waiting.has(id))) for (const id of group) waiting.add(id)
+  }
+  const free = mine.filter((line) => !waiting.has(line.id))
+  if (!facts.anyway && free.some((line) => line.open)) return { starts: free.map((line) => line.id), left: [...waiting], ask: [] }
+  return { starts: mine.map((line) => line.id), left: [], ask: [...waiting] }
+}
 
 /** The kit's code: an answer is written although the piece is not made yet (they said it from a picture). */
 export const FIRST_NOT_MADE = 'FIRST_NOT_MADE'
@@ -72,12 +111,12 @@ export type FirstRefusal = 'NOT_CONFIRMED' | 'STARTED' | 'ONE_ALREADY' | 'NOTHIN
 export const FIRST_REFUSALS: Readonly<Record<FirstRefusal, Words>> = Object.freeze({
   NOT_CONFIRMED: { en: 'Confirm the order first: then one piece can be made.', it: 'Prima conferma l’ordine: poi si può fare un pezzo.' },
   STARTED: { en: 'The work of this order is started already: all its pieces are on their way.', it: 'Il lavoro di questo ordine è già iniziato: tutti i pezzi sono in corso.' },
-  ONE_ALREADY: { en: 'One piece of this line is made first already.', it: 'Un pezzo di questa riga si fa già per primo.' },
+  ONE_ALREADY: { en: 'One piece of this product in this colour is made first already.', it: 'Un pezzo di questo prodotto in questo colore si fa già per primo.' },
   NOTHING_OPEN: { en: 'No piece of this line and size is still to make.', it: 'Di questa riga e taglia non resta nessun pezzo da fare.' },
   ONLY_ONE: { en: 'Only one piece is left to make: print and start it.', it: 'Resta un solo pezzo da fare: stampa e inizia.' },
 })
 
-/** Why no piece can be made first, or null. `open`: the pieces of the order still to make; `openHere`: of the line and size asked. */
+/** Why no piece can be made first, or null. `open`: the pieces still to make that it would speak for (sameThing); `openHere`: of the line and size asked. */
 export function firstRefusal(facts: { readonly status: string; readonly startable: readonly string[]; readonly printed: boolean; readonly live: boolean; readonly open: number; readonly openHere: number }): FirstRefusal | null {
   if (facts.live) return 'ONE_ALREADY'
   if (facts.printed) return 'STARTED'

@@ -1,3 +1,4 @@
+import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
@@ -23,7 +24,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf } from '../../../core/context'
-import { yesProblems } from '../one-first/yes'
+import { linesAtStart, startProblems } from '../one-first/yes'
 
 /**
  * GET /production/orders/:orderId/print-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6; the
@@ -73,14 +74,17 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
     const basketsByLine = new Map<string, number>()
+    // A line that waits for the yes to its own first piece starts later: no basket of it now.
+    const waits = new Set(extras.flatMap((problem) => (problem.code === FIRST_YES_WAITS ? [problem.params?.line] : [])))
+    const stays = (lineId: string | null): boolean => lineId !== null && waits.has(lineOf.get(lineId)?.seq)
     for (const workOrder of workOrders) {
       // Only the DRAFTs this print releases get baskets (one released before keeps what it has).
       if (!switches.get(workOrder.siteId) || workOrder.status !== 'DRAFT') continue
-      for (const cell of workOrder.cells) if (cell.salesOrderLineId) basketsByLine.set(cell.salesOrderLineId, (basketsByLine.get(cell.salesOrderLineId) ?? 0) + basketsOfCell(workOrder, cell.quantity))
+      for (const cell of workOrder.cells) if (cell.salesOrderLineId && !stays(cell.salesOrderLineId)) basketsByLine.set(cell.salesOrderLineId, (basketsByLine.get(cell.salesOrderLineId) ?? 0) + basketsOfCell(workOrder, cell.quantity))
     }
     for (const group of groups) {
       if (!group.siteId || !switches.get(group.siteId)) continue
-      for (const line of group.lines) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + size.quantity, 0))
+      for (const line of group.lines) if (!stays(line.salesOrderLineId)) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + size.quantity, 0))
     }
     // owr-ov-b1 (BLOCKS B27): more baskets than one print makes — the press refuses it; the window says it now, before the press.
     const basketCount = [...basketsByLine.values()].reduce((sum, count) => sum + count, 0)
@@ -184,7 +188,8 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       const current = await orderNow(tools.tx, orderId)
       // A printed order: the press refuses it as PRINTED (the state says so); nothing to check.
       if ((await printsOf(tools.tx, current.id)).some((row) => row.kind === 'FIRST')) throw new DryRunAnswer([], [])
-      const lines = await goodsLinesOf(tools.tx, current.id)
+      const at = await linesAtStart(tools.tx, current, await goodsLinesOf(tools.tx, current.id), false)
+      const { lines } = at
       let found: Awaited<ReturnType<typeof printChecksInCommand>>
       try {
         found = await printChecksInCommand(tools, context, current, lines)
@@ -198,7 +203,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       }
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
-      const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems, ...(await yesProblems(tools.tx, current.id))] // vid PR-17
+      const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems, ...startProblems(at)] // vid PR-17
       for (const [index, draft] of found.drafts.entries()) {
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
         const refusal = gate.decision.refusal

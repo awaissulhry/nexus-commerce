@@ -420,7 +420,9 @@
         "customerRefusedNewDate": "{customer} ha rifiutato la nuova data dell’ordine {record}: la data resta, ora tocca a noi",
         "workOrderChangeProposed": "{actor} propone una modifica dell’ordine di lavoro su {record}",
         "workOrderChangeApplied": "{actor} ha applicato la modifica dell’ordine di lavoro su {record}",
-        "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}"
+        "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}",
+        "firstYes": "Il cliente ha detto di sì al primo pezzo dell’ordine {record}: fai il resto",
+        "firstChange": "Il cliente vuole un cambio sul primo pezzo dell’ordine {record}"
       },
       "orders": {
         "customerApprovedDesign": "{customer} ha approvato il design di {record}",

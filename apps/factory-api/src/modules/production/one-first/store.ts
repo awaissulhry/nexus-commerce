@@ -1,8 +1,8 @@
-import type { FactoryClient, ShipmentStatus } from '@nexus/factory-db'
+import type { FactoryClient, Prisma, ShipmentStatus } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { FIRST_PIECE_OVER, firstStepOf, mustCount, type FirstPieceState, type FirstStep } from '@nexus/factory-domain/production/one-first/rules'
+import { FIRST_PIECE_OVER, firstStepOf, mustCount, sameThing, type FirstPieceState, type FirstStep } from '@nexus/factory-domain/production/one-first/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../../sales/orders/access'
@@ -29,11 +29,32 @@ export const PIECE = {
   createdAt: true,
   answeredAt: true,
   workOrder: { select: { number: true, status: true } },
-} as const
+  line: { select: { seq: true, styleId: true, colourwayId: true, style: { select: { name: true } }, colourway: { select: { name: true } } } },
+} as const satisfies Prisma.FirstPieceSelect
 
-/** The order's piece that is not over: of each line at most one (the database keeps it so), the newest first. */
-export const livePiece = (db: Reader, orderId: string) => db.firstPiece.findFirst({ where: { salesOrderId: orderId, state: { notIn: [...FIRST_PIECE_OVER] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PIECE })
-export type PieceRow = NonNullable<Awaited<ReturnType<typeof livePiece>>>
+/** The pieces of these orders that are not over: one at most of each product in each colour (rules sameThing), the oldest first. */
+export const livePieces = (db: Reader | ScanReader, orderIds: readonly string[]) =>
+  db.firstPiece.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: { notIn: [...FIRST_PIECE_OVER] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: PIECE })
+export type PieceRow = Awaited<ReturnType<typeof livePieces>>[number]
+
+/** What the piece speaks for, in its order. */
+export const thingOfPiece = (piece: Pick<PieceRow, 'salesOrderId' | 'line'>): string => `${piece.salesOrderId}|${sameThing(piece.line)}`
+
+/**
+ * Of these pieces, the ones whose rest is started: another work order (none of a first piece) makes the same product in the same colour for their
+ * order and is out on the floor, or was. Which print it was does not matter: an order may start in parts.
+ */
+export async function restStarted(db: Reader | ScanReader, pieces: readonly PieceRow[]): Promise<Set<string>> {
+  if (pieces.length === 0) return new Set()
+  const orderIds = [...new Set(pieces.map((piece) => piece.salesOrderId))]
+  const own = (await db.firstPiece.findMany({ where: { salesOrderId: { in: orderIds } }, select: { workOrderId: true } })).map((row) => row.workOrderId)
+  const cells = await db.workOrderSize.findMany({
+    where: { salesOrderLine: { is: { orderId: { in: orderIds } } }, workOrderId: { notIn: own }, workOrder: { status: { notIn: ['DRAFT', 'CANCELLED'] }, kind: { not: 'REPAIR' } } },
+    select: { salesOrderLine: { select: { orderId: true, styleId: true, colourwayId: true } } },
+  })
+  const started = new Set(cells.flatMap((cell) => (cell.salesOrderLine ? [`${cell.salesOrderLine.orderId}|${sameThing(cell.salesOrderLine)}`] : [])))
+  return new Set(pieces.filter((piece) => started.has(thingOfPiece(piece))).map((piece) => piece.id))
+}
 
 /** The piece the person may act on with this right, else 404 in the words of an unknown one. */
 export async function pieceFor(caller: CommandCaller, pieceId: string, permission: Permission): Promise<PieceRow> {
@@ -59,20 +80,33 @@ export interface FirstStands {
   readonly ask: Words | null
   /** Its work was cancelled: nobody makes it any more. */
   readonly lost: boolean
+  readonly salesOrderLineId: string
+  readonly size: string
+  /** "Race suit · Black": which of the order's first pieces it is. */
+  readonly label: string
+}
+/** The first pieces of these orders whose rest is still to start. */
+export async function piecesWithRest(db: Reader | ScanReader, orderIds: readonly string[]): Promise<PieceRow[]> {
+  const pieces = orderIds.length === 0 ? [] : await livePieces(db, orderIds)
+  const started = await restStarted(db, pieces)
+  return pieces.filter((piece) => !started.has(piece.id))
 }
 
-/** Where each order's first piece stands: on the floor, made and waiting for the answer, answered; an order whose rest is started has none. */
-export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]): Promise<Map<string, FirstStands>> {
-  const out = new Map<string, FirstStands>()
+/** What needs a person first. */
+const URGENT: Readonly<Record<FirstStep, number>> = { CHANGE: 0, WAITS: 1, YES: 2, MAKING: 3 }
+
+/** Where the first pieces of each order stand: on the floor, made and waiting for the answer, answered; what needs a person first. One whose rest is started is left out. */
+export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]): Promise<Map<string, FirstStands[]>> {
+  const out = new Map<string, FirstStands[]>()
   if (orderIds.length === 0) return out
-  const pieces = await db.firstPiece.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: { notIn: [...FIRST_PIECE_OVER] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: PIECE })
+  const pieces = await livePieces(db, orderIds)
   if (pieces.length === 0) return out
-  const started = new Set((await db.orderPrint.findMany({ where: { salesOrderId: { in: pieces.map((piece) => piece.salesOrderId) }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const started = await restStarted(db, pieces)
   const ready = await readyPieces(db, pieces)
   for (const piece of pieces) {
-    const step = firstStepOf({ state: piece.state as FirstPieceState, ready: ready.has(piece.id), restStarted: started.has(piece.salesOrderId) })
+    const step = firstStepOf({ state: piece.state as FirstPieceState, ready: ready.has(piece.id), restStarted: started.has(piece.id) })
     if (!step) continue
-    out.set(piece.salesOrderId, {
+    const stands: FirstStands = {
       step,
       id: piece.id,
       version: piece.version,
@@ -81,7 +115,11 @@ export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]):
       other: step === 'YES' ? await seenAnotherVersion(db as Reader, piece) : null,
       ask: step === 'YES' ? null : ((await whichPiece(db as Reader, piece))?.words ?? null),
       lost: piece.workOrder.status === 'CANCELLED',
-    })
+      salesOrderLineId: piece.salesOrderLineId,
+      size: piece.size,
+      label: [piece.line.style?.name, piece.line.colourway?.name].filter(Boolean).join(' · '),
+    }
+    out.set(piece.salesOrderId, [...(out.get(piece.salesOrderId) ?? []), stands].sort((a, b) => URGENT[a.step] - URGENT[b.step]))
   }
   return out
 }

@@ -33,7 +33,8 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
-import { holdFirstPieces, keepWithoutYes, yesProblems } from '../one-first/yes'
+import { holdFirstPieces, keepWithoutYes, piecesAskedFor, yesProblemsOf } from '../one-first/yes'
+import type { PieceRow } from '../one-first/store'
 
 /**
  * B-W2b-51: the release refused by its check (409 invalid_state with every blocker, as before), carrying the codes of the
@@ -182,20 +183,20 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
 }
 
 /** What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, and the certificate. */
-async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly orderIds: readonly string[]; readonly checks: readonly CheckResult[] }> {
+async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
   const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true }, distinct: ['orderId'] })
   await holdFirstPieces(tx, orders.map((order) => order.orderId))
   const problems: ExtraProblem[] = []
-  const orderIds: string[] = []
+  const pieces: PieceRow[] = []
   for (const { orderId } of orders) {
-    const mine = await yesProblems(tx, orderId)
-    if (mine.length > 0) orderIds.push(orderId)
-    problems.push(...mine)
+    const mine = await piecesAskedFor(tx, orderId, lineIds)
+    pieces.push(...mine.map(({ piece }) => piece))
+    problems.push(...yesProblemsOf(mine))
   }
   problems.push(...(await certificateProblems(tx, [revisionId])))
   const codes = [...new Set(problems.map((problem) => problem.code))]
   return {
-    orderIds,
+    pieces,
     checks: codes.map((code) => {
       const mine = problems.filter((problem) => problem.code === code)
       return { code, words: mine.map((problem) => problem.words).join(' '), said: { en: mine.map((problem) => problem.said?.en ?? problem.words).join(' '), it: mine.map((problem) => problem.said?.it ?? problem.words).join(' ') }, overridable: true }
@@ -274,9 +275,9 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
-    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null) : { orderIds: [], checks: [] }
+    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null) : { pieces: [], checks: [] }
     const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
-    if (passed.has(REST_WITHOUT_YES)) await keepWithoutYes(tools, asked.orderIds)
+    if (passed.has(REST_WITHOUT_YES)) keepWithoutYes(tools, asked.pieces)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.
     await creditGateInCommand(tools, { step: 'RELEASE', recordType: 'WorkOrder', recordId: current.id, label: `Work order ${current.number}`, companyId: current.companyId, partyIds: facts.cells.flatMap((cell) => (cell.partyId ? [cell.partyId] : [])) })

@@ -368,6 +368,9 @@
     "lost": "Il primo pezzo non si fa più: il suo lavoro è stato annullato",
     "saysChanged": "Sì, e questo pezzo è cambiato",
     "saysAsItWas": "Sì, al pezzo com’era",
-    "another": "Fanne un altro prima…"
+    "another": "Fanne un altro prima…",
+    "others_one": "{count} altro pezzo di questo ordine non aspetta.",
+    "others_other": "{count} altri pezzi di questo ordine non aspettano.",
+    "restAnyway": "Fai il resto senza il sì…"
   }
 }

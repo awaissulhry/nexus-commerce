@@ -420,7 +420,9 @@
         "customerRefusedNewDate": "{customer} refused the new date of order {record}: the date stands, it waits on us",
         "workOrderChangeProposed": "{actor} proposes a work order change on {record}",
         "workOrderChangeApplied": "{actor} applied the work order change on {record}",
-        "workOrderChangeDeclined": "{actor} left the work order change on {record} as is"
+        "workOrderChangeDeclined": "{actor} left the work order change on {record} as is",
+        "firstYes": "The customer said yes to the first piece of order {record}: make the rest",
+        "firstChange": "The customer wants a change on the first piece of order {record}"
       },
       "orders": {
         "customerApprovedDesign": "{customer} approved the design of {record}",

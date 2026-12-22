@@ -1,6 +1,6 @@
 import { ApiError, issuePath } from '../../../lib/api/errors'
 import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
-import type { OneFirst } from './api'
+import type { OneFirst, OnePiece } from './api'
 
 /** "Make one first" without React or the network. */
 export const ONE_FIRST_NS = 'production-one-first'
@@ -17,19 +17,31 @@ export function firstPick(offer: Pick2): Pick | null {
 }
 type Pick2 = { readonly lines: OneFirst['lines'] }
 
-/** The pieces that stay to be made after this one. In place of a piece that leaves the order, its place is free again. */
-export const restOf = (offer: { readonly open: number }, old: OldPiece | null = null): number => Math.max(0, offer.open - (old === 'OUT' ? 0 : 1))
+/** The pieces that wait for the yes to this one: of its product in its colour. In place of a piece that leaves the order, its place is free again. */
+export const restOf = (line: { readonly speaksFor: number } | null, old: OldPiece | null = null): number => Math.max(0, (line?.speaksFor ?? 0) - (old === 'OUT' ? 0 : 1))
+
+/** What the window offers: the lines without a first piece, or in place of `piece` the lines that one speaks for. */
+export interface Offer {
+  readonly lines: OneFirst['lines']
+  readonly piece: OnePiece | null
+}
+export function offerOf(answer: Pick2 & { readonly pieces: OneFirst['pieces'] }, pieceId: string | null): Offer {
+  const piece = pieceId === null ? null : (answer.pieces.find((one) => one.id === pieceId) ?? null)
+  return { piece, lines: piece ? piece.another.lines : answer.lines }
+}
+/** Another product or colour of the order has pieces to make too: they do not wait for this one. */
+export const othersToo = (answer: Pick2, line: { readonly salesOrderLineId: string; readonly speaksFor: number } | null): boolean => line !== null && answer.lines.reduce((sum, one) => sum + one.sizes.reduce((count, size) => count + size.open, 0), 0) > line.speaksFor
 
 /** Another piece in place of the one that is there: the same line and size stand picked. */
-export const samePick = (offer: { readonly piece: OneFirst['piece'] }): Pick | null => (offer.piece ? { salesOrderLineId: offer.piece.salesOrderLineId, size: offer.piece.size } : null)
+export const samePick = (offer: { readonly piece: OnePiece | null }): Pick | null => (offer.piece ? { salesOrderLineId: offer.piece.salesOrderLineId, size: offer.piece.size } : null)
 
 /** What can be picked: a size with a piece still to make; the size of the piece that leaves the order has its place free again. */
-export function offeredLines(offer: { readonly lines: OneFirst['lines']; readonly piece: OneFirst['piece'] }, old: OldPiece | null): OneFirst['lines'] {
+export function offeredLines(offer: Offer, old: OldPiece | null): OneFirst['lines'] {
   const own = samePick(offer)
   return offer.lines.map((line) => ({ ...line, sizes: line.sizes.filter((size) => size.open > 0 || (old === 'OUT' && own?.salesOrderLineId === line.salesOrderLineId && own.size === size.size)) })).filter((line) => line.sizes.length > 0)
 }
 /** The pick that still stands for what is offered, else the first one. */
-export function pickFor(offer: { readonly lines: OneFirst['lines']; readonly piece: OneFirst['piece'] }, old: OldPiece | null, picked: Pick | null): Pick | null {
+export function pickFor(offer: Offer, old: OldPiece | null, picked: Pick | null): Pick | null {
   const lines = offeredLines(offer, old)
   return picked && lines.some((line) => line.salesOrderLineId === picked.salesOrderLineId && line.sizes.some((size) => size.size === picked.size)) ? picked : firstPick({ lines })
 }

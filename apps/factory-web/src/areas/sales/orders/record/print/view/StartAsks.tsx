@@ -98,7 +98,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           <ul className="fw-print-problems">
             {left.map((entry) => (
               <li key={`${entry.why}-${entry.line ?? entry.label}`}>
-                {t(entry.why === 'SIZE' ? 'start.left.size' : 'start.left.nothing', { piece: [entry.line === null ? null : t('start.left.line', { line: entry.line }), entry.label || null].filter(Boolean).join(' · '), count: entry.count ?? 1 })}
+                {t(entry.why === 'SIZE' ? 'start.left.size' : entry.why === 'YES' ? 'start.left.yes' : 'start.left.nothing', { piece: [entry.line === null ? null : t('start.left.line', { line: entry.line }), entry.label || null].filter(Boolean).join(' · '), count: entry.count ?? 1 })}
               </li>
             ))}
           </ul>

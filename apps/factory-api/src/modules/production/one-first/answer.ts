@@ -7,9 +7,8 @@ import { command, type CommandCaller } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { officeContextOf } from '../../sales/orders/access'
-import { printsOf } from '../print-start/store'
 import { moveInCommand } from '../work-orders/moves'
-import { pieceFor, readyPieces, workedOn } from './store'
+import { pieceFor, readyPieces, restStarted, workedOn } from './store'
 import { whichPiece } from './yes'
 
 /**
@@ -36,7 +35,7 @@ export async function answerFirst(caller: CommandCaller, pieceId: string, body: 
   const { result } = await command(caller, { name: 'production.answerFirst', idempotencyKey, input: { pieceId, ...body }, record: { type: 'FirstPiece', id: seen.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.firstPiece.findUniqueOrThrow({ where: { id: seen.id }, select: { state: true, note: true, workOrderId: true, salesOrderLineId: true, workOrder: { select: { styleRevisionId: true } } } })
-    if ((await printsOf(tx, seen.salesOrderId)).some((row) => row.kind === 'FIRST')) stop('STARTED', 'The rest is started already: the answer stays.', 'Il resto è già iniziato: la risposta resta.')
+    if ((await restStarted(tx, [seen])).has(seen.id)) stop('STARTED', 'The rest is started already: the answer stays.', 'Il resto è già iniziato: la risposta resta.')
     const answered = body.answer !== 'MAKING'
     // The version it was made to is asked again at each answer: the piece may have been changed since the last one.
     const other = body.answer === 'SAID_YES' ? await whichPiece(tx, { ...current, styleRevisionId: null }) : null
@@ -48,6 +47,7 @@ export async function answerFirst(caller: CommandCaller, pieceId: string, body: 
     const change = { before: { state: current.state, note: current.note }, after: { state: body.answer, note: body.note ?? null, ...(other ? { pieceVersion: body.changed ? other.revision : 'as it was made' } : {}) } }
     tools.audit({ recordType: 'FirstPiece', recordId: seen.id, companyId: seen.companyId, siteId: seen.siteId, ...change })
     tools.audit({ action: 'production.answerFirst', recordType: 'SalesOrder', recordId: seen.salesOrderId, companyId: seen.companyId, ...change })
+    tools.emit({ type: 'production.first_piece_answered', subject: seen.id, companyId: seen.companyId, siteId: seen.siteId, payload: { firstPieceId: seen.id, salesOrderId: seen.salesOrderId, partyId: seen.partyId, answer: body.answer } })
     return { piece: { id: seen.id, version: tools.record!.version, state: body.answer } }
   })
   return result
