@@ -1,5 +1,5 @@
 import type { LooksPage, LookView, LookWithDesign } from '@nexus/factory-domain/documents/look/contracts'
-import { DEFAULT_COLOUR, READY_LOOKS, readyDesign, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import { DEFAULT_COLOUR, READY_LOOKS, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { BankDetails } from '../../../finance/_shared/api'
@@ -70,8 +70,8 @@ export interface LookCard {
 /** The look everybody's invoice prints with; null: as before. */
 export const everybodysLook = (page: Pick<LooksPage, 'inUse'>): LookWithDesign | null => page.inUse.find((look) => look.scope === 'EVERYBODY' && look.dresses.includes('INVOICE')) ?? page.inUse.find((look) => look.scope === 'EVERYBODY') ?? null
 
-/** The looks of one's own that everybody gets now, then the three ready ones: what is in use is always seen on a card. */
-export function cardsOf(page: Pick<LooksPage, 'inUse'>): LookCard[] {
+/** The looks of one's own that everybody gets now, then the three ready ones, each as one press would use it (with the words these papers say): what is in use is always seen on a card. */
+export function cardsOf(page: Pick<LooksPage, 'inUse' | 'ready'>): LookCard[] {
   const now = everybodysLook(page)
   const everybody = page.inUse.filter((look) => look.scope === 'EVERYBODY')
   const worn = (look: LookWithDesign): LookCard => ({ ready: look.ready, design: look.design, inUse: look, paper: look.dresses.includes('INVOICE') ? 'INVOICE' : (look.dresses[0] ?? 'INVOICE') })
@@ -79,7 +79,7 @@ export function cardsOf(page: Pick<LooksPage, 'inUse'>): LookCard[] {
     ...everybody.filter((look) => look.ready === null).map(worn),
     ...READY_LOOKS.map((ready) => {
       const look = now?.ready === ready ? now : everybody.find((other) => other.ready === ready)
-      return look ? worn(look) : { ready, design: readyDesign(ready), inUse: null, paper: 'INVOICE' as const }
+      return look ? worn(look) : { ready, design: page.ready[ready], inUse: null, paper: 'INVOICE' as const }
     }),
   ]
 }
