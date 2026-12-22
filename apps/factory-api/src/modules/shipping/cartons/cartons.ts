@@ -1,6 +1,7 @@
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { cartonRefusal, cellsOfPiece, takeOutOf } from '@nexus/factory-domain/shipping/cartons/rules'
 import { isParcelPackaging, overweight } from '@nexus/factory-domain/shipping/packaging/rules'
+import { typedSizeProblems, type BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { parcelMeasureProblems } from '@nexus/factory-domain/shipping/shipments'
 import { command, type CommandCaller } from '../../../core/command'
@@ -11,6 +12,7 @@ import { basketOutOfCarton, changeBasketOfLabel } from './baskets'
 import { benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from './garments'
 import { printMarks } from './marks'
 import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf, settleBaskets } from './store'
+import { hasBoxTypes } from './typed-sizes'
 
 /**
  * The packing bench's cartons (B-W2b-384; LOG-007, LOG-010, LOG-013, LOG-008; design floor.pack "Scan into the carton",
@@ -22,7 +24,8 @@ import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabel
  *   takeOut             one garment out of a carton (its serial, SKU, barcode or batch label), or every garment of a basket (its
  *                       card): back to its cell's loose line, its serial out of the shipment; a closed carton opens again
  *   closeCarton         stores the carton's contents: every garment of it scanned, its packaging (the one chosen, its own,
- *                       or the default for its garments; a carton, box or pallet in use of the shipment's company), its gross
+ *                       or the default for its garments; a carton, box or pallet in use of the shipment's company; a box of no
+ *                       type says its own size, and in a company that has no box types yet it may say none), its gross
  *                       weight when given, its number "n of N" (the other closed cartons take the count); then prints its
  *                       marks on the site's label printer unless asked not to (cartons/marks.ts)
  *
@@ -106,6 +109,7 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
 export interface CloseBody {
   readonly version?: number | undefined
   readonly packagingTypeId?: string | undefined
+  readonly size?: BoxSize | undefined
   readonly grossWeightKg?: string | undefined
   /** Print its marks on the site's label printer (or the one named) after closing it; default yes. */
   readonly print?: boolean | undefined
@@ -118,6 +122,11 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
   const caller = callers.caller
   if (body.grossWeightKg !== undefined) {
     const problems = parcelMeasureProblems({ grossWeightKg: body.grossWeightKg })
+    if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  }
+  const { size } = body
+  if (size) {
+    const problems = body.packagingTypeId ? [{ path: 'body/size', message: 'A box type or its own size, not both.' }] : typedSizeProblems(size)
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   }
   const { shipment } = await benchShipment(caller, shipmentId)
@@ -141,22 +150,25 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
         refused({ code: 'NOT_SCANNED', message: `Carton ${parcel.seq} holds garments not scanned (${what}): scan them, or take them out of the carton.` })
       }
 
-      const typeId = body.packagingTypeId ?? parcel.packagingTypeId ?? (await defaultCartonFor(tools.tx, current.companyId, inCarton[0]))
-      if (!typeId) refused(cartonRefusal('PACKAGING_NEEDED'))
-      const type = await tools.tx.packagingType.findUnique({ where: { id: typeId }, select: { id: true, companyId: true, kind: true, active: true, maxWeightKg: true, name: true } })
-      if (!type || type.companyId !== current.companyId) throw new NotFoundError('Packaging type not found.')
-      if (!isParcelPackaging(type.kind)) refused(cartonRefusal('PACKAGING_NOT_PARCEL'))
-      if (!type.active && type.id !== parcel.packagingTypeId) refused(cartonRefusal('PACKAGING_OFF'))
+      const typeId = size ? null : (body.packagingTypeId ?? parcel.packagingTypeId ?? (await defaultCartonFor(tools.tx, current.companyId, inCarton[0])))
+      if (!typeId && !size && (await hasBoxTypes(tools.tx, current.companyId))) refused(cartonRefusal('PACKAGING_NEEDED'))
+      const type = typeId ? await tools.tx.packagingType.findUnique({ where: { id: typeId }, select: { id: true, companyId: true, kind: true, active: true, maxWeightKg: true, name: true } }) : null
+      if (typeId && (!type || type.companyId !== current.companyId)) throw new NotFoundError('Packaging type not found.')
+      if (type && !isParcelPackaging(type.kind)) refused(cartonRefusal('PACKAGING_NOT_PARCEL'))
+      if (type && !type.active && type.id !== parcel.packagingTypeId) refused(cartonRefusal('PACKAGING_OFF'))
 
       const count = bench.parcels.length
       const gross = body.grossWeightKg ?? parcel.grossWeightKg?.toFixed(4) ?? null
       const changes = {
-        packagingTypeId: type.id,
+        packagingTypeId: type?.id ?? null,
+        // A box of a type has that type's size: one typed for the box it was before goes.
+        ...(size ?? (body.packagingTypeId && parcel.packagingTypeId === null && parcel.lengthCm !== null ? { lengthCm: null, widthCm: null, heightCm: null } : {})),
         cartonNumber: parcel.seq,
         cartonCount: count,
         ...(body.grossWeightKg !== undefined ? { grossWeightKg: body.grossWeightKg } : {}),
       }
-      const same = parcel.packagingTypeId === type.id && parcel.cartonNumber === parcel.seq && parcel.cartonCount === count && (body.grossWeightKg === undefined || body.grossWeightKg === parcel.grossWeightKg?.toFixed(4))
+      const sized = !size || (['lengthCm', 'widthCm', 'heightCm'] as const).every((key) => parcel[key] !== null && Number(parcel[key]) === Number(size[key]))
+      const same = sized && parcel.packagingTypeId === (type?.id ?? null) && parcel.cartonNumber === parcel.seq && parcel.cartonCount === count && (body.grossWeightKg === undefined || body.grossWeightKg === parcel.grossWeightKg?.toFixed(4))
       // Marks printed for what the carton was stay true only when nothing they show moved.
       await tools.tx.parcel.update({ where: { id: parcel.id }, data: { ...changes, ...(same ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
       const renumberedIds = await renumberCartons(tools, current.id)
@@ -171,7 +183,7 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
       })
       tools.emit({ type: 'shipping.carton_packed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, parcelId: parcel.id, cartonNumber: parcel.seq, cartonCount: count, garments } })
       tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: current.status, change: 'parcels', partyId: current.partyId /* B-SA-004 */ } })
-      return { closed: { parcelId: parcel.id, cartonNumber: parcel.seq, cartonCount: count, packagingTypeId: type.id, garments, warnings: overweight(gross, type.maxWeightKg?.toFixed(4) ?? null) ? ['OVERWEIGHT' as const] : [] } }
+      return { closed: { parcelId: parcel.id, cartonNumber: parcel.seq, cartonCount: count, packagingTypeId: type?.id ?? null, garments, warnings: overweight(gross, type?.maxWeightKg?.toFixed(4) ?? null) ? ['OVERWEIGHT' as const] : [] } }
     },
   )
   // Close carton prints its marks (the bench's one tap); a carton closed without them says why, and prints them later.

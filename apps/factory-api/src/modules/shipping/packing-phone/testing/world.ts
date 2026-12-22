@@ -34,7 +34,7 @@ export type Session = 'planner' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pi
 
 const POINTS = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED']
 const PACKER: Permission[] = ['floor.work', 'production.scan', 'shipping.pack', 'print.view', 'print.labels']
-const WAREHOUSE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.settings.view', 'shipping.settings.manage', 'shipping.ddt.issue', 'print.view', 'print.labels']
+const WAREHOUSE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.settings.view', 'shipping.settings.manage', 'shipping.packaging.manage', 'shipping.ddt.issue', 'print.view', 'print.labels']
 
 const ADDRESS = { line1: 'Via Inventata 12', postalCode: '00000', city: 'Seedville', province: 'MI', country: 'IT' }
 

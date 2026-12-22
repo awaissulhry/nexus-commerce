@@ -62,6 +62,24 @@ export async function baskets(db: Reader, shipment: ShipmentLines): Promise<BoxB
   ]
 }
 
+/**
+ * Pieces the box still needs that lie in no basket with a card, and have no label of their own: nothing to scan. The packer looks at the
+ * size on the piece and presses its line; the page sends the batch of the piece as if it had been typed.
+ */
+export async function piecesWithoutCard(db: Reader, shipment: { readonly id: string; readonly lines: readonly { readonly id: string; readonly workOrderSizeId: string; readonly quantity: number }[] }, known: readonly BoxBasket[]): Promise<{ cellId: string; code: string; quantity: number }[]> {
+  const packed = new Map((await db.parcelLine.groupBy({ by: ['shipmentLineId'], where: { shipmentId: shipment.id }, _sum: { quantity: true } })).map((entry) => [entry.shipmentLineId, entry._sum.quantity ?? 0]))
+  const needs = new Map<string, number>()
+  for (const line of shipment.lines) needs.set(line.workOrderSizeId, (needs.get(line.workOrderSizeId) ?? 0) + line.quantity - (packed.get(line.id) ?? 0))
+  for (const basket of known) if (basket.box === null) needs.set(basket.cellId, (needs.get(basket.cellId) ?? 0) - basket.quantity)
+  const open = [...needs].filter(([, quantity]) => quantity > 0)
+  if (open.length === 0) return []
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: open.map(([cellId]) => cellId) } }, select: { id: true, workOrder: { select: { number: true, style: { select: { garmentTracking: true } } } } } })
+  return open.flatMap(([cellId, quantity]) => {
+    const cell = cells.find((entry) => entry.id === cellId)
+    return cell && cell.workOrder.style.garmentTracking !== 'SERIAL' ? [{ cellId, code: cell.workOrder.number, quantity }] : []
+  })
+}
+
 /** Somebody still has to say that each garment has its hang tag, its paper for the user and its bag (the check that released it did not). */
 export const pointsOpen = async (db: Reader, shipment: { readonly id: string }): Promise<boolean> => (await packagingOpenOf(db as CommandTx, shipment.id)) !== null
 

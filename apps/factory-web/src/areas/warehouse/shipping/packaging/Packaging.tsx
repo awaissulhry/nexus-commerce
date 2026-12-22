@@ -5,7 +5,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { failed, LOADING, ready, words, writeWords } from '../../shipments/queue/shared/depth'
 import type { DispatchAbilities } from '../../shipments/pickup/dispatch'
-import { changeDefault, changeType, createDefault, createType, listDefaults, listScalesToPick, listStylesToPick, listTypes } from './api'
+import { changeDefault, changeType, createDefault, createType, listDefaults, listScalesToPick, listStylesToPick, listTypedSizes, listTypes } from './api'
 import { defaultProblem, manageHeld, typeBody, typeProblems, type PackagingModel } from './model'
 import { PackagingView } from './view/PackagingView'
 
@@ -16,7 +16,7 @@ import { PackagingView } from './view/PackagingView'
  */
 export function Packaging({ companyId, can }: { companyId: string; can: Pick<DispatchAbilities, 'settingsView' | 'packaging' | 'cost'> }) {
   const api = useOfficeApi()
-  const [state, setState] = useState<Omit<PackagingModel, 'can'>>({ types: LOADING, defaults: LOADING, dialog: null, picks: null, busy: false, problem: null, done: null })
+  const [state, setState] = useState<Omit<PackagingModel, 'can'>>({ types: LOADING, defaults: LOADING, typed: [], dialog: null, picks: null, busy: false, problem: null, done: null })
   const latest = useRef(state)
   latest.current = state
   const keys = useRef<Record<string, string>>({})
@@ -32,6 +32,11 @@ export function Packaging({ companyId, can }: { companyId: string; can: Pick<Dis
         listTypes(api, companyId).then(
           (types) => setState((current) => ({ ...current, types: ready(types) })),
           (error: unknown) => setState((current) => (quiet && current.types.state === 'ready' ? current : { ...current, types: failed(error) })),
+        ),
+        // An offer beside the list: when it cannot be read, nothing is offered.
+        listTypedSizes(api, companyId).then(
+          (typed) => setState((current) => ({ ...current, typed })),
+          () => undefined,
         ),
         listDefaults(api, companyId).then(
           (defaults) => setState((current) => ({ ...current, defaults: ready(defaults) })),

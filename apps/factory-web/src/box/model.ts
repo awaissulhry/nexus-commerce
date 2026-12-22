@@ -31,6 +31,15 @@ export interface BoxPageModel extends BoxPageData {
 export const boxHref = (code: string, companyId: string | null = null): string => `/box/${encodeURIComponent(code)}${companyId ? `?company=${encodeURIComponent(companyId)}` : ''}`
 /** The address the QR holds, inside this web (boxPath of lib/box-receipt lets it through a sign-in). */
 export const scannedBoxHref = (code: string, portal: PortalAddress): string => `${boxHref(code)}?p=${portal.tenant}~${portal.company}`
+/**
+ * The address forgets the scan, and Next's router with it: else the router keeps the old address and writes `?p=` back with the next refresh of
+ * the page, and a reload then marks the box again, also after somebody took the delivery back. Two things make the router listen: no state of
+ * our own (null; a state that is Next's own is taken for its own call), and one moment's wait — on a fresh page this page's first effect runs
+ * before the one in which the router starts to listen.
+ */
+export const forgetScan = (page: { readonly history: Pick<History, 'replaceState'>; setTimeout(run: () => void): unknown }, code: string): void => {
+  page.setTimeout(() => page.history.replaceState(null, '', boxHref(code)))
+}
 
 export const officeBoxData = (code: string, read: OfficeBox): BoxPageData => ({
   door: 'office',

@@ -9,9 +9,11 @@ import { SHIPPING_PACKAGING_MANAGE } from '@nexus/factory-domain/shipping/packag
 import { SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { optionalStyleWall, styleBrandWhere } from '../../product/styles/store'
 import { assertMay, officeContextOf } from '../access'
 import { draftLabelsDue } from '../cartons/store'
+import { companyTypedSizes } from '../cartons/typed-sizes'
 
 /**
  * Packaging and carton marks (B-W2b-384; LOG-008, LOG-013; design warehouse.shipping "Packaging"): a company's packaging
@@ -166,6 +168,14 @@ export async function listTypes(caller: CommandCaller, query: { companyId?: stri
   }
   const rows = await caller.withClient((client) => client.packagingType.findMany({ where, select: TYPE_SELECT, orderBy: [{ companyId: 'asc' }, { kind: 'asc' }, { name: 'asc' }], take: 500 }))
   return { types: rows.map(typeView) }
+}
+
+/** Sizes typed at the packing table for boxes of no type (a new company has none yet): offered as a new type. No shipment, no customer in it. */
+export async function listTypedSizes(caller: CommandCaller, companyId: string) {
+  const context = officeContextOf(caller)
+  if (!can(actorOf(context), SHIPPING_SETTINGS_VIEW, { companyId })) throw new NotFoundError('Company not found.')
+  const sizes = await caller.withClient((client) => companyTypedSizes(client, companyId, serverClock.now()))
+  return { sizes: sizes.map(({ lastAt, ...size }) => ({ ...size, lastAt: toUtcIso(lastAt) })) }
 }
 
 export interface TypeInput {

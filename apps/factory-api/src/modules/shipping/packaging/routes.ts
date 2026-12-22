@@ -12,9 +12,10 @@ import {
   listTemplatesContract,
   listTypesContract,
   testLabelContract,
+  typedSizesContract,
 } from './contract'
 import { manifest } from './manifest'
-import { changeDefault, changeTemplate, changeType, createDefault, createTemplate, createType, listDefaults, listTemplates, listTypes } from './packaging'
+import { changeDefault, changeTemplate, changeType, createDefault, createTemplate, createType, listDefaults, listTemplates, listTypedSizes, listTypes } from './packaging'
 import { testLabel } from './test-label'
 
 /**
@@ -23,6 +24,7 @@ import { testLabel } from './test-label'
  */
 export default defineRoutes('shipping.packaging', manifest, async (app) => {
   app.get('/shipping/packaging/types', { schema: listTypesContract }, async (request) => listTypes(request, request.query))
+  app.get('/shipping/packaging/typed-sizes', { schema: typedSizesContract }, async (request) => listTypedSizes(request, request.query.companyId))
   app.post('/shipping/packaging/types', { schema: createTypeContract }, async (request, reply) => reply.code(201).send(await createType(request, request.body, idempotencyKeyFrom(request))))
   app.patch('/shipping/packaging/types/:typeId', { schema: changeTypeContract }, async (request) => changeType(request, request.params.typeId, request.body, idempotencyKeyFrom(request)))
 

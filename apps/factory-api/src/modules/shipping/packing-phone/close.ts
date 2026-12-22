@@ -1,4 +1,5 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { openAgainRefusal, OPEN_AGAIN_WORDS } from '@nexus/factory-domain/shipping/packing/phone'
 import type { CommandCaller } from '../../../core/command'
 import { closeCarton } from '../cartons/cartons'
@@ -28,6 +29,8 @@ import { phoneBox, phoneShipment } from './read'
 export interface CloseBox {
   readonly grossWeightKg: string
   readonly packagingTypeId?: string | undefined
+  /** A box that is none of the company's types: its own size, typed. */
+  readonly size?: BoxSize | undefined
 }
 
 export async function closeBox(deps: FinishDeps, callers: PackCallers & { readonly system: (tenantId: string) => CommandCaller }, shipmentId: string, parcelId: string, body: CloseBox, key: string) {
@@ -36,7 +39,7 @@ export async function closeBox(deps: FinishDeps, callers: PackCallers & { readon
   // One packer for one box, asked before anything is written: somebody took it over while this phone asked the weight.
   const { packer } = await whoPacks(caller, shipmentId)
   if (packer && !packer.mine) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
-  const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}) }, `${key}.close`)
+  const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}), ...(body.size ? { size: body.size } : {}) }, `${key}.close`)
   const baskets: BasketsFinished = await finishBaskets(caller, system, shipmentId, key)
   const waits = (await phoneBox(callers, shipmentId)).box.waits
   let packed = bench.shipment.status === 'PACKED'

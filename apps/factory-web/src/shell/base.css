@@ -433,3 +433,10 @@ html[data-fw-money='hidden'] .fw-pdp-image {
   font-size: var(--nds-font-size-sm);
   overflow-wrap: anywhere;
 }
+
+/* A PDF's page is drawn on a canvas, and a canvas takes the writing direction of the page around it: on a page in Urdu (right to left) every
+   letter of the paper was drawn to the left of its place, and no word could be read. A paper is drawn as it was printed, whatever language the
+   reader has. One rule for every viewer (office, floor, portal, links); the viewer's own buttons stay in the reader's direction. */
+canvas.nds-pdf-canvas {
+  direction: ltr;
+}

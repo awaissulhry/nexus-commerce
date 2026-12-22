@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, Pause, Plus, Repeat2, RotateCcw, Scale, TriangleAlert, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, TriangleAlert, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -13,8 +13,8 @@ import { ToneFlag, useFloorWindowLabels } from '../../../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../../frame/view/FloorState'
 import { TaskLine } from '../../../shared/view/TaskParts'
-import type { Boxes, BoxPage, BoxRow, Package, PackageLine } from '../api'
-import { packageRows, type PieceRow, type Stage } from '../model'
+import type { Boxes, BoxPage, BoxRow, CloseBody, Package, PackageLine } from '../api'
+import { lineOfPiece, packageRows, type PieceRow, type Stage } from '../model'
 import { BoxesPart } from './BoxesPart'
 import { DonePart, type DoneAction, type DoneModel } from './DonePart'
 import { OtherSheet, type OtherPick } from './OtherSheet'
@@ -49,7 +49,7 @@ export interface BoxViewModel {
   readonly next: BoxRow | null
   readonly weight: WeightModel
   readonly other: { readonly line: PackageLine | null; readonly busy: boolean; readonly problem: string | null }
-  /** The kind of piece whose baskets in the open box are shown, to take one out. */
+  /** The kind of piece pressed on the list: what of it goes in without a scan, and its baskets in the open box, to take one out. */
   readonly takeOut: PieceRow | null
   readonly courier: { readonly open: boolean; readonly busy: boolean; readonly problem: string | null }
   readonly done: DoneModel | null
@@ -72,9 +72,11 @@ export type BoxAction =
   | { readonly type: 'scanNext' }
   | { readonly type: 'weigh' }
   | { readonly type: 'weightClose' }
-  | { readonly type: 'close'; readonly body: { readonly grossWeightKg: string; readonly packagingTypeId?: string } }
+  | { readonly type: 'close'; readonly body: CloseBody }
   | { readonly type: 'row'; readonly row: PieceRow }
   | { readonly type: 'takeOut'; readonly code: string }
+  /** In from the list, without a scan (`cellId`: a piece that has no card). */
+  | { readonly type: 'putIn'; readonly code: string; readonly cellId: string | null }
   | { readonly type: 'takeOutClose' }
   | { readonly type: 'other'; readonly line: PackageLine }
   | { readonly type: 'otherPick'; readonly pick: OtherPick }
@@ -405,20 +407,46 @@ function Windows({ model, t, camera, onAction }: { readonly model: BoxViewModel;
   const labels = useFloorWindowLabels()
   const f = useT('floor')
   const openBox = model.page!.bench.cartons.find((carton) => carton.id === model.page!.bench.openCartonId)
-  const inside = model.takeOut?.inside.filter((basket) => basket.box === openBox?.seq) ?? []
+  const piece = model.takeOut
+  const inside = piece?.inside.filter((basket) => basket.box === openBox?.seq) ?? []
+  const otherLine = piece && !piece.done && !model.pack?.asked ? lineOfPiece(model.pack, piece) : null
   return (
     <>
       <WeightSheet key={openBox?.id ?? 'none'} model={model.weight} t={t} comma={model.locale === 'it'} onClose={() => onAction({ type: 'weightClose' })} onConfirm={(body) => onAction({ type: 'close', body })} />
       <OtherSheet line={model.other.line} busy={model.other.busy} problem={model.other.problem} t={t} onPick={(pick) => onAction({ type: 'otherPick', pick })} onClose={() => onAction({ type: 'otherClose' })} />
-      <Modal open={model.takeOut !== null} onClose={() => onAction({ type: 'takeOutClose' })} title={model.takeOut ? t('out.title', { name: model.takeOut.name }) : ''} size="md" sheet className="fw-floor-dialog fw-px-dialog" labels={labels}>
-        <div className="fw-px-other">
-          {inside.map((basket) => (
-            <FloorButton key={basket.code} size="lg" variant="secondary" block icon={<LogOut />} heldReason={model.busy ? t('box.wait') : null} onClick={() => onAction({ type: 'takeOut', code: basket.code })}>
-              {t('out.do', { code: basketNameOf(basket.code) })}
-            </FloorButton>
-          ))}
-          {inside.length === 0 ? <p className="fw-px-sub">{t('out.none')}</p> : null}
-        </div>
+      <Modal
+        open={model.takeOut !== null}
+        onClose={() => onAction({ type: 'takeOutClose' })}
+        title={piece ? (piece.packed > 0 && piece.put.length === 0 ? t('out.title', { name: piece.name }) : piece.size ? t('put.title', { name: piece.name, size: piece.size }) : piece.name) : ''}
+        size="md"
+        sheet
+        className="fw-floor-dialog fw-px-dialog"
+        labels={labels}
+      >
+        {piece ? (
+          <div className="fw-px-other">
+            {/* No scan says which piece it is, so the packer looks at the size first. */}
+            {piece.put.length > 0 ? <p className="fw-px-sub">{t(piece.size ? 'put.look' : 'put.lookPlain')}</p> : null}
+            {piece.put.map((entry) => (
+              <FloorButton key={entry.code} size="lg" variant="primary" block icon={<PackagePlus />} heldReason={model.busy ? t('box.wait') : null} onClick={() => onAction({ type: 'putIn', code: entry.code, cellId: entry.cellId })}>
+                {entry.cellId ? t('put.noCard') : t('put.basket', { count: entry.quantity, code: basketNameOf(entry.code) })}
+              </FloorButton>
+            ))}
+            {piece.ownLabel && !piece.done ? <p className="fw-px-sub">{t('put.ownLabel')}</p> : null}
+            {otherLine ? (
+              <FloorButton size="md" variant="secondary" block icon={<Repeat2 />} heldReason={model.busy ? t('box.wait') : null} onClick={() => onAction({ type: 'other', line: otherLine })}>
+                {t('other.button')}
+              </FloorButton>
+            ) : null}
+            {inside.map((basket) => (
+              <FloorButton key={basket.code} size="lg" variant="secondary" block icon={<LogOut />} heldReason={model.busy ? t('box.wait') : null} onClick={() => onAction({ type: 'takeOut', code: basket.code })}>
+                {t('out.do', { code: basketNameOf(basket.code) })}
+              </FloorButton>
+            ))}
+            {inside.length === 0 && piece.packed > 0 ? <p className="fw-px-sub">{t('out.none')}</p> : null}
+            {piece.packed === 0 && piece.put.length === 0 && !piece.ownLabel ? <p className="fw-px-sub">{t('put.nothing')}</p> : null}
+          </div>
+        ) : null}
       </Modal>
       <Modal open={model.courier.open} onClose={() => onAction({ type: 'courierClose' })} title={t('courier.title')} size="md" sheet className="fw-floor-dialog fw-px-dialog" labels={labels}>
         {model.courier.open ? (

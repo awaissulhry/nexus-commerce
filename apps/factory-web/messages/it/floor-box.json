@@ -154,7 +154,6 @@
     "back": "Cancella l'ultima cifra",
     "size": "Scatola",
     "other": "Altra…",
-    "noSize": "Nessuna misura di scatola. L'ufficio le aggiunge in Spedizioni.",
     "heavy": "Questa scatola porta al massimo {max} kg. Prendine una più grande, o continua.",
     "points": "Con questo tasto dici: ogni capo ha",
     "tag": "Cartellino",
@@ -168,7 +167,19 @@
     "kept_other": "{count} scansioni sono ancora su questo telefono. Partono prima.",
     "clear": "Cancella",
     "range": "Da 0,01 a 999 kg",
-    "scanned": "Quella scansione non è stata presa. Prima chiudi questo collo."
+    "scanned": "Quella scansione non è stata presa. Prima chiudi questo collo.",
+    "own": "Altra misura",
+    "ownHead": "Peso e misura di questo collo",
+    "ownHint": "La misura serve al corriere. Non hai il metro? Lasciala vuota.",
+    "kgShort": "Peso, kg",
+    "cm": "cm",
+    "side": {
+      "lengthCm": "Lunghezza, cm",
+      "widthCm": "Larghezza, cm",
+      "heightCm": "Altezza, cm"
+    },
+    "heldSides": "Scrivi tutti e tre i lati",
+    "rangeCm": "Da 1 a 300 cm"
   },
   "done": {
     "title": "Il collo è chiuso",
@@ -278,6 +289,16 @@
     "sent": "Chiesto all'ufficio",
     "swapped": "Al suo posto va {name}",
     "failed": "Non è stato inviato. Riprova."
+  },
+  "put": {
+    "title": "{name}, taglia {size}",
+    "look": "Guarda la taglia sul capo. È questo? Allora premi.",
+    "lookPlain": "Guarda il capo. È questo? Allora premi.",
+    "basket_one": "Mettilo dentro: {code}",
+    "basket_other": "Metti dentro {count}: {code}",
+    "noCard": "Senza cartellino? Mettine dentro 1",
+    "ownLabel": "Ogni capo ha la sua etichetta. Scansiona l'etichetta.",
+    "nothing": "Non è ancora qui."
   },
   "out": {
     "title": "{name} in questo collo",
