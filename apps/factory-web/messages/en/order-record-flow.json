@@ -726,7 +726,10 @@
       "field": "What did the customer answer?",
       "placeholder": "For example: Use the logo of the 2026 file.",
       "note": "The worker sees the answer on the basket, and can hear it. The customer never sees who asked.",
-      "send": "Give the answer to the floor"
+      "send": "Give the answer to the floor",
+      "noDesigner": "No designer is on this order, so none sees it.",
+      "giveTo": "Give it to {name}",
+      "giving": "One moment: the last press is on its way."
     },
     "accept": {
       "ask": "Ask {customer} to accept",

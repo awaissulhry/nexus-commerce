@@ -35,6 +35,7 @@
     "desk": "È sulla scrivania del disegnatore, in ufficio. Non ancora vista.",
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
     "seen": "Qualcuno l’ha vista.",
-    "seenBy": "Vista da {names}."
+    "seenBy": "Vista da {names}.",
+    "office": "Inviata all’ufficio. Non ancora vista."
   }
 }

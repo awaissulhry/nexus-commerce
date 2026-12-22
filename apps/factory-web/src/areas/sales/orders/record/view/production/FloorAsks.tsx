@@ -46,9 +46,16 @@ export function FloorAskRows({ model, actions }: { readonly model: FloorAsksMode
               ) : (
                 f('owr.floorAsk.floorAsks', { to: f(`owr.floorAsk.to.${ask.to}`), what: f(`owr.floorAsk.what.${ask.typeCode}`) })
               )}
+              {/* Nobody on the order designs: no designer sees this question, and the office is told. */}
+              {ask.noDesigner ? <span className="fw-so-hint"> {f('owr.floorAsk.noDesigner')}</span> : null}
             </span>
             {/* owr-s3-asks (N14 item 3): the customer replied: the row says so, the window shows the reply. */}
             <OfficeFlag tone={ask.customerReply ? 'yellow' : FLOOR_ASK_TONE[ask.state]}>{f(ask.customerReply ? 'owr.floorAsk.replied' : `owr.floorAsk.state.${ask.state}`)}</OfficeFlag>
+            {(ask.noDesigner?.giveTo ?? []).map((person) => (
+              <Button key={person.id} size="sm" variant="primary" heldReason={model.busy ? f('owr.floorAsk.giving') : null} onClick={() => actions?.onGiveDesigner?.(person)}>
+                <Pencil size={14} aria-hidden /> {f('owr.floorAsk.giveTo', { name: person.name })}
+              </Button>
+            ))}
             {door === 'ask' ? (
               <Button size="sm" variant="secondary" heldReason={model.busy ? f('owr.floorAsk.busy') : null} onClick={() => actions?.onAskCustomer(ask.callId)}>
                 <Send size={14} aria-hidden /> {f('owr.floorAsk.askCustomer')}
