@@ -1,0 +1,165 @@
+{
+  "noView": {
+    "title": "Box labels",
+    "body": "Your role does not let you see this."
+  },
+  "readFailed": "The box labels could not be read",
+  "again": "Try again",
+  "loadAgain": "Load it again",
+  "reading": "Reading the box labels",
+  "live": "Live picture of the label",
+  "liveNote": "Live picture · sample data",
+  "partOf": "{text}. Change this part.",
+  "tooMuch": "This is more than the label holds: the last rows may be left out. Take something off, or make a row small.",
+  "newForAll": "No label is set up yet. This is what prints today; Save keeps your changes.",
+  "newFor": "{name} has no label of their own yet. This is a copy of the label for all customers; Save makes it theirs.",
+  "print": "Print a test label",
+  "save": "Save",
+  "saved": "Box label saved",
+  "language": "Language of the label",
+  "who": {
+    "label": "Whose label",
+    "all": "All customers",
+    "own": "own label",
+    "new": "not saved yet",
+    "for": "Label for a customer…",
+    "more": "More",
+    "noCustomers": "The customers could not be read, or your role does not show them."
+  },
+  "chooser": {
+    "title": "Label for a customer",
+    "customer": "Customer",
+    "hint": "Their label starts as a copy of the one for all customers.",
+    "pick": "Choose a customer",
+    "none": "Every customer has a label of their own.",
+    "pickFirst": "Choose a customer first.",
+    "cancel": "Cancel",
+    "go": "Set up their label"
+  },
+  "on": {
+    "title": "On the label",
+    "none": "No rows: the label shows the box number and the pieces."
+  },
+  "add": {
+    "title": "Add to the label",
+    "own": "Your own row",
+    "ownFull": "A label takes at most 20 rows of your own."
+  },
+  "field": {
+    "CARTON_NUMBER": "Box number",
+    "QUANTITY": "Pieces",
+    "SHIP_TO": "Deliver to",
+    "SIZES": "Sizes",
+    "STYLE": "Style",
+    "COLOUR": "Colour",
+    "CUSTOMER_ORDER": "PO",
+    "SENDER": "Sender",
+    "ORDER_NUMBER": "Our order no.",
+    "SHIPMENT_NUMBER": "Shipment no.",
+    "CUSTOMER_STYLE": "Their style code",
+    "GROSS_WEIGHT": "Gross weight",
+    "NET_WEIGHT": "Net weight",
+    "DIMENSIONS": "Box size",
+    "BATCH": "Batch",
+    "ORIGIN": "Country of origin"
+  },
+  "row": {
+    "name": "Name",
+    "big": "Big",
+    "makeBig": "Make big",
+    "makeSmall": "Make small",
+    "takeOff": "Take off",
+    "typed": "{name}, typed on each shipment",
+    "typedNoName": "Typed on each shipment",
+    "quoted": "“{text}”",
+    "newOwn": "Your own row",
+    "nothingYet": "Nexus does not keep their style code yet, so this row prints nothing for now.",
+    "problem": {
+      "name": "A row typed on each shipment needs a name.",
+      "nameLong": "At most 40 characters on one line.",
+      "text": "Write the text, or choose “Typed on each shipment”.",
+      "textLong": "At most 120 characters on one line."
+    }
+  },
+  "own": {
+    "kind": "What this row holds",
+    "same": "Same on every box",
+    "typed": "Typed on each shipment",
+    "nameOptional": "Name (optional)",
+    "namePlaceholder": "Handle with care",
+    "namePlaceholderTyped": "Season",
+    "text": "Text",
+    "textPlaceholder": "Keep dry. Max 5 boxes high.",
+    "typedHint": "You type it on the shipment’s page, under Box label. Empty = the row is left off the label."
+  },
+  "logo": {
+    "row": "Logo: {name}",
+    "first": "Logo",
+    "second": "Second logo",
+    "ours": "Our logo",
+    "add": "Add a picture",
+    "change": "Change",
+    "remove": "Remove",
+    "cancel": "Cancel",
+    "hint": "PNG or JPEG, at most 1 MB.",
+    "noOurs": "The company has no logo yet: add it in Admin › Documents & numbering.",
+    "oursOn": "Our logo is on the label already.",
+    "problem": {
+      "type": "Choose a PNG or JPEG picture.",
+      "size": "The picture is larger than 1 MB.",
+      "checking": "The picture is still being checked: try again in a moment.",
+      "closed": "Pictures cannot be added on this server yet.",
+      "failed": "The picture was not added. It must be a PNG or JPEG of at most 1 MB."
+    }
+  },
+  "code": {
+    "row": "QR code and box code",
+    "warning": "You can switch it off. Then nobody can scan the box, and the “Received” link is not on it.",
+    "off": "The QR code is off: nobody can scan the box, and the “Received” link is not on it."
+  },
+  "held": {
+    "readOnly": "You can look at the labels; changing them needs the right to manage packaging.",
+    "busy": "Wait: the last step is still running.",
+    "logo": "Wait: the picture is being added.",
+    "nothing": "Nothing to save.",
+    "noUpload": "Adding a picture needs the right to add files."
+  },
+  "problem": {
+    "rows": "A row is not complete: see it in the list.",
+    "internal": "It was not saved: something went wrong on our side.",
+    "moved": "Someone changed this label meanwhile. Load it again to go on; your changes here are lost.",
+    "logo": "One of the logos cannot be used here: choose another picture.",
+    "invalid": "Something on the label is not right: check the rows.",
+    "print": "The test label was not made: try again.",
+    "signed_out": "You were signed out: sign in again.",
+    "forbidden": "Your role does not let you do this.",
+    "not_found": "It is no longer there: load the page again.",
+    "rate_limited": "Too many requests: wait a moment.",
+    "unavailable": "The server cannot be reached: nothing was changed.",
+    "step_up": "This needs a fresh code from your authenticator."
+  },
+  "leave": {
+    "title": "Unsaved changes",
+    "body": "You changed this label and did not save it.",
+    "stay": "Stay",
+    "discard": "Discard"
+  },
+  "label": {
+    "box": "Box",
+    "of": "of",
+    "pieces_one": "piece",
+    "pieces_other": "pieces",
+    "deliverTo": "Deliver to",
+    "scan": "Scan to see what is inside and to mark it received.",
+    "sample": "Sample"
+  },
+  "remove": {
+    "go": "Use the label for all customers",
+    "title": "Use the label for all customers?",
+    "body": "The own label of {name} is switched off: from now on their boxes print the label for all customers. Labels already printed stay as they are. You can make them an own label again at any time.",
+    "unsaved": "What you changed here and did not save is lost.",
+    "them": "this customer",
+    "keep": "Keep their own label",
+    "done": "Their boxes now print the label for all customers"
+  }
+}

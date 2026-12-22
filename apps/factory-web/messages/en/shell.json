@@ -282,6 +282,7 @@
       "main": "Main",
       "readyToShip": "Ready to ship",
       "ourWarehouses": "Our warehouses",
+      "boxLabels": "Box labels",
       "readyToShipCount_one": "Ready to ship, {count} order",
       "readyToShipCount_other": "Ready to ship, {count} orders",
       "ourWarehousesCount_one": "Our warehouses, {count} shipment at our warehouse",

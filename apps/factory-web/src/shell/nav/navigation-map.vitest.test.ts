@@ -231,6 +231,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/warehouse/settings': 'inventory.stock.view', // GET /inventory/rules (B-W2b-355)
       '/warehouse/ready-to-ship': 'shipping.view', // GET /shipping/ready (owb-ss3)
       '/warehouse/our-warehouses': 'shipping.view', // GET /shipping/our-warehouses (owb-ss3)
+      '/warehouse/box-labels': 'shipping.settings.view', // GET /shipping/packaging/mark-templates
       '/production/overview': 'workorders.view', // GET /production/overview (F-PR-04)
       '/production/floor': 'workorders.view', // GET /production/scans/wip
       '/production/work-orders': 'workorders.view', // GET /production/work-orders
@@ -350,6 +351,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       // owb- (ss3): Ready to ship and Our warehouses (shipping.view); owr-b-9 (O14): the Shipping area's, before Warehouse.
       '/warehouse/ready-to-ship',
       '/warehouse/our-warehouses',
+      // Box labels (2026-12-22): shipping.settings.view.
+      '/warehouse/box-labels',
       '/warehouse/stock',
       '/warehouse/hides',
       '/warehouse/lots',
@@ -467,19 +470,20 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     const allPurchasing = ['suppliers', 'requests', 'orders', 'subcontracting', 'sourcing', 'claims', 'reports', 'settings']
     // owb- (ss3): Ready to ship and Our warehouses read shipping.view, as Shipments does: whoever has one has the three. owr-b-9
     // (O14): the two are the design's Shipping area, before Warehouse (their addresses stay /warehouse/…); Outbound keeps Shipments.
-    const allWarehouse = ['ready-to-ship', 'our-warehouses', 'stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'counts', 'shipments', 'reports', 'locations', 'shipping', 'settings']
+    const allWarehouse = ['ready-to-ship', 'our-warehouses', 'box-labels', 'stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'counts', 'shipments', 'reports', 'locations', 'shipping', 'settings']
+    // Box labels (2026-12-22) reads shipping.settings.view, as Carriers & shipping does: whoever has one has both.
     const outbound = ['ready-to-ship', 'our-warehouses', 'shipments']
     const without = (all: string[], ...gone: string[]) => all.filter((page) => !gone.includes(page))
     const expected: Record<string, { sales: string[]; planning: string[]; purchasing: string[]; warehouse: string[]; approvals: boolean; rules: boolean }> = {
       owner: { sales: allSales, planning: allPlanning, purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: true },
       read_only: { sales: without(allSales, /* B-W2b-362: body data, not the reader's */ 'made-to-measure'), planning: allPlanning, purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: false },
       sales: { sales: allSales, planning: ['promise'], purchasing: ['suppliers', 'requests'], warehouse: outbound, approvals: true, rules: false },
-      planner: { sales: ['orders'], planning: allPlanning, purchasing: without(allPurchasing, 'suppliers'), warehouse: without(allWarehouse, 'counts', 'shipping'), approvals: true, rules: false },
-      buyer: { sales: ['customers'], planning: without(allPlanning, 'promise'), purchasing: allPurchasing, warehouse: without(allWarehouse, 'counts', ...outbound, 'shipping'), approvals: true, rules: false },
+      planner: { sales: ['orders'], planning: allPlanning, purchasing: without(allPurchasing, 'suppliers'), warehouse: without(allWarehouse, 'counts', 'box-labels', 'shipping'), approvals: true, rules: false },
+      buyer: { sales: ['customers'], planning: without(allPlanning, 'promise'), purchasing: allPurchasing, warehouse: without(allWarehouse, 'counts', ...outbound, 'box-labels', 'shipping'), approvals: true, rules: false },
       warehouse: { sales: ['orders', 'customers', 'returns'], planning: [], purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: false },
-      finance: { sales: without(allSales, 'incoming', /* B-W2b-362 */ 'made-to-measure'), planning: [], purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'shipping'), approvals: true, rules: false },
-      production_manager: { sales: ['orders', /* B-TH-014 (Owner ask P7): the production manager reads Incoming */ 'incoming', 'customers', /* B-W2b-362: the factory review */ 'made-to-measure', 'returns', 'service', 'reports'], planning: allPlanning, purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'counts', 'shipping'), approvals: true, rules: true },
-      quality_inspector: { sales: ['customers', 'returns', 'service'], planning: [], purchasing: ['suppliers', 'requests'], warehouse: without(allWarehouse, 'counts', 'reports', 'shipping'), approvals: true, rules: false },
+      finance: { sales: without(allSales, 'incoming', /* B-W2b-362 */ 'made-to-measure'), planning: [], purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'box-labels', 'shipping'), approvals: true, rules: false },
+      production_manager: { sales: ['orders', /* B-TH-014 (Owner ask P7): the production manager reads Incoming */ 'incoming', 'customers', /* B-W2b-362: the factory review */ 'made-to-measure', 'returns', 'service', 'reports'], planning: allPlanning, purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'counts', 'box-labels', 'shipping'), approvals: true, rules: true },
+      quality_inspector: { sales: ['customers', 'returns', 'service'], planning: [], purchasing: ['suppliers', 'requests'], warehouse: without(allWarehouse, 'counts', 'reports', 'box-labels', 'shipping'), approvals: true, rules: false },
       floor_supervisor: { sales: [], planning: [], purchasing: ['requests'], warehouse: ['stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'locations', 'settings'], approvals: true, rules: false },
     }
     for (const [role, want] of Object.entries(expected)) {

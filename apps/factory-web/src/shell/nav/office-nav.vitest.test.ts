@@ -413,13 +413,14 @@ describe('owr-: the office menu as the design — Today · Sales · Products · 
     expect(sales.areas.map((area) => area.id).indexOf('warehouse')).toBeGreaterThan(sales.areas.map((area) => area.id).indexOf('shipping'))
   })
 
-  it('Shipping holds Ready to ship and Our warehouses (their addresses kept); Warehouse keeps the stock pages, with no Shipping heading', () => {
+  it('Shipping holds Ready to ship and Our warehouses (their addresses kept) and Box labels; Warehouse keeps the stock pages, with no Shipping heading', () => {
     const shipping = owner.areas.find((area) => area.id === 'shipping')!
     expect(shipping).toMatchObject({ label: 'Shipping', href: '/warehouse/ready-to-ship' })
     expect(shipping.sections!.map((section) => [section.id, !!section.hideLabel])).toEqual([['shipping-main', true]])
     expect(shipping.sections![0]!.items.map((item) => [item.label, item.href])).toEqual([
       ['Ready to ship', '/warehouse/ready-to-ship'],
       ['Our warehouses', '/warehouse/our-warehouses'],
+      ['Box labels', '/warehouse/box-labels'],
     ])
     const warehouse = owner.areas.find((area) => area.id === 'warehouse')!
     expect(warehouse.sections!.map((section) => [section.id, section.label, !!section.hideLabel])).toEqual([
