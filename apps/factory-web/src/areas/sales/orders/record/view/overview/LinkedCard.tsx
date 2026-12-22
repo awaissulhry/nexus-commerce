@@ -88,7 +88,7 @@ export function LinkedCard({ order, model, actions, bare = false }: { order: Ord
           {label(row.kind)} <b>{rowValueOf(row, t)}</b>
         </LinkRow>
       ))}
-      {order.party ? (
+      {order.party && !bare /* inside Order facts the customer stands above */ ? (
         <LinkRow icon={Users} href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
           {f('linked.customer')} <b>{customerNameOf(order.party)}</b>
         </LinkRow>
