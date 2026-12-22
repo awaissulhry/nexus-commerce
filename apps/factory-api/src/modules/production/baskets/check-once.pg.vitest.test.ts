@@ -1084,6 +1084,12 @@ describe('an order that was started without a garment label: every release has a
       expect(await pressBench(basket)).toMatchObject({ released: false, waits: [LABELS] })
     }
     expect(await pressOffice(inspector1, second)).toMatchObject({ released: false, waits: [LABELS] })
+    // The record of the check says what is not there, whatever was ticked.
+    for (const basket of [first, second]) {
+      const [record] = await admin<{ checklist: { code: string; ok: boolean | null; note: string | null }[] }>('SELECT checklist FROM "Inspection" WHERE id = $1', [await checkOf(basket)])
+      expect(record!.checklist.filter((row) => ['SIZE_LABEL', 'CE_MARK', 'CARE_LABEL'].includes(row.code)).map((row) => [row.ok, row.note])).toEqual(Array(3).fill([null, expect.stringContaining('No label')]))
+      expect(record!.checklist.find((row) => row.code === 'ZIPS')!.ok).toBe(true)
+    }
     // The phone says that it is not released, why, and that this person may release it with a reason.
     expect((await basketRead(bench, first)).check.standing).toMatchObject({ release: null, waits: [LABELS], mayRelease: true })
   })

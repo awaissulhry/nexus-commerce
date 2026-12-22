@@ -5,8 +5,10 @@ import { Banner, Field } from '@nexus/ui/components'
 import { FilterChip, RadioCard, Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
 import type { OneFirst } from '../api'
-import { ONE_FIRST_NS, restOf, type Pick } from '../model'
+import { OLD_PIECE } from '@nexus/factory-domain/production/one-first/rules'
+import { offeredLines, ONE_FIRST_NS, restOf, type Pick } from '../model'
 import '../one-first.css'
 
 export interface OneFirstModel {
@@ -17,9 +19,12 @@ export interface OneFirstModel {
   /** What stops it, one sentence each. */
   readonly stops: readonly string[]
   readonly refusal: string | null
+  /** Another one in place of the piece that is there: what becomes of that one. null: it is the first. */
+  readonly old: OldPiece | null
 }
 export interface OneFirstActions {
   readonly onPick: (pick: Pick) => void
+  readonly onOld: (old: OldPiece) => void
   readonly onMake: () => void
   readonly onClose: () => void
 }
@@ -27,8 +32,10 @@ export interface OneFirstActions {
 /** "Make one first": which piece (one is picked already), then one press makes it and prints its papers. The rest waits for the customer's yes. */
 export function OneFirstWindow({ model, actions }: { readonly model: OneFirstModel; readonly actions: OneFirstActions }) {
   const t = useT(ONE_FIRST_NS)
-  const { offer, pick } = model
-  const line = offer?.lines.find((one) => one.salesOrderLineId === pick?.salesOrderLineId) ?? null
+  const { offer, pick, old } = model
+  const counts = offer?.piece?.another.counts ?? null
+  const lines = offer ? offeredLines(offer, old) : []
+  const line = lines.find((one) => one.salesOrderLineId === pick?.salesOrderLineId) ?? null
   const held = model.refusal ?? (offer === null ? t('reading') : pick === null ? t('pickOne') : null)
   return (
     <WindowShell
@@ -37,7 +44,7 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
       icon={Sparkles}
       tone="violet"
       width={520}
-      title={t('title')}
+      title={t(old ? 'another.title' : 'title')}
       subtitle={offer ? t('line', { order: offer.order.number }) : undefined}
       closeHeld={model.busy ? t('busy') : null}
       act={{ words: t('make'), onAct: actions.onMake, busy: model.busy, held, icon: <Printer size={14} /> }}
@@ -54,10 +61,10 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
         <Skeleton height={120} />
       ) : (
         <>
-          {offer.lines.length > 1 ? (
+          {lines.length > 1 ? (
             <Field label={t('which')}>
               <div className="fw-of-lines" role="radiogroup" aria-label={t('which')}>
-                {offer.lines.map((one) => (
+                {lines.map((one) => (
                   <RadioCard key={one.salesOrderLineId} name="fw-one-first" variant="row" checked={one.salesOrderLineId === pick?.salesOrderLineId} selected={one.salesOrderLineId === pick?.salesOrderLineId} title={one.label} description={t('pieces', { count: one.sizes.reduce((sum, size) => sum + size.open, 0) })} onChange={() => actions.onPick({ salesOrderLineId: one.salesOrderLineId, size: one.sizes[Math.floor((one.sizes.length - 1) / 2)]?.size ?? '' })} />
                 ))}
               </div>
@@ -74,7 +81,18 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
               </span>
             </Field>
           ) : null}
-          {model.refusal ? null : <p>{t('then', { count: restOf(offer) })}</p>}
+          {old && counts ? <p>{t(`another.counts.${counts}`)}</p> : null}
+          {old && !counts ? (
+            <Field label={t('another.old')}>
+              <div className="fw-of-lines" role="radiogroup" aria-label={t('another.old')}>
+                {OLD_PIECE.map((one) => (
+                  <RadioCard key={one} name="fw-of-old" variant="row" checked={old === one} selected={old === one} title={t(`another.${one}`)} description={t(`another.line.${one}`)} onChange={() => actions.onOld(one)} />
+                ))}
+              </div>
+            </Field>
+          ) : null}
+          {model.refusal ? null : <p>{t('then', { count: restOf(offer, old) })}</p>}
+          {old === 'OUT' && !counts ? <p>{t('another.noUndo')}</p> : null}
         </>
       )}
     </WindowShell>

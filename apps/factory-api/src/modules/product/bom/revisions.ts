@@ -17,6 +17,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
 import { takeNewVersion } from '../save-and-use/orders'
+import { skusAtFirstUse } from '../styles/skus'
 import { usualWay } from '../types/types'
 import { copyRoutes } from '../routes/store' // owb-pd2 2.3: the routes travel into the next draft
 import { openTypeChangeReviewsInCommand } from '../../compliance/type-changes/detect'
@@ -396,6 +397,7 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
       assertTransition(styleMachine, 'DRAFT', 'ACTIVE', { releasedRevision: true })
       await tx.style.update({ where: { id: styleId }, data: { status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       styleStatus = 'ACTIVE'
+      await skusAtFirstUse(tools, { id: styleId, code: locked.code, companyId: locked.companyId }, revisionId)
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: locked.companyId, payload: { styleId, code: locked.code, status: 'ACTIVE' } })
     }
     tools.audit({

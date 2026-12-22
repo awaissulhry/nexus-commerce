@@ -90,8 +90,11 @@ export interface NowActions {
   readonly onStart: () => void
   /** "Make one first…" of an order that is not started. */
   readonly onOneFirst: () => void
+  /** Another first piece in place of the one that is there. */
+  readonly onAnotherFirst: () => void
   /** What the customer says to the first piece; MAKING: the answer is taken back, or it is asked again. */
-  readonly onFirstAnswer: (answer: FirstAnswer, note: string | null) => void
+  /** `changed`: with a yes, this piece was changed to the version the order takes now (asked when the two are different). */
+  readonly onFirstAnswer: (answer: FirstAnswer, note: string | null, changed?: boolean) => void
   readonly onMakeRest: () => void
   readonly onChat: () => void
   readonly onAskText: (text: string) => void

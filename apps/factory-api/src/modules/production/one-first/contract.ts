@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
-import { FIRST_ANSWERS, FIRST_NOTE_MAX, FIRST_PIECE_STATES } from '@nexus/factory-domain/production/one-first/rules'
+import { FIRST_ANSWERS, FIRST_NOTE_MAX, FIRST_PIECE_STATES, OLD_PIECE } from '@nexus/factory-domain/production/one-first/rules'
 import { printAndStartContract } from '../print-start/contract'
 
 /** "Make one first": one piece of an order, the customer's answer, and the rest in one press. No money anywhere. */
@@ -25,6 +25,12 @@ const piece = output({
   note: z.string().nullable(),
   /** They said yes to another version than the order takes now: which, and what changed; null: the yes counts. */
   other: words.nullable(),
+  /** What to ask when they say yes: is this piece changed to the version the order takes now? null: nothing to ask. */
+  ask: words.nullable(),
+  /** Its work was cancelled: nobody makes it any more. */
+  lost: z.boolean(),
+  /** Another one may be made first in its place. `counts`: this one is one of the order whatever the person says, and why; null: they choose. */
+  another: output({ may: z.boolean(), counts: z.enum(['WITH_CUSTOMER', 'WORK_OVER']).nullable() }),
   startedAt: instant(),
   answeredAt: instant().nullable(),
   /** Nobody worked on it yet: it can be taken back. */
@@ -49,13 +55,13 @@ export const oneFirstContract = defineContract({
 
 export const makeOneFirstContract = defineContract({
   params: orderParams,
-  body: input({ salesOrderLineId: id(), size: z.string().trim().min(1).max(40), version: z.number().int().min(1).optional(), override: overrideField().optional() }),
+  body: input({ salesOrderLineId: id(), size: z.string().trim().min(1).max(40), version: z.number().int().min(1).optional(), /** In place of the piece that is there: it is not for the customer (its work is cancelled), or it counts as one of the order. */ another: input({ pieceId: id(), old: z.enum(OLD_PIECE) }).optional(), override: overrideField().optional() }),
   response: { 201: output({ piece: output({ id: id(), version: z.number().int() }), workOrder: output({ id: id(), number: z.string() }), basket: output({ bundleId: id(), name: z.string() }).nullable(), version: z.number().int() }) },
 })
 
 export const answerFirstContract = defineContract({
   params: pieceParams,
-  body: input({ version: z.number().int().min(1), answer: z.enum(FIRST_ANSWERS), note: z.string().trim().min(1).max(FIRST_NOTE_MAX).optional(), override: overrideField().optional() }),
+  body: input({ version: z.number().int().min(1), answer: z.enum(FIRST_ANSWERS), /** SAID_YES: this piece was changed to the version the order takes now; asked when the two are different. */ changed: z.boolean().optional(), note: z.string().trim().min(1).max(FIRST_NOTE_MAX).optional(), override: overrideField().optional() }),
   response: { 200: output({ piece: output({ id: id(), version: z.number().int(), state: z.enum(FIRST_PIECE_STATES) }) }) },
 })
 

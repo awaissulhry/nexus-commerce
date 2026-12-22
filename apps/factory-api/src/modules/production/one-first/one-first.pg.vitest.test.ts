@@ -139,7 +139,7 @@ describe('one piece', () => {
     expect(answer.basket.name).toMatch(/^B-/)
     const after = await ok('sales', 'GET', door(id))
     expect(after).toMatchObject({ open: all - 1, piece: { step: 'MAKING', state: 'MAKING', mayTakeBack: true, workOrder: { id: work!.id }, basket: { bundleId: answer.basket.bundleId } } })
-    expect(after.refusal.en).toContain('One piece of this order is made first already')
+    expect(after.refusal.en).toContain('One piece of this line is made first already')
     expect(await admin('SELECT id FROM "OrderPrint" WHERE "salesOrderId" = $1', [id])).toEqual([])
     const sheet = await ok('sales', 'GET', `/production/orders/${id}/print-sheet?firstPieceId=${answer.piece.id}`)
     expect((sheet.cards as Json[]).map((card) => card.bundleId)).toEqual([answer.basket.bundleId])
@@ -322,6 +322,31 @@ describe('the series waits for the yes, by every door', () => {
     expect(again.body).not.toContain('REST_WITHOUT_YES')
   })
 
+  it('they wanted a change and the piece itself was changed: the yes asks once which piece they saw, and then the rest says nothing about it', async () => {
+    const id = await order()
+    const { piece: first, basket } = await started(id)
+    await finish(basket.bundleId)
+    const answer = `/production/one-first/${first.id}/answer`
+    await ok('sales', 'POST', answer, { version: 1, answer: 'CHANGE', note: 'Another lining.' })
+    const { was, version } = await change(await styleOf(id))
+    // The order takes the change along: they said no yes.
+    expect((await admin<{ v: string }>(`SELECT DISTINCT "styleRevisionId"::text AS v FROM "SalesOrderLine" WHERE "orderId" = $1`, [id])).map((row) => row.v)).toEqual([version.id])
+    expect((await piece(id)).ask.en).toContain(`The order takes version ${version.revision} now.`)
+    expect((await rowOf(id)).first.ask.it).toContain(`versione ${version.revision}`)
+    expect(await paths('sales', answer, { version: 2, answer: 'SAID_YES' })).toEqual(['refusal/WHICH_PIECE'])
+    const rest = `/production/orders/${id}/make-the-rest`
+    // A yes to the piece as it was made: the order takes another version, so the rest still asks.
+    await ok('sales', 'POST', answer, { version: 2, answer: 'SAID_YES', changed: false })
+    expect((await piece(id)).other.en).toContain(`said yes to version ${was.revision}`)
+    expect((await call('manager', 'POST', rest, {})).body).toContain('REST_WITHOUT_YES')
+    // The piece was changed too: the yes is for the version the order takes.
+    await ok('sales', 'POST', answer, { version: 3, answer: 'SAID_YES', changed: true })
+    expect(await piece(id)).toMatchObject({ step: 'YES', other: null, ask: null })
+    expect((await call('manager', 'POST', rest, {})).body).not.toContain('REST_WITHOUT_YES')
+    await anyway('manager', rest, 'Made-up: it comes tomorrow')
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE "recordType" = 'FirstPiece' AND "recordId" = $1 AND after ? 'restWithoutYes'`, [first.id])).toHaveLength(0)
+  })
+
   it('the first piece is with the customer: the rest is made all the same', async () => {
     const id = await order()
     const all = await piecesOf(id)
@@ -335,6 +360,60 @@ describe('the series waits for the yes, by every door', () => {
     expect((await workOf(id)).reduce((sum, row) => sum + row.pieces, 0)).toBe(all)
     // Printed once: a part-shipped order is not started twice.
     expect(await paths('sales', printUrl(id), {})).toEqual(['refusal/PRINTED'])
+  })
+})
+
+describe('another first piece in place of the one that is there', () => {
+  /** Another one, passing what may be passed. */
+  async function another(id: string, body: Json): Promise<Json> {
+    const first = await call('sales', 'POST', door(id), body)
+    if (first.statusCode === 201) return first.json()
+    const codes = ((first.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path)
+    expect(codes.every((path) => path.startsWith('override/')), first.body).toBe(true)
+    return ok('sales', 'POST', door(id), { ...body, override: { reason: 'Made-up: another one to show', codes: codes.map((path) => path.slice('override/'.length)) } }, 201)
+  }
+
+  it('after a change: the old one leaves the order with its work, the new one takes its place, and the count of the order is whole', async () => {
+    const id = await order()
+    const all = await piecesOf(id)
+    const { piece: first, workOrder, basket } = await started(id)
+    const pick = { salesOrderLineId: (await ok('sales', 'GET', door(id))).piece.salesOrderLineId, size: (await ok('sales', 'GET', door(id))).piece.size }
+    await finish(basket.bundleId)
+    await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'CHANGE', note: 'Another leather.' })
+    // Without saying so, one of the line is made first already.
+    expect(await paths('sales', door(id), pick)).toEqual(['refusal/ONE_ALREADY'])
+    expect((await ok('sales', 'GET', door(id))).piece.another).toEqual({ may: true, counts: null })
+    const next = await another(id, { ...pick, another: { pieceId: first.id, old: 'OUT' } })
+    expect(next.piece.id).not.toBe(first.id)
+    const work = await workOf(id)
+    expect(work.find((row) => row.id === workOrder.id)).toMatchObject({ status: 'CANCELLED' })
+    expect(work.filter((row) => row.status !== 'CANCELLED').map((row) => row.pieces)).toEqual([1])
+    const [old] = await admin(`SELECT state::text AS state, note FROM "FirstPiece" WHERE id = $1`, [first.id])
+    expect(old).toEqual({ state: 'REPLACED', note: 'Another leather.' })
+    // It is over: no answer, no way out of it, and the order knows only the new one.
+    expect(await paths('sales', `/production/one-first/${first.id}/answer`, { version: 3, answer: 'MAKING' })).toEqual(['refusal/REPLACED'])
+    await expect(admin(`UPDATE "FirstPiece" SET state = 'MAKING', note = NULL, "answeredAt" = NULL, "answeredById" = NULL WHERE id = $1`, [first.id])).rejects.toThrow(/it is final/)
+    const now = await ok('sales', 'GET', door(id))
+    expect(now.piece).toMatchObject({ id: next.piece.id, step: 'MAKING' })
+    expect(now.open).toBe(all - 1)
+  })
+
+  it('a piece whose work is closed counts as one of the order; one whose work was cancelled is lost, and its place is free', async () => {
+    const id = await order()
+    const all = await piecesOf(id)
+    const { piece: first, workOrder } = await started(id)
+    const { salesOrderLineId, size } = (await ok('sales', 'GET', door(id))).piece as Json
+    await force(`UPDATE "WorkOrder" SET status = 'COMPLETED', "startedAt" = now(), "completedAt" = now() WHERE id = $1`, [workOrder.id])
+    expect((await ok('sales', 'GET', door(id))).piece.another.counts).toBe('WORK_OVER')
+    expect(await paths('sales', door(id), { salesOrderLineId, size, another: { pieceId: first.id, old: 'OUT' } })).toEqual(['refusal/WORK_OVER'])
+    // Another size of it, when nothing else is left in this one.
+    const open = ((await ok('sales', 'GET', door(id))).lines as Json[]).find((line) => line.salesOrderLineId === salesOrderLineId)!.sizes.find((one: Json) => one.open > 0)!.size as string
+    const next = await another(id, { salesOrderLineId, size: open, another: { pieceId: first.id, old: 'COUNTS' } })
+    expect((await ok('sales', 'GET', door(id))).open).toBe(all - 2)
+    await force(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up: it is ruined' WHERE id = $1`, [next.workOrder.id])
+    expect((await rowOf(id)).first).toMatchObject({ lost: true })
+    const third = await another(id, { salesOrderLineId, size: open, another: { pieceId: next.piece.id, old: 'OUT' } })
+    expect((await ok('sales', 'GET', door(id)))).toMatchObject({ piece: { id: third.piece.id, lost: false }, open: all - 2 })
   })
 })
 
@@ -360,7 +439,10 @@ describe('the way back', () => {
     expect(await paths('sales', `/production/one-first/${piece.id}/undo`, {})).toEqual(['refusal/ANSWERED'])
     await expect(admin('DELETE FROM "FirstPiece" WHERE id = $1', [piece.id])).rejects.toThrow(/never deleted/)
     await expect(admin('UPDATE "FirstPiece" SET size = $2 WHERE id = $1', [piece.id, 'XX'])).rejects.toThrow(/never changes/)
-    const columns = (await admin<{ name: string }>(`SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'FirstPiece' AND column_name NOT IN ('id', 'state', 'version', 'note', 'answeredAt', 'answeredById')`)).map((row) => `"${row.name}"`).join(', ')
+    const columns = (await admin<{ name: string }>(`SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'FirstPiece' AND column_name NOT IN ('id', 'state', 'version', 'note', 'answeredAt', 'answeredById', 'styleId', 'styleRevisionId')`)).map((row) => `"${row.name}"`).join(', ')
+    // The version of a yes stands with a yes only, and it is one of the product of its line.
+    await expect(admin(`UPDATE "FirstPiece" SET "styleRevisionId" = (SELECT id FROM "StyleRevision" LIMIT 1) WHERE id = $1`, [piece.id])).rejects.toThrow(/names the version of its yes/)
+    await expect(admin(`UPDATE "FirstPiece" SET ("styleId", "styleRevisionId") = (SELECT r."styleId", r.id FROM "StyleRevision" r WHERE r."styleId" NOT IN (SELECT l."styleId" FROM "SalesOrderLine" l WHERE l.id = "FirstPiece"."salesOrderLineId") LIMIT 1) WHERE id = $1`, [piece.id])).rejects.toThrow(/one of the product of its line/)
     await expect(admin(`INSERT INTO "FirstPiece" (id, ${columns}) SELECT $1, ${columns} FROM "FirstPiece" WHERE id = $2`, [newId(), piece.id])).rejects.toThrow(/FirstPiece_one_open/)
   })
 })

@@ -43,6 +43,7 @@ const STYLE_SELECT = {
   sizes: true,
   brandPartyId: true,
   soldUnderOurName: true,
+  mtmAllowed: true,
 } as const satisfies Prisma.StyleSelect
 export type GateStyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 

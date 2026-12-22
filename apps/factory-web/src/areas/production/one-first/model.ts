@@ -1,4 +1,5 @@
 import { ApiError, issuePath } from '../../../lib/api/errors'
+import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
 import type { OneFirst } from './api'
 
 /** "Make one first" without React or the network. */
@@ -16,8 +17,22 @@ export function firstPick(offer: Pick2): Pick | null {
 }
 type Pick2 = { readonly lines: OneFirst['lines'] }
 
-/** The pieces that stay to be made after this one. */
-export const restOf = (offer: { readonly open: number }): number => Math.max(0, offer.open - 1)
+/** The pieces that stay to be made after this one. In place of a piece that leaves the order, its place is free again. */
+export const restOf = (offer: { readonly open: number }, old: OldPiece | null = null): number => Math.max(0, offer.open - (old === 'OUT' ? 0 : 1))
+
+/** Another piece in place of the one that is there: the same line and size stand picked. */
+export const samePick = (offer: { readonly piece: OneFirst['piece'] }): Pick | null => (offer.piece ? { salesOrderLineId: offer.piece.salesOrderLineId, size: offer.piece.size } : null)
+
+/** What can be picked: a size with a piece still to make; the size of the piece that leaves the order has its place free again. */
+export function offeredLines(offer: { readonly lines: OneFirst['lines']; readonly piece: OneFirst['piece'] }, old: OldPiece | null): OneFirst['lines'] {
+  const own = samePick(offer)
+  return offer.lines.map((line) => ({ ...line, sizes: line.sizes.filter((size) => size.open > 0 || (old === 'OUT' && own?.salesOrderLineId === line.salesOrderLineId && own.size === size.size)) })).filter((line) => line.sizes.length > 0)
+}
+/** The pick that still stands for what is offered, else the first one. */
+export function pickFor(offer: { readonly lines: OneFirst['lines']; readonly piece: OneFirst['piece'] }, old: OldPiece | null, picked: Pick | null): Pick | null {
+  const lines = offeredLines(offer, old)
+  return picked && lines.some((line) => line.salesOrderLineId === picked.salesOrderLineId && line.sizes.some((size) => size.size === picked.size)) ? picked : firstPick({ lines })
+}
 
 /**
  * Why the server did not do it, in its own words: what the law, the money, the set-up or a hold stops, a rule of the order, a number that does

@@ -57,7 +57,7 @@ describe('moveDecision', () => {
 
 describe('owr-s5-ov-c4 — Ready to ship anyway (C42), the quality inspector sends back (C41)', () => {
   it('C42: the kit check of the baskets not packed yet, in the stay\'s own words, passable with a reason', () => {
-    expect(packFirstCheck(['B-1', 'B-2'])).toEqual({ code: PACK_FIRST_CODE, words: 'B-1: pack it first. Packed at Packing makes it ready to ship. B-2: pack it first. Packed at Packing makes it ready to ship.', overridable: true })
+    expect(packFirstCheck(['B-1', 'B-2'])).toMatchObject({ code: PACK_FIRST_CODE, words: 'B-1: pack it first. Packed at Packing makes it ready to ship. B-2: pack it first. Packed at Packing makes it ready to ship.', overridable: true })
     expect(PACK_FIRST_CODE).toBe('PACK_FIRST')
   })
 

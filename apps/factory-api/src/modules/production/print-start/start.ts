@@ -27,7 +27,9 @@ import {
   type WorkOrderChecks,
 } from '@nexus/factory-domain/production/print-start/checks'
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
+import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
+import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -41,7 +43,7 @@ import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, good
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
-import { keepWithoutYes, yesProblems } from '../one-first/yes'
+import { holdFirstPieces, keepWithoutYes, yesProblems } from '../one-first/yes'
 import { giveToOnlyTeam } from '../order-teams/no-team'
 
 /**
@@ -118,6 +120,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         if (earlier) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
 
         // The series of an order whose first piece has no yes: read before the print's own row stands there.
+        await holdFirstPieces(tx, [current.id])
         const yes = await yesProblems(tx, current.id)
 
         // 2. The FIRST print, first.
@@ -144,7 +147,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         if (options.kit) {
           const codes = [...(answer.needsMaterialReason && reason === null ? ['MATERIAL'] : []), ...answer.overrideCodes]
           const missing = overrideOutcome(codes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.map((check) => check.code)
-          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: problem.said, overridable: true })))
+          const names = missing.length > 0 ? await stopNames(tx, checks, lines.map((line) => line.styleId)) : {}
+          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: stopSaid(problem, names) ?? undefined, overridable: true })))
         }
         if (answer.needsMaterialReason && reason === null) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
         // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).

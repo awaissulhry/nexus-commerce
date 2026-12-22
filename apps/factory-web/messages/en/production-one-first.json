@@ -18,5 +18,20 @@
   "said": {
     "made": "{order}: one piece in size {size} is made first."
   },
-  "newer": "Somebody changed this order in between. Look at it, then press again."
+  "newer": "Somebody changed this order in between. Look at it, then press again.",
+  "another": {
+    "title": "Make another one first",
+    "old": "What becomes of the piece that is there?",
+    "OUT": "It is not for the customer",
+    "COUNTS": "It is one of the order",
+    "line": {
+      "OUT": "Its work is closed, and the new one takes its place.",
+      "COUNTS": "The customer gets it with the others."
+    },
+    "counts": {
+      "WITH_CUSTOMER": "The piece that is there is packed or with the customer: it is one of the order.",
+      "WORK_OVER": "The work of the piece that is there is closed: it is one of the order."
+    },
+    "noUndo": "There is no Undo for this."
+  }
 }

@@ -214,22 +214,40 @@ describe('the orders that do not take it by themselves', () => {
     )
   }
 
-  it('part shipped: it is left out and named, never a refusal; the rest of it is made to the version of its first pieces', async () => {
+  it('its first piece left before anything was printed: the rest still takes the change; printed and part shipped: left out and named', async () => {
     const old = await inUse()
-    const shipped = await order()
-    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [shipped])
+    const firstLeft = await order()
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [firstLeft])
+    const printed = await order()
+    await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT $2, "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = $1`, [printed, newId()])
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [printed])
     const waits = await order()
     const { line, qty } = await oneAmount(old.id)
     const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
-    expect(stayedOf(answer, shipped)).toMatchObject({ why: 'SHIPPED', version: old.revision })
-    expect(await lineVersions(shipped)).toEqual([old.id])
+    expect(stayedOf(answer, printed)).toMatchObject({ why: 'SHIPPED', version: old.revision })
+    expect(stayedOf(answer, firstLeft)).toBeUndefined()
+    expect(await lineVersions(printed)).toEqual([old.id])
+    expect(await lineVersions(firstLeft)).toEqual([answer.version.id])
     expect(await lineVersions(waits)).toEqual([answer.version.id])
-    // Back again works too.
+    // Nothing else of a line of a part-shipped order changes, and of a printed one not the version either.
+    await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [printed, answer.version.id])).rejects.toThrow(/its lines change only/)
+    await expect(admin(`UPDATE "SalesOrderLine" SET "description" = 'Made-up' WHERE "orderId" = $1`, [firstLeft])).rejects.toThrow(/its lines change only/)
     await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
-    // The print asks once and makes the old version.
-    expect((await ok('manager', 'GET', `/production/orders/${shipped}/print-start`)).overrideCodes).toContain('OLD_VERSION')
-    await print(shipped)
-    expect(await workVersions(shipped)).toEqual([old.id])
+  })
+
+  it('a prepared work order that was left on a finished order never stops the save', async () => {
+    const old = await inUse()
+    const over = await order()
+    const [cell] = await admin<{ line: string; size: string }>(`SELECT s."lineId"::text AS line, s.size FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 LIMIT 1`, [over])
+    const [site] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Site" WHERE code = 'A1' OR id = $1 LIMIT 1`, [A.siteA1])
+    await ok('manager', 'POST', '/production/work-orders', { siteId: site!.id, lines: [{ salesOrderLineId: cell!.line, sizes: [{ size: cell!.size, quantity: 1 }] }] }, 201)
+    await force(`UPDATE "SalesOrder" SET status = 'CLOSED' WHERE id = $1`, [over])
+    const { line, qty } = await oneAmount(old.id)
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    expect(stayedOf(answer, over)).toMatchObject({ why: 'OVER' })
+    expect(await workVersions(over)).toEqual([old.id])
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+    await force(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up' WHERE id IN (SELECT "workOrderId" FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1)`, [cell!.line])
   })
 
   it('the customer said yes to the design: a change they see leaves the order as it is, and says so; what only the factory sees goes along; a tick takes it', async () => {
@@ -375,6 +393,13 @@ describe('what comes along', () => {
     expect((await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use/look`, await body())).stops).toEqual([])
     await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use`, await body())
     expect((await admin<{ status: string; sizes: string[] }>(`SELECT status::text AS status, sizes FROM "Style" WHERE id = $1`, [made.id]))[0]).toEqual({ status: 'ACTIVE', sizes: [] })
+    expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1`, [made.id])).toHaveLength(0)
+    // In sizes: the first time it goes into use, each colour and size can be ordered at once; a SKU switched off stays off at the next one.
+    const [base] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [style])
+    const sized = (await ok('manager', 'POST', '/product/styles', { code: `SZD-${run}`.toUpperCase(), name: 'Made-up jacket', productType: 'JACKET', sizeScaleId: scale!.id, sizes: base!.sizes, ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] }, 201)).style as Json
+    const first = (await ok('manager', 'POST', `/product/styles/${sized.id}/revisions`, {}, 201)).revision as Json
+    await ok('manager', 'POST', `/product/styles/${sized.id}/save-and-use`, { revisionId: first.id, version: first.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
+    expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [sized.id])).toHaveLength(base!.sizes.length * 2)
   })
 
   it('another material on a row keeps its amount, its place and its department', async () => {
@@ -390,7 +415,27 @@ describe('what comes along', () => {
 })
 
 describe('what the certificate covers', () => {
+  /** Earlier changes looked at: what is in use now is the approved type. */
+  const allChecked = () => force(`UPDATE "TypeChangeReview" SET status = 'NOT_NEEDED' WHERE status = 'OPEN'`)
+
+  it('one protector less, or another way to sew it, is a change that Quality looks at; how much leather is not', async () => {
+    await allChecked()
+    const old = await inUse()
+    const lines = await materialsOf(old.id)
+    const kinds = new Map((await admin<{ id: string; kind: string }>(`SELECT id::text AS id, kind::text AS kind FROM "Item" WHERE id = ANY($1::uuid[])`, [lines.map((line) => line.item.id)])).map((row) => [row.id, row.kind]))
+    const touched = async (lineId: string, qty: string): Promise<number> => (await ok('manager', 'POST', url('save-and-use/look'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId, qty }] } })).certificates.length
+    const protector = lines.find((line) => kinds.get(line.item.id) === 'PROTECTOR' && !line.sizeDependent)!
+    const other = lines.find((line) => kinds.get(line.item.id) !== 'PROTECTOR' && !line.sizeDependent)!
+    expect(await touched(protector.id, String(Number(protector.qty) + 1))).toBe(1)
+    expect(await touched(other.id, String(Number(other.qty) + 1))).toBe(0)
+    // Without the step that sews it.
+    const route = await routeOf(old.id)
+    const [sewn] = await admin<{ department: string }>(`SELECT "departmentId"::text AS department FROM "RoutingOperation" WHERE "revisionId" = $1 AND "workCentreKind" IN ('SEWING', 'ASSEMBLY') LIMIT 1`, [old.id])
+    if (sewn) expect((await ok('manager', 'POST', url('save-and-use/look'), { revisionId: old.id, version: old.version, route: route.filter((step) => step.departmentId !== sewn.department) })).certificates).toHaveLength(1)
+  })
+
   it('another protector: said before the press, a card for who checks it, and the print asks until the check is done', async () => {
+    await allChecked()
     const old = await inUse()
     const lines = await materialsOf(old.id)
     const [protector] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Item" WHERE id = ANY($1::uuid[]) AND (kind = 'PROTECTOR' OR "isPpeComponent")`, [lines.map((line) => line.item.id)])

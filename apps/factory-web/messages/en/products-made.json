@@ -201,7 +201,8 @@
     "ROUTE_GONE": "Its own route is not in the new version. It stays on version {version}.",
     "PLANNED": "Its work is planned already. It stays on version {version}.",
     "TOGETHER": "Its work is prepared together with an order that stays. It stays on version {version}.",
-    "LEFT": "It stays on version {version}."
+    "LEFT": "It stays on version {version}.",
+    "OVER": "The order is finished: nothing of it changes."
   },
   "empty": {
     "MATERIALS": "materials",

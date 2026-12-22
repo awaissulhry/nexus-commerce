@@ -24,7 +24,8 @@ import { readSnapshots, REVISION_COLUMNS } from '../versions/read'
 export const PRINTS_YET = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
 /** A work order in one of these states is prepared, not started: its version may still change. */
 const BEFORE_START = [{ status: 'DRAFT' as const }, { status: 'ON_HOLD' as const, heldFromStatus: 'DRAFT' as const }]
-const YES = new Set(['APPROVED', 'APPROVED_WITH_CHANGES'])
+/** A yes "with changes" is no yes to the version they saw: the order that asked for the change is the one that waits for it. */
+const YES = new Set(['APPROVED'])
 
 type Reader = FactoryClient | CommandTx
 const LINE = { id: true, orderId: true, companyId: true, partyId: true, styleRevisionId: true, closedShortQuantity: true, quantity: true } as const
@@ -98,7 +99,10 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   for (const order of orders) {
     const mine = lineOf(order.id).map((line) => ways.get(line.id) ?? null)
     const why = whyStays({
-      shipped: order.status === 'PARTLY_SHIPPED',
+      // A prepared work order can be left on an order that is over: nothing of it changes any more, and the product is not held up by it.
+      over: !(PRINTS_YET as readonly string[]).includes(order.status),
+      // A first piece that left before the first print is made to be changed: the rest may still take what the customer asked for.
+      shipped: order.status === 'PARTLY_SHIPPED' && printed.has(order.id),
       printedRoute: printed.has(order.id) && mine.some((route) => route !== null),
       routeGone: mine.includes('GONE'),
       saidYes: yesses.has(order.id),
@@ -188,9 +192,10 @@ async function saidYesTo(tx: CommandTx, lines: readonly { readonly id: string; r
   const versionById = new Map(versions.map((version) => [version.id, version]))
   const looks: { orderId: string; version: Version; eye: Eye }[] = []
 
-  const pieces = await tx.firstPiece.findMany({ where: { salesOrderId: { in: orderIds }, state: 'SAID_YES' }, select: { salesOrderId: true, salesOrderLineId: true, workOrder: { select: { styleRevisionId: true } } } })
+  const pieces = await tx.firstPiece.findMany({ where: { salesOrderId: { in: orderIds }, state: 'SAID_YES' }, select: { salesOrderId: true, styleRevisionId: true, workOrder: { select: { styleRevisionId: true } } } })
   for (const piece of pieces) {
-    const version = piece.workOrder.styleRevisionId ? versionById.get(piece.workOrder.styleRevisionId) : undefined
+    const seen = piece.styleRevisionId ?? piece.workOrder.styleRevisionId
+    const version = seen ? versionById.get(seen) : undefined
     if (version) looks.push({ orderId: piece.salesOrderId, version, eye: 'PIECE' })
   }
 

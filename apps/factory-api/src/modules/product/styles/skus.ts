@@ -104,6 +104,28 @@ export function emitSkus(tools: CommandTools, style: MatrixStyle, applied: Appli
   })
 }
 
+/**
+ * A product goes into use for the first time and nobody made its SKUs: each colour and size it is released for gets one, so it can be
+ * ordered at once. A person who made some of them chose which; then nothing is added. A SKU that cannot be made (its code is taken) never
+ * holds the release: the order that names it asks, as before.
+ */
+export async function skusAtFirstUse(tools: CommandTools, style: MatrixStyle, revisionId: string): Promise<void> {
+  const { tx } = tools
+  if ((await tx.variant.count({ where: { styleId: style.id } })) > 0) return
+  const { sizes } = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: { sizes: true } })
+  const scope = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } })
+  const colourways = await tx.colourway.findMany({ where: { styleId: style.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
+  const whole = generatePlan(style.code, offerOf(sizes, colourways), [])
+  const plan = { ...whole, create: whole.create.filter((cell) => (scope.releasedColourwayIds.length === 0 || scope.releasedColourwayIds.includes(cell.colourwayId)) && (scope.releasedSizes.length === 0 || scope.releasedSizes.includes(cell.size))) }
+  try {
+    await checkNewSkus(tx, plan)
+  } catch (error) {
+    if (error instanceof ConflictError || error instanceof ValidationError) return
+    throw error
+  }
+  emitSkus(tools, style, await applyMatrixPlan(tools, style, plan))
+}
+
 function openStyle(status: string): void {
   if (status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its SKUs.')
 }

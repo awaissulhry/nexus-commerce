@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../../sales/orders/access'
 import { basketNameOfCode } from '../baskets/name'
 import { draftGroupsOf, goodsLinesOf, orderNow, printsOf } from '../print-start/store'
-import { firstStepsOf, livePiece, workedOn } from './store'
+import { firstStepsOf, livePiece, oldPieceCounts, workedOn } from './store'
 
 /** GET /production/orders/:orderId/one-first — the piece that is made first and where it stands, or what one can be picked from and why not. */
 export async function readOneFirst(caller: CommandCaller, orderId: string) {
@@ -46,15 +46,33 @@ export async function readOneFirst(caller: CommandCaller, orderId: string) {
             basket: basket ? { bundleId: basket.id, name: basketNameOfCode(basket.code) } : null,
             note: piece.note,
             other: stands?.other ?? null,
+            ask: stands?.ask ?? null,
+            lost: stands?.lost ?? false,
+            another: { may: stands !== null && can(actor, PRODUCTION_PRINT_START, scope), counts: await oldPieceCounts(db, piece) },
             startedAt: toUtcIso(piece.createdAt),
             answeredAt: piece.answeredAt ? toUtcIso(piece.answeredAt) : null,
             mayTakeBack: piece.state === 'MAKING' && can(actor, PRODUCTION_PRINT_START, scope) && !(await workedOn(db, piece.workOrderId)),
           }
         : null,
-      lines: groups.flatMap((group) => group.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, label: labelOf(line.salesOrderLineId), sizes: line.sizes.map((size) => ({ size: size.size, open: size.quantity })) }))),
+      lines: withOwnSize(piece, labelOf, groups.flatMap((group) => group.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, label: labelOf(line.salesOrderLineId), sizes: line.sizes.map((size) => ({ size: size.size, open: size.quantity })) })))),
       open,
       refusal: refusal ? FIRST_REFUSALS[refusal] : null,
       may: { start: can(actor, PRODUCTION_PRINT_START, scope), answer: can(actor, ORDERS_MANAGE, scope) },
     }
   })
+}
+
+interface OpenLine {
+  readonly salesOrderLineId: string
+  readonly label: string
+  readonly sizes: readonly { readonly size: string; readonly open: number }[]
+}
+/** The line and size of the piece that is there can be picked again for another one, also when nothing else of it is left. */
+function withOwnSize(piece: { readonly salesOrderLineId: string; readonly size: string } | null, labelOf: (lineId: string) => string, lines: readonly OpenLine[]) {
+  const out = lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, label: line.label, sizes: line.sizes.map((size) => ({ ...size })) }))
+  if (!piece) return out
+  const own = out.find((line) => line.salesOrderLineId === piece.salesOrderLineId)
+  if (!own) return [{ salesOrderLineId: piece.salesOrderLineId, label: labelOf(piece.salesOrderLineId), sizes: [{ size: piece.size, open: 0 }] }, ...out]
+  if (!own.sizes.some((size) => size.size === piece.size)) own.sizes.unshift({ size: piece.size, open: 0 })
+  return out
 }
