@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { SYSTEM_ROLE_TEMPLATES } from '../auth/roles/templates'
 import { composeDocument } from '../documents/compose'
+import { BILL_PLACEHOLDERS } from '../documents/look/design'
 import { attachLayoutTemplates, DOCUMENT_LAYOUTS, layoutFor, layoutTemplateOf, MANDATORY_COLUMNS, optionalColumnsOf, type LayoutTemplate } from '../documents/layouts'
 import { DOCUMENT_TYPES, type CompanyLegal } from '../documents/model'
 import { sampleDocument } from '../documents/sample'
@@ -150,7 +151,8 @@ describe('document templates (PLT-231)', () => {
   it("offers each kind's placeholders, and fills every one of them from a sample document", () => {
     for (const kind of DOCUMENT_TEMPLATE_KINDS) {
       const values = documentPlaceholderValues(sampleDocument(kind, 'en', COMPANY, '2026-11-14'))
-      expect(Object.keys(values).sort(), kind).toEqual([...DOCUMENT_PLACEHOLDERS[kind]].sort())
+      // A bill also says how the goods were sent, for the words of its look; a template offers those to nobody.
+      expect(Object.keys(values).sort(), kind).toEqual([...DOCUMENT_PLACEHOLDERS[kind], ...(kind === 'INVOICE_COPY' ? BILL_PLACEHOLDERS : [])].sort())
     }
     // B-W2b-F60: a prepayment proforma's due day; the commercial invoice's destination in the document's language.
     const prepayment = { ...sampleDocument('PROFORMA', 'it', COMPANY, '2026-11-14'), proforma: { purpose: 'PREPAYMENT' as const, dueDate: '2026-11-30' } }
