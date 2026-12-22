@@ -3,29 +3,21 @@ import v8 from 'node:v8'
 import vm from 'node:vm'
 import pg from 'pg'
 import { afterAll, describe, expect, it } from 'vitest'
-import { clientKey, DEFAULT_CLIENT_CAPACITY, scopedClients, type FactoryScope } from './client'
+import { CLIENT_HEAP_BOUND_MB, clientKey, ENGINE_HEAP_BOUND_MB, scopedClients, type FactoryScope } from './client'
+import { Prisma } from './generated/prisma/client'
 import { readMigrations } from './policies'
 import { SCOPE_DEFINITIONS } from './roles'
 import { MIGRATIONS_DIR } from './tools'
 
 /**
- * The per-scope client cache without a database (B-W2b-F9): the key holds exactly what the SQL reads, and what one
- * client costs. Clients are made but never connected: the pool below points nowhere and no query runs.
+ * The per-scope client cache without a database (B-W2b-F9): the key holds exactly what the SQL reads, and what the shared
+ * engine and one more client cost. Clients are made but never connected: the pool below points nowhere and no query runs.
  *
- * Measured on 11-07 with Prisma 7.10 (main 8daff8c4b): a new client takes 85.5 MB of heap and about 95 ms the moment it
- * is made — Prisma decodes the generated parameterization graph (5.9 MB of base64) into objects of its own for every
- * client — and 10-25 MB of query-compiler memory outside the heap at its first query. The graph grows with each schema
- * wave (about 91 MB with wave 22). CLIENT_HEAP_BOUND_MB leaves room for a few more waves: when it fails, measure again
- * (the notes of B-W2b-F9 hold the script) and lower FACTORY_DATABASE_CLIENTS before raising the bound.
- * 2026-11-17 (main ab2ac6d524, TH schema waves 5-7): 131.45 MB, past 130. DEFAULT_CLIENT_CAPACITY went 16 → 15 and the bound
- * 130 → 138, the same total heap (15 × 138 = 2070 MB ≤ 16 × 130 = 2080 MB).
- * 2026-11-28 (main c7ef10ff1a, the order workflow waves; owb F1): 143.2 MB (GitHub 143.3), past 138. DEFAULT_CLIENT_CAPACITY went
- * 15 → 14 and the bound 138 → 148, the same total heap (14 × 148 = 2072 MB ≤ 2080 MB).
- * 2026-11-30 (main 29671f87e1, owr- schema wave 1; owr-b-f1): GitHub 149.05 MB (the eviction case 297.4 MB), past 148.
- * DEFAULT_CLIENT_CAPACITY went 14 → 13 and the bound 148 → 160, the same total heap (13 × 160 = 2080 MB ≤ 2080 MB).
+ * The engine takes its heap when it is made: Prisma decodes the generated parameterization graph into objects, and the graph
+ * grows with each schema wave: 85.5 MB on 11-07, 131 MB on 11-17, 149 MB on 11-30, 165 MB on 12-22. Until 12-22 every scope
+ * paid it; now one engine serves all of them (shared-engine.ts). When a bound (client.ts) fails, measure again, and
+ * hold it against the live heap limits: apps/factory-api's core/memory-budget.vitest.test.ts does the whole sum.
  */
-const CLIENT_HEAP_BOUND_MB = 160
-
 v8.setFlagsFromString('--expose-gc')
 const gc = vm.runInNewContext('gc') as () => void
 const heapMb = (): number => {
@@ -110,16 +102,35 @@ describe('the cache key', () => {
   })
 })
 
-describe('what a client costs', () => {
-  it('one more scope costs at most CLIENT_HEAP_BOUND_MB of heap', async () => {
-    const clients = scopedClients(nowhere, 4)
-    // The first client also loads what every client shares (modules, the runtime data model): measure the next two.
+describe('what the engine and a client cost', () => {
+  it('the engine costs at most ENGINE_HEAP_BOUND_MB of heap, and gives it back', async () => {
+    const holding = async (): Promise<number> => {
+      const clients = scopedClients(nowhere, 4)
+      const heap = heapMb()
+      await clients.close()
+      return heap
+    }
+    // The first one also loads what every engine shares (modules, the runtime data model): measure the second.
+    await holding()
+    const before = heapMb()
+    const engine = (await holding()) - before
+    expect(engine).toBeGreaterThan(10)
+    expect(engine).toBeLessThan(ENGINE_HEAP_BOUND_MB)
+    expect(heapMb() - before).toBeLessThan(10)
+  }, 60_000)
+
+  it('one more scope costs at most CLIENT_HEAP_BOUND_MB of heap: a hundred customers, a few MB', async () => {
+    const clients = scopedClients(nowhere, 200)
     await clients.withScope(office(randomUUID(), 'warm-up'), async () => 0)
     const before = heapMb()
-    for (const actor of ['second', 'third']) await clients.withScope(office(randomUUID(), actor), async () => 0)
-    const perClient = (heapMb() - before) / 2
+    // Every model's delegate is touched, as a client that has served every page of its customer.
+    for (let i = 0; i < 100; i++) {
+      await clients.withScope(office(randomUUID(), `customer-${i}`), async (client) => {
+        for (const model of Object.values(Prisma.ModelName)) void (client as unknown as Record<string, unknown>)[model[0]!.toLowerCase() + model.slice(1)]
+      })
+    }
+    const perClient = (heapMb() - before) / 100
     await clients.close()
-    expect(perClient).toBeGreaterThan(1)
     expect(perClient).toBeLessThan(CLIENT_HEAP_BOUND_MB)
   }, 60_000)
 
@@ -134,19 +145,13 @@ describe('what a client costs', () => {
     expect(grown).toBeLessThan(5)
   }, 60_000)
 
-  it('an evicted client gives its heap back: six tenants through two places hold two clients', async () => {
-    const before = heapMb()
+  it('a dropped client gives its heap back: three hundred scopes through two places hold two clients', async () => {
     const clients = scopedClients(nowhere, 2)
-    for (let i = 0; i < 6; i++) await clients.withScope(office(randomUUID(), `tenant-${i}`), async () => 0)
+    await clients.withScope(office(randomUUID(), 'warm-up'), async () => 0)
+    const before = heapMb()
+    for (let i = 0; i < 300; i++) await clients.withScope(office(randomUUID(), `tenant-${i}`), async () => 0)
     const held = heapMb() - before
     await clients.close()
     expect(held).toBeLessThan(2 * CLIENT_HEAP_BOUND_MB)
   }, 60_000)
-
-  // 2026-11-17: fifteen (was sixteen), so CLIENT_HEAP_BOUND_MB could rise to 138 MB with the same total heap.
-  // 2026-11-28 (owb F1): fourteen, so it could rise to 148 MB with the same total heap.
-  it('keeps fourteen clients by default, within the heap the bound allows sixteen of 130 MB', () => {
-    expect(DEFAULT_CLIENT_CAPACITY).toBe(13)
-    expect(DEFAULT_CLIENT_CAPACITY * CLIENT_HEAP_BOUND_MB).toBeLessThanOrEqual(16 * 130)
-  })
 })

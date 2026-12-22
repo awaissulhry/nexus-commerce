@@ -189,10 +189,9 @@ describe('tenant-safe references', () => {
 describe('the per-scope client cache', () => {
   const scope = (tenantId: string): FactoryScope => ({ audience: 'office', tenantId, actorId: 'cache-test' })
 
-  it('keeps one client per scope and raises the pool listener limit', async () => {
+  it('keeps one client per scope, and all of them are one listener on the shared pool', async () => {
     const shared = pool()
     const clients = scopedClients(shared, 4)
-    expect(shared.getMaxListeners()).toBeGreaterThanOrEqual(14)
     const first = await clients.withScope(scope(a.tenantId), async (client) => client)
     const again = await clients.withScope(scope(a.tenantId), async (client) => client)
     const other = await clients.withScope(scope(b.tenantId), async (client) => client)
@@ -201,34 +200,38 @@ describe('the per-scope client cache', () => {
     // Each client answers in its own tenant only.
     const names = await Promise.all([a, b].map((seeded) => clients.withScope(scope(seeded.tenantId), (client) => client.tenant.findMany({ select: { slug: true } }))))
     expect(names).toEqual([[{ slug: 'client-a' }], [{ slug: 'client-b' }]])
+    expect(shared.listenerCount('error')).toBe(1)
     await clients.close()
   })
 
-  it('closes the least recently used idle client to make room, and waits while every client is busy', async () => {
+  it('drops the least recently used idle client to make room, never a busy one, and never makes a caller wait', async () => {
     const clients = scopedClients(pool(), 1)
     const first = await clients.withScope(scope(a.tenantId), async (client) => client)
     const order: string[] = []
     let release!: () => void
     const held = new Promise<void>((resolve) => (release = resolve))
-    const busy = clients.withScope(scope(a.tenantId), async () => {
+    const busy = clients.withScope(scope(a.tenantId), async (client) => {
       order.push('a starts')
+      // Work in one scope that calls into another while the only place is its own.
+      await clients.withScope(scope(b.tenantId), async (inner) => {
+        expect(await inner.tenant.findMany({ select: { slug: true } })).toEqual([{ slug: 'client-b' }])
+        order.push('b runs')
+      })
       await held
+      expect(await client.tenant.findMany({ select: { slug: true } })).toEqual([{ slug: 'client-a' }])
       order.push('a ends')
+      return client
     })
-    const waiting = clients.withScope(scope(b.tenantId), async (client) => {
-      order.push('b runs')
-      return client.tenant.count()
-    })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(order).toEqual(['a starts'])
+    await expect.poll(() => order).toEqual(['a starts', 'b runs'])
     release()
-    await busy
-    expect(await waiting).toBe(1)
-    expect(order).toEqual(['a starts', 'a ends', 'b runs'])
-    // A was evicted for B; using A again makes a new client.
+    expect(await busy).toBe(first)
+    // B takes the only place once A is idle; using A again makes a new client.
+    expect(await clients.withScope(scope(b.tenantId), (client) => client.tenant.count())).toBe(1)
     expect(await clients.withScope(scope(a.tenantId), async (client) => client)).not.toBe(first)
     await clients.close()
     await expect(clients.withScope(scope(a.tenantId), async () => 1)).rejects.toThrow(TenantScopeError)
+    // A client kept beyond its callback, and dropped long ago, cannot start the closed engine again.
+    await expect(first.tenant.count()).rejects.toMatchObject({ code: 'scope_closed' })
   })
 
   it('lends one client to every actor of a scope, and its statements carry the role and walls but no actor', async () => {

@@ -7,19 +7,26 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
 ## What it offers
 - `@nexus/factory-db`: `openFactoryDatabase({ connectionString })` → `withScope(scope, client => …)`. One audited pg
   pool for the runtime login `factory_app` (db-kit's `AuditedPool`; the first connection is audited at open, so an
-  unsafe login stops the boot), and one Prisma client per scope behind db-kit's `TenantPg`, kept in a cache
-  (`clientCapacity`, default 14, least recently used idle one closed). Scopes: `office` (tenantId, actorId), `floor`
+  unsafe login stops the boot), and one Prisma client per scope, all on ONE shared Prisma
+  engine (`src/shared-engine.ts`), kept in a cache (`clientCapacity`, default 64, least recently used idle one dropped;
+  nobody waits for a place). Scopes: `office` (tenantId, actorId), `floor`
   (+ siteId), `partner` (+ partyId), `platform` (none). Ids are UUIDs; a missing value throws before any query. Use a
   client only inside its callback. Also the model types and enums. Never the PrismaClient class.
-- The client cache and memory (B-W2b-F9): a Prisma 7.10 client takes about 86 MB of heap and 95 ms the moment it is
-  made (its engine decodes the generated parameterization graph into objects of its own; Prisma offers no supported
-  way to share them) and 10-25 MB of query-compiler memory at its first query. So a client is chosen by the role and
-  the settings the walls read (tenant; site; party), never by the actor: the actor is required in every office, floor
-  and partner scope but is not a database setting, and every actor of a tenant, site or party shares one client.
-  `client.vitest.test.ts` fails when a migration reads a setting no scope sets (a guard on `factory.actor_id` would
-  put the actor back into `SCOPE_DEFINITIONS` and the cache back to one client per person) and when one more client
-  costs more than 148 MB of heap (11-17: 131.45 MB measured, capacity 16 → 15; 11-28: 143.2 MB, capacity 15 → 14, bound
-  138 → 148, to keep the same total).
+- One engine, many scopes (`src/shared-engine.ts`): Prisma's engine takes about 165 MB of heap (12-22; it decodes the generated
+  parameterization graph into objects) and 25 MB outside it, so there is one per process. Each scope has a small client of its own (0.1-3 MB, about 1 ms) whose engine calls run inside
+  `SharedTenantPg.runInScope(scope, …)`. Never let two scopes share a client: Prisma joins the reads by id of one client that
+  arrive in one tick into one statement. It stands on inner fields of Prisma 7.10: a new Prisma version refuses to start until its engine
+  was read again and `REVIEWED_PRISMA_VERSION` moved. `shared-engine.pg.vitest.test.ts` is the proof (51 scopes at once on 8
+  connections, failures in the middle, every statement on the wire checked); change nothing here without it.
+- Work in one scope that calls `withScope` for another one inside its callback works, but is not wanted in new code: it holds a
+  connection of the pool in each scope at once when the outer work is a transaction. Read what the other scope knows first, then
+  open yours.
+- A client is chosen by the role and the settings the walls read (tenant; site; party), never by the actor: the actor is
+  required in every office, floor and partner scope but is not a database setting, and every actor of a tenant, site or party
+  shares one client. `client.vitest.test.ts` fails when a migration reads a setting no scope sets (a guard on
+  `factory.actor_id` would put the actor back into `SCOPE_DEFINITIONS` and the cache back to one client per person), and when
+  the engine or a client costs more heap than `ENGINE_HEAP_BOUND_MB` / `CLIENT_HEAP_BOUND_MB`. What must fit is the start of the
+  program + the engine + the clients: factory-api's `src/core/memory-budget.vitest.test.ts` does that sum against the live heap limits.
 - `@nexus/factory-db/testing`: `migratedDatabase(label)`, a throwaway database copied from `factory_tpl_<hash of the migrations>` (B-W2b-F27, `src/testing/template.ts`: built once per migration set under the lock, then `CREATE DATABASE … TEMPLATE` without it); `FACTORY_PG_TEST_TEMPLATE=off` migrates each one from zero instead.
 - The test migration lock (B-W2b-F11, `src/testing/migration-lock.ts`): builds of test databases on one server take
   turns under `MIGRATION_LOCK`, now a transaction-level advisory lock on a connection of its own that is closed when the
