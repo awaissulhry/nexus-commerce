@@ -49,6 +49,7 @@ import {
 } from '@/design-system/grid'
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
+import { useOrderEventsRefresh, type UseOrderEventsRefreshOptions } from '@/hooks/use-order-events-refresh'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -76,7 +77,7 @@ import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords, queueKeyHints,
-  type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
+  sameHeldRows, type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
 import { QueueCards } from './QueueCards'
@@ -104,6 +105,8 @@ const SORT_OPTIONS: { value: ShipQueueSort; label: string; short: string }[] = [
   { value: 'value-desc', label: 'Value, highest first', short: 'Value ↓' },
   { value: 'age-desc', label: 'Age, oldest first', short: 'Age ↓' },
 ]
+/** The order events that can change the queue (the order bus, `/api/orders/events`). */
+const ORDER_EVENTS: NonNullable<UseOrderEventsRefreshOptions['eventTypes']> = ['order.created', 'order.updated', 'order.cancelled']
 const KNOWN_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MANUAL']
 
 /* ── stable grid options (GDS decision 12) ── */
@@ -116,7 +119,8 @@ const REF_COLUMNS = ['order', 'stock', 'rate', 'action']
 /** What a saved view keeps besides the columns: the filters, never the page or an open order. */
 type ViewState = Pick<ShipQueueParams, 'tab' | 'urgency' | 'channel' | 'market' | 'q' | 'sort' | 'pageSize'>
 
-interface Loaded { key: string; data: QueueAnswer | null; error: string | null; at: number }
+/** `ratesAt`: the answer the On hold rates on screen were read for (`at`, or an earlier one an order event left standing). */
+interface Loaded { key: string; data: QueueAnswer | null; error: string | null; at: number; ratesAt: number }
 /**
  * The last Create (or Ship what we have) that left orders without a shipment: its tally and the orders it asked for
  * (Retry sends only the failed, through the same verb).
@@ -197,7 +201,8 @@ function ShipQueue() {
   const abort = useRef<AbortController | null>(null)
   const readKeyRef = useRef(readKey)
   readKeyRef.current = readKey
-  const load = useCallback(async () => {
+  // `keepRates` (an order event): On hold keeps its rates while its rows are the same — reading them asks the carriers live.
+  const load = useCallback(async (keepRates = false) => {
     const key = readKeyRef.current
     abort.current?.abort()
     const controller = new AbortController()
@@ -209,11 +214,16 @@ function ShipQueue() {
       const data = res.ok ? await res.json() as QueueAnswer : null
       if (controller.signal.aborted) return
       // A failed refresh keeps the rows it has (and says so); with no rows the error shows in the card.
-      setList((prev) => (error && prev?.key === key && prev.data ? { ...prev, error } : { key, data, error, at: Date.now() }))
+      setList((prev) => {
+        const shown = prev?.key === key ? prev : null
+        if (error && shown?.data) return { ...shown, error }
+        const at = Date.now()
+        return { key, data, error, at, ratesAt: keepRates && shown?.data && data && sameHeldRows(shown.data, data) ? shown.ratesAt : at }
+      })
     } catch (e) {
       if (controller.signal.aborted) return
       const error = thrownWords(e)
-      setList((prev) => (prev?.key === key && prev.data ? { ...prev, error } : { key, data: null, error, at: Date.now() }))
+      setList((prev) => (prev?.key === key && prev.data ? { ...prev, error } : { key, data: null, error, at: Date.now(), ratesAt: Date.now() }))
     } finally {
       if (abort.current === controller) setReading(false)
     }
@@ -235,6 +245,9 @@ function ShipQueue() {
   }, [])
   useEffect(() => { void loadToday() }, [readKey, loadToday])
   const refresh = useCallback(() => { void load(); void loadToday() }, [load, loadToday])
+  // A new, changed or cancelled order (any channel) shows by itself; a burst of events is one read.
+  const onOrderEvent = useCallback(() => { void load(true); void loadToday() }, [load, loadToday])
+  useOrderEventsRefresh(onOrderEvent, { eventTypes: ORDER_EVENTS })
 
   const current = list && list.key === readKey ? list : null
   const answer = current?.data ?? null
@@ -273,7 +286,7 @@ function ShipQueue() {
 
   // ── On hold: each held shipment's rate (bulk-rates, at most 50 ids a call), once per page answer ──
   const [rates, setRates] = useState<{ at: number; map: ReadonlyMap<string, BulkRate> } | null>(null)
-  const heldAnswerAt = current?.data?.tab === 'held' ? current.at : null
+  const heldAnswerAt = current?.data?.tab === 'held' ? current.ratesAt : null
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   const heldAtRef = useRef(heldAnswerAt)
@@ -467,8 +480,9 @@ function ShipQueue() {
 
   // ── "Select all N matching" (O02d): every matching order, read 200 a page under the same tab and filters ──
   const total = answer?.total ?? 0
-  const totalRef = useRef(total)
-  totalRef.current = total
+  // The number the person took with "Select all N matching": the list moves by itself, so a bulk checks against this one.
+  const takenTotal = useRef(0)
+  const takeAllMatching = useCallback(() => { takenTotal.current = total; setAllMatching(true) }, [total])
   // Page 1, then on to the answer's own page count. A change of tab or filter aborts it ('aborted': nothing is said).
   const readMatching = useCallback(async (): Promise<QueueOrder[] | string | 'aborted'> => {
     matchAbort.current?.abort()
@@ -500,7 +514,7 @@ function ShipQueue() {
    */
   const bulkTargets = useCallback(async (verb: BulkVerbWords): Promise<QueueOrder[] | null> => {
     if (!allMatching) return selected
-    const seen = totalRef.current
+    const seen = takenTotal.current
     const all = await readMatching()
     if (all === 'aborted') return null
     if (typeof all === 'string') { toast(`The matching orders could not be read: ${all}`, 'danger'); return null }
@@ -886,7 +900,7 @@ function ShipQueue() {
   const onPageSize = useCallback((pageSize: number) => setState((q) => ({ ...q, pageSize, page: 1 })), [setState])
 
   const count = selected.length
-    ? <SelectAllMatching ticked={selected.length} onPage={rows.length} total={total} all={allMatching} noun={NOUN} onSelectAll={() => setAllMatching(true)} />
+    ? <SelectAllMatching ticked={selected.length} onPage={rows.length} total={total} all={allMatching} noun={NOUN} onSelectAll={takeAllMatching} />
     : failed ? 'Not read' : answer ? orderCountWords(total, filtered) : 'Reading…'
 
   // ── Shared by the grid and the cards ──
