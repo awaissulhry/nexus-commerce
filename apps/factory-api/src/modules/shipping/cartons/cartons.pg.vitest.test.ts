@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
@@ -17,6 +18,8 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { forgetLogos } from '../../../platform/branding/logo'
+import { useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 
 /**
@@ -415,6 +418,47 @@ describe('box labels (2026-12-22): rows, own rows, logos, the QR code, the value
     expect(zpl).toContain('Keep dry')
     expect((await ok('warehouse', 'PUT', valuesUrl(), { values: [{ rowId: ids.season, value: 'SS27' }] })).due).toEqual([])
     expect((await refused('warehouse', 'PUT', valuesUrl(), { version: before.shipment.version, values: [] }, 409)).code).toBeTruthy()
+  })
+
+  it("prints each customer's boxes with its own label only: another customer's template and logo never appear, on the printer or in the PDF", async () => {
+    const theirLogo = await picture({ recordType: 'Party', recordId: P4 })
+    const theirTemplate = `/shipping/packaging/mark-templates/${ids.otherTemplate}`
+    await ok('warehouse', 'PATCH', theirTemplate, { rows: [{ kind: 'OWN', on: true, name: '', text: 'ONLY-FOR-CUSTOMER-FOUR', perShipment: false, big: false }], logos: [{ fileId: theirLogo }] })
+    const keyOf = async (fileId: string) => (await admin<{ storageKey: string }>(`SELECT "storageKey" FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!.storageKey
+    const [ownKey, brandKey, theirKey] = [await keyOf(ids.ownLogo!), await keyOf(ids.brandLogo!), await keyOf(theirLogo)]
+    // Every logo has real bytes in the (made-up) store: only the wall keeps the other customer's off the label.
+    const bytes = await sharp({ create: { width: 90, height: 30, channels: 3, background: '#000000' } }).extend({ top: 5, bottom: 5, left: 5, right: 5, background: '#ffffff' }).png().toBuffer()
+    const asked = new Set<string>()
+    const read = async (_caller: unknown, _accountId: string, key: string) => (asked.add(key), bytes)
+    useFiles({ storage: { read } } as unknown as FilesRuntime)
+    const print = async () => {
+      asked.clear()
+      forgetLogos()
+      const jobs = (await ok('packer', 'POST', `/shipping/packing/${ids.shipment}/cartons/marks/print`, { printerId: ids.printer, parcelIds: [ids.carton1] }, 201)).jobs as Json[]
+      const zpl = (await admin<{ zpl: string }>(`SELECT zpl FROM "PrintJob" WHERE id = $1`, [jobs[0]!.jobId]))[0]!.zpl
+      const pdf = await call('warehouse', 'POST', `/shipping/packing/${ids.shipment}/cartons/marks/pdf`, { parcelIds: [ids.carton1] })
+      expect(pdf.statusCode, pdf.body).toBe(200)
+      return { zpl, logos: zpl.split('^GFA,').length - 1, pdfLogos: pdf.rawPayload.toString('latin1').match(/\/Subtype \/Image\b/g)?.length ?? 0 }
+    }
+    try {
+      // With its own template: its two logos.
+      const own = await print()
+      expect(own).toMatchObject({ logos: 2, pdfLogos: 2 })
+      expect(own.zpl).toContain('Keep dry')
+      expect(own.zpl).not.toContain('ONLY-FOR-CUSTOMER-FOUR')
+      expect([...asked].sort()).toEqual([ownKey, brandKey].sort())
+      // Without one: the company's default, still nothing of the other customer's.
+      await ok('warehouse', 'PATCH', templateUrl(), { active: false })
+      const byDefault = await print()
+      expect(byDefault).toMatchObject({ logos: 0, pdfLogos: 0 })
+      expect(byDefault.zpl).not.toContain('ONLY-FOR-CUSTOMER-FOUR')
+      expect(byDefault.zpl).not.toContain('Keep dry')
+      expect(asked.has(theirKey)).toBe(false)
+    } finally {
+      await ok('warehouse', 'PATCH', templateUrl(), { active: true })
+      useFiles(undefined)
+      forgetLogos()
+    }
   })
 
   it('refuses a value of no such row and one too long', async () => {

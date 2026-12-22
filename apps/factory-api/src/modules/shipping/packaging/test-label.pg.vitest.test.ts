@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import sharp from 'sharp'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -12,23 +12,25 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedParties } from '../../../../../../packages/factory-db/seed/parties'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { callerFor } from '../../../core/command'
+import { systemContext, testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { forgetLogos } from '../../../platform/branding/logo'
+import { useFiles, type FilesRuntime } from '../../../platform/files/service'
+import { markLogoBytes } from '../cartons/logos'
 
 /**
  * "Print a test label" (box labels, 2026-12-22) with the app's real routes on a throwaway PostgreSQL database: the template of the
- * body as a PDF, who may ask for it, and the brand wall of its logos. Only the file store's bytes are made up (every stored file is
- * the same picture): which files a label may use is decided by the real rows and the real rule.
+ * body as a PDF, who may ask for it, and the logos' bytes (markLogoBytes) with their brand wall. Only the file store is made up: which
+ * files a label may use, and what their first bytes say they are, is decided by the real rows and the real rules.
  */
 
-const store = vi.hoisted(() => ({ picture: Buffer.alloc(0), asked: [] as string[] }))
-vi.mock('../../../platform/branding/logo', async (original) => ({
-  ...(await original<typeof import('../../../platform/branding/logo')>()),
-  logoBytes: async (_caller: unknown, file: { id: string }) => {
-    store.asked.push(file.id)
-    return { bytes: store.picture, contentType: 'image/png' }
-  },
-}))
+/** The file store's bytes, by storage key; what it was asked for. */
+const store = { bytes: new Map<string, Buffer>(), asked: [] as string[] }
+const read = async (_caller: unknown, _accountId: string, key: string): Promise<Buffer | null> => {
+  store.asked.push(key)
+  return store.bytes.get(key) ?? null
+}
 
 let db: MigratedDatabase
 let database: FactoryDatabase
@@ -57,15 +59,19 @@ const ask = (session: string, body: object = {}) =>
   app.inject({ method: 'POST', url: URL_, headers: { 'x-test-session': session, 'idempotency-key': `test-label-${newId()}` }, payload: { companyId: A.companyA, language: 'en', rows: ROWS, ...body } })
 const pictures = (pdf: Buffer) => pdf.toString('latin1').match(/\/Subtype \/Image\b/g)?.length ?? 0
 
-/** A stored picture of the record (written by SQL, past the upload's guards). */
-async function storedPicture(recordType: 'Company' | 'Party', recordId: string, partyId: string | null = null): Promise<string> {
+let png: Buffer
+let jpeg: Buffer
+const keyOf = (fileId: string) => `t/${A.tenant}/c/${A.companyA}/2026/${fileId}`
+/** A stored picture of the record (written by SQL, past the upload's guards) and its bytes in the store. */
+async function storedPicture(recordType: 'Company' | 'Party', recordId: string, partyId: string | null = null, bytes: Buffer | null = png, contentType = 'image/png'): Promise<string> {
   const id = newId()
+  if (bytes) store.bytes.set(keyOf(id), bytes)
   await db.admin.query('SET session_replication_role = replica')
   try {
     await db.admin.query(
       `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, "partyId", "availableAt")
-       VALUES ($1, $2, $3, $4, $5, 'PHOTO', 'logo.png', 'image/png', 100, $6, $7, $8, 'AVAILABLE', $9, now())`,
-      [id, A.tenant, A.companyA, recordType, recordId, createHash('sha256').update(id).digest('hex'), newId(), `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, partyId],
+       VALUES ($1, $2, $3, $4, $5, 'PHOTO', 'logo.png', $10, 100, $6, $7, $8, 'AVAILABLE', $9, now())`,
+      [id, A.tenant, A.companyA, recordType, recordId, createHash('sha256').update(id).digest('hex'), newId(), keyOf(id), partyId, contentType],
     )
   } finally {
     await db.admin.query('SET session_replication_role = DEFAULT')
@@ -74,10 +80,12 @@ async function storedPicture(recordType: 'Company' | 'Party', recordId: string, 
 }
 
 beforeAll(async () => {
-  store.picture = await sharp({ create: { width: 120, height: 40, channels: 3, background: '#ffffff' } })
+  const picture = sharp({ create: { width: 120, height: 40, channels: 3, background: '#ffffff' } })
     .composite([{ input: { create: { width: 60, height: 20, channels: 3, background: '#000000' } }, left: 20, top: 10 }])
-    .png()
-    .toBuffer()
+  png = await picture.clone().png().toBuffer()
+  jpeg = await picture.clone().jpeg().toBuffer()
+  useFiles({ storage: { read } } as unknown as FilesRuntime)
+  forgetLogos()
   db = await migratedDatabase('test_label')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   await seedCore({ db: database, namespace: ns })
@@ -89,6 +97,8 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useFiles(undefined)
+  forgetLogos()
   await app?.close()
   await database?.close()
   await db?.close()
@@ -135,11 +145,30 @@ describe('POST /shipping/packaging/mark-templates/test-label', () => {
       expect(answer.statusCode, answer.body).toBe(200)
       return { pictures: pictures(answer.rawPayload), asked: [...store.asked] }
     }
-    expect(await print({ logos: [{ fileId: ours }] })).toEqual({ pictures: 1, asked: [ours] })
+    expect(await print({ logos: [{ fileId: ours }] })).toEqual({ pictures: 1, asked: [keyOf(ours)] })
     expect((await print({ partyId: A.brand, logos: [{ fileId: ours }, { fileId: theirs }] })).pictures).toBe(2)
     // On another customer's label, and on the label of all customers: its bytes are not even read.
     expect(await print({ partyId: A.otherBrand, logos: [{ fileId: theirs }] })).toEqual({ pictures: 0, asked: [] })
     expect(await print({ logos: [{ fileId: theirs }] })).toEqual({ pictures: 0, asked: [] })
     expect(await print({ logos: [{ fileId: newId() }] })).toEqual({ pictures: 0, asked: [] })
+  })
+})
+
+describe("markLogoBytes: a label's logos from the file store", () => {
+  it('gives the real bytes of a PNG and a JPEG by file id; what is no picture, is gone, or is another customer\'s is absent', async () => {
+    const caller = callerFor(database, systemContext(A.tenant, 'test-label'))
+    const one = await storedPicture('Company', A.companyA)
+    const two = await storedPicture('Party', A.brand, null, jpeg, 'image/jpeg')
+    const text = await storedPicture('Company', A.companyA, null, Buffer.from('Not a picture, whatever its row says.'))
+    const gone = await storedPicture('Company', A.companyA, null, null)
+    const all = [one, two, text, gone, newId(), 'not-an-id']
+    const found = await markLogoBytes(caller, A.companyA, all, A.brand)
+    expect([...found.keys()].sort()).toEqual([one, two].sort())
+    expect(found.get(one)!.equals(png)).toBe(true)
+    expect(found.get(two)!.equals(jpeg)).toBe(true)
+    // For another customer, and with no customer named, the customer's own picture stays out.
+    expect([...(await markLogoBytes(caller, A.companyA, all, A.otherBrand)).keys()]).toEqual([one])
+    expect([...(await markLogoBytes(caller, A.companyA, all)).keys()]).toEqual([one])
+    expect((await markLogoBytes(caller, A.companyB, all, A.brand)).size).toBe(0)
   })
 })
