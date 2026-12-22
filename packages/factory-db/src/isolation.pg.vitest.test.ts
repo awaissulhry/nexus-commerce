@@ -259,6 +259,8 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     expect(free, 'a first piece that was taken back').toBeDefined()
     return { ...copy, ...free, state: 'MAKING', version: 1, note: null, answeredAt: null, answeredById: null }
   }
+  // A person comes to a call once (HelpCallComer_one_for_each): the copy is another person.
+  if (model === 'HelpCallComer') return { ...copy, personId: randomUUID() }
   // A step's year is 2000 to 2999 (AgreedPriceStep_range_check): the copy keeps its year (its quantity, moved a million, is new).
   if (model === 'AgreedPriceStep') return { ...copy, year: Number(copy.year) - 1_000_000 }
   // One price per customer, year, product, leather and step: the copy keeps its year and goes to the grid's free cell of the same
@@ -823,6 +825,13 @@ beforeAll(async () => {
   await seedThreadReads({ db: factory, namespace: 'iso-a' })
   await seedThreadReads({ db: factory, namespace: 'iso-b' })
   // ---- end B-TH-023
+  // Who comes to a person hurt: no seed sends such a call (an open one stands red on every floor page), so each tenant gets one here.
+  for (const tenant of [a, b]) {
+    const [type, call] = [randomUUID(), randomUUID()]
+    await db.admin.query(`INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind) SELECT $1, "tenantId", "companyId", id, 'SAFETY', 'OTHER' FROM "Site" WHERE id = $2`, [type, tenant.sites[0]!.id])
+    await db.admin.query(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "sentAt") SELECT $1, s."tenantId", s."siteId", $2, s.id, s."lineId", now() FROM "Station" s WHERE s."siteId" = $3 AND s.status = 'ACTIVE' ORDER BY s.code LIMIT 1`, [call, type, tenant.sites[0]!.id])
+    await db.admin.query(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt") SELECT $1, "tenantId", "siteId", id, $2, now() FROM "HelpCall" WHERE id = $3`, [randomUUID(), tenant.actorId, call])
+  }
   // The files in depth schema of W2b (wave 18/22).
   await seedFilesDepth({ db: factory, namespace: 'iso-a' })
   await seedFilesDepth({ db: factory, namespace: 'iso-b' })
@@ -1388,6 +1397,7 @@ it('covers every classified table and every runtime role', () => {
     'HealthVisit',
     'HeldScan',
     'HelpCall',
+    'HelpCallComer',
     'HelpCallType',
     'Hide',
     'HideMark',

@@ -435,5 +435,5 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, number: station?.value.emergency ?? numberHere(deviceId), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onFrame} />
 }

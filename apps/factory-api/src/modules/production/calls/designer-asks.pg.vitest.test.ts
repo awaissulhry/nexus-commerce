@@ -121,4 +121,31 @@ describe("a worker's question to the designer", () => {
     await ask({ askTo: 'TEAM_LEADER' })
     expect((await asksOf('sales'))[0]).toMatchObject({ to: 'TEAM_LEADER', noDesigner: null })
   })
+
+  it('it stands on Today of who may answer or give it on, and the order counts it; a designer sees only the ones of their own orders; answered it is gone', async () => {
+    const [order] = await day.admin<{ number: string }>('SELECT number FROM "SalesOrder" WHERE id = $1', [day.ids.orderId])
+    const today = async (who: string): Promise<Json[]> => ((await day.ok(who, 'GET', '/home/today?limit=200')).items as Json[]).filter((item) => item.kind === 'FLOOR_ASK')
+    const counted = async (who: string): Promise<string[]> => ((await day.ok(who, 'GET', `/sales/orders/${day.ids.orderId}`)).order.waits.forYou as Json[]).filter((row) => row.kind === 'FLOOR_ASK').map((row) => row.door.id)
+    const call = await ask()
+
+    // Nobody of the designers is on the order: the office's, with what is asked, the order, and the basket with what it is.
+    const [row, ...more] = await today('sales')
+    expect(more).toEqual([])
+    expect(row).toMatchObject({ key: `FLOOR_ASK:${day.ids.orderId}:${call.id}`, state: 'OFFICE', category: 'APPROVAL', decide: 'OPEN', record: { type: 'SalesOrder', id: day.ids.orderId, label: order!.number } })
+    expect(row!.sentence).toMatch(new RegExp(`^The floor asks: the logo is missing · ${order!.number} · B-\\S+ · \\S+`))
+    expect(await counted('sales')).toEqual([call.id])
+    for (const who of ['dina', 'other', 'planner'] as const) expect(await today(who), who).toEqual([])
+    expect(await counted('planner')).toEqual([])
+
+    // Given to a designer: theirs, on their Today and their order; the office's is over, and no other designer reads it.
+    await day.ok('sales', 'POST', '/sales/orders/designer', { orderIds: [day.ids.orderId], userId: PEOPLE.dina })
+    expect(await today('dina')).toMatchObject([{ key: `FLOOR_ASK:${day.ids.orderId}:${call.id}`, state: 'DESIGNER' }])
+    expect(await counted('dina')).toEqual([call.id])
+    for (const who of ['sales', 'other', 'planner'] as const) expect(await today(who), who).toEqual([])
+    expect(await counted('sales')).toEqual([])
+
+    // Answered: gone for everybody.
+    await day.ok('dina', 'POST', `/production/calls/${call.id}/solve`, { resolutionCode: 'ANSWERED', resolutionNote: 'Test: the logo is on the order' })
+    expect([await today('dina'), await counted('dina'), await today('sales')]).toEqual([[], [], []])
+  })
 })

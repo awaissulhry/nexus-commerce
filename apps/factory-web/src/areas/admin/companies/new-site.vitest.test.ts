@@ -1,0 +1,103 @@
+import { createElement, type ComponentType } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
+import { loaded, loading } from '../shared/model'
+import type { CompanyWithSites } from '../shared/api'
+import { designScreen as sitesScreen } from '../sites/fixtures'
+import * as model from './model'
+import { CompaniesView } from './view/CompaniesView'
+
+// A window is drawn where it stands, so its fields can be read.
+vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
+vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
+vi.stubGlobal('document', { body: null, activeElement: null })
+
+/** The window "New site": a site stands in its company's country until somebody says another one; nothing is Italian by itself. */
+
+const demo = COMPANIES[0]!
+/** A company of Pakistan that was made with the clock of Rome, as they were before a company took the clock of its country. */
+const FAR: CompanyWithSites = { ...demo, id: '0190f0e2-7777-7000-8000-000000000001', code: 'FAR', legalName: 'Seed Leather Works (Pvt) Ltd', country: 'PK', address: { line1: '1 Seed Road', postalCode: '51310', city: 'Seedpur', country: 'PK' }, timezone: 'Europe/Rome', sites: [] }
+const typed = { name: 'Plant', code: 'P1', line1: '2 Seed Road', postalCode: '51310', city: 'Seedpur' }
+
+describe('a new site stands where its company does', () => {
+  it('starts with the country of the company and the clock of that country, and is stored there', () => {
+    const draft = model.blankSite(FAR)
+    expect(draft).toMatchObject({ companyId: FAR.id, country: 'PK', timezone: 'Asia/Karachi' })
+    expect(model.siteAddress({ ...draft, ...typed })).toEqual({ line1: '2 Seed Road', postalCode: '51310', city: 'Seedpur', province: null, country: 'PK' })
+    expect(model.blankSite(demo)).toMatchObject({ country: 'IT', timezone: 'Europe/Rome' })
+    // The country of the registered office counts before the one the company was made with.
+    expect(model.blankSite({ ...FAR, address: { ...FAR.address!, country: 'AE' } })).toMatchObject({ country: 'AE', timezone: 'Asia/Dubai' })
+  })
+
+  it('takes another country, and the clock follows; a country with several clocks asks for one', () => {
+    const draft = { ...model.blankSite(FAR), ...typed }
+    const inItaly = model.siteInCountry(draft, 'IT', FAR)
+    expect(inItaly).toMatchObject({ ...typed, country: 'IT', timezone: 'Europe/Rome' })
+    expect(model.siteAddress(inItaly)?.country).toBe('IT')
+    const wide = model.siteInCountry(draft, 'US', FAR)
+    expect(wide.timezone).toBe('')
+    expect(model.newSiteProblems(wide, [], FAR)).toEqual({ timezone: 'form.required' })
+    expect(model.newSiteProblems({ ...wide, timezone: 'America/New_York' }, [], FAR)).toEqual({})
+    // A clock that somebody picked stays while it is one of the country's.
+    expect(model.siteInCountry({ ...wide, timezone: 'America/Denver' }, 'US', FAR).timezone).toBe('America/Denver')
+  })
+
+  it('takes the country and the clock of the other company when the company is changed; what was typed stays', () => {
+    expect(model.siteAtCompany({ ...model.blankSite(demo), ...typed }, FAR)).toMatchObject({ ...typed, companyId: FAR.id, country: 'PK', timezone: 'Asia/Karachi' })
+  })
+
+  it('never drops a country that was chosen: another one than the company’s asks for the address that keeps it', () => {
+    const bare = { ...model.blankSite(FAR), name: 'Plant', code: 'P1' }
+    expect(model.newSiteProblems(bare, [], FAR)).toEqual({})
+    expect(Object.keys(model.newSiteProblems(model.siteInCountry(bare, 'IT', FAR), [], FAR)).sort()).toEqual(['city', 'line1', 'postalCode'])
+  })
+})
+
+describe('the window opened by its address', () => {
+  const draw = (companies: model.CompaniesViewModel['companies'], locale: (typeof LOCALES)[number] = 'en') =>
+    renderToStaticMarkup(
+      createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin', 'lists', 'ds-words', 'parties']) }, createElement(CompaniesView, { model: { prefix: PREFIX, companies, asOf: null, can: { manageCompanies: true, viewSites: true, manageSites: true }, currentCompanyId: null, query: '', showArchived: false, collapsed: [], pages: 1, dialog: 'new-site', dialogCompanyId: FAR.id } } as never)),
+    )
+
+  it('waits for the companies: nothing is filled in before their country is known', () => {
+    expect(model.dialogToShow('new-site', loading())).toBeNull()
+    expect(model.dialogToShow('new-site', loaded([FAR]))).toBe('new-site')
+    expect(draw(loading())).not.toContain('<select')
+  })
+
+  it('shows the country, and it can be changed', () => {
+    for (const locale of LOCALES) {
+      const html = draw(loaded([FAR, demo]), locale)
+      expect(html, locale).toMatch(/<option value="PK" selected="">/)
+      expect(html, locale).toMatch(/<option value="Asia\/Karachi" selected="">/)
+    }
+  })
+})
+
+describe('a site that says Italy while its company is elsewhere', () => {
+  it('asks on its page, with one press for who keeps the sites', () => {
+    const page = (id: string, locale: (typeof LOCALES)[number] = 'en') => {
+      const View = sitesScreen.view as unknown as ComponentType<{ model: unknown }>
+      return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin', 'lists', 'records', 'ds-words']) }, createElement(View, { model: sitesScreen.cases.find((item) => item.id === id)!.model })))
+    }
+    expect(page('other-country')).toContain('This site says Italy, its company stands in Pakistan. Is that right?')
+    expect(page('other-country')).toContain('It stands in Pakistan')
+    expect(page('other-country', 'it')).toContain('La sede è in Pakistan')
+    expect(page('structure')).not.toContain('Is that right?')
+  })
+
+  const site = { ...SITES[0]!, address: { line1: '2 Seed Road', postalCode: '51310', city: 'Seedpur', country: 'IT' } }
+
+  it('is asked about, never changed by itself; one press puts it where the company is, with its clock', () => {
+    expect(model.siteCountryDoubt(site, 'PK')).toEqual({ site: 'IT', company: 'PK' })
+    expect(model.siteCountryDoubt(site, 'IT')).toBeNull()
+    expect(model.siteCountryDoubt({ ...site, address: null }, 'PK')).toBeNull()
+    expect(model.siteCountryDoubt({ ...site, address: { ...site.address, country: 'PK' } }, 'PK')).toBeNull()
+    expect(model.siteMovedTo({ ...site, timezone: 'Europe/Rome' }, 'PK')).toEqual({ address: { ...site.address, country: 'PK' }, timezone: 'Asia/Karachi' })
+    expect(model.siteMovedTo({ ...site, timezone: 'Asia/Karachi' }, 'PK')).toEqual({ address: { ...site.address, country: 'PK' } })
+  })
+})

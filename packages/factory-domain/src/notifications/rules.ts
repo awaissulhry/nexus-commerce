@@ -87,7 +87,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.approval.nudged': { en: '{actor} reminds you: quote {record} still waits for your approval', it: '{actor} ti ricorda: il preventivo {record} aspetta ancora la tua approvazione' },
   // B-W2a-35 (modules/plant): a machine problem reported (to who triages it), an unsafe one, a job given to a technician.
   // modules/people: somebody left with baskets on their name (to the leaders of the team; only where the site may say who works on what).
-  'notifications.people.freeBaskets': { en: '{record}: {title} left. Baskets free now: {count}', it: '{record}: {title} non lavora più qui. Ceste libere ora: {count}' },
+  'notifications.people.freeBaskets': { en: '{record}: {title} left. Baskets free now: {count}', it: '{record}: {title} non lavora più qui. Cesti liberi ora: {count}' },
   'notifications.plant.worksAgain': { en: '{record} works again ({title})', it: '{record} funziona di nuovo ({title})' },
   'notifications.plant.reported': { en: 'A machine problem was reported on {record}: {title}', it: 'Segnalato un problema sulla macchina {record}: {title}' },
   'notifications.plant.unsafe': { en: '{record} was marked unsafe ({title}): it stays do-not-use until a technician signs it safe', it: '{record} è stata segnalata non sicura ({title}): resta fuori uso finché un tecnico non la dichiara sicura' },
@@ -103,7 +103,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.security.drillDue': { en: 'The next restore drill is due on {title}: the last one that passed was on {record}', it: 'La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}' },
   // The factory's own mailbox lets no mail out ({title}: its address): to who manages the connections (platform/email-out/mailbox/notices.ts).
   'notifications.mailbox.stopped': { en: 'No mail leaves from {title} any more: connect the mailbox again', it: 'Da {title} non parte più nessuna email: ricollega la casella' },
-  'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: new ones wait and go by themselves', it: 'Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole' },
+  'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: papers and messages wait and go by themselves', it: 'Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli' },
+  'notifications.mailbox.codes': { en: 'Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand', it: 'Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano' },
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },

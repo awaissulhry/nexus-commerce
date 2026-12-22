@@ -146,6 +146,8 @@ export const stationStateContract = defineContract({
       /** The emergency number of the country the site stands in. */
       emergency: z.string(),
       station: stationOut.nullable(),
+      /** At no station: the place a call from here says (the department picked); null: not known, it is asked after the call. */
+      place: z.string().nullable(),
       /** The tiles: the site's active types in their order, each with this station's open call of it. */
       tiles: z.array(output({ type: typeOut.pick({ id: true, code: true, kind: true, labelIt: true, labelEn: true, labelI18n: true, icon: true, colour: true, sortOrder: true }), open: callRecordOut.nullable() })),
       /** This station's open calls (an inactive type's still open call too). */

@@ -100,8 +100,8 @@ function clockOf(at: Date, now: Date, timeZone: string): string {
   return words(at, day) === words(now, day) ? time : `${words(at, day)} ${time}`
 }
 
-/** The notices that did not know where the person is. */
-const PLACE_NOT_TOLD: readonly MessageKey[] = [RAISED.UNKNOWN, RAISED.BASKET, RAISED_LATE.UNKNOWN, RAISED_LATE.BASKET, ESCALATED.UNKNOWN, ESCALATED.BASKET]
+/** The notices of a call from no station: they say its place, its basket, or that nobody knows the place. */
+const PLACE_SAID: readonly MessageKey[] = (['NEAR', 'UNKNOWN', 'BASKET'] as const).flatMap((told) => [RAISED[told], RAISED_LATE[told], ESCALATED[told]])
 const PLACE_TOLD = 'notifications.calls.placeTold' satisfies MessageKey
 
 /**
@@ -242,8 +242,8 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       return drafts
     },
   },
-  // The place of a call became known after it was told as "not known" (or by its basket): whoever read that is told where to go. Once for
-  // each place, only while the call is open.
+  // The place of a call became known after it was told as "not known" (or by its basket), or its person went to another one: whoever read the
+  // place before is told where to go now. Once for each place, only while the call is open.
   {
     name: 'calls.placeTold',
     events: ['help_call.changed'],
@@ -253,13 +253,13 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const call = await context.tx.helpCall.findUnique({ where: { id: payload.callId }, select: TOLD })
       if (!call || !call.standsElsewhere || call.place === null || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
-      const before = await context.tx.notification.findMany({ where: { recordType: 'HelpCall', recordId: payload.callId, messageKey: { in: [...PLACE_NOT_TOLD, PLACE_TOLD] } }, select: { userId: true, messageKey: true, recordLabel: true } })
+      const before = await context.tx.notification.findMany({ where: { recordType: 'HelpCall', recordId: payload.callId, messageKey: { in: [...PLACE_SAID, PLACE_TOLD] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true, recordLabel: true } })
       const { labelFor, about } = await toldOf(context.tx, call, before.map((row) => row.userId))
-      const knows = new Set(before.filter((row) => row.messageKey === PLACE_TOLD && row.recordLabel === labelFor(row.userId)).map((row) => row.userId))
+      const last = new Map(before.map((row) => [row.userId, row.recordLabel]))
       const hears = await officeEarsOf(context, scope, isPerPersonCode(call.type.code))
       const drafts: Draft[] = []
-      for (const userId of new Set(before.map((row) => row.userId))) {
-        const reader = knows.has(userId) ? null : await context.reader(userId)
+      for (const [userId, label] of last) {
+        const reader = label === labelFor(userId) ? null : await context.reader(userId)
         if (!reader || !(isPerPersonCode(call.type.code) ? hears(reader, userId, [userId]) : holds(reader.actor, HOME_VIEW) && can(reader.actor, PRODUCTION_CALLS_ANSWER, scope))) continue
         if (call.workOrder && !isPerPersonCode(call.type.code) && !reachesWorkOrder(reader.actor, PRODUCTION_CALLS_ANSWER, { ...scope, partyId: call.workOrder.partyId })) continue
         drafts.push({

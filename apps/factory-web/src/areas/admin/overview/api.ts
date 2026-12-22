@@ -45,6 +45,7 @@ const setupSchema = z.object({
   emergency: z.object({ sites: z.array(siteEmergencySchema.extend({ companyId: z.string(), name: z.string(), may: z.boolean() })) }).nullable(),
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
   cartons: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), boxes: z.number(), missing: z.array(z.object({ name: z.string(), lengthCm: z.number(), widthCm: z.number(), heightCm: z.number(), maxWeightKg: z.number() })), may: z.boolean() })) }).nullable(),
+  packages: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
   products: z.object({ may: z.boolean(), count: z.number() }).nullable(),
   prices: z.object({ may: z.boolean(), ready: z.boolean(), draft: z.boolean() }).nullable(),
   customers: z.object({ may: z.boolean(), count: z.number() }).nullable(),
@@ -91,3 +92,7 @@ const fillAnswer = z.object({
 export type FillAnswer = z.infer<typeof fillAnswer>
 
 export const fillIn = (api: ApiClient, body: FillBody, idempotencyKey: string): Promise<FillAnswer> => api.post('/admin/setup/fill', { body, schema: fillAnswer, idempotencyKey })
+
+/** Whether the customers of a company can ask for a package in the portal: the switch of Carriers & shipping (shipping.settings.manage). */
+export const switchPackages = (api: ApiClient, companyId: string, on: boolean, idempotencyKey: string): Promise<void> =>
+  api.request('PUT', '/shipping/package-rules', { body: { companyId, portalOn: on }, schema: z.object({ company: z.object({ portalOn: z.boolean() }) }), idempotencyKey }).then(() => undefined)

@@ -1,0 +1,49 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
+import type { TodayAnswer, TodayItem } from '../model'
+import { needHref, ordersOf, plainAmount } from '../print-needs/model'
+import { mayReady } from './FactoryReady'
+import { queueOf } from './my-queue'
+
+const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
+const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts'> => ({
+  items,
+  nextCursor,
+  counts: { total: items.length, now: 0, tiles: [{ tile: 'ALERT', count: alerts, complete: true }], byKind: [] },
+})
+
+describe('"Needs you" counts everything only this person can solve', () => {
+  it('what they are asked to decide, their tasks, where they were named: each once; the alerts are only counted', () => {
+    const mine = queueOf([answer([item('a', 'APPROVAL'), item('x', 'ALERT')], 4), answer([item('t', 'TASK'), item('a', 'APPROVAL')], 4), answer([item('m', 'MENTION')], 0, 'next')])
+    expect(mine.items.map((row) => row.key)).toEqual(['a', 't', 'm'])
+    expect([mine.alerts, mine.more]).toEqual([4, true])
+    expect(queueOf([answer([])])).toEqual({ items: [], more: false, alerts: 0 })
+  })
+
+  it('a missing thing opens the place where it is solved', () => {
+    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' } })).toBe('/w/demo/products/styles/s-1?tab=compliance')
+    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' } })).toBe('/w/demo/products/styles/s-1?tab=bom')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' } })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' } })).toBe('/w/demo/warehouse/stock?item=i-1')
+    expect(ordersOf({ orders: [{ id: '1', number: 'SEED-1' }, { id: '2', number: 'SEED-2' }], count: 5 })).toEqual({ named: 'SEED-1, SEED-2', more: 3 })
+    expect([plainAmount('12.5000'), plainAmount('3.0000'), plainAmount('40')]).toEqual(['12.5', '3', '40'])
+  })
+
+  it('"Get the factory ready" is for who keeps the company', () => {
+    expect(mayReady(['companies.view', 'companies.manage'])).toBe(true)
+    expect(mayReady(['companies.view'])).toBe(false)
+  })
+
+  it('never says that nothing waits while the bell has a new line; every word is there in both languages', () => {
+    const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(page.indexOf('waiting === 0 && unread > 0')).toBeGreaterThan(-1)
+    expect(page.indexOf('waiting === 0 && unread > 0')).toBeLessThan(page.indexOf("t('orders.needsNone')"))
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, catalogueFor(locale, 'today', 'office'))
+      for (const kind of ['CERTIFICATE', 'PRODUCT', 'MATERIAL']) for (const key of [`orders.lacks.${kind}`, `orders.lacks.press.${kind}`]) expect(t(key, { name: 'Seed suit', amount: '3 m' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
+      for (const key of ['orders.bell', 'orders.alerts', 'orders.ready.sub', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
+    }
+  })
+})

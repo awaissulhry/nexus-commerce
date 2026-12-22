@@ -722,8 +722,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id) } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(device?.device.id ?? null), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
+        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id, device.site.emergencyNumber) } : null,
+        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {

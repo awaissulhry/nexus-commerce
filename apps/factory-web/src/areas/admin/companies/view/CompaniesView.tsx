@@ -15,10 +15,14 @@ import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { adminHref, shownOf } from '../../shared/model'
 import { FrameState, ListKeysHelp, ListSearch, NoticeBanner, PageHead } from '../../shared/view/parts'
 import {
+  blankSite,
+  dialogToShow,
   issueKey,
   newSiteProblems,
   italianCompany,
   readiness,
+  siteAtCompany,
+  siteInCountry,
   treeRows,
   type CompaniesViewModel,
   type NewSiteDraft,
@@ -197,7 +201,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
       />
 
       <NewSiteModal
-        open={dialog === 'new-site'}
+        open={dialogToShow(dialog, model.companies) === 'new-site'}
         companies={(items ?? []).filter((company) => company.status === 'ACTIVE')}
         companyId={model.dialogCompanyId ?? null}
         taken={siteCodes}
@@ -232,17 +236,16 @@ export function NewSiteModal({
 }) {
   const t = useT('admin')
   const first = companyId ?? companies[0]?.id ?? ''
-  const countryOf = (id: string) => { const of = companies.find((company) => company.id === id); return (of?.address?.country || of?.country || 'IT').toUpperCase() }
-  const blank = (id: string): NewSiteDraft => ({ companyId: id, name: '', kind: 'PLANT', code: '', timezone: companies.find((company) => company.id === id)?.timezone ?? 'Europe/Rome', line1: '', postalCode: '', city: '', province: '', country: countryOf(id) })
-  const [draft, setDraft] = useState<NewSiteDraft>(() => blank(first))
+  const companyOf = (id: string) => companies.find((company) => company.id === id)
+  const [draft, setDraft] = useState<NewSiteDraft>(() => blankSite(companyOf(first)))
   const [tried, setTried] = useState(false)
   useEffect(() => {
     if (open) {
-      setDraft(blank(first))
+      setDraft(blankSite(companyOf(first)))
       setTried(false)
     }
   }, [open, first])
-  const problems = newSiteProblems(draft, taken)
+  const problems = newSiteProblems(draft, taken, companyOf(draft.companyId))
   const ready = Object.keys(problems).length === 0
   const shown = (field: keyof NewSiteDraft) => (tried && problems[field] ? t(problems[field]!) : undefined)
   const submit = async () => {
@@ -278,7 +281,7 @@ export function NewSiteModal({
       >
         {problem && <Banner tone="danger" title={t(problem)} />}
         <Field label={t('org.field.company')} required error={shown('companyId')}>
-          <Select value={draft.companyId} onChange={(event) => setDraft({ ...draft, companyId: event.target.value, country: countryOf(event.target.value), timezone: companies.find((company) => company.id === event.target.value)?.timezone ?? draft.timezone })}>
+          <Select value={draft.companyId} onChange={(event) => setDraft(siteAtCompany(draft, companyOf(event.target.value)))}>
             {companies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.legalName}
@@ -302,8 +305,8 @@ export function NewSiteModal({
           <Field label={t('org.field.code')} hint={t('org.field.siteCodeHint')} required error={shown('code')}>
             <Input className="fw-adm-code" value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value.toUpperCase() })} />
           </Field>
-          <Field label={t('org.field.timezone')}>
-            <TimeZoneSelect value={draft.timezone} country={companies.find((company) => company.id === draft.companyId)?.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
+          <Field label={t('org.field.timezone')} error={shown('timezone')}>
+            <TimeZoneSelect value={draft.timezone} country={draft.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
         <Field label={t('org.field.line1')} error={shown('line1')}>
@@ -322,7 +325,7 @@ export function NewSiteModal({
             </Field>
           )}
           <Field label={t('org.field.country')}>
-            <CountrySelect value={draft.country} onChange={(country) => setDraft({ ...draft, country })} />
+            <CountrySelect value={draft.country} onChange={(country) => setDraft(siteInCountry(draft, country, companyOf(draft.companyId)))} />
           </Field>
         </div>
       </form>

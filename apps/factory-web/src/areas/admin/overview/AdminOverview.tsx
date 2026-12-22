@@ -17,19 +17,19 @@ import { BankWindow, type BankOf } from '../new-company/BankWindow'
 import { NewCompany } from '../new-company/NewCompany'
 import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '../../products/styles/routing/builder/departments-api'
 import { refusalOf } from '../../products/styles/routing/builder/model'
-import { listAccounts } from '../connections/api'
 import { readAttention, type Attention, type AttentionItem } from '../security/api'
 import { attentionWords } from '../security/view/AttentionSection'
 import { readSettingsFacts } from '../settings/api'
 import { cardsFor, companiesCard, connectionsCard, floorCard, papersCard, peopleCard, type CardAct, type CardContext, type CardFacts, type CardModel } from '../settings/cards'
 import { LoginsCard, type LoginsHandle } from '../settings/LoginsCard'
-import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
+import type { listCompanies, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
 import { putEmergency, type EmergencySite } from '../shared/emergency/emergency'
 import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
-import { fillIn, readSetup, type FillBody } from './api'
+import { fillIn, switchPackages, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
-import { POINT_READ, READ_RIGHTS, readyLists, type OverviewViewModel, type Read, type ReadName, type SetupNotice } from './model'
+import { POINT_READ, READ_RIGHTS, readyLists, type OverviewViewModel, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
+import { overviewReads } from './reads'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { PartsWindow } from '../parts/PartsWindow'
 import { readRules } from '../rules/api'
@@ -95,17 +95,7 @@ export function AdminOverview() {
         return
       }
       if (!quiet) setFacts((current) => ({ ...current, [name]: CHECKING }))
-      const work: Record<FactName, () => Promise<unknown>> = {
-        companies: () => listCompanies(api),
-        setup: () => readSetup(api),
-        identities: () => listIdentities(api),
-        devices: () => listDevices(api),
-        printers: () => listPrinters(api),
-        privacy: () => privacyOverview(api),
-        accounts: () => listAccounts(api),
-        workers: () => listWorkers(api),
-        more: () => readSettingsFacts(api),
-      }
+      const work: Record<FactName, () => Promise<unknown>> = { ...overviewReads(api), more: () => readSettingsFacts(api) }
       try {
         const value = await work[name]()
         setFacts((current) => ({ ...current, [name]: { state: 'ok', value } }))
@@ -164,8 +154,8 @@ export function AdminOverview() {
   // "Find a setting…" also finds what is started here: a company, a person, a login, a tablet.
   const find = useMemo(() => [...settingsFor(context.can, session.company?.id ?? null, (part) => usesPart(session, part)), ...actsFor(context.can).filter((act) => STARTED_HERE.has(act.id))], [context, session])
   // A page with a card stands on the card; a person without the card finds the page in the list.
-  const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) }))].filter((group) => group.entries.length > 0)
-  const rest = find.filter((entry) => entry.listed && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
+  const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && !entry.off && entry.place === id) }))].filter((group) => group.entries.length > 0)
+  const rest = find.filter((entry) => entry.listed && !entry.off && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
   if (rest.length > 0) {
     const app = others.find((group) => group.id === 'app')
     if (app) app.entries = [...rest, ...app.entries]
@@ -232,6 +222,21 @@ export function AdminOverview() {
     } catch (error) {
       if (inWindow) setNumberProblem(problemKey(error))
       else setNotice({ kind: 'problem', key: problemKey(error) })
+    } finally {
+      await readOne('setup', true)
+      setBusy(false)
+    }
+  }
+
+  /** The customers of a company can ask for a package: on with one press, and back from the message. */
+  const packages = async (company: PackagesOf, on: boolean) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await switchPackages(api, company.companyId, on, newIdempotencyKey())
+      setNotice({ kind: 'packages', on, companyId: company.companyId, name: company.name })
+    } catch (error) {
+      setNotice({ kind: 'problem', key: problemKey(error) })
     } finally {
       await readOne('setup', true)
       setBusy(false)
@@ -311,6 +316,7 @@ export function AdminOverview() {
           setNumberProblem(null)
           setNumberOf(site)
         },
+        onPackages: (company, on) => void packages(company, on),
         onTick: tick,
         onSay: (entry) => openDialog({ kind: 'work', tick: entry }),
         onAnother: () => openDialog({ kind: 'new' }),

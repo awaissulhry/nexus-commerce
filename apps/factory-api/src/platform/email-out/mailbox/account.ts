@@ -48,6 +48,8 @@ const settingsSchema = z.object({
   limitHitAt: z.string().nullable(),
   /** When somebody was last told that the day is full (once a day: queue.ts sayFull). */
   fullSaidAt: z.string().nullable().default(null),
+  /** The same for the codes and links people without a login ask for (they have a number of their own). */
+  codesSaidAt: z.string().nullable().default(null),
   /** Nobody answers there: since when, the last try, what it was, and when it was said (it lasted: NO_ANSWER_SAID_MS). */
   silence: z.object({ since: z.string(), triedAt: z.string(), problem: z.enum(MAILBOX_PROBLEMS), saidAt: z.string().nullable() }).nullable().default(null),
 })

@@ -8,8 +8,9 @@ import type { RuleTab } from '@nexus/factory-domain/org/rules'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PageBand } from '../../../people/structure/parts/PageBand'
+import { settingPageOf } from '../../../../shell/palette/find-list'
 import { cardOf } from '../cards'
-import { ALWAYS, answersOf, dayOf, NS, shownOf, tabsOf, type RuleRow, type Show } from '../model'
+import { ALWAYS, answersOf, type ChangedOnly, historyOf, NS, shownOf, tabsOf, type RuleRow, type Show } from '../model'
 import '../rules.css'
 
 /**
@@ -29,8 +30,14 @@ export interface RulesListModel {
   readonly mayAudit: boolean
   /** The page Settings is in this person's menu: the way back to it. */
   readonly maySettings: boolean
+  /** "Changed by us": only mine, only this month; `monthStart` is its first moment. */
+  readonly mine?: boolean
+  readonly month?: boolean
+  readonly monthStart?: string
   /** What one press on "Back to the usual" did. */
   readonly back?: RuleBack
+  /** Whether the window of a rule shows its card to this person (absent: it does). */
+  readonly opens?: (rule: RuleRow['id']) => boolean
   /** The technician's rules unfolded (else folded until pressed). */
   readonly technical?: boolean
 }
@@ -38,6 +45,7 @@ export interface RulesListModel {
 export interface RulesListActions {
   readonly onTab?: (tab: RuleTab) => void
   readonly onShow?: (show: Show) => void
+  readonly onOnly?: (only: { readonly mine?: boolean; readonly month?: boolean }) => void
   readonly onQuery?: (query: string) => void
   readonly onSite?: (siteId: string) => void
   readonly onChange?: (row: RuleRow) => void
@@ -58,12 +66,13 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
   const t = useT(NS)
   const f = useT('find')
   const { rows, query, show, prefix } = model
-  const acts: RowActs = { back: model.back, onChange: actions?.onChange, onBack: actions?.onBack }
+  const acts: RowActs = { prefix, back: model.back, opens: model.opens, onChange: actions?.onChange, onBack: actions?.onBack }
   const searching = query.trim() !== ''
   const everywhere = searching || show === 'changed'
   const tabs = tabsOf(rows)
   const tab = tabs.some((entry) => entry.id === model.tab) ? model.tab : (tabs[0]?.id ?? model.tab)
-  const shown = shownOf(rows, { tab, show, query }, f)
+  const only: ChangedOnly = { mine: model.mine ?? false, since: model.month ? (model.monthStart ?? null) : null }
+  const shown = shownOf(rows, { tab, show, query, only }, f)
   const changed = rows.filter((row) => row.changed).length
   const nothing = shown.groups.length === 0 && shown.technical.length === 0
   return (
@@ -86,12 +95,22 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
         {tabs.length > 1 && <Tabs ariaLabel={t('tabs')} overflow="scroll" active={everywhere ? '' : tab} tabs={tabs.map((entry) => ({ id: entry.id, label: t(`tab.${entry.id}`), count: entry.count }))} onChange={(id) => actions?.onTab?.(id as RuleTab)} />}
         <div className="fw-rul-tools">
           <span className="fw-rul-show" role="group" aria-label={t('show')}>
-            <FilterChip size="md" pressed={show === 'all'} count={rows.length} onClick={() => actions?.onShow?.('all')}>
+            <FilterChip size="md" pressed={show === 'all'} count={rows.filter((row) => !row.off).length} onClick={() => actions?.onShow?.('all')}>
               {t('all')}
             </FilterChip>
             <FilterChip size="md" pressed={show === 'changed'} count={changed} onClick={() => actions?.onShow?.('changed')}>
               {t('changed')}
             </FilterChip>
+            {show === 'changed' && (
+              <>
+                <FilterChip size="md" pressed={only.mine} onClick={() => actions?.onOnly?.({ mine: !only.mine })}>
+                  {t('byMe')}
+                </FilterChip>
+                <FilterChip size="md" pressed={only.since !== null} onClick={() => actions?.onOnly?.({ month: only.since === null })}>
+                  {t('thisMonth')}
+                </FilterChip>
+              </>
+            )}
           </span>
           {model.sites.length > 1 && (
             <Select size="sm" aria-label={t('site')} value={model.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value)}>
@@ -205,12 +224,14 @@ export interface RuleBack {
   readonly problem: { readonly id: string; readonly key: string } | null
 }
 interface RowActs {
+  readonly prefix: string
   readonly back?: RuleBack | undefined
+  readonly opens?: ((rule: RuleRow['id']) => boolean) | undefined
   readonly onChange?: ((row: RuleRow) => void) | undefined
   readonly onBack?: ((row: RuleRow, undo: boolean) => void) | undefined
 }
 
-function Rule({ row, back, onChange, onBack }: { row: RuleRow } & RowActs) {
+function Rule({ row, back, prefix, opens, onChange, onBack }: { row: RuleRow } & RowActs) {
   const t = useT(NS)
   const f = useT('find')
   const locale = useLocale()
@@ -219,9 +240,17 @@ function Rule({ row, back, onChange, onBack }: { row: RuleRow } & RowActs) {
   const undo = back?.undoable.has(row.id) === true && !row.changed
   return (
     <tr data-changed={row.changed || undefined}>
-      <th scope="row">{question}</th>
+      <th scope="row">
+        {question}
+        {row.off && <span className="fw-rul-off">{f('off', { part: f(`part.${row.off}`) })}</span>}
+      </th>
       <td data-label={t('col.now')} className="fw-rul-now">
         {now}
+        {row.others && (
+          <Link className="fw-rul-others" href={`${prefix}${settingPageOf(row.id)}`}>
+            {t(`others.${row.others.of}`, { count: row.others.count })}
+          </Link>
+        )}
       </td>
       <td data-label={t('col.usual')} className="fw-rul-usual">
         <span>{usual}</span>
@@ -240,16 +269,16 @@ function Rule({ row, back, onChange, onBack }: { row: RuleRow } & RowActs) {
         {row.changed ? (
           <span className="fw-rul-who">
             <Pill tone="info">{t('isChanged')}</Pill>
-            <span>{row.changedAt ? (row.changedBy ? t('by', { name: row.changedBy.name, day: dayOf(row.changedAt, locale) }) : dayOf(row.changedAt, locale)) : t('someone')}</span>
+            <span>{historyOf(row, t, locale)}</span>
           </span>
         ) : (
-          t('never')
+          historyOf(row, t, locale)
         )}
       </td>
       <td className="fw-rul-act">
         {cardOf(row.id).onlyShown ? (
           <span className="fw-rul-only">{t('onlyShown')}</span>
-        ) : (
+        ) : opens && !opens(row.id) ? null : (
         <Button size="sm" onClick={() => onChange?.(row)} aria-label={t(row.mayChange ? 'changeOf' : 'lookOf', { question })}>
           {t(row.mayChange ? 'change' : 'look')}
         </Button>

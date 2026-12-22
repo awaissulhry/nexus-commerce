@@ -321,5 +321,20 @@
     "addTablet": "a screen for the floor",
     "addPrinter": "for labels and papers",
     "newCompany": "a second firm, ready to take orders"
+  },
+  "off": "Belongs to: {part}, not used yet",
+  "part": {
+    "chains": "Production lines",
+    "cuttingRoom": "Cutting room",
+    "outsideWork": "Other workshops",
+    "piecePay": "Pay for each piece",
+    "clock": "Clock, shifts and skills",
+    "workPapers": "Italian work papers",
+    "bookkeeper": "Files for the bookkeeper",
+    "fullQuality": "Full quality",
+    "planAhead": "Plan weeks ahead",
+    "riders": "Rider files",
+    "giveOut": "Give-out lists and a second site",
+    "samples": "Samples and projects"
   }
 }

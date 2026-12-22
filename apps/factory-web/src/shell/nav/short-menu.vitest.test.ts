@@ -5,6 +5,9 @@ import { findAreaNavPlace, type AreaNav, type AreaNavItem } from '@nexus/ui/patt
 import { permissionCheck } from '../../lib/session/session'
 import { CATALOGUE } from '../../lib/i18n/messages'
 import { navPages, OFFICE_NAV, officeNavFor, officePlacesFor, translateNav } from './office-nav'
+import { PRODUCTION_TABS } from '../../areas/production/_shared/view/ProductionTabs'
+import { BUYING_TABS } from '../../areas/purchasing/buying/model'
+import { STOCK_TABS } from '../../areas/warehouse/stock-now/model'
 import { actsFor } from '../palette/find-list'
 import { areaDoorOf, ELSEWHERE, homeOf, lastInMenu, placeTabs, SHORT_AREAS, shortHeadOf, shortMenuOf, shortSubKey } from './short-menu'
 
@@ -81,7 +84,7 @@ describe('every role keeps every page', () => {
 })
 
 /** Pages a role may open that no row of its short menu holds: found by the search and by their address, and why that is enough. */
-const SETUP = ['products-colours', 'products-options', 'products-settings-page', 'products-sizes']
+const SETUP = ['products-set-up']
 const BY_SEARCH: Readonly<Record<string, readonly string[]>> = {
   // "Ask to buy…" of everybody who is no buyer is an act of the search; reports of the area without the row Reports; the rules of one area.
   admin: ['people-reports', 'purchasing-requests'],
@@ -132,16 +135,23 @@ describe('the menu of a person', () => {
 describe('tabs, heading, last page', () => {
   const owner = menuFor(roleOf('owner'))
   it('a page of a row shows the row’s pages as tabs, by the short words; the heading is the row’s; a page that is no tab keeps its own name', () => {
-    const tabs = placeTabs(owner.today, none, '/warehouse/receipts')
-    expect(tabs.map((entry) => [entry.id, entry.active])).toEqual([['warehouse-stock', false], ['warehouse-receipts', true], ['warehouse-counts', false], ['warehouse-moves', false]])
+    const tabs = placeTabs(owner.today, none, '/finance/bank')
+    expect(tabs.map((entry) => [entry.id, entry.active])).toEqual([['finance-payments', false], ['finance-bank', true], ['finance-payables-page', false]])
     const menu = english(owner.menu)
     const whole = english(OFFICE_NAV)
     expect(shortHeadOf(menu, whole, '/warehouse/receipts')).toMatchObject({ title: 'Stock', area: { id: 'warehouse' } })
     expect(shortHeadOf(menu, whole, '/warehouse/hides')).toMatchObject({ title: 'Hides', area: { id: 'warehouse' } })
     expect(shortHeadOf(menu, whole, '/planning/promise')).toMatchObject({ title: 'Promise dates', area: null })
-    expect(placeTabs(owner.today, none, '/warehouse/receipts/123')).toEqual([])
+    expect(placeTabs(owner.today, none, '/finance/payments/123')).toEqual([])
     expect(placeTabs(owner.today, none, '/warehouse/hides')).toEqual([])
     expect(placeTabs(owner.today, none, '/products/materials')).toEqual([])
+  })
+  it('a row whose pages draw their tabs themselves names the very same pages, and the frame draws none over them', () => {
+    const own = { production: PRODUCTION_TABS.map((id) => `/production/${id}`), stock: STOCK_TABS.map((entry) => entry.path), buying: BUYING_TABS.map((entry) => entry.path) }
+    const address = new Map(rows(OFFICE_NAV).map((row) => [row.id, row.href]))
+    const found = SHORT_AREAS.flatMap((area) => area.rows).filter((row) => row.tabsOnPage)
+    expect(Object.fromEntries(found.map((row) => [row.id, row.tabs.map((entry) => address.get(entry.row))]))).toEqual(own)
+    for (const path of Object.values(own).flat()) expect(placeTabs(owner.today, all, path), path).toEqual([])
   })
   it('a tab of a part comes and goes with the part', () => {
     const ids = (uses: (part: Part) => boolean) => placeTabs(owner.today, uses, '/people/employees').map((entry) => entry.id)

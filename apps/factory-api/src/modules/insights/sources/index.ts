@@ -32,6 +32,7 @@ import { reminders } from './reminders'
 // B-SA-044: work-order changes waiting for who may apply them.
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
+import { floorAsks } from './floor-asks'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
 
@@ -82,6 +83,8 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   WORK_ORDER_CHANGE: workOrderChanges,
   // The designer's wall: what waits for one press of the office (the Approvals tile; opened in the order's chat).
   DESIGNER_WAITS: designerWaits,
+  // A worker's question to the designer (the Approvals tile; answered or given to a designer on the row).
+  FLOOR_ASK: floorAsks,
   // The floor calls: broken machines nobody goes to yet.
   MACHINE_BROKEN: machinesBroken,
   // The factory's own mailbox lets no mail out (integrations.manage; repaired on Connections).

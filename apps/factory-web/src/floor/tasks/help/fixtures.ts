@@ -81,6 +81,7 @@ export const designScreen = defineDesignScreen<HelpViewModel>({
     { id: 'tiles-saved', label: 'A call still on this tablet', model: model({ kind: 'tiles' }, station(), { queued: [{ clientEventId: 'queued-1', typeId: QUALITY.id, at: AT, workerId: 'worker-1' }] }) },
     { id: 'tiles-offline', label: 'Offline: honest, the call waits on this tablet', model: model({ kind: 'tiles' }, station(), { online: false, asOf: AT }), note: 'Design: "No network: the call waits on this tablet. Call out loud or use the line lamp."' },
     { id: 'tiles-no-station', label: 'An own phone, no department picked: every button works at once', model: model({ kind: 'tiles' }, station([], { station: null })) },
+    { id: 'tiles-place-known', label: 'An own phone, a department picked: the call says it, so nothing is asked after it', model: model({ kind: 'tiles' }, station([], { station: null, place: 'Stitching' })) },
     { id: 'call-where', label: 'Sent from no station: where are you? Asked after the call', model: model({ kind: 'call', callId: 'call-safety' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS }) },
     { id: 'call-where-offline', label: 'The same with no network', model: model({ kind: 'call', callId: 'call-safety' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS, online: false, asOf: AT }) },
     { id: 'call-where-failed', label: 'The place was not sent; the call is', model: model({ kind: 'call', callId: 'call-safety', placing: 'failed' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS }) },

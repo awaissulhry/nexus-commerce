@@ -139,6 +139,7 @@
       "users_endSessions": "ha terminato tutte le sessioni di",
       "roles_archive": "ha archiviato",
       "roles_restore": "ha ripristinato",
+      "other": "ha modificato",
       "org_createCompany": "ha creato",
       "org_editCompany": "ha modificato",
       "org_createSite": "ha aggiunto",
@@ -214,6 +215,10 @@
       "print_updatePrinter": "ha modificato",
       "privacy_publishNotice": "ha pubblicato",
       "production_reportScan": "ha registrato lavoro su",
+      "production_recordLegalBasis": "ha registrato perché il reparto può nominare chi lavora in",
+      "production_changeScanSubject": "ha cambiato chi nomina il reparto in",
+      "people_switchOnPurpose": "ha attivato",
+      "people_switchOffPurpose": "ha disattivato",
       "auth_passwordResetCode": "ha scritto il codice di un link di accesso",
       "floor_firstPin": "ha fatto scegliere al badge il primo PIN di",
       "workers_choosePin": "ha fermato il PIN e ne fa scegliere uno nuovo col badge a",
@@ -238,7 +243,6 @@
       "quality_toldPutAway": "ha letto quello che dice il reparto:",
       "quality_toldBroughtBack": "ha rimesso nella lista quello che dice il reparto:",
       "quality_decideHoldInNcr": "ha legato un blocco a",
-      "other": "ha modificato",
       "users_newPhone": "ha dato un nuovo telefono a",
       "users_signInLink": "ha creato un link di accesso per"
     },
@@ -314,7 +318,9 @@
       "FloorSession": "Accesso in reparto",
       "NumberBlock": "Blocco di numeri",
       "PortalSignInCode": "Codice di accesso al portale",
-      "Session": "Sessione"
+      "Session": "Sessione",
+      "ProductionSettings": "Regole di reparto",
+      "PeopleLegalGate": "Uso dei dati delle persone"
     },
     "field": {
       "status": "stato",
@@ -352,7 +358,32 @@
       "isDefault": "predefinito",
       "reset": "riparte",
       "fiscal": "fiscale",
-      "adviserReadSample": "un consulente ha letto il nostro testo di esempio"
+      "adviserReadSample": "un consulente ha letto il nostro testo di esempio",
+      "scanSubject": "chi nomina il reparto",
+      "monitoringBasis": "perché può nominare chi lavora",
+      "monitoringReference": "documento o giorno",
+      "monitoringRecordedAt": "registrato il",
+      "monitoringRecordedById": "registrato da",
+      "basis": "base",
+      "basisReference": "documento o giorno"
+    },
+    "value": {
+      "letterOn": "i lavoratori hanno ricevuto la lettera il {day}",
+      "scanSubject": {
+        "WORKER": "chi lavora",
+        "STATION": "solo la postazione"
+      },
+      "basis": {
+        "UNION_AGREEMENT": "accordo sindacale",
+        "INL_AUTHORISATION": "autorizzazione dell’Ispettorato del lavoro",
+        "NOT_REQUIRED": "parere legale scritto: non servono",
+        "WORKERS_INFORMED": "i lavoratori hanno ricevuto la lettera (sede fuori dall’Italia)"
+      },
+      "purpose": {
+        "ATTENDANCE": "presenze",
+        "PERFORMANCE": "dati di lavoro di una persona",
+        "FLOOR_CHAT": "chat del reparto"
+      }
     },
     "keys": {
       "mode": "Passa tra racconto e tabella"

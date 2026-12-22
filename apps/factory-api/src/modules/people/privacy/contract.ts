@@ -94,6 +94,8 @@ const siteDetail = output({
   /** Who the site's floor records name, and its legal basis in Production › Settings (PERFORMANCE takes it). */
   scanSubject: z.enum(SCAN_SUBJECTS),
   siteBasis: basisView.nullable(),
+  /** The site stands in Italy: a basis typed at a switch-on is one of the article's three; elsewhere the day the workers got the letter. */
+  inItaly: z.boolean(),
   /** The company's worker notice in force and its stored impact assessment (Admin › Privacy & notices). */
   workerNotice: output({ id: id(), label: z.string() }).nullable(),
   dpia: dpiaView.nullable(),
@@ -121,7 +123,7 @@ const gateParams = input({ siteId: id(), purpose })
 export const switchOnContract = defineContract({
   params: gateParams,
   body: input({
-    /** ATTENDANCE only: the basis kept (usually counsel's opinion) and its reference. PERFORMANCE takes the site's. */
+    /** ATTENDANCE and FLOOR_CHAT: the basis kept (usually counsel's opinion; outside Italy WORKERS_INFORMED with the letter's day) and its reference. PERFORMANCE takes the site's. */
     basis: input({ kind: z.string().max(64), reference: z.string().max(1000) }).optional(),
     /** PERFORMANCE on an agreement or an authorisation that names team leads. */
     basisCoversLeads: z.boolean().optional(),

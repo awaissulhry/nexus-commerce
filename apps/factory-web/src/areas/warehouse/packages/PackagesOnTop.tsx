@@ -17,11 +17,13 @@ import {
   answerStop,
   fetchFull,
   fetchPieces,
+  fetchRules,
   fetchToDo,
   keepAgreed,
   makePackage,
   openAgain,
   sayNo,
+  saveRules,
   sayYes,
   sendChange,
   takeBack,
@@ -31,10 +33,12 @@ import {
   type OfficeLine,
   type OfficePackage,
   type OfficePieces,
+  type PackageRules,
 } from './api'
 import { addPiece, allPacked, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
 import { NewPackageWindow, type Customer, type Known } from './view/NewPackageWindow'
 import { PackageCard, type CardActions } from './view/PackageCard'
+import { PackagesOff } from './view/PackagesOff'
 import { ChangeWindow, NoWindow, OtherPieceWindow, TakeBackWindow } from './view/windows'
 import { useOfficeWords } from './words'
 import './packages.css'
@@ -46,7 +50,7 @@ import './packages.css'
  * It is its own part, so another page shows it with one line. `customers`: who has pieces to send (for "New package…"); `onPackages` hears
  * what is asked, so the page can say on its rows that pieces are promised; `onMoved`: a shipment was made or cancelled, read yours again.
  * `?package=<id>` (a notice) shows that package first, also when it is over. `order`: on an order's page, only packages with a piece of it,
- * and nothing at all while there is none.
+ * and nothing at all while there is none. Off for the company's customers: one line says so, with its switch (never on an order's page).
  */
 export interface PackagesOnTopProps {
   readonly customers: readonly Customer[]
@@ -99,6 +103,31 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const [problem, setProblem] = useState<string | null>(null)
   /** The words that were held because they look like a price: the same words go when they are sent again. */
   const [priced, setPriced] = useState<string | null>(null)
+
+  // The switch that lets customers ask at all: read only for who may see it, and only on the page that sends.
+  const readsRules = sees && !order && companyId !== null && session.permissions.includes('shipping.settings.view')
+  const [rules, setRules] = useState<PackageRules | null>(null)
+  useEffect(() => {
+    setRules(null)
+    if (!readsRules || !companyId) return
+    const stop = new AbortController()
+    fetchRules(api, companyId, stop.signal).then(setRules, () => undefined)
+    return () => stop.abort()
+  }, [api, companyId, readsRules])
+  const switchOn = async () => {
+    if (!rules || !companyId) return
+    setBusy('switch')
+    try {
+      const after = await saveRules(api, companyId, rules, { portalOn: true })
+      setRules(after)
+      doneWithUndo({ message: t('settings.turnedOn'), undo: async () => setRules(await saveRules(api, companyId, after, { portalOn: false })) })
+    } catch {
+      toast(t('error.any'), 'danger')
+      fetchRules(api, companyId).then(setRules, () => undefined)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const turn = useRef(0)
   const told = useRef(onPackages)
@@ -265,6 +294,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
         )}
         {newButton}
       </div>
+      {rules && !rules.company.portalOn ? <PackagesOff words={words} busy={busy === 'switch'} onSwitch={session.permissions.includes('shipping.settings.manage') ? () => void switchOn() : null} /> : null}
       {todo.state === 'failed' ? (
         <Banner tone="danger" title={t('group.failed')} action={<Button size="sm" onClick={load}>{t('group.retry')}</Button>} />
       ) : null}

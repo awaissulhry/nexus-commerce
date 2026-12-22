@@ -29,6 +29,7 @@ export function trackingLinkHandler(runtime: { readonly email?: () => EmailRunti
   const clock = runtime.clock ?? serverClock
   return defineHandler({
     name: TRACKING_LINK_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['shipment.status_changed'],
     delayMs: undoNoticeWaitMs,
     async handle(event, tools) {

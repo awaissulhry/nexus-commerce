@@ -100,6 +100,6 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   // The page asks the code beside the new password when the link says so (the code itself is never in it).
   const link = `${auth.link('/reset-password', token.value)}${told ? '&code=1' : ''}`
   if (byHand) return { userId, expiresAt, delivery: 'link' as const, link }
-  const handed = await auth.deliver({ kind: 'password_reset', tenantId: context.tenantId, userId, to: target.email, link, expiresAt: new Date(expiresAt) }, request.log)
+  const handed = await auth.deliver({ kind: 'password_reset', tenantId: context.tenantId, userId, to: target.email, link, expiresAt: new Date(expiresAt), sentById: context.actorId }, request.log)
   return { userId, expiresAt, delivery: handed ? ('sent' as const) : ('not_sent' as const), ...(handed && told ? { code: told.pin } : {}) }
 }

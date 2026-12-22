@@ -6,6 +6,7 @@ import { PairPicture } from '../../../../../lib/orders-sheet/view/PairPicture' /
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // N16
 import Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'
 import type { SheetColumnId } from '../../../../../lib/orders-sheet/model'
@@ -62,6 +63,7 @@ function Page() {
   const { model, actions } = useOfficeSheet()
   const t = useT(NS)
   // owr-s2-7 step 2 (prototype sheet.js:165): "Prices ›" → Finance › Prices by customer, for pricelists.view WITH the price grain only.
+  const router = useRouter()
   const session = useOfficeSession()
   const pricesHref = session.permissions.includes('money.price') && session.permissions.includes('pricelists.view') ? `${model.prefix}/finance/prices-by-customer` : null
   const say = useT('department') // N33: the departments' names, as the sheet's cells say them
@@ -273,7 +275,7 @@ function Page() {
         </span>
       )}
 
-      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} companyId={model.companyId} onClose={close} onDone={done} />}
+      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} product={shown.product} onStarted={(id) => router.push(`${model.prefix}/sales/orders/new?draft=${encodeURIComponent(id)}`)} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
       {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}

@@ -88,6 +88,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const names = await workerNames(db, [...facts.map((fact) => fact.workerId), ...[...hands.givenOf.values()].map((give) => give.workerId), ...calls.map((call) => call.workerId), ...warnings.map((warning) => warning.workerId)])
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
     const parties = await partiesOf(db, [...orders.map((order) => order.partyId), ...facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : []))])
+    // No file right is asked: `orders` holds only what this reader's right to the work orders reaches (./facts.ts: site, company and customer).
     const pictures = await pictureViews(systemView(caller), await orderPicturesOf(db, orders.map((order) => order.id)))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))

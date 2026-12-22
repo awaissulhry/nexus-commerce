@@ -71,6 +71,7 @@ async function pictured(caller: CommandCaller, names: Names, partyOf: (lineId: s
   }
   const system = asTenantSystem(caller, officeContextOf(caller))
   const ids = [...byParty.values()].flatMap((lines) => lines.map((line) => line.id))
+  // No file right is asked: every package here was found by the reader's own right to see it (company and customer).
   const designs = await pictureViews(system, await caller.withClient((client) => piecePicturesOf(client, ids)))
   const out = new Map(names)
   for (const [partyId, lines] of byParty) {

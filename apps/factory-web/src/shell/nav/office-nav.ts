@@ -849,7 +849,10 @@ export function navPages(nav: AreaNav): Array<{ id: string; label: string; area:
 
 type PaletteEntry = { id: string; label: string; area: string; href: string; /** Other words a person types for it (a message key); never shown. */ words?: string }
 
+/** Other words people type for a page, where its name does not say them (by its address; a page that is not there yet has none). */
+const OTHER_WORDS: Readonly<Record<string, string>> = Object.freeze({ '/products/set-up': 'shell:words.productSetUp' })
+
 /** The palette's pages (SCR-004): every page of the person's navigation, then the frame's own pages. What can be started: palette/find-list ACTS. */
 export function palettePages(nav: AreaNav): PaletteEntry[] {
-  return [...navPages(nav), ...FRAME_PAGES]
+  return [...navPages(nav).map((page) => (OTHER_WORDS[page.href] ? { ...page, words: OTHER_WORDS[page.href]! } : page)), ...FRAME_PAGES]
 }

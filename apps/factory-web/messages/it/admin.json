@@ -333,7 +333,8 @@
     },
     "zones": {
       "usual": "I più usati",
-      "others": "Tutti gli altri fusi orari"
+      "others": "Tutti gli altri fusi orari",
+      "pick": "Scegli il fuso orario"
     }
   },
   "company": {
@@ -445,6 +446,10 @@
       "action": "Archivia lo stabilimento"
     },
     "archivedBanner": "Archiviato: questo stabilimento resta per la sua cronologia; non si può creare nulla di nuovo qui.",
+    "country": {
+      "ask": "Questa sede dice {site}, la sua azienda è in {company}. È giusto?",
+      "move": "La sede è in {country}"
+    },
     "structure": {
       "empty": "Questa sede non ha ancora linee né postazioni",
       "emptyCentres": "L’app può creare per te i centri di lavoro abituali, oppure li aggiungi a mano.",
@@ -578,7 +583,8 @@
       "renamed": "Rinominato.",
       "moved": "Postazione spostata.",
       "archived": "Archiviato.",
-      "floor": "Orari del reparto salvati."
+      "floor": "Orari del reparto salvati.",
+      "country": "Il Paese della sede è salvato."
     },
     "printers": {
       "count_one": "{count} stampante",

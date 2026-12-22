@@ -8,10 +8,9 @@ import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { findCustomers, type PartyRow } from '../../../../quotes/api'
-import { createOfficeDraft } from '../../../draft/api'
 import type { SheetColumnId } from '../../../../../../lib/orders-sheet/model'
 import { NS } from '../map'
-import { chosenStartOf, readChosenCustomer, searches, type ChosenCustomer } from '../new-order'
+import { chosenStartOf, readChosenCustomer, searches, startOrderOf, type ChosenCustomer } from '../new-order'
 import { refusalWordsOf } from '../use-office-sheet'
 
 /**
@@ -24,7 +23,7 @@ import { refusalWordsOf } from '../use-office-sheet'
  * that customer chosen — read only (../new-order.ts), shown with "Start the order" (one press makes the draft) and "Pick another customer".
  * A customer that cannot be read (not reached, gone) is said, and the search is as before. Never a write on open: a reload makes no draft.
  */
-export function PickCustomerWindow({ seed, party = null, companyId, onClose, onDone }: { seed: { readonly column: SheetColumnId; readonly value: string }; party?: string | null; companyId: string; onClose: () => void; onDone: (words: string | null) => void }) {
+export function PickCustomerWindow({ seed, party = null, product, onStarted, companyId, onClose, onDone }: { seed: { readonly column: SheetColumnId; readonly value: string }; party?: string | null; product?: string | undefined; onStarted?: ((id: string) => void) | undefined; companyId: string; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
   const [q, setQ] = useState('')
@@ -61,7 +60,9 @@ export function PickCustomerWindow({ seed, party = null, companyId, onClose, onD
     setProblem(null)
     try {
       const subject = seed.column === 'what' && seed.value.trim() ? seed.value.trim() : undefined
-      await createOfficeDraft(api, { companyId, partyId: customer.id, ...(subject ? { subject } : {}) })
+      const id = await startOrderOf(api, { companyId, partyId: customer.id, ...(subject ? { subject } : {}) }, product)
+      // From a product's page the person goes on in the order itself: its colour, sizes and pieces are still to say.
+      if (product && onStarted) return onStarted(id)
       onDone(t('office.pick.started', { customer: customer.tradeName ?? customer.legalName }))
     } catch (error) {
       setProblem(refusalWordsOf(error, t))

@@ -1,5 +1,5 @@
 import { MAX_BUNDLE_SIZE } from '@nexus/factory-domain/production/bundles/rules'
-import { letterDayOf, letterReference, monitoringChangeOf, REASON_MAX, REFERENCE_MAX, type MonitoringChange } from '@nexus/factory-domain/production/settings/monitoring'
+import { basisFits, LETTER_BASIS, letterDayOf, letterReference, monitoringChangeOf, REASON_MAX, REFERENCE_MAX, type MonitoringChange } from '@nexus/factory-domain/production/settings/monitoring'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Affected, BasisKind, NoticeAcks, Rules, RulesDetail, ScanSubject } from './api'
 
@@ -63,11 +63,17 @@ export interface SwitchDraft {
   reason: string
 }
 
-export const draftOf = (rules: Rules): SwitchDraft => ({ subject: rules.scanSubject, basisKind: rules.legalBasis?.kind ?? '', reference: rules.legalBasis?.reference ?? '', reason: '' })
+/** The basis on record that fits where the site stands: one of the other side of the border (its address changed country since) is asked anew. */
+export const fittingBasis = (rules: Rules, inItaly: boolean): Rules['legalBasis'] => (rules.legalBasis && basisFits(rules.legalBasis.kind, inItaly) ? rules.legalBasis : null)
+
+export const draftOf = (rules: Rules, inItaly = true): SwitchDraft => {
+  const basis = fittingBasis(rules, inItaly)
+  return { subject: rules.scanSubject, basisKind: basis?.kind ?? '', reference: basis?.reference ?? '', reason: '' }
+}
 
 /** Outside Italy the basis is one day: when the workers got the letter ('' while none is given). */
 export const letterDayIn = (draft: Pick<SwitchDraft, 'reference'>): string => letterDayOf(draft.reference) ?? ''
-export const letterBasis = (day: string): Pick<SwitchDraft, 'basisKind' | 'reference'> => (day === '' ? { basisKind: '', reference: '' } : { basisKind: 'NOT_REQUIRED', reference: letterReference(day) })
+export const letterBasis = (day: string): Pick<SwitchDraft, 'basisKind' | 'reference'> => (day === '' ? { basisKind: '', reference: '' } : { basisKind: LETTER_BASIS, reference: letterReference(day) })
 
 /** Why Apply is held, for a site outside Italy: there is no basis to choose there, only the day of the letter. */
 export const heldFor = (held: string | null, inItaly: boolean): string | null => (!inItaly && held !== null && ['fr.held.basis', 'fr.held.basisKind', 'fr.held.reference'].includes(held) ? 'fr.held.letter' : held)
@@ -93,12 +99,12 @@ export interface SwitchPlan {
 const filled = (text: string) => text.trim() !== ''
 
 /** What Apply does with the draft, and why it is held. */
-export function planOf(rules: Rules, draft: SwitchDraft): SwitchPlan {
+export function planOf(rules: Rules, draft: SwitchDraft, inItaly = true): SwitchPlan {
   const change = monitoringChangeOf(rules.scanSubject, draft.subject)
   const naming = draft.subject === 'WORKER'
   const typedBasis = naming && (draft.basisKind !== '' || filled(draft.reference))
   const basisComplete = draft.basisKind !== '' && filled(draft.reference)
-  const recorded = rules.legalBasis
+  const recorded = fittingBasis(rules, inItaly)
   const basisChanged = naming && basisComplete && (!recorded || recorded.kind !== draft.basisKind || recorded.reference !== draft.reference.trim())
   let held: string | null = null
   if (naming && !recorded && !basisComplete) held = draft.basisKind === '' && !filled(draft.reference) ? 'fr.held.basis' : draft.basisKind === '' ? 'fr.held.basisKind' : 'fr.held.reference'

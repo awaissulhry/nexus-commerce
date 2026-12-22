@@ -275,7 +275,8 @@
       },
       "mailbox": {
         "stopped": "No mail leaves from {title} any more: connect the mailbox again",
-        "full": "Today’s mails from {title} are used up: new ones wait and go by themselves",
+        "full": "Today’s mails from {title} are used up: papers and messages wait and go by themselves",
+        "codes": "Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand",
         "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
         "connected": "{actor} connected the mailbox {title}: mails leave from it now",
         "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",

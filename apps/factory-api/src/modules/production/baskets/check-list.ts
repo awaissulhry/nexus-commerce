@@ -123,7 +123,7 @@ export async function basketChecks(caller: CommandCaller) {
       bundleId: fact.bundleId,
       code: fact.code,
       size: fact.size,
-      toMeasure: fact.toMeasure,
+      toMeasure: fact.toMeasure !== null,
       garments: fact.quantity,
       label: fact.label,
       picture: pictures.get(fact.workOrderSizeId) ?? null,

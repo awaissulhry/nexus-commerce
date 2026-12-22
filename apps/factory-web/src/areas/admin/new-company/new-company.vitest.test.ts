@@ -6,7 +6,8 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { ADMINISTRATOR, designScreen, DRAFT, FACTS, MADE, START, WHO } from './fixtures'
-import { awayHeld, blankDraft, bodyOf, cityOf, draftProblems, NS, pressProblem, standingHref, startRows, workedOut } from './model'
+import type { CompanyStart } from './api'
+import { askedOf, awayHeld, blankDraft, bodyOf, cityOf, draftProblems, NS, pressProblem, standingHref, startRows, workedOut } from './model'
 
 // A window is drawn into the page itself here (react-dom/server has no document to put it in).
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -56,7 +57,7 @@ describe('after the press', () => {
   })
 
   it('what is there is not said; what somebody may not repair has no button; what they may not know is not there', () => {
-    expect(startRows({ ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'TEST', letter: null, portalTerms: null, workers: null }, every)).toEqual([])
+    expect(startRows({ ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'WORKS', letter: null, portalTerms: null, workers: null }, every)).toEqual([])
     const rows = startRows({ ...START, bank: { set: false, may: false }, papers: { missing: ['address'], may: false } }, () => false)
     expect(rows.filter((row) => ['tax', 'bank', 'mail', 'people'].includes(row.id)).every((row) => row.action === undefined)).toBe(true)
   })
@@ -69,6 +70,24 @@ describe('after the press', () => {
     const { model } = designScreen.cases.find((entry) => entry.id === 'ready-asked')!
     const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view as never, { model }))).replace(/<!-- -->/g, '')
     for (const words of ['It is on Otto Demo’s Today', 'Take it back', 'Otto Demo or Wanda Esempio can do this', 'Put it on Otto Demo’s Today']) expect(html, words).toContain(words)
+  })
+
+  it('"nothing is missing" is only said of what the person may see; a mail in test, the signed paper and the reason for names are named', () => {
+    const whole = { ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'WORKS' as const, letter: null, portalTerms: null, workers: 3 }
+    expect(startRows(whole, every)).toEqual([])
+    const rows = startRows({ ...whole, mail: 'TEST', dataPaper: { set: false, may: true }, basis: { sites: ['Seed plant B1', 'Seed plant B2'], may: false } }, every)
+    expect(rows.map((row) => [row.id, row.detail])).toEqual([['mail', 'row.mail.test'], ['dataPaper', 'row.dataPaper.missing'], ['basis', 'row.basis.missing']])
+    const draw = (unseen: CompanyStart['unseen']) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view as never, { model: { ready: { open: true, made: MADE, start: { ...whole, unseen }, rows: startRows(whole, every), failed: false, undoing: false, problem: null } } }))).replace(/<!-- -->/g, '')
+    expect(draw([])).toContain('Nothing is missing.')
+    expect(draw(['bank', 'mail'])).toContain('You may not see 2 more things: the bank account and its e-mail. Ask the Owner.')
+    expect(draw(['bank', 'mail'])).not.toContain('Nothing is missing.<')
+  })
+
+  it('what stands on somebody’s Today already is found again by its words, in either language; a done one is not', () => {
+    const titles = LOCALES.map((locale) => createTranslator(locale, CATALOGUE[locale][NS] ?? {}))
+    const task = (id: string, title: string, status = 'OPEN') => ({ id, title, status })
+    const found = askedOf([task('1', titles[0]!('task.numbers', { company: 'Seed B' })), task('2', titles[1]!('task.places', { company: 'Seed B' })), task('3', titles[1]!('task.looks', { company: 'Seed B' }), 'DONE'), task('4', 'Seed B: something of their own')], 'Seed B', titles)
+    expect([...found].map(([row, { id }]) => [row, id])).toEqual([['numbers', '1'], ['places', '2']])
   })
 
   it('the Administrator reads who makes the numbers; in Italy the data of the first invoice are named', () => {

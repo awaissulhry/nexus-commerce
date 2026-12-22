@@ -646,6 +646,9 @@ describe('the cards: People, Next dates, Requests & changes, Linked records, Cus
     expect(value('since')).toBe('28/10/2025 · changed 20/11/2026')
     expect(value('note')).toBe('Made-up office note.')
     expect(facts.edit?.door).toEqual({ kind: 'act', act: 'edit' })
+    // The invoice address by name, and what it stops: the first Confirm asks for it.
+    expect(value('complete-NO_DEFAULT_BILL_TO')).toBe('No usual invoice address yet. You need one before you confirm an order.')
+    expect(value('complete-NO_DEFAULT_BILL_TO', 'it')).toBe('Ancora nessun indirizzo di fatturazione abituale. Serve prima di confermare un ordine.')
     // ONE "Add address" for two address warnings.
     expect(facts.rows.filter((row) => row.key.startsWith('complete-')).map((row) => row.door?.key ?? null)).toEqual(['address', null])
     // Without the price grain the API drops the amounts: the words alone. Without sales.credit.view: no credit fact at all.

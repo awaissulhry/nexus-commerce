@@ -21,7 +21,7 @@ export const readOfficeNotEqual = (api: ApiClient, partyId: string | null = null
   api.get('/pricing/prices/not-equal', { query: { partyId: partyId ?? undefined }, schema: notEqualSchema, signal }).then((answer) => answer.notEqual)
 
 /** Our price on an ORDER line, at the line's own version (`factory.version`; 409 when stale). */
-export const setOurPrice = (api: ApiClient, lineId: string, body: { orderId: string; price: string; version: number }) =>
+export const setOurPrice = (api: ApiClient, lineId: string, body: { orderId: string; price: string; version: number; freeReason?: string }) =>
   api.request('PUT', `/pricing/prices/lines/${encodeURIComponent(lineId)}`, { body, schema: priceLineAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
 export const backToAgreed = (api: ApiClient, lineId: string, body: { orderId: string; version: number }) =>
@@ -31,7 +31,7 @@ export const backToAgreed = (api: ApiClient, lineId: string, body: { orderId: st
 export async function runOfficePricesAct(api: ApiClient, act: PricesAct): Promise<number> {
   switch (act.kind) {
     case 'ours':
-      await setOurPrice(api, act.line.lineId, { orderId: act.order.id, price: act.price, version: act.line.factory.version ?? 0 })
+      await setOurPrice(api, act.line.lineId, { orderId: act.order.id, price: act.price, version: act.line.factory.version ?? 0, ...(act.freeReason ? { freeReason: act.freeReason } : {}) })
       return 1
     case 'back':
       await backToAgreed(api, act.line.lineId, { orderId: act.order.id, version: act.line.factory.version ?? 0 })

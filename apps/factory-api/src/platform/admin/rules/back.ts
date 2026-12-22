@@ -1,8 +1,8 @@
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { answerAt, lastChangeOf, sameAnswer, type RuleAnswer } from '@nexus/factory-domain/org/rules'
+import { answerAt, sameAnswer, type RuleAnswer } from '@nexus/factory-domain/org/rules'
 import type { CommandCaller } from '../../../core/command'
 import type { BackBody, RuleView } from './contract'
-import { foundOf, isChanged, rulesOf, trailOf } from './read'
+import { changesOfRule, foundOf, isChanged, rowsAt, rulesOf, trailOf } from './read'
 
 /**
  * POST /admin/rules/back: one rule gets the usual answer again, or (`undo`) the answer the reader's own press took away. The rule's own part
@@ -23,8 +23,8 @@ export async function backToUsual(caller: CommandCaller, body: BackBody, how: { 
   if (!rule.save) throw new ConflictError('This rule is changed on its own page.')
   if (body.undo) {
     if (!sameAnswer(rule.now, rule.usual)) throw new ConflictError('This rule was changed again meanwhile.')
-    const { changes } = await trailOf(caller, [context.tenantId, body.companyId, ...(body.siteId ? [body.siteId] : [])], [rule.trail.type])
-    const last = lastChangeOf(changes, rule.trail.type, rule.trail.paths)
+    const { changes } = await trailOf(caller, rowsAt(context.tenantId, place), [rule.trail.type])
+    const last = changesOfRule(changes, rule, { tenantId: context.tenantId, ...place })[0] ?? null
     const before = last && last.actorId === context.actorId && Date.now() - last.at.getTime() < UNDO_MS ? answerAt(last.before, rule.trail.paths) : undefined
     if (before === undefined) throw new ConflictError('There is nothing of yours to take back here.')
     await rule.save(before, { ...how, reason: 'Undo: back to the answer before.' })

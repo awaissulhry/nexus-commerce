@@ -134,6 +134,7 @@ export async function notifyShares(caller: CommandCaller, event: Pick<EventEnvel
 export function sharesNotifyHandler(): EventHandler {
   return defineHandler({
     name: SHARES_NOTIFY_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['thread.message_posted', 'email.status_changed'], // B-TH-048: email.status_changed, our mail that left its undo window
     async handle(event, tools) {
       await notifyShares(tools.caller, event)

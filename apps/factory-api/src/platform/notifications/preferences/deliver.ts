@@ -34,8 +34,14 @@ import { matrixOf } from './store'
 const URGENT: ReadonlySet<EventKind> = new Set(['APPROVAL_WAITING', 'AREA_ALERT'])
 const urgencyOf = (kind: EventKind): PushUrgency => (URGENT.has(kind) ? 'high' : 'normal')
 
-/** The instant mails and pushes of one event's notifications; how many went out each way. */
-export async function deliverInstant(caller: CommandCaller, eventId: string): Promise<{ readonly mailed: number; readonly pushed: number }> {
+/** Which ways are delivered now: a mail may take long (a slow mail service), and a push must not wait for it. */
+export type InstantWay = 'EMAIL' | 'PUSH'
+
+/**
+ * The instant mails and pushes of one event's notifications; how many went out each way. The worker sends the pushes with the bell and the
+ * mails in the mails' own queue (`instantMailHandler`), so a call for help never waits behind a mail.
+ */
+export async function deliverInstant(caller: CommandCaller, eventId: string, ways: readonly InstantWay[] = ['PUSH', 'EMAIL']): Promise<{ readonly mailed: number; readonly pushed: number }> {
   const context = caller.factoryContext
   const tenantId = context && 'tenantId' in context ? context.tenantId : null
   if (!tenantId) return { mailed: 0, pushed: 0 }
@@ -53,9 +59,10 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
       if (kind === null) continue
       if (!matrices.has(row.userId)) matrices.set(row.userId, await matrixOf(client, row.userId, now))
       const choice = choiceFor(matrices.get(row.userId)!.cells, kind)
-      const email = choice.emailNow && !done.has(`${row.id}:EMAIL`)
-      if (choice.pushNow && !devices.has(row.userId)) devices.set(row.userId, (await client.pushSubscription.count({ where: { userId: row.userId, revokedAt: null } })) > 0)
-      const push = choice.pushNow && devices.get(row.userId) === true && !done.has(`${row.id}:PUSH`)
+      const email = ways.includes('EMAIL') && choice.emailNow && !done.has(`${row.id}:EMAIL`)
+      const pushes = ways.includes('PUSH') && choice.pushNow
+      if (pushes && !devices.has(row.userId)) devices.set(row.userId, (await client.pushSubscription.count({ where: { userId: row.userId, revokedAt: null } })) > 0)
+      const push = pushes && devices.get(row.userId) === true && !done.has(`${row.id}:PUSH`)
       if (email || push) wanted.push({ row, kind, email, push })
     }
     return wanted
@@ -91,7 +98,20 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
   const push = rows.some((entry) => entry.push) ? processPush() : null
   let mailed = 0
   let pushed = 0
-  for (const { row, kind, email: byMail, push: byPush } of rows) {
+  // Every push first, then the mails.
+  for (const { row, kind, push: byPush } of rows) {
+    const person = people.get(row.userId)
+    if (!person) continue
+    const page = notificationPage(codes.get(row.companyId ?? '') ?? 'all', row.id)
+    if (byPush && push && push.unavailable === null) {
+      const results = await pushToPerson(caller, { tenantId, userId: row.userId, message: pushMessageOf(row, person, names, page), urgency: urgencyOf(kind) }, push)
+      if (results.length === 0) continue
+      const took = results.filter((entry) => entry.outcome === 'SENT').length
+      if (took > 0) pushed += 1
+      await logDelivery(caller, row.id, 'PUSH', took > 0 ? 'SENT' : 'FAILED', null, took > 0 ? null : `no device took it (${results.map((entry) => entry.status || 'unreachable').join(', ')})`)
+    }
+  }
+  for (const { row, email: byMail } of rows) {
     const person = people.get(row.userId)
     if (!person) continue
     const page = notificationPage(codes.get(row.companyId ?? '') ?? 'all', row.id)
@@ -105,13 +125,6 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
       }
       if (outcome.outcome === 'SENT') mailed += 1
       await logDelivery(caller, row.id, 'EMAIL', outcome.outcome, outcome.outboundId, outcome.detail)
-    }
-    if (byPush && push && push.unavailable === null) {
-      const results = await pushToPerson(caller, { tenantId, userId: row.userId, message: pushMessageOf(row, person, names, page), urgency: urgencyOf(kind) }, push)
-      if (results.length === 0) continue
-      const took = results.filter((entry) => entry.outcome === 'SENT').length
-      if (took > 0) pushed += 1
-      await logDelivery(caller, row.id, 'PUSH', took > 0 ? 'SENT' : 'FAILED', null, took > 0 ? null : `no device took it (${results.map((entry) => entry.status || 'unreachable').join(', ')})`)
     }
   }
   return { mailed, pushed }

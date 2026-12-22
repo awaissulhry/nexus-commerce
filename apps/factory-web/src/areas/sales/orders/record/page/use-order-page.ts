@@ -54,6 +54,8 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     PROBLEM: tab('production'),
     ACCEPTANCE: tab('changes', 'confirmation'),
     PROMISE: tab('production', 'dates'),
+    // A worker's question to the designer: its row (Give it to …, the answer) stands in Asks & changes.
+    FLOOR_ASK: tab('changes'),
     // Who sets prices opens the window; anyone else reads the words (the order's lines say who has it).
     PRICE: () => (input.setPrice ? { run: input.setPrice } : null),
   }

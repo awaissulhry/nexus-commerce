@@ -12,7 +12,7 @@ import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
-import { command, type CommandCaller } from '../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { NothingChanged } from '../../core/nothing-changed'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
@@ -20,7 +20,7 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
-import { FIRST_PRICE_ACTION, firstPriceInCommand } from '../sales/orders/first-price'
+import { giveFirstPrice } from '../sales/order-price/write'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
@@ -218,7 +218,7 @@ async function requestLineFor(caller: CommandCaller, orderId: string, lineId: st
  * at the version read (else 409), only the line's version moves, audited with the price grain; `portal_order_request.draft_changed`
  * (ids only) tells the customer's live pages to read again. A refusal of the database (the request decided meanwhile) is a 409 in words.
  */
-async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFound, input: { readonly version: number; readonly price: string | null }, idempotencyKey?: string): Promise<void> {
+async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFound, input: { readonly version: number; readonly price: string | null; readonly freeReason?: string }, idempotencyKey?: string): Promise<void> {
   const { request, line } = found
   const before = line.handUnitPrice === null ? null : priceText(line.handUnitPrice.toString())
   try {
@@ -233,7 +233,7 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
         recordId: request.id,
         companyId: request.companyId,
         before: { lineId: line.id, handUnitPrice: markMoney('price', before) },
-        after: { lineId: line.id, handUnitPrice: markMoney('price', input.price), status: current.status },
+        after: { lineId: line.id, handUnitPrice: markMoney('price', input.price), status: current.status, ...(input.freeReason ? { freeReason: markMoney('price', input.freeReason) } : {}) },
       })
       tools.emit({ type: 'portal_order_request.draft_changed', subject: request.id, companyId: request.companyId, payload: { requestId: request.id, partyId: request.partyId } })
       return null
@@ -288,7 +288,7 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
  * order waits for a yes nobody was asked for. Quietly: prices are typed one after the other, and the customer gets ONE mail for them.
  * The price the customer gave for the line itself (its own price in the portal) is its yes already: nobody is asked for that.
  */
-async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string }, idempotencyKey?: string): Promise<void> {
+async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string; readonly freeReason?: string | undefined }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
   const customerSaidYes = (await caller.withClient((client) => theirOwnPrices(client, order, [{ ...line, unitPrice: input.price }]))).has(line.id)
   await applyAmendment(
@@ -303,9 +303,23 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
       linePrices: { [line.id]: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice } },
     },
     idempotencyKey,
-    { customerSaidYes, asks: (context, read) => askAgainStep(caller, context, read, 'HERE') },
+    {
+      customerSaidYes,
+      asks: async (context, read) => {
+        const ask = await askAgainStep(caller, context, read, 'HERE')
+        const why = input.freeReason
+        if (!why) return ask
+        return async (tools: CommandTools) => {
+          tools.audit({ action: FREE_LINE_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { lineId: line.id, freeReason: markMoney('price', why) } })
+          await ask?.(tools)
+        }
+      },
+    },
   )
 }
+
+/** The history row of a line that is free from now on, with its words. */
+const FREE_LINE_ACTION = 'pricing.freeLine'
 
 /** PUT /pricing/prices/lines/:lineId (see the module's head). */
 export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, body: OfficeLinePriceBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
@@ -313,24 +327,31 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   const typed = body.price === undefined ? '' : body.price.trim()
   if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', message: AGREED_WORDS.price.en }])
   const price = priceText(typed)
+  /** Free of charge wants its words, unless the line is free already. */
+  const wantsWords = (before: string | null): void => {
+    if (samePrice(price, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', message: PRICES_WRITE_WORDS.free.en }])
+  }
   // owb-of-wf4: a DRAFT or SENT request line takes our price as its own column (typed again the same: nothing changes).
   const onRequest = await requestLineFor(caller, body.orderId, lineId)
   if (onRequest) {
     if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en)
-    if (!samePrice(onRequest.line.handUnitPrice?.toString() ?? null, price)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price }, idempotencyKey)
+    const before = onRequest.line.handUnitPrice?.toString() ?? null
+    wantsWords(before)
+    if (!samePrice(before, price)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price, ...(body.freeReason ? { freeReason: body.freeReason } : {}) }, idempotencyKey)
     return { line: await officeLineView(caller, body.orderId, lineId) }
   }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
   // owr-s4-ov4c (A19): a line with its price to follow takes the typed price through the amendment, even 0 (the mark goes).
   const same = !found.line.priceToFollow && samePrice(found.line.unitPrice.toString(), price)
+  wantsWords(found.line.priceToFollow ? null : found.line.unitPrice.toString())
   if (same && found.line.priceSource === 'HAND') return { line: await officeLineView(caller, body.orderId, lineId) }
   // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
   const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
   if (same) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
-  // Its first price is no change of the order: it may come after the goods left too (orders/first-price).
-  else if (found.line.priceToFollow) await command(caller, { name: FIRST_PRICE_ACTION, idempotencyKey, input: { lineId, ...body } }, (tools) => firstPriceInCommand(tools, found.order.id, new Map([[found.line.id, { price, agreed }]]), found.order.version))
-  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed }, idempotencyKey)
+  // Its first price is no change of the order: it may come after the goods left too, and the customer is asked with the last one (sales/order-price).
+  else if (found.line.priceToFollow) await giveFirstPrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price, agreed }, body.freeReason, idempotencyKey)
+  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed, freeReason: body.freeReason }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 

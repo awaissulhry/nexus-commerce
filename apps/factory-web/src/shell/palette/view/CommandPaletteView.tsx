@@ -9,7 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { statusKey, typeKey } from '../../../areas/search/model'
 import { RecordTypeIcon } from '../../../areas/search/RecordTypeIcon'
 import type { Findable } from '../find-list'
-import { findTexts, WHERE } from '../find-words'
+import { findTexts, placeWords } from '../find-words'
 import { groupOf, groupsOf, hrefOf, isOpenable, isStale, moveHighlight, nextGroupStart, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords, type PaletteResult } from '../palette-model'
 import '../palette.css'
 
@@ -87,7 +87,7 @@ function Palette({ model, onClose, onOpenHref, onAct, onQuery }: CommandPaletteV
   }, [open, query])
 
   const pages = useMemo(() => model.pages.map((page) => ({ ...page, label: named(page.label), area: named(page.area), ...(page.words ? { words: named(page.words) } : {}) })), [model.pages, named])
-  const finds = useMemo(() => (model.finds ?? []).map((entry) => ({ id: entry.id, kind: entry.kind, href: entry.href, detail: f(`${WHERE[entry.kind]}.${entry.place}`), ...findTexts(entry, f) })), [model.finds, f])
+  const finds = useMemo(() => (model.finds ?? []).map((entry) => ({ id: entry.id, kind: entry.kind, href: entry.href, detail: placeWords(entry, f), ...findTexts(entry, f) })), [model.finds, f])
   const results = useMemo(() => paletteResults(query, { pages, tenantTag: model.tenantTag, records: model.records ?? null, finds }), [query, pages, model.tenantTag, model.records, finds])
   // The highlight belongs to the results it was moved on: new results (the search answered) start again on the first
   // one a person can open, at once, so an Enter never opens what moved under it.

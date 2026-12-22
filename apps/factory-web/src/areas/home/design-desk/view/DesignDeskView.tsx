@@ -16,8 +16,9 @@ import { OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, ty
 import { PlaceScanCodeWindow } from '../../../sales/orders/record/print/PlaceScanCodeWindow'
 import { PrintStartWindow } from '../../../sales/orders/record/print/PrintStartWindow'
 import type { DeskRead } from '../api'
+import { cardPictureOf } from '../../../production/baskets/model'
 import { useCellWords } from '../../../../lib/order-cells/words' // owr-s1-f12a: a card's state in the nine words
-import { changeAsked, deskJobSubOf, departmentWordsOf, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorAskOfDeskRow, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
+import { changeAsked, deskJobSubOf, departmentWordsOf, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, basketMockupOf, floorAskOfDeskRow, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
 // owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180): the order page's own doors and window for a floor ask passed to the customer.
 import { floorAskDoorOf, type FloorAnswering } from '../../../sales/orders/record/production/floor-asks'
 import { FloorAnswerWindow } from '../../../sales/orders/record/view/production/FloorAsks'
@@ -159,19 +160,26 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   const prints = model.mayPrint === true
   const go = (section: DeskSection) => document.getElementById(deskAnchorOf(section))?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   const picture = (id: string, number: string, source: 'order' | 'portalOrder' = 'order') => <RecordPicture source={source} recordId={id} number={number} size="board" read={model.pictures} />
-  // owr-s2-5 (O5, O6): a card's Chat (S1's panel, at the order) and its Mockup (the order's picture big), before its act.
-  const talk = (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, number: string, floor?: FloorStart) => (
+  // The basket a worker asks about: the design of its OWN line (an order's one picture can be another suit).
+  const basketPicture = (row: DeskRead['floor'][number]) => {
+    const drawn = row.picture ? cardPictureOf(row.basketCode ?? '', row.callId, row.picture) : null
+    return row.basketCode ? <RecordPicture source="basket" recordId={row.callId} number={row.basketCode} size="board" picture={drawn?.picture ?? null} held={drawn?.held ?? null} /> : undefined
+  }
+  // owr-s2-5 (O5, O6): a card's Chat (S1's panel, at the order) and its Mockup (its picture big), before its act.
+  const talk = (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, number: string, floor?: FloorStart, mockup: DeskMockup | null = deskMockupOf(model.prefix, row, number)) => (
     <>
       <DeskChat record={deskChatOf(row, number)} words={t('chat')} floor={floor} />
-      <Button size="sm" variant="secondary" onClick={() => actions?.onMockup?.(deskMockupOf(model.prefix, row, number))}>
-        <ImageIcon size={14} aria-hidden /> {t('mockup')}
-      </Button>
+      {mockup ? (
+        <Button size="sm" variant="secondary" onClick={() => actions?.onMockup?.(mockup)}>
+          <ImageIcon size={14} aria-hidden /> {t('mockup')}
+        </Button>
+      ) : null}
     </>
   )
   const floor = floorListsOf(read)
   // The line under a floor card's title: the basket's number in mono (the prototype's), then the order's number and the time.
   const floorSub = (row: DeskRead['floor'][number], at: string | null) => {
-    const rest = floorSubOf({ basketCode: null, orderNumber: row.orderNumber, department: departmentWordsOf(row.department, locale) }, at)
+    const rest = floorSubOf({ basketCode: null, label: row.label ?? null, orderNumber: row.orderNumber, department: departmentWordsOf(row.department, locale) }, at)
     return (
       <span className="fw-desk-sub">
         {row.basketCode ? <span className="fw-desk-code">{row.basketCode}</span> : null}
@@ -255,7 +263,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
             <RowCard
               key={row.callId}
               tone={row.state === 'ASKED' ? 'red' : 'blue'}
-              picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
+              picture={basketPicture(row)}
               title={askWords(row.what)}
               sub={floorSub(row, when(row.since))}
               chip={
@@ -264,7 +272,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 </OfficeFlag>
               }
             >
-              {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '', floorStart(row)) : null}
+              {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '', floorStart(row), basketMockupOf(model.prefix, row)) : null}
               {model.mayAnswer ? (
                 <>
                   {row.state === 'ASKED' ? (
@@ -288,11 +296,11 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
               key={row.callId}
               tone="red"
               problem
-              picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
+              picture={basketPicture(row)}
               title={askWords(row.what)}
               sub={floorSub(row, null)}
             >
-              {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '', floorStart(row)) : null}
+              {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '', floorStart(row), basketMockupOf(model.prefix, row)) : null}
               {model.mayAnswer ? (
                 <Button size="sm" variant="secondary" heldReason={model.clearing ? t('busy') : null} onClick={() => actions?.onClear?.(row.callId)}>
                   <Check size={14} aria-hidden /> {t('floor.clear')}
@@ -447,7 +455,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
       {model.companyId ? <PlaceScanCodeWindow open={model.place !== null} onClose={() => actions?.onPlace?.(null)} companyId={model.companyId} orderId={model.place ?? ''} /> : null}
       {model.companyId && prints ? <PrintStartWindow open={(model.print ?? null) !== null} onClose={() => actions?.onPrint?.(null)} companyId={model.companyId} orderId={model.print ?? ''} /> : null}
       {/* owr-s2-5 (O6): Mockup — the order's picture big (lib/record-picture's ONE viewer), the order's page beside it. */}
-      {model.mockup ? <PictureViewer source={model.mockup.source} recordId={model.mockup.id} number={model.mockup.number} read={model.pictures} prefix={model.prefix} recordHref={model.mockup.href} onClose={() => actions?.onMockup?.(null)} /> : null}
+      {model.mockup ? <PictureViewer source={model.mockup.source} recordId={model.mockup.id} number={model.mockup.number} {...(model.mockup.held ? { picture: null, held: model.mockup.held } : { read: model.pictures })} prefix={model.prefix} recordHref={model.mockup.href} onClose={() => actions?.onMockup?.(null)} /> : null}
       {/* owr-s5-f1 (P fplus.js:177-179 fansModal): "The customer's answer" — the order page's own window, on the desk's ask. */}
       <FloorAnswerWindow
         model={{ asks: { value: [], problem: null }, busy: null, answering: model.relayAnswer ?? null }}

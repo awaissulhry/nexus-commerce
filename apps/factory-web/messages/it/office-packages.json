@@ -6,7 +6,10 @@
     "failed": "Non è stato possibile leggere i pacchi.",
     "loading": "Lettura dei pacchi",
     "retry": "Riprova",
-    "one": "Il pacco del tuo messaggio"
+    "one": "Il pacco del tuo messaggio",
+    "off": "I tuoi clienti non possono ancora chiedere un pacco.",
+    "offAsk": "I tuoi clienti non possono ancora chiedere un pacco. Può attivarlo chi gestisce “Corrieri e spedizioni”.",
+    "switchOn": "Attiva"
   },
   "card": {
     "name": "Pacco {seq}",

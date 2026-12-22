@@ -65,14 +65,16 @@ async function officePerson(name: string, roleKey: string, parties: string[] = [
 
 const priceUrl = (kind: 'REQUEST' | 'ORDER', id: string) => `/sales/order-price/${kind}/${id}`
 /** An order the customer sent: one described row of two pieces that names no product, so no price is known for it. */
-async function sentOrder(subject: string): Promise<{ id: string; lineId: string }> {
+async function sentOrder(subject: string, rows = 1): Promise<{ id: string; lineId: string; lineIds: string[] }> {
   notBehindSystemClock(h.clock)
   const made = await as(buyer, 'POST', '/portal/order-requests', { customerRef: `PO-${newId().slice(-8)}`, subject }, 201)
   const id = made.request.id as string
-  const added = await as(buyer, 'POST', `/portal/order-requests/${id}/custom-lines`, { version: made.request.version, line: { kind: 'DESCRIBED', description: 'Made-up race suit with a lion', quantity: 2, sizes: [{ size: '50', quantity: 2 }] } })
+  let added = await as(buyer, 'POST', `/portal/order-requests/${id}/custom-lines`, { version: made.request.version, line: { kind: 'DESCRIBED', description: 'Made-up race suit with a lion', quantity: 2, sizes: [{ size: '50', quantity: 2 }] } })
+  for (let row = 1; row < rows; row += 1) added = await as(buyer, 'POST', `/portal/order-requests/${id}/custom-lines`, { version: added.request.version, line: { kind: 'DESCRIBED', description: 'Made-up race suit with a lion', quantity: 2, sizes: [{ size: '50', quantity: 2 }] } })
   const sent = await as(buyer, 'POST', `/portal/order-requests/${id}/send`, { version: added.request.version })
   expect(sent.request.status).toBe('SENT')
-  return { id, lineId: (added.request.customLines as Json[])[0]!.id as string }
+  const lineIds = (added.request.customLines as Json[]).map((line) => line.id as string)
+  return { id, lineId: lineIds[0]!, lineIds }
 }
 const lineNow = (id: string) => one<{ version: number; price: string | null }>('SELECT version, "handUnitPrice"::text AS price FROM "PortalOrderRequestLine" WHERE id = $1', [id])
 const asksOn = (recordId: string) => admin<{ id: string; status: string; partyId: string }>(`SELECT id, status::text AS status, "partyId"::text AS "partyId" FROM "ApprovalRequest" WHERE kind = 'ORDER_PRICE' AND "recordId" = $1 ORDER BY "createdAt", id`, [recordId])
@@ -277,15 +279,36 @@ describe('a sent order without a price', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
 
 describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   /** Sales confirms it in one press, its row made as a product of ours: the questions of the look answered as the window does. */
-  async function confirmed(order: { id: string; lineId: string }): Promise<string> {
+  async function confirmed(order: { id: string; lineIds: readonly string[] }): Promise<string> {
     const { version } = await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [order.id])
-    const body = { version, as: 'ORDER', promiseDate: '2099-03-01', map: [{ lineId: order.lineId, into: [{ styleId: G.style, colourwayId: G.black }] }] }
+    const body = { version, as: 'ORDER', promiseDate: '2099-03-01', map: order.lineIds.map((lineId) => ({ lineId, into: [{ styleId: G.style, colourwayId: G.black }] })) }
     const look = await as(sales, 'POST', `/sales/order-requests/${order.id}/confirm/look`, body)
     expect(look.held, JSON.stringify(look)).toBeNull()
     const ticked = (look.questions as Json[]).filter((question) => question.answer === 'TICK').map((question) => question.code as string)
     const codes = (look.questions as Json[]).map((question) => question.code as string)
     const made = await as(sales, 'POST', `/sales/order-requests/${order.id}/confirm`, { ...body, priceLater: true, ...(codes.length > 0 ? { override: { reason: ticked.length < codes.length ? 'Made-up: agreed by phone' : '', codes, ticked } } : {}) })
     return made.made.salesOrderId as string
+  }
+
+  /** From 1,000 euro a second person says yes; the customer's credit is 100 euro, and over it a second person says yes too. */
+  async function amountRules(): Promise<{ off: () => Promise<void> }> {
+    const second = `sam.sales.${NS}@seed-a.example.com`
+    const ids = { order: newId(), credit: newId() }
+    for (const [id, kind, name, row] of [
+      [ids.order, 'SALES_ORDER', 'Made-up: from 1,000 euro', { id: 'r1', field: 'orderValue', operator: 'gte', value: '1000' }],
+      [ids.credit, 'CREDIT_OVERRIDE', 'Made-up: over the limit', { id: 'r1', field: 'overLimit', operator: 'isTrue', value: null }],
+    ] as const)
+      await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, '${kind}', $4, $5, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u.email = $6`, [id, world.tenantId, world.companyA, name, JSON.stringify({ combinator: 'and', rows: [row] }), second])
+    const terms = await admin<{ id: string; amount: number | null; currency: string | null }>(`SELECT id, "creditLimitAmount"::int AS amount, "creditLimitCurrency"::text AS currency FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "companyId" = $2 AND "endedAt" IS NULL`, [world.p1, world.companyA])
+    const termsId = terms[0]?.id ?? newId()
+    if (terms[0]) await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 10000, "creditLimitCurrency" = 'EUR' WHERE id = $1`, [termsId])
+    else await force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 10000, 'EUR')`, [termsId, world.tenantId, world.p1, world.companyA])
+    return {
+      off: async () => {
+        await force('UPDATE "ApprovalRule" SET active = false WHERE id = ANY($1::uuid[])', [[ids.order, ids.credit]])
+        await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = $2, "creditLimitCurrency" = $3 WHERE id = $1`, [termsId, terms[0]?.amount ?? null, terms[0]?.currency ?? null])
+      },
+    }
   }
 
   it('confirmed while the customer still thinks about the price: nothing holds it, and the yes that comes later counts for the order', async () => {
@@ -351,6 +374,66 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     } finally {
       await force('UPDATE "Party" SET "defaultDepositPct" = $2::numeric WHERE id = $1', [world.p1, before.pct])
       await force('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [rule])
+    }
+  })
+
+  it('three prices that come one after the other in the Prices sheet: the deposit, the credit and the second person follow the whole sum, the customer is asked once', async () => {
+    const order = await sentOrder('Made-up suits, three lines priced one by one', 3)
+    const orderId = await confirmed(order)
+    await force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE "orderId" = $1`, [orderId])
+    await force(`UPDATE "SalesOrder" SET "netAmount" = 0, "vatAmount" = 0, "grossAmount" = 0 WHERE id = $1`, [orderId])
+    await force(`DELETE FROM "SalesOrderMilestone" WHERE "orderId" = $1`, [orderId])
+    await force(`DELETE FROM "DepositRequest" WHERE "orderId" = $1`, [orderId])
+    const before = await one<{ pct: string | null }>('SELECT "defaultDepositPct"::text AS pct FROM "Party" WHERE id = $1', [world.p1])
+    const rules = await amountRules()
+    await force('UPDATE "Party" SET "defaultDepositPct" = 30 WHERE id = $1', [world.p1])
+    try {
+      const lines = await admin<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq', [orderId])
+      expect(lines).toHaveLength(3)
+      for (const [index, line] of lines.entries()) {
+        const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [line.id])
+        await as(owner, 'PUT', `/pricing/prices/lines/${line.id}`, { orderId, version, price: '5000' })
+        const now = await one<{ status: string; net: number; gross: number }>('SELECT status::text AS status, "netAmount"::int AS net, "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1', [orderId])
+        expect(now).toMatchObject({ status: 'CONFIRMED', net: 1_000_000 * (index + 1) })
+        // One deposit, one request for the second person's yes, one for the credit: each on the sum as it is now.
+        expect(await admin(`SELECT amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId]), `after price ${index + 1}`).toEqual([{ amount: Math.round(now.gross * 0.3) }])
+        expect(await admin(`SELECT preview->'facts'->>'orderValue' AS value FROM "ApprovalTask" WHERE kind = 'SALES_ORDER' AND "recordId" = $1 AND status = 'PENDING'`, [orderId])).toHaveLength(1)
+        expect(await admin(`SELECT t.id FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE t.kind = 'CREDIT_OVERRIDE' AND c."recordId" = $1 AND t.status = 'PENDING'`, [orderId])).toHaveLength(1)
+        // The customer is asked about the whole order, once its last price is there.
+        expect((await asksOn(orderId)).map((row) => row.status)).toEqual(index < 2 ? [] : ['OPEN'])
+      }
+      expect((await admin(`SELECT id FROM "AuditLog" WHERE action = 'orders.priceGiven' AND "recordId" = $1`, [orderId])).length).toBe(3)
+      expect(await as(owner, 'GET', `${priceUrl('ORDER', orderId)}/state`)).toMatchObject({ state: 'WAITS' })
+      // The yes that is asked now speaks of the whole sum: it goes through.
+      const task = await one<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalTask" WHERE kind = 'SALES_ORDER' AND "recordId" = $1 AND status = 'PENDING'`, [orderId])
+      await as(sales, 'POST', `/approvals/tasks/${task.id}/approve`, { version: task.version })
+      const [ask] = await asksOn(orderId)
+      const page = await as(buyer, 'GET', `/portal/approvals/${ask!.id}`)
+      expect(JSON.stringify(page)).toMatch(/30[.,\u00a0 ]?000/)
+    } finally {
+      await force('UPDATE "Party" SET "defaultDepositPct" = $2::numeric WHERE id = $1', [world.p1, before.pct])
+      await rules.off()
+    }
+  })
+
+  it('a deposit somebody took away by hand stays away when the last price comes', async () => {
+    const order = await sentOrder('Made-up suits, no deposit by hand', 2)
+    const orderId = await confirmed(order)
+    await force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE "orderId" = $1`, [orderId])
+    await force(`UPDATE "SalesOrder" SET "netAmount" = 0, "vatAmount" = 0, "grossAmount" = 0 WHERE id = $1`, [orderId])
+    const before = await one<{ pct: string | null }>('SELECT "defaultDepositPct"::text AS pct FROM "Party" WHERE id = $1', [world.p1])
+    await force('UPDATE "Party" SET "defaultDepositPct" = 30 WHERE id = $1', [world.p1])
+    try {
+      const lines = await admin<{ id: string; version: number }>('SELECT id, version FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq', [orderId])
+      await as(owner, 'PUT', `/pricing/prices/lines/${lines[0]!.id}`, { orderId, version: lines[0]!.version, price: '100' })
+      const open = await admin(`SELECT id FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId])
+      expect(open).toHaveLength(1)
+      await force(`UPDATE "DepositRequest" SET status = 'CANCELLED', "statusNote" = 'Removed by hand' WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId])
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [lines[1]!.id])
+      await as(owner, 'PUT', `/pricing/prices/lines/${lines[1]!.id}`, { orderId, version, price: '100' })
+      expect(await admin(`SELECT id FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId])).toEqual([])
+    } finally {
+      await force('UPDATE "Party" SET "defaultDepositPct" = $2::numeric WHERE id = $1', [world.p1, before.pct])
     }
   })
 

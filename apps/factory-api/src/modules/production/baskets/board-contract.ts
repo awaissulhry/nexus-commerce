@@ -7,7 +7,7 @@ import { LEADER_MOMENTS, MAY_BE_LATE_WHYS } from '@nexus/factory-domain/producti
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
-import { forYouCallView } from './contract'
+import { forYouCallView, toMeasureView } from './contract'
 import { basketPictureView } from './pictures-contract'
 import { lateView } from '../late-view'
 
@@ -52,7 +52,8 @@ export const basketRow = output({
   label: z.string().nullable(),
   /** The size of its garments. */
   size: z.string(),
-  toMeasure: z.boolean(),
+  /** Made to one person's measures: `size` is only where the pattern starts. The same shape as on the basket's page and its design. */
+  toMeasure: toMeasureView.nullable(),
   /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
   pieces: z.number().int().nullable(),
   /**

@@ -12,7 +12,15 @@ const ruleSchema = z.object({
   cost: z.object({ now: z.number().nullish(), currency: z.string().nullable() }).optional(),
   margin: z.object({ nowPct: z.string().optional(), usualPct: z.string().optional() }).optional(),
   price: z.object({ now: z.number().nullish(), currency: z.string().nullable() }).optional(),
+  /** Some roles, carriers or kinds of material have another answer, on the rule's own page. */
+  others: z.object({ of: z.enum(['roles', 'carriers', 'kinds']), count: z.number() }).optional(),
   changed: z.boolean(),
+  /** Not the usual answer, and nobody gave it: so from the start. */
+  fromStart: z.boolean().optional(),
+  /** How often it was changed, also when it is the usual one again. */
+  times: z.number().optional(),
+  /** When this person changed it last, also when it was put back since. */
+  mineAt: z.string().nullish(),
   changedAt: z.string().nullable(),
   changedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   mayChange: z.boolean(),

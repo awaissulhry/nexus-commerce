@@ -1,7 +1,6 @@
 import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
 import { followMoves, openAgainTo, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, SHIPMENT_UNDONE, undoneMoves, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
@@ -24,7 +23,7 @@ import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrd
 import { orderView, withLinePictures, type OrderView } from './views'
 // B-SA-035: the lines' pictures (read with the order, presigned after the read).
 import { linePictureFiles, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
-import { piecePicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
+import { openPiecePicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 // B-W2b-317 (PLN-173): a typed promise change writes the lines' promise history.
 import { typedPromiseRowsInCommand } from '../../planning/promise-keep/typed'
 // B-W2b-303: a waiting order's request withdrawn when it is cancelled.
@@ -105,8 +104,8 @@ export async function recordAfter(caller: CommandCaller, orderId: string): Promi
     return {
       view,
       pictures: viewer ? await linePictureFiles(client, viewer, view.lines) : new Map<string, LinePictureFile>(),
-      // The picture its baskets show comes first: the design of the line (production/baskets/pictures.ts).
-      own: viewer && holds(viewer, FILES_READ) ? await piecePicturesOf(client, view.lines.map((line) => line.id)) : new Map<string, BasketPicture>(),
+      // The picture its baskets show comes first: the design of the line (production/baskets/pictures.ts), one the reader may open.
+      own: viewer ? await openPiecePicturesOf(client, viewer, view.lines.map((line) => line.id)) : new Map<string, BasketPicture>(),
     }
   })
   // B-SA-035: the small previews' addresses outside the read, one presign per distinct file.

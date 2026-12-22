@@ -385,7 +385,7 @@ export const sheetFaceOf = (hasRead: boolean, loading: boolean, failed: boolean)
 /** Every change the sheet asks its door for. */
 export type PricesAct =
   | { readonly kind: 'own'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string | null }
-  | { readonly kind: 'ours'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string }
+  | { readonly kind: 'ours'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string; /** Why a price of 0 is free. */ readonly freeReason?: string }
   | { readonly kind: 'back'; readonly order: PriceOrder; readonly line: PriceLine }
   | { readonly kind: 'take'; readonly lines: ReadonlyArray<{ readonly order: PriceOrder; readonly line: PriceLine }>; readonly scope: 'one' | 'bulk' }
   /** owr-s4-23: delete a DRAFT (the bin, after its window asked): the door's existing delete of a draft, at the draft's own version. */

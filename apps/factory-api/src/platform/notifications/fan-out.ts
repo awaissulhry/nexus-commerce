@@ -16,7 +16,7 @@ import { insertNotifications, latestOfGroup, settleNotifications, type Notificat
 import { FAN_OUT_RULES } from './rules'
 // B-W2b-385 (PLT-141): each person's matrix decides the bell, the instant mail and the push.
 import { choiceFor, kindOf, type KindChoice } from '@nexus/factory-domain/notifications/preferences/preferences'
-import { deliverInstant } from './preferences/deliver'
+import { deliverInstant, type InstantWay } from './preferences/deliver'
 import { matrixOf } from './preferences/store'
 
 /**
@@ -131,7 +131,7 @@ export function ruleContext(tx: CommandTx, tenantId: string, now: Date, event: E
 }
 
 /** One event's notifications (the handler's work; tests call it with the system caller). How many were made. */
-export async function fanOut(caller: CommandCaller, event: Pick<EventEnvelope, 'eventId' | 'type'> & Partial<EventEnvelope>): Promise<number> {
+export async function fanOut(caller: CommandCaller, event: Pick<EventEnvelope, 'eventId' | 'type'> & Partial<EventEnvelope>, ways: readonly InstantWay[] = ['PUSH', 'EMAIL']): Promise<number> {
   const rules = FAN_OUT_RULES.filter((rule) => rule.events.includes(event.type))
   if (rules.length === 0) return 0
   const envelope = event as EventEnvelope
@@ -198,7 +198,7 @@ export async function fanOut(caller: CommandCaller, event: Pick<EventEnvelope, '
     },
   )
   // B-W2b-385: the instant mails and pushes, after the command (also after a repeat: only what was not delivered yet).
-  await deliverInstant(caller, event.eventId)
+  await deliverInstant(caller, event.eventId, ways)
   // A repeated job answers from the receipt: nothing was made this time.
   return replayed ? 0 : result
 }
@@ -210,7 +210,21 @@ export function notificationsHandler(): EventHandler {
     // A customer's act on its package has an Undo of its own: the office hears of it only when that is over. Every other act at once.
     delayMs: (event, now) => (event.type === 'package.moved' ? undoNoticeWaitMs(event, now) : 0),
     async handle(event, tools) {
-      await fanOut(tools.caller, event)
+      await fanOut(tools.caller, event, ['PUSH'])
+    },
+  })
+}
+
+export const INSTANT_MAIL_HANDLER = 'notifications.instantMail'
+
+/** The mails people asked for "as it happens": of a bell that was just made, in the mails' own queue. */
+export function instantMailHandler(): EventHandler {
+  return defineHandler({
+    name: INSTANT_MAIL_HANDLER,
+    events: [notificationCreated.type],
+    queue: 'mail-sends',
+    async handle(event, tools) {
+      await deliverInstant(tools.caller, notificationCreated.payload.parse(event.payload).sourceEventId, ['EMAIL'])
     },
   })
 }

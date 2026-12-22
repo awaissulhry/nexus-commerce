@@ -56,7 +56,7 @@ describe('every door uses it (pins moved from "the number alone")', () => {
     expect(src('../../../../portal/customer/orders/band.ts')).toContain('const title = orderTitleOf(order, locale, t)')
     const page = src('../../../../portal/customer/orders/OrderPage.tsx')
     expect(page).toContain('title: orderTitleOf(record.order, locale, t), // owr-s2-36 step 2')
-    expect(page).toContain('subtitle: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */')
+    expect(page, 'Ask the factory').toMatch(/askChange:\s+askChangeOpen && record\s+\? \{\s*open: true,\s*subtitle: orderTitleOf\(record\.order, locale, t\)/)
     expect(src('../../../../portal/customer/orders/lines/PortalLines.tsx')).toContain("subtitle: `${orderTitleOf(record.order, locale, words.t)} · ${page('review.changes', { count: reviewRows.length })}`") // the grid's own Review and ask
     expect(page).not.toContain("record.order.subject ?? ''].filter(Boolean).join(' · ')")
     expect(src('../../../../portal/customer/orders/view/OrderRecordView.tsx')).toContain('title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */')

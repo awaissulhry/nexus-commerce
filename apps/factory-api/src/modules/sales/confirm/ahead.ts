@@ -46,30 +46,45 @@ export async function confirmStops(tx: CommandTx, request: { readonly partyId: s
 
 /** What would stop the Print of these lines: each product once, with the law's own words of what it lacks (the gate of the release asks the same). */
 export async function printStops(tx: CommandTx, request: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly shipToAddressId: string | null }, now: Date): Promise<Ahead[]> {
-  const lines = (await readLines(tx, [request.id])).filter((line) => line.styleId !== null)
+  const lines = (await readLines(tx, [request.id])).flatMap((line) => (line.styleId === null ? [] : [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((entry) => entry.size) }]))
   if (lines.length === 0) return []
-  const styles = await tx.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId!))] } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })
   const address = await tx.partyAddress.findFirst({ where: request.shipToAddressId ? { id: request.shipToAddressId, partyId: request.partyId } : { partyId: request.partyId, status: 'ACTIVE', isDefaultShipTo: true }, select: { country: true } })
-  const destination = countryOf(address)
-  const market = marketOfCountry(destination, await readMarkets(tx))
-  const out: Ahead[] = []
-  const colours = new Map((await tx.colourway.findMany({ where: { id: { in: lines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
+  const missing = await certificatesMissing(tx, { id: request.id, companyId: request.companyId, destination: countryOf(address) }, lines, now)
+  return missing.map((row) => ({ code: 'CERTIFICATE', stops: 'PRINT', words: row.words, on: { type: 'Style', id: row.style.id, label: `${row.style.code} · ${row.style.name}` } }))
+}
+
+export interface CertificateMissing {
+  readonly style: { readonly id: string; readonly code: string; readonly name: string }
+  readonly words: string
+}
+/** The products of an order (or of a sent one) that lack the certificate the law asks for before the work starts. */
+export async function certificatesMissing(
+  db: Parameters<typeof decideGate>[0],
+  subject: { readonly id: string; readonly companyId: string; readonly destination: string | null },
+  lines: readonly { readonly styleId: string; readonly colourwayId: string | null; readonly sizes: readonly string[] }[],
+  now: Date,
+): Promise<CertificateMissing[]> {
+  const styles = await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })
+  const { destination } = subject
+  const market = marketOfCountry(destination, await readMarkets(db))
+  const out: CertificateMissing[] = []
+  const colours = new Map((await db.colourway.findMany({ where: { id: { in: lines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   for (const style of styles) {
     // Each colour and size the lines name; a line without a size yet (made to measure, or later) is asked for its colour.
     const targets = new Map<string, GateTarget>()
     for (const line of lines.filter((entry) => entry.styleId === style.id)) {
-      for (const size of line.sizes.length > 0 ? line.sizes.map((entry) => entry.size) : [null]) {
+      for (const size of line.sizes.length > 0 ? line.sizes : [null]) {
         const colour = line.colourwayId ? (colours.get(line.colourwayId) ?? null) : null
         const key = `${line.colourwayId ?? ''}|${size ?? ''}`
         targets.set(key, { key, label: [colour, size].filter(Boolean).join(' ') || style.code, colourwayId: line.colourwayId, colourwayCode: colour, size, destination, market, sellsThere: false })
       }
     }
-    const { decision } = await decideGate(tx, {
+    const { decision } = await decideGate(db, {
       gate: 'WORK_ORDER_RELEASE',
       subjectType: 'WorkOrder',
-      subjectId: request.id,
+      subjectId: subject.id,
       subjectWords: style.code,
-      companyId: request.companyId,
+      companyId: subject.companyId,
       siteId: null,
       styleId: style.id,
       targets: [...targets.values()].slice(0, 40),
@@ -78,7 +93,7 @@ export async function printStops(tx: CommandTx, request: { readonly id: string; 
     })
     // Its label and its papers are asked when the work orders are there; the certificate takes days: it is said now.
     const missing = decision.lines.find((line) => line.blocks && line.state === 'MISSING' && isCertificateCoverage(line.requirement))
-    if (missing) out.push({ code: 'CERTIFICATE', stops: 'PRINT', words: missing.message, on: { type: 'Style', id: style.id, label: `${style.code} · ${style.name}` } })
+    if (missing) out.push({ style, words: missing.message })
   }
   return out
 }

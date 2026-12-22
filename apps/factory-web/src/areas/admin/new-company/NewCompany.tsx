@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useToast } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import { makeCompany, putCompanyAway, readCompanyStart, readNewCompanyFacts, type CompanyStart, type MadeCompany, type NewCompanyFacts } from './api'
-import { createTask, setTaskStatus } from '../../../record-panels/tasks/api'
+import { createTask, listTasks, setTaskStatus } from '../../../record-panels/tasks/api'
 import type { TaskItem } from '../../../record-panels/tasks/model'
 import { BankWindow } from './BankWindow'
-import { blankDraft, bodyOf, draftProblems, NS, pressProblem, startRows, type NewCompanyDraft, type StartRow } from './model'
+import { askedOf, blankDraft, bodyOf, draftProblems, NS, pressProblem, startRows, type NewCompanyDraft, type StartRow } from './model'
 import { CompanyReadyView } from './view/CompanyReadyView'
 import { NewCompanyView } from './view/NewCompanyView'
 
@@ -27,6 +29,9 @@ export interface NewCompanyProps {
   /** Something was made or put away: the page reads again. */
   readonly onChanged?: () => void
 }
+
+/** The words of a task in every language of the office: whoever put it there may read another one. */
+const TITLES = LOCALES.map((locale) => createTranslator(locale, CATALOGUE[locale][NS] ?? {}))
 
 export function NewCompany(props: NewCompanyProps) {
   return <WithMessages namespaces={[NS, 'parties', 'settings-page']}>{props.open && <Window {...props} />}</WithMessages>
@@ -61,15 +66,21 @@ function Window({ onClose, onChanged }: NewCompanyProps) {
   }, [api])
 
   const madeId = made?.company.id ?? null
+  const name = made?.company.name ?? null
   const readStart = useCallback(async () => {
     if (madeId === null) return
     try {
       setStart(await readCompanyStart(api, madeId))
       setFailed(false)
+      if (name) {
+        // What already stands on somebody's Today: this window, or an earlier one, put it there.
+        const { items } = await listTasks(api, { scope: 'RECORD', record: { type: 'Company', id: madeId } }).catch(() => ({ items: [] }))
+        setAsked(askedOf(items, name, TITLES))
+      }
     } catch {
       setFailed(true)
     }
-  }, [api, madeId])
+  }, [api, madeId, name])
   useEffect(() => {
     void readStart()
     const onVisible = () => (document.visibilityState === 'visible' ? void readStart() : undefined)
@@ -111,6 +122,8 @@ function Window({ onClose, onChanged }: NewCompanyProps) {
       // The bank account or an address may have been written since: the company's own version now.
       const { company } = await readCompanyStart(api, made.company.id)
       await putCompanyAway(api, company, undoKey.current)
+      // Nobody has to finish a company that is not there any more.
+      await Promise.all([...asked.values()].filter((task) => task.canChange).map((task) => setTaskStatus(api, task, 'CANCELLED').catch(() => undefined)))
       onClose()
       onChanged?.()
       router.refresh()
@@ -147,7 +160,7 @@ function Window({ onClose, onChanged }: NewCompanyProps) {
   return (
     <>
       <CompanyReadyView
-        model={{ open: true, made, start, rows: start ? startRows(start, (right) => held.has(right), made) : [], failed, undoing: busy, problem: undoProblem, mayAsk: held.has('tasks.manage'), asked: new Set(asked.keys()), asking }}
+        model={{ open: true, made, start, rows: start ? startRows(start, (right) => held.has(right), made) : [], failed, undoing: busy, problem: undoProblem, mayAsk: held.has('tasks.manage'), notMine: new Set([...asked].filter(([, task]) => !task.canChange).map(([row]) => row)), asked: new Set(asked.keys()), asking }}
         actions={{ onClose, onGo: () => router.push(`${companyPrefix(made.company.code)}/home`), onUndo: () => void undo(), onBank: () => setBank(true), onAsk: (row) => void ask(row, false), onTakeBack: (row) => void ask(row, true) }}
       />
       {bank && <BankWindow company={made.company} onClose={() => setBank(false)} onSaved={() => void readStart()} />}

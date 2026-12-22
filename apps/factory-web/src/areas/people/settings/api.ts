@@ -165,6 +165,8 @@ const siteDetail = z.object({
   site: z.object({ id: z.string(), companyId: z.string(), code: z.string(), name: z.string() }),
   scanSubject: z.enum(SCAN_SUBJECTS),
   siteBasis: basis.nullable(),
+  /** The three answers of the Italian article; elsewhere the day the workers got the letter. */
+  inItaly: z.boolean(),
   workerNotice: z.object({ id: z.string(), label: z.string() }).nullable(),
   dpia: dpia.nullable(),
   purposes: z.array(purposeSchema),

@@ -1,15 +1,16 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 // owr-s5-42 (full list row 6): the station the pick takes — a hand pick, the only one, the one on the team's line — is the domain's rule.
-import { lineOfWorker, pickStation, stationsOfDepartment, type SiteStation } from '@nexus/factory-domain/production/baskets/station-pick'
+import { pickStation, stationsOfDepartment, type SiteStation } from '@nexus/factory-domain/production/baskets/station-pick'
 import { command, type CommandCaller } from '../../../core/command'
-import { actorOf, type FloorContext } from '../../../core/context'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
+import { followPerson } from '../calls/follow'
 import { departmentLooks } from './store'
+import { workerLineOf } from './worker-line'
 
 /**
  * POST /floor/session/department (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 2 settle 2, § 3 "fl1"; lead 88's yes to
@@ -20,11 +21,12 @@ import { departmentLooks } from './store'
  * 2026-12-02; P has one tap per department) — the team's line picks it: the ONE of them on the line the worker works on now (a
  * running loan's line, else their live team's at the site; factory-domain production/baskets/station-pick); only where it cannot
  * (none or several on that line, no team, no line) none is taken yet, `choose` lists their names once and the phone sends the pick
- * again with `stationId` — a station picked by hand wins. Never a station of another site or another line: a help call must reach a
- * real station's light. `takenBy` says why the station was taken (HAND · ONLY · TEAM_LINE; null: none). Both end with the session (a
- * new session starts with none; on a person's own phone where they stood last: platform/auth/floor/own-phone lastPlaceOf).
+ * again with `stationId` — a station picked by hand wins. Never a station of another site or another line. `takenBy` says why the station
+ * was taken (HAND · ONLY · TEAM_LINE; null: none). Both end with the session (a new session starts with none; on a person's own phone where
+ * they stood last: platform/auth/floor/own-phone lastPlaceOf).
  *
- * Scans never read the session's station (settle 2: they keep the device's); help calls read it (server B's calls/store).
+ * Scans never read the session's station (settle 2: they keep the device's). A help call says the DEPARTMENT; it names the station only when
+ * it was picked by hand (calls/whereabouts), and the open call of a person hurt goes with the pick (calls/follow).
  * Floor, production.scan, the device's own session at its own site; the department one of the factory's open departments (of
  * the site's company, or of the whole factory). One command, audited (floor.session.pickDepartment), never a name. The worker's
  * team, line and loan are read as the system (the floor reads no People), only when the team's line is needed; nothing is written
@@ -34,24 +36,6 @@ import { departmentLooks } from './store'
 export interface PickInput {
   readonly departmentId: string
   readonly stationId?: string | undefined
-}
-
-/**
- * owr-s5-42: the line the signed-in worker works on now at the device's site — a running loan's line, else the line of their live
- * team there (factory-domain lineOfWorker); null: no employee record, no team, a team with no line, two lines on a move day. Read as
- * the system (People), as the team's home reads a team (team.ts leaderTeam).
- */
-export async function workerLineOf(db: Reader, context: FloorContext, now: Date): Promise<string | null> {
-  const worker = await db.worker.findUnique({ where: { id: context.actorId }, select: { employeeId: true } })
-  if (!worker?.employeeId) return null
-  const loans = await db.lineLoan.findMany({ where: { employeeId: worker.employeeId, siteId: context.siteId, startsAt: { lte: now }, endsAt: { gt: now } }, select: { toLineId: true } })
-  const site = await db.site.findUnique({ where: { id: context.siteId }, select: { timezone: true } })
-  const day = new Date(`${businessDate(now, site?.timezone)}T00:00:00.000Z`)
-  const teams = await db.teamMember.findMany({
-    where: { employeeId: worker.employeeId, siteId: context.siteId, since: { lte: day }, OR: [{ until: null }, { until: { gte: day } }], team: { status: 'ACTIVE' } },
-    select: { team: { select: { lineId: true } } },
-  })
-  return lineOfWorker({ loanLineIds: loans.map((loan) => loan.toLineId), teamLineIds: teams.map((row) => row.team.lineId) })
 }
 
 export async function pickDepartment(caller: CommandCaller, body: PickInput, idempotencyKey?: string) {
@@ -95,5 +79,7 @@ export async function pickDepartment(caller: CommandCaller, body: PickInput, ide
       return { sessionId }
     },
   )
+  // A person hurt who says where they are now: whoever comes to them reads it at once.
+  await followPerson(caller, context)
   return { department: facts.look, station: station ? { id: station.id, name: station.name } : null, takenBy, choose: choose.map((entry) => ({ id: entry.id, name: entry.name })) }
 }

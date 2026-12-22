@@ -121,6 +121,28 @@ describe('a mail that waited', () => {
     await rows(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
   })
 
+  it('does not go to the old address of a person whose address was put right', async () => {
+    const id = await waits(await order(), CONTACT)
+    await rows(`UPDATE "PartyContact" SET email = 'accounts.right@example.com' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
+    expect(await dayOpens(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_CHANGED' })
+    // Both are shown; without the person's word it goes to neither, and never to the old one.
+    expect(await shown(id)).toMatchObject({ again: 'SEND', moved: [{ from: CONTACT, to: 'accounts.right@example.com' }] })
+    expect(await again(id)).toEqual([409, 'refusal/ADDRESS_CHANGED'])
+    expect(server.taken).toEqual([])
+    expect((await owner.post(`/email/delivery/${id}/again`, { newAddress: true })).status).toBe(200)
+    await work(id, TOMORROW)
+    expect(server.taken.map((mail) => mail.to)).toEqual([['accounts.right@example.com']])
+    expect(await mailOf(id)).toMatchObject({ status: 'SENT', to: ['accounts.right@example.com'] })
+    // A mail that failed for a wrong letter: the office puts the contact right and sends it again.
+    server.reset({ refuse: { 'accounts.right@example.com': '550 5.1.1 The account does not exist.' } })
+    const answer = await owner.post(`/threads/SalesOrder/${(await order()).id}/emails`, { to: ['accounts.right@example.com'], subject: 'A wrong letter', body: 'Hello.' })
+    await work(answer.body.email.id, TOMORROW)
+    expect(await mailOf(answer.body.email.id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_REFUSED' })
+    await rows(`UPDATE "PartyContact" SET email = $2 WHERE "tenantId" = $1 AND email = 'accounts.right@example.com'`, [key('tenant'), CONTACT])
+    expect(await again(answer.body.email.id)).toEqual([409, 'refusal/ADDRESS_CHANGED'])
+    await expect(rows(`UPDATE "EmailOutbound" SET status = 'QUEUED', "failedAt" = NULL, "failureCode" = NULL, "to" = '{one@example.com,two@example.com}' WHERE id = $1`, [answer.body.email.id])).rejects.toThrow(/same people/)
+  })
+
   it('never goes to an address that is another customer\'s now, unless a person had allowed exactly that', async () => {
     const id = await waits(await order(), 'moved@example.com')
     await rows(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email) VALUES ($1, $2, $3, 'Mo Moved', 'moved@example.com')`, [newId(), key('tenant'), key('party:P2')])
