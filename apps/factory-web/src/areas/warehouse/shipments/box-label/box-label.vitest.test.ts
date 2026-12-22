@@ -157,6 +157,19 @@ describe('the panel', () => {
     expect(printHeld(designScreen.cases.find((entry) => entry.id === 'left-due')!.model)).toBeNull()
   })
 
+  it('the last label printed here: the panel stays to say so', () => {
+    const label = seedLabel({ values: [] })
+    expect(panelOf({ manage: true, label, unread: null, printed: true })).toBe('rows')
+    expect(panelOf({ manage: false, label, unread: null, printed: true })).toBe('hidden')
+  })
+
+  it('Save and Print are found again by the keyboard while they are held', () => {
+    const { model } = designScreen.cases.find((entry) => entry.id === 'due')!
+    const html = (busy: 'print' | null) =>
+      renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelView, { model: { ...model, busy } })))
+    for (const busy of ['print', null] as const) for (const id of ['fw-sbl-save', 'fw-sbl-print']) expect(html(busy).split(`id="${id}"`)).toHaveLength(2)
+  })
+
   it('says that the rows could not be read, with Try again, in both languages', () => {
     const say = (locale: (typeof LOCALES)[number]) =>
       renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelUnread, { why: { key: 'problem.read.unavailable' } })))

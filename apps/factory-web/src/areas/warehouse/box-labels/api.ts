@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { SHIPPING_MARK_FIELDS, type MarkTemplateRow } from '@nexus/factory-domain/shipping/packaging/rules'
 import { readPublicBranding } from '../../../lib/api/branding'
+import { browserAddress } from '../../../lib/api/browser-address'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { downloadLink, presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
@@ -105,5 +106,5 @@ export async function uploadLogo(api: ApiClient, companyId: string, partyId: str
   return { fileId: announced.file.id, available: done.file.status === 'AVAILABLE' }
 }
 
-/** Where a kept logo's picture is read from (files.read). */
-export const logoAddress = (api: ApiClient, fileId: string): Promise<string> => downloadLink(api, fileId).then((answer) => answer.download.url)
+/** Where the browser reads a kept logo's picture (files.read): the local store's path goes through this app's `/api`. */
+export const logoAddress = (api: ApiClient, fileId: string): Promise<string> => downloadLink(api, fileId).then((answer) => browserAddress(answer.download.url))

@@ -44,6 +44,7 @@ import {
   type BoxLabelsActions,
   type BoxLabelsModel,
 } from '../model'
+import { useKeptFocus } from '../use-kept-focus'
 import { LabelPicture, NS, useLabelWords } from './LabelPicture'
 import '../box-labels.css'
 
@@ -57,6 +58,8 @@ const headId = (part: string): string => `fw-bxl-head-${part.replace(':', '-')}`
 const fieldId = (row: string, field: 'name' | 'text'): string => `fw-bxl-field-${row}-${field}`
 const ADD_ID = 'fw-bxl-add'
 const ON_ID = 'fw-bxl-on'
+const SAVE_ID = 'fw-bxl-save'
+const PRINT_ID = 'fw-bxl-print'
 
 export function BoxLabelsView({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsActions }) {
   const t = useT(NS)
@@ -116,6 +119,7 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
     if (asked.current && !model.removing && model.partyId === null) document.getElementById(ON_ID)?.focus()
     asked.current = model.removing
   }, [model.removing, model.partyId])
+  const kept = useKeptFocus()
   const change = (value: typeof form) => actions?.onForm?.(value)
   const choose = (part: string | null) => actions?.onChoose?.(part)
   const fromLabel = (part: string) => {
@@ -168,7 +172,7 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
   )
 
   return (
-    <div className="fw-bxl-page">
+    <div className="fw-bxl-page" {...kept}>
       <Bar model={model} {...(actions ? { actions } : {})} />
       {model.problem && (
         <Banner tone="danger" title={say(model.problem)} action={model.stale ? <Button size="sm" onClick={() => actions?.onLoadAgain?.()}>{t('loadAgain')}</Button> : undefined} />
@@ -403,10 +407,10 @@ function Bar({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsAct
             {t('remove.go')}
           </Button>
         )}
-        <Button heldReason={say(printHeld(model))} onClick={() => actions?.onPrint?.()}>
+        <Button id={PRINT_ID} heldReason={say(printHeld(model))} onClick={() => actions?.onPrint?.()}>
           {model.busy === 'print' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('print')}
         </Button>
-        <Button variant="primary" heldReason={say(saveHeld(model))} aria-keyshortcuts="Meta+S Control+S" onClick={() => actions?.onSave?.()}>
+        <Button id={SAVE_ID} variant="primary" heldReason={say(saveHeld(model))} aria-keyshortcuts="Meta+S Control+S" onClick={() => actions?.onSave?.()}>
           {model.busy === 'save' && <Spinner size={14} />} {t('save')}
         </Button>
       </div>
