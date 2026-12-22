@@ -852,7 +852,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onCompleteEvidence: (note) => void write(async () => void setEvidence(part(await completeEvidence(api, shipmentId, evidence.value?.version ?? version(), note.trim() || null))), 'notice.evidenceComplete'),
         onReopenEvidence: (reason) => void write(async () => void setEvidence(part(await reopenEvidence(api, shipmentId, evidence.value?.version ?? version(), reason))), 'notice.evidenceReopened'),
         onEvidenceNeeded: (needed, reason) => void write(async () => void setEvidence(part(await setEvidenceNeeded(api, shipmentId, evidence.value?.version ?? version(), needed, reason))), needed ? 'notice.evidenceNeeded' : 'notice.evidenceNotNeeded'),
-        onUndo: (kind) => undoIt(kind), // owr-b-69 (BLOCKS D44, D47)
+        // A leaving is taken back in the one window of every page (../../leaving); a delivery asks its reason here (owr-b-69, BLOCKS D47).
+        onUndo: (kind) => (kind === 'shipped' && value ? leaving.takeBack({ id: value.id, number: value.number, version: version() }) : undoIt(kind)),
       }}
     />
     {leaving.windows}

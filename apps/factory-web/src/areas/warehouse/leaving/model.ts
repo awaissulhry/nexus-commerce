@@ -50,4 +50,12 @@ export const undoWith = (reason: string): OverrideInput => ({ reason: reason.tri
 export const WHY = Object.freeze({ min: 3, max: 300 })
 export const whyHeld = (why: string): boolean => why.trim().length < WHY.min
 
+/** What the window says before the press: on which day it left (another one than today), and what the customer hears. */
+export function backLines(read: { readonly leftOn?: string | null; readonly told?: boolean }): readonly { readonly key: string; readonly day: string | null }[] {
+  return [
+    { key: read.leftOn ? 'back.whatLater' : 'back.what', day: read.leftOn ?? null },
+    { key: read.told ? 'back.told' : 'back.notTold', day: null },
+  ]
+}
+
 export const numbers = (rows: readonly Pick<LeavingRow, 'number'>[]): string => rows.map((row) => row.number).join(', ')

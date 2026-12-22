@@ -624,7 +624,9 @@ export type UndoAnswer = z.infer<typeof undoAnswerSchema>
 
 /** One undo door before the press: offered (the person's right and a status it undoes); held: the act's own first stop in the API's words. */
 const undoDoorSchema = z.object({ offered: z.boolean(), held: z.string().nullable() })
-export const undoReadSchema = z.object({ shipped: undoDoorSchema, delivered: undoDoorSchema })
+/** Of the leaving: the day it left when that is not today, and whether the customer was told that it left. */
+const leftDoorSchema = undoDoorSchema.extend({ leftOn: z.string().nullable().optional(), told: z.boolean().optional() })
+export const undoReadSchema = z.object({ shipped: leftDoorSchema, delivered: undoDoorSchema })
 export type UndoRead = z.infer<typeof undoReadSchema>
 
 /** GET …/undo: the two undo doors of the shipment as they stand now (shipping.view). */
@@ -632,7 +634,7 @@ export function readUndo(api: ApiClient, shipmentId: string, signal?: AbortSigna
   return api.get(`/shipping/shipments/${enc(shipmentId)}/undo`, { schema: undoReadSchema, signal })
 }
 
-/** Undo shipped: back to PACKED (the same day); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
+/** Undo shipped: back to PACKED (the same day or later); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
 export function undoShipped(api: ApiClient, shipmentId: string, version: number | null, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { ...(version === null ? {} : { version }), ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
 }

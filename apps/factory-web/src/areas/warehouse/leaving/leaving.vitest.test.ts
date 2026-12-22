@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { LEAVING_NS, numbers, passedWith, stoppedOf, undoWith, whyHeld } from './model'
+import { backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
@@ -36,6 +36,10 @@ describe('the way back', () => {
     expect([whyHeld(''), whyHeld('  no '), whyHeld('The wrong box')]).toEqual([true, true, false])
     expect(undoWith('  The wrong box ')).toEqual({ reason: 'The wrong box', codes: ['SHIP_UNDO'] })
     expect(numbers([{ number: 'SH-1' }, { number: 'SH-2' }])).toBe('SH-1, SH-2')
+  })
+  it('says before the press on which day it left and what the customer hears', () => {
+    expect(backLines({ leftOn: null, told: false })).toEqual([{ key: 'back.what', day: null }, { key: 'back.notTold', day: null }])
+    expect(backLines({ leftOn: '2026-12-20', told: true })).toEqual([{ key: 'back.whatLater', day: '2026-12-20' }, { key: 'back.told', day: null }])
   })
   it('every word the hook says is there, in both languages', () => {
     const code = readFileSync(new URL('./use-leaving.tsx', import.meta.url), 'utf8') + readFileSync(new URL('./model.ts', import.meta.url), 'utf8')

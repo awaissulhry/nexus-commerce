@@ -20,18 +20,20 @@ import { latestStatuses, readTracking, statusMap } from '../labels/store'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
+import { resolveOpenInCommand } from '../exceptions/raise'
+import { wasToldItLeft } from '../notices/taken-back'
 import { legOf } from '../warehouse-leg/store'
 
 /**
  * owr-ov-dundo — the office's undos of a shipment's moves (design/finish-audit-2026-12-03 BLOCKS D44, D47; the Owner 2026-12-04:
  * "in manufacturing, everything should be able to be overridden"; the lead's answers of 2026-12-04). Each is ONE command on the
  * Shipment (its version), on the override kit: the hard stops in words (409), then the warning the person passes with the
- * reason (409 override/<CODE> without it), audited (`after.overridden`), with an office line on each order's thread (the
- * customer's notice is never recalled).
+ * reason (409 override/<CODE> without it), audited (`after.overridden`), with an office line on each order's thread. A customer who was
+ * told that it left is told that it did not (../notices/taken-back, and the portal's notices).
  *
- *   POST …/undo-shipped     shipping.ship.undo (SHIP_UNDO): SHIPPED back to PACKED the same day — made in Nexus, no invoice
- *                           (draft or issued) from its DDT, no parcel the carrier scanned, not on a day's sheet the driver
- *                           signed. Its SHIPMENT stock moves are reversed (the ledger's reversal: the same standard cost, the
+ *   POST …/undo-shipped     shipping.ship.undo (SHIP_UNDO): SHIPPED back to PACKED, the same day or later — made in Nexus, no invoice
+ *                           (draft or issued) from its DDT, no parcel the carrier scanned, not on a day's sheet a person closed with
+ *                           the driver, not arrived at our warehouse, not out through customs. Its SHIPMENT stock moves are reversed (the ledger's reversal: the same standard cost, the
  *                           cost of sales with it; a SOFT-locked month with `periodLockOverride`, a HARD-locked one refuses),
  *                           its serials back to RELEASED (still packed), the freight the site's rule applied cleared (a charge
  *                           typed by the office stays), the intra-EU evidence no longer awaited, an open day's sheet let go.
@@ -67,23 +69,30 @@ const shipUndoFacts = (tools: CommandTools, shipment: ShipmentHeader) => shipUnd
 async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: ShipmentHeader, now: Date) {
   const row = await tx.shipment.findUniqueOrThrow({
     where: { id: shipment.id },
-    select: { origin: true, manifestId: true, freightBasis: true, freightCharge: true, transportEvidence: true, manifest: { select: { closedAt: true } } },
+    select: { origin: true, manifestId: true, freightBasis: true, freightCharge: true, transportEvidence: true, manifest: { select: { closedAt: true, closedById: true } } },
   })
   const [invoiced] = await tx.$queryRaw<{ invoiced: boolean }[]>`SELECT "factory_shipment_invoiced"(${tenantId}::uuid, ${shipment.id}::uuid) AS invoiced`
   const parcels = await tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
   const latest = statusMap(latestStatuses(withoutUndoneReceipts(await readTracking(tx, shipment.id)))) // a box taken back is not scanned
   const scanned = parcels.filter((parcel) => collectedProblems({ seq: parcel.seq, latest: latest.get(parcel.id) ?? null }).length > 0).map((parcel) => parcel.seq)
+  const leg = await legOf(tx, shipment.id)
+  const warehouse = leg?.arrivedAt ? await tx.site.findUnique({ where: { id: leg.warehouseSiteId }, select: { name: true } }) : null
+  const exited = await tx.customsDeclaration.count({ where: { shipmentId: shipment.id, status: 'EXITED' } })
+  const leftOn = shipment.shippedAt ? businessDate(shipment.shippedAt) : null
   return {
     row,
+    /** The day it left, when that is not today. */
+    earlier: leftOn !== null && leftOn !== businessDate(now) ? leftOn : null,
     facts: {
       number: shipment.number,
       status: shipment.status,
       origin: row.origin,
-      shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt) : null,
-      today: businessDate(now),
       invoiced: invoiced?.invoiced === true,
       scanned,
-      handedOver: row.manifest?.closedAt != null,
+      // The app closes the sheets nobody closed, at night: that is no hand-over to a driver.
+      handedOver: row.manifest?.closedAt != null && row.manifest.closedById !== null,
+      arrivedAt: leg?.arrivedAt ? (warehouse?.name ?? 'our warehouse') : null,
+      exited: exited > 0,
     },
   }
 }
@@ -92,6 +101,9 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
 export interface UndoDoor {
   readonly offered: boolean
   readonly held: string | null
+  /** Of the leaving: the day it left, when that is not today; and whether the customer was told that it left (they are told the truth). */
+  readonly leftOn?: string | null
+  readonly told?: boolean
 }
 
 /**
@@ -105,7 +117,11 @@ export async function undoRead(caller: CommandCaller, shipmentId: string): Promi
   const mayShip = shipment.status === 'SHIPPED' && mayOn(context, SHIPPING_SHIP_UNDO, place)
   const mayDeliver = (shipment.status === 'DELIVERED' || shipment.status === 'RETURNED') && mayOn(context, SHIPPING_DELIVERY_UNDO, place)
   return caller.withClient(async (client) => {
-    const shipped: UndoDoor = mayShip ? { offered: true, held: shipUndoStops((await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())).facts)[0] ?? null } : { offered: false, held: null }
+    let shipped: UndoDoor = { offered: false, held: null }
+    if (mayShip) {
+      const { facts, earlier } = await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())
+      shipped = { offered: true, held: shipUndoStops(facts)[0] ?? null, leftOn: earlier, told: await wasToldItLeft(client, shipment) }
+    }
     let delivered: UndoDoor = { offered: false, held: null }
     if (mayDeliver) delivered = { offered: true, held: deliveryUndoStops(await deliveryUndoFactsOf(client, shipment))[0] ?? null }
     return { shipped, delivered }
@@ -127,10 +143,10 @@ export async function undoShipped(caller: CommandCaller, shipmentId: string, bod
     { name: 'shipping.undoShipped', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
       const current = (await readShipment(tools.tx, shipment.id))!
-      const { row, facts } = await shipUndoFacts(tools, current)
+      const { row, facts, earlier } = await shipUndoFacts(tools, current)
       const stops = shipUndoStops(facts)
       if (stops.length > 0) throw new ConflictError(stops.join(' '))
-      await passChecks(tools, [shipUndoCheck(current.number)], body.override)
+      await passChecks(tools, [shipUndoCheck(current.number, earlier)], body.override)
       const reason = body.override!.reason.trim()
 
       // The stock: each SHIPMENT move of this leaving reversed (the same cost; its cost of sales with it).
@@ -155,7 +171,10 @@ export async function undoShipped(caller: CommandCaller, shipmentId: string, bod
         tools.audit({ action: 'shipping.unshipSerial', recordType: 'GarmentSerial', recordId: serial.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'SHIPPED' }, after: { status: 'RELEASED', shipmentId: current.id } })
       }
 
-      // The freight the site's rule applied, the evidence awaited and an open day's sheet: as before the goods left.
+      // Problems with its way ("no news of the carrier"): it is not on its way.
+      await resolveOpenInCommand(tools, current.id)
+
+      // The freight the site's rule applied, the evidence awaited and the day's sheet (open, or closed by the app itself): as before the goods left.
       const ruleFreight = row.freightCharge !== null && row.freightBasis !== 'MANUAL'
       const letGo = row.manifestId !== null
       await tools.tx.shipment.update({
@@ -178,6 +197,7 @@ export async function undoShipped(caller: CommandCaller, shipmentId: string, bod
         before: { status: 'SHIPPED', shippedAt: current.shippedAt?.toISOString() ?? null },
         after: {
           status: 'PACKED',
+          ...(earlier ? { leftOn: earlier } : {}),
           stockMoveIds: reversed.map((move) => move.id),
           serials: serials.map((serial) => serial.serial),
           freightCleared: ruleFreight,

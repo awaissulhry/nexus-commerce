@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { customerNoticeHandler } from '../../../../modules/shipping/notices/handler'
+import { takenBackNoticeHandler } from '../../../../modules/shipping/notices/taken-back'
 import { shipDocumentsHandler } from '../../../../modules/shipping/documents/handler'
 import { trackingLinkHandler } from '../../../../modules/shipping/tracking-link/handler'
 import { paymentNoticeHandler } from '../../../../modules/receivables/notices/customer'
@@ -106,13 +107,25 @@ describe('a shipment that left, then packed again', () => {
   })
 })
 
+describe('a shipment taken back later', () => {
+  const taken = (world: World) => told('shipment.status_changed', later(3_600_000), { shipmentId: ID.shipment, number: 'SEED-SH-1', from: 'SHIPPED', to: 'PACKED', partyId: ID.party }, world)
+  const packed = { status: 'PACKED', shippedAt: null }
+  it('who was told that it left hears that it did not, once; who was told nothing hears nothing', async () => {
+    expect(await taken({ status: 'READY', shipment: packed, told: ['portal.shipment.shipped'] })).toEqual(['portal.shipment.not_left'])
+    expect(await taken({ status: 'READY', shipment: packed, told: ['portal.shipment.shipped', 'portal.shipment.not_left'] })).toEqual([])
+    expect(await taken({ status: 'READY', shipment: packed })).toEqual([])
+    // Left again meanwhile: the second leaving tells it.
+    expect(await taken({ status: 'SHIPPED', shipment: { status: 'SHIPPED', shippedAt: new Date(later(3_700_000)) }, told: ['portal.shipment.shipped'] })).toEqual([])
+  })
+})
+
 describe('every handler that tells somebody outside waits the Undo\'s seconds', () => {
   const event = (type: string) => ({ type, occurredAt: at, payload: {} }) as never
   it('the portal\'s notices, the shipping notice, the tracking link, the shipping papers, the payment received', () => {
     const portal = partnerNotificationsHandler({ cookieSecret: () => 'unused: no event is handled here' })
     for (const type of ['sales_order.created', 'sales_order.status_changed', 'shipment.status_changed', 'portal_order_request.refused']) expect(portal.delayMs!(event(type), new Date(at)), type).toBe(12_000)
     expect(portal.delayMs!(event('thread.message_posted'), new Date(at))).toBe(0)
-    for (const handler of [customerNoticeHandler(), trackingLinkHandler(), shipDocumentsHandler()]) expect(handler.delayMs!(event('shipment.status_changed'), new Date(later(2_000))), handler.name).toBe(10_000)
+    for (const handler of [customerNoticeHandler(), takenBackNoticeHandler(), trackingLinkHandler(), shipDocumentsHandler()]) expect(handler.delayMs!(event('shipment.status_changed'), new Date(later(2_000))), handler.name).toBe(10_000)
     // The DDT replaced later is no leaving: its papers go at once.
     expect(shipDocumentsHandler().delayMs!(event('ddt.issued'), new Date(at))).toBe(0)
     expect(paymentNoticeHandler().delayMs!(event('payment.recorded'), new Date(at))).toBe(12_000)

@@ -7,14 +7,15 @@ import { FilterChip } from '@nexus/ui/primitives'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { Textarea } from '../../../lib/i18n/ds-parts'
-import { useT } from '../../../lib/i18n/provider'
+import { formatDate } from '../../../lib/i18n/format'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
 import { readUndo, shipShipment, undoShipped, type UndoRead } from '../shipments/api'
 import '../pack-window/pack-window.css'
-import { LEAVING_NS, numbers, passedWith, stoppedOf, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
+import { backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
@@ -61,6 +62,7 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT(LEAVING_NS)
+  const locale = useLocale()
   const { toast } = useToast()
   const said = useLeftNotice(onDone)
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
@@ -121,6 +123,7 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
       onDone()
     }
   }
+  const [first, then] = back?.read ? backLines(back.read.shipped) : []
   const stop = back?.read ? (back.read.shipped.offered ? back.read.shipped.held : t('back.notOffered')) : null
 
   return {
@@ -150,7 +153,9 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
             act={{ words: t('act.back'), onAct: () => void goBack(), busy, held: back.failed ? t('back.unread') : !back.read ? t('back.reading') : (stop ?? (whyHeld(why) ? t('back.whyFirst') : null)), icon: <RotateCcw size={14} aria-hidden /> }}
           >
             <div className="fw-leaving">
-              <Banner tone={stop ? 'warning' : 'info'} title={stop ?? t('back.what')} />
+              <Banner tone={stop ? 'warning' : 'info'} title={stop ?? (first ? t(first.key, first.day ? { day: formatDate(`${first.day}T12:00:00Z`, { locale }) } : {}) : t('back.reading'))}>
+                {stop || !then ? null : t(then.key)}
+              </Banner>
               {stop ? null : (
                 <>
                   <Field label={t('back.why')} hint={t('back.whyHint')}>

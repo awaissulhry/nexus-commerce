@@ -334,7 +334,7 @@
     "openOrder": "Apri ordine {number}",
     "copyNumber": "Copia il numero",
     "pack": "Documenti per l'autista (nuova scheda)",
-    "undoShipped": "Annulla la partenza…",
+    "undoShipped": "Riprendi…",
     "undoDelivered": "Annulla la consegna…",
     "undoReturned": "Annulla il reso…",
     "leftAt": "È partita a un’altra ora…",
