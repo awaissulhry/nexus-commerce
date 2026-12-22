@@ -117,7 +117,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
   const look = (line: OwedLine) =>
     act(`${line.workOrderSizeId}.look`, async (key) => {
       const { workOrderSizeId } = line
-      const { quantity, at } = await sayLookedAt(api, workOrderSizeId, key)
+      const { quantity, at } = await sayLookedAt(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity: line.toLook }, key)
       doneWithUndo({ message: t('looked', { count: quantity }), undo: async (undoKey) => void (await takeBackLookedAt(api, { workOrderSizeId, at }, undoKey)), onAnswer: () => void changed() })
       await changed()
     })

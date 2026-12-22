@@ -1429,14 +1429,17 @@ describe('a label is on the basket it was printed for', () => {
     const lineOf = async (on: Json = { workOrderId: WO.ahead.id }) => (await owedOf(on)).lines.find((line: Json) => line.workOrderSizeId === cell.workOrderSizeId) as Json | undefined
     expect(await lineOf()).toMatchObject({ owed: 0, toLook: 1, looked: [], may: { look: true } })
     expect([(await lineOf({ bundleId: bare.id }))?.toLook, await lineOf({ bundleId: ahead.id })]).toEqual([1, undefined])
-    const said = await as(inspector1.browser, 'POST', '/production/serials/owed/looked', cell, 200)
+    // Nobody signs more, or less, than what stood on the card.
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...cell, quantity: 2 }, 409)
+    const said = await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...cell, quantity: 1 }, 200)
     expect(said).toMatchObject({ quantity: 1 })
     expect(await lineOf()).toMatchObject({ toLook: 0, looked: [{ at: said.at, quantity: 1 }] })
-    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', cell, 409)
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...cell, quantity: 1 }, 409)
     // Taken back, and said again at the bench: no code is asked for a look.
     expect(await as(inspector1.browser, 'POST', '/production/serials/owed/looked/undo', { ...cell, at: said.at }, 200)).toEqual({ quantity: 1 })
     expect(await lineOf()).toMatchObject({ toLook: 1, looked: [] })
-    expect(await as(bench, 'POST', '/production/serials/owed/looked', cell, 200, freshKey())).toMatchObject({ quantity: 1 })
+    await as(bench, 'POST', '/production/serials/owed/looked', { ...cell, bundleId: ahead.id, quantity: 1 }, 409, freshKey())
+    expect(await as(bench, 'POST', '/production/serials/owed/looked', { ...cell, bundleId: bare.id, quantity: 1 }, 200, freshKey())).toMatchObject({ quantity: 1 })
     // While quality holds the order nothing is said of its labels.
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'IN_PROGRESS', "holdReason" = 'Seed hold', "heldAt" = now() WHERE id = '${WO.ahead.id}'; COMMIT;`)
     const [now] = (await lineOf())!.looked as Json[]

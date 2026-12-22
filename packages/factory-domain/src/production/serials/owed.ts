@@ -215,7 +215,7 @@ export function notesTakenBack(notes: readonly { readonly id: string; readonly q
 export interface BareRelease {
   readonly releaseId: string
   readonly basketId: string | null
-  /** Less what was taken back. */
+  /** Those still in the house: less what was taken back, and what left. */
   readonly garments: number
   /** Somebody said since that the label is on and good. */
   readonly looked: boolean
@@ -223,11 +223,11 @@ export interface BareRelease {
 /**
  * The releases whose label is there now and still to be looked at. A basket is looked at whole: while one of its garments is owed a label
  * nobody is asked. The labels name no garment, so of a size with labels missing it is asked for as many as must have theirs, those whose own
- * basket has them first. `releases`: the oldest first.
+ * basket has them first; and never for more than are in the house. `releases`: the oldest first.
  */
-export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]; /** Without a label, here or gone. */ readonly unlabelled: number; readonly hasOwn: (release: BareRelease) => boolean }): BareRelease[] {
+export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]; /** Of those in the house, without a label. */ readonly owedHere: number; /** Garments of the size in the house. */ readonly here: number; readonly hasOwn: (release: BareRelease) => boolean }): BareRelease[] {
   const open = cell.releases.filter((release) => !release.looked && release.garments > 0)
-  let there = open.reduce((sum, release) => sum + release.garments, 0) - cell.unlabelled
+  let there = Math.min(cell.here, open.reduce((sum, release) => sum + release.garments, 0) - cell.owedHere)
   return [...open.filter(cell.hasOwn), ...open.filter((release) => !cell.hasOwn(release))].filter((release) => {
     if (release.garments > there) return false
     there -= release.garments

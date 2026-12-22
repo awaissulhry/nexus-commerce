@@ -221,7 +221,8 @@ export const elsewhereContract = defineContract({
   response: { 201: output({ id: id(), quantity: z.number().int() }) },
 })
 export const lookedContract = defineContract({
-  body: input({ workOrderSizeId: id() }),
+  /** `quantity`: as it stood on the card; `bundleId`: the card was of one basket. */
+  body: input({ workOrderSizeId: id(), bundleId: id().optional(), quantity: z.number().int().min(1).max(100_000) }),
   response: { 200: output({ quantity: z.number().int(), at: instant() }) },
 })
 export const lookedUndoContract = defineContract({

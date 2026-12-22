@@ -184,16 +184,22 @@ describe('labels to look at', () => {
   const nobodys = () => false
 
   it('a basket is looked at whole, once every one of its garments has a label', () => {
-    expect(ids(labelsToLookAt({ releases: [release('a', 3)], unlabelled: 3, hasOwn: nobodys }))).toEqual([])
-    expect(ids(labelsToLookAt({ releases: [release('a', 3)], unlabelled: 1, hasOwn: nobodys }))).toEqual([])
-    expect(ids(labelsToLookAt({ releases: [release('a', 3)], unlabelled: 0, hasOwn: nobodys }))).toEqual(['a'])
-    expect(ids(labelsToLookAt({ releases: [release('a', 3, true), release('b', 0)], unlabelled: 0, hasOwn: nobodys }))).toEqual([])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3)], owedHere: 3, here: 9, hasOwn: nobodys }))).toEqual([])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3)], owedHere: 1, here: 9, hasOwn: nobodys }))).toEqual([])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3)], owedHere: 0, here: 9, hasOwn: nobodys }))).toEqual(['a'])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3, true), release('b', 0)], owedHere: 0, here: 9, hasOwn: nobodys }))).toEqual([])
+  })
+
+  it('never for more than are in the house: what left is not looked at', () => {
+    expect(ids(labelsToLookAt({ releases: [release('left', 0), release('here', 2)], owedHere: 0, here: 2, hasOwn: nobodys }))).toEqual(['here'])
+    // Nobody can say which ones left: of two whole baskets one is in the house.
+    expect(ids(labelsToLookAt({ releases: [release('a', 2), release('b', 2)], owedHere: 0, here: 2, hasOwn: nobodys }))).toEqual(['a'])
   })
 
   it('of two baskets with one label missing it is asked of the one that has its own', () => {
     const releases = [release('a', 1), release('b', 1)]
-    expect(ids(labelsToLookAt({ releases, unlabelled: 1, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b'])
-    expect(ids(labelsToLookAt({ releases, unlabelled: 0, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b', 'a'])
+    expect(ids(labelsToLookAt({ releases, owedHere: 1, here: 9, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b'])
+    expect(ids(labelsToLookAt({ releases, owedHere: 0, here: 9, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b', 'a'])
   })
 
   it('only "it was sewn in before" says that somebody has the label before them', () => {

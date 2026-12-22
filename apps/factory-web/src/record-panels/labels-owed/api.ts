@@ -53,9 +53,15 @@ export const printLabelsOwed = (api: ApiClient, body: { readonly workOrderId: st
 export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly bundleId?: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
   api.request('POST', '/production/serials/owed/elsewhere', { body, schema: z.object({ id: z.string(), quantity: z.number() }), idempotencyKey })
 
-/** "The label is on and good", for every garment of the size that went without it. */
+/** "The label is on and good", for the garments on the card that went without it. */
 export const lookedSchema = z.object({ quantity: z.number(), at: z.string() })
-export const sayLookedAt = (api: ApiClient, workOrderSizeId: string, idempotencyKey: string): Promise<{ quantity: number; at: string }> => api.request('POST', '/production/serials/owed/looked', { body: { workOrderSizeId }, schema: lookedSchema, idempotencyKey })
+export interface LookedBody {
+  readonly workOrderSizeId: string
+  readonly bundleId?: string
+  /** As it stands on the card: the server refuses when it is another one by now. */
+  readonly quantity: number
+}
+export const sayLookedAt = (api: ApiClient, body: LookedBody, idempotencyKey: string): Promise<{ quantity: number; at: string }> => api.request('POST', '/production/serials/owed/looked', { body, schema: lookedSchema, idempotencyKey })
 export const takeBackLookedAt = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly at: string }, idempotencyKey: string): Promise<{ quantity: number }> =>
   api.request('POST', '/production/serials/owed/looked/undo', { body, schema: z.object({ quantity: z.number() }), idempotencyKey })
 

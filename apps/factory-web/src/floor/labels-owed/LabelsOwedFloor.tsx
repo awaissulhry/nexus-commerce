@@ -106,7 +106,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       if (busy) return
       const { workOrderSizeId } = action.line
       setBusy(`${workOrderSizeId}.look`)
-      const answer = action.type === 'look' ? await sayLooked(api, workOrderSizeId, newIdempotencyKey()) : await undoLooked(api, { workOrderSizeId, at: action.at }, newIdempotencyKey())
+      const answer = action.type === 'look' ? await sayLooked(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity: action.line.toLook }, newIdempotencyKey()) : await undoLooked(api, { workOrderSizeId, at: action.at }, newIdempotencyKey())
       setSaid(answer.ok ? null : saidOf(answer.problem))
       await again()
       return setBusy(null)
