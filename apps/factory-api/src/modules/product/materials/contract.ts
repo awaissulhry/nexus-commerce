@@ -6,6 +6,7 @@ import {
   createMaterialBody,
   leadTimeBody,
   listMaterialsQuery,
+  leatherFactsView,
   materialRow,
   materialView,
   standardCostBody,
@@ -44,6 +45,9 @@ export const listMaterialsContract = defineContract({
   querystring: listMaterialsFilters,
   response: { 200: output({ materials: z.array(materialRow), nextCursor: z.string().nullable(), count: z.number().int() }) },
 })
+
+/** What a new leather is picked from (./leather-facts). */
+export const leatherFactsContract = defineContract({ querystring: input({ companyId: id().optional() }), response: { 200: leatherFactsView } })
 
 export const getMaterialContract = defineContract({ params: material, response: one })
 

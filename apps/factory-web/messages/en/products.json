@@ -1061,18 +1061,44 @@
       "code": "Its code will be like {code}.",
       "kind": "What is it?",
       "choose": "Choose…",
+      "other": "Another…",
       "unit": "How do you count it?",
       "unitAfter": "First say what it is",
       "later": "Supplier and price: later, on the material’s own page.",
-      "leather": "Leather needs more: its animal, its tanning, its grade and how thick it is. Make it in the full form, then search it here again.",
-      "fullForm": "Open the full form",
+      "leather": {
+        "animal": "Which animal?",
+        "tannage": "How is it tanned?",
+        "grade": "Which selection?",
+        "gradeHint": "As the tannery names it.",
+        "thickness": "How thick is it?",
+        "range": "{min} to {max} mm",
+        "from": "from",
+        "to": "to"
+      },
+      "animal": {
+        "bovine": "Cow",
+        "goat": "Goat",
+        "kangaroo": "Kangaroo",
+        "sheep": "Sheep",
+        "buffalo": "Buffalo",
+        "deer": "Deer"
+      },
+      "tannage": {
+        "CHROME": "Chrome tanned",
+        "VEGETABLE": "Vegetable tanned",
+        "CHROME_FREE": "Chrome-free",
+        "COMBINATION": "Combination"
+      },
       "make": "Make it",
       "mayNot": "Not in the list yet? Ask the person who keeps the materials to add it.",
       "held": {
         "name": "Say what it is called.",
         "kind": "Say what it is.",
         "unit": "Say how you count it.",
-        "leather": "Leather is made in the full form."
+        "animal": "Say which animal it is.",
+        "tannage": "Say how it is tanned.",
+        "grade": "Say which selection it is.",
+        "thickness": "Say how thick it is: from the thinnest to the thickest."
       },
       "problem": {
         "forbidden": "Your role can not add materials here.",

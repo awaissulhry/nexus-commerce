@@ -1061,18 +1061,44 @@
       "code": "Il suo codice sarà come {code}.",
       "kind": "Che cos’è?",
       "choose": "Scegli…",
+      "other": "Un altro…",
       "unit": "Come lo conti?",
       "unitAfter": "Prima di’ che cos’è",
       "later": "Fornitore e prezzo: dopo, nella pagina del materiale.",
-      "leather": "La pelle chiede di più: l’animale, la concia, la scelta e lo spessore. Creala nel modulo completo, poi cercala di nuovo qui.",
-      "fullForm": "Apri il modulo completo",
+      "leather": {
+        "animal": "Di quale animale?",
+        "tannage": "Com’è conciata?",
+        "grade": "Quale scelta?",
+        "gradeHint": "Come la chiama la conceria.",
+        "thickness": "Quanto è spessa?",
+        "range": "da {min} a {max} mm",
+        "from": "da",
+        "to": "a"
+      },
+      "animal": {
+        "bovine": "Bovino",
+        "goat": "Capra",
+        "kangaroo": "Canguro",
+        "sheep": "Pecora",
+        "buffalo": "Bufalo",
+        "deer": "Cervo"
+      },
+      "tannage": {
+        "CHROME": "Al cromo",
+        "VEGETABLE": "Al vegetale",
+        "CHROME_FREE": "Senza cromo",
+        "COMBINATION": "Combinata"
+      },
       "make": "Crealo",
       "mayNot": "Non è ancora nell’elenco? Chiedi a chi tiene i materiali di aggiungerlo.",
       "held": {
         "name": "Di’ come si chiama.",
         "kind": "Di’ che cos’è.",
         "unit": "Di’ come lo conti.",
-        "leather": "La pelle si crea nel modulo completo."
+        "animal": "Di’ di quale animale è.",
+        "tannage": "Di’ com’è conciata.",
+        "grade": "Di’ quale scelta è.",
+        "thickness": "Di’ quanto è spessa: dal punto più sottile al più spesso."
       },
       "problem": {
         "forbidden": "Il tuo ruolo non può aggiungere materiali qui.",

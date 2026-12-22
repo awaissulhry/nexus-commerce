@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { TANNAGES } from '@nexus/factory-domain/product/materials/rules'
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
 import type { ApiClient } from '../../../../lib/api/client'
 import { writeProblem } from '../../library/model'
 import { createMaterial, type MaterialView } from '../api'
@@ -17,3 +20,7 @@ export async function makeThing(api: ApiClient, thing: NewThing, companyId: stri
     }
   }
 }
+
+const facts = z.object({ animals: z.array(z.string()), tannages: z.array(z.enum(TANNAGES)), grades: z.array(z.string()), thicknesses: z.array(z.object({ min: z.string(), max: z.string() })) })
+/** What the library's leathers are, the last used first: the picks of a new one. */
+export const readLeatherFacts = (api: ApiClient, companyId: string | null): Promise<LeatherFacts> => api.get('/product/leather-facts', { query: { companyId: companyId ?? undefined }, schema: facts })
