@@ -1047,8 +1047,9 @@ describe('inspections every day (B-W2a-67; design qi-assign, ins-defects, qi-met
 describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as finished', () => {
   it('D2: above the garments scanned as finished is a warning — "Inspect anyway" with a reason, kept in the audit; never above the pieces', async () => {
     await addLot('UNSCANNED', ['H06'])
-    // Two garments cut, bundled and sewn: none reported at quality control, where a garment counts as finished.
-    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 20)
+    // Two garments cut and bundled: none reported at quality control, and none stands there (one that stands there waits for this very
+    // inspection and counts as finished: ./waits-inspection.ts; production/baskets/check-once.pg).
+    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 10)
     const code = 'INSPECTION_LOT_OVER_FINISHED'
     const body = { workOrderId: WO.unscanned.id, lotSize: 2, sampleSize: 2, ...PLAN }
     const warned = await inspector2.browser.post('/quality/inspections', body)

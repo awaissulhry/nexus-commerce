@@ -207,6 +207,63 @@ describe('POST /production/baskets/:bundleId/help-take — refused in words', ()
   })
 })
 
+describe('"Help this team today"', () => {
+  const read = () => ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+  const home = () => ok('worker', 'GET', '/production/baskets/home')
+  const listed = (lists: Json) => (lists.here as Json[]).some((row) => row.bundleId === A.bundle1)
+  const helps = (key = eventId()) => call('worker', 'POST', `/production/baskets/${A.bundle1}/help-team`, { clientEventId: key }, key)
+
+  it('one press: every basket of that team in the own department opens and is listed; one line in the log, no basket is given to anybody', async () => {
+    const before = await home()
+    expect([listed(before), before.helpsTeam]).toEqual([false, null])
+    const response = await helps()
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json()).toEqual({ team: { id: A.teamA, name: expect.any(String) } })
+    expect(await read()).toMatchObject({ restricted: null, helpsTeam: true })
+    const lists = await home()
+    expect([listed(lists), lists.helpsTeam?.id, lists.otherTeam]).toEqual([true, A.teamA, 0])
+    expect(await admin('SELECT id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])).toEqual([])
+    expect(await admin<Json>(`SELECT after FROM "AuditLog" WHERE action = 'production.baskets.helpTeam'`)).toEqual([{ after: expect.objectContaining({ helpTeamId: A.teamA }) }])
+  })
+
+  it('a restricted order stays shut for who only helps', async () => {
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
+    try {
+      expect((await read()).restricted).toBe('RESTRICTED')
+      expect(refusalOf((await helps()).json())).toBe('refusal/RESTRICTED')
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [orderId])
+    }
+  })
+
+  it('it is the word of one day: said yesterday, it is over', async () => {
+    await admin('UPDATE "FloorSession" SET "helpDay" = "helpDay" - 1 WHERE id = $1', [A.phoneSession])
+    expect((await read()).restricted).toBe('OTHER_TEAM')
+    await admin('UPDATE "FloorSession" SET "helpDay" = "helpDay" + 1 WHERE id = $1', [A.phoneSession])
+    expect((await read()).restricted).toBeNull()
+  })
+
+  it('"Stop helping": the baskets are the other team’s again; the database keeps no team without its day', async () => {
+    const key = eventId()
+    const stopped = await call('worker', 'POST', '/production/baskets/help-team/stop', { clientEventId: key }, key)
+    expect(stopped.statusCode, stopped.body).toBe(200)
+    expect(await read()).toMatchObject({ restricted: 'OTHER_TEAM', helpsTeam: false })
+    expect(await home()).toMatchObject({ helpsTeam: null })
+    await expect(admin('UPDATE "FloorSession" SET "helpTeamId" = $2, "helpDay" = NULL WHERE id = $1', [A.phoneSession, A.teamA])).rejects.toThrow(/FloorSession_help_team/)
+  })
+
+  it('the own team, another department and another site are refused as the take is', async () => {
+    await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [A.phoneSession, otherDepartment])
+    try {
+      expect(refusalOf((await helps()).json())).toBe('refusal/OTHER_DEPARTMENT')
+    } finally {
+      await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [A.phoneSession, basketDepartment])
+    }
+    const key = eventId()
+    expect((await call('otherSite', 'POST', `/production/baskets/${A.bundle1}/help-team`, { clientEventId: key }, key)).statusCode).toBe(404)
+  })
+})
+
 describe('POST /production/baskets/:bundleId/help-take — the take', () => {
   const key = `help-${run}-first`
 

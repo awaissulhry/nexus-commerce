@@ -110,16 +110,16 @@
     "RESTRICTED": "Only a named worker opens this basket.",
     "OTHER_TEAM": "This basket is with another team.",
     "askLeader": "Ask the team leader",
-    "helpTake": "Help: take it",
+    "helpTake": "Take it for the other team",
+    "helpTeam": "Help this team today",
+    "helps": "You help {team} today",
+    "helpsStop": "Stop helping",
     "pickDepartment": "Pick your department first.",
     "asked": "Asked",
     "takeAnyway": {
       "title": "Take it anyway?",
-      "warning": "Your skills do not fully cover this step yet. Say why you take it anyway: the reason is kept with the take.",
-      "reason": "Why",
-      "send": "Take it anyway",
-      "back": "Back",
-      "needsReason": "Write why first."
+      "warning": "Your skills do not fully cover this step yet. Why do you take it anyway? The answer is kept.",
+      "send": "Take it anyway"
     }
   },
   "stepBar": {
@@ -134,6 +134,8 @@
   "dock": {
     "label": "The next step",
     "start": "Start",
+    "inspect": "Check: final inspection",
+    "waitsInspection": "Waits for its final inspection",
     "pause": "Pause",
     "done": "Done",
     "passed": "Passed",
@@ -389,6 +391,8 @@
     "ALREADY_REPORTED": "This step is done already. Tap Change to move the basket on, or ask your team leader.",
     "COUNT_STANDS": "This basket came back, and its count here stands already. Correct that count instead.",
     "ASKED_ALREADY": "The team leader has the new count of this basket already. It goes on after their yes.",
+    "WAITS_INSPECTION": "This basket waits for its final inspection. When it passes, the basket goes on by itself.",
+    "NOT_CHECKED": "Not checked yet. Bring the basket back to Quality.",
     "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",
     "takeOver": "You cannot take over this basket now. Someone works on it, or it is with another team.",
     "ALREADY_RUNNING": "You are working on this basket already.",
@@ -513,6 +517,10 @@
     "photo": "Photo",
     "sentBack": "Quality sent it back",
     "cameBack": "It came back: work on it again",
+    "waitsInspection": "Final inspection first",
+    "waitsInspectionLine": "It looks at every garment of this order that waits here. When it passes, this basket goes on by itself.",
+    "notChecked": "Not checked yet",
+    "notCheckedLine": "This product has a final inspection. Bring the basket back to Quality.",
     "countNo": "Your team leader said no to the new count",
     "countNoLine": "Count again, or press Done.",
     "passedWaits": "Passed. Not released yet.",

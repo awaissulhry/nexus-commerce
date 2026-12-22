@@ -1,3 +1,4 @@
+import { garmentsAtQuality } from './waits-inspection'
 import type { Prisma } from '@nexus/factory-db'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
@@ -68,7 +69,8 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
       const pieces = cells.reduce((sum, cell) => sum + cell.quantity, 0)
       const progress = await scanProgressOf(db, order)
       const values = [...progress.values()].map((cell) => cell.checked)
-      const finished = values.length === 0 ? 0 : values.some((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+      // Garments that stand at the quality step count: they wait for this inspection (./waits-inspection.ts).
+      const finished = values.length === 0 ? 0 : values.some((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0) + (await garmentsAtQuality(db, order.id))
       const counts = await releasedPerCell(db, cells.map((cell) => cell.id))
       const released = [...counts.values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)
       const ready = (RELEASE_STATUSES as readonly string[]).includes(order.status) && finished !== null && finished > released

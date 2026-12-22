@@ -45,7 +45,7 @@ import { readOrder } from './read-order'
 import { undoStore } from '../undo/store'
 import { doneEntryOf } from '../undo/done'
 // owr-s5-6 (F2): "Help: take it" on another team's basket.
-import { helpTakeBasket, takeNeedsReason, takeReasonReady } from '../help-take'
+import { helpTakeBasket, helpTeamToday, stopHelpingTeam, takeNeedsReason } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 // owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
 import { callIsOpen, useRenew } from './renew'
@@ -160,7 +160,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [designOpen, setDesignOpen] = useState(false)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
   // owr-s5-ov-c1 (C47): the Help: take it window, open when the take answered that a skill warning needs the worker's reason.
-  const [takeAnyway, setTakeAnyway] = useState<{ readonly words: string } | null>(null)
+  const [takeAnyway, setTakeAnyway] = useState(false)
   // owr-s5-ov-c2a (C35): the refused act a team leader may override (as it was sent), and the override pop-up over the page.
   const [held, setHeld] = useState<HeldAct | null>(null)
   const [override, setOverride] = useState<OverrideModel | null>(null)
@@ -264,7 +264,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     enabled: Boolean(me) && online && load.state !== 'loading',
     basket: view ? { id: view.basket.id, workOrderId: view.basket.workOrderId } : null,
     callOpen: load.state === 'ready' && (callIsOpen(load.read.flags) || lockFootOf(load.read, accessAsked) === 'asked'),
-    held: busy || anywayBusy || labelOpen || countsOpen || [sign, override, anyway, noPhoto, takeAnyway, photo, notGood, pointsCode].some((open) => open !== null),
+    held: busy || anywayBusy || labelOpen || countsOpen || [sign, override, anyway, noPhoto, takeAnyway || null, photo, notGood, pointsCode].some((open) => open !== null),
     read: () => void renew(),
   })
   // The red Help of the head opens "What is wrong?" with this basket known; with no basket open (locked, not found) the page Help opens.
@@ -646,12 +646,25 @@ export function BasketPage({ code }: { readonly code: string }) {
       const answer = await helpTakeBasket(api, bundleId, reason)
       if (!answer.ok) {
         if (takeNeedsReason(answer.problem) && reason === undefined) {
-          setTakeAnyway({ words: '' })
+          setTakeAnyway(true)
           return null
         }
         return answer.problem
       }
-      setTakeAnyway(null)
+      setTakeAnyway(false)
+      feedback('success')
+      await read(scanned)
+      return null
+    })
+
+  // "Help this team today" and its way back: the basket reads again, open or shut.
+  const helpTeam = (on: boolean) =>
+    act(async () => {
+      const bundleId = load.state === 'ready' ? (load.read.basket?.id ?? null) : null
+      if (!bundleId) return { kind: 'unavailable' }
+      if (!online) return { kind: 'offline' }
+      const answer = await (on ? helpTeamToday(api, bundleId) : stopHelpingTeam(api))
+      if (!answer.ok) return answer.problem
       feedback('success')
       await read(scanned)
       return null
@@ -797,6 +810,9 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'operation':
         // The Operation screen takes the basket's code as a scan of its ticket (its card opens at once).
         return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
+      case 'inspect':
+        // The inspection of its order, opened with the order's number: it looks at every garment that waits at Quality.
+        return view ? store.openWith(TASK_ROUTES.final, view.basket.workOrderNumber) : undefined
       case 'override':
         return openOverride()
       case 'release':
@@ -889,14 +905,14 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void read(scanned)
       case 'helpTake':
         return void helpTake()
+      case 'helpTeam':
+        return void helpTeam(action.on)
       // owr-s5-ov-c1 (C47): the Help: take it window's words, its send (with the reason) and its Back.
-      case 'takeAnywayWords':
-        return setTakeAnyway({ words: action.words })
       case 'takeAnyway':
-        return takeAnyway && takeReasonReady(takeAnyway.words) ? void helpTake(takeAnyway.words) : undefined
+        return void helpTake(action.reason)
       case 'takeAnywayClose':
         setProblem(null)
-        return setTakeAnyway(null)
+        return setTakeAnyway(false)
       case 'askAccess':
         return void askAccess()
       // owr-s5-pr2a: the "Do it anyway" window — its act with the reason; Cancel sends nothing.
@@ -977,8 +993,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
-        qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, inspects: me.permissions.includes('quality.inspections.view'), busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
+        qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: me.permissions.includes('quality.inspections.view') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
@@ -1000,6 +1016,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
         justPassed,
         label: { reason: labelReason, open: labelOpen, language: locale },
+        inspection: view?.inspection ?? null,
         countWaits: view?.countWaits ?? null,
         countRefused: view?.countRefused === true,
         sentBack: view?.sentBack ? { words: view.sentBack.note === null ? null : faultOfNote(view.sentBack.note, locale) } : null,

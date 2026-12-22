@@ -448,6 +448,11 @@ model FloorSession {
   /// When the person said in THIS session that they stand there (a pick, or "Still at Cutting? Yes"). Null with a department: taken over from
   /// their last session on their own phone and not said today: it opens their work, and no call for help ever names it as the place.
   placeToldAt   DateTime?              @db.Timestamptz(3)
+  /// "Help this team today": the team whose baskets open for this worker as their own on `helpDay` (the site's business day), said by the
+  /// worker themselves with one press. The person's newest session with that day counts, on every device; taken back: the day stays and the
+  /// team is null.
+  helpTeamId    String?                @db.Uuid
+  helpDay       DateTime?              @db.Date
 
   device          Device   @relation("DeviceSessions", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   worker          Worker   @relation(fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -456,6 +461,7 @@ model FloorSession {
   // owb-fl0: the department and the station picked on a phone (Restrict, as above).
   department      Department? @relation("FloorSessionDepartment", fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   station         Station?    @relation("FloorSessionStation", fields: [tenantId, siteId, stationId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  helpTeam        Team?       @relation("FloorSessionHelpTeam", fields: [tenantId, siteId, helpTeamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   currentOnDevice Device[] @relation("DeviceCurrentSession")
   // W2b labour.prisma (wave 7/7): the crew member it is the session of (crew mode, PLT-059).
   crewMemberships CrewMember[]

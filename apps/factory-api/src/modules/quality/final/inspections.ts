@@ -54,6 +54,7 @@ import {
   samplingChanges,
   type ChecklistEntry,
 } from '@nexus/factory-domain/quality/final/plan'
+import { garmentsAtQuality } from './waits-inspection'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/numbering/allocate'
 // owr-ov-d1 (BLOCKS D2): the override kit — a lot above the garments scanned as finished is a warning passed with a reason.
@@ -180,13 +181,16 @@ export async function callerIdentity(caller: CommandCaller): Promise<Identity> {
   return reader.withClient((client) => identityOf(client, signerOf(context)))
 }
 
-/** The finished garments of the work order (good at the checked operation, scans/rules checkedOperationOf; null: no scanned operation). */
+/**
+ * The finished garments of the work order: good at the checked operation (scans/rules checkedOperationOf), and those that stand at the quality step
+ * now, waiting for this very inspection (./waits-inspection.ts); null: no scanned operation.
+ */
 async function finishedOf(db: Reader, header: LabelHeader): Promise<number | null> {
   const progress = await scanProgressOf(db, header)
   const values = [...progress.values()].map((cell) => cell.checked)
   if (values.length === 0 || values.some((value) => value === null)) return values.length === 0 ? 0 : null
   const good = values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-  return Math.max(0, good - (await stillMade(db, header.id)))
+  return Math.max(0, good - (await stillMade(db, header.id))) + (await garmentsAtQuality(db, header.id))
 }
 
 /** Garments the quality step calls good whose basket has a step of making added after it that nobody did yet: they are not finished. */
@@ -748,7 +752,13 @@ async function planDecision(db: Reader, row: InspectionRow, header: LabelHeader,
   return { checklist, problems, digest, inspected }
 }
 
-export async function decideInspection(caller: CommandCaller, inspectionId: string, body: DecideBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
+export async function decideInspection(
+  caller: CommandCaller,
+  inspectionId: string,
+  body: DecideBody,
+  /** `passed`: what follows a whole lot that passed, in the same command (production/baskets/passed-lot.ts: its baskets go on). */
+  options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined; readonly passed?: ((context: Inspector, header: LabelHeader, lot: { readonly id: string; readonly lotSize: number }) => Promise<(tools: CommandTools) => Promise<void>>) | undefined },
+) {
   const context = inspectorOf(caller)
   const { inspection, header } = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_RECORD)
   assertOwnInspection(context, inspection)
@@ -774,7 +784,12 @@ export async function decideInspection(caller: CommandCaller, inspectionId: stri
   if (decisionIssues.length > 0) throw invalid(decisionIssues.length === 1 ? decisionIssues[0]!.message : 'The decision is not valid.', decisionIssues)
   const identity = await callerIdentity(caller)
   await options.sign()
-  const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, (tools) => decideInCommand(tools, { context, header, inspectionId: inspection.id, binding, photoCounts, identity, may }, body))
+  const goesOn = body.result === 'PASS' && inspection.bundleId === null ? await options.passed?.(context, header, { id: inspection.id, lotSize: inspection.lotSize }) : undefined
+  const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
+    const signed = await decideInCommand(tools, { context, header, inspectionId: inspection.id, binding, photoCounts, identity, may }, body)
+    await goesOn?.(tools)
+    return signed
+  })
   return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
 }
 

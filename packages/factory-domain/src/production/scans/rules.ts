@@ -150,6 +150,9 @@ export const SCAN_REFUSALS = [
   // "Passed and release" of one basket and its quick undo (quality/release/basket).
   'CHECK_NOT_HERE',
   'CHECK_ON_ITS_PAGE',
+  // a product with a final inspection of its own page (quality/final/lots)
+  'WAITS_INSPECTION',
+  'NOT_CHECKED',
   'CHECK_POINTS',
   'BASKET_RELEASED',
   'CHECK_SIGNED',

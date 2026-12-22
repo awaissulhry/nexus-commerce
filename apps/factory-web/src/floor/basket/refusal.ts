@@ -16,6 +16,9 @@ export const FLOOR_REFUSALS = [
   // a basket that came back: its count at the step stands; its new count waits for a yes
   'COUNT_STANDS',
   'ASKED_ALREADY',
+  // a product with a final inspection on a page of its own
+  'WAITS_INSPECTION',
+  'NOT_CHECKED',
   'OPEN_BY_OTHER',
   'ALREADY_RUNNING',
   'OTHER_RUNNING',

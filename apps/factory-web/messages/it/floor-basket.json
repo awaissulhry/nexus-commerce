@@ -110,16 +110,16 @@
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
     "askLeader": "Chiedi al capo squadra",
-    "helpTake": "Aiuta: prendilo",
+    "helpTake": "Prendilo per l'altra squadra",
+    "helpTeam": "Aiuta questa squadra oggi",
+    "helps": "Oggi aiuti {team}",
+    "helpsStop": "Smetti di aiutare",
     "pickDepartment": "Scegli prima il tuo reparto.",
     "asked": "Chiesto",
     "takeAnyway": {
       "title": "Prenderlo comunque?",
       "warning": "Le tue abilità non coprono ancora del tutto questa fase. Scrivi perché lo prendi comunque: il motivo resta con la presa.",
-      "reason": "Perché",
-      "send": "Prendilo comunque",
-      "back": "Indietro",
-      "needsReason": "Prima scrivi il perché."
+      "send": "Prendilo comunque"
     }
   },
   "stepBar": {
@@ -134,6 +134,8 @@
   "dock": {
     "label": "Il prossimo passo",
     "start": "Inizia",
+    "inspect": "Controlla: Collaudo finale",
+    "waitsInspection": "Aspetta il Collaudo finale",
     "pause": "Pausa",
     "done": "Fatto",
     "passed": "Superato",
@@ -389,6 +391,8 @@
     "ALREADY_REPORTED": "Questa fase è già fatta. Tocca Cambia per mandare avanti il cesto, o chiedi al capo squadra.",
     "COUNT_STANDS": "Questo cesto è tornato e qui il conteggio c'è già. Correggi quel conteggio.",
     "ASKED_ALREADY": "Il capo squadra ha già il nuovo conteggio di questo cesto. Va avanti dopo il suo sì.",
+    "WAITS_INSPECTION": "Questo cesto aspetta il Collaudo finale. Quando è superato, va avanti da solo.",
+    "NOT_CHECKED": "Non ancora controllato. Riporta il cesto alla Qualità.",
     "OPEN_BY_OTHER": "Un’altra persona sta lavorando su questo cesto. Chiedi al capo squadra.",
     "takeOver": "Ora non puoi prendere questo cesto. Qualcuno ci lavora, o è di un’altra squadra.",
     "ALREADY_RUNNING": "Stai già lavorando su questo cesto.",
@@ -513,6 +517,10 @@
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
     "cameBack": "È tornato: lavoralo di nuovo",
+    "waitsInspection": "Prima il Collaudo finale",
+    "waitsInspectionLine": "Guarda tutti i capi di questo ordine che aspettano qui. Quando è superato, il cesto va avanti da solo.",
+    "notChecked": "Non ancora controllato",
+    "notCheckedLine": "Questo prodotto ha un Collaudo finale. Riporta il cesto alla Qualità.",
     "countNo": "Il capo squadra ha detto no al nuovo conteggio",
     "countNoLine": "Conta di nuovo, o premi Fatto.",
     "passedWaits": "Superato. Non ancora rilasciato.",

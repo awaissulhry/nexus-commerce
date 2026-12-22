@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { HelpsTeamLine } from '../../HelpsTeamLine'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { departmentIconOf } from '../../../../lib/department/icons'
@@ -89,6 +90,8 @@ export type BasketHomeAction =
   /** "Done today": the own reports of today, to correct a count. */
   | { readonly type: 'doneToday' }
   | { readonly type: 'retry' }
+  /** "Stop helping" the other team. */
+  | { readonly type: 'stopHelping' }
   /** Undo of a basket this person released today (the floor app's one Undo runs it). */
   | { readonly type: 'undoRelease'; readonly row: ReleasedToday }
   | DepartmentPickAction
@@ -181,8 +184,9 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}
-        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam || lists.onlyNamed ? (
+        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam || lists.onlyNamed || lists.helpsTeam ? (
           <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={hereCount} tone={department?.tone ?? null}>
+            {lists?.helpsTeam ? <HelpsTeamLine team={lists.helpsTeam} held={model.frame.online ? null : tb('dock.needsNetwork')} onStop={() => onAction({ type: 'stopHelping' })} /> : null}
             <HereBody model={model} rows={hereRows} mine={mine !== null} changed={changed} rtl={rtl} onAction={onAction} />
             {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={scanPage} /> : null}
             {lists?.onlyNamed ? <OnlyNamedLine count={lists.onlyNamed} onScan={scanPage} /> : null}

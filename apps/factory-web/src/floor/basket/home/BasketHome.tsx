@@ -8,6 +8,7 @@ import { homeChainOf, lineOf } from '../../chains/model'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
+import { stopHelpingTeam } from '../help-take'
 import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
 import { correctDoor } from '../counts/correct-door'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
@@ -156,6 +157,8 @@ export function BasketHome() {
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
+      case 'stopHelping':
+        return void stopHelpingTeam(api).then((answer) => (answer.ok ? read() : undefined))
       // The release taken back from "Released today" is the bar's own Undo: put there, then run by the floor app.
       case 'undoRelease':
         undoStore.put(me.worker.id, { kind: 'release', releaseId: action.row.releaseId, bundleId: action.row.bundleId, code: action.row.code })

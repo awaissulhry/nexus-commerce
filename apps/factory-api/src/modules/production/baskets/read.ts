@@ -15,6 +15,7 @@ import { standingTicks } from '@nexus/factory-domain/production/checklists/rules
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
 import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
 import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
+import { inspectionStateOf } from '../../quality/final/waits-inspection'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { CAME_BACK_REASON, standingKey, standingScans, voidedIds, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
@@ -44,6 +45,7 @@ import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import { givenToday } from '../dispatch/gives'
+import { helpedTeamOf, isOwnTeam } from './helped-team'
 import type { BasketView, HISTORY_KINDS } from './contract'
 import { lineOwnFactsOf } from './own-facts'
 import { shownPictures } from './pictures'
@@ -271,6 +273,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const atStep = garmentsAt(bundle, route, place.operationId, flow)
     const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
+    const helpTeam = workerTeam === null || !floor ? null : await helpedTeamOf(db, floor, businessDate(now, await siteTimeZone(db, card.workOrder.siteId)))
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
     const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, now }) : false
     // owr-s5-6 (F2): the help-takes of the basket (their note says so), for its history.
@@ -278,7 +281,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, garments, atStep, finalHeader, workerTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, garments, atStep, finalHeader, workerTeam, helpTeam, given, helps, scanSubject, label, holderId }
   })
   // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
   // (the floor role reads none); a yes or no of the basket the card already reached.
@@ -336,7 +339,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // The check is nobody's team's: whoever checks and releases opens every team's basket at its quality step, as their home lists it (./home.ts
   // forCheck). A restricted order stays with the people it was given to.
   const checksIt = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION' && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
-  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
+  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
   // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
   const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
@@ -407,6 +410,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
           rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, { workOrderSizeId: facts.own.workOrderSizeId, garments: facts.garments, here: facts.way.way === 'TILES' }) : null,
           standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
         }
+
+  const stands = facts.place.operationId
+  const inspection: BasketView['inspection'] =
+    hidden || stands === null || !facts.finalHeader || (facts.way === null && byId.get(stands)?.workCentreKind !== 'PACKING')
+      ? null
+      : await caller.withClient((client) => inspectionStateOf(client, { workOrder: facts.finalHeader!, bundleId, route: facts.route, operationId: stands, way: facts.way }))
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
@@ -502,6 +511,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     access,
     quality,
     check,
+    inspection,
+    helpsTeam: facts.helpTeam !== null && facts.helpTeam === basketTeamId,
     sentBack,
     countWaits: newCount.waits,
     countRefused: newCount.refused,

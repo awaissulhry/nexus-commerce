@@ -238,6 +238,10 @@ export const basketReadSchema = z.object({
   /** Optional (no default): an older server, or a reader who may not read inspections. */
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
+  /** Its product is checked by a final inspection on a page of its own: it WAITS for it here, or it is NOT_CHECKED behind the quality step. */
+  inspection: z.enum(['WAITS', 'NOT_CHECKED']).nullable().optional(),
+  /** Another team's, and this person helps that team today. */
+  helpsTeam: z.boolean().optional(),
   sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),
   /** Its new count at this step waits for the team leader's yes: it stays until then. `mine`: asked here. Optional: an older server sends none. */
   countWaits: countWaitsSchema.nullable().optional(),
@@ -330,6 +334,8 @@ export const basketHomeSchema = z.object({
   checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
   /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
   otherTeam: z.number().int().optional(),
+  /** The team this person helps today (its baskets are in the lists). */
+  helpsTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** How many baskets stand here that only the people they were given to may open. Optional (no default), as `worker`. */
   onlyNamed: z.number().int().optional(),
 })

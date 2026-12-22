@@ -228,6 +228,13 @@ export const basketView = output({
   }).nullable(),
   /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
   check: output({ way: checkWay.omit({ inspectionId: true }).nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
+  /**
+   * Its product has a final inspection on a page of its own (quality/final/waits-inspection.ts): WAITS at the quality step, that inspection writes its
+   * Done; NOT_CHECKED behind it, it goes back first. Null: neither.
+   */
+  inspection: z.enum(['WAITS', 'NOT_CHECKED']).nullable(),
+  /** It is another team's, and the reader helps that team today (./helped-team.ts): it opens as their own. */
+  helpsTeam: z.boolean(),
   /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
   sentBack: output({ note: z.string().nullable() }).nullable(),
   /**
@@ -319,6 +326,8 @@ export const homeView = output({
   }).nullable(),
   /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
   otherTeam: z.number().int().nonnegative(),
+  /** The team this person helps today (./helped-team.ts): its baskets stand in these lists too. */
+  helpsTeam: output({ id: id(), name: z.string() }).nullable(),
   /** How many baskets stand in this department that only the people they were given to may open: a number only, never which ones. */
   onlyNamed: z.number().int().nonnegative(),
 })
