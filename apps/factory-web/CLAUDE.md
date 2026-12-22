@@ -47,6 +47,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   only) and sends it on, or to its first visit; `PortalSignIn.tsx` is the container (the proof of work in `pow.ts` only after
   a 429 `challenge`), `model.ts` the rules, `view/PortalSignInView.tsx` the view (DS CodeInput, EndState). Catalogue
   `portal-signin` (+ `ds-words`).
+- People (`src/areas/people/everybody/`): `/people/employees` opens Everybody (one row a person, `?show=`, `?who=`, `?print=<staff ids>`); a question of the
+  staff register (`asksRegister`: `?tile=`, `?rows=`, `?view=` …) still opens the register. The tabs are links (`PeopleTabs`), drawn over By customer too. The
+  badge on paper (`BadgePapers`) is the one that signs in: its code lives in the open sheet only; the paper's words are in the worker's language (`paper-words.ts`).
 - `src/app/(portal)/p/welcome/` — `/p/welcome#token=pi1.…`, the first visit by the invitation's own link (the same container and words as the sign-in:
   `view/WelcomeStep.tsx`): read without using it, a customer's person chooses a password, the portal rules in place, Start; `#token=pr1.…`: a link for a
   new password (`view/NewPasswordStep.tsx`). The sign-in asks e-mail and password, or sends a code (only while mail can go). A person who may not come in yet reads why; the link stays good.

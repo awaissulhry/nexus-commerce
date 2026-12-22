@@ -1,4 +1,5 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
+import { PeopleTabsOver } from '../../../../../../areas/people/everybody/PeoplePage'
 import { PeopleByCustomerPage } from '../../../../../../areas/people/by-customer/PeopleByCustomerPage'
 
 export const generateMetadata = officeTitle('shell:nav.people.byCustomer')
@@ -9,5 +10,10 @@ export const generateMetadata = officeTitle('shell:nav.people.byCustomer')
  * DECLARED_PAGES → OFFICE_PAGES), so no menu row shows it before that.
  */
 export default function PeopleByCustomerRoute() {
-  return <PeopleByCustomerPage />
+  return (
+    <>
+      <PeopleTabsOver on="byCustomer" />
+      <PeopleByCustomerPage />
+    </>
+  )
 }

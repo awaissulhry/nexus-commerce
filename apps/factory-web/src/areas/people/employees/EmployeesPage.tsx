@@ -33,6 +33,7 @@ import {
 import { csvRowOf, csvText, CSV_COLUMNS, EMPLOYEE_BAR, employeeCountsQuery, employeesAddressOf, employeesAddressText, employeesQuery, MISSING_CODES, ORDER_KEY, peopleCan, problemOf, readProblem, TIME_ZONE, todayIn, type EmployeesAddress } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
 import { EmployeesImport } from './import/EmployeesImport'
+import { printBadgesHref } from '../everybody/model'
 import { useEmployeeDialogs } from './use-dialogs'
 import type { CellState, EmployeesListModel, Rows, TeamOnly } from './view-model'
 import { EmployeesView } from './view/EmployeesView'
@@ -443,7 +444,8 @@ function EmployeesContainer() {
           onNoticeNext: () => setNoticeIndex((index) => index + 1),
           onLoan: dialogs.openLoan,
           onLeaver: dialogs.openLeaver,
-          onBadges: dialogs.openBadges,
+          // A badge that signs in is made when it is printed: People › Everybody prints it, with these people ticked.
+          onBadges: (people) => router.push(printBadgesHref(prefix, people.map((person) => person.id))),
           onTeamChange: dialogs.openTeamChange,
           onLink: dialogs.openLink,
           onAddTeam: () => dialogs.openAddTeam(siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)),

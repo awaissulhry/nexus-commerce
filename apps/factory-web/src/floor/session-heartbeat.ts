@@ -66,7 +66,7 @@ export function endedWhyOf(error: unknown): 'idle' | 'ended' {
  * The calls that prove a PIN or a badge: their 401 is a wrong PIN or badge while the session goes on, never its end — unless
  * it says the session ran out by idle time (review N5).
  */
-const PROVING = new Set(['/floor/sign-in', '/floor/switch', '/floor/pin', '/floor/step-up', '/floor/crew/join', '/floor/crew/switch'])
+const PROVING = new Set(['/floor/sign-in', '/floor/first-pin', '/floor/switch', '/floor/pin', '/floor/step-up', '/floor/crew/join', '/floor/crew/switch'])
 
 /**
  * The floor's API client, watched: every 401 that ends the session tells `seen` why, before the caller hears of it (the caller

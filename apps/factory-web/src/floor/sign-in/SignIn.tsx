@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { OverrideWarning } from '../../lib/window-shell/override'
-import { changePin, signIn, type Credentials, type SignInRoute } from '../api'
+import { badgeChoosesPin, changePin, chooseFirstPin, signIn, type Credentials, type SignInRoute } from '../api'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { isBadgeCode, newPinProblem } from '../model'
@@ -184,13 +184,30 @@ function SignInScreen() {
     if (device?.signIn.badgeOnly) void send({ badgeCode: code })
   }, step.kind === 'pin' && member !== null)
 
+  /** A badge whose person has no PIN yet chooses it here (the pad stands meanwhile: a badge with a PIN waits for nothing). */
+  const asksFirstPin = async (code: string): Promise<boolean> => {
+    const first = await badgeChoosesPin(store.api, code)
+    if (!first) return false
+    held.current = { badgeCode: code }
+    setChangeProblem(null)
+    setStep({ kind: 'change', stage: 'new', first: true })
+    return true
+  }
+  const nextBadge = switching ? store.pendingSwitch : null
+  useEffect(() => {
+    if (nextBadge) void asksFirstPin(nextBadge)
+    // One check for each badge scanned on a signed-in tablet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextBadge])
+
   const onAction = async (action: SignInAction) => {
     switch (action.type) {
       case 'badge':
         held.current = { badgeCode: action.code }
-        if (device?.signIn.badgeOnly) return send({ badgeCode: action.code })
         setProblem(null)
-        return setStep({ kind: 'pin', forName: null })
+        if (device?.signIn.badgeOnly) return (await asksFirstPin(action.code)) ? undefined : send({ badgeCode: action.code })
+        setStep({ kind: 'pin', forName: null })
+        return void asksFirstPin(action.code)
       case 'names':
         setProblem(null)
         return setStep({ kind: 'names', letter: null })
@@ -251,14 +268,15 @@ function SignInScreen() {
         return setChangeProblem('same')
       }
       held.current.newPin = pin
-      return setStep({ kind: 'change', stage: 'repeat' })
+      return setStep({ kind: 'change', stage: 'repeat', first: step.first })
     }
     if (pin !== held.current.newPin) {
       feedback('warning')
       held.current.newPin = undefined
       setChangeProblem('mismatch')
-      return setStep({ kind: 'change', stage: 'new' })
+      return setStep({ kind: 'change', stage: 'new', first: step.first })
     }
+    if (step.first) return firstPin(pin)
     setBusy(true)
     const answer = await changePin(store.api, held.current.pin ?? '', pin)
     setBusy(false)
@@ -279,8 +297,32 @@ function SignInScreen() {
     store.setMe(answer.value)
   }
 
+  /** The first PIN is stored, then the badge and the PIN sign in as every day (the switch and the crew too). */
+  const firstPin = async (pin: string) => {
+    const badgeCode = held.current.badgeCode
+    if (!badgeCode) return setStep({ kind: 'badge' })
+    setBusy(true)
+    const answer = await chooseFirstPin(store.api, badgeCode, pin)
+    setBusy(false)
+    held.current.newPin = undefined
+    if (answer.ok) {
+      held.current.pin = pin
+      return send({ badgeCode, pin })
+    }
+    feedback('error')
+    if (answer.problem === 'pinRefused') {
+      setChangeProblem('refused')
+      return setStep({ kind: 'change', stage: 'new', first: true })
+    }
+    // Somebody chose it a moment ago, or the badge stopped: the badge is scanned again.
+    held.current = {}
+    setProblem(problemOf(answer.problem))
+    if (switching) return store.cancelSwitch()
+    setStep({ kind: 'badge' })
+  }
+
   // owr-s5-ov-c3b-web (C23): while the window is open, Esc is its Cancel (the window's own), never Back.
-  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : null })
+  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names' || (step.kind === 'change' && step.first)) ? () => void onAction({ type: 'back' }) : null })
 
   return (
     <SignInView

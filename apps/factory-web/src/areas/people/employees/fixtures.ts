@@ -12,7 +12,7 @@ import { designDockedThread } from '../../_shared/record-frame/fixtures'
  * SCR-084 — Employees (People › Main) with made-up data only: the register (inline team and home line; one cell saving,
  * one saved), each tile pressed, the data notice one at a time, Rows ▾, All sites (Site column and chip), the Teams view
  * with today's loans, the floor workers with no record, leavers in progress, every pop-up (New employee empty / filled /
- * refused, Import's leavers, Loan with its skill check, Start leaver steps with its consequences, Print badges, Change
+ * refused, Import's leavers, Loan with its skill check, Start leaver steps with its consequences, Change
  * team → review → done, Add team, Skip a step), and the page's states. Roles: HR (keeps the register), the production
  * manager (teams and loans), the floor supervisor (loans), a lead with My team only, read-only, sales (no People).
  */
@@ -147,7 +147,6 @@ export const designScreen = defineDesignScreen<EmployeesCase>({
     { id: 'loan-refused', label: 'Loan refused: already lent in those hours', model: list('hr', { dialog: loan({ problem: { key: 'refusal.LOAN_OVERLAP' } }) }) },
     { id: 'leaver', label: 'Start leaver steps: the consequences and the reversal', model: list('hr', { dialog: leaver }) },
     { id: 'leaver-refused', label: 'Start leaver steps refused: the last day before the start', model: list('hr', { dialog: { ...leaver, preview: { ...(leaver as Extract<EmployeesDialog, { kind: 'leaver' }>).preview!, refusal: { code: 'BEFORE_START', message: '' } } } as EmployeesDialog }) },
-    { id: 'badges', label: 'Print badges: the badge faces, the sheet in a new tab', model: list('hr', { dialog: { kind: 'badges', people: [PEOPLE.paolo, PEOPLE.sara, PEOPLE.ion].map(personOf) } }) },
     { id: 'team-change', label: 'Change team for 3: choose the team', model: list('hr', { dialog: { kind: 'teamChange', people: [PEOPLE.paolo, PEOPLE.sara, PEOPLE.rita].map(personOf), teamId: TEAMS[1]!.id, rows: null, state: { phase: 'reading' }, reviewing: false } }) },
     { id: 'team-review', label: 'Change team: the review (old → new, one already so, one refused)', model: list('hr', { dialog: { kind: 'teamChange', people: [PEOPLE.paolo, PEOPLE.sara, PEOPLE.rita].map(personOf), teamId: TEAMS[1]!.id, rows: teamRows, state: { phase: 'ready' }, reviewing: true } }) },
     { id: 'add-team', label: 'Add a team', model: list('hr', { dialog: { kind: 'addTeam', siteId: SITES[0]!.id, lineId: LINE_B.id, code: 'B2', name: 'Pantaloni B2', busy: false, problem: null, field: null } }, { view: 'teams' }) },

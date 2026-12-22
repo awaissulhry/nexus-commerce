@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -29,6 +29,7 @@ import {
 } from '../../_shared/api'
 import { fieldOf, minutesOfHours, ORDER_KEY, peopleCan, problemOf, readProblem, TIME_ZONE } from '../../_shared/model'
 import type { Loaded, Notice, SightState } from '../../_shared/parts'
+import { printBadgesHref } from '../../everybody/model'
 import { useEmployeeDialogs } from '../use-dialogs'
 import { EmployeePay } from '../../piecerates/record/EmployeePay'
 import { EmployeeSkills } from '../../skills/record/EmployeeSkills'
@@ -46,6 +47,7 @@ import { EmployeeRecordView } from './view/EmployeeRecordView'
  */
 export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   const api = useOfficeApi()
+  const router = useRouter()
   const session = useOfficeSession()
   const params = useSearchParams()
   const prefix = companyPrefix(session.company?.code ?? '')
@@ -315,7 +317,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
         onRemoveLoan: (loanId) => void loanStep(loanId, false),
         onLeaver: () => person && dialogs.openLeaver(person),
         onCancelLeaving: () => leaver && dialogs.openCancelLeaving(leaver),
-        onBadge: () => person && dialogs.openBadges([person]),
+        onBadge: () => person && router.push(printBadgesHref(prefix, [person.id])),
         onTeamChange: () => person && dialogs.openTeamChange([person]),
         onCreateSignIn: () => void createSignIn(),
         onStepDone: (step) => leaver && void dialogs.markStepDone(leaver, step),

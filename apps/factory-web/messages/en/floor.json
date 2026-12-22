@@ -244,6 +244,11 @@
       "body": "{name} is signed in. The next person types their PIN.",
       "cancel": "Keep the person signed in"
     },
+    "first": {
+      "title": "Choose your own PIN",
+      "new": "Type 6 numbers that only you know",
+      "back": "Back"
+    },
     "change": {
       "title": "Choose a new PIN",
       "current": "Type the PIN the office gave you",

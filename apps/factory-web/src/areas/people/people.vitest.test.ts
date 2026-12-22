@@ -44,8 +44,7 @@ import {
   zonedInstant,
 } from './_shared/model'
 import { LANGUAGES } from './_shared/parts'
-import { badgeLayout, badgeSheetHref } from './employees/badges/badge'
-import { designScreen as sheetScreen } from './employees/badges/fixtures'
+import { printBadgesHref } from './everybody/model'
 import { designScreen as employeesScreen } from './employees/fixtures'
 import { designScreen as printScreen } from './employees/print/fixtures'
 import { designScreen as recordScreen } from './employees/record/fixtures'
@@ -239,15 +238,9 @@ describe('people: refusals, held reasons and the small text rules', () => {
   })
 })
 
-describe('people: the badge face', () => {
-  it('names the person as the floor does, with the code, site and team, and a QR of the record — never a sign-in code', () => {
-    const layout = badgeLayout({ id: 'e1', displayName: 'Paolo P.', name: 'Paolo Prova', employeeCode: 'D-0002', siteCode: 'STAB-N', team: 'A1' }, { name: 'Badge', company: 'Officina Demo', code: 'Code', site: 'Site', team: 'Team', none: '—' }, 'https://factory.example/w/D/people/employees/e1')
-    expect([layout.widthMm, layout.heightMm]).toEqual([86, 54])
-    const text = JSON.stringify(layout)
-    expect(text).toContain('Paolo P.')
-    expect(text).toContain('https://factory.example/w/D/people/employees/e1')
-    expect(text).not.toMatch(/pin|secret|token/i)
-    expect(badgeSheetHref('/w/D', ['a', 'b'])).toBe('/w/D/people/employees/badges?ids=a,b')
+describe('people: the badge', () => {
+  it('is printed in People › Everybody, where it is made: the register sends the people there and draws no badge of its own', () => {
+    expect(printBadgesHref('/w/D', ['a', 'b'])).toBe('/w/D/people/employees?print=a,b')
   })
 })
 
@@ -312,7 +305,7 @@ function render(screen: DesignScreen<unknown>, model: unknown, locale: (typeof L
 }
 
 describe('every design case draws in both languages with no key left on screen', () => {
-  for (const screen of [employeesScreen, recordScreen, sheetScreen, printScreen] as unknown as DesignScreen<unknown>[]) {
+  for (const screen of [employeesScreen, recordScreen, printScreen] as unknown as DesignScreen<unknown>[]) {
     it(`${screen.screen}: ${screen.cases.length} cases × it, en`, () => {
       for (const item of screen.cases) {
         for (const locale of LOCALES) {
