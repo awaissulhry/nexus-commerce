@@ -827,6 +827,11 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - The email steps write through the same seam inside their own command: `ensureThread`, `attachmentProblems(…,
   'PARTNER')`, `writeMessage` with direction OUTBOUND (the mail's delivery state is their own table; Message never
   changes) or INBOUND (`bodyHtml` sanitised, `emailMessageId` unique per tenant). The seam checks no permission.
+- A customer's answer that can be taken back (`src/platform/approvals-out/{hold,hold-give,shown}.ts`, table `ApprovalAnswerHold`): POST
+  /portal/approvals/hold {answers 1–50} keeps each answer WAITING for 12 s (checked as an answer, signed with the session's name; the request
+  stays OPEN), POST …/holds/undo takes it back, the worker's handler on `approval_request.answer_held` gives it as the person in the partner
+  scope (`HandlerTools.asPartner`), the sweep gives what the worker missed. Undo and giving lock the request first. No second answer beside a
+  waiting one. A concession and a signature are never held (the typed name).
 - The designer's wall (factory-domain `threads/designer/contact`, THE one rule; `platform/threads/designer-wall.ts` + `records.ts`
   `readsCustomerWords`): a factory designer (orders.view.own without orders.view over the place) has no contact with a customer. Every
   read of messages takes `wordsWhere` / `heldThreadIds` / `readsMessage` (the office's words, the quiet lines and their own only), every way

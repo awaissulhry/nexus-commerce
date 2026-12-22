@@ -11,7 +11,7 @@
       }
     },
     "AgreedPrice": {
-      "about": "owr-b-1: the agreed price of one product in one leather at one step of one customer's year: the office types it (OFFER; a new price is a new offer) and may agree it itself; the customer reads its own and says Yes (OFFER → AGREED with its person and time, nothing else: the guard). Never deleted.",
+      "about": "owr-b-1: the agreed price of one product in one leather at one step of one customer's year: the office types it (OFFER; a new price is a new offer) and may agree it itself; the customer reads its own and says Yes (OFFER → AGREED with its person and time, nothing else: the guard); its yes waits some seconds first (yesHeldUntil, yesHeldById: the API writes them in the tenant's scope as the person). Never deleted.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {

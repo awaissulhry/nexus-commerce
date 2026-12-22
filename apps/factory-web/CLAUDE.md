@@ -231,16 +231,18 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   opens it at a kind): change, cancel and the production asks the customer's limits open (B-PR-25 rules `asks`); a waiting one is
   withdrawn there, a countered one answered in Waiting for you; step 3 = `POST …/change-requests/impact` (also in the change and
   cancel pop-ups' review steps): frozen in the API's words, cost (an amount only with prices), earliest date, our notes.
-- F-PR-14 `src/portal/customer/waiting/` — Home › Waiting for you (`/p/<party>/waiting`, catalogue `portal-waiting`, nav page
+- F-PR-14 `src/portal/customer/waiting/` — Waiting for you of a supplier or a workshop (`/p/<party>/waiting`, catalogue `portal-waiting`, nav page
   `home.waiting` built): `api.ts` (GET /portal/approvals?state=OPEN with `waitingFor` / `waitingForBuyer`; the answer and the
   payments re-exported from home/ and documents/), `model.ts` (pure: groups by kind, one verb per row, the 10 s Undo window),
   `WaitingPage.tsx` (container: Home's ApproveDialog, an answer sent after `UNDO_MS`, sent at once when the page is left),
   `view/WaitingView.tsx` (DS ActionList). F-PR-12a/b's "See what waits for you" leads here (`waitingHrefOf`).
-- F-PR-15 `src/portal/customer/home/` — Home's What waits for you shows the first five (`firstWaiting`) and "All N waiting" →
-  `/waiting` (TasksView `more`) once Waiting for you is built and the person holds portal.approvals.view (else the whole list); the
-  In production tile opens My production for portal.production.view (`tilesFor` + B-PR-20's `production.*` counts in its hint,
-  `productionHintOf`). Bell and mail sentences are the API's (B-PR-31 messages.ts, incl. gate and QC notices); topic PRODUCTION
-  comes from the API's e-mail settings (daily by default).
+- `src/portal/customer/home/` — the customer's Home: the card Waiting for you stands FIRST (`homeWaitsOf`: what needs a yes, questions, new
+  prices, open deposits, packages, labels, the task list, one row per order for its leather or sizes, never of made or shipped goods), then
+  three tiles, then six orders in work; drafts are one link. `/waiting` shows it too for a customer (`?decide=<id>` opens the window); the
+  page `waiting/` is the supplier's and the workshop's.
+- `src/portal/customer/answers/` — answering what the factory asks, from any customer page: `useAnswers` (window, one press for many, Undo
+  from the server: POST /portal/approvals/hold and …/holds/undo; signed with the signed-in name), `asksOf`, `AnswerStrip`. A concession and a
+  signature keep `home/view/ApproveDialog` with the typed name.
 - F-PR-24 `src/portal/customer/production/problem/` (CSS `fw-pprob-`) — THE "Report a problem" dialog: `api.ts` (B-PR-45's POST
   `/portal/production/problems`; the pointer sources of ONE order: its shared documents and its thread's messages), `model.ts`
   (pure: orders ≤ 50, the pointer's line, held words, refusals, the result per order, the chip "Waiting on us since …" → "Answered …"

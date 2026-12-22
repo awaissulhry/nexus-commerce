@@ -28,7 +28,8 @@ describe('an approval link opens its answer window', () => {
 
   it('the Waiting route lets a supplier and a workshop in, never a guest; the page opens the window from the address once read', () => {
     const route = read('../../../app/(portal)/p/[party]/waiting/page.tsx')
-    expect(route).toContain("kinds.includes('CUSTOMER') || kinds.includes('SUPPLIER') || kinds.includes('SUBCONTRACTOR')")
+    expect(route).toContain("if (kinds.includes('CUSTOMER')) return <CustomerHome />")
+    expect(route).toContain("kinds.includes('SUPPLIER') || kinds.includes('SUBCONTRACTOR')")
     expect(route).not.toContain("'GUEST'")
     const page = read('./WaitingPage.tsx')
     expect(page).toContain('const asked = decideOf(search)')

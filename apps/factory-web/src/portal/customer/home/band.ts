@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import type { PortalBand } from '../../shell/frame'
 
 /**
  * The frame's band of the customer's Home (owb-po-lm1; the prototype's `portalApp()` band "Good morning, Bianca"): the greeting with
- * the person's first name and nothing else of the page's own — no "Updated" pill, no button (New order is in the card "Your orders in
- * work"), no ⋯ item (the statement of account is the Documents page's button, E-mail settings the person menu's). The ⋯ itself is
+ * the person's first name and New order (on a phone it is a tab of the bar below) — no "Updated" pill, no ⋯ item (the statement of account is
+ * the Documents page's button, E-mail settings the person menu's). The ⋯ itself is
  * the frame's (it always holds "Ask a question"). One builder for the live page and its design cases.
  */
 
@@ -29,12 +30,14 @@ export function homeBandOf(input: {
   hour: number
   /** `g o` opens Orders (the page is built and theirs). */
   ordersKey: boolean
+  /** New order, for who may start one; null or absent: no button. */
+  newOrder?: { readonly href: string; readonly icon: ReactNode } | null
 }): PortalBand {
   const { t } = input
   return {
     title: t(greetingKeyOf(input.hour), { name: input.name }),
     status: null,
-    actions: [],
+    actions: input.newOrder ? [{ id: 'new-order', label: t('work.newOrder'), href: input.newOrder.href, icon: input.newOrder.icon, variant: 'primary', size: 'lg', phone: 'none' }] : [],
     more: [],
     keys: [...(input.ordersKey ? [{ keys: ['g', 'o'], words: t('keys.goOrders') }] : []), { keys: ['J', 'K'], words: t('keys.nextApproval') }],
   }

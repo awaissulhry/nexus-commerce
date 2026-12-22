@@ -1211,7 +1211,9 @@ span.fw-pband-pic {
   }
 
   /* A primary that moves to the action bar above the bottom bar (`phone` absent or `bar`): the band's buttons step aside. */
-  .fw-pband-buttons.is-barred {
+  .fw-pband-buttons.is-barred,
+  .fw-pband-buttons.is-phone-away,
+  .fw-pband .nds-detailhdr-row:has(.fw-pband-buttons.is-phone-away:only-child) > .nds-detailhdr-right {
     display: none;
   }
 

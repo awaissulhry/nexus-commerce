@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { APPROVAL_KINDS, APPROVAL_STATUSES } from '@nexus/factory-domain/approvals-out/kinds'
+import { APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES } from '@nexus/factory-domain/approvals-out/kinds'
 import type { ApiClient } from '../../../lib/api/client'
 
 /**
@@ -10,6 +10,7 @@ import type { ApiClient } from '../../../lib/api/client'
  */
 
 const words = z.object({ it: z.string(), en: z.string() })
+const file = z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })
 
 export const waitingApprovalSchema = z.object({
   id: z.string(),
@@ -25,6 +26,14 @@ export const waitingApprovalSchema = z.object({
   waitingForBuyer: z.boolean().default(false),
   /** N14 (owner round 2026-12-17, Session 3): the order it is about (or the Draft / Sent order); null or absent: another record. */
   order: z.object({ kind: z.enum(['order', 'request']), id: z.string() }).nullable().optional().catch(undefined),
+  version: z.number().optional(),
+  /** How the customer names it (the product, its order's subject); null: the kind says it. */
+  name: z.string().nullable().optional(),
+  files: z.array(file).default([]),
+  /** Whether THIS person may answer it now (an older answer: not said). */
+  may: z.object({ answer: z.boolean(), withChanges: z.boolean() }).optional(),
+  /** An answer that can still be taken back; null: none. */
+  held: z.object({ holdId: z.string(), decision: z.enum(APPROVAL_DECISIONS) }).nullable().optional(),
 })
 export type WaitingApproval = z.infer<typeof waitingApprovalSchema>
 

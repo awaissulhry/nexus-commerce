@@ -9,6 +9,7 @@ import { ANSWER_CHANNELS, APPROVAL_DECISIONS, APPROVAL_KINDS } from './kinds' //
  *
  *   approval_request.asked      the office asked (the request, its APPROVAL link and the partner's task in one command)
  *   approval_request.answered   the partner answered (APPROVED, APPROVED_WITH_CHANGES or REFUSED), by its link or portal
+ *   approval_request.answer_held  the partner answered and may still take it back for some seconds (./hold.ts): no screen of the office hears it
  *   approval_request.withdrawn  the office withdrew an open request (its link stops, its task is cancelled)
  *   approval_request.expired    nobody answered by the due time (the expiry job)
  *
@@ -42,6 +43,12 @@ export const events = [
     description: 'A partner answered an approval request: approved, approved with changes or refused, signed with its typed name.',
     payload: z.strictObject({ ...about, status: z.enum(['APPROVED', 'APPROVED_WITH_CHANGES', 'REFUSED']), via: z.enum(ANSWER_CHANNELS), markedUp: z.boolean() }),
     live: live([...FIELDS, 'status', 'via']),
+  }),
+  defineEvent({
+    type: 'approval_request.answer_held',
+    context: 'approvals-out',
+    description: 'A customer answered an approval request in its portal and can take the answer back for some seconds; the worker makes it the answer at `finalAt` (./hold.ts).',
+    payload: z.strictObject({ holdId: z.uuid(), requestId: z.uuid(), partyId: z.uuid(), finalAt: z.string() }),
   }),
   defineEvent({
     type: 'approval_request.withdrawn',

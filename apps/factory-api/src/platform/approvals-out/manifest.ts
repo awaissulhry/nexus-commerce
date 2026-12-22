@@ -19,6 +19,10 @@ export const manifest = defineManifest({
   'POST /link/approval/approve': { audiences: ['link'], permission: 'links.approve', scope: 'record' },
   'POST /link/approval/refuse': { audiences: ['link'], permission: 'links.refuse', scope: 'record' },
   'GET /portal/approvals': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
+  // An answer the customer can take back for some seconds (+ portal.approve: ./hold.ts).
+  'POST /portal/approvals/hold': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
+  'GET /portal/approvals/holds': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
+  'POST /portal/approvals/holds/undo': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   'GET /portal/approvals/:requestId': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   'POST /portal/approvals/:requestId/answer': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   // PLT-089: approve from e-mail (the person's own switch, and the mailed link opened after the office sign-in).

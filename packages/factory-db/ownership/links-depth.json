@@ -44,6 +44,19 @@
           "hiddenColumns": ["createdById", "withdrawnById", "decidedForPartyById", "reversedById", "evidenceFileId"]
         }
       }
+    },
+    "ApprovalAnswerHold": {
+      "about": "An answer a person of the party gave in the portal, waiting some seconds before it becomes the request's answer; they may take it back until then. The API writes it in the tenant's scope as the person, after the partner read found the request. A portal session reads its own party's, never the evidence.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": {
+          "privileges": ["select"],
+          "scopedBy": ["party"],
+          "hiddenColumns": ["ipHash", "userAgent"]
+        }
+      }
     }
   }
 }

@@ -242,7 +242,7 @@ function WhatWeAsk({ page, model }: { page: ApprovalRead; model: ApproveDialogMo
   )
 }
 
-function KindContent({ page }: { page: ApprovalRead }) {
+export function KindContent({ page }: { page: ApprovalRead }) {
   const { t, locale, day } = useHomeWords()
   const order = page.content.revisedOrder
   const shown = [...page.content.facts, ...(page.content.priceFacts ?? [])] // owr-s3-asks: the amounts only with the price right

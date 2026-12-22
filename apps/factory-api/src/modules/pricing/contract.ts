@@ -12,6 +12,7 @@ import {
   lineAnswer,
   lineParams,
   notEqualView,
+  portalNotEqualView,
   officeAgreedQuery,
   officeAgreedView,
   officeLinePriceBody,
@@ -64,7 +65,7 @@ export const askStepContract = defineContract({ body: askStepBody, response: { 2
 export const officePricesContract = defineContract({ querystring: officePricesQuery, response: { 200: pricesView } })
 export const portalPricesContract = defineContract({ querystring: portalPricesQuery, response: { 200: pricesView } })
 export const officeNotEqualContract = defineContract({ querystring: officeNotEqualQuery, response: { 200: notEqualView } })
-export const portalNotEqualContract = defineContract({ response: { 200: notEqualView } })
+export const portalNotEqualContract = defineContract({ response: { 200: portalNotEqualView } })
 export const takeFactoryContract = defineContract({ body: takeFactoryBody, response: { 200: takenAnswer } })
 export const ownPriceContract = defineContract({ body: ownPriceBody, response: { 200: lineAnswer } })
 export const officeLinePriceContract = defineContract({ params: lineParams, body: officeLinePriceBody, response: { 200: lineAnswer } })

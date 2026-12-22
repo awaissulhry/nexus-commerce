@@ -96,6 +96,9 @@ model PortalOrderRequest {
   quoteId       String?                  @db.Uuid
   /// Set exactly when WITHDRAWN.
   withdrawnAt   DateTime?                @db.Timestamptz(3)
+  /// A DRAFT its person deleted in the portal: it is gone from their lists at once and comes back with Undo until this moment; then the
+  /// worker deletes it. Null: not deleted.
+  discardAt     DateTime?                @db.Timestamptz(3)
   version       Int                      @default(1)
   createdAt     DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime                 @default(now()) @updatedAt @db.Timestamptz(3)
@@ -753,9 +756,9 @@ enum PaymentIntentStatus {
 /// its orders (the whole order, a deposit request or a step of its payment plan), how much, on which day, how, with a note
 /// and a proof (a file). It is a notice, not a payment: the office records the payment itself with its own command and
 /// then marks the notice RECORDED, or DISMISSED (it found no such payment). A portal session inserts it OPEN for its own
-/// party (portal.payments.notify); the office answers it once (OPEN → RECORDED | DISMISSED, with when and by whom); nothing
-/// else changes and nothing is deleted (the …_order_workflow_guards trigger, G7). The customer reads its own notices,
-/// never who in the office answered.
+/// party (portal.payments.notify); the office answers it once (OPEN → RECORDED | DISMISSED, with when and by whom), or the customer
+/// takes it back while nobody answered (OPEN → TAKEN_BACK, with when and by which of its people); nothing else changes and nothing is
+/// deleted (the trigger "PaymentNotice_guard"). The customer reads its own notices, never who in the office answered.
 model PaymentNotice {
   id               String             @id @db.Uuid
   tenantId         String             @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -766,6 +769,9 @@ model PaymentNotice {
   /// What it pays, when the customer said: a deposit request of the order, or a step of its payment plan (null: the order).
   depositRequestId String?            @db.Uuid
   milestoneId      String?            @db.Uuid
+  /// The invoice it pays, when the customer paid an invoice (one notice for each invoice of a payment); `salesOrderId` is then the order the
+  /// invoice is about, or the first of them.
+  invoiceId        String?            @db.Uuid
   /// How much the customer says it paid, in minor units of `currency` (above 0: the API).
   /// @grain price
   amount           Int
@@ -783,6 +789,9 @@ model PaymentNotice {
   /// The office's answer: when and by whom, set exactly with RECORDED or DISMISSED, once. Who is hidden from the partner role.
   answeredAt       DateTime?          @db.Timestamptz(3)
   answeredById     String?            @db.Uuid
+  /// The customer took it back ("I did not pay"): when and which of its people, set exactly with TAKEN_BACK.
+  takenBackAt      DateTime?          @db.Timestamptz(3)
+  takenBackById    String?            @db.Uuid
   version          Int                @default(1)
   createdAt        DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime           @default(now()) @updatedAt @db.Timestamptz(3)
@@ -794,20 +803,24 @@ model PaymentNotice {
   salesOrder     SalesOrder           @relation("PaymentNoticeOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   depositRequest DepositRequest?      @relation("PaymentNoticeDeposit", fields: [tenantId, companyId, partyId, depositRequestId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   milestone      SalesOrderMilestone? @relation("PaymentNoticeMilestone", fields: [tenantId, partyId, milestoneId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoice        Invoice?             @relation("PaymentNoticeInvoice", fields: [tenantId, companyId, partyId, invoiceId], references: [tenantId, companyId, buyerPartyId, id], onDelete: Restrict, onUpdate: Restrict)
   file           StoredFile?          @relation("PaymentNoticeFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   // An order's notices (the Money tab), the open ones first.
   @@index([tenantId, salesOrderId, state])
   // The office's open notices of a customer.
   @@index([tenantId, partyId, state])
+  // The notices of an invoice.
+  @@index([tenantId, invoiceId, state])
 }
 
 /// Where an "I paid" notice stands (owb-b1): OPEN → RECORDED (the office recorded the payment) | DISMISSED (no such payment
-/// found). The last two are final.
+/// found) | TAKEN_BACK (the customer, before our answer). The last three are final.
 enum PaymentNoticeState {
   OPEN
   RECORDED
   DISMISSED
+  TAKEN_BACK
 }
 
 /// s2-lines-tabs (owner round 2026-12-17, session 2 PR 3; plan item 7, O1; the lead's yes 12-17): a NEW LINE the customer asks for

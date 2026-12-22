@@ -204,6 +204,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // On a phone the primary moves to the action bar above the bottom bar (the band's buttons step aside), unless it stays in the band
   // (`phone: 'band'`, owb-po-lm6b: the design's phone band).
   const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null
+  // On a phone these acts are tabs of the bar below: the band draws them on a wider screen only.
+  const phoneAway = actions.length > 0 && actions.every((action) => action.phone === 'none')
   const homeName = brand?.name || model.companyName
   const bell = model.bell
   const bellLabel = bell ? (bell.unread > 0 ? t(bell.complete ? 'bell.unread' : 'bell.unreadMore', { count: bell.unread }) : t('bell.none')) : t('bell.label')
@@ -323,7 +325,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
             </Button>
           ) : null}
-          <span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>
+          <span className={barred ? 'fw-pband-buttons is-barred' : phoneAway ? 'fw-pband-buttons is-phone-away' : 'fw-pband-buttons'}>
             {actions.map((action) =>
               action.href ? (
                 <Button key={action.id} asChild size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>

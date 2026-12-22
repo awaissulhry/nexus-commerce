@@ -33,6 +33,8 @@ export interface HandlerTools {
   readonly attempt: number
   // B-W2b-F46: the worker's log, for a handler's structured line (absent where a test or the golden flow runs a handler).
   readonly log?: Log
+  /** command() as a portal person of the event's tenant, for an act of theirs that waited its seconds; absent where a test runs a handler. */
+  readonly asPartner?: (who: { readonly actorId: string; readonly partyId: string }) => CommandCaller
 }
 
 export interface EventHandler {
@@ -102,6 +104,12 @@ export async function dispatchEvent(event: EventEnvelope, settings: DispatchSett
   }
 }
 
+/** The callers a handler acts with for a portal person: the partner's own scope (its party's wall), under the event's correlation id. */
+export const partnerCallers =
+  (database: FactoryDatabase, event: Pick<EventEnvelope, 'tenantId' | 'correlationId'>): NonNullable<HandlerTools['asPartner']> =>
+  ({ actorId, partyId }) =>
+    callerFor(database, { audience: 'partner', tenantId: event.tenantId, actorId, partyId, grants: [], requestId: event.correlationId })
+
 /** Runs one handler job. */
 // B-W2b-F46: + log (HandlerTools.log).
 export async function runHandler(job: Job<EventEnvelope>, handlers: readonly EventHandler[], database: FactoryDatabase, log?: Log): Promise<void> {
@@ -109,7 +117,7 @@ export async function runHandler(job: Job<EventEnvelope>, handlers: readonly Eve
   if (!handler) throw new HandlerConfigError(`No handler ${job.name} in this worker`)
   const event = eventEnvelope.parse(job.data)
   const caller = callerFor(database, systemContext(event.tenantId, event.correlationId))
-  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, ...(log ? { log } : {}) })
+  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, asPartner: partnerCallers(database, event), ...(log ? { log } : {}) })
 }
 
 export interface EventWorkers {

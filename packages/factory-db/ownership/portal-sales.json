@@ -77,7 +77,7 @@
       }
     },
     "PaymentNotice": {
-      "about": "owb-b1: the customer's buyer tells us it paid for one of its orders (insert, OPEN only: the guard; portal.payments.notify), with the amount (the price grain), the day, how, a note and a proof; it reads its own notices and the office's answer, never who answered. The office reads every notice of the tenant (the API scopes it by company and customer) and answers each once: RECORDED (after it recorded the payment with its own command) or DISMISSED. Nobody deletes a notice; the floor reads none.",
+      "about": "owb-b1: the customer's buyer tells us it paid for one of its orders (insert, OPEN only: the guard; portal.payments.notify), with the amount (the price grain), the day, how, a note and a proof; it reads its own notices and the office's answer, never who answered. The office reads every notice of the tenant (the API scopes it by company and customer) and answers each once: RECORDED (after it recorded the payment with its own command) or DISMISSED. The customer takes one back while it is OPEN (TAKEN_BACK: the API writes it in the tenant's scope as the person). Nobody deletes a notice; the floor reads none.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {
