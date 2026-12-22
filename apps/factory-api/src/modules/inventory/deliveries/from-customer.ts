@@ -24,7 +24,7 @@ export async function customerWindow(caller: CommandCaller, query: { readonly or
     const site = siteId ? await client.site.findUnique({ where: { id: siteId }, select: { id: true, code: true, name: true } }) : null
     if (!site || !can(actor, INVENTORY_RECEIVE, { companyId: order.companyId, siteId: site.id, partyId: order.partyId })) throw new NotFoundError('Order not found.')
     const rows = await client.customerMaterial.findMany({
-      where: { orderId: order.id },
+      where: { orderId: order.id, saidAllAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { itemId: true, itemColourId: true, uom: true, expectedQuantity: true, receivedQuantity: true, item: { select: { id: true, code: true, name: true, kind: true, tracking: true } }, itemColour: { select: { id: true, name: true } } },
     })
@@ -37,7 +37,7 @@ export async function customerWindow(caller: CommandCaller, query: { readonly or
       const known = open.get(key)
       open.set(key, { row, quantity: known ? known.quantity.plus(left) : left })
     }
-    if (open.size === 0) throw new InvalidStateError(`Everything the customer gives for ${order.number} came already.`)
+    if (open.size === 0) throw new InvalidStateError(`Nothing is still to come from the customer for ${order.number}.`)
     const usual = await materialPlaces(client, site.id, [...open.values()].map(({ row }) => ({ itemId: row.itemId, itemColourId: row.itemColourId, itemKind: row.item.kind })))
     return {
       order: { id: order.id, number: order.number, companyId: order.companyId },

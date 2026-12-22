@@ -2,7 +2,7 @@
 
 import { Check, Shirt } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
@@ -14,6 +14,8 @@ export interface CustomerState {
   readonly facts: CustomerFacts | null
   readonly readFailed: boolean
   readonly came: readonly string[]
+  /** Ticked: nothing more comes. */
+  readonly thatIsAll: boolean
   readonly placeId: string
   readonly paper: string
   readonly busy: boolean
@@ -21,7 +23,7 @@ export interface CustomerState {
 }
 
 /** "It came…" of a customer's own material: the same window, without a supplier to write to; it stays theirs and is kept for their order. */
-export function CustomerWindow({ state, held, onCame, onNext, onPress, onRetry, onClose }: { readonly state: CustomerState; readonly held: string | null; readonly onCame: (index: number, value: string) => void; readonly onNext: (next: { readonly placeId?: string; readonly paper?: string }) => void; readonly onPress: () => void; readonly onRetry: () => void; readonly onClose: () => void }) {
+export function CustomerWindow({ state, held, short, onCame, onNext, onPress, onRetry, onClose }: { readonly state: CustomerState; readonly held: string | null; /** Less than was due is typed. */ readonly short: boolean; readonly onCame: (index: number, value: string) => void; readonly onNext: (next: { readonly placeId?: string; readonly paper?: string; readonly thatIsAll?: boolean }) => void; readonly onPress: () => void; readonly onRetry: () => void; readonly onClose: () => void }) {
   const t = useStockWords()
   const locale = useLocale()
   const { facts } = state
@@ -35,7 +37,7 @@ export function CustomerWindow({ state, held, onCame, onNext, onPress, onRetry, 
       title={facts ? t('came.title', { supplier: facts.customer.name }) : t('came.titleReading')}
       subtitle={facts ? t('deliveries.forOrder', { number: facts.order.number }) : undefined}
       closeHeld={state.busy ? t('busy') : null}
-      act={{ words: t('came.press'), icon: <Check size={14} aria-hidden />, onAct: onPress, held, busy: state.busy }}
+      act={{ words: t(short && state.thatIsAll && state.came.every((entry) => entry.trim() === '' || entry.trim() === '0') ? 'customer.sayAll' : 'came.press'), icon: <Check size={14} aria-hidden />, onAct: onPress, held, busy: state.busy }}
     >
       {state.readFailed ? (
         <Banner
@@ -87,6 +89,7 @@ export function CustomerWindow({ state, held, onCame, onNext, onPress, onRetry, 
               </tbody>
             </table>
           </div>
+          {short ? <Checkbox checked={state.thatIsAll} onChange={(event) => onNext({ thatIsAll: event.target.checked })} label={t('customer.thatIsAll')} /> : null}
           <div className="fw-bn-two">
             <Field label={t('customer.place')}>
               <Select value={state.placeId} onChange={(event) => onNext({ placeId: event.target.value })}>

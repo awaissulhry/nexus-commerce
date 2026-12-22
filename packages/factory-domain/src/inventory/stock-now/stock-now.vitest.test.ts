@@ -16,7 +16,7 @@ describe('an act is all the moves one press made', () => {
     expect(actPrefixOf(`${ACT_BACK_COMMAND}:k-1:0:3`)).toBe(`${ACT_BACK_COMMAND}:k-1`)
   })
 
-  const facts = (over: Partial<ActFacts> = {}): ActFacts => ({ kind: 'GIVEN', isReversal: false, takenBack: false, ofRecord: false, cut: false, signed: false, second: null, offHold: false, mayReverse: true, ownNow: false, ...over })
+  const facts = (over: Partial<ActFacts> = {}): ActFacts => ({ kind: 'GIVEN', isReversal: false, takenBack: false, ofRecord: false, cut: false, partBack: false, signed: false, second: null, offHold: false, mayReverse: true, ownNow: false, ...over })
   it('goes back whole in one press, or says why not', () => {
     expect(actBackOf(facts())).toEqual({ way: 'PRESS' })
     expect(actBackOf(facts({ mayReverse: false, ownNow: true }))).toEqual({ way: 'PRESS' })
@@ -34,6 +34,7 @@ describe('an act is all the moves one press made', () => {
     expect(actBackOf(facts({ kind: 'CAME' }))).toEqual({ way: 'DELIVERY' })
     expect(actBackOf(facts({ kind: 'CAME', mayReverse: false, ownNow: true }))).toEqual({ way: 'NONE', why: 'MAY_NOT' })
     expect(actBackOf(facts({ cut: true }))).toEqual({ way: 'NONE', why: 'CUT' })
+    expect(actBackOf(facts({ partBack: true, ownNow: true }))).toEqual({ way: 'NONE', why: 'PART_BACK' })
     expect(actBackOf(facts({ kind: 'COUNTED', signed: true }))).toEqual({ way: 'NONE', why: 'SIGNED' })
     for (const kind of ['LEFT', 'MADE', 'FROM_CUSTOMER', 'TO_SUPPLIER', 'BETWEEN_PLANTS', 'START'] as const) expect(actBackOf(facts({ kind }))).toEqual({ way: 'NONE', why: 'ITS_PAGE' })
     expect(actBackOf(facts({ kind: 'MOVED', ofRecord: true }))).toEqual({ way: 'NONE', why: 'ITS_PAGE' })

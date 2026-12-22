@@ -2,10 +2,12 @@ import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { balancesFromSums, type Balance } from '@nexus/factory-domain/inventory/ledger/moves'
 import { holdWhyOf, isAway, type HoldWhy } from '@nexus/factory-domain/inventory/stock-now/rows'
+import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { reasonWords } from '../../../platform/reasons/service'
 import { activeHoldsOf } from '../../quality/holds/checks'
 import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 import type { Reader } from '../issue/store'
+import { leftInBase, lengthUom } from '../rolls/facts'
 
 /**
  * WHAT LIES WHERE: a site's stock now, one entry for each place and lot (or hide), each saying whether somebody may take it, and when not, why.
@@ -71,3 +73,17 @@ const placesWithoutLotItems = (balances: readonly Balance[]): string[] => balanc
 
 /** The oldest first: what came in first leaves first; what has no day last, then by code. */
 export const oldestFirst = (a: Lying, b: Lying): number => (a.lot?.receivedAt ?? '9999').localeCompare(b.lot?.receivedAt ?? '9999') || (a.lot?.code ?? '').localeCompare(b.lot?.code ?? '') || a.place.code.localeCompare(b.place.code)
+
+/**
+ * What of these parts lies in rolls with their own tags, by lot in the base unit (../rolls keeps their length): only the rolls at the places
+ * of these parts, so a roll at a workshop or at a closed place takes nothing away from what lies here. "Give to an order…" leaves them alone:
+ * the cutting table takes a roll by its tag.
+ */
+export async function inRollsOf(db: Reader, parts: readonly Lying[], baseUom: string): Promise<Map<string, Decimal>> {
+  const at = new Set(parts.flatMap((part) => (part.balance.lotId ? [`${part.balance.lotId}|${part.place.id}`] : [])))
+  const inRolls = new Map<string, Decimal>()
+  if (at.size === 0) return inRolls
+  const rolls = await db.fabricRoll.findMany({ where: { lotId: { in: [...new Set(parts.flatMap((part) => (part.balance.lotId ? [part.balance.lotId] : [])))] }, locationId: { not: null } }, select: { lotId: true, locationId: true, lengthLeft: true, uom: true } })
+  for (const roll of rolls) if (at.has(`${roll.lotId}|${roll.locationId}`)) inRolls.set(roll.lotId, (inRolls.get(roll.lotId) ?? ZERO).plus(leftInBase(roll, lengthUom(baseUom))))
+  return inRolls
+}

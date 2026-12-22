@@ -134,6 +134,8 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
       const locations = await siteLocations(tx, site.id)
       if (body.locationId && !locations.has(body.locationId)) throw new NotFoundError('Place not found.')
       const inside = body.locationId ? subtreeOf(locations, body.locationId) : null
+      // The site's counts first, then the number, as the way back of a count does it: two people at once wait for each other in one order.
+      await lockSiteCounts(tx, context.tenantId, site.id)
       const id = newId()
       const issued = await countNumber(tools, site.companyId, id, null)
       const draft = await insertCount(tools, { id, companyId: site.companyId, siteId: site.id, number: issued.formatted, kind: 'CYCLE', locationId: body.locationId ?? null, itemId: body.itemId ?? null, lotId: null, itemKind: null, inventoryDate: null, countTeam: null, note: body.note?.trim().slice(0, COUNT_NOW.note) || null, createdById: context.actorId, freezeMoves: false })
@@ -143,7 +145,6 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
       const counts = (key: LocatedKey): boolean => (body.itemColourId === undefined || key.itemColourId === body.itemColourId) && !away.has(key.locationId)
       // Nobody takes or gives any of it while it is counted: the locks a give and a move take, in their order (the site's counts, the
       // reservations of each material, then each shelf's stock). What another person is writing is waited for, and then it is in the numbers.
-      await lockSiteCounts(tx, context.tenantId, site.id)
       const there = (await balancesAt(tx, { siteId: site.id, locationIds: inside, itemId: body.itemId ?? null }, now)).filter((balance) => balance.onHand.gt(0) && counts(balance))
       const keys = [...new Map([...there, ...[...typed.values()].map(({ line }) => locatedOf(site.id, line))].map((key) => [keyOf(key), key])).values()]
       await lockReservations(tx, context.tenantId, keys)

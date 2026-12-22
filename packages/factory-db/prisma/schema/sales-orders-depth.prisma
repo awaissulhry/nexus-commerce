@@ -242,6 +242,9 @@ model CustomerMaterial {
   receivedQuantity Decimal  @default(0) @db.Decimal(18, 4)
   usedQuantity     Decimal  @default(0) @db.Decimal(18, 4)
   returnedQuantity Decimal  @default(0) @db.Decimal(18, 4)
+  /// "That is all, go on": the customer sends nothing more of it although less came than was expected; when and who said so. Taken back: null.
+  saidAllAt        DateTime? @db.Timestamptz(3)
+  saidAllById      String?   @db.Uuid
   note             String?
   /// Who changed it last.
   updatedById      String?  @db.Uuid

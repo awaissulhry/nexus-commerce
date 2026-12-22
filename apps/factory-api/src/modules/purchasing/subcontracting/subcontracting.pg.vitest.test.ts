@@ -418,8 +418,14 @@ describe('goods back by bundle (SCM-142), the fee on the cost ledger', () => {
     expect(order).toMatchObject({ status: 'RECEIVED', pieces: { atWorkshop: 0, scrapped: 1 }, actions: { close: null } })
     const entries = await admin<{ amount: number }>(`SELECT amount FROM "WorkOrderCostEntry" WHERE "subcontractOrderId" = $1 AND kind = 'SUBCONTRACT' ORDER BY "idempotencyKey"`, [order.id])
     expect(entries.reduce((sum, row) => sum + row.amount, 0)).toBe(order.pieces.backGood * 525)
-    order = (await ok('buyer', 'POST', url(order.id, '/close'), { version: order.version })).order
+    // Nobody booked what the workshop used of the lining: asked once, with how much; a person goes on with a reason, and it is kept.
+    const asked = await refused('buyer', 'POST', url(order.id, '/close'), { version: order.version }, 409)
+    expect(asked.issues.map((issue: Json) => issue.path)).toEqual(['override/USE_NOT_BOOKED'])
+    expect(asked.message).toMatch(/Nobody booked what the workshop used of [\d.]+ M of /)
+    expect((await ok('buyer', 'GET', url(order.id))).order.status).toBe('RECEIVED')
+    order = (await ok('buyer', 'POST', url(order.id, '/close'), { version: order.version, override: { reason: 'They write it later (made-up).', codes: ['USE_NOT_BOOKED'] } })).order
     expect(order.status).toBe('CLOSED')
+    expect((await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.subcontract.close'`, [order.id]))[0]!.after.overridden).toMatchObject({ codes: ['USE_NOT_BOOKED'], reason: 'They write it later (made-up).' })
     expect(await eventsOf(order.id)).toEqual(
       expect.arrayContaining(['subcontract_order.created', 'subcontract_order.updated', 'subcontract_order.issued', 'subcontract_order.kit_sent', 'ddt.source_issued', 'subcontract_order.kit_returned', 'subcontract_order.received', 'subcontract_order.closed']),
     )
