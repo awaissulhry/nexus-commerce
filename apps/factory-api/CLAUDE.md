@@ -1543,6 +1543,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - Tests: `useLocalStack({ mailbox: localMailbox({ folder }), hideTestModeBanner })` before `buildApp`, `useLocalStack(undefined)` after.
 
 ## Rules
+- An answer you change (a contract here, or a reader in the web's `api.ts`): `npx vitest run src/core/answers.vitest.test.ts` (no database, under two minutes)
+  gives every answer of the API to the web's real reader; a red line names the route, the reader and the part that does not fit.
 - Configuration only through `src/env.ts`. It reads ONLY `apps/factory-api/.env`, by explicit path, and ONLY
   `FACTORY_` variables: never the root `.env` (production credentials on the Owner's Mac), never `DATABASE_URL` or
   `REDIS_URL`. `scripts/factory/check-env-loader.mjs` enforces it.

@@ -25,7 +25,7 @@ export const refundSchema = z.object({
   source: z.enum(REFUND_SOURCES),
   creditNote: z.object({ id: z.string(), number: z.string().nullable(), issueDate: z.string().nullable(), creditOfId: z.string().nullable(), creditOfNumber: z.string().nullable(), creditOfDocType: z.string().nullable() }).nullable(),
   payment: z.object({ id: z.string(), receivedOn: z.string(), externalRef: z.string() }).nullable(),
-  method: z.enum(['BANK_TRANSFER']),
+  method: z.string(),
   amount: z.number().optional(),
   currency: z.string(),
   dueDate: z.string().nullable(),

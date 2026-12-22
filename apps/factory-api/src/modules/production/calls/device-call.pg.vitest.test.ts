@@ -105,7 +105,8 @@ describe('nobody is signed in, and a person is hurt', () => {
     const then = await placeOf((await tablet.post(URL, { ...press(), occurredAt: ago(15).toISOString() })).body.call.id)
     expect(department!.names).toContain(then.place)
     expect(then.workerId).toBeNull()
-    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE "deviceId" = $1 AND status = 'SENT'`, [devices.loose])
+    // Closed two hours ago: one closed just now is told on the page, also in the steps after this one.
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() - interval '2 hours', "sentAt" = "sentAt" - interval '3 hours' WHERE "deviceId" = $1 AND status = 'SENT'`, [devices.loose])
     expect((await placeOf((await tablet.post(URL, press())).body.call.id)).place).toBeNull()
   })
 

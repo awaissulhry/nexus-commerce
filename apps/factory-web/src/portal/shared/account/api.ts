@@ -110,7 +110,7 @@ export const handoverSchema = z.object({
 export type Handover = z.infer<typeof handoverSchema>
 export const fetchHandover = (api: ApiClient, userId: string, signal?: AbortSignal) => api.get(`/portal/tasks/handover/${encodeURIComponent(userId)}`, { schema: handoverSchema, signal })
 
-const handedTask = z.object({ id: z.string(), version: z.number(), assignee: z.object({ id: z.string(), displayName: z.string() }).nullable().optional() })
+const handedTask = z.object({ id: z.string(), version: z.number(), assignee: z.object({ id: z.string(), displayName: z.string().nullable() }).nullable().optional() })
 const openTasks = z.object({ items: z.array(handedTask) })
 /** The open requests the person sees, with whom each is handed to (F14). */
 export const fetchOpenTasks = (api: ApiClient, signal?: AbortSignal) => api.get('/portal/tasks', { query: { state: 'OPEN' }, schema: openTasks, signal })
