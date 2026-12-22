@@ -5,6 +5,7 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { fixedClock } from '@nexus/factory-domain/core/time'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { namesOnlyItsParty } from '@nexus/factory-domain/production-brand/events'
@@ -107,6 +108,11 @@ const toldSince = async (before: readonly Told[]): Promise<Told[]> => {
 }
 const rowOf = (orderId: string) => one<Json>(`SELECT * FROM "BrandOrderProduction" WHERE key = $1`, [`brand-production:${orderId}`])
 const factsOf = (orderId: string) => system().withClient((client) => readOrderProductionFacts(client, keeperPlanningContext(ids.tenantId, 'test'), orderId, new Date(), { health: false }))
+/** A night after the day A's order was promised for. The seeds' promises move on with the calendar, so it is read from the order itself: the test means the same on every day it runs. */
+const nightAfterThePromise = async () => {
+  const { promised } = await one<{ promised: string }>(`SELECT GREATEST(max(o."promiseDate"), max(l."promiseDate"))::date::text AS promised FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."orderId" = o.id WHERE o.id = $1`, [w.a.salesOrderId])
+  return fixedClock(`${plusDays(promised, 9)}T10:00:00.000Z`)
+}
 /** Every order's customer, as the database has it (the wall's other side). */
 const partiesOf = async (): Promise<Map<string, string>> => new Map((await admin<{ id: string; partyId: string }>(`SELECT id, "partyId" FROM "SalesOrder" WHERE "tenantId" = $1`, [ids.tenantId])).map((row) => [row.id, row.partyId]))
 /** PW-P07: each event names one order and that order's own customer. */
@@ -345,7 +351,7 @@ describe('the nightly run (lateness by date)', () => {
       [`brand-production:${w.b.salesOrderId}`, actorId],
     )
     const silent = { info() {}, warn() {}, error() {} }
-    const clock = fixedClock('2027-01-10T10:00:00.000Z')
+    const clock = await nightAfterThePromise()
     const before = await told()
     const first = await runBrandKeeperNightly({ database, log: silent, clock })
     expect(first.failed).toBe(0)
@@ -496,7 +502,7 @@ describe('B-MS-004: the stage set by hand (design A; R2, R6, R7)', () => {
     await setByHand(orderId, 'CUTTING')
     await raw(`UPDATE "SalesOrder" SET status = 'CLOSED' WHERE id = ${lit(orderId)};`)
     const silent = { info() {}, warn() {}, error() {} }
-    const clock = fixedClock('2027-01-10T10:00:00.000Z')
+    const clock = await nightAfterThePromise()
     expect((await runBrandKeeperNightly({ database, log: silent, clock })).failed).toBe(0)
     expect(await handOf(orderId)).toMatchObject({ stage: 'PREPARING', ...cleared })
     expect(await ended(orderId)).toMatchObject([{ before: { stage: 'CUTTING' }, after: { stage: 'PREPARING', why: 'LEFT_PRODUCTION' } }])

@@ -159,6 +159,8 @@ export interface GateInput {
   /** Read before (the office: in the transaction; the floor: through the system view). */
   readonly documents: readonly ComplianceCheck[]
   readonly today: BusinessDate
+  /** The makers of the work order, where the caller read them already (the database asks its own at the signature and the release). */
+  readonly makers?: Makers | undefined
 }
 
 export interface CellGate {
@@ -198,7 +200,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   }
   const certificate = await certificateOf(db, header, cell, input.today)
   const lots = (await lotsOfWorkOrder(db, header.id)).filter(lotHolds)
-  const makers = await makersOf(db, header.id)
+  const makers = input.makers ?? (await makersOf(db, header.id))
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
@@ -220,12 +222,13 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
 }
 
 /**
- * What the records say of the check's own signature now, as the database asks it at the release (factory_quality_release_check): said in
- * words here first. The passed check of ONE basket is not asked the sentence again: a hand that moves another basket says nothing of it.
+ * What the records say of the check's inspector now, as the database asks it at the release (factory_quality_release_check): said in words
+ * here first. A signed check was asked the sentence at its signature, of the records as they stood, and is not asked again: another basket
+ * that is mended and moved on by hand after it says nothing of the garments that were judged.
  */
-export function unsoundSignature(inspection: Pick<InspectionRow, 'bundleId' | 'status' | 'notMakerStatement'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
+export function unsoundSignature(inspection: Pick<InspectionRow, 'status' | 'notMakerStatement'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
   if (inspector && madeAny(inspector, makers)) return 'MADE'
-  return makers.unnamed && !inspection.notMakerStatement && !(inspection.bundleId !== null && inspection.status === 'PASSED') ? 'SENTENCE' : null
+  return inspection.status === 'OPEN' && makers.unnamed && !inspection.notMakerStatement ? 'SENTENCE' : null
 }
 
 /** A refused release: 409 with `checks/<CODE>` and its fix, every open check at once. */
