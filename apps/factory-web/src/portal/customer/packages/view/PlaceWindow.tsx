@@ -2,8 +2,9 @@
 
 import { MapPin, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Input, Textarea } from '@nexus/ui/primitives'
-import { EmptyState, Field, Modal } from '@nexus/ui/components'
+import { Button, Input } from '@nexus/ui/primitives'
+import { EmptyState, Field } from '@nexus/ui/components'
+import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { Address } from '../api'
 import { NO_PLACE, orderName, placeLine, placeReady, placesFound, type KnownPlace } from '../model'
 import type { PackageWords } from '../words'
