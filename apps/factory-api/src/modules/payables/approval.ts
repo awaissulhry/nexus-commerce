@@ -9,7 +9,7 @@ import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { honourPeriodLocks } from '../accounting/period-guard'
@@ -122,7 +122,7 @@ export async function withdrawApproval(caller: CommandCaller, invoiceId: string,
 export async function payInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).pay
-  if (held) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
+  if (held && !(await answeredBefore(caller, 'payables.pay', idempotencyKey))) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
   if (input.paidOn > businessDate(now())) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record a payment once the transfer left the bank.' }])
   // Without the bank's words the payment gets a reference of its own, as money that comes in does.
   const paymentRef = input.paymentRef?.trim() || ownReference(invoiceId)

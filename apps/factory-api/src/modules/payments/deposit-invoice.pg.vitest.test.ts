@@ -249,7 +249,13 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     await ok('POST', `/payments/bank/matches/${byBank.matchId}/reverse`, { version: byBank.version, reason: 'Test: the wrong customer' })
     await nothingLeft(byBank)
     const byPayment = await pay(lines[1]!)
-    expect((await ok('POST', `/payments/${byPayment.paymentId}/take-back`, { reason: 'Test: the wrong customer' })).takenBack).toMatchObject({ bankLine: true, depositRequests: [requests.tooFast] })
+    const press = () => app.inject({ method: 'POST', url: `/payments/${byPayment.paymentId}/take-back`, headers: { 'x-test-session': 'finance', 'idempotency-key': `same-press-${byPayment.paymentId}` }, payload: { reason: 'Test: the wrong customer' } })
+    const first = await press()
+    expect(first.statusCode, first.body).toBe(200)
+    expect(first.json().takenBack).toMatchObject({ bankLine: true, depositRequests: [requests.tooFast] })
+    // The answer was lost and the same press comes again: the same answer, not "taken back already".
+    const again = await press()
+    expect([again.statusCode, again.json().takenBack], again.body).toEqual([200, first.json().takenBack])
     await nothingLeft(byPayment)
     // The line is to match again, and the right money makes the one invoice.
     const right = await pay(lines[2]!)

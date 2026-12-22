@@ -398,7 +398,11 @@ describe('to pay: what waits, several paid with one press, a wrong "paid" taken 
   it('one that has no yes is refused and the approved one is paid; two people cannot pay it twice', async () => {
     const yes = (await ok('approver', 'POST', url(first.id, '/approve'), { version: first.version })).invoice
     expect(rowOf(await listed('approver'), first.id)).toMatchObject({ state: 'RIGHT', part: 'WEEK', yes: { id: APPROVER } })
-    expect(await ok('approver', 'POST', '/payables/invoices/pay', { items: [{ id: first.id, version: yes.version }, { id: second.id, version: second.version }], paidOn: TODAY })).toMatchObject({ paid: 1, refused: 1, results: [{ id: first.id, paid: true, status: 'PAID', refusals: [] }, { id: second.id, paid: false, refusals: [{ code: 'NOT_APPROVED' }] }] })
+    const press = async () => (await app.inject({ method: 'POST', url: '/payables/invoices/pay', headers: { 'x-test-session': 'approver', 'idempotency-key': `one-press-${first.id}` }, payload: { items: [{ id: first.id, version: yes.version }, { id: second.id, version: second.version }], paidOn: TODAY } })).json()
+    const answer = await press()
+    // The answer was lost and the same press comes again: the same answer, not "it has no yes yet".
+    expect(await press()).toEqual(answer)
+    expect(answer).toMatchObject({ paid: 1, refused: 1, results: [{ id: first.id, paid: true, status: 'PAID', refusals: [] }, { id: second.id, paid: false, refusals: [{ code: 'NOT_APPROVED' }] }] })
     const list = await listed('approver')
     expect(rowOf(list, first.id)).toBeUndefined()
     // Without the bank's words the payment has a reference of its own, which is no word of the bank.

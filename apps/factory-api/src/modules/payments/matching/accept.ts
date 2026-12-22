@@ -14,7 +14,7 @@ import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/pe
 import { noteOf, WRITE_OFF_REFUSAL_WORDS, type WriteOffReason } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
 import { honourPeriodLocks } from '../../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../../invoicing/from-shipment/settlement'
@@ -366,7 +366,7 @@ export async function reverseMatch(caller: CommandCaller, matchId: string, body:
   const reason = body.reason.trim()
   if (reason === '') throw new ValidationError('Say why the acceptance is taken back.', [{ path: 'body/reason', message: 'Required.' }])
   // A taken-back match is frozen, a suggestion has nothing to take back: say so before the command touches its row.
-  if (match.acceptedAt === null || match.reversedAt !== null) throw new InvalidStateError(match.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.')
+  if ((match.acceptedAt === null || match.reversedAt !== null) && !(await answeredBefore(caller, 'payments.bank.reverse', idempotencyKey))) throw new InvalidStateError(match.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.')
   return accepting(() => reverseInCommand(caller, match, line, body, reason, recordedPayment, idempotencyKey))
 }
 

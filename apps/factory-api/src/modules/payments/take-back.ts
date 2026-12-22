@@ -6,7 +6,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_RECORD, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
 import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
@@ -49,7 +49,10 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
   const payment = await officePayment(caller, paymentId, PAYMENTS_VOID)
   const context = officeContextOf(caller)
   if (!can(actorOf(context), PAYMENTS_RECORD, { companyId: payment.companyId, partyId: payment.partyId })) throw new ForbiddenError()
-  if (payment.status !== 'RECEIVED') throw new InvalidStateError('This payment is taken back already.')
+  // The same press again after a lost answer: the first answer once more, never "taken back already".
+  const byBank = await answeredBefore(caller, 'payments.bank.reverse', idempotencyKey)
+  const again = byBank || (await answeredBefore(caller, 'payments.takeBack', idempotencyKey))
+  if (payment.status !== 'RECEIVED' && !again) throw new InvalidStateError('This payment is taken back already.')
   const reason = body.reason.trim()
   // What it pays, as it stands: said in the answer, and the way back the bank's own line takes.
   const before = await caller.withClient(async (db) => {
@@ -59,11 +62,11 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
       const target = (row.invoiceId ?? row.depositRequestId)!
       sums.set(target, (sums.get(target) ?? 0) + row.amount)
     }
-    const on = (target: string | null): target is string => target !== null && (sums.get(target) ?? 0) > 0
+    const on = (target: string | null): target is string => target !== null && (again || (sums.get(target) ?? 0) > 0)
     return {
       invoices: await db.invoice.findMany({ where: { id: { in: [...new Set(allocations.map((row) => row.invoiceId).filter(on))] } }, select: { id: true, number: true }, orderBy: { number: 'asc' } }),
       depositRequests: [...new Set(allocations.map((row) => row.depositRequestId).filter(on))].sort(),
-      match: await db.bankMatch.findFirst({ where: { paymentId: payment.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true, version: true, invoiceIds: true, depositRequestIds: true } }),
+      match: await db.bankMatch.findFirst({ where: { paymentId: payment.id, acceptedAt: { not: null }, ...(byBank ? {} : { reversedAt: null }) }, orderBy: { acceptedAt: 'desc' }, select: { id: true, version: true, invoiceIds: true, depositRequestIds: true } }),
     }
   })
   const answer = async (bankLine: boolean) => ({
@@ -71,7 +74,8 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
     takenBack: { invoices: before.invoices, depositRequests: before.depositRequests, bankLine },
   })
   if (before.match && before.match.invoiceIds.length + before.match.depositRequestIds.length > 0) {
-    await reverseMatch(caller, before.match.id, { version: before.match.version, reason, periodLockOverride: body.periodLockOverride }, idempotencyKey)
+    // (Taken back once, the match is one version on and frozen: the first press named the one before.)
+    await reverseMatch(caller, before.match.id, { version: before.match.version - (byBank ? 1 : 0), reason, periodLockOverride: body.periodLockOverride }, idempotencyKey)
     return answer(true)
   }
   await command(
