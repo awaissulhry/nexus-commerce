@@ -250,7 +250,7 @@ describe('goods leave while a change waits for the customer', { timeout: SLOW_TE
     const read = (await portal('get', `/portal/packages/${id}`)).package
     expect([read.change, read.may.answer, read.pieces, read.transport.price, await charged(id)]).toEqual([null, false, 2, PRICE, PRICE])
     expect((await world.office('answerer', 'POST', `/shipping/packages/${id}/undo`, { stepId: after.steps.at(-1).id })).status).toBe(409)
-    const [row] = await world.admin<Json>(`SELECT after -> 'overridden' AS note FROM "AuditEvent" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after ->> 'status' = 'SHIPPED' ORDER BY id DESC LIMIT 1`, [draft!.id])
+    const [row] = await world.admin<Json>(`SELECT after -> 'overridden' AS note FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after ->> 'status' = 'SHIPPED' ORDER BY id DESC LIMIT 1`, [draft!.id])
     expect(row!.note.codes).toContain('PACKAGE_CHANGE_WAITS')
   })
 

@@ -161,7 +161,7 @@ export interface NewDraft {
   readonly courier: NewPackage['courier']
   readonly wantedOn: string | null
 }
-export const NEW_DRAFT: NewDraft = Object.freeze({ picks: {}, boxes: [], to: null, courier: { kind: 'FACTORY_PICKS', name: null }, wantedOn: null })
+export const NEW_DRAFT: NewDraft = Object.freeze<NewDraft>({ picks: {}, boxes: [], to: null, courier: { kind: 'FACTORY_PICKS', name: null }, wantedOn: null })
 export const rowKeyOf = (piece: Pick<OfficePiece, 'salesOrderLineId' | 'sizeKey'>): string => `${piece.salesOrderLineId}|${piece.sizeKey}`
 export const countOf = (draft: NewDraft, pieces: OfficePieces): number =>
   Object.values(draft.picks).reduce((sum, count) => sum + count, 0) + pieces.boxes.filter((box) => draft.boxes.includes(box.shipmentId)).reduce((sum, box) => sum + box.shares.reduce((inner, entry) => inner + entry.quantity, 0), 0)

@@ -263,7 +263,8 @@ function transportWords({ t, price }: PackageWords, transport: Transport, courie
 function Boxes({ words, shipments, busy, onCopy, onReceived }: { readonly words: PackageWords; readonly shipments: readonly PackShipment[]; readonly busy: string | null; readonly onCopy: (track: Track) => void; readonly onReceived: (shipmentId: string, parcelId: string) => void }) {
   const { t, day } = words
   const shown = shipments.filter((shipment) => shipment.stage !== 'WAITS')
-  const rows = shown.flatMap((shipment) => (shipment.boxes && shipment.boxes.boxes.length > 0 ? shipment.boxes.boxes.map((box) => ({ shipment, box })) : [{ shipment, box: null }]))
+  type Row = { readonly shipment: PackShipment; readonly box: NonNullable<PackShipment['boxes']>['boxes'][number] | null }
+  const rows = shown.flatMap((shipment): Row[] => (shipment.boxes && shipment.boxes.boxes.length > 0 ? shipment.boxes.boxes.map((box) => ({ shipment, box })) : [{ shipment, box: null }]))
   return (
     <Card padded header={<Head icon={<Package size={16} aria-hidden />} words={t('page.boxes')} />}>
       <ul className="fw-ppk-boxes">
