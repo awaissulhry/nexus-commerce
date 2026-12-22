@@ -1,0 +1,283 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { isPicture, type PackagePicture, type PictureHeader, type PictureLine } from '@nexus/factory-domain/shipping-packages/picture'
+import { stageOf, type PackageBox, type PackageLineFacts, type PackageSide, type PackageStage, type PackageState, type RefusalCode, type StepKind } from '@nexus/factory-domain/shipping-packages/rules'
+import { PACKAGE_REFUSALS, packageRefusalPath, type PackageRefusal } from '@nexus/factory-domain/shipping-packages/words'
+import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
+import type { CommandTools, CommandTx } from '../../../core/command'
+
+/**
+ * The reads of packages (factory-db packages.prisma) and the one write of their history. Every read names its columns; a reader takes a
+ * command's transaction or a scoped client (row-level security decides what it finds: a portal session only its own party's rows).
+ */
+
+export type Reader = FactoryClient | CommandTx
+export type Locale = 'en' | 'it'
+
+/** A refusal in words: 409 `refusal/<CODE>`. The office reads English here; its page says its own words by the code. */
+export function refused(code: PackageRefusal, locale: Locale = 'en'): never {
+  const message = PACKAGE_REFUSALS[code][locale]
+  throw new DomainError('conflict', message, [{ path: packageRefusalPath(code), message }])
+}
+
+export const dayOf = (value: Date | null): BusinessDate | null => (value ? value.toISOString().slice(0, 10) : null)
+export const dateOf = (day: BusinessDate | null): Date | null => (day ? new Date(`${day}T00:00:00.000Z`) : null)
+
+const LINE_SELECT = {
+  id: true,
+  packageId: true,
+  seq: true,
+  place: true,
+  warehouseShipmentId: true,
+  salesOrderLineId: true,
+  size: true,
+  quantity: true,
+  answer: true,
+  keeps: true,
+  insteadSalesOrderLineId: true,
+  insteadSize: true,
+  insteadQuantity: true,
+  waitUntil: true,
+  readyOn: true,
+  answeredBy: true,
+} as const satisfies Prisma.PackageLineSelect
+
+const PACKAGE_SELECT = {
+  id: true,
+  companyId: true,
+  partyId: true,
+  customerSeq: true,
+  state: true,
+  madeBy: true,
+  askedAt: true,
+  askedById: true,
+  toFrom: true,
+  toName: true,
+  toLines: true,
+  toPostcode: true,
+  toCity: true,
+  toCountry: true,
+  toPhone: true,
+  courier: true,
+  courierName: true,
+  labelFileId: true,
+  payer: true,
+  transportPrice: true,
+  transportCurrency: true,
+  wantedOn: true,
+  leavesOn: true,
+  whenNotReady: true,
+  word: true,
+  answerWord: true,
+  refusalCode: true,
+  refusalWords: true,
+  answeredAt: true,
+  answeredById: true,
+  proposalId: true,
+  stopAskedAt: true,
+  version: true,
+  createdAt: true,
+  lines: { where: { takenOutAt: null }, orderBy: { seq: 'asc' }, select: LINE_SELECT },
+} as const satisfies Prisma.PackageSelect
+
+export type PackageRow = Prisma.PackageGetPayload<{ select: typeof PACKAGE_SELECT }>
+export type LineRow = PackageRow['lines'][number]
+
+/** A package in the tenant's scope, or null. */
+export async function readPackage(db: Reader, packageId: string): Promise<PackageRow | null> {
+  return isUuid(packageId) ? db.package.findUnique({ where: { id: packageId }, select: PACKAGE_SELECT }) : null
+}
+export async function readPackages(db: Reader, where: Prisma.PackageWhereInput, take: number, orderBy: Prisma.PackageOrderByWithRelationInput[] = [{ askedAt: 'desc' }, { id: 'desc' }]): Promise<PackageRow[]> {
+  return db.package.findMany({ where, select: PACKAGE_SELECT, orderBy, take })
+}
+
+export const lineFacts = (line: LineRow): PackageLineFacts & { readonly readyOn: BusinessDate | null } => ({
+  id: line.id,
+  place: line.place,
+  salesOrderLineId: line.salesOrderLineId,
+  size: line.size,
+  quantity: line.quantity,
+  answer: line.answer,
+  keeps: line.keeps,
+  instead: line.insteadSalesOrderLineId !== null && line.insteadSize !== null && line.insteadQuantity !== null ? { salesOrderLineId: line.insteadSalesOrderLineId, size: line.insteadSize, quantity: line.insteadQuantity } : null,
+  waitUntil: dayOf(line.waitUntil),
+  readyOn: dayOf(line.readyOn),
+})
+
+// ---- its shipments ------------------------------------------------------------------------------------------------------------
+
+/** One live shipment of a package (never a cancelled one), with what its stage and its words need. */
+export interface BoxRow extends PackageBox {
+  readonly shipmentId: string
+  readonly number: string
+  readonly siteId: string
+  readonly salesOrderId: string
+  readonly status: ShipmentStatus
+  readonly lines: readonly { readonly id: string; readonly parcelId: string | null; readonly workOrderSizeId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
+}
+
+const BOX_SELECT = {
+  id: true,
+  number: true,
+  siteId: true,
+  salesOrderId: true,
+  status: true,
+  packageId: true,
+  lines: { select: { id: true, parcelId: true, workOrderSizeId: true, salesOrderLineId: true, size: true, quantity: true }, orderBy: { id: 'asc' } },
+  parcels: { where: { trackingNumber: { not: null }, labelledAt: { not: null } }, select: { id: true }, take: 1 },
+  warehouseLeg: { select: { forwardedAt: true } },
+} as const satisfies Prisma.ShipmentSelect
+
+/**
+ * The live shipments of these packages: those the yes made, and those that lie in our warehouse once the package that asks for them is
+ * confirmed (until then they are nobody's).
+ */
+export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[]): Promise<Map<string, BoxRow[]>> {
+  const out = new Map<string, BoxRow[]>(packages.map((pack) => [pack.id, []]))
+  if (packages.length === 0) return out
+  const asksFor = new Map<string, string[]>()
+  for (const pack of packages) {
+    if (pack.state !== 'CONFIRMED') continue
+    for (const line of pack.lines) if (line.warehouseShipmentId !== null && line.answer !== 'LEFT_OUT') asksFor.set(line.warehouseShipmentId, [...new Set([...(asksFor.get(line.warehouseShipmentId) ?? []), pack.id])])
+  }
+  const rows = await db.shipment.findMany({
+    where: { status: { not: 'CANCELLED' }, OR: [{ packageId: { in: packages.map((pack) => pack.id) } }, { id: { in: [...asksFor.keys()] } }] },
+    select: BOX_SELECT,
+    orderBy: { id: 'asc' },
+  })
+  for (const row of rows) {
+    const fromWarehouse = asksFor.get(row.id)
+    const box: BoxRow = {
+      shipmentId: row.id,
+      number: row.number,
+      siteId: row.siteId,
+      salesOrderId: row.salesOrderId,
+      status: row.status,
+      place: fromWarehouse ? 'OUR_WAREHOUSE' : 'FACTORY',
+      boxed: row.lines.reduce((sum, line) => sum + (line.parcelId === null ? 0 : line.quantity), 0),
+      labelled: row.parcels.length > 0,
+      sentOn: (row.warehouseLeg?.forwardedAt ?? null) !== null,
+      lines: row.lines,
+    }
+    for (const packageId of fromWarehouse ?? (row.packageId ? [row.packageId] : [])) out.get(packageId)?.push(box)
+  }
+  return out
+}
+
+export const stageOfPackage = (pack: Pick<PackageRow, 'state'>, boxes: readonly PackageBox[]): PackageStage => stageOf(pack.state, boxes)
+
+// ---- what happened ---------------------------------------------------------------------------------------------------------------
+
+const headerOf = (pack: PackageRow): PictureHeader => ({
+  state: pack.state,
+  to: { from: pack.toFrom, name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone },
+  courier: pack.courier,
+  courierName: pack.courierName,
+  labelFileId: pack.labelFileId,
+  payer: pack.payer,
+  wantedOn: dayOf(pack.wantedOn),
+  leavesOn: dayOf(pack.leavesOn),
+  whenNotReady: pack.whenNotReady,
+  word: pack.word,
+  answerWord: pack.answerWord,
+  refusalCode: (pack.refusalCode as RefusalCode | null) ?? null,
+  refusalWords: pack.refusalWords,
+})
+
+const pictureLineOf = (line: LineRow): PictureLine => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId, answeredBy: line.answeredBy })
+
+export const pictureOf = (pack: PackageRow): PackagePicture => ({ header: headerOf(pack), lines: pack.lines.map(pictureLineOf) })
+
+export interface StepRow {
+  readonly id: string
+  readonly seq: number
+  readonly kind: StepKind
+  readonly side: PackageSide
+  readonly fromState: PackageState | null
+  readonly toState: PackageState
+  readonly byUserId: string | null
+  readonly byWorkerId: string | null
+  readonly words: string | null
+  readonly undoesId: string | null
+  readonly picture: PackagePicture | null
+  readonly transportPrice: number | null
+  readonly at: Date
+}
+
+const STEP_SELECT = { id: true, packageId: true, seq: true, kind: true, side: true, fromState: true, toState: true, byUserId: true, byWorkerId: true, words: true, undoesId: true, picture: true, transportPrice: true, at: true } as const satisfies Prisma.PackageStepSelect
+
+/** The steps of these packages, oldest first. */
+export async function stepsOf(db: Reader, packageIds: readonly string[]): Promise<Map<string, StepRow[]>> {
+  const out = new Map<string, StepRow[]>(packageIds.map((id) => [id, []]))
+  if (packageIds.length === 0) return out
+  const rows = await db.packageStep.findMany({ where: { packageId: { in: [...packageIds] } }, select: STEP_SELECT, orderBy: [{ packageId: 'asc' }, { seq: 'asc' }] })
+  for (const { packageId, picture, ...row } of rows) out.get(packageId)?.push({ ...row, picture: isPicture(picture) ? picture : null })
+  return out
+}
+
+/** The steps that say how the package stood (a proposal of the packing bench is only an idea: its picture is not the package). */
+export const standing = (steps: readonly StepRow[]): StepRow[] => steps.filter((step) => step.kind !== 'PROPOSED' && step.picture !== null)
+
+/**
+ * How the package stood when both sides agreed last: the customer's ask, or a yes. "Old" of "old and new side by side", and what a new
+ * price, courier or address is compared with.
+ */
+export const agreedOf = (steps: readonly StepRow[]): StepRow | null => [...standing(steps)].reverse().find((step) => step.toState === 'ASKED' || step.toState === 'CONFIRMED') ?? null
+
+/** Who did an act. */
+export interface Actor {
+  readonly side: PackageSide
+  readonly userId: string | null
+  readonly workerId: string | null
+}
+export const THE_APP: Actor = Object.freeze({ side: 'APP', userId: null, workerId: null })
+
+/**
+ * Inside a command, after the change: the step with the picture of how the package stands now, its audit row and its event. Answers the
+ * package as it is.
+ */
+export async function recordStep(
+  tools: CommandTools,
+  packageId: string,
+  step: { readonly kind: StepKind; readonly by: Actor; readonly from: PackageState | null; readonly words?: string | null; readonly undoesId?: string | null; readonly picture?: PackagePicture },
+): Promise<{ pack: PackageRow; stepId: string }> {
+  const pack = (await readPackage(tools.tx, packageId))!
+  const last = await tools.tx.packageStep.findFirst({ where: { packageId }, select: { seq: true }, orderBy: { seq: 'desc' } })
+  const id = newId()
+  await tools.tx.packageStep.create({
+    data: {
+      id,
+      partyId: pack.partyId,
+      packageId,
+      seq: (last?.seq ?? 0) + 1,
+      kind: step.kind,
+      side: step.by.side,
+      fromState: step.from,
+      toState: pack.state,
+      byUserId: step.by.userId,
+      byWorkerId: step.by.workerId,
+      words: step.words?.trim() ? step.words.trim() : null,
+      undoesId: step.undoesId ?? null,
+      picture: (step.picture ?? pictureOf(pack)) as unknown as Prisma.InputJsonValue,
+      transportPrice: pack.transportPrice,
+      at: tools.now,
+    },
+    select: { id: true },
+  })
+  tools.audit({
+    recordType: 'Package',
+    recordId: pack.id,
+    companyId: pack.companyId,
+    ...(step.from === null ? {} : { before: { state: step.from } }),
+    after: { step: step.kind, side: step.by.side, state: pack.state, ...(step.by.workerId ? { workerId: step.by.workerId } : {}), lines: pack.lines.length },
+  })
+  tools.emit({ type: 'package.moved', subject: pack.id, companyId: pack.companyId, payload: { packageId: pack.id, stepId: id, kind: step.kind, side: step.by.side, from: step.from, to: pack.state, partyId: pack.partyId } })
+  return { pack, stepId: id }
+}
+
+/** One command at a time over a customer's packages: two people never pick the same piece. Taken before any piece is counted. */
+export async function lockCustomer(tx: CommandTx, tenantId: string, partyId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.packages', ${tenantId}::uuid, ${partyId}::uuid), 0))`
+}

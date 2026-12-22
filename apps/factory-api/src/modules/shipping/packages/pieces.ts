@@ -1,0 +1,263 @@
+import type { Prisma } from '@nexus/factory-db'
+import { JOIN_ORDER_STATUSES } from '@nexus/factory-domain/shipping/shipments'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
+import { heldPieces, OPEN_PACKAGE_STATES, pieceKey, type PackageState, type PieceRef } from '@nexus/factory-domain/shipping-packages/rules'
+import { readBackorders } from '../shipments/backorder'
+import { shipByLookup } from '../queue/promise'
+import { boxesOfPackages, lineFacts, readPackages, type BoxRow, type PackageRow, type Reader } from './store'
+
+/**
+ * The pieces of ONE customer in one company, for its list "Ready to send", for the checks of an ask, and for what the app proposes. The
+ * wall: every read starts from the customer; no function here takes "all customers", so no caller can make the mistake.
+ *
+ * A piece is a size of a line of an open order. Of what is still to ship (the backorder: shipments/backorder.ts, one rule for all readers):
+ *
+ *   ready     quality released it, no shipment holds it, and no package asked for it before
+ *   soon      it is not ready; the promised day of its line and size says when
+ *   packing   the factory has it on a shipment that nobody asked for as a package: "The factory is packing it already"
+ *
+ * A piece that an open package asks for is held by it, whether it is ready or not: it is in no second package. Packages take what is ready
+ * in the order they were asked.
+ */
+
+/** What a piece is, as the order says it. */
+export interface PieceOf extends PieceRef {
+  readonly orderId: string
+  readonly orderNumber: string
+  readonly orderSeq: number | null
+  readonly orderRef: string | null
+  readonly lineSeq: number
+  readonly styleId: string
+  readonly styleName: string
+  readonly styleCode: string
+  readonly productType: string
+  readonly colourwayId: string
+  readonly colourName: string
+  /** The product's sizes in their order. */
+  readonly range: readonly string[]
+  /** One garment for one rider; `size` is then the size it is graded from and is shown to nobody as "size L". */
+  readonly madeToMeasure: boolean
+  /** The size in the customer's own words, when it typed one. */
+  readonly sizeText: string | null
+}
+
+export interface PieceRow extends PieceOf {
+  readonly ordered: number
+  /** Still to ship: not left, not on a shipment. */
+  readonly open: number
+  readonly ready: number
+  readonly soon: number
+  /** On shipments nobody asked for as a package. */
+  readonly packing: number
+  /** The promised day of what is not ready; null: none promised. */
+  readonly readyOn: BusinessDate | null
+  /** In which open packages, and how many that have not left. */
+  readonly inPackages: readonly { readonly packageId: string; readonly seq: number | null; readonly quantity: number }[]
+}
+
+export interface CustomerPieces {
+  readonly rows: readonly PieceRow[]
+  readonly byKey: ReadonlyMap<string, PieceRow>
+  /** The open packages, the first asked first, with their live shipments. */
+  readonly packages: readonly PackageRow[]
+  readonly boxes: ReadonlyMap<string, readonly BoxRow[]>
+  /** What of a package's own pieces is ready for it now: its shipments' and, in the order of asking, the released ones. */
+  readyFor(packageId: string, piece: PieceRef): number
+}
+
+/** At most this many open packages of one customer are read (each holds pieces). */
+const MAX_OPEN = 500
+
+/**
+ * The packages that hold pieces: waiting for an answer, or confirmed with something that has not left (a shipment still here, none made yet,
+ * a piece that waits, goods in our warehouse not sent on). A package that left stays confirmed for ever and holds nothing.
+ */
+const STILL_HOLDS: Prisma.PackageWhereInput = {
+  OR: [
+    { state: { in: OPEN_PACKAGE_STATES.filter((state) => state !== 'CONFIRMED') } },
+    {
+      state: 'CONFIRMED',
+      OR: [
+        { shipments: { some: { status: { in: ['DRAFT', 'PACKED'] } } } },
+        { shipments: { none: { status: { not: 'CANCELLED' } } }, lines: { some: { takenOutAt: null, place: 'FACTORY' } } },
+        { lines: { some: { takenOutAt: null, answer: 'WAIT_UNTIL' } } },
+        { lines: { some: { takenOutAt: null, place: 'OUR_WAREHOUSE', warehouseShipment: { status: 'SHIPPED', warehouseLeg: { is: { forwardedAt: null } } } } } },
+      ],
+    },
+  ],
+}
+
+const LINE = {
+  id: true,
+  orderId: true,
+  seq: true,
+  kind: true,
+  styleId: true,
+  colourwayId: true,
+  sizeText: true,
+  style: { select: { code: true, name: true, productType: true, sizes: true } },
+  colourway: { select: { name: true } },
+} as const
+
+/** What these order lines are, whatever state their order is in (a package's lines keep their names when the order ends). */
+export async function pieceNames(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, Omit<PieceOf, 'size'>>> {
+  const ids = [...new Set(lineIds)]
+  if (ids.length === 0) return new Map()
+  const lines = await db.salesOrderLine.findMany({ where: { id: { in: ids }, partyId }, select: LINE })
+  const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, customerSeq: true, customerRef: true } })).map((order) => [order.id, order]))
+  return new Map(
+    lines.map((line) => {
+      const order = orders.get(line.orderId)
+      return [
+        line.id,
+        {
+          salesOrderLineId: line.id,
+          orderId: line.orderId,
+          orderNumber: order?.number ?? '',
+          orderSeq: order?.customerSeq ?? null,
+          orderRef: order?.customerRef?.trim() || null,
+          lineSeq: line.seq,
+          styleId: line.styleId,
+          styleName: line.style.name,
+          styleCode: line.style.code,
+          productType: line.style.productType,
+          colourwayId: line.colourwayId,
+          colourName: line.colourway.name,
+          range: line.style.sizes,
+          madeToMeasure: line.kind === 'MADE_TO_MEASURE',
+          sizeText: line.sizeText?.trim() || null,
+        },
+      ]
+    }),
+  )
+}
+
+/** Every piece of the customer's open orders in the company, with what is free of it and who holds the rest. */
+export async function customerPieces(db: Reader, place: { readonly companyId: string; readonly partyId: string }): Promise<CustomerPieces> {
+  const orders = await db.salesOrder.findMany({ where: { companyId: place.companyId, partyId: place.partyId, status: { in: [...JOIN_ORDER_STATUSES] } }, select: { id: true } })
+  const packages = await readPackages(db, { companyId: place.companyId, partyId: place.partyId, ...STILL_HOLDS }, MAX_OPEN, [{ askedAt: 'asc' }, { id: 'asc' }])
+  const boxes = await boxesOfPackages(db, packages)
+  const back = await readBackorders(db, orders.map((order) => order.id), null)
+  const sized = [...back.values()].flat()
+  const names = await pieceNames(db, place.partyId, sized.map((line) => line.lineId))
+  const keys = sized.flatMap((line) => line.sizes.map((size) => ({ salesOrderLineId: line.lineId, size: size.size })))
+  const promised = await shipByLookup(db, keys)
+
+  // What each open package holds beside its shipments, the first asked first; and what of a piece lies on packages' shipments.
+  const onBoxes = new Map<string, number>()
+  const beside = new Map<string, { packageId: string; quantity: number }[]>()
+  const inPackages = new Map<string, { packageId: string; seq: number | null; quantity: number }[]>()
+  const boxed = new Map<string, Map<string, number>>()
+  for (const pack of packages) {
+    const own = new Map<string, number>()
+    const gone = new Map<string, number>()
+    for (const box of boxes.get(pack.id) ?? []) {
+      if (box.place !== 'FACTORY') continue
+      for (const line of box.lines) {
+        const key = pieceKey(line)
+        own.set(key, (own.get(key) ?? 0) + line.quantity)
+        if (box.status === 'DRAFT' || box.status === 'PACKED') onBoxes.set(key, (onBoxes.get(key) ?? 0) + line.quantity)
+        else gone.set(key, (gone.get(key) ?? 0) + line.quantity)
+      }
+    }
+    boxed.set(pack.id, own)
+    for (const [key, piece] of heldPieces(pack.state as PackageState, pack.lines.map(lineFacts))) {
+      const waits = Math.max(0, piece.quantity - (own.get(key) ?? 0))
+      if (waits > 0) beside.set(key, [...(beside.get(key) ?? []), { packageId: pack.id, quantity: waits }])
+      const here = piece.quantity - (gone.get(key) ?? 0)
+      if (here > 0) inPackages.set(key, [...(inPackages.get(key) ?? []), { packageId: pack.id, seq: pack.customerSeq, quantity: here }])
+    }
+  }
+
+  const releasedOf = new Map<string, number>()
+  const rows: PieceRow[] = []
+  for (const line of sized) {
+    const name = names.get(line.lineId)
+    if (!name) continue
+    for (const size of line.sizes) {
+      const piece = { salesOrderLineId: line.lineId, size: size.size }
+      const key = pieceKey(piece)
+      const held = (beside.get(key) ?? []).reduce((sum, entry) => sum + entry.quantity, 0)
+      const ready = Math.max(0, size.readyNow - held)
+      releasedOf.set(key, size.readyNow)
+      rows.push({
+        ...name,
+        size: size.size,
+        ordered: size.ordered,
+        open: size.backorder,
+        ready,
+        soon: Math.max(0, size.backorder - held - ready),
+        packing: Math.max(0, size.open - (onBoxes.get(key) ?? 0)),
+        readyOn: promised(line.lineId, size.size),
+        inPackages: inPackages.get(key) ?? [],
+      })
+    }
+  }
+  rows.sort((a, b) => (a.orderSeq ?? 0) - (b.orderSeq ?? 0) || a.lineSeq - b.lineSeq || placeIn(a) - placeIn(b) || a.size.localeCompare(b.size, undefined, { numeric: true }))
+  return {
+    rows,
+    byKey: new Map(rows.map((row) => [pieceKey(row), row])),
+    packages,
+    boxes,
+    readyFor(packageId, piece) {
+      const key = pieceKey(piece)
+      let left = releasedOf.get(key) ?? 0
+      for (const entry of beside.get(key) ?? []) {
+        if (entry.packageId === packageId) return (boxed.get(packageId)?.get(key) ?? 0) + Math.min(left, entry.quantity)
+        left = Math.max(0, left - entry.quantity)
+      }
+      // Nothing of it waits beside its shipments: all it asked of this piece lies on them.
+      return boxed.get(packageId)?.get(key) ?? 0
+    },
+  }
+}
+
+const placeIn = (row: PieceRow): number => {
+  const place = row.range.indexOf(row.size)
+  return place === -1 ? row.range.length : place
+}
+
+/** The free pieces of the customer as the proposals read them. */
+export const freePieces = (pieces: CustomerPieces): OwnPiece[] =>
+  pieces.rows.map((row) => ({ salesOrderLineId: row.salesOrderLineId, size: row.size, styleId: row.styleId, colourwayId: row.colourwayId, productType: row.productType, madeToMeasure: row.madeToMeasure, ready: row.ready }))
+
+// ---- goods in our warehouses ---------------------------------------------------------------------------------------------------------
+
+/** A shipment of the customer that lies in one of our warehouses: it goes on whole. */
+export interface WarehouseBox {
+  readonly shipmentId: string
+  readonly placeName: string
+  readonly placeCity: string | null
+  readonly since: Date
+  readonly labelSent: boolean
+  readonly inPackage: { readonly packageId: string; readonly seq: number | null } | null
+  readonly lines: readonly (PieceRef & { readonly quantity: number })[]
+}
+
+const cityOf = (address: unknown): string | null => {
+  const city = address !== null && typeof address === 'object' ? (address as Record<string, unknown>).city : null
+  return typeof city === 'string' && city.trim() !== '' ? city.trim() : null
+}
+
+/** The customer's shipments that arrived at a warehouse of ours and were not sent on. */
+export async function warehouseBoxes(db: Reader, place: { readonly companyId: string; readonly partyId: string }, packages: readonly PackageRow[], only?: readonly string[]): Promise<WarehouseBox[]> {
+  const legs = await db.shipmentWarehouseLeg.findMany({
+    where: { companyId: place.companyId, partyId: place.partyId, arrivedAt: { not: null }, forwardedAt: null, shipment: { status: 'SHIPPED', ...(only ? { id: { in: [...only] } } : {}) } },
+    select: { shipmentId: true, warehouseSiteId: true, arrivedAt: true, customerLabelFileId: true, shipment: { select: { lines: { select: { salesOrderLineId: true, size: true, quantity: true }, orderBy: { id: 'asc' } } } } },
+    orderBy: [{ arrivedAt: 'asc' }, { shipmentId: 'asc' }],
+  })
+  if (legs.length === 0) return []
+  const sites = new Map((await db.site.findMany({ where: { id: { in: [...new Set(legs.map((leg) => leg.warehouseSiteId))] } }, select: { id: true, name: true, address: true } })).map((site) => [site.id, site]))
+  const asked = new Map<string, { packageId: string; seq: number | null }>()
+  for (const pack of packages) for (const line of pack.lines) if (line.warehouseShipmentId !== null && line.answer !== 'LEFT_OUT') asked.set(line.warehouseShipmentId, { packageId: pack.id, seq: pack.customerSeq })
+  return legs.map((leg) => {
+    const site = sites.get(leg.warehouseSiteId)
+    const lines = new Map<string, PieceRef & { quantity: number }>()
+    for (const line of leg.shipment.lines) {
+      const key = pieceKey(line)
+      lines.set(key, { salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: (lines.get(key)?.quantity ?? 0) + line.quantity })
+    }
+    return { shipmentId: leg.shipmentId, placeName: site?.name ?? '', placeCity: cityOf(site?.address), since: leg.arrivedAt!, labelSent: leg.customerLabelFileId !== null, inPackage: asked.get(leg.shipmentId) ?? null, lines: [...lines.values()] }
+  })
+}

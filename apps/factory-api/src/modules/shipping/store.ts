@@ -38,6 +38,8 @@ export const SHIPMENT_HEADER = {
   cancelledAt: true,
   cancelReason: true,
   internalNote: true,
+  // The package a customer asked for that it carries (./packages); null: the office planned it by itself.
+  packageId: true,
   version: true,
   createdAt: true,
   updatedAt: true,
