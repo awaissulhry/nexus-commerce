@@ -59,7 +59,7 @@ import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipp
 import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { partRefused, partsStand } from '../warehouse-parts/store'
 import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
-import { ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
+import { dayInSeries, startForPaper, zoneOf, ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
 // B-W2b-254 (PRD-272): the one compliance gate at the shipment (certificate coverage locked by the law, the operator, every requirement that blocks it).
 import { shipmentGate } from '../../compliance/gates/at-steps'
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -164,7 +164,7 @@ export async function previewDdtPdf(caller: CommandCaller, shipmentId: string, b
   const { draft, problems } = draftDdt(facts, body, serverClock.now())
   if (problems.length > 0) throw issues(problems)
   const expected = await caller.withClient((client) => expectedDdtNumber(client, shipment.companyId, draft.documentDate))
-  const composed = composeDocument({ ...ddtDocument({ ...draft, number: expected ?? 'DDT' }, facts.language, company.currency), company, sample: true })
+  const composed = composeDocument({ ...ddtDocument({ ...draft, number: expected ?? 'DDT' }, facts.language, company.currency, { timeZone: facts.timeZone, ...(shipment.status === 'PACKED' && body.ship !== true && !body.startAt ? { startAt: null } : {}) }), company, sample: true })
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.title} - ${composed.banner}.pdf` }
 }
 
@@ -290,7 +290,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
 
   // Only now the number: under the series row's lock, in this transaction (no gap, never twice).
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: current.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: draft.documentDate })
+  const number = await allocateNumber(tools, { companyId: current.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: await dayInSeries(tools.tx, current.companyId, draft.documentDate) })
   const internalNote = body.internalNote?.trim() ? body.internalNote.trim() : null
   // B-W2b-19: the DDT keeps the language it is printed in and the mode of transport (Intrastat).
   const shipmentMode = (await tools.tx.shipment.findUnique({ where: { id: current.id }, select: { transportMode: true } }))?.transportMode ?? null
@@ -359,12 +359,13 @@ async function ensurePdf(files: FilesRuntime, caller: CommandCaller, ddtId: stri
     const row = (await readAnyDdt(client, ddtId))!
     const company = await client.company.findUnique({ where: { id: row.companyId }, select: { currency: true } })
     const currency = company?.currency ?? 'EUR'
+    const timeZone = await zoneOf(client, row.siteId)
     // The language it was issued in (B-W2b-19: Ddt.language); a DDT issued before W2b: a shipment's speaks its order's
     // language, one for another reason its party's (B-W2a-17).
     const kept = isDocumentLanguage(row.language) ? row.language : null
-    if (isShipmentDdt(row)) return { ddt: row, document: ddtDocument(issuedOf(row), kept ?? (await languageOf(client, row.shipment.salesOrderId)), currency) }
+    if (isShipmentDdt(row)) return { ddt: row, document: ddtDocument(issuedOf(row), kept ?? (await languageOf(client, row.shipment.salesOrderId)), currency, { timeZone, startAt: startForPaper(row) }) }
     if (!isSourceDdt(row)) throw new InvalidStateError('This DDT names neither a shipment nor a source record.')
-    return { ddt: row, document: sourceDdtDocument(sourceIssuedOf(row), kept ?? (await sourceLanguageOf(client, row.partyId)), currency) }
+    return { ddt: row, document: sourceDdtDocument(sourceIssuedOf(row), kept ?? (await sourceLanguageOf(client, row.partyId)), currency, { timeZone }) }
   })
   try {
     const { file } = await storeDocumentPdf(files, caller, {

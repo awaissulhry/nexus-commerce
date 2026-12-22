@@ -19,7 +19,7 @@ export const undoShippedContract = defineContract({
 
 /** owr-b-69 (BLOCKS D44, D47): the undo doors before the press — offered to who holds the right, held with the act's own first stop. */
 const door = output({ offered: z.boolean(), held: z.string().nullable() })
-export const undoReadContract = defineContract({ params, response: { 200: output({ shipped: door.extend({ stop: z.enum(SHIP_UNDO_STOPS).nullable().optional(), leftOn: z.iso.date().nullable().optional(), told: z.boolean().optional() }), delivered: door.extend({ here: output({ stop: z.enum(SHIP_UNDO_STOPS).nullable() }).nullable().optional() }) }) } })
+export const undoReadContract = defineContract({ params, response: { 200: output({ shipped: door.extend({ stop: z.enum(SHIP_UNDO_STOPS).nullable().optional(), leftOn: z.iso.date().nullable().optional(), told: z.boolean().optional(), filed: z.string().optional() }), delivered: door.extend({ here: output({ stop: z.enum(SHIP_UNDO_STOPS).nullable() }).nullable().optional() }) }) } })
 
 export const undoDeliveredContract = defineContract({
   params,

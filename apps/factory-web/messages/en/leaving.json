@@ -18,7 +18,9 @@
     "lost": "No answer came. Look at the row before you press again.",
     "moved": "Somebody changed it meanwhile. Press again.",
     "forbidden": "Your role does not do this. Ask the warehouse.",
-    "said": "It can not leave now."
+    "said": "It can not leave now.",
+    "credit": "The customer is over the credit limit. Ask Finance for a yes.",
+    "creditAsked": "The customer is over the credit limit. The yes is asked."
   },
   "back": {
     "title": "Take back {number}?",
@@ -51,6 +53,20 @@
       "SIGNED_SHEET": "It is on the day's sheet the driver signed.",
       "ARRIVED": "It arrived at our warehouse.",
       "EXITED": "Customs confirmed that it left the country."
-    }
+    },
+    "filed": "Customs have its export declaration {number}",
+    "filedText": "Tell the agent or the courier to cancel it. The app can not do that."
+  },
+  "note": {
+    "title_one": "Its note says another day",
+    "title_other": "{count} notes say another day",
+    "says": "{number}: its delivery note is of {day}",
+    "why": "A new note says today. The old one is annulled, its number stays used.",
+    "whyOnly": "Whoever may annul a note can make a new one for today. Your role does not.",
+    "fresh_one": "New note, and it left",
+    "fresh_other": "{count} new notes, and they left",
+    "keep_one": "It left with the old note",
+    "keep_other": "They left with the old notes",
+    "notOpened": "The new notes did not open. Open them on each row before the driver goes."
   }
 }

@@ -15,6 +15,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
+import { readDdt, startForPaper } from '../ddt/store'
 import { papersPdf } from './papers'
 
 /**
@@ -347,6 +348,21 @@ describe('who may not', () => {
     for (const session of ['planner', 'sales', 'reader'] as const) expect((await post(session, path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status, session).toBe(403)
     expect(await stateOf(shipment.id)).toMatchObject({ status: 'DRAFT', boxes: 0 })
   })
+
+  it('a courier typed for one customer is offered to nobody who sees only another', async () => {
+    const theirs = await draft([{ colour: 'RED', size: '50', quantity: 1 }])
+    await w.force(`UPDATE "Shipment" SET "carrierName" = 'Seed Nephew With A Van', "transportBy" = 'CARRIER' WHERE id = $1`, [theirs.id])
+    const cell = await w.release(w.lines.beta1.BLK, '50', 1)
+    const made = await post('warehouse', '/shipping/shipments', { salesOrderId: w.orders.beta1, lines: [{ workOrderSizeId: cell, quantity: 1 }] })
+    expect(made.status, made.text).toBe(201)
+    const offered = async (session: 'warehouse' | 'betaOnly') => {
+      const window = await get(session, path(made.body.shipment.id, 'finish'))
+      expect(window.status, window.text).toBe(200)
+      return (window.body.couriers as Json[]).map((courier) => courier.name)
+    }
+    expect(await offered('warehouse')).toContain('Seed Nephew With A Van')
+    expect(await offered('betaOnly')).not.toContain('Seed Nephew With A Van')
+  })
 })
 
 describe('what a paper says stays true', () => {
@@ -387,3 +403,73 @@ describe('what a paper says stays true', () => {
     }
   })
 })
+
+describe('the day and the hour a note says', () => {
+  const zoned = (zone: string) => w.force(`UPDATE "Site" SET timezone = $1 WHERE id = $2`, [zone, w.siteId])
+  const dayIn = (zone: string, at = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(at)
+  const row = async (id: string) => ((await get('warehouse', '/shipping/shipments?limit=100')).body.shipments as Json[]).find((entry) => entry.id === id)!
+  const notesOf = (id: string) => w.admin<Json>(`SELECT d.number, d."documentDate"::text AS day, EXISTS (SELECT 1 FROM "DdtCancellation" c WHERE c."ddtId" = d.id) AS annulled FROM "Ddt" d WHERE d."shipmentId" = $1 ORDER BY d."issuedAt", d.id`, [id])
+  const textOf = async (id: string) => {
+    const { row: ddt } = await w.system.withClient(async (client) => ({ row: (await readDdt(client, id))! }))
+    return startForPaper(ddt)
+  }
+
+  it('is the site’s own day; a site that numbered in tomorrow never blocks the ones behind it', async () => {
+    // The place on earth that is a day ahead of the other for most of the day.
+    const [east, west] = ['Pacific/Kiritimati', 'Pacific/Pago_Pago']
+    try {
+      await zoned(east)
+      const first = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      expect((await post('warehouse', path(first.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
+      expect((await notesOf(first.id))[0]!.day).toBe(dayIn(east))
+      expect((await row(first.id)).noteDay).toBeNull()
+      // An hour of the site behind: its own day is before the last number's. The series goes on, one day ahead at most.
+      const behind = 'Europe/Rome'
+      await zoned(behind)
+      const second = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const answer = await post('warehouse', path(second.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(answer.status, answer.text).toBe(200)
+      expect((await notesOf(second.id))[0]!.day).toBe(dayIn(east))
+      expect(dayIn(west) <= dayIn(east)).toBe(true)
+    } finally {
+      await zoned('Europe/Rome')
+      await w.admin(`UPDATE "NumberSeries" SET "lastIssuedDate" = NULL WHERE "tenantId" = $1 AND kind = 'DDT'`, [w.tenantId])
+    }
+  })
+
+  it('made at the packing it says no hour: whoever takes the goods writes it; once they left it is the moment they left', async () => {
+    const shipment = await draft([{ colour: 'RED', size: '54', quantity: 1 }])
+    const packed = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' } })
+    expect(packed.status, packed.text).toBe(200)
+    expect(await textOf(packed.body.note.id)).toBeNull()
+    await w.force(`UPDATE "Ddt" SET "issuedAt" = "issuedAt" - interval '2 hours', "startAt" = "startAt" - interval '2 hours' WHERE id = $1`, [packed.body.note.id])
+    expect((await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, {})).status).toBe(200)
+    const [{ left }] = (await w.admin<Json>(`SELECT "shippedAt" AS left FROM "Shipment" WHERE id = $1`, [shipment.id])) as [Json]
+    expect(await textOf(packed.body.note.id)).toBe(new Date(left as string).toISOString())
+  })
+
+  it('fetched on another day: a new note with the same press, the old one annulled; or the old one goes with it', async () => {
+    const packOn = async (): Promise<{ id: string; version: number }> => {
+      const shipment = await draft([{ colour: 'BLK', size: '54', quantity: 1 }])
+      const packed = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' } })
+      expect(packed.status, packed.text).toBe(200)
+      expect((await row(shipment.id)).noteDay).toBeNull()
+      await w.force(`UPDATE "Ddt" SET "documentDate" = "documentDate" - 2 WHERE id = $1`, [packed.body.note.id])
+      return { id: shipment.id, version: packed.body.shipment.version }
+    }
+    const one = await packOn()
+    expect((await row(one.id)).noteDay).toBe(new Date(Date.parse(`${dayIn('Europe/Rome')}T00:00:00Z`) - 2 * 86_400_000).toISOString().slice(0, 10))
+    // Who may not annul a note is told so, and nothing changes.
+    const fresh = await post('warehouse', path(one.id, 'finish'), { version: one.version, leaves: true, newNote: true })
+    expect(fresh.status, fresh.text).toBe(200)
+    expect(fresh.body).toMatchObject({ left: true, note: { state: 'MADE', fileId: expect.any(String) }, shipment: { status: 'SHIPPED' } })
+    const notes = await notesOf(one.id)
+    expect(notes.map((note) => note.annulled)).toEqual([true, false])
+    expect(notes[1]).toMatchObject({ number: fresh.body.note.number, day: dayIn('Europe/Rome') })
+
+    const two = await packOn()
+    expect((await post('warehouse', `/shipping/shipments/${two.id}/ship`, {})).status).toBe(200)
+    expect((await notesOf(two.id)).map((note) => note.annulled)).toEqual([false])
+  })
+})
+

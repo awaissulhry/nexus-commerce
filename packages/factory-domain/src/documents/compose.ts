@@ -133,6 +133,9 @@ export interface ComposedDocument {
 const filled = (value: string | null | undefined): value is string => typeof value === 'string' && value.trim() !== ''
 const PRICED_ONLY: readonly ColumnKey[] = ['unitPrice', 'discount', 'vat', 'amount']
 
+/** A day and an hour nobody knows yet: a line to write them by hand. */
+const WRITE_IT_HERE = '____ / ____ / ________    ____ : ____'
+
 /** The Italian law of the delivery note, named only on an Italian company's. */
 const ddtLaw = (input: Pick<DocumentInput, 'company'>): string => (inItaly(input.company) ? ' (DPR 472/1996)' : '')
 
@@ -191,7 +194,7 @@ function transportProblems(input: DocumentInput): Issue[] {
   if (transport.reason === 'OTHER' && !filled(transport.reasonText)) problems.push({ path: `${at}/reasonText`, message: 'Say the reason for the transport in words.' })
   if (!(DDT_TRANSPORT_BY as readonly string[]).includes(transport.transportBy)) problems.push({ path: `${at}/transportBy`, message: 'Say who carries the goods.' })
   if (transport.transportBy === 'CARRIER' && !filled(transport.carrier?.name)) problems.push({ path: `${at}/carrier`, message: inItaly(input.company) ? 'Name the carrier (DPR 472/1996: the carrier\'s identity).' : 'Name the carrier.' })
-  if (parseInstant(transport.startAt) === null) problems.push({ path: `${at}/startAt`, message: 'Give the date and time the transport starts (ISO 8601 with a zone).' })
+  if (transport.startAt !== null && parseInstant(transport.startAt) === null) problems.push({ path: `${at}/startAt`, message: 'Give the date and time the transport starts (ISO 8601 with a zone).' })
   if (!filled(transport.appearance)) problems.push({ path: `${at}/appearance`, message: 'Describe the external appearance of the goods.' })
   if (!Number.isSafeInteger(transport.packages) || transport.packages < 1) problems.push({ path: `${at}/packages`, message: 'Give the number of packages (at least 1).' })
   const gross = fitsDecimal(transport.grossWeightKg, 18, 4) ? parseDecimal(transport.grossWeightKg) : null
@@ -456,7 +459,7 @@ function facts(input: DocumentInput, words: DocumentWords, look = false): Compos
         ...referenceFacts(input, words),
         { label: words.facts.reason, value: reason },
         { label: words.facts.transportBy, value: words.transportBy[transport.transportBy] },
-        { label: words.facts.startAt, value: formatDateTime(parseInstant(transport.startAt)!, zone, language) },
+        { label: words.facts.startAt, value: transport.startAt === null ? WRITE_IT_HERE : formatDateTime(parseInstant(transport.startAt)!, zone, language) },
         { label: words.facts.appearance, value: transport.appearance.trim() },
         { label: words.facts.packages, value: String(transport.packages) },
         { label: words.facts.grossWeight, value: formatDecimal(transport.grossWeightKg, language, 0, 3) },

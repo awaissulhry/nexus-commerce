@@ -34,6 +34,7 @@ const doc = (n: number, over: Partial<LinkDocument>): LinkDocument => ({
   sizeBytes: 1,
   sha256: String(n),
   availableAt: '2026-11-12T15:00:00.000Z',
+  annulled: false,
   ...over,
 })
 

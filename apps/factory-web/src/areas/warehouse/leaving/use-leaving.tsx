@@ -14,13 +14,18 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
 import { readUndo, shipShipment, undoDelivered, undoShipped, type UndoRead } from '../shipments/api'
+import { openPdfWhenMade } from '../box-labels/open-pdf'
+import { finishPack, papersOf, readPack } from '../pack-window/api'
+import { printsItself } from '../pack-window/model'
+import { OldNoteWindow } from './view/OldNoteWindow'
 import '../pack-window/pack-window.css'
-import { BACK_STOPS, backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoArrivalWith, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
+import { BACK_STOPS, backLines, LEAVING_NS, numbers, oldNotes, passedWith, stoppedOf, undoArrivalWith, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
  * The message carries Undo (who may take it back); later the same way stands in the row's menu, "Take back…", with a word why.
  *
+ *   one whose note says another day than today asks first: a new note, and it left (the first choice), or the old one goes with it
  *   one that a warning stops asks it, each stop with its own yes · one that a law paper stops says which, with the way to it · of several, those
  *   that go are gone and the message names those that stay
  */
@@ -60,6 +65,9 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
   }
 }
 
+/** Every new note went to a printer, or none was made: there is nothing to open. */
+class NoPaper extends Error {}
+
 const sentenceOf = (stopped: Stopped, t: (key: string) => string): string => (stopped.kind === 'papers' ? stopped.words : stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.warnings.map((warning) => warning.words).join(' '))
 
 export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; readonly onPapers?: (row: LeavingRow) => void }): Leaving {
@@ -72,26 +80,40 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
   const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
-  const [ask, setAsk] = useState<{ readonly row: LeavingRow; readonly stopped: Extract<Stopped, { kind: 'ask' }>; readonly passed: Passed; readonly gone: readonly LeavingRow[]; readonly rest: readonly LeavingRow[] } | null>(null)
+  const [ask, setAsk] = useState<{ readonly row: LeavingRow; readonly stopped: Extract<Stopped, { kind: 'ask' }>; readonly passed: Passed; readonly gone: readonly LeavingRow[]; readonly rest: readonly LeavingRow[]; readonly fresh: boolean } | null>(null)
+  const [old, setOld] = useState<{ readonly rows: readonly LeavingRow[]; readonly prints: boolean } | null>(null)
   const [back, setBack] = useState<{ readonly row: LeavingRow; readonly read: UndoRead | null; readonly failed: boolean } | null>(null)
   const [why, setWhy] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
 
   const sentence = (stopped: Stopped): string => sentenceOf(stopped, t)
 
-  const run = async (rows: readonly LeavingRow[], first: Passed = {}, before: readonly LeavingRow[] = []) => {
+  /** `fresh`: a note of another day is annulled and made again with the press. The answer: the shipments whose new note must still open as a PDF. */
+  const run = async (rows: readonly LeavingRow[], first: Passed = {}, before: readonly LeavingRow[] = [], fresh = false): Promise<string[]> => {
     setBusy(true)
     const gone = [...before]
+    const open: string[] = []
     const stays: { readonly row: LeavingRow; readonly stopped: Stopped }[] = []
     try {
       for (const [index, row] of rows.entries()) {
         try {
-          await shipShipment(api, row.id, row.version, index === 0 ? first : {})
-          gone.push(row)
+          const passed = index === 0 ? first : {}
+          if (fresh && row.noteDay) {
+            const made = await finishPack(api, row.id, row.version, { leaves: true, newNote: true, ...passed }, newIdempotencyKey())
+            if (made.note.id !== null && !made.note.printed) open.push(row.id)
+            if (made.left) gone.push(row)
+            else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
+          } else {
+            await shipShipment(api, row.id, row.version, passed)
+            gone.push(row)
+          }
         } catch (error) {
           const stopped = stoppedOf(error)
           // Asked at once; the ones after it go on after the answer.
-          if (stopped.kind === 'ask') return setAsk({ row, stopped, passed: index === 0 ? first : {}, gone, rest: rows.slice(index + 1) })
+          if (stopped.kind === 'ask') {
+            setAsk({ row, stopped, passed: index === 0 ? first : {}, gone, rest: rows.slice(index + 1), fresh })
+            return open
+          }
           stays.push({ row, stopped })
         }
       }
@@ -105,6 +127,20 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
       if (stopped.kind === 'papers' && onPapers) onPapers(row)
       toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
     }
+    return open
+  }
+  /** One press, and the new notes after it: on the site's printer, else as one PDF (its tab opens on the press itself). */
+  const press = (rows: readonly LeavingRow[], first: Passed, before: readonly LeavingRow[], fresh: boolean) => {
+    if (!fresh || old?.prints) return void run(rows, first, before, fresh)
+    openPdfWhenMade(async () => {
+      const ids = await run(rows, first, before, fresh)
+      if (ids.length === 0) throw new NoPaper()
+      return papersOf(api, ids)
+    }, 'delivery-notes.pdf').catch((error: unknown) => (error instanceof NoPaper ? undefined : toast(t('note.notOpened'), 'danger')))
+  }
+  const askOldNotes = (rows: readonly LeavingRow[]) => {
+    setOld({ rows, prints: false })
+    readPack(api, oldNotes(rows)[0]!.id).then((facts) => setOld((now) => (now?.rows === rows ? { rows, prints: printsItself(facts) } : now)), () => undefined)
   }
 
   const openBack = (row: LeavingRow) => {
@@ -140,7 +176,7 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
   const stop = door ? (!door.offered ? t('back.notOffered') : code && (BACK_STOPS as readonly string[]).includes(code) ? t(`back.stop.${code}`) : door.held) : null
 
   return {
-    left: (rows) => (rows.length > 0 && !busy ? void run(rows) : undefined),
+    left: (rows) => (rows.length === 0 || busy ? undefined : oldNotes(rows).length > 0 ? askOldNotes(rows) : void run(rows)),
     takeBack: openBack,
     busy,
     mayTakeBack,
@@ -155,8 +191,20 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
             setAsk(null)
           }}
           warnings={ask?.stopped.warnings ?? []}
-          act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? void run([ask.row, ...ask.rest], passedWith(ask.stopped, override, ask.passed), ask.gone) : undefined) }}
+          act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? press([ask.row, ...ask.rest], passedWith(ask.stopped, override, ask.passed), ask.gone, ask.fresh) : undefined) }}
         />
+        {old && ask === null ? (
+          <OldNoteWindow
+            rows={oldNotes(old.rows)}
+            mayAnnul={['shipping.ddt.cancel', 'shipping.ddt.issue', 'shipping.pack'].every((right) => session.permissions.includes(right))}
+            busy={busy}
+            onClose={() => setOld(null)}
+            onGo={(fresh) => {
+              press(old.rows, {}, [], fresh)
+              setOld(null)
+            }}
+          />
+        ) : null}
         {back ? (
           <WindowShell
             open
@@ -170,6 +218,11 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
               <Banner tone={stop ? 'warning' : 'info'} title={stop ?? (first ? t(first.key, first.day ? { day: formatDate(`${first.day}T12:00:00Z`, { locale }) } : {}) : t('back.reading'))}>
                 {stop || !then ? null : t(then.key)}
               </Banner>
+              {!stop && !arrived && back.read?.shipped.filed ? (
+                <Banner tone="warning" title={t('back.filed', { number: back.read.shipped.filed })}>
+                  {t('back.filedText')}
+                </Banner>
+              ) : null}
               {stop ? null : (
                 <>
                   <Field label={t('back.why')} hint={t('back.whyHint')}>

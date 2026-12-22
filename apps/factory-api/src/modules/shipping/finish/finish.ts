@@ -67,11 +67,21 @@ const checkWeights = (boxes: FinishBody['boxes']): void => {
 const noteOf = async (tx: CommandTx, shipment: ShipmentHeader, mayIssue: boolean): Promise<FinishNote> =>
   (await liveDdtOf(tx, shipment.id)) ? 'THERE' : !shipment.ddtRequired ? 'NOT_NEEDED' : mayIssue ? 'MADE' : 'OFFICE'
 
+/** Why a note made on another day is annulled, in its history. */
+const NEW_DAY_WORDS = 'Made again on the day the goods leave'
+
 /** Everything the press writes, inside the command that holds the shipment's row. */
 async function finishInCommand(tools: CommandTools, shipmentId: string, body: Omit<FinishBody, 'version'>, plan: Plan) {
   const { tx } = tools
   let shipment = (await readShipment(tx, shipmentId))!
   if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
+  if (body.newNote) {
+    const old = await liveDdtOf(tx, shipment.id)
+    if (old && shipment.status === 'PACKED') {
+      if (!plan.company || !mayOn(plan.context, SHIPPING_DDT_CANCEL, shipment)) finishRefused('NOTE_RIGHT', `Delivery note ${old.number} of shipment ${shipment.number} is made: a person who may annul it makes it again.`)
+      await cancelDdtInCommand(tools, { ...old, companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id }, NEW_DAY_WORDS)
+    }
+  }
   const note = await noteOf(tx, shipment, plan.company !== null)
   const makesNote = note === 'MADE'
   if (shipment.status === 'PACKED' && !makesNote && !body.leaves) finishRefused('NOTHING_TO_DO', note === 'OFFICE' ? `Shipment ${shipment.number} is packed already: the office makes its delivery note.` : `Shipment ${shipment.number} is packed and has its paper.`)
@@ -101,8 +111,8 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
 }
 
 /** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
-function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
-  if ((body.leaves || body.transport) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
+function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves' | 'newNote'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
+  if ((body.leaves || body.transport || body.newNote) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
 }
 
 const mayIssueOn = (context: ShippingContext, scope: { companyId: string; siteId: string; partyId: string }): boolean => context.audience === 'office' && mayOn(context, SHIPPING_DDT_ISSUE, scope)

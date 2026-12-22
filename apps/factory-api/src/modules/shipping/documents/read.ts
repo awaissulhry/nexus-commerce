@@ -136,6 +136,18 @@ export interface DocumentsRead {
   readonly order: { readonly number: string; readonly customerRef: string | null; readonly language: string } | null
 }
 
+/** The shipment's annulled delivery notes, by their file: a copy of one stays with whoever has the link, marked. */
+export async function annulledNotesOf(db: Reader, shipmentId: string): Promise<{ sha256: string; number: string; date: string }[]> {
+  const notes = await db.ddt.findMany({ where: { shipmentId, cancellations: { some: {} } }, select: { id: true, number: true, documentDate: true }, orderBy: { issuedAt: 'asc' } })
+  const found: { sha256: string; number: string; date: string }[] = []
+  for (const note of notes) {
+    const fileId = await pdfFileIdOf(db, note.id)
+    const file = fileId ? await db.storedFile.findUnique({ where: { id: fileId }, select: { sha256: true } }) : null
+    if (file) found.push({ sha256: file.sha256, number: note.number, date: note.documentDate.toISOString().slice(0, 10) })
+  }
+  return found
+}
+
 /** Every fact of the shipment's documents, and what the rules make of them. */
 export async function readDocuments(db: Reader, shipment: ShipmentHeader): Promise<DocumentsRead> {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { BACK_STOPS, backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
+import { BACK_STOPS, backLines, LEAVING_NS, numbers, oldNotes, passedWith, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
@@ -28,6 +28,17 @@ describe('what stops it', () => {
     expect(stoppedOf(refused('forbidden', 'x'))).toMatchObject({ key: 'problem.forbidden' })
     expect(stoppedOf(refused('conflict', 'On hold.'))).toEqual({ kind: 'said', key: 'problem.said', words: 'On hold.' })
     expect(stoppedOf(new Error('network'))).toEqual({ kind: 'said', key: 'problem.lost', words: null })
+  })
+})
+
+describe('a note of another day', () => {
+  it('is asked once for those that have one; the rest leaves with the same press', () => {
+    const row = (id: string, noteDay: string | null) => ({ id, number: id, version: 1, noteDay })
+    expect(oldNotes([row('a', null), row('b', '2026-12-20'), { id: 'c', number: 'c', version: 1 }]).map((one) => one.id)).toEqual(['b'])
+    const code = readFileSync(new URL('./view/OldNoteWindow.tsx', import.meta.url), 'utf8')
+    const said = [...code.matchAll(/'(note\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
+    expect(said.length).toBeGreaterThan(4)
+    for (const locale of ['en', 'it'] as const) for (const key of [...said, 'note.notOpened', 'problem.credit', 'problem.creditAsked']) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
   })
 })
 

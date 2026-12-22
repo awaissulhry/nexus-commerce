@@ -18,6 +18,7 @@ import { postMoves } from '../../inventory/ledger/post-moves'
 import { lockInvoicing } from '../../invoicing/from-shipment/locks'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { tenantOf } from '../cells'
+import { zoneOf } from '../ddt/store'
 import { latestStatuses, readTracking, statusMap } from '../labels/store'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
@@ -80,11 +81,12 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
   const leg = await legOf(tx, shipment.id)
   const warehouse = leg?.arrivedAt ? await tx.site.findUnique({ where: { id: leg.warehouseSiteId }, select: { name: true } }) : null
   const exited = await tx.customsDeclaration.count({ where: { shipmentId: shipment.id, status: 'EXITED' } })
-  const leftOn = shipment.shippedAt ? businessDate(shipment.shippedAt) : null
+  const zone = await zoneOf(tx, shipment.siteId)
+  const leftOn = shipment.shippedAt ? businessDate(shipment.shippedAt, zone) : null
   return {
     row,
     /** The day it left, when that is not today. */
-    earlier: leftOn !== null && leftOn !== businessDate(now) ? leftOn : null,
+    earlier: leftOn !== null && leftOn !== businessDate(now, zone) ? leftOn : null,
     facts: {
       number: shipment.number,
       status: shipment.status,
@@ -100,6 +102,12 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
   }
 }
 
+/** An export declaration that customs have and that nobody proved the exit of yet. */
+async function filedOf(db: CommandTx, shipmentId: string): Promise<{ filed?: string }> {
+  const filed = await db.customsDeclaration.findFirst({ where: { shipmentId, status: 'FILED' }, select: { mrn: true } })
+  return filed?.mrn ? { filed: filed.mrn } : {}
+}
+
 /** One door's answer: offered (the right and a status it undoes) and, when offered, the first stop in words (null: it may go). */
 export interface UndoDoor {
   readonly offered: boolean
@@ -109,6 +117,8 @@ export interface UndoDoor {
   /** Of the leaving: the day it left, when that is not today; and whether the customer was told that it left (they are told the truth). */
   readonly leftOn?: string | null
   readonly told?: boolean
+  /** The number of its export declaration, when customs have it already: the agent is told to cancel it. */
+  readonly filed?: string
   /** Of the arrival of goods the customer fetched: what stops them from being here again (null: nothing). They left and arrived with one press. */
   readonly here?: { readonly stop: ShipUndoStopCode | null } | null
 }
@@ -128,7 +138,7 @@ export async function undoRead(caller: CommandCaller, shipmentId: string): Promi
     if (mayShip) {
       const { facts, earlier } = await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())
       const [stop] = shipUndoStops(facts)
-      shipped = { offered: true, held: stop?.words ?? null, ...(stop ? { stop: stop.code } : {}), leftOn: earlier, told: await wasToldItLeft(client, shipment) }
+      shipped = { offered: true, held: stop?.words ?? null, ...(stop ? { stop: stop.code } : {}), leftOn: earlier, told: await wasToldItLeft(client, shipment), ...(await filedOf(client, shipment.id)) }
     }
     let delivered: UndoDoor = { offered: false, held: null }
     if (mayDeliver) {

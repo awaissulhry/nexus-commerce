@@ -8,6 +8,7 @@ import { fromLine, messageIdFor, replyAddress, threadingOf } from '@nexus/factor
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkState } from '@nexus/factory-domain/links/purposes'
+import { lastTakenBack } from '../notices/taken-back'
 import { linkTokenHash, matchesLinkHash, mintLinkToken, parseLinkToken } from '@nexus/factory-domain/links/token'
 import { documentTitle, linkDocuments, linkRecipients, LINK_EXPIRY_DAYS, LINK_MAX_USES, RENEW_COALESCE_MS, renewalRefusal, type ContactFacts } from '@nexus/factory-domain/shipping/documents/documents'
 import { documentsLinkMail } from '@nexus/factory-domain/shipping/documents/mail'
@@ -187,11 +188,13 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
           where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW', email: { in: addresses } },
           select: { id: true, email: true, createdAt: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true },
         })
+        // A link that told a leaving which was taken back: the next leaving is news again, and its papers may be new ones.
+        const takenBackAt = request.reason === 'SHIPPED' ? await lastTakenBack(tx, current.id) : null
         const skippedNow: typeof skipped = []
         const sending: string[] = []
         for (const address of addresses) {
           const own = existing.filter((link) => link.email === address)
-          if (request.reason === 'SHIPPED' && own.some((link) => link.revokedAt === null)) skippedNow.push({ email: address, reason: 'ALREADY_SENT' })
+          if (request.reason === 'SHIPPED' && own.some((link) => link.revokedAt === null && (takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime()))) skippedNow.push({ email: address, reason: 'ALREADY_SENT' })
           else if (request.reason === 'ASKED_AGAIN' && own.some((link) => link.createdAt.getTime() > now.getTime() - RENEW_COALESCE_MS)) skippedNow.push({ email: address, reason: 'ASKED_RECENTLY' })
           else sending.push(address)
         }

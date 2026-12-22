@@ -4,7 +4,9 @@ import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { serverClock } from '../../../core/time'
+import { zoneOf } from '../ddt/store'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
@@ -47,6 +49,16 @@ import { shipToOfDelivery } from '../deliver-to'
 
 // ---- reading ------------------------------------------------------------------------------------------------------
 
+/** The day a note says, when that is not today at the site; null: it says today. */
+function otherDay(noted: Date, zone: string | null): string | null {
+  const date = noted.toISOString().slice(0, 10)
+  return date === businessDate(serverClock.now(), zone || BUSINESS_TIME_ZONE) ? null : date
+}
+async function noteDayOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'siteId'>): Promise<string | null> {
+  const live = await db.ddt.findFirst({ where: { shipmentId: shipment.id, cancellations: { none: {} } }, select: { documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
+  return live ? otherDay(live.documentDate, await zoneOf(db, shipment.siteId)) : null
+}
+
 /** The office's shipment record: header, order, party and contents (inside a command or in a scoped client). */
 export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
   // One query after another (B-W2a-48): a transaction's client has one connection.
@@ -72,6 +84,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     typedTrackingNumbers: await typedNumbersOf(db, shipment.id),
     leavesFrom: (await leavingFrom(db, shipment.siteId)).from,
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
+    noteDay: shipment.status === 'PACKED' ? await noteDayOf(db, shipment) : null,
     ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
@@ -209,7 +222,8 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         expectedDeliveryAt: true,
         lines: { select: { quantity: true } },
         parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, trackingUrl: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
-        ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true }, take: 1 },
+        ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }], take: 1 },
+        site: { select: { timezone: true } },
       },
     }),
   )
@@ -281,6 +295,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       ddt: row.ddts[0] ? { id: row.ddts[0].id, number: row.ddts[0].number } : null,
       ddtRequired: row.ddtRequired,
       invoiceTravels: billed.has(row.id),
+      noteDay: row.status === 'PACKED' && row.ddts[0] ? otherDay(row.ddts[0].documentDate, row.site.timezone) : null,
       package: row.package ? { id: row.package.id, seq: row.package.customerSeq } : null,
       packedAt: at(row.packedAt),
       shippedAt: at(row.shippedAt),

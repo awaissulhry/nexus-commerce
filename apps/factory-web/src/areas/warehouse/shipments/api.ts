@@ -114,6 +114,8 @@ export const shipmentRowSchema = z.object({
   ddtRequired: z.boolean().optional(),
   /** Its invoice travels with it and is made: once it left it is not taken back. */
   invoiceTravels: z.boolean().optional(),
+  /** Packed, and its note says another day than today. */
+  noteDay: z.string().nullable().optional(),
   package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   packedAt: instant.nullable(),
   shippedAt: instant.nullable(),
@@ -349,6 +351,7 @@ export const shipmentSchema = z.object({
   serviceCode: z.string().nullable(),
   ddtRequired: z.boolean(),
   invoiceTravels: z.boolean().optional(),
+  noteDay: z.string().nullable().optional(),
   packedAt: instant.nullable(),
   shippedAt: instant.nullable(),
   deliveredAt: instant.nullable(),
@@ -635,7 +638,7 @@ export type UndoAnswer = z.infer<typeof undoAnswerSchema>
 /** One undo door before the press: offered (the person's right and a status it undoes); held: the act's own first stop in the API's words. */
 const undoDoorSchema = z.object({ offered: z.boolean(), held: z.string().nullable() })
 /** Of the leaving: the day it left when that is not today, and whether the customer was told that it left. */
-const leftDoorSchema = undoDoorSchema.extend({ stop: z.string().nullable().optional(), leftOn: z.string().nullable().optional(), told: z.boolean().optional() })
+const leftDoorSchema = undoDoorSchema.extend({ stop: z.string().nullable().optional(), leftOn: z.string().nullable().optional(), told: z.boolean().optional(), filed: z.string().optional() })
 export const undoReadSchema = z.object({ shipped: leftDoorSchema, delivered: undoDoorSchema.extend({ /* fetched goods: what stops them from being here again */ here: z.object({ stop: z.string().nullable() }).nullable().optional() }) })
 export type UndoRead = z.infer<typeof undoReadSchema>
 

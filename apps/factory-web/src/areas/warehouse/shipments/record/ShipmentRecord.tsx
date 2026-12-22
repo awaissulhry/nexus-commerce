@@ -101,6 +101,7 @@ import { useAskForPaper } from '../../papers-needed/use-ask'
 import { PapersList } from '../../papers-needed/view/PapersList'
 import { openPdfWhenMade } from '../../box-labels/open-pdf'
 import { papersOf, takeBackPack } from '../../pack-window/api'
+import { PaperBackWindow } from '../../pack-window/PaperBackWindow'
 import { packProblem, PACK_NS } from '../../pack-window/model'
 import { PAGE_NS } from '../page/model'
 import { OnePageView } from '../page/view/OnePageView'
@@ -447,6 +448,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   }, [load])
 
   const leaving = useLeaving({ onDone: () => void load() })
+  const [opening, setOpening] = useState(false)
   const readVersion = shipment.status === 'ready' ? shipment.value.version : null
   const loadPapers = useCallback(() => {
     readPapers(api, shipmentId).then(setPapers, () => setPapers((known) => known))
@@ -819,11 +821,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         // Lines & cartons
         onPack: () => pack(),
         onPackWindow: () => setPacking(true),
-        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true }]) : undefined),
-        onTakeBackPack: () => {
-          const key = keyOf('takeBackPack')
-          void write(async () => void (await takeBackPack(api, shipmentId, {}, key)), 'notice.packTakenBack', { key: 'takeBackPack' })
-        },
+        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true, noteDay: value.noteDay ?? null }]) : undefined),
+        onTakeBackPack: () => setOpening(true),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
         onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
         onRemoveLine: (lineId) => void write(() => removeLine(api, shipmentId, lineId, version()), 'notice.lineRemoved'),
@@ -916,6 +915,20 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       }}
     />
     {leaving.windows}
+    {opening && value ? (
+      <PaperBackWindow
+        number={value.number}
+        note={liveDdt?.number ?? null}
+        label={value.parcels.some((parcel) => parcel.trackingNumber)}
+        busy={busy}
+        onClose={() => setOpening(false)}
+        onGo={() => {
+          setOpening(false)
+          const key = keyOf('takeBackPack')
+          void write(async () => void (await takeBackPack(api, shipmentId, {}, key)), 'notice.packTakenBack', { key: 'takeBackPack' })
+        }}
+      />
+    ) : null}
     {packing && value ? <PackWindow target={{ kind: 'shipment', shipmentId, name: value.number }} onClose={() => setPacking(false)} onDone={() => void load()} /> : null}
     <DoItAnywayWindow
       open={overrideAsk !== null}

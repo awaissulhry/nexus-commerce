@@ -193,6 +193,9 @@ export interface ShipmentLine {
   readonly pack: { readonly id: string; readonly seq: number | null } | null
   /** Its delivery note: there, still to make, or none travels. */
   readonly paper: 'THERE' | 'MISSING' | 'NONE'
+  /** The number of its note, and whether a courier made a label of it: what opening the box again takes back. */
+  readonly note: string | null
+  readonly labelled: boolean
   /** Kilograms of all its boxes; null: not all weighed. */
   readonly weightKg: string | null
   readonly packedAt: string | null
@@ -215,6 +218,8 @@ export interface ShipmentLine {
   readonly deliveredAt: string | null
   /** Its invoice travels with it: once it left it is not taken back. */
   readonly noWayBack: boolean
+  /** The day its note says, when it is packed and that is not today. */
+  readonly noteDay: string | null
   readonly arrived: boolean
   /** The customer fetches it. */
   readonly fetched: boolean
@@ -233,6 +238,8 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     by: row.transportBy === 'SENDER' ? { kind: 'OUR_DRIVER', name: null } : row.transportBy === 'RECIPIENT' ? { kind: 'THEY_COLLECT', name: row.partyTradeName ?? row.partyName } : { kind: 'COURIER', name: row.carrierName ?? row.carrierCode },
     at: row.shippedAt ?? row.createdAt,
     pack: row.package ?? null,
+    note: row.ddt?.number ?? null,
+    labelled: (row.labelled ?? 0) > 0,
     paper: row.ddt ? 'THERE' : row.ddtRequired === false ? 'NONE' : 'MISSING',
     weightKg: row.grossWeightKg ?? null,
     packedAt: row.packedAt ?? null,
@@ -247,6 +254,7 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     arrivedAt: row.leg?.arrivedAt ?? null,
     deliveredAt: row.deliveredAt ?? null,
     noWayBack: row.invoiceTravels === true,
+    noteDay: row.noteDay ?? null,
     arrived: row.status === 'DELIVERED',
     fetched: row.transportBy === 'RECIPIENT',
   }))

@@ -23,6 +23,7 @@ import { putGeneratedFile, recordGeneratedFile, storeCall } from '../../../platf
 import type { FilesRuntime } from '../../../platform/files/service'
 import { renderPostalFormPdf } from '../../../platform/print/layouts/cn22'
 import { officeContextOf } from '../access'
+import { closeAsksInCommand } from '../papers-needed/came'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
 import { customsFactsOf, needsEori, type CustomsFacts } from './facts'
@@ -314,6 +315,8 @@ async function storePaper(files: FilesRuntime, caller: CommandCaller, context: O
     })
     audit({ action: spec.commandName, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { documentId: id, kind: spec.kind, version, language: spec.language, layout: spec.layout, fileId: file.id, fingerprint: spec.fingerprint, ...spec.details } })
     emit(eventFor(customsMade, { subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, kind: spec.kind, documentId: id, version } }))
+    // Whoever was asked for it has it now.
+    await closeAsksInCommand(tools, { type: 'Shipment', id: shipment.id }, [spec.kind === COMMERCIAL_INVOICE_KIND ? 'CUSTOMS_INVOICE' : 'POSTAL_FORM'], null, spec.commandName)
     return { status: 201 as const, view: documentView(row, true), made: true }
   })
   return { status: result.status, document: { ...result.view, made: result.made } }

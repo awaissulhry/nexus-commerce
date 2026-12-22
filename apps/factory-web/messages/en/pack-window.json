@@ -147,5 +147,12 @@
   "papers": {
     "title": "Papers",
     "stops": "A paper of the law is missing: pack it now, it leaves once the paper is there"
+  },
+  "back": {
+    "title": "Open {number} again?",
+    "act": "Annul and open it",
+    "note": "Its delivery note {note} is annulled for good. The number stays used.",
+    "label": "The courier's label is given back.",
+    "open": "The box is open again, and you pack it once more."
   }
 }

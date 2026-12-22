@@ -14,6 +14,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { getExport } from '../customs/export'
+import { paperCameHandler } from './came'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 
 /**
@@ -211,6 +212,32 @@ describe('out of our warehouse the next border counts', () => {
     const on = await post(`/shipping/shipments/${id}/forward`, { carrier: 'Seed Courier', trackingNumber: null })
     expect(on.status, on.text).toBe(200)
     expect(await proof()).toBe('AWAITED')
+  })
+})
+
+describe('an ask is over when its paper comes', () => {
+  const statusOf = async (id: string) => (await w.admin<Json>(`SELECT status::text AS status FROM "Task" WHERE id = $1`, [id]))[0]!.status
+  const happened = (type: string, payload: Json) => paperCameHandler().handle({ eventId: newId(), type, version: 1, tenantId: w.tenantId, occurredAt: new Date().toISOString(), payload } as never, { caller: w.system, attempt: 1 } as never)
+
+  it('a paper of the law, by whoever issued it; the other one asked for stays open', async () => {
+    const { id } = await draft('52')
+    const [{ styleId }] = (await w.admin<Json>(`SELECT o."styleId" FROM "ShipmentLine" l JOIN "WorkOrder" o ON o.id = l."workOrderId" WHERE l."shipmentId" = $1`, [id])) as [Json]
+    await w.force(`UPDATE "Task" SET status = 'CANCELLED', "closedAt" = now() WHERE "recordId" = $1 AND status = 'OPEN'`, [styleId]).catch(() => w.force(`DELETE FROM "Task" WHERE "recordId" = $1`, [styleId]))
+    const [declaration, leaflet] = [await post('/shipping/papers-needed/ask', { paper: 'DECLARATION', styleId, shipmentId: id }), await post('/shipping/papers-needed/ask', { paper: 'LEAFLET', styleId, shipmentId: id })]
+    expect([declaration.status, leaflet.status]).toEqual([201, 201])
+    await happened('style.compliance_document_issued', { styleId, kind: 'DECLARATION_OF_CONFORMITY', code: 'X', documentId: newId(), language: 'it', revision: 1, fileId: newId(), supersededDocumentIds: [] })
+    expect([await statusOf(declaration.body.taskId), await statusOf(leaflet.body.taskId)]).toEqual(['DONE', 'OPEN'])
+  })
+
+  it('a customs paper of a shipment that is cancelled is waited for no more', async () => {
+    const { id } = await draft('54')
+    await goesTo(id, 'CH')
+    const asked = await post('/shipping/papers-needed/ask', { paper: 'CUSTOMS_INVOICE', shipmentId: id })
+    expect(asked.status, asked.text).toBe(201)
+    await happened('shipment.status_changed', { shipmentId: id, number: 'SEED', from: 'DRAFT', to: 'PACKED', partyId: w.alpha })
+    expect(await statusOf(asked.body.taskId)).toBe('OPEN')
+    await happened('shipment.status_changed', { shipmentId: id, number: 'SEED', from: 'DRAFT', to: 'CANCELLED', partyId: w.alpha })
+    expect(await statusOf(asked.body.taskId)).toBe('DONE')
   })
 })
 

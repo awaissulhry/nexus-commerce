@@ -15,6 +15,10 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { linkDocuments } from '@nexus/factory-domain/shipping/documents/documents'
+import { shipDocumentsHandler } from '../documents/handler'
+import { annulledNotesOf, readDocuments, sharedFilesOf } from '../documents/read'
+import { readShipment } from '../store'
 import { runCloseDays } from '../manifest/close-days'
 import { customerNoticeHandler } from '../notices/handler'
 import { takenBackNoticeHandler } from '../notices/taken-back'
@@ -142,6 +146,38 @@ describe('what the customer hears', () => {
     expect(counts()).toEqual([notices * 2, links * 2, 1])
   })
 
+  it('the quality contact, told only by the papers’ mail, hears it too; the next leaving brings its papers again, and the old note is marked', async () => {
+    const id = await left(1, '54')
+    // Only a quality contact: no notice and no link to follow goes to them, the link to the papers does.
+    const contact = newId()
+    await w.force(`UPDATE "PartyContact" SET status = 'ARCHIVED', "archivedAt" = now() WHERE "partyId" = $1 AND status = 'ACTIVE'`, [w.alpha]).catch(() => w.force(`UPDATE "PartyContact" SET status = 'ARCHIVED' WHERE "partyId" = $1 AND status = 'ACTIVE'`, [w.alpha]))
+    await w.force(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email, roles, status) SELECT $1, "tenantId", id, 'Seed Quality', 'quality@seed-racing.example', ARRAY['QUALITY']::"PartyContactRole"[], 'ACTIVE' FROM "Party" WHERE id = $2`, [contact, w.alpha])
+    // This world only has an address for notices; the papers go out on the shipment's own conversation.
+    await w.force(`INSERT INTO "EmailIdentity" SELECT * FROM jsonb_populate_record(NULL::"EmailIdentity", (SELECT to_jsonb(e) || jsonb_build_object('id', $1::uuid, 'kind', 'CONVERSATION', 'fromAddress', 'talk@' || e.domain, 'isDefault', true) FROM "EmailIdentity" e WHERE e."companyId" = $2 LIMIT 1))`, [newId(), w.companyId])
+    const papers = shipDocumentsHandler({ files: () => files })
+    const linksOf = async () => (await w.admin<Json>(`SELECT count(*)::int AS n FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'DOCUMENT_VIEW'`, [id]))[0]!.n as number
+    const heard = () => mails('shipping.taken_back').filter((mail) => mail.raw.includes('quality@seed-racing.example')).length
+    await handle(papers, id, 'PACKED', 'SHIPPED')
+    expect(await linksOf()).toBe(1)
+    expect((await door(id)).told).toBe(true)
+    expect((await back(id)).status).toBe(200)
+    await handle(takenBackNoticeHandler(), id, 'SHIPPED', 'PACKED')
+    expect(heard()).toBe(1)
+
+    // Its note is annulled and made again; it leaves with the new one.
+    expect((await post(`/shipping/packing/${id}/take-back`, {})).status).toBe(200)
+    expect((await post(`/shipping/packing/${id}/finish`, {})).status).toBe(200)
+    expect((await post(`/shipping/shipments/${id}/ship`, {})).status).toBe(200)
+    await handle(papers, id, 'PACKED', 'SHIPPED')
+    expect(await linksOf()).toBe(2)
+    const shared = await w.system.withClient((client) => sharedFilesOf(client, { id, partyId: w.alpha }))
+    const annulled = await w.system.withClient((client) => annulledNotesOf(client, id))
+    const listed = linkDocuments(shared, (await w.system.withClient(async (client) => (await readDocuments(client, (await readShipment(client, id))!)).documents.documents)), annulled).filter((document) => document.kind === 'DDT')
+    expect(listed.map((document) => document.annulled)).toEqual([false, true])
+    expect(listed[1]!.number).toBe(annulled[0]!.number)
+    expect(listed[0]!.number).not.toBe(annulled[0]!.number)
+  })
+
   it('an Undo before anybody was told says nothing at all', async () => {
     const id = await left(0, '54')
     const before = w.h.ses.mails.length
@@ -230,6 +266,15 @@ describe('goods that travel with their invoice', () => {
 })
 
 describe('what stops it, on any day', () => {
+  it('says the export number that customs have already, before the press; it still comes back', async () => {
+    const id = await left(0, '52')
+    expect(await door(id)).not.toHaveProperty('filed')
+    await w.force(`INSERT INTO "CustomsDeclaration" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", status, mrn, "updatedAt") SELECT $1, s."tenantId", s."companyId", s."siteId", s."partyId", s.id, 'FILED', '26IT00000000000001', now() FROM "Shipment" s WHERE s.id = $2`, [newId(), id])
+    expect(await door(id)).toMatchObject({ held: null, filed: '26IT00000000000001' })
+    const undone = await back(id)
+    expect(undone.status, undone.text).toBe(200)
+  })
+
   it('a sheet a person closed with the driver; a scan of the carrier; the right', async () => {
     const id = await left(1, '50')
     expect((await w.office('planner', 'POST', `/shipping/shipments/${id}/undo-shipped`, { override: { reason, codes: ['SHIP_UNDO'] } })).status).toBe(403)
