@@ -14,7 +14,7 @@ const draw = (hurt: Partial<DeviceHurt>, locale: 'en' | 'it' | 'ur' = 'en', belo
     createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(DeviceHurtCard, { below, number: '1122', hurt: { state: null, unsent: null, failed: false, telling: null, press: () => undefined, another: () => undefined, place: () => undefined, mistake: () => undefined, ...hurt } }) })),
   ).replace(/<!-- -->/g, '')
 const state = (extra: Partial<DeviceHurtState>): DeviceHurtState => ({ emergency: '1122', calls: [], departments: [], closed: null, ...extra })
-const call = (extra: object = {}): DeviceHurtState['calls'][number] => ({ id: 'c', status: 'SENT', minutes: 0, heard: true, comers: [], place: null, asksPlace: false, mistake: false, ...extra })
+const call = (extra: object = {}): DeviceHurtState['calls'][number] => ({ id: 'c', status: 'SENT', minutes: 0, heard: true, comers: [], place: null, asksPlace: false, changesPlace: false, mistake: false, ...extra })
 
 describe('a person is hurt and nobody is signed in', () => {
   it('the red button and the number are there with nothing read and no network', () => {
@@ -37,7 +37,7 @@ describe('a person is hurt and nobody is signed in', () => {
   })
 
   it('out: who comes is counted and not named; nobody has it: it says so; pressed again it calls again', () => {
-    expect(draw({ state: state({ calls: [call()] }) })).toMatch(/Help is called\.[^]*Sent to people who can help[^]*Call again: everybody hears it/)
+    expect(draw({ state: state({ calls: [call()] }) })).toMatch(/Help is called\.[^]*Sent to people who can help[^]*Call again: it rings once more/)
     expect(draw({ state: state({ calls: [call({ heard: false })] }) })).toContain('Nobody has this on the phone now.')
     const html = draw({ state: state({ calls: [call({ comers: [{ minutes: 3, here: false }, { minutes: 5, here: true }] })] }) })
     expect(html).toContain('Somebody is coming, since 3 min. Not there yet.')
@@ -55,14 +55,23 @@ describe('a person is hurt and nobody is signed in', () => {
     const html = draw({ state: state({ calls: [call({ asksPlace: true })], departments }) })
     expect(html).toMatch(/Help is called\.[^]*Where are you\?[^]*Pattern/)
     expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: 'failed' })).toMatch(/Where are you\?[^]*role="alert"/)
-    const known = draw({ state: state({ calls: [call({ place: 'Pattern' })] }) })
+    // Kept in the company's language, read in the one of the page.
+    const known = draw({ state: state({ calls: [call({ place: 'Cartamodello', changesPlace: true })], departments }) })
     expect(known).toContain('They read: near Pattern.')
     expect(known).not.toContain('Where are you?')
+    // A wrong tap can be put right; the place of a tablet at its station cannot be wrong.
+    expect(known).toContain('Not there? Change')
+    expect(draw({ state: state({ calls: [call()] }) })).not.toContain('Not there?')
   })
 
   it('pressed by mistake: it is taken back here in its first minutes, and only then', () => {
     expect(draw({ state: state({ calls: [call({ mistake: true })] }) })).toContain('By mistake: stop this call')
     expect(draw({ state: state({ calls: [call()] }) })).not.toContain('By mistake')
+    // It ends a call that somebody may be coming to, so the button only asks; "No" stands first.
+    const card = readFileSync(new URL('./view/DeviceHurtCard.tsx', import.meta.url), 'utf8')
+    expect(card.match(/hurt\.mistake\(/g)).toHaveLength(1)
+    expect(card).toMatch(/alone\.askMistake[^]*alone\.noMistake[^]*hurt\.mistake\(call\.id\)[^]*alone\.yesMistake/)
+    for (const locale of ['en', 'it', 'ur']) for (const key of ['alone.askMistake', 'alone.noMistake', 'alone.yesMistake', 'alone.change']) expect(messagesFor(locale as 'en', ['floor-calls'])['floor-calls']?.[key], `${locale} ${key}`).toBeTruthy()
   })
 
   it('another person hurt at the same tablet has a call of their own, and never reads the first one as theirs', () => {

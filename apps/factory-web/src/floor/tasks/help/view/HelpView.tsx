@@ -308,14 +308,16 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
     }
 
     case 'problem':
-      // No answer and nothing kept: nobody can be called from here now, so the words say what to do in the hall.
+      // No answer and nothing kept: the call for a person hurt goes all the same, kept here until the office can be reached. Its button first.
       if (step.problem.kind === 'offline' || step.problem.kind === 'unavailable') {
         body = (
-          <FloorState tone="danger" icon={<WifiOff />} title={t('noNetwork.title')} alert>
-            <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
-            <NumberLine number={number} />
+          <div className="fw-floor-stack">
             {hurtButton}
-          </FloorState>
+            <NumberLine number={number} />
+            <FloorState tone="warning" icon={<WifiOff />} title={t(step.problem.kind === 'offline' ? 'noNetwork.title' : 'noNetwork.noAnswer')} alert>
+              <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
+            </FloorState>
+          </div>
         )
         actions = [{ label: t('action.home'), icon: <House />, variant: 'secondary', onPress: () => send({ type: 'home' }) }, { label: t('action.again'), icon: <RotateCw />, onPress: () => send({ type: 'again' }) }]
         break

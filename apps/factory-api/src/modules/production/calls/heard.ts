@@ -271,9 +271,17 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     const devices = new Map((alone.length === 0 ? [] : await db.device.findMany({ where: { id: { in: alone } }, select: { id: true, name: true } })).map((device) => [device.id, device.name]))
     const left = await db.helpCall.findMany({
       where: { siteId: context.siteId, outcomeRecordType: 'HelpCall', outcomeRecordId: { in: mine.filter((row) => row.perPerson).map((row) => row.id) }, comers: { some: { personId: context.actorId, ended: 'CLOSED' } } },
-      select: { outcomeRecordId: true, station: { select: { code: true, name: true } } },
+      select: { outcomeRecordId: true, standsElsewhere: true, place: true, station: { select: { code: true, name: true, companyId: true } } },
     })
-    const before = new Map(left.map((row) => [row.outcomeRecordId!, placeOfStation(row.station)]))
+    // Where they were then, when it is not where they are now.
+    const readLeft = await placeReaderOf(db, context, left.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, left.map((row) => row.station.companyId)))
+    const wordsOfPlace = (row: { readonly standsElsewhere: boolean; readonly place: string | null; readonly station: { readonly code: string; readonly name: string; readonly companyId: string } }, read: typeof readLeft) =>
+      row.standsElsewhere ? (row.place === null ? null : read({ place: row.place, companyId: row.station.companyId }).place) : placeOfStation(row.station)
+    const nowAt = new Map(mine.map((row) => [row.id, wordsOfPlace(row, readPlace)]))
+    const before = new Map(left.flatMap((row) => {
+      const [then, now] = [wordsOfPlace(row, readLeft), nowAt.get(row.outcomeRecordId!) ?? null]
+      return then !== null && now !== null && then !== now ? [[row.outcomeRecordId!, then] as const] : []
+    }))
     const closers = new Map(await Promise.all(closed.map(async (row) => [row.id, await closerOfCall(caller, row)] as const)))
     // A restricted order's basket is named to team leaders only: anybody else reads that a basket is meant, and asks the person.
     const bundleIds = holds(actorOf(context), 'floor.lead') ? [] : mine.flatMap((row) => row.bundle?.id ?? [])

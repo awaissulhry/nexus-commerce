@@ -48,11 +48,15 @@
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
-  "callAgain": "Call again: everybody hears it",
+  "callAgain": "Call again: it rings once more",
   "alone": {
     "called": "Help is called.",
     "place": "They read: near {name}.",
+    "change": "Not there? Change",
     "mistake": "By mistake: stop this call",
+    "askMistake": "Did somebody press it by mistake? After “Yes” nobody comes for this call.",
+    "noMistake": "No, help must come",
+    "yesMistake": "Yes, by mistake",
     "another": "Another person is hurt: call for them too"
   },
   "notSent": {

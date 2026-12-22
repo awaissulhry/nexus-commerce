@@ -517,7 +517,9 @@ describe('a person hurt is never answered by an old call, and never silent while
     // The old one is closed by nobody, in words, by the system.
     expect(await admin(`SELECT status::text AS status, "cancelledById" AS by, "lapsedAt" IS NOT NULL AS lapsed FROM "HelpCall" WHERE id = $1`, [monday.id])).toEqual([{ status: 'CANCELLED', by: null, lapsed: true }])
     expect((await admin(`SELECT reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.lapseCall'`, [monday.id]))[0]!.reason).toContain('Not closed by anybody')
-    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED' })
+    // It leads to the new one; who was coming then reads no other place, because it is the same.
+    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED', outcome: { recordType: 'HelpCall', recordId: today.id } })
+    expect((await ok('line', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ id: today.id, before: null })
   })
 
   it('pressed again while it is open: everybody hears it again, once for each press; the second tap of one press rings nothing', async () => {
@@ -577,6 +579,33 @@ describe('a person hurt is never answered by an old call, and never silent while
     await age(old.id, 8 * 60 + 1)
     await minute()
     expect(await rings(old.id)).toHaveLength(2)
+  })
+
+  it('a call that rings for hours is ONE notice in the bell: on top and unread at each ring, with how long it waits; one that gave way to a new call has none', async () => {
+    const openNotices = () => admin<{ recordId: string; read: boolean; title: string; key: string }>(`SELECT "recordId", "readAt" IS NOT NULL AS read, params->>'title' AS title, "messageKey" AS key FROM "Notification" WHERE "userId" = $1 AND "recordType" = 'HelpCall' AND "doneAt" IS NULL AND "recordId" = ANY(SELECT id FROM "HelpCall" WHERE status <> 'SOLVED' AND "sentAt" > now() - interval '9 hours' AND "tenantId" = $2) ORDER BY "createdAt" DESC`, [A.actor, A.tenant])
+    await replica(`UPDATE "Notification" SET "doneAt" = now(), "readAt" = coalesce("readAt", now()) WHERE "tenantId" = $1 AND "doneAt" IS NULL`, [A.tenant])
+    const sent = await send('caller', SAFETY_CODE)
+    await bellsOf(sent.id)
+    expect(await openNotices()).toMatchObject([{ recordId: sent.id, read: false }])
+    for (const minutes of [3, 45, 187]) {
+      // They read it, and it rings again.
+      await replica(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1 AND "doneAt" IS NULL`, [sent.id])
+      await age(sent.id, minutes)
+      await minute()
+      await officeReads(sent.id, ['help_call.rung'])
+      const [one, ...more] = await openNotices()
+      expect(more, `${minutes} min`).toEqual([])
+      expect(one).toMatchObject({ recordId: sent.id, read: false, key: expect.stringMatching(/^notifications\.calls\.escalated/) })
+      expect(one!.title).toContain(minutes < 60 ? `${minutes} min` : '3 h 7 min')
+    }
+    // Every ring is kept in the list of what is done.
+    expect((await admin(`SELECT count(*)::int AS n FROM "Notification" WHERE "userId" = $1 AND "recordId" = $2`, [A.actor, sent.id]))[0]).toEqual({ n: 4 })
+    // Today's press is a new call: the notice of the old one goes with it.
+    const today = await send('caller', SAFETY_CODE)
+    expect(today.id).not.toBe(sent.id)
+    await bellsOf(today.id)
+    await officeReads(sent.id, ['help_call.changed'])
+    expect((await openNotices()).map((row) => row.recordId)).toEqual([today.id])
   })
 
   it('somebody waits with them for the ambulance: the call is not old after half an hour, and a press rings it, never "not closed by anybody"', async () => {

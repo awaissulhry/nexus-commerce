@@ -158,6 +158,47 @@ describe('nobody is signed in, and a person is hurt', () => {
     for (const id of [first, other.body.call.id]) expect(await admin(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1`, [id]), id).toEqual([{ cause: 'PRESSED' }])
   })
 
+  it('two people hurt in one accident: the second one\'s call goes out also within the same minute, while somebody comes to the first; a third one too; a second tap is the same call', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const first = (await tablet.post(URL, press())).body.call.id as string
+    const back = (seconds: number) => replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - make_interval(secs => $2), "createdAt" = "createdAt" - make_interval(secs => $2) WHERE status = 'SENT' AND "deviceId" = $1`, [devices.loose, seconds])
+    await back(40)
+    await admin(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt") VALUES ($1, $2, $3, $4, $5, now())`, [newId(), T, siteA1, first, lead])
+    const second = await tablet.post(URL, { ...press(), another: true })
+    expect(second.status).toBe(201)
+    // The second tap of that press.
+    expect(await tablet.post(URL, { ...press(), another: true })).toMatchObject({ status: 200, body: { call: { id: second.body.call.id }, existing: true } })
+    await back(20)
+    const third = await tablet.post(URL, { ...press(), another: true })
+    expect(third.status).toBe(201)
+    const ids = [first, second.body.call.id, third.body.call.id]
+    expect(new Set(ids).size).toBe(3)
+    expect((await tablet.get(URL)).body.calls.map((call: Json) => call.id)).toEqual(ids)
+    for (const id of ids) expect(await admin(`SELECT id FROM "OutboxEvent" WHERE type = 'help_call.raised' AND subject = $1`, [id]), id).toHaveLength(1)
+    // Without "another" it is still one call within the minute.
+    await back(20)
+    expect(await tablet.post(URL, press())).toMatchObject({ status: 200, body: { existing: true } })
+    expect(await open()).toHaveLength(3)
+  })
+
+  it('a press that could not be written is never told as the call of somebody else: it is an error, and the same press sent again goes out', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const first = (await tablet.post(URL, press())).body.call.id as string
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '3 minutes', "createdAt" = "createdAt" - interval '3 minutes' WHERE id = $1`, [first])
+    await admin(`CREATE FUNCTION made_up_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'made-up fault'; END $$`)
+    await admin(`CREATE TRIGGER made_up_fault BEFORE INSERT ON "HelpCall" FOR EACH ROW EXECUTE FUNCTION made_up_fault()`)
+    const body = { ...press(), another: true }
+    try {
+      expect((await tablet.post(URL, body)).status).toBeGreaterThanOrEqual(500)
+    } finally {
+      await admin(`DROP TRIGGER made_up_fault ON "HelpCall"`)
+      await admin('DROP FUNCTION made_up_fault()')
+    }
+    expect(await open()).toHaveLength(1)
+    expect((await tablet.post(URL, body)).status).toBe(201)
+    expect(await open()).toHaveLength(2)
+  })
+
   it('a device at no station asks where the person is, after the call; a tap says it to everybody; no other device tells it', async () => {
     const tablet = await browserOf(tokens.loose!)
     const { id } = (await tablet.post(URL, press())).body.call
@@ -170,11 +211,14 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[0].id })).status).toBe(200)
     const told = (await tablet.get(URL)).body
     expect(told.calls[0]).toMatchObject({ asksPlace: false, place: expect.any(String) })
-    expect(told.departments).toEqual([])
+    // A wrong tap is put right with another one.
+    expect(told.departments).toHaveLength(departments.length)
+    expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[1].id })).status).toBe(200)
+    expect([departments[1].name, ...Object.values(departments[1].nameI18n)]).toContain((await tablet.get(URL)).body.calls[0].place)
     expect([departments[0].name, ...Object.values(departments[0].nameI18n)]).toContain(told.calls[0].place)
     // At a station the place is known: nothing is asked.
     await elsewhere.post(URL, press())
-    expect((await elsewhere.get(URL)).body.calls[0]).toMatchObject({ asksPlace: false })
+    expect((await elsewhere.get(URL)).body).toMatchObject({ calls: [{ asksPlace: false, changesPlace: false }], departments: [] })
   })
 
   it('pressed by mistake: taken back on that device for two minutes, then only who comes or the office closes it', async () => {

@@ -162,7 +162,7 @@ describe('the red button and the place, pressed on the page', () => {
     const html = draw()
     expect(html).toContain('Seed Line is coming, since 3 min. Not there yet.')
     expect(html).toContain('The office is there.')
-    await press('Call again: everybody hears it')
+    await press('Call again: it rings once more')
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
   })
 

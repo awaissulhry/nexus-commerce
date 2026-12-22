@@ -222,6 +222,7 @@ const deviceCall = output({
   comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })),
   place: z.string().nullable(),
   asksPlace: z.boolean(),
+  changesPlace: z.boolean(),
   mistake: z.boolean(),
 })
 export const deviceHurtContract = defineContract({
@@ -232,7 +233,7 @@ export const deviceHurtContract = defineContract({
       call: deviceCall.nullable(),
       /** All of them, the oldest first: one for each person hurt. */
       calls: z.array(deviceCall),
-      /** The factory's departments, only while a call asks where the person is. */
+      /** The factory's departments, only while a call is open whose place is told here. */
       departments: z.array(departmentView),
       closed: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),

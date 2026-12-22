@@ -51,6 +51,8 @@ export const callSchema = z.object({
   onTheWayAt: z.string().nullable(),
   solvedAt: z.string().nullable(),
   cancelledAt: z.string().nullable(),
+  /** A person hurt: the call's last sign of life. */
+  aliveAt: z.string().nullable().optional(),
   openSeconds: z.number().nullable(),
   times: z.object({ responseSeconds: z.number().nullable(), onTheWaySeconds: z.number().nullable(), resolveSeconds: z.number().nullable() }),
   seenBy: person.nullable(),

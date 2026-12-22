@@ -165,7 +165,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const all = phone ? head.allDepartments : false
   const department = phone && !all ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened) ? frame.calls : null
+  // Somebody calls this person, or their own call for a person hurt has not reached the office: said on every page.
+  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
