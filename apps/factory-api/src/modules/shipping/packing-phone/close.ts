@@ -4,16 +4,20 @@ import type { CommandCaller } from '../../../core/command'
 import { closeCarton } from '../cartons/cartons'
 import { printMarks } from '../cartons/marks'
 import type { PackCallers } from '../cells'
+import { finishRefused } from '../finish/boxes'
+import { finishBox, type FinishDeps } from '../finish/finish'
 import { liveDdtOf } from '../ddt/store'
-import { moveInCommand, packCommand, packShipment } from '../packing/packing'
+import { whoPacks } from '../packages/packer'
+import { moveInCommand, packCommand } from '../packing/packing'
 import { finishBaskets, reopenBaskets, type BasketsFinished } from './baskets'
 import { phoneBox, phoneShipment } from './read'
 
 /**
  * "Close and print": one press ends a box. It is closed with its weight and its packaging, its label with the QR code goes to the label
  * printer, its baskets are through packing (with the press the packer says that every piece has its hang tag, its paper and its bag), and
- * when nothing is left to pack the shipment is packed: the office prints the delivery note and sends it. Every step is the command the
- * other screens use, each with its own part of this press's key, so a press sent again over a bad network does nothing twice.
+ * when nothing is left to pack the packing ends with the ONE command of the office's window too (../finish): the office makes the delivery
+ * note and sends it. Every step is the command the other screens use, each with its own part of this press's key, so a press sent again over
+ * a bad network does nothing twice.
  *
  * Not marked packed: a package that waits for a piece (it joins when quality releases it), and a shipment with pieces still outside.
  *
@@ -26,9 +30,12 @@ export interface CloseBox {
   readonly packagingTypeId?: string | undefined
 }
 
-export async function closeBox(callers: PackCallers & { readonly system: (tenantId: string) => CommandCaller }, shipmentId: string, parcelId: string, body: CloseBox, key: string) {
+export async function closeBox(deps: FinishDeps, callers: PackCallers & { readonly system: (tenantId: string) => CommandCaller }, shipmentId: string, parcelId: string, body: CloseBox, key: string) {
   const { caller } = callers
   const { system } = await phoneShipment(caller, shipmentId)
+  // One packer for one box, asked before anything is written: somebody took it over while this phone asked the weight.
+  const { packer } = await whoPacks(caller, shipmentId)
+  if (packer && !packer.mine) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
   const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}) }, `${key}.close`)
   const baskets: BasketsFinished = await finishBaskets(caller, system, shipmentId, key)
   const waits = (await phoneBox(callers, shipmentId)).box.waits
@@ -36,7 +43,8 @@ export async function closeBox(callers: PackCallers & { readonly system: (tenant
   let problem: string | null = null
   if (!packed && waits === null && !bench.problems.some((entry) => entry !== 'MARKS_NOT_PRINTED')) {
     try {
-      await packShipment(caller, shipmentId, {}, `${key}.pack`)
+      // The labels are printed here: this box's when it closed, the earlier ones' below.
+      await finishBox(deps, callers, shipmentId, { print: false }, `${key}.finish`)
       packed = true
     } catch (error) {
       if (!(error instanceof DomainError)) throw error

@@ -394,6 +394,11 @@ export function PackPhone() {
       if (answer.problem.kind !== 'offline' && answer.problem.kind !== 'unavailable') pressKey.current = null
       if (failed(answer.problem)) return
       feedback('error')
+      // Somebody took the box over meanwhile: the page says who, with the way to take it back.
+      if (answer.problem.kind === 'refused' && answer.problem.code === 'PACKED_BY_OTHER') {
+        setWeight({ open: false, busy: false, problem: null })
+        return void read()
+      }
       return setWeight({ open: true, busy: false, problem: wordsOf(answer.problem) })
     }
     pressKey.current = null

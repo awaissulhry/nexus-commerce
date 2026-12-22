@@ -149,11 +149,19 @@ describe('"Close and print": one press ends the box', () => {
   let boxId: string
   const url = () => `/floor/packing/${box.id}`
 
-  it('closes it with its weight, prints its label, ends the step Packing of its baskets and marks the shipment packed', { timeout: SLOW }, async () => {
+  it('somebody else took the box over meanwhile: nothing is closed, the phone says it (a worker is not named on the floor)', { timeout: SLOW }, async () => {
     order = await w.order(2)
     box = await w.shipment(order, 2)
     await w.ok('warehouse', 'PUT', `/shipping/sites/${w.ids.siteA1}/settings`, { labelPrinterId: w.ids.labelPrinter }).catch(() => w.admin(`UPDATE "ShippingSettings" SET "labelPrinterId" = $1 WHERE id = $2`, [w.ids.labelPrinter, w.ids.siteA1]))
     for (const basket of order.baskets) boxId = (await scan('pia', box.id, basket.code)).scan.parcelId
+    await w.ok('omar', 'POST', `/shipping/packer/${box.id}/open`, { takeOver: true })
+    const error = await w.refusedFor('pia', 'POST', `${url()}/boxes/${boxId}/close`, { grossWeightKg: '6.2' }, 'PACKED_BY_OTHER')
+    expect(error.message).toBe('Somebody else packs this box now.')
+    expect((await boxOf('pia', box.id)).bench.cartons[0]).toMatchObject({ closed: false })
+    await w.ok('omar', 'POST', `/shipping/packer/${box.id}/leave`, {})
+  })
+
+  it('closes it with its weight, prints its label, ends the step Packing of its baskets and marks the shipment packed', { timeout: SLOW }, async () => {
     const press = () => w.call('pia', 'POST', `${url()}/boxes/${boxId}/close`, { grossWeightKg: '6.2' }, 'close-press-1')
     const first = await press()
     expect(first.status, first.text).toBe(200)

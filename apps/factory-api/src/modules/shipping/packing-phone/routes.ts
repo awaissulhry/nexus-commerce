@@ -2,6 +2,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { ApiError } from '../../../core/errors'
 import { systemCallerOf } from '../../../platform/files/files'
+import { processFiles } from '../../../platform/files/service'
 import { closeBox, openBoxAgain } from './close'
 import { announceBoxPhotoContract, closeBoxContract, completeBoxPhotoContract, courierNumberContract, openAgainContract, phoneBoxContract, phoneHomeContract } from './contract'
 import { scanCourierNumber } from './courier'
@@ -23,7 +24,7 @@ export default defineRoutes('shipping.packingPhone', manifest, async (app) => {
   app.get('/floor/packing/:shipmentId', { schema: phoneBoxContract }, async (request) => phoneBox({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId))
 
   app.post('/floor/packing/:shipmentId/boxes/:boxId/close', { schema: closeBoxContract }, async (request) =>
-    closeBox({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.params.boxId, request.body, keyOf(request)),
+    closeBox({ files: processFiles() }, { caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.params.boxId, request.body, keyOf(request)),
   )
 
   app.post('/floor/packing/:shipmentId/boxes/:boxId/open-again', { schema: openAgainContract }, async (request) =>
