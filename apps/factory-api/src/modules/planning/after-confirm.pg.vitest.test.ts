@@ -92,24 +92,27 @@ describe('which news counts again', () => {
 
 describe('the plan after a Confirm', () => {
   it('counts only where the plan runs every morning by itself', async () => {
+    // The seeds' story holds a run already.
+    const before = await runs()
     await planEveryMorning(null)
     expect(await countAfterOrder(system(), confirmedNow())).toEqual({ ran: 0, counted: 0 })
-    expect(await runs()).toEqual([])
+    expect(await runs()).toEqual(before)
   })
 
   it('counts once for a burst, once for a repeated job, and again for an order confirmed later', async () => {
+    const before = (await runs()).length
     await planEveryMorning('05:00')
     const [first, second] = [confirmedNow(), confirmedNow()]
     vi.setSystemTime(new Date(Date.now() + 20_000))
     expect(await countAfterOrder(system(), first)).toEqual({ ran: 1, counted: 0 })
     expect(await countAfterOrder(system(), second)).toEqual({ ran: 0, counted: 1 })
     expect(await countAfterOrder(system(), first)).toEqual({ ran: 0, counted: 1 })
-    expect(await runs()).toEqual([{ trigger: 'ORDER', status: 'DONE' }])
+    expect((await runs()).slice(before)).toEqual([{ trigger: 'ORDER', status: 'DONE' }])
     vi.setSystemTime(new Date(Date.now() + 60_000))
     const third = confirmedNow()
     vi.setSystemTime(new Date(Date.now() + 20_000))
     expect(await countAfterOrder(system(), third)).toEqual({ ran: 1, counted: 0 })
-    expect(await runs()).toHaveLength(2)
+    expect(await runs()).toHaveLength(before + 2)
   })
 
   it('an order taken back before the count changes nothing', async () => {

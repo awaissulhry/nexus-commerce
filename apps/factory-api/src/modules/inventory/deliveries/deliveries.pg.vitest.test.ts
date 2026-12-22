@@ -18,6 +18,7 @@ import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { systemContext } from '../../../platform/outbox/system'
 import { deliveryTells } from './tell'
 
@@ -132,7 +133,10 @@ const system = () => callerFor(h.database, systemContext(A.tenant, `test-deliver
 /** The worker's job of a delivery, as it runs when the Undo is over. */
 async function tells(receiptId: string) {
   const [event] = await admin<{ id: string; occurredAt: Date; payload: Json }>(`SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = 'inventory.delivery_telling' AND subject = $1`, [receiptId])
-  return deliveryTells(system(), { eventId: event!.id, occurredAt: event!.occurredAt.toISOString(), payload: event!.payload })
+  const told = await deliveryTells(system(), { eventId: event!.id, occurredAt: event!.occurredAt.toISOString(), payload: event!.payload })
+  // The worker delivers what was queued (the FAKE mailbox keeps it).
+  for (const mail of await admin<{ id: string }>(`SELECT id FROM "EmailOutbound" WHERE "tenantId" = $1 AND status = 'QUEUED' ORDER BY id`, [A.tenant])) await deliverOutbound(h.email, system(), mail.id, { retry: true, build: threadMailBuilder(h.email, system()) })
+  return told
 }
 const onHand = async (itemId: string, place?: string) => {
   const rows = await admin<{ code: string; q: string }>(
@@ -382,7 +386,7 @@ describe('take back', () => {
 describe('goods without an order', () => {
   it('wait on the hold shelf for the buyer; nothing of them is in stock; a person of another party can not take them in', async () => {
     const start = await ok('operator', 'GET', `/inventory/deliveries/without-order?siteId=${A.siteA1}&q=zip`)
-    expect(start).toMatchObject({ waitsAt: { code: 'A1-QUA' }, items: [{ id: ZIP, tracking: 'NONE', uoms: ['PCS'] }] })
+    expect(start).toMatchObject({ waitsAt: { code: 'A1-QUA' }, items: [{ id: ZIP, tracking: 'NONE', uoms: ['PCS', 'PAIR'] }] })
     const before = await onHand(ZIP)
     const body = { siteId: A.siteA1, supplierId: A.supplier, supplierDdtNumber: 'DN 9', lines: [{ itemId: ZIP, quantity: '25' }] }
     const done = await ok('operator', 'POST', '/inventory/deliveries/without-order', body, 201)
