@@ -12,10 +12,10 @@ import { isUrgent, urgentKeyOf } from './urgent'
  * public route"). Before, every request counted on its client address alone (core/client-address.ts), so an office and its
  * floor tablets behind one public address (NAT) shared one 300 a minute. Now:
  *
- *   budget     300 a minute per signed-in PERSON, from whatever address: the person of the session the access check read
+ *   budget     1500 a minute per signed-in PERSON, from whatever address: the person of the session the access check read
  *              (an office user, the operator signed in on a floor device, a portal person, the holder of a one-off link),
  *              key `person:<audience>:<id>`. A request without a session (a public route: health, sign-in, public links;
- *              a session that opens nothing; a route that does not exist) spends the budget of its client address,
+ *              a session that opens nothing; a route that does not exist) spends 300 a minute of its client address,
  *              key `anonymous:<address>`. Counted AFTER the access check (core/manifest.ts), so the person is the one the
  *              session proved: a forged cookie names nobody, and nobody can spend another person's budget.
  *   ceiling    3000 a minute per client ADDRESS over every request, signed in or not, counted as the request arrives,
@@ -28,6 +28,7 @@ import { isUrgent, urgentKeyOf } from './urgent'
  *              @fastify/rate-limit, core/security.ts, by address or by its own key) keeps it INSTEAD of the budget, as
  *              before; the ceiling counts it too.
  *
+ * An order's page asks the API up to 66 things as it opens (2026-12-22): a person's 1500 are 22 orders in a minute, in several tabs.
  * Wherever an address is counted, its network is meant (core/client-address.ts `clientNetworkOf`): an IPv4 address whole, IPv6 by its /64.
  *
  * `budgetKeyOf` is the one place that decides whose budget a request spends. The counters are fixed windows from the
@@ -37,23 +38,25 @@ import { isUrgent, urgentKeyOf } from './urgent'
  */
 
 export interface RequestLimits {
-  /** Requests per signed-in person per window; the same per client address for the requests without a session. */
+  /** Requests per signed-in person per window. */
   readonly max: number
+  /** Requests without a session per client address per window. */
+  readonly anonymousMax: number
   /** Requests per client address per window over every request (signed in or not): the ceiling. */
   readonly perAddressMax: number
   readonly timeWindowMs: number
 }
 
-/** The Owner's numbers (11-15): 300 a minute per person, 3000 a minute per address. */
-export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
+/** The Owner's numbers: 1500 a minute per person (2026-12-22); per address 300 without a session, and 3000 over everything (11-15). */
+export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: 1500, anonymousMax: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
 
-/** The ceiling of a budget given without one (a test's): ten budgets, as the Owner's 300 → 3000. */
+/** The ceiling of a budget given without one (a test's): ten budgets, as 300 → 3000. */
 export const CEILING_IN_BUDGETS = 10
 
 /** The limits of an app: the Owner's numbers, or a test's budget with its own ceiling (else ten budgets). */
 export function requestLimitsOf(given?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number }): RequestLimits {
   if (!given) return DEFAULT_REQUEST_LIMITS
-  return { max: given.max, timeWindowMs: given.timeWindowMs, perAddressMax: given.perAddressMax ?? given.max * CEILING_IN_BUDGETS }
+  return { max: given.max, anonymousMax: given.max, timeWindowMs: given.timeWindowMs, perAddressMax: given.perAddressMax ?? given.max * CEILING_IN_BUDGETS }
 }
 
 /** Whose budget: the session's person, else the client address (pure: the key rule itself). */
@@ -129,9 +132,10 @@ export function requestLimiter(options: RequestLimiterOptions): RequestLimiter {
     async budget(request, reply) {
       if (request.routeOptions.config?.rateLimit !== undefined || isUrgent(request)) return
       const key = budgetKeyOf(request)
+      const max = key.startsWith('person:') ? limits.max : limits.anonymousMax
       const window = await count(key)
-      if (window.count > limits.max) refuse(reply, limits.max, window, key.startsWith('person:') ? LIMIT_WORDS.person : LIMIT_WORDS.anonymous)
-      tell(reply, limits.max, window)
+      if (window.count > max) refuse(reply, max, window, key.startsWith('person:') ? LIMIT_WORDS.person : LIMIT_WORDS.anonymous)
+      tell(reply, max, window)
     },
   }
 }

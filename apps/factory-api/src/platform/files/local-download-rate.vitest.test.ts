@@ -45,12 +45,12 @@ const download = async () =>
 describe('PR-13: the local store’s downloads are not held to the budget of a request without a session', () => {
   it('its own limit is the address ceiling (the Owner’s 3000 a minute), above the budget of 300', () => {
     expect(LOCAL_DOWNLOAD_RATE).toEqual({ max: DEFAULT_REQUEST_LIMITS.perAddressMax, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
-    expect(LOCAL_DOWNLOAD_RATE.max).toBeGreaterThan(DEFAULT_REQUEST_LIMITS.max)
+    expect(LOCAL_DOWNLOAD_RATE.max).toBeGreaterThan(DEFAULT_REQUEST_LIMITS.anonymousMax)
   })
 
   it('a page of pictures viewed again and again from one address: past 300 in a minute none answers 429 (on main the 301st did)', async () => {
     const statuses: number[] = []
-    for (let index = 0; index < DEFAULT_REQUEST_LIMITS.max + 40; index++) statuses.push(await download())
+    for (let index = 0; index < DEFAULT_REQUEST_LIMITS.anonymousMax + 40; index++) statuses.push(await download())
     expect(statuses.filter((status) => status === 429)).toEqual([])
     expect(new Set(statuses)).toEqual(new Set([403]))
   }, 30_000)
