@@ -10,6 +10,7 @@ import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-hea
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
+import { undoStore } from '../undo/store'
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
@@ -133,6 +134,10 @@ export function BasketHome() {
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
+      // The release taken back from "Released today" is the bar's own Undo: put there, then run by the floor app.
+      case 'undoRelease':
+        undoStore.put(me.worker.id, { kind: 'release', releaseId: action.row.releaseId, bundleId: action.row.bundleId, code: action.row.code })
+        return onFrame({ type: 'undo' })
       default:
         return pick.act(action)
     }

@@ -398,14 +398,16 @@ describe('the basket page at 390 px', () => {
     expect(html).not.toContain('aria-disabled="true"')
   })
 
-  it('the head: Working in cyan (as the leader rows), no Problem chip; the facts: no size and no colour chip (owb-fl-lm6 rows 1, 4, 12)', () => {
+  it('the head: Working in cyan (as the leader rows), no Problem chip; its size big with its pieces; the facts: no size and no colour chip (owb-fl-lm6 rows 1, 4, 12)', () => {
     const read = basketRead({ work: { state: 'WORKING', mine: true }, flags: { ...basketRead().flags!, problem: { callId: 'c1', typeCode: 'MATERIAL', state: 'SENT', minutes: 4, escalated: false, withCustomer: false } } })
     const html = draw(createElement(BasketPageView, { model: pageModel(read), onAction: () => undefined }), 'en')
     expect(html).toMatch(/class="fw-bk-flag fw-bk-flag-tone fw-dept-tone-cyan"><span aria-hidden="true"><svg[^]*?<\/span>Working<\/span>/)
     expect(html).not.toContain('>Problem<')
     expect(html).toContain('Suit · No. 19')
     expect(html).toContain('Kangaroo')
-    expect(html).not.toContain('>52<')
+    // The size stands once, in the head (the size chip), and not among the facts.
+    expect(html.match(/>52</g)).toHaveLength(1)
+    expect(html).toMatch(/class="fw-ck-size"[^>]*><span>Size<\/span><bdi>52<\/bdi><\/span>/)
     expect(html).not.toContain('Red and black')
   })
 

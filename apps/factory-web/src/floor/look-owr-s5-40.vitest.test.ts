@@ -237,7 +237,7 @@ describe('step 2b — the basket page (P/floor.js:48 floorBasket): its words, it
     expect(notes).toContain("aria-label={count > 0 ? t('tile.notesCount', { count }) : t('tile.notes')}")
     expect(src('./chat/view/parts.tsx')).toContain("{fw('tile.chat')}")
     const qc = src('./basket/dock/QcCard.tsx')
-    expect(qc).toContain("{fw('qc.title')}")
+    expect(qc).toContain("{fw(model.packing ? 'qc.packingTitle' : 'qc.title')}")
     expect(qc).toContain("<span>{fw('qc.noFace')}</span>")
   })
 

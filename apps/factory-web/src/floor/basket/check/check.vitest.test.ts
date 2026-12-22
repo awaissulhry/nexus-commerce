@@ -1,0 +1,201 @@
+import { createElement, type ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { FAULT_WORDS, faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
+import { passAndRelease, undoRelease, type BasketCheck, type BasketRead, type QualityStep, type StandingCheck } from '../api'
+import { BasketDock } from '../dock/BasketDock'
+import { QcCard } from '../dock/QcCard'
+import { atQuality, basketHome, basketRead } from '../fixtures'
+import { dockOf, homeOf, qualityOf, viewOf } from '../model'
+import { runReleaseUndo } from '../undo/release'
+import { CheckCard } from './CheckCard'
+import { checkedOnItsPage, marksOf, opensPoints, passesHere, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf } from './model'
+import { SizeChip } from './SizeChip'
+
+/**
+ * The final check on the phone: the points stand on the screen before the tick and the tick carries them; the last tick turns Passed into
+ * "Passed and release" for who may release; what a checked basket waits for; "Not good" with one word; the home's "To check".
+ */
+const LOCALES = ['en', 'it', 'ur'] as const
+const draw = (element: ReactElement, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-final']) }, element))
+
+const TILES: BasketCheck = { way: { way: 'TILES', why: null }, rights: { mayPass: true, statementNeeded: false }, standing: null }
+const STANDING: StandingCheck = { passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, release: null, waits: [], secondPerson: null, mayRelease: false }
+
+const plain = (code: string, words: string, done = false): QualityStep => ({ code, words, icon: null, required: true, photo: false, done, ticked: done, points: [] })
+const LABELS: QualityStep = {
+  ...plain('LABELS', 'Labels'),
+  points: ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'].map((code) => ({ code, answer: null, soft: code === 'SIZE_LABEL' || code === 'CARE_LABEL' })),
+}
+const ARMOUR: QualityStep = { ...plain('ARMOUR', 'Armour'), points: [{ code: 'ARMOUR_FITTED', answer: null, soft: false }] }
+
+const checked = (steps: readonly QualityStep[], check: BasketCheck | null, extra: Partial<BasketRead> = {}): BasketRead =>
+  atQuality(0, { quality: { atQuality: true, ticks: { required: steps.length, done: steps.filter((step) => step.done).length }, photos: { required: 0, done: 0 }, steps: [...steps] }, check, ...extra })
+const dockOfRead = (read: BasketRead) => {
+  const view = viewOf(read)!
+  return dockOf({ view, scanned: false, leader: false, designPending: false, stepsReady: true, quality: qualityOf(view.quality, view.quality?.steps ?? []) })
+}
+
+describe('the tiles and their points', () => {
+  it('a tile with points opens them; a plain one is ticked by its tap, and its tick comes off by the next', () => {
+    expect(opensPoints(LABELS)).toBe(true)
+    expect(tapOf(LABELS)).toBe('points')
+    expect(tapOf({ ...LABELS, done: true })).toBe('points')
+    expect(tapOf(plain('STITCH', 'Stitching'))).toBe('tick')
+    expect(tapOf(plain('STITCH', 'Stitching', true))).toBe('takeOff')
+    expect(tapOf({ ...plain('FRONT', 'Front'), photo: true })).toBe('photo')
+    expect(tapOf({ ...plain('FRONT', 'Front', true), photo: true })).toBeNull()
+  })
+
+  it('the tick carries every point that stood on the screen, one that is not on this garment as such', () => {
+    expect(marksOf(LABELS, ['ANIMAL_ORIGIN_PHRASE'])).toEqual(['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'NA_ANIMAL_ORIGIN_PHRASE'])
+    const [step] = ticked([LABELS], 'LABELS', ['ANIMAL_ORIGIN_PHRASE'])
+    expect(step).toMatchObject({ done: true, ticked: true })
+    expect(step!.points!.map((point) => point.answer)).toEqual(['GOOD', 'GOOD', 'GOOD', 'GOOD', 'GOOD', 'NOT_ON_IT'])
+    expect(takenOff([step!], 'LABELS')[0]).toMatchObject({ done: false, ticked: false, points: LABELS.points })
+  })
+
+  it('the card: a done tile stays a button, a tile with points says it opens; "8 of 8" from the steps', () => {
+    const steps = [plain('STITCH', 'Stitching', true), LABELS, ARMOUR]
+    const card = draw(createElement(QcCard, { model: { steps, progress: { done: 1, total: 3, complete: false }, back: null, busy: false, tiles: true }, onAction: () => undefined }))
+    expect(card).toContain('1 of 3')
+    expect(card.match(/aria-haspopup="dialog"/g)).toHaveLength(2)
+    expect(card).toMatch(/data-done="true"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-done="true"/)
+  })
+})
+
+describe('packing', () => {
+  it('the point itself stands on its tile: one tap says it is there, one that this garment has none', () => {
+    const user: QualityStep = { ...plain('USER_INFORMATION', 'Paper for the user'), points: [{ code: 'USER_INFORMATION', answer: null, soft: false }] }
+    const card = draw(createElement(QcCard, { model: { steps: [user], progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true, packing: true }, onAction: () => undefined }))
+    expect(card).toContain('Before it is packed')
+    expect(card).toContain('User information in the market&#x27;s languages')
+    expect(card).toContain('Not on it')
+    expect(card).not.toContain('aria-haspopup')
+  })
+})
+
+describe('"Passed and release"', () => {
+  it('only the last tick turns Passed into it, only for who may check and release here, and "Not good" stands beside it', () => {
+    const all = [plain('STITCH', 'Stitching', true), { ...LABELS, done: true }, { ...ARMOUR, done: true }]
+    expect(dockOfRead(checked(all, TILES))).toMatchObject({ kind: 'working', main: 'release', held: false, notGood: true })
+    expect(dockOfRead(checked([...all.slice(0, 2), ARMOUR], TILES))).toMatchObject({ main: 'passed', held: true, notGood: true })
+    expect(dockOfRead(checked(all, { ...TILES, rights: { mayPass: false, statementNeeded: false } }))).toMatchObject({ main: 'passed' })
+    expect(dockOfRead(checked(all, null))).toMatchObject({ main: 'passed' })
+    expect(dockOfRead(checked(all, { ...TILES, way: { way: 'PAGE', why: 'PLAN' } }))).toMatchObject({ main: 'passed' })
+  })
+
+  it('a check on its own page is said so; a basket of parts has no such line', () => {
+    expect(passesHere(TILES)).toBe(true)
+    expect(checkedOnItsPage({ ...TILES, way: { way: 'PAGE', why: 'PLAN' } })).toBe(true)
+    expect(checkedOnItsPage({ ...TILES, way: { way: 'PAGE', why: 'PART' } })).toBe(false)
+  })
+
+  it('the dock draws the three words in every floor language', () => {
+    const dock = dockOfRead(checked([plain('STITCH', 'Stitching', true)], TILES))
+    const words = { en: ['Not good', 'Passed and release'], it: ['Non va bene', 'Superato e rilascia'], ur: ['ٹھیک نہیں', 'پاس اور ریلیز'] }
+    for (const locale of LOCALES) {
+      const html = draw(createElement(BasketDock, { model: { dock, next: null, here: null, canAsk: false, busy: false, problem: null }, onAction: () => undefined }), locale)
+      for (const word of words[locale]) expect(html, locale).toContain(word)
+    }
+  })
+
+  it('one client id for the press: the PIN asked keeps the same body; a statement is asked first where no worker is named', () => {
+    const held = signOpened({ act: 'pass', clientEventId: 'press-0001', operationId: 'op-5', check: TILES })
+    expect(held).toMatchObject({ stage: 'sending', body: { clientEventId: 'press-0001', workOrderOperationId: 'op-5' } })
+    const pin = signAfter(held, { kind: 'stepUp' })!
+    expect(pin).toMatchObject({ stage: 'pin', busy: false, pinProblem: null, body: held.body })
+    expect(signAfter(pin, { kind: 'stepUp' })).toMatchObject({ pinProblem: 'unavailable' })
+    expect(signAfter(held, { kind: 'refused', code: 'CHECK_POINTS', message: '', fix: null })).toBeNull()
+    expect(signOpened({ act: 'pass', clientEventId: 'press-0002', operationId: 'op-5', check: { ...TILES, rights: { mayPass: true, statementNeeded: true } } }).stage).toBe('statement')
+    expect(signOpened({ act: 'release', clientEventId: 'press-0003', operationId: 'op-6', check: null }).body).toEqual({ clientEventId: 'press-0003' })
+  })
+
+  it('it is sent to the one command, never to the queue; its undo names the release', async () => {
+    const writes: { path: string; body: unknown }[] = []
+    const request = async <T,>(method: HttpMethod, path: string, options: RequestOptions<T> = {}): Promise<T> => {
+      if (method === 'GET') return {} as T
+      writes.push({ path, body: options.body })
+      const answer = { bundleId: 'bnd-1', code: 'B-0008D1', released: true, release: { id: 'rel-1' }, labels: { printed: 1, problem: null } }
+      return (options.schema ? options.schema.parse(answer) : answer) as T
+    }
+    const api: ApiClient = { request, get: (path, options) => request('GET', path, options), post: (path, options) => request('POST', path, options), bytes: async () => { throw new Error('no files here') } }
+    expect(await passAndRelease(api, 'bnd-1', { clientEventId: 'press-0001' })).toMatchObject({ ok: true, value: { release: { id: 'rel-1' } } })
+    expect(await undoRelease(api, 'bnd-1', { clientEventId: 'undo-0001', releaseId: 'rel-1' })).toMatchObject({ ok: true })
+    expect(await runReleaseUndo(api, false, { bundleId: 'bnd-1', releaseId: 'rel-1' })).toBe('failed')
+    expect(await runReleaseUndo(api, true, { bundleId: 'bnd-1', releaseId: 'rel-1', actKey: 'undo-0002' })).toBe('undone')
+    expect(writes).toEqual([
+      { path: '/production/baskets/bnd-1/pass-and-release', body: { clientEventId: 'press-0001' } },
+      { path: '/production/baskets/bnd-1/release/undo', body: { clientEventId: 'undo-0001', releaseId: 'rel-1' } },
+      { path: '/production/baskets/bnd-1/release/undo', body: { clientEventId: 'undo-0002', releaseId: 'rel-1' } },
+    ])
+  })
+})
+
+describe('a checked basket whose release waits', () => {
+  const OTTO = { name: 'Otto Owner', where: 'OFFICE' as const }
+
+  it('a paper: what is missing, who adds it and when they were told; the check is kept; no Release for this reader', () => {
+    const standing: StandingCheck = { ...STANDING, waits: [{ code: 'DOCUMENTS', paper: true, people: [OTTO], toldAt: '2026-12-22T09:32:00.000Z' }] }
+    const html = draw(createElement(CheckCard, { standing, busy: false, onRelease: () => undefined }))
+    expect(html).toContain('The EU declaration or the user leaflet is missing')
+    expect(html).toContain('Otto Owner adds it.')
+    expect(html).toContain('Told at')
+    expect(html).toContain('Your check is kept')
+    expect(html).not.toContain('>Release<')
+    // Nobody was told: nothing says so.
+    expect(draw(createElement(CheckCard, { standing: { ...standing, waits: [{ ...standing.waits[0]!, toldAt: null }] }, busy: false, onRelease: () => undefined }))).not.toContain('Told at')
+  })
+
+  it('a second person: the reason, who can now; "Release" for whoever may', () => {
+    const standing: StandingCheck = { ...STANDING, faults: 'one zip is stiff', secondPerson: { people: [{ name: null, where: 'SIGNED_IN' }, OTTO], toldAt: null } }
+    const mine = draw(createElement(CheckCard, { standing, busy: false, onRelease: () => undefined }))
+    expect(mine).toContain('A second person must release it')
+    expect(mine).toContain('one zip is stiff')
+    expect(mine).toContain('An inspector')
+    expect(mine).toContain('In the office')
+    const other = draw(createElement(CheckCard, { standing: { ...standing, mine: false, mayRelease: true }, busy: false, onRelease: () => undefined }))
+    expect(other).toContain('Release')
+    expect(other).not.toContain('Who can do it now?')
+  })
+
+  it('opened from Quality while it stands at Packing: its page with "Next basket", not "another department"; a released one as before', () => {
+    const elsewhere = { departmentId: 'dept-5', sameDepartment: false, onRoute: true, takeHereOperationId: null }
+    const read = basketRead({ here: elsewhere, check: { way: null, rights: null, standing: STANDING } })
+    expect(waitingCheckOf(read.check)).toBe(STANDING)
+    expect(dockOfRead(read)).toEqual({ kind: 'nextBasket' })
+    expect(dockOfRead(basketRead({ here: elsewhere, check: { way: null, rights: null, standing: { ...STANDING, release: { id: 'rel-1' } } } })).kind).not.toBe('nextBasket')
+  })
+
+  it('a wait the phone has no words for says that something is open, never the server sentence', () => {
+    expect(waitWordsOf('CERTIFICATE')).toBe('CERTIFICATE')
+    expect(waitWordsOf('QUANTITY')).toBe('other')
+  })
+})
+
+describe('"Not good" and the home', () => {
+  it('the six words: the note keeps the English word, every reader reads it in their language; own words stay', () => {
+    expect(FAULT_WORDS.map((fault) => fault.words.en)).toEqual(['Stitching', 'Measures', 'Logos', 'Colour', 'Zips', 'Damaged'])
+    expect(faultOfNote('Zips', 'it')).toBe('Cerniere')
+    expect(faultOfNote('the left sleeve is open', 'ur')).toBe('the left sleeve is open')
+  })
+
+  it('"To check": the baskets at Quality, then the checked ones that wait, once each; nobody else gets the list', () => {
+    const [one, two, three] = basketHome().here
+    const here = [{ ...one!, check: { state: 'TO_CHECK' as const, mine: false } }, two!]
+    const waits = [{ ...three!, check: { state: 'SECOND_PERSON' as const, mine: true } }, here[0]!]
+    expect(toCheckOf({ checks: { waits, released: [] } }, here)).toMatchObject({ rows: [{ code: one!.code }, { code: three!.code }], rest: [{ code: two!.code }] })
+    expect(toCheckOf({ checks: null }, here)).toBeNull()
+    const lists = homeOf(basketHome({ here, checks: { waits, released: [] } }), [])
+    expect(lists.toCheck?.rows).toHaveLength(2)
+    expect(lists.here.map((row) => row.code)).toEqual([two!.code])
+    expect(homeOf(basketHome(), []).toCheck).toBeUndefined()
+  })
+
+  it('the size stands big', () => {
+    expect(draw(createElement(SizeChip, { size: '52' }))).toContain('<bdi>52</bdi>')
+  })
+})

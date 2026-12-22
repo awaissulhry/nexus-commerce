@@ -15,11 +15,15 @@ import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { fetchBasket, moveBaskets, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+import { fetchBasket, moveBaskets, passAndRelease, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 // owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
 import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhotoStepsOf, noPhotoWarnings, type NoPhotoHeld } from '../no-photo'
 import { floorStepUp } from '../../tasks/shared/step-up'
 import { HELP_READY } from '../help'
+// The final check on this page: its points, the press and its PIN, "Not good" with one word.
+import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
+import { followed } from '../../queue/online-first'
+import { checkedOnItsPage, signAfter, signOpened, takenOff, ticked, type SignHeld } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
@@ -99,6 +103,14 @@ import type { Translate } from '../../../lib/i18n/messages'
  * The worker's name never appears; the customer is its CODE.
  */
 
+/**
+ * The final check on this page (../check): a tile with points opens them first, the tick carries them; a tick comes off again until the
+ * basket is passed. "Passed and release" is ONE act under one client id: the ticks kept on the phone reach the office first, then the
+ * press goes (online only, a signature never waits on a phone), the API asks the PIN and the same press goes again. Released: home, with
+ * its Undo on the bar. Something missing: the check is kept, and the page says what is missing and who adds it. A second person's
+ * "Release" is the same act on a basket that is checked. "Not good" sends the basket back with one word.
+ */
+
 /** How long the dock's short message stands (P/ui.js toast). */
 const SAID_MS = 2600
 
@@ -141,6 +153,10 @@ export function BasketPage({ code }: { readonly code: string }) {
   const kindReason = useRef<{ readonly operationId: string; readonly reason: string } | null>(null)
   // owr-a-ns5: the "No photo possible" the page holds (the step, the tick's body under one client id, the reason, the PIN step).
   const [noPhoto, setNoPhoto] = useState<NoPhotoHeld | null>(null)
+  // The final check: the tile whose points stand open, "Not good" (its words, or the photo first), the press and its PIN.
+  const [pointsCode, setPointsCode] = useState<string | null>(null)
+  const [notGood, setNotGood] = useState<'words' | 'photo' | null>(null)
+  const [sign, setSign] = useState<SignHeld | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -480,7 +496,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     await read(scanned)
   }
 
-  const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string) =>
+  const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string, faultNote?: string) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
       // owb-fl6: where it was and where it goes (the Undo bar's, and owr-s5-26 step 2: My record's "Basket B-… · from → to", P/core.js:584).
@@ -490,7 +506,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       // Fix round 21 Dec (FR-5, R3 #1): "Not good: send back" follows the basket's quality ticks kept on the phone, as Passed does — online
       // they are answered first; not answered (no network) → the move is kept behind them. Take it here follows nothing (as before).
       const after = kind === 'BACK' ? ticksOf(view.basket.code) : undefined
-      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}) }, { code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) }, after)
+      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const, ...(faultNote ? { note: faultNote } : {}) } : {}) }, { code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) }, after)
+      setNotGood(null)
       let groupId: string | null = null
       if (!sent.kept) {
         if (!sent.answer.ok) return sent.answer.problem
@@ -548,6 +565,81 @@ export function BasketPage({ code }: { readonly code: string }) {
       return null
     })
 
+  // ---- the final check: "Passed and release", a second person's "Release" ---------------------------------------------------------------
+  const sayShort = (words: string) => {
+    if (qcSaidTimer.current) clearTimeout(qcSaidTimer.current)
+    setQcSaid(words)
+    qcSaidTimer.current = setTimeout(() => setQcSaid(null), SAID_MS)
+  }
+
+  /** One try of the press, always the same body. The PIN asked: its step; anything else ends the press here. */
+  const sendSign = async (held: SignHeld) => {
+    if (!view) return
+    setSign({ ...held, busy: true, pinProblem: null })
+    setProblem(null)
+    // The check is made of this person's ticks: those still on the phone reach the office first (the queue sends them in order).
+    const reached = navigator.onLine && (await followed(queue, ticksOf(view.basket.code)).catch(() => false))
+    const answer = reached ? await passAndRelease(api, view.basket.id, held.body) : null
+    if (!answer || (!answer.ok && answer.problem.kind === 'offline')) {
+      setSign(null)
+      feedback('error')
+      return setProblem(tb('check.needsNetwork'))
+    }
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      const next = signAfter(held, answer.problem)
+      setSign(next)
+      if (next) return
+      feedback('error')
+      setProblem(said(answer.problem))
+      return void read(scanned)
+    }
+    setSign(null)
+    feedback('success')
+    const { release, labels } = answer.value
+    if (release) {
+      const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
+      undoStore.put(me.worker.id, { kind: 'release', releaseId: release.id, bundleId: view.basket.id, code: view.basket.code, ...(labels.problem ? { labelProblem: true } : {}), pic })
+      return goHome()
+    }
+    // Checked and signed; its release waits: the page says what for.
+    await read(scanned)
+  }
+
+  const openSign = (act: SignHeld['act']) => {
+    if (!view || sign) return
+    if (!online) return setProblem(tb('check.needsNetwork'))
+    const held = signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null })
+    setProblem(null)
+    if (held.stage === 'statement') return setSign(held)
+    void sendSign(held)
+  }
+
+  const pinSign = async (pin: string) => {
+    if (!sign || sign.busy) return
+    setSign({ ...sign, busy: true, pinProblem: null })
+    const problem = noPhotoPinProblem(await floorStepUp(api, pin))
+    if (problem === 'signedOut') return void sessionEnded()
+    if (problem) return setSign({ ...sign, busy: false, pinProblem: problem })
+    await sendSign(sign)
+  }
+
+  /** A tick, with the points that stood on the screen, or taken off again: kept on the phone first, as every tick. */
+  const tickStep = (stepCode: string, given: { readonly points?: readonly string[]; readonly notOnIt?: readonly string[]; readonly off?: true } = {}) => {
+    const operationId = view ? hereOperationOf(view) : null
+    if (!view || !operationId) return
+    void tickQuality(queue, { code: view.basket.code, workOrderOperationId: operationId, stepCode, ...(given.points ? { points: given.points } : {}), ...(given.off ? { outcome: 'TAKEN_OFF' as const } : {}) })
+      .then(() => {
+        feedback('success')
+        setSteps((now) => (given.off ? takenOff(now, stepCode) : ticked(now, stepCode, given.notOnIt)))
+        setPointsCode(null)
+      })
+      .catch(() => {
+        feedback('error')
+        setProblem(tb('dock.failed'))
+      })
+  }
+
   const onDock = (action: DockAction) => {
     // owr-s5-pr2a (C12, C13, C19): the pass of the hold, for who may pass it (a held dock draws it too).
     if (action === 'pass') return openPass()
@@ -564,10 +656,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void timing('pause')
       case 'done':
         if (dock.kind === 'working' && dock.held && view) {
-          if (qcSaidTimer.current) clearTimeout(qcSaidTimer.current)
-          setQcSaid(qcFirstWords(tb, qcNeedsOf(steps, view.quality)))
-          qcSaidTimer.current = setTimeout(() => setQcSaid(null), SAID_MS)
-          return
+          return sayShort(qcFirstWords(tb, qcNeedsOf(steps, view.quality)))
         }
         return void done()
       case 'sawDesign':
@@ -585,6 +674,12 @@ export function BasketPage({ code }: { readonly code: string }) {
         return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
       case 'override':
         return openOverride()
+      case 'release':
+        return openSign('pass')
+      case 'notGood':
+        return setNotGood('words')
+      case 'nextBasket':
+        return goHome()
     }
   }
 
@@ -603,24 +698,21 @@ export function BasketPage({ code }: { readonly code: string }) {
     const operationId = hereOperationOf(view)
     switch (action.type) {
       case 'tick':
-        if (!operationId) return
-        void tickQuality(queue, { code: view.basket.code, workOrderOperationId: operationId, stepCode: action.code })
-          .then(() => {
-            feedback('success')
-            setSteps((now) => stepDone(now, action.code))
-          })
-          .catch(() => {
-            feedback('error')
-            setProblem(tb('dock.failed'))
-          })
-        return
+        return tickStep(action.code, action.marks ? { points: action.marks, notOnIt: action.notOnIt ?? [] } : {})
+      case 'takeOff':
+        return tickStep(action.code, { off: true })
+      case 'points':
+        return setPointsCode(action.code)
+      case 'openPage':
+        return store.openWith(TASK_ROUTES.final, view.basket.workOrderNumber)
       case 'photo': {
         if (!online) return setProblem(tb('qc.photoOffline'))
         const step = steps.find((one) => one.code === action.code)
         return setPhoto({ code: action.code, words: step?.words ?? action.code })
       }
+      // "Not good" asks what is wrong first: one tap on a word sends it back.
       case 'sendBack':
-        return back ? void move('BACK', back.operationId) : undefined
+        return back ? setNotGood('words') : undefined
       // owr-a-ns5 (no-stops S5): the team leader's "No photo possible: ‹step›…" — ONE client id for the tick, its reason and its PIN.
       case 'noPhoto': {
         if (!online) return setProblem(tb('dock.needsNetwork'))
@@ -694,6 +786,29 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void pinNoPhoto(action.pin)
       case 'noPhotoClose':
         return noPhoto?.busy ? undefined : setNoPhoto(null)
+      // The final check: a tile's points, "Not good" and its photo, the signature, a second person's Release.
+      case 'pointsTick':
+        return tickStep(action.code, { points: action.marks, notOnIt: action.notOnIt })
+      case 'pointsOff':
+        return tickStep(action.code, { off: true })
+      case 'pointsClose':
+        return setPointsCode(null)
+      case 'notGood':
+        return back ? void move('BACK', back.operationId, action.note) : undefined
+      case 'notGoodPhoto':
+        return setNotGood('photo')
+      case 'notGoodPhotoClose':
+        return setNotGood('words')
+      case 'notGoodClose':
+        return setNotGood(null)
+      case 'signStatement':
+        return sign ? void sendSign({ ...sign, stage: 'sending', body: { ...sign.body, notMakerStatement: true } }) : undefined
+      case 'signPin':
+        return void pinSign(action.pin)
+      case 'signClose':
+        return sign?.busy ? undefined : setSign(null)
+      case 'releaseChecked':
+        return openSign('release')
       // owr-s5-ov-c2a (C35): the override pop-up — Cancel closes it (the refusal and its button stay), the PIN signs, the rest are its steps.
       case 'override':
         if (action.action.type === 'overrideClose') return setOverride(null)
@@ -723,8 +838,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
-        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
+        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
@@ -740,6 +855,11 @@ export function BasketPage({ code }: { readonly code: string }) {
         online,
         accessAsked,
         accessAskedAt,
+        points: steps.find((step) => step.code === pointsCode) ?? null,
+        notGood: notGood === 'words' && back && view ? { code: basketNameOf(view.basket.code), to: deptOf(back.department, locale)?.shortName ?? back.name, busy, language: locale } : null,
+        notGoodPhoto: notGood === 'photo',
+        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.basket.quantity }), name: me.worker.displayName } : null,
+        sentBack: view?.sentBack ? faultOfNote(view.sentBack.note, locale) : null,
       }}
       onFrame={onFrame}
       onAction={onAction}

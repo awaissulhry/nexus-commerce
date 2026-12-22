@@ -54,7 +54,7 @@ export interface OnlineFirstAction<Answer> {
  * True when nothing the act follows waits on the phone unanswered — after one send of the queue when something did. An action the office
  * answered "waiting" (another person's: its refusal says so) was answered: it holds nothing. A queue that cannot send holds nothing.
  */
-async function followed(queue: KeepsActions, after: ((item: QueueItem) => boolean) | undefined): Promise<boolean> {
+export async function followed(queue: KeepsActions, after: ((item: QueueItem) => boolean) | undefined): Promise<boolean> {
   if (!after || !queue.getSnapshot || !queue.sync) return true
   const unanswered = (items: readonly QueueItem[]) => items.some((item) => item.state === 'waiting' && item.refusal === null && after(item))
   if (!unanswered(queue.getSnapshot().items)) return true

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -9,6 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import type { Dock } from '../model'
 import { BASKET_NS, useDeptNumberWords } from '../parts'
 import '../basket.css'
+import '../check/check.css'
 
 /**
  * owb-fl5 step 3 (design § 5zf A–B "the dock", § 5zg A "Pause now stands beside Done"; P/fplus.js floorDock) — the ONE next action,
@@ -33,9 +34,11 @@ import '../basket.css'
  * a team leader, a floor inspector) — ONE button under the hold's note, in the team leader's purple: "Work on this basket anyway…" (in
  * the place of Ask your team leader; above the held acts of a work order on hold), "Run on, first piece pending…" for a first piece. It
  * opens the floor's "Do it anyway" window over the page (../anyway.ts).
+ * The final check: for who checks and releases, the last tick turns Passed into "Passed and release" (their PIN signs it), and "Not good"
+ * (red) stands beside Pause; a checked basket whose release waits has "Next basket".
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'nextBasket'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -105,6 +108,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
   let row: ReactNode = null
   let two = false
   let three = false
+  let four = false
   switch (dock.kind) {
     case 'none':
       if (!problem) return null
@@ -183,9 +187,20 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
         </>
       )
       break
+    case 'nextBasket':
+      row = (
+        <FloorButton size="lg" variant="primary" className={fill} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction('nextBasket')}>
+          {fw('dock.nextBasket')}
+        </FloorButton>
+      )
+      break
     case 'working': {
-      two = dock.pause !== (operation !== null)
-      three = dock.pause && operation !== null
+      const notGood = dock.notGood === true
+      const beside = Number(operation !== null) + Number(dock.pause) + Number(notGood)
+      two = beside === 1
+      three = beside === 2
+      four = beside === 3
+      const release = dock.main === 'release'
       row = (
         <>
           {operation}
@@ -194,11 +209,22 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
               {fw('dock.pause')}
             </FloorButton>
           ) : null}
-          <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={held} onClick={() => onAction('done')}>
-            <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
-            {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
-            <DockChip dept={model.next} ready={tb('state.READY')} />
-          </FloorButton>
+          {notGood ? (
+            <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side fw-bk-red" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={held} aria-haspopup="dialog" onClick={() => onAction('notGood')}>
+              {fw('dock.notGood')}
+            </FloorButton>
+          ) : null}
+          {release ? (
+            <FloorButton size="lg" variant="success" className="fw-bk-dock-main fw-bk-dock-release" icon={beside < 2 ? <ShieldCheck /> : undefined} heldReason={held} onClick={() => onAction('release')}>
+              <span className="fw-bk-dock-word">{fw('dock.release')}</span>
+            </FloorButton>
+          ) : (
+            <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={held} onClick={() => onAction('done')}>
+              <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
+              {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
+              <DockChip dept={model.next} ready={tb('state.READY')} />
+            </FloorButton>
+          )}
         </>
       )
       break
@@ -221,9 +247,9 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       {override}
       {/* owr-s5-pr2a: a work order on hold — the pass above its held acts */}
       {dock.kind === 'onHold' && pass ? <div className="fw-bk-dock-row">{pass}</div> : null}
-      {row ? <div className={three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
+      {row ? <div className={four ? 'fw-bk-dock-row is-four' : three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
       {/* owr-s5-43 step 5: the short message also where a step's own required check holds Done (not at Quality) */}
-      {dock.kind === 'working' && (dock.main === 'passed' || dock.held) ? (
+      {dock.kind === 'working' && (dock.main === 'passed' || dock.main === 'release' || dock.held) ? (
         <p className="fw-bk-dock-say" role="status" aria-live="polite">
           {model.said ?? ''}
         </p>

@@ -142,7 +142,10 @@
     "needsNetwork": "This needs the network. Try again when it is back.",
     "operation": "Operation",
     "pass": "Work on this basket anyway…",
-    "runOn": "Run on, first piece pending…"
+    "runOn": "Run on, first piece pending…",
+    "notGood": "Not good",
+    "release": "Passed and release",
+    "nextBasket": "Next basket"
   },
   "elsewhere": {
     "title": "This basket is in another department.",
@@ -159,7 +162,9 @@
     "photoFailed": "The photo did not go. Try again.",
     "photoOffline": "A photo needs the network.",
     "ticked": "ticked",
-    "noPhoto": "No photo possible: {step}…"
+    "noPhoto": "No photo possible: {step}…",
+    "countOf": "{done} of {total}",
+    "packingTitle": "Before it is packed"
   },
   "steps": {
     "title": "Steps · {code}",
@@ -239,13 +244,17 @@
     "way": {
       "takenBack": "Taken back",
       "startedFor": "Started for",
-      "doneFor": "Done for"
+      "doneFor": "Done for",
+      "released": "is released"
     },
     "float": {
       "takenBack": "{code}: taken back from {name}",
       "startedFor": "{code}: started for {name}",
-      "doneFor": "{code}: done for {name}"
-    }
+      "doneFor": "{code}: done for {name}",
+      "released": "{code} is passed and released"
+    },
+    "releaseLate": "Too late to undo here. Quality takes the release back in the office.",
+    "labelNotPrinted": "Its garment label did not print. Print it again from Labels."
   },
   "give": {
     "whom": "Give it to whom?",
@@ -400,7 +409,14 @@
     "BEHALF_NOTE_MISSING": "Say why in a few words.",
     "CHECKLIST_OPEN": "A quality point is not ticked yet. Tick every point and take every photo, then tap again.",
     "CHECKLIST_REPORTED": "This step is done already: its quality points are closed. If something is wrong, ask your team leader.",
-    "CHECKLIST_STEP_UNKNOWN": "This point is no longer part of this step. Open the basket again."
+    "CHECKLIST_STEP_UNKNOWN": "This point is no longer part of this step. Open the basket again.",
+    "CHECKLIST_POINTS": "Open the word, look at its points, then tick it.",
+    "CHECKLIST_NOT_TICKED": "This point has no tick to take off. Open the basket again.",
+    "CHECK_NOT_HERE": "This basket is not at the quality check now. Open it again.",
+    "CHECK_ON_ITS_PAGE": "This basket is checked in Final inspection, not here.",
+    "CHECK_POINTS": "A point is not looked at yet. Open the words that have no tick of yours.",
+    "BASKET_RELEASED": "This basket is released already. Take the release back first.",
+    "RELEASE_UNDO_LATE": "Too late to undo here. Quality takes the release back in the office."
   },
   "anyway": {
     "QUALITY_HOLD": "This basket is on quality hold.",
@@ -429,5 +445,69 @@
     "pinTitle": "Your PIN signs it",
     "pinMeaning": "No photo for “{step}” on basket {code}. Your PIN signs it as the team leader.",
     "cancel": "Cancel"
+  },
+  "check": {
+    "size": "Size",
+    "sizeWords": "size {size}",
+    "back": "Back",
+    "allGood": "All good",
+    "takeOff": "Take the tick off",
+    "pointsLook": "Look at each point on the garment. Then tick.",
+    "pointsOther": "Someone else ticked this. You sign it, so look at each point yourself.",
+    "pointsDone": "You looked at these points.",
+    "notOnIt": "Not on this garment",
+    "notOnItShort": "Not on it",
+    "notOnItFor": "{point}: not on this garment",
+    "onItsPage": "This basket is checked in Final inspection.",
+    "openPage": "Open Final inspection",
+    "needsNetwork": "No network. Your ticks are kept on this phone. Press again when the network is back.",
+    "signTitle": "Sign with your PIN",
+    "signPass": "{what}: passed and released by {name}",
+    "signRelease": "{what}: released by {name}",
+    "statementTitle": "Did you make it?",
+    "statementWhy": "The records here name no worker. Only a person who did not make this garment may release it.",
+    "statement": "I did not make these garments",
+    "notGoodTitle": "Not good: what is wrong?",
+    "notGoodLine": "One tap sends {code} back to {dept}. They read your word on the basket.",
+    "showFirst": "Show it first, if you want",
+    "photo": "Photo",
+    "sentBack": "Quality sent it back",
+    "passed": "Quality check passed",
+    "passedByYou": "Passed by you, {time}",
+    "passedAt": "Passed at {time}",
+    "adds": "{name} adds it.",
+    "officeAdds": "The office adds it.",
+    "officeClears": "The office clears it.",
+    "toldAt": "Told at {time}.",
+    "keptYours": "Your check is kept",
+    "kept": "The check is kept",
+    "keptAdds": "{name} adds the paper and releases it. Until then it waits for its release.",
+    "keptOffice": "The office clears it and releases it. Until then it waits for its release.",
+    "second": "A second person must release it",
+    "secondFault": "It was passed with a small fault: {words}",
+    "secondRule": "The rule for this customer or company asks for it.",
+    "whoNow": "Who can do it now?",
+    "anInspector": "An inspector",
+    "release": "Release",
+    "toCheck": "To check",
+    "chipSecond": "2nd person",
+    "chipRelease": "Release waits",
+    "releasedToday": "Released today: {count}",
+    "releasedSee": "See them, or take one back",
+    "releasedTitle": "Released today",
+    "undoFor": "Undo the release of {code}",
+    "undoOffice": "It went on. The office takes it back.",
+    "wait": {
+      "DOCUMENTS": "The EU declaration or the user leaflet is missing",
+      "CERTIFICATE": "The certificate is missing",
+      "COMPLIANCE": "A safety paper is missing",
+      "LOTS": "A material waits for its own release",
+      "LABELS": "The garment label is missing",
+      "other": "Something is still open"
+    },
+    "where": {
+      "OFFICE": "In the office",
+      "SIGNED_IN": "Signed in"
+    }
   }
 }
