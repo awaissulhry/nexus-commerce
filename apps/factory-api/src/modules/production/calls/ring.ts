@@ -80,9 +80,11 @@ export async function pressedAgain(caller: CommandCaller, call: CallRow, pressed
 /**
  * An old call never swallows the press of today: the person's open calls with no sign of life for half an hour are closed by the system, by
  * nobody ("not closed by anybody"), and the press is a new call. One that names nobody may be another person's, who still lies there: it stays
- * open and is rung again beside the new one (factory-domain `givesWay`). Each in its own command; one that cannot be closed stays.
+ * open and is rung again beside the new one (factory-domain `givesWay`). Each in its own command; one that cannot be closed stays. The answer: those
+ * that were closed, which the new call names as led to it (./station.ts `RaiseInput.after`).
  */
-export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promise<void> {
+export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promise<readonly string[]> {
+  const gone: string[] = []
   const open = await caller.withClient((db) => safetyCallsOf(db, who))
   for (const old of open.filter((call) => isOldCall(call, call.comers, who.pressedAt))) {
     try {
@@ -98,10 +100,12 @@ export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promis
         await giveWayInCommand(tools, call, 'Not closed by anybody: the person called anew.')
         return { callId: call.id }
       })
+      if (goes) gone.push(old.id)
     } catch {
       // It closed meanwhile, or could not be closed: the press goes on, and rings the open call again.
     }
   }
+  return gone
 }
 
 /** The calls for a person hurt that are due to ring again at this moment, rung; how many (one tenant, its system's caller). */

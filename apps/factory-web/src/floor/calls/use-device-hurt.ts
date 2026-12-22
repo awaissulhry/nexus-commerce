@@ -28,6 +28,8 @@ const deviceHurt = z.object({
       place: z.string().nullable(),
       /** Nobody knows where the person is: it is asked now. */
       asksPlace: z.boolean(),
+      /** The place is told on this device, so a wrong one can be put right. */
+      changesPlace: z.boolean(),
       /** It can be taken back here: pressed by mistake. */
       mistake: z.boolean(),
     }),

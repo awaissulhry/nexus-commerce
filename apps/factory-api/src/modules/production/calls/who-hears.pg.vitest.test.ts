@@ -517,7 +517,9 @@ describe('a person hurt is never answered by an old call, and never silent while
     // The old one is closed by nobody, in words, by the system.
     expect(await admin(`SELECT status::text AS status, "cancelledById" AS by, "lapsedAt" IS NOT NULL AS lapsed FROM "HelpCall" WHERE id = $1`, [monday.id])).toEqual([{ status: 'CANCELLED', by: null, lapsed: true }])
     expect((await admin(`SELECT reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.lapseCall'`, [monday.id]))[0]!.reason).toContain('Not closed by anybody')
-    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED' })
+    // It leads to the new one; who was coming then reads no other place, because it is the same.
+    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED', outcome: { recordType: 'HelpCall', recordId: today.id } })
+    expect((await ok('line', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ id: today.id, before: null })
   })
 
   it('pressed again while it is open: everybody hears it again, once for each press; the second tap of one press rings nothing', async () => {

@@ -19,7 +19,7 @@ import { safetyTypeOf } from './hurt'
 import { closedSafetyOf, safetyCallsOf, type Presser } from './own'
 import { lapseOldCalls, pressedAgain } from './ring'
 import { routedStationOf } from './routed-station'
-import { knownPlaceOf, raiseCallInCommand, stepInCommand, tellPlace } from './station'
+import { AlreadyOpen, isOpenCallClash, knownPlaceOf, raiseCallInCommand, stepInCommand, tellPlace } from './station'
 import { callByClientEvent, readCall, siteOf, stationOf, type CallRow } from './store'
 
 /**
@@ -53,9 +53,10 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
 
   const type = await safetyTypeOf(system, { id: device.siteId, companyId: device.companyId }, key)
   const who = presserOf(device, type, sentAtOf(occurredAt, now))
-  await lapseOldCalls(system, who)
+  const after = await lapseOldCalls(system, who)
   // An old one is no answer to this press (it was rung again beside it); of the others nobody knows whose it is, so all of them ring.
-  const open = (await system.withClient((db) => safetyCallsOf(db, who))).filter((call) => !isOldCall(call, call.comers, who.pressedAt))
+  const alive = async () => (await system.withClient((db) => safetyCallsOf(db, who))).filter((call) => !isOldCall(call, call.comers, who.pressedAt))
+  const open = await alive()
   if (open.length > 0 && !body.another) {
     for (const call of open) await pressedAgain(system, call, who.pressedAt, `${key}:${call.id}`)
     return { call: { id: open.at(-1)!.id }, existing: true }
@@ -75,13 +76,14 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   const place = standsAt ? null : await knownPlaceOf(system, device.companyId, { departmentId: then?.departmentId ?? null, lineId: device.lineId })
   try {
     const { result } = await command(system, { name: 'production.sendDeviceCall', idempotencyKey: key, input: { deviceId: device.id }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
-      const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })
+      const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), after, another: body.another, type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })
       return { callId: id }
     })
     return { call: { id: result.callId }, existing: false }
   } catch (error) {
-    // Two taps in one moment: the one that was first is the device's call.
-    const won = (await system.withClient((db) => safetyCallsOf(db, who))).at(-1)
+    // Two taps in one moment: the one that was first is the device's call. Whatever else went wrong is said, so that the press is sent again: it
+    // must never pass for the call of somebody else.
+    const won = error instanceof AlreadyOpen || isOpenCallClash(error) ? (await alive()).at(-1) : undefined
     if (won) return { call: { id: won.id }, existing: true }
     throw error
   }
@@ -145,10 +147,12 @@ export async function deviceHurt(auth: OfficeAuth, request: FastifyRequest) {
       place: call.place,
       /** Sent from no station, and nobody knows where: asked now. */
       asksPlace: call.standsElsewhere && call.place === null,
+      /** Told on this device, so it can be put right here. */
+      changesPlace: call.standsElsewhere,
       mistake: takesBack(call, now),
     })),
   )
-  const asks = calls.some((call) => call.asksPlace)
+  const asks = calls.some((call) => call.changesPlace)
   return {
     emergency,
     call: calls.at(-1) ?? null,

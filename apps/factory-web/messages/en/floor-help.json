@@ -155,7 +155,8 @@
     "inWords": "Your call is sent. Use “Add details” to say where you are."
   },
   "noNetwork": {
-    "title": "No network: nobody can be called from here now",
-    "body": "Call out loud, or use the line lamp. Then try again."
+    "title": "No network now",
+    "noAnswer": "The office does not answer now",
+    "body": "Press the red button: the call goes out by itself when the network is back. Call out loud too."
   }
 }
