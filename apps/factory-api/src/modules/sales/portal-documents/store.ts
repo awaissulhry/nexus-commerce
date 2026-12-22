@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { SHOWN_INVOICE_STATUSES } from '@nexus/factory-domain/sales/portal-documents/library'
 // B-W2b-401: never a self-invoice in the portal.
 import { SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
-import { STYLE_SELECT } from '../../product/compliance/read'
+import { documentsInForce, STYLE_SELECT } from '../../product/compliance/read'
 import { plainFloorNames } from '../../../platform/files/content-wall' // session 5 N23
 
 /**
@@ -143,9 +143,13 @@ export type ComplianceRow = Prisma.ComplianceDocumentGetPayload<{ select: typeof
 export const readComplianceDocuments = (db: Reader, ids: readonly string[]): Promise<ComplianceRow[]> =>
   ids.length === 0 ? Promise.resolve([]) : db.complianceDocument.findMany({ where: { id: { in: [...ids] } }, select: COMPLIANCE_SELECT })
 
-/** The issued declarations and leaflets of these styles (to name the newer one of a withdrawn revision). */
-export const readIssuedDocumentsOfStyles = (db: Reader, styleIds: readonly string[]): Promise<ComplianceRow[]> =>
-  styleIds.length === 0 ? Promise.resolve([]) : db.complianceDocument.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ISSUED' }, select: COMPLIANCE_SELECT, orderBy: [{ revision: 'desc' }] })
+/** The issued declarations and leaflets of these styles with their signed file in force (to name the newer one of a withdrawn revision). */
+export async function readIssuedDocumentsOfStyles(db: Reader, styleIds: readonly string[]): Promise<ComplianceRow[]> {
+  if (styleIds.length === 0) return []
+  const rows = await db.complianceDocument.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ISSUED' }, select: COMPLIANCE_SELECT, orderBy: [{ revision: 'desc' }] })
+  const inForce = await documentsInForce(db, rows.map((row) => row.id))
+  return rows.filter((row) => inForce.has(row.id))
+}
 
 export const GENERATED_SELECT = { fileId: true, kind: true, version: true, language: true, number: true, recordType: true, recordId: true } as const satisfies Prisma.GeneratedDocumentSelect
 export type GeneratedRow = Prisma.GeneratedDocumentGetPayload<{ select: typeof GENERATED_SELECT }>

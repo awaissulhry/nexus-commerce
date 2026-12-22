@@ -45,6 +45,7 @@ const qualityId = newId()
 const SESSIONS: Record<string, SessionContext> = {
   quality: office(qualityId, [grant([VIEW, MANAGE, 'compliance.gates.override'])]),
   viewer: office(newId(), [grant([VIEW])]),
+  papers: office(newId(), [grant([VIEW, 'compliance.declarations.manage', 'files.upload', 'files.read'])]),
   companyB: office(newId(), [grant([VIEW, MANAGE], [ids.companyB])]),
   planner: office(newId(), [grant(['workorders.view', 'workorders.manage', 'workorders.release', VIEW])]),
   // B-W2b-266: a reader of the board who also reads lots (the Cr VI tile).
@@ -174,6 +175,28 @@ describe('the one gate (PRD-272)', () => {
     expect(decision.lines.find((line: Json) => line.requirement.code === 'CERT-COVERAGE')).toMatchObject({ blocks: true, locked: false })
     expect(decision.lines.find((line: Json) => line.requirement.code === 'LABEL-LANGUAGE')).toMatchObject({ blocks: false })
     expect(await events(`e."subjectId" = $2 AND r.code = 'DOC-IT'`, [draftWorkOrder])).toEqual([])
+  })
+
+  it('an issued paper counts only with its signed file in force: taken back it is missing at every gate, put back it is there again', async () => {
+    const [order] = await admin<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE id = $1`, [draftWorkOrder])
+    const paper = newId()
+    const file = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "ComplianceDocument" (id, "tenantId", "companyId", "styleId", kind, origin, language, revision, status, "makerName", "makerAddress", standards, "issuedAt", "updatedAt")
+      VALUES ('${paper}', '${ids.tenant}', '${ids.companyA}', '${order!.styleId}', 'DECLARATION_OF_CONFORMITY', 'SIGNED', 'it', 1, 'ISSUED', 'Made-up maker', '{}', '{}', now(), now());
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, status, "availableAt", "retainUntil")
+      VALUES ('${file}', '${ids.tenant}', '${ids.companyA}', gen_random_uuid(), 'made-up/${file}', 'DOCUMENT', 'application/pdf', 3, repeat('a', 64), 'signed.pdf', 'ComplianceDocument', '${paper}', '{OFFICE}', 'AVAILABLE', now(), now() + interval '10 years');
+      END $$`)
+    const lineAt = async (gate: string) => (await ok(call('viewer', 'GET', `/compliance/gates/check?gate=${gate}&subjectType=WorkOrder&subjectId=${draftWorkOrder}`))).decisions[0].lines.find((line: Json) => line.requirement.code === 'DOC-IT').state as string
+    const press = (act: string) => ok(call('papers', 'POST', `/product/styles/${order!.styleId}/compliance/documents/${paper}/files/${file}/${act}`))
+    const there = [await lineAt('WORK_ORDER_RELEASE'), await lineAt('SHIPMENT')]
+    expect(there).not.toContain('MISSING')
+    expect((await press('take-back')).document).toMatchObject({ status: 'ISSUED', currentFile: null })
+    expect([await lineAt('WORK_ORDER_RELEASE'), await lineAt('SHIPMENT')]).toEqual(['MISSING', 'MISSING'])
+    await press('put-back')
+    expect([await lineAt('WORK_ORDER_RELEASE'), await lineAt('SHIPMENT')]).toEqual(there)
+    // As it was, for the cases after this one.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "StoredFile" WHERE id = '${file}'; DELETE FROM "ComplianceDocument" WHERE id = '${paper}'; END $$`)
   })
 
   it('a label check plugs in by name (the hook for B-W2b-253): computed by the plug, MANUAL without it', async () => {

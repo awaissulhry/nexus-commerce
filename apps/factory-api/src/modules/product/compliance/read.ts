@@ -187,6 +187,16 @@ export function currentFileOf(files: readonly FileRow[]): FileRow | null {
   )
 }
 
+/**
+ * THE rule of every reader that asks whether a paper is there: "issued" is not enough, its signed file is in force too. A file taken back
+ * leaves its document issued (a new file follows on it): until then the paper is missing, at the check of the market too. Of these documents:
+ * those with a file in force.
+ */
+export async function documentsInForce(client: Reader, documentIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const files = await readDocumentFiles(client, documentIds)
+  return new Set(documentIds.filter((id) => currentFileOf(files.filter((file) => file.recordId === id)) !== null))
+}
+
 /** Made after the other file (the ids are UUIDv7: time ordered, for files made in the same millisecond). */
 const newer = (file: FileRow, than: FileRow): boolean => file.createdAt.getTime() > than.createdAt.getTime() || (file.createdAt.getTime() === than.createdAt.getTime() && file.id > than.id)
 
