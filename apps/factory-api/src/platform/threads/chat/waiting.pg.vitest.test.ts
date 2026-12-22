@@ -1,7 +1,9 @@
+import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
-import type { CommandCaller } from '../../../core/command'
+import { command, type CommandCaller } from '../../../core/command'
+import { readOfficeOrderFiles } from '../../../modules/sales/orders/order-files'
 import { useServerClock } from '../../../core/time'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -11,8 +13,14 @@ import { startHarness, type Browser, type Harness } from '../../auth/sessions/te
 import { listFiles, storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
+import { fanOut } from '../../notifications/fan-out'
+import { partnerFanOut } from '../../portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../portal/notifications/mail'
+import { unsentMessages } from '../../privacy/erasure/sources/shared'
+import type { PersonFacts } from '../../privacy/erasure/sources/type'
 import { readThread } from '../threads'
 import { chatWaitHandler, sendDue, sendWaiting, undoWaiting, writeToCustomer } from './waiting'
+import { sweepChatWaits } from './waiting-sweep'
 import { adminOf, DESIGNER, everywhere, idOf, officeAs, onlyParty, OWNER, planted, portalAs, SALES, s3World, written, type S3World } from './testing/s3-world'
 
 /**
@@ -125,6 +133,25 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     expect(await visible(third.id)).toEqual({ visibility: ['OFFICE'], partyId: null })
   })
 
+  it('"remind me if nobody answers" goes with the message, also with the page closed: one reminder at it, for its writer; taken back, none', async () => {
+    const reminders = () => adminOf(h)<{ userId: string; messageId: string; at: Date }>(`SELECT "userId"::text AS "userId", "messageId"::text AS "messageId", "remindAt" AS at FROM "Reminder" WHERE "recordId" = $1 ORDER BY "createdAt"`, [order])
+    const before = (await reminders()).length
+    const gone = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: taken back', remindInDays: 3 }, `wait-${newId()}`)).waiting
+    expect(gone.remindInDays).toBe(3)
+    expect((await undoWaiting(owner(), gone.id)).waiting.remindInDays).toBe(3) // the box has its tick again
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: which leather?', remindInDays: 3 }, `wait-${newId()}`)
+    expect(await reminders()).toHaveLength(before)
+    later(CHAT_WAIT_MS + 1)
+    expect(await sendDue(system(), waiting.id)).toBe('SENT') // the worker's: nobody's page is open
+    expect(await sendDue(system(), waiting.id)).toBe('SETTLED')
+    const [set, ...more] = (await reminders()).slice(before)
+    expect(more).toEqual([])
+    const sent = (await adminOf(h)<{ messageId: string }>(`SELECT "messageId"::text AS "messageId" FROM "ChatWait" WHERE id = $1`, [waiting.id]))[0]!
+    expect(set).toMatchObject({ userId: world.office.owner, messageId: sent.messageId })
+    expect(set!.at.getTime() - h.clock.now().getTime()).toBe(3 * 86_400_000)
+    expect(JSON.stringify((await buyer.get(`/portal/threads/SalesOrder/${order}`)).body)).not.toContain('remind')
+  })
+
   it('no right to share files: said at the press in words, nothing waits; a file the customer has already goes', async () => {
     const plain = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage')))
     const mine = await photo()
@@ -218,10 +245,224 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
   it('one that was taken up and never finished is taken up again; never two messages', async () => {
     const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: after a crash.' }, `wait-${newId()}`)
     await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'GOING', version = version + 1, "updatedAt" = $2 WHERE id = $1`, values: [waiting.id, h.clock.now()] }])
-    expect(await sendDue(system(), waiting.id)).toBe('SETTLED') // somebody has it
+    expect(await sendDue(system(), waiting.id)).toBe('GOING') // somebody has it: nobody may call that done
     later(61_000)
     expect(await sendDue(system(), waiting.id)).toBe('SENT')
     expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "bodyText" = 'Made-up: after a crash.'`))[0]!.n).toBe(1)
+  })
+})
+
+/** The tenant's system as the worker calls it, over a database that is away while `away` says so. */
+const shaky = (away: () => boolean): CommandCaller => {
+  const base = system()
+  return { factoryContext: base.factoryContext, withClient: (work) => (away() ? Promise.reject(new Error('the database is away')) : base.withClient(work)) }
+}
+const log = { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined } as never
+const howMany = async (body: string) => (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "bodyText" = $1`, [body]))[0]!.n
+const rowOf = async (id: string) => (await adminOf(h)<{ state: string; bodyText: string; extra: unknown }>(`SELECT state::text AS state, "bodyText", extra FROM "ChatWait" WHERE id = $1`, [id]))[0]!
+
+describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const jobOf = async (id: string) => {
+    const [event] = await adminOf(h)<{ payload: { waitId: string; goesAt: string } }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'thread.message_waits' AND payload->>'waitId' = $1`, [id])
+    const handler = chatWaitHandler({ sleep: async () => undefined })
+    return (caller: CommandCaller) => handler.handle({ type: 'thread.message_waits', tenantId: world.tenantId, payload: event!.payload } as never, { caller, attempt: 1, database: h.database })
+  }
+
+  it('the database is away while it goes, for longer than the job tries: no try ends as done, and the sweep sends it, once', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: through the storm.' }, `wait-${newId()}`)
+    const job = await jobOf(waiting.id)
+    later(CHAT_WAIT_MS + 1)
+    // Away from the moment it was taken up: the post fails, and letting it go fails too.
+    let asked = 0
+    await expect(job(shaky(() => ++asked > 2))).rejects.toThrow('the database is away')
+    expect((await rowOf(waiting.id)).state).toBe('GOING')
+    // The next tries come within the minute: not over, so the job says so instead of ending.
+    for (let n = 0; n < 3; n += 1) await expect(job(system())).rejects.toThrow('is not over yet (GOING)')
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 0, failed: 0 }) // a moment ago: somebody may have it
+    later(61_000)
+    // Nobody opened the chat.
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 1, failed: 0 })
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 0, failed: 0 })
+    await job(system()) // a late try of the job: over
+    expect(await howMany('Made-up: through the storm.')).toBe(1)
+    expect(await portalPage()).toContain('through the storm')
+  })
+
+  it('one failure of ours: it is let go, so the job’s next try sends it at once; the message was written already: still one', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: one hiccup.' }, `wait-${newId()}`)
+    const job = await jobOf(waiting.id)
+    later(CHAT_WAIT_MS + 1)
+    let failed = false
+    // It fails once, right after the message was written and before the row says so.
+    const once = shaky(() => false)
+    const hiccup: CommandCaller = {
+      factoryContext: once.factoryContext,
+      withClient: async (work) => {
+        if (!failed && (await howMany('Made-up: one hiccup.')) === 1) {
+          failed = true
+          throw new Error('the database is away')
+        }
+        return once.withClient(work)
+      },
+    }
+    await expect(job(hiccup)).rejects.toThrow('the database is away')
+    await job(system())
+    expect((await rowOf(waiting.id)).state).toBe('SENT')
+    expect(await howMany('Made-up: one hiccup.')).toBe(1)
+  })
+
+  it('a customer’s message the same: the sweep sends it as their own post', async () => {
+    const pressed = await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: from our side.' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })
+    const { waiting } = pressed.body as { waiting: { id: string } }
+    later(31_000 + CHAT_WAIT_MS) // its job is gone: nothing took it up
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 1, failed: 0 })
+    expect((await rowOf(waiting.id)).state).toBe('SENT')
+    expect(await howMany('Made-up: from our side.')).toBe(1)
+  })
+
+  it('its words are kept once: sent or taken back, they leave the table — both answers still say them', async () => {
+    const link = await written(h, world, ORDER(), { bodyText: 'Made-up: asked first', direction: 'INBOUND', channel: 'PORTAL' })
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: kept once', replyToMessageId: link.messageId }, `wait-${newId()}`)
+    expect(await rowOf(waiting.id)).toMatchObject({ state: 'WAITS', bodyText: 'Made-up: kept once' })
+    later(CHAT_WAIT_MS + 1)
+    expect((await sendWaiting(owner(), waiting.id)).waiting).toMatchObject({ state: 'SENT', body: 'Made-up: kept once', replyToMessageId: link.messageId })
+    expect(await rowOf(waiting.id)).toEqual({ state: 'SENT', bodyText: '', extra: {} })
+    const line = (await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 LIMIT 1`, [order]))[0]!.id
+    const back = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: taken back whole', replyToMessageId: link.messageId, about: { kind: 'SalesOrderLine', id: line } }, `wait-${newId()}`)).waiting
+    expect((await own()).find((one) => one.id === back.id)).toMatchObject({ about: { kind: 'SalesOrderLine', id: line } })
+    expect((await undoWaiting(owner(), back.id)).waiting).toMatchObject({ state: 'UNDONE', body: 'Made-up: taken back whole', replyToMessageId: link.messageId, about: { kind: 'SalesOrderLine', id: line } })
+    expect(await rowOf(back.id)).toEqual({ state: 'UNDONE', bodyText: '', extra: {} })
+    expect((await undoWaiting(owner(), back.id)).waiting.state).toBe('UNDONE')
+    // The database itself refuses a second copy, and a change of what a waiting one says.
+    const refused = (sql: string, id: string) => expect(adminOf(h)(sql, [id])).rejects.toMatchObject({ code: '23514' })
+    await refused(`UPDATE "ChatWait" SET "bodyText" = 'again' WHERE id = $1`, back.id)
+    const third = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: as it was written' }, `wait-${newId()}`)).waiting
+    await refused(`UPDATE "ChatWait" SET "bodyText" = 'other words', version = version + 1, state = 'GOING' WHERE id = $1`, third.id)
+    await refused(`UPDATE "ChatWait" SET version = version + 1, state = 'UNDONE' WHERE id = $1`, third.id)
+    await undoWaiting(owner(), third.id)
+  })
+})
+
+describe('the name of a file that goes to the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the uploaded name names another brand: no door of the portal says it — the chat, its list, search and media, the file and its download; the customer’s own file keeps its name', async () => {
+    const seq = (await adminOf(h)<{ seq: number }>(`SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1`, [order]))[0]!.seq
+    const BAD = 'Seed Brand Beta jacket'
+    // Real pictures: outside the office one goes as its copy without place and camera data only.
+    const picture = () => sharp({ create: { width: 8, height: 8, channels: 3, background: { r: Math.floor(Math.random() * 255), g: 90, b: 120 } } }).jpeg().toBuffer()
+    const named = async (name: string, contentType = 'image/jpeg') =>
+      storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: contentType.startsWith('image/') ? 'PHOTO' : 'ATTACHMENT', originalName: name, contentType, body: contentType.startsWith('image/') ? await picture() : Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'] })
+    const [first, second, paper] = [await named(`${BAD} 1.jpg`), await named(`${BAD} 2.JPG`), await named(`${BAD}.pdf`, 'application/pdf')]
+    // The customer's own photo stands before them: it keeps its name and takes no number.
+    const own = await storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'PHOTO', originalName: 'Made-up own photo.jpg', contentType: 'image/jpeg', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE', 'PARTNER'], partyId: world.p1 })
+    const pressed = (await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: ours', attachments: [own.id] }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })).body as { waiting: { id: string } }
+    later(CHAT_WAIT_MS + 1)
+    await buyer.post(`/portal/threads/waiting/${pressed.waiting.id}/send`, {})
+    const shared = (await adminOf(h)<{ n: number }>(`SELECT count(DISTINCT f.id)::int AS n FROM "Message" m JOIN "StoredFile" f ON f.id = ANY(m."attachmentFileIds") WHERE f."recordId" = $1 AND f.kind = 'PHOTO' AND f.status = 'AVAILABLE' AND 'PARTNER' = ANY(f.visibility::text[]) AND m.direction = 'OUTBOUND' AND m.audience = 'PARTNER'`, [order]))[0]!.n
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: three for you', attachments: [first.id, second.id, paper.id] }, `wait-${newId()}`)
+    later(CHAT_WAIT_MS + 1)
+    expect(await sendDue(system(), waiting.id)).toBe('SENT')
+
+    const of = `del vostro ordine ${seq}` // in the person's language
+    const page = (await buyer.get(`/portal/threads/SalesOrder/${order}?limit=50`)).body as { messages: { body: string; attachments: { id: string; originalName: string }[] }[] }
+    const names = Object.fromEntries(page.messages.flatMap((message) => message.attachments.map((file) => [file.id, file.originalName])))
+    expect(names).toMatchObject({ [first.id]: `Foto ${shared + 1} ${of}.jpg`, [second.id]: `Foto ${shared + 2} ${of}.jpg`, [own.id]: 'Made-up own photo.jpg' })
+    expect(names[paper.id]).toMatch(new RegExp(`^Documento \\d+ ${of}\\.pdf$`))
+    // The same name behind every other door.
+    for (const [file, name] of [[first, names[first.id]!], [paper, names[paper.id]!]] as const) {
+      expect((await buyer.get(`/files/${file.id}`)).body.originalName ?? (await buyer.get(`/files/${file.id}`)).body.file?.originalName).toBe(name)
+      const download = await buyer.get(`/files/${file.id}/download`)
+      expect(download.status).toBe(200)
+      // The name it is saved under stands in the link's own token (the local store's).
+      const token = new URL((download.body as { download: { url: string } }).download.url, 'http://local').searchParams.get('token')!
+      const saved = Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8')
+      expect(saved).toContain(name)
+      expect(saved).not.toContain('Beta')
+    }
+    for (const path of ['/portal/chat/conversations?tab=ALL', '/portal/chat/search?q=Beta', `/portal/chat/threads/SalesOrder/${order}/media?kind=PHOTO`, `/files?recordType=SalesOrder&recordId=${order}`, '/portal/customer-documents', '/portal/notifications']) {
+      const answer = await buyer.get(path)
+      expect([200, 403, 404], path).toContain(answer.status)
+      expect(JSON.stringify(answer.body), path).not.toContain('Beta')
+    }
+    // The office reads the name it was given.
+    expect(JSON.stringify(await readThread(owner(), ORDER(), { limit: 50 }))).toContain(`${BAD} 1.jpg`)
+  })
+})
+
+describe('one that could not go tells its writer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const eventOf = async (waitId: string) => {
+    const [row] = await adminOf(h)<{ id: string; companyId: string | null; subject: string; payload: unknown }>(`SELECT id, "companyId"::text AS "companyId", subject, payload FROM "OutboxEvent" WHERE type = 'thread.message_not_sent' AND payload->>'waitId' = $1`, [waitId])
+    return { eventId: row!.id, type: 'thread.message_not_sent', tenantId: world.tenantId, companyId: row!.companyId, subject: row!.subject, payload: row!.payload, correlationId: newId(), occurredAt: h.clock.now().toISOString() } as never
+  }
+  const bells = (key: string) => adminOf(h)<{ userId: string; anchor: string | null }>(`SELECT "userId"::text AS "userId", anchor FROM "Notification" WHERE "messageKey" = $1`, [key])
+  const whileClosed = async (work: () => Promise<void>) => {
+    await planted(h, [{ sql: `UPDATE "Thread" SET status = 'CLOSED' WHERE "recordId" = $1`, values: [order] }])
+    try {
+      await work()
+    } finally {
+      await planted(h, [{ sql: `UPDATE "Thread" SET status = 'OPEN' WHERE "recordId" = $1`, values: [order] }])
+    }
+  }
+
+  it('the office person by the bell, at their words; a customer’s person by their notices; never a colleague, never when it was taken back before', async () => {
+    const ours = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: bell one' }, `wait-${newId()}`)).waiting
+    const back = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: bell two' }, `wait-${newId()}`)).waiting
+    const theirs = ((await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: bell three' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })).body as { waiting: { id: string } }).waiting
+    later(31_000 + CHAT_WAIT_MS)
+    await whileClosed(async () => void (await sweepChatWaits({ database: h.database, log })))
+    await undoWaiting(owner(), back.id)
+    for (const id of [ours.id, back.id, theirs.id]) {
+      await fanOut(system(), await eventOf(id))
+      await partnerFanOut(system(), await eventOf(id), { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    }
+    expect(await bells('notifications.chatNotSent')).toEqual([{ userId: world.office.owner, anchor: `message:wait:${ours.id}` }])
+    expect(await bells('portal.message.not_sent')).toEqual([{ userId: world.people.buyer.id, anchor: 'messages' }])
+    const notices = JSON.stringify((await buyer.get('/portal/notifications')).body)
+    expect(notices).toContain('non è partito')
+    expect(notices).not.toContain('bell three') // which chat, never the words
+    await undoWaiting(owner(), ours.id)
+    await buyer.post(`/portal/threads/waiting/${theirs.id}/undo`, {})
+  })
+
+  it('the right to share files, taken away in the seconds since: it does not go, and the customer never sees the file', async () => {
+    const seen = await photo()
+    const seller = () => officeAs(h, world, world.office.sales, everywhere(SALES))
+    const { waiting } = await writeToCustomer(seller(), ORDER(), { body: 'Made-up: look at this', attachments: [seen.id] }, `wait-${newId()}`)
+    const roles = await adminOf(h)<{ id: string }>(`SELECT "roleId"::text AS id FROM "RoleAssignment" WHERE "userId" = $1`, [world.office.sales])
+    const ids = roles.map((role) => role.id)
+    await planted(h, [{ sql: `UPDATE "Role" SET permissions = array_remove(permissions, 'files.manage') WHERE id = ANY($1::uuid[])`, values: [ids] }])
+    later(CHAT_WAIT_MS + 1)
+    try {
+      expect(await sendDue(system(), waiting.id)).toBe('FAILED')
+      expect((await own(seller()))[0]).toMatchObject({ id: waiting.id, state: 'FAILED' })
+      expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'files.setVisibility' AND "recordId" = $1`, [seen.id]))[0]!.n).toBe(0)
+    } finally {
+      await planted(h, [{ sql: `UPDATE "Role" SET permissions = ARRAY(SELECT unnest(array_append(permissions, 'files.manage')) ORDER BY 1) WHERE id = ANY($1::uuid[])`, values: [ids] }])
+    }
+    await undoWaiting(seller(), waiting.id)
+  })
+})
+
+describe('a person who asks for their data, or to be forgotten', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('what they wrote and that could not go is in their package, and its words go with the erasure; another person’s stay', async () => {
+    const pressed = (await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: never went' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })).body as { waiting: { id: string } }
+    const others = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: the office’s own' }, `wait-${newId()}`)).waiting
+    await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'FAILED', problem = 'CLOSED', version = version + 2 WHERE id = ANY($1::uuid[])`, values: [[pressed.waiting.id, others.id]] }])
+    const [login] = await adminOf(h)<{ email: string }>(`SELECT email FROM "User" WHERE id = $1`, [world.people.buyer.id])
+    const contact: PersonFacts = { kind: 'CONTACT', recordType: 'PartyContact', recordId: newId(), name: 'Seed', erased: false, companyId: null, email: login!.email.toUpperCase(), partyId: world.p1, partyIsPerson: false, employeeId: null, workerIds: [], userId: null, blocked: null }
+    const [pack, plan] = await system().withClient(async (client) => [await unsentMessages.collect(client, contact), await unsentMessages.plan(client, contact, h.clock.now())] as const)
+    expect(pack.sections[0]!.rows).toEqual([expect.objectContaining({ id: pressed.waiting.id, bodyText: 'Made-up: never went', state: 'FAILED' })])
+    expect(plan.map((row) => [row.recordType, row.recordId, row.method, row.erasedFields])).toEqual([['ChatWait', pressed.waiting.id, 'ANONYMISED', ['bodyText']]])
+    await command(system(), { name: 'test.erase', input: {} }, async (tools) => {
+      for (const row of plan) await row.apply!({ tx: tools.tx, now: tools.now, actorId: newId(), erasureId: newId(), emit: () => undefined })
+      tools.audit({ recordType: 'ChatWait', recordId: pressed.waiting.id, after: { erased: true } })
+      return null
+    })
+    expect(await rowOf(pressed.waiting.id)).toEqual({ state: 'UNDONE', bodyText: '', extra: {} })
+    expect((await rowOf(others.id)).bodyText).toBe('Made-up: the office’s own')
+    // The office person's own request finds theirs.
+    const mine = await system().withClient((client) => unsentMessages.plan(client, { ...contact, kind: 'USER', email: null, partyId: null, userId: world.office.owner }, h.clock.now()))
+    expect(mine.map((row) => row.recordId)).toEqual([others.id])
+    await undoWaiting(owner(), others.id)
   })
 })
 
@@ -297,6 +538,11 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
     const { waiting } = (await press({ body: '', attachments: [mine.id] })).body as { waiting: { id: string; attachments: unknown[] } }
     expect(waiting.attachments).toHaveLength(1)
     expect(await inList()).toBe(false)
+    // Nor on the order's Files tab: now, and when it could not go.
+    const onTab = async () => JSON.stringify(await readOfficeOrderFiles(owner(), order)).includes(mine.id)
+    expect(await onTab()).toBe(false)
+    await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'FAILED', problem = 'CLOSED', version = version + 2 WHERE id = $1`, values: [waiting.id] }])
+    expect(await onTab()).toBe(false)
     await act(waiting.id, 'undo')
     expect(await inList()).toBe(false)
     expect((await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.status).toBe('DELETED')
@@ -305,5 +551,6 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
     later(CHAT_WAIT_MS + 1)
     await byWorker(second.waiting.id)
     expect((await listFiles(owner(), { recordType: 'SalesOrder', recordId: order })).some((file) => file.id === kept.id)).toBe(true)
+    expect(JSON.stringify(await readOfficeOrderFiles(owner(), order))).toContain(kept.id)
   })
 })

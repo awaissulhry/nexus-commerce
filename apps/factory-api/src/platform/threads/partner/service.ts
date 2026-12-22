@@ -49,7 +49,8 @@ import { clearDraftInCommand } from '../draft-keys'
 // ---- B-TH-093: their post makes a conversation marked done open work again (the same bookkeeping as its last activity).
 import { reopenOnSharedMessage } from '../work-state'
 // ---- fix-wall-1: a file whose content is another customer's (an old copy of a mixed lot's photo) is never shown, counted or attached.
-import { plainFloorNames, walledForOutside } from '../../files/content-wall'
+import { namesForCustomer } from '../../files/chat-names'
+import { walledForOutside } from '../../files/content-wall'
 // ---- B-CP-023 (customer page plan, the money wall D6, L1): a priced file on a portal message, for a brand reader without prices.
 import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
 // ---- end B-CP-023
@@ -188,8 +189,8 @@ async function visibleAttachments(client: FactoryClient | CommandTx, caller: Par
   const viewer = { audience: 'partner' as const, partyId: caller.context.partyId }
   const sees = seesPrices(caller.actor) // B-CP-023: the brand's Buyer, Finance, Admin (the partner price grain)
   // owr-s1-25 (the Owner's 2A): + a voice note's kept length, which the partner role reads since 202612012330_files_voice_partner_policies.
-  // Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand has its plain name here, and everywhere that reads by this.
-  for (const row of await plainFloorNames(client, await client.storedFile.findMany({ where: { id: { in: ids } }, select: { ...FILE_PARTNER, durationSeconds: true } }))) {
+  // Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand has its plain name here, and everywhere that reads by this; what the office sent too.
+  for (const row of await namesForCustomer(client, await client.storedFile.findMany({ where: { id: { in: ids } }, select: { ...FILE_PARTNER, durationSeconds: true } }), caller.session.person.locale)) {
     if (row.status !== 'AVAILABLE' || !audienceSees(viewer, { ...row, visibility: row.visibility as FileAudience[] })) continue
     if (!can(caller.actor, FILES_READ, { companyId: row.companyId, partyId: row.partyId })) continue
     // B-CP-023: a priced file the reader may not open (a Designer, a Viewer) is shown locked — counted, never named (opening is 404).

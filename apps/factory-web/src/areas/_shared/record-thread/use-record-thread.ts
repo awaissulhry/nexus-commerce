@@ -37,7 +37,7 @@ import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-pan
 import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage, sendReplyKeyed, shareWithParty } from './api'
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { takeBackMail, type MessageLinks } from './api'
-import { sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type WaitingMessage } from './waiting'
+import { draftOfTaken, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type LinkedMessage, type WaitingMessage } from './waiting'
 import { backInBox } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, answerFloorAsk, postFloorNote } from './api'
@@ -77,7 +77,7 @@ import { draftFromServer, draftToSave, DRAFT_SAVE_MS, newerCopy, type DraftSaved
 // B-TH-289: "Remind me in 3 days if no answer" (B-TH-096) — the person's own reminder on the message that went.
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { offersOk, oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
-import { followUpAt, followUpOffered } from '../../../lib/record-thread/helpers/model'
+import { FOLLOW_UP_DAYS, followUpAt, followUpOffered } from '../../../lib/record-thread/helpers/model'
 import { removeReminder, setReminder, type Reminder } from '../../../shell/panels/remind-me/api'
 import { rightRef } from '../../../lib/i18n/rights'
 import { formatDate } from '../../../lib/i18n/format'
@@ -911,20 +911,28 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const waitingMoved = (item: WaitingMessage) => {
     setServer((now) => ({ ...now, waiting: withWaiting(now.waiting ?? [], item) }))
     if (item.state !== 'SENT') return
-    if (item.messageId && waitingWork.current.get(item.id)?.followUp) void setFollowUp(item.messageId) // B-TH-289
+    // The server set the reminder with the message (also with this page closed); an answer of the customer stops it.
+    if (item.messageId && item.remindInDays !== undefined) setNotice({ ns: 'record-thread-helpers', key: 'followUp.set', params: { date: formatDate(followUpAt(Date.now()), { locale }) }, tone: 'success' })
     for (const file of waitingWork.current.get(item.id)?.files ?? []) dropPreview(file)
     waitingWork.current.delete(item.id)
     void loadThread()
   }
   useWaitingClock(server.waiting ?? [], (id) => sendWaiting(api, id), waitingMoved)
   /** Undo, or "Back to the box" for one that could not go: it never goes; its words and files stand in the box, before what was typed since. */
+  const linkedOf = (messageId: string | null | undefined): LinkedMessage | null => {
+    const message = messageId ? server.messages.find((item) => item.id === messageId) : undefined
+    const card = message ? cards.find((item) => item.id === message.id) : undefined
+    if (!message || !card) return messageId ? { at: new Date().toISOString(), who: party?.name ?? null } : null
+    const who = message.authorHidden ? null : message.author.name
+    return { at: message.at, who, quote: { name: who, ...(card.mine ? { you: true } : {}), tone: (card.senderKey ? tones.get(card.senderKey) : undefined) ?? senderTone(card.senderKey), line: excerptOf(card.body) } }
+  }
   const undoWaiting = async (id: string) => {
     try {
       const taken = await takeBackWaiting(api, id, `undo-${id}`)
       const kept = waitingWork.current.get(id)
       waitingWork.current.delete(id)
       setServer((now) => ({ ...now, waiting: (now.waiting ?? []).filter((item) => item.id !== id) }))
-      setWork((now) => backInBox(now, kept ?? { draft: { mode: 'portal', body: taken.body, forFloor: false }, files: taken.attachments.map((file) => draftOfRecordFile({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, shared: true /* they go with these words to the customer, as before */, available: file.status === 'AVAILABLE' }, `back-${file.id}`)) }))
+      setWork((now) => ({ ...backInBox(now, kept ?? { draft: draftOfTaken(taken, linkedOf(taken.correctsMessageId ?? taken.replyToMessageId)), files: taken.attachments.map((file) => draftOfRecordFile({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, shared: true /* they go with these words to the customer, as before */, available: file.status === 'AVAILABLE' }, `back-${file.id}`)) }), ...(taken.remindInDays !== undefined ? { followUp: true } : {}) }))
     } catch (error) {
       setNotice({ ns: 'record-thread-composer', key: refusalCode(error) === 'ALREADY_WENT' ? 'refusal.ALREADY_WENT' : 'refusal.undo', tone: 'warning' })
       void loadThread()
@@ -935,7 +943,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     setSending(true)
     try {
       // Checked now, then it waits ten seconds on the server with Undo.
-      const waiting = await writeToCustomer(api, key, { body: item.body, attachments: item.attachments, ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
+      const waiting = await writeToCustomer(api, key, { body: item.body, attachments: item.attachments, ...(item.snapshot.followUp ? { remindInDays: FOLLOW_UP_DAYS } : {}), ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
       waitingWork.current.set(waiting.id, item.snapshot)
       setServer((now) => ({ ...now, waiting: withWaiting(now.waiting ?? [], waiting) }))
       setWork((now) => ({ ...now, outbox: now.outbox.filter((entry) => entry.key !== item.key) }))

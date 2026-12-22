@@ -15,6 +15,8 @@ import { partnerCallers } from '../../outbox/dispatch'
 import { systemContext } from '../../outbox/system'
 import { partnerFanOut } from '../../portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../portal/notifications/mail'
+import { storeGeneratedFile } from '../../files/files'
+import { processFiles } from '../../files/service'
 import { inTenant } from '../../search/partner/testing/world'
 import { readThread } from '../threads'
 import { adminOf, everywhere, idOf, officeAs, OWNER, planted, portalAs, s3World, type S3World } from './testing/s3-world'
@@ -63,6 +65,11 @@ async function askDesign(name: string): Promise<string> {
   return id
 }
 
+/** A file of a question, shared with the customer it is for. */
+const fileOf = (requestId: string, contentType = 'image/png', name = 'Made-up design.png') =>
+  storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'ApprovalRequest', recordId: requestId, kind: contentType.startsWith('image/') ? 'PHOTO' : 'DOCUMENT', originalName: name, contentType, body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE', 'PARTNER'], partyId: world.p1 })
+const gone = (requestId: string) => planted(h, [{ sql: `UPDATE "ApprovalRequest" SET status = 'WITHDRAWN' WHERE id = $1`, values: [requestId] }])
+
 beforeAll(async () => {
   h = await startHarness('chat_cards')
   h.clock.set(new Date())
@@ -76,6 +83,7 @@ beforeAll(async () => {
     for (const person of [world.people.buyer, world.p1Designer]) await client.roleAssignment.create({ data: { id: newId(), userId: person.id, roleId: role.id, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
   })
   designs.push(await askDesign('the front'), await askDesign('the back'))
+  for (const id of designs) await fileOf(id)
   // The customer asked for one more suit; the factory answers with a new day and a price, on its own real way.
   const asked = newId()
   await planted(h, [{ sql: `INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, reason, "createdById", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, 'CHANGE', 'Made-up: one more suit', $6, $7, $7)`, values: [asked, world.tenantId, world.companyA, world.p1, order, world.people.buyer.id, before()] }])
@@ -104,6 +112,26 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     expect(cards).toHaveLength(2)
     expect(cards.find((card) => card.kind === 'DESIGN')).toMatchObject({ answers: 'YOU', oneTap: true, priced: false, requests: expect.arrayContaining(designs.map((id) => expect.objectContaining({ id }))) })
     expect(cards.find((card) => card.kind === 'CHANGE')).toMatchObject({ answers: 'YOU', oneTap: true, priced: true, requests: [{ id: priced }], money: { currency: 'EUR', now: FEE, before: null, extra: true } })
+  })
+
+  it('one tap only for what stands on the card: a PDF, a photo no browser shows, a design without a file or a fifth picture opens its window instead', async () => {
+    const design = async () => (await cardsOf(buyer)).find((card) => card.kind === 'DESIGN')! as Card & { oneTap: boolean }
+    expect(await design()).toMatchObject({ oneTap: true, files: 2, pictures: [expect.anything(), expect.anything()] })
+    for (const [type, name] of [['application/pdf', 'Made-up design.pdf'], ['image/heic', 'Made-up design.heic'], [null, '']] as const) {
+      const id = await askDesign(`one as ${type}`)
+      if (type) await fileOf(id, type, name)
+      // Still one card for all of them — with a look before the yes.
+      const card = await design()
+      expect(card.requests.map((request) => request.id), String(type)).toContain(id)
+      expect(card, String(type)).toMatchObject({ oneTap: false, answers: 'YOU' })
+      expect(card.requests).toHaveLength(3)
+      await gone(id)
+    }
+    const many = await askDesign('five pictures')
+    for (let n = 0; n < 3; n += 1) await fileOf(many)
+    expect(await design()).toMatchObject({ oneTap: false, files: 5 })
+    await gone(many)
+    expect(await design()).toMatchObject({ oneTap: true, files: 2 })
   })
 
   it('who sees none: "a new price", who answers it, and nothing else — no sum, no words, no button; their yes is refused and nothing waits', async () => {

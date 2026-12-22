@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { oksSchema } from '../../../lib/record-thread/oks'
 import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { CHAT_WAIT_PROBLEMS, CHAT_WAIT_STATES } from '@nexus/factory-domain/threads/chat/waiting'
+import { ABOUT_KINDS } from '../../../lib/record-thread/composer/model'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-126: a store address through the browser's path
 import type { ApiClient } from '../../../lib/api/client'
 import { attachmentSchema, messageSchema, presignedSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
@@ -91,6 +92,10 @@ export const waitingSchema = z.object({
   problem: z.enum(CHAT_WAIT_PROBLEMS).nullable().catch('OTHER'),
   messageId: z.string().nullable(),
   replyToMessageId: z.string().nullable(),
+  correctsMessageId: z.string().optional().catch(undefined),
+  about: z.object({ kind: z.enum(ABOUT_KINDS), id: z.string() }).optional().catch(undefined),
+  /** The writer is reminded so many days after it went, unless the customer answers. */
+  remindInDays: z.number().optional().catch(undefined),
 })
 export type WaitingRead = z.infer<typeof waitingSchema>
 

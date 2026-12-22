@@ -27,3 +27,7 @@ export function measurementSheetProblem(input: { readonly kind: string; readonly
 
 /** A file kept behind the measurement permission. */
 export const isMeasurementSheet = (file: { readonly category?: string | null }): boolean => file.category === MEASUREMENT_SHEET_CATEGORY
+
+/** Photos of a person's body: for measuring, of a made-to-measure rider, of a fitting. Like a measurement sheet they never reach a floor. */
+export const BODY_PHOTO_CATEGORIES: readonly string[] = ['BODY_PHOTO', 'MTM_PHOTO', 'FITTING_PHOTO']
+export const isBodyData = (file: { readonly category?: string | null }): boolean => isMeasurementSheet(file) || (typeof file.category === 'string' && BODY_PHOTO_CATEGORIES.includes(file.category))

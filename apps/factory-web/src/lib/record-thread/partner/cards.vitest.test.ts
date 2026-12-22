@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { ReaderProvider } from '../../i18n/provider'
 import { render, textOf } from '../parts/testing'
-import { partnerCardOf, type PartnerCards as Model } from './cards'
+import { answerWayOf, partnerCardOf, type PartnerCards as Model } from './cards'
 import { PartnerCards } from './view/PartnerCards'
 import { PartnerColumn } from './view/PartnerColumn'
 
@@ -12,8 +12,10 @@ import { PartnerColumn } from './view/PartnerColumn'
  * answers it — no sum and no button, whatever the page is given.
  */
 const read = (over: Partial<Parameters<typeof partnerCardOf>[0]> = {}) => ({ id: 'q1', kind: 'DESIGN' as const, requests: [{ id: 'q1' }], about: { en: '#14 · line 1', it: '#14 · riga 1' }, question: 'Is the design right?', facts: [], pictures: [{ id: 'f1', originalName: 'front.png' }], files: 1, priced: false, answers: 'YOU' as const, who: [], oneTap: true, ...over })
-const draw = (model: Model, locale: 'en' | 'it' = 'en') => render(createElement(ReaderProvider, { reader: 'outside' }, createElement(PartnerCards, { model, actions: { onYes: () => undefined, onAnswer: () => undefined, onUndoAnswer: () => undefined } })), locale)
-const one = (over: Parameters<typeof read>[0] = {}, locale: 'en' | 'it' = 'en') => draw({ cards: [partnerCardOf(read(over), locale)], said: null }, locale)
+/** Every picture is on the screen. */
+const seen = (id: string) => ({ src: `blob:${id}`, failed: false })
+const draw = (model: Model, locale: 'en' | 'it' = 'en') => render(createElement(ReaderProvider, { reader: 'outside' }, createElement(PartnerCards, { model, actions: { onYes: () => undefined, onAnswer: () => undefined, onUndoAnswer: () => undefined, onLook: () => undefined } })), locale)
+const one = (over: Parameters<typeof read>[0] = {}, locale: 'en' | 'it' = 'en') => draw({ cards: [partnerCardOf(read(over), locale, seen)], said: null }, locale)
 
 describe('the cards of the customer’s chat', () => {
   it('a design: its pictures, one yes, or ask a change; several are one card with one yes', () => {
@@ -26,6 +28,27 @@ describe('the cards of the customer’s chat', () => {
     expect(textOf(many)).toContain('Your 3 designs: are they right?')
     expect(textOf(many)).toContain('5 more')
     expect(textOf(one({}, 'it'))).toContain('Il vostro design: va bene?')
+  })
+  it('no yes for a design nobody saw: a picture that loads holds the press and says so; one that does not open, or one that is not here: its window', () => {
+    const with_ = (pictureOf: (id: string) => { src: string | null; failed: boolean }, over: Parameters<typeof read>[0] = {}) => partnerCardOf(read(over), 'en', pictureOf)
+    const drawn = (card: ReturnType<typeof with_>) => draw({ cards: [card], said: null })
+    const loads = with_(() => ({ src: null, failed: false }))
+    expect(answerWayOf(loads)).toBe('LOADS')
+    expect(drawn(loads)).toContain('The picture is loading. You can say yes when you see it.')
+    const failed = with_(() => ({ src: null, failed: true }))
+    expect(answerWayOf(failed)).toBe('LOOK')
+    expect(textOf(drawn(failed))).toContain('Look and answer…')
+    expect(textOf(drawn(failed))).not.toContain('Yes, it is right')
+    expect(drawn(failed)).toContain('this picture does not open here')
+    // The browser could not draw what came.
+    expect(answerWayOf(with_(seen))).toBe('YES')
+    expect(answerWayOf(with_(seen), new Set(['f1']))).toBe('LOOK')
+    // A PDF, or more than the card shows: the server offers no one tap.
+    expect(answerWayOf(with_(seen, { oneTap: false, pictures: [], files: 1 }))).toBe('LOOK')
+  })
+  it('a picture opens large, in the same window, for who answers it', () => {
+    expect(one()).toMatch(/<button type="button" class="fw-rtp-card-pic" aria-label="Look at [^"]+ large"/)
+    expect(one({ answers: 'COLLEAGUE', who: ['Bianca Buyer'] })).not.toContain('fw-rtp-card-pic"')
   })
   it('a price, for who sees prices: its sum, and what it was before', () => {
     const text = textOf(one({ kind: 'PRICE', priced: true, oneTap: false, money: { currency: 'EUR', now: 6_200, before: 5_800, extra: false } }))
@@ -64,7 +87,9 @@ describe('the cards of the customer’s chat', () => {
     expect(thread).toContain('fetchChatCards(frame.api, type, id, signal).then(')
     // The portal's one way to answer: the same window, the same Undo on the server; a typed name keeps its own page.
     expect(thread).toContain("sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null }))")
-    expect(thread).toContain('return windows.open(asks)')
+    expect(thread).toContain('return windows.open(asks, asks.find((ask) => ask.files.some((file) => file.id === pictureId))?.id ?? null)')
+    // The pictures as that window reads them, never the chat's small previews (a design's file has none).
+    expect(thread).toContain('for (const card of cards) for (const file of card.pictures) askFiles.want(file)')
     expect(thread).toContain("change.type.startsWith('approval_request.')")
     expect(thread).toContain('/waiting?decide=${encodeURIComponent(cardId)}`)')
   })

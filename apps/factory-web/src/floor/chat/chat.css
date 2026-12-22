@@ -508,7 +508,7 @@
 }
 
 .fw-fchat-paper-open:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: 2px;
 }
 
@@ -575,7 +575,7 @@
 }
 
 .fw-fchat-play:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: 2px;
 }
 

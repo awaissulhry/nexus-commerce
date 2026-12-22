@@ -480,7 +480,18 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     const timer = setTimeout(answersMoved, Math.max(0, goes - Date.now()) + AFTER_UNDO_MS + 1_000)
     return () => clearTimeout(timer)
   }, [goes, answersMoved])
+  // The pictures of the questions, as their own window reads them: a design's file is no photo of the chat (it has no small preview there).
+  const askFiles = windows.files
+  useEffect(() => {
+    for (const card of cards) for (const file of card.pictures) askFiles.want(file)
+  }, [cards, askFiles])
   const asking = useMemo(() => {
+    const files = new Map(cards.flatMap((card) => card.pictures.map((file) => [file.id, file] as const)))
+    const pictureOf = (fileId: string) => {
+      const file = files.get(fileId)
+      const now = file ? askFiles.of(file) : null
+      return { src: now?.state === 'picture' ? now.url : null, failed: now?.state === 'error' || now?.state === 'pdf' }
+    }
     const words = !answered
       ? ''
       : answered.change === 0
@@ -489,12 +500,12 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
           ? partnerWords('card.saidChange', { count: answered.change })
           : partnerWords('card.saidBoth', { yes: answered.yes, change: answered.change })
     return {
-      cards: cards.map((card) => partnerCardOf(card, locale)),
+      cards: cards.map((card) => partnerCardOf(card, locale, pictureOf)),
       said: answered ? { id: answered.holdIds.join(','), words, until: answered.until, busy: answered.busy === true, problem: answered.problem ?? null } : null,
       busy: cardBusy,
       problem: cardProblem,
     }
-  }, [cards, answered, locale, cardBusy, cardProblem, partnerWords])
+  }, [cards, answered, locale, cardBusy, cardProblem, partnerWords, askFiles])
   const undoAnswer = async () => {
     if (!answered || answered.busy) return
     setAnswered({ ...answered, busy: true })
@@ -541,10 +552,10 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     }
   }
   /** Its window, in the chat; one the law signs by hand (a typed name), or gone meanwhile: its own page. */
-  const answerCard = async (cardId: string) => {
+  const answerCard = async (cardId: string, pictureId?: string) => {
     const ids = new Set(cards.find((one) => one.id === cardId)?.requests.map((request) => request.id) ?? [cardId])
     const asks = await fetchWaiting(frame.api).then(({ items }) => asksOf(items, locale).filter((ask) => ids.has(ask.id)), () => [])
-    if (asks.length > 0 && !asks.some((ask) => isTyped(ask.kind))) return windows.open(asks)
+    if (asks.length > 0 && !asks.some((ask) => isTyped(ask.kind))) return windows.open(asks, asks.find((ask) => ask.files.some((file) => file.id === pictureId))?.id ?? null)
     router.push(`${frame.prefix}/waiting?decide=${encodeURIComponent(cardId)}`)
   }
 
@@ -764,6 +775,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
         onYes={(cardId) => void sayYes(cardId)}
         {...(frame.me.preview ? {} : { onOk: (messageId: string, word: 'OK' | 'LATER' | null) => void okMessage(messageId, word) })}
         onAnswer={(cardId) => void answerCard(cardId)}
+        onLook={(cardId, pictureId) => void answerCard(cardId, pictureId)}
         onUndoAnswer={() => void undoAnswer()}
         onDelete={(messageId) => setDeleting(messageId)}
         mayDelete={(message) => mayDelete(deleteRight, message.author.mine)}

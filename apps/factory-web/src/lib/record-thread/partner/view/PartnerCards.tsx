@@ -1,12 +1,11 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ArrowLeftRight, CalendarDays, Check, CircleCheck, CircleHelp, ImageIcon, PencilLine, Tag, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ArrowLeftRight, CalendarDays, Check, CircleCheck, CircleHelp, ImageIcon, ImageOff, PencilLine, Tag, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
-import { useThumbnail } from '../../card/use-thumbnails'
 import { UndoFoot } from '../../card/view/WaitFoot'
-import type { PartnerCard, PartnerCards as PartnerCardsModel, PartnerSaid } from '../cards'
+import { answerWayOf, type PartnerCard, type PartnerCardPicture, type PartnerCards as PartnerCardsModel, type PartnerSaid } from '../cards'
 import '../cards.css'
 
 /**
@@ -18,6 +17,8 @@ export interface PartnerCardsActions {
   readonly onYes?: ((cardId: string) => void) | undefined
   /** Its own window: a change to ask for, a no, or anything that needs more than one tap. */
   readonly onAnswer?: ((cardId: string) => void) | undefined
+  /** One of its pictures, large, in the same window. */
+  readonly onLook?: ((cardId: string, pictureId: string) => void) | undefined
   readonly onUndoAnswer?: (() => void) | undefined
 }
 
@@ -42,6 +43,8 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
   const Icon = ICON[card.kind]
   const title = card.hidden ? t('card.priceHidden') : card.kind === 'DESIGN' ? t('card.design', { count: card.count }) : t(`card.${card.kind.toLowerCase()}`)
   const names = new Intl.ListFormat(locale === 'it' ? 'it' : 'en', { type: 'disjunction' }).format([...card.who])
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
+  const way = answerWayOf(card, broken)
   const waits = busy ? t('sending') : null
   return (
     <section className={`fw-rtp-card is-${card.kind.toLowerCase()}`} aria-label={title}>
@@ -52,7 +55,13 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
       {card.pictures.length > 0 ? (
         <ul className="fw-rtp-card-pics">
           {card.pictures.map((picture, index) => (
-            <Picture key={picture.id} id={picture.id} name={picture.name} more={index === card.pictures.length - 1 ? card.more : 0} />
+            <Picture
+              key={picture.id}
+              picture={broken.has(picture.id) ? { ...picture, src: null, failed: true } : picture}
+              more={index === card.pictures.length - 1 ? card.more : 0}
+              onLook={card.mine && actions?.onLook ? () => actions.onLook!(card.id, picture.id) : null}
+              onBroken={() => setBroken((now) => new Set([...now, picture.id]))}
+            />
           ))}
         </ul>
       ) : null}
@@ -78,9 +87,9 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
         <p className="fw-rtp-card-who">{card.who.length === 0 ? t(card.hidden ? 'card.nobody' : 'card.nobodyPlain') : t('card.answers', { names })}</p>
       ) : (
         <div className="fw-rtp-card-acts">
-          {card.oneTap ? (
+          {way !== 'LOOK' ? (
             <>
-              <Button variant="primary" heldReason={waits} onClick={() => actions?.onYes?.(card.id)}>
+              <Button variant="primary" heldReason={waits ?? (way === 'LOADS' ? t('card.pictureLoads') : null)} onClick={() => actions?.onYes?.(card.id)}>
                 <Check size={16} aria-hidden /> {t(card.kind === 'DESIGN' ? 'card.yesDesign' : 'card.yes')}
               </Button>
               <Button heldReason={waits} onClick={() => actions?.onAnswer?.(card.id)}>
@@ -103,12 +112,25 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
   )
 }
 
-function Picture({ id, name, more }: { id: string; name: string; more: number }): ReactNode {
+function Picture({ picture, more, onLook, onBroken }: { picture: PartnerCardPicture; more: number; onLook: (() => void) | null; onBroken: () => void }): ReactNode {
   const t = useT('record-thread-partner')
-  const src = useThumbnail(id)
+  const name = t(picture.failed ? 'card.pictureFailed' : 'card.picture', { name: picture.name })
+  const face = picture.src ? (
+    <img src={picture.src} alt={name} onError={onBroken} />
+  ) : (
+    <span className="fw-rtp-card-nopic" role="img" aria-label={name}>
+      {picture.failed ? <ImageOff size={20} aria-hidden /> : <ImageIcon size={20} aria-hidden />}
+    </span>
+  )
   return (
     <li>
-      {src ? <img src={src} alt={t('card.picture', { name })} /> : <span className="fw-rtp-card-nopic" role="img" aria-label={t('card.picture', { name })}><ImageIcon size={20} aria-hidden /></span>}
+      {onLook ? (
+        <button type="button" className="fw-rtp-card-pic" aria-label={t('card.pictureLarge', { name: picture.name })} onClick={onLook}>
+          {face}
+        </button>
+      ) : (
+        face
+      )}
       {more > 0 ? <span className="fw-rtp-card-more">{t('card.morePictures', { count: more })}</span> : null}
     </li>
   )

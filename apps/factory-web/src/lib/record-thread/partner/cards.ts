@@ -15,7 +15,7 @@ export interface PartnerCard {
   readonly about: string | null
   readonly question: string | null
   readonly facts: readonly { readonly label: string; readonly value: string }[]
-  readonly pictures: readonly { readonly id: string; readonly name: string }[]
+  readonly pictures: readonly PartnerCardPicture[]
   /** Pictures that are not shown here. */
   readonly more: number
   readonly sum: { readonly now: string; readonly before: string | null; readonly extra: boolean } | null
@@ -24,6 +24,23 @@ export interface PartnerCard {
   readonly mine: boolean
   readonly who: readonly string[]
   readonly oneTap: boolean
+}
+
+/** A picture of a card as the page has it now: `src` null while it is read; `failed`: it could not be. */
+export interface PartnerCardPicture {
+  readonly id: string
+  readonly name: string
+  readonly src: string | null
+  readonly failed: boolean
+}
+
+/**
+ * What the card offers: YES, one press (every picture of it is on the screen); LOADS, that press rests until they are; LOOK, its window. A yes is never
+ * offered for a picture that is not there: `broken`, the ones the browser could not draw.
+ */
+export function answerWayOf(card: Pick<PartnerCard, 'oneTap' | 'pictures'>, broken: ReadonlySet<string> = new Set()): 'YES' | 'LOADS' | 'LOOK' {
+  if (!card.oneTap || card.pictures.some((picture) => picture.failed || broken.has(picture.id))) return 'LOOK'
+  return card.pictures.every((picture) => picture.src !== null) ? 'YES' : 'LOADS'
 }
 
 /** What the person just answered, in words ("You said yes to 3 designs"), and until when Undo stands; `null`: it is on its way. */
@@ -60,7 +77,7 @@ interface CardRead {
   readonly oneTap: boolean
 }
 
-export function partnerCardOf(read: CardRead, locale: Locale): PartnerCard {
+export function partnerCardOf(read: CardRead, locale: Locale, pictureOf: (fileId: string) => { readonly src: string | null; readonly failed: boolean } = () => ({ src: null, failed: false })): PartnerCard {
   // The server counts in the currency's smallest unit (cents).
   const money = (minor: number, currency: string) => formatMoney(minor / 10 ** currencyPlaces(currency), currency, locale)
   const sum = read.money ? { now: money(read.money.now, read.money.currency), before: read.money.before === null || read.money.before === read.money.now ? null : money(read.money.before, read.money.currency), extra: read.money.extra } : null
@@ -71,7 +88,7 @@ export function partnerCardOf(read: CardRead, locale: Locale): PartnerCard {
     about: read.about?.[locale === 'it' ? 'it' : 'en'] ?? null,
     question: read.question,
     facts: read.facts,
-    pictures: read.pictures.map((file) => ({ id: file.id, name: file.originalName })),
+    pictures: read.pictures.map((file) => ({ id: file.id, name: file.originalName, ...pictureOf(file.id) })),
     more: Math.max(0, read.files - read.pictures.length),
     sum,
     hidden: read.priced && sum === null && read.about === null,

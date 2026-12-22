@@ -183,6 +183,21 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
   })
 }
 
+/**
+ * The files of a message that waited, asked again by its writer's rights of NOW, before one of them is shown (chat/waiting.ts). `writtenAt`: "a file of a
+ * moment ago" is meant at the press, however late it goes. One that is shown already (a try after a crash) is not asked twice.
+ */
+export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[], writtenAt: Date): Promise<void> {
+  if (fileIds.length === 0) return
+  const context = contextOf(caller) as OfficeContext
+  const issues = await caller.withClient(async (client) => {
+    const thread = (await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: THREAD_OFFICE })) as ThreadRow | null
+    if (!thread) throw new NotFoundError('Record not found.') // made when it was written
+    return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt)
+  })
+  if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
+}
+
 /** Every check of a message to the customer (this file's head), in one command that then writes it (`write`): the message now, or what waits. */
 async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: ReplyInput, act: { readonly name: Permission; readonly idempotencyKey?: string | undefined; /** Its files may still be the office's own: they are shown when it goes. */ readonly toShow?: boolean }, write: (tools: CommandTools, ready: ReadyReply) => Promise<T>): Promise<T> {
   // ---- B-SA-048 (review F-6): a reply about a change request goes into its order's conversation (one place to talk).

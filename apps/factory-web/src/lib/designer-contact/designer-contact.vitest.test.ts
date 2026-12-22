@@ -7,6 +7,7 @@ import { I18nProvider } from '../i18n/provider'
 import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, unansweredOf, untilsOf, usualEnd, type ContactForm } from './model'
 import { passSchema, type Contact, type Pass } from './schemas'
 import { ContactMenuView } from './view/ContactMenuView'
+import { readPutAway, writePutAway } from './put-away'
 import { PassCards, PassTo, WallBand, WallMarks } from './view/PassCards'
 
 /** The designer's wall on the page: the small menu's rules and words, the cards over the box, the marks on a message. Every name is made up. */
@@ -108,10 +109,57 @@ describe('the cards over the box', () => {
   it('who sees what: the office what waits; the designer what waits and yesterday\'s no, never an old one', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
     const no = (at: string) => pass({ id: at, state: 'DECLINED', moved: { at, by: 'Sam Sales', words: null, stopped: false } })
-    const all = [pass({ id: 'w' }), no('2026-12-22T09:00:00.000Z'), no('2026-12-19T09:00:00.000Z'), pass({ id: 's', state: 'SENT', sentMessageId: 'm-9' }), pass({ id: 'c', kind: 'SHOWN', state: 'SENT', messageId: 'm-1' })]
+    const all = [pass({ id: 'w', at: '2026-12-22T08:30:00.000Z' }), no('2026-12-22T11:00:00.000Z'), no('2026-12-19T09:00:00.000Z'), pass({ id: 's', state: 'SENT', sentMessageId: 'm-9' }), pass({ id: 'c', kind: 'SHOWN', state: 'SENT', messageId: 'm-1' })]
     expect(stripOf(all, 'office', now).map((one) => one.id)).toEqual(['w'])
-    expect(stripOf(all, 'designer', now).map((one) => one.id)).toEqual(['w', '2026-12-22T09:00:00.000Z'])
+    // What was not sent first: it is news; what waits is known.
+    expect(stripOf(all, 'designer', now, {}).map((one) => one.id)).toEqual(['2026-12-22T11:00:00.000Z', 'w'])
     for (const one of all) for (const locale of LOCALES) expect(CATALOGUE[locale][DESIGNER_CONTACT_NS]?.[passStateKey(one)], passStateKey(one)).toBeTruthy()
+  })
+})
+
+describe('what was not sent does not stand over the box for ever', () => {
+  const now = new Date('2026-12-22T12:00:00.000Z')
+  const no = (id: string, at: string, stopped = true) => pass({ id, state: 'DECLINED', at: '2026-12-22T08:00:00.000Z', moved: { at, by: 'Sam Sales', words: null, stopped } })
+  const stopped = no('stopped', '2026-12-22T09:00:00.000Z')
+  const ids = (passes: Pass[], since: Parameters<typeof stripOf>[3] = {}) => stripOf(passes, 'designer', now, since).map((one) => one.id)
+
+  it('one press puts it away; what waits, and what the customer asks to change, has no such press', () => {
+    expect(ids([stopped])).toEqual(['stopped'])
+    expect(ids([stopped], { away: new Set(['stopped']) })).toEqual([])
+    expect(ids([pass({ id: 'w' })], { away: new Set(['w']) })).toEqual(['w'])
+    const own = (one: Pass) => html(createElement(PassCards, { model: { reader: 'designer', customer: 'Seed Racing', passes: [one], busy: null, offline: false, problem: null, editing: null }, actions: { onPutAway: () => undefined } }))
+    expect(own(stopped)).toContain('Put away')
+    expect(own(pass({ id: 'w' }))).not.toContain('Put away')
+  })
+  it('it goes by itself once the designer went on: wrote in the chat, or handed the next thing over; not for what they did before', () => {
+    expect(ids([stopped], { wroteAt: '2026-12-22T10:00:00.000Z' })).toEqual([])
+    expect(ids([stopped], { wroteAt: '2026-12-22T08:59:00.000Z' })).toEqual(['stopped'])
+    expect(ids([stopped, pass({ id: 'next', at: '2026-12-22T10:00:00.000Z' })])).toEqual(['next'])
+    expect(ids([stopped, pass({ id: 'back', state: 'TAKEN_BACK', at: '2026-12-22T10:00:00.000Z' })])).toEqual(['stopped'])
+  })
+  it('one card stands over the box, "+ 2 more" opens the rest; one that could not go, or is being changed, is never hidden', () => {
+    const passes = ['one', 'two', 'three'].map((id) => pass({ id, words: `words ${id}` }))
+    const drawn = (more = {}) => html(createElement(PassCards, { model: { reader: 'office', customer: 'Seed Racing', passes, busy: null, offline: false, problem: null, editing: null, ...more }, actions: {} }))
+    expect(drawn()).toContain('words one')
+    expect(drawn()).not.toContain('words two')
+    expect(drawn()).toContain('+ 2 more')
+    expect(drawn()).toContain('aria-expanded="false"')
+    const failed = drawn({ problem: { id: 'three', words: 'It did not go.' } })
+    for (const words of ['words two', 'words three', 'It did not go.', 'Show one']) expect(failed).toContain(words)
+    expect(html(createElement(PassCards, { model: { reader: 'office', customer: 'Seed Racing', passes: passes.slice(0, 1), busy: null, offline: false, problem: null, editing: null }, actions: {} }))).not.toContain('more')
+  })
+  it('put away is kept on the device for two days, and brought back by Undo', () => {
+    const held = new Map<string, string>()
+    const storage = { getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => void held.set(key, value), removeItem: (key: string) => void held.delete(key) }
+    writePutAway(storage, { a: now.getTime(), b: now.getTime() - 3 * 86_400_000 })
+    expect(Object.keys(readPutAway(storage, now.getTime()))).toEqual(['a'])
+    writePutAway(storage, {})
+    expect(held.size).toBe(0)
+    for (const broken of ['not json', '[]', 'null']) {
+      held.set('factory.designer.put-away', broken)
+      expect(readPutAway(storage, now.getTime())).toEqual({})
+    }
+    expect(readPutAway(null, now.getTime())).toEqual({})
   })
 })
 

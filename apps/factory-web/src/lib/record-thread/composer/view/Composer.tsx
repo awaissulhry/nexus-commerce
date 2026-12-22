@@ -411,7 +411,9 @@ export function Composer(props: ComposerProps) {
   ) : null
 
   // ── the chips row: whom on the floor, the follow-up, the amount, what it is about — only when one is on ────────────────────────────
-  const about = aboutWords(draft)
+  const said = aboutWords(draft)
+  // Taken back after the page was opened anew: only which part it is came back, so its kind is said.
+  const about = said === '' && draft.about?.ref ? t(`about.kind.${draft.about.ref.kind}`) : said
   // In the chat panel no follow-up chip: the same reminder stands in the message's own menu ("Remind me").
   const followUp = inPanel ? null : (props.followUp ?? null)
   const floorTo = draft.forFloor && !draft.ask && !answersFloor(draft) && !context.floorHeld ? floorToOf(draft, context) : null

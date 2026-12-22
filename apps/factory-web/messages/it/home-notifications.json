@@ -219,6 +219,7 @@
       },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede aiuto con la grafica di {record}",
+      "chatNotSent": "Il tuo messaggio per il cliente non è partito ({record}): aprilo per vedere perché",
       "designer": {
         "waits": "{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia",
         "asksToWrite": "{actor} chiede di scrivere a {customer} ({record})",

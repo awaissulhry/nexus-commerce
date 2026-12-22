@@ -65,17 +65,35 @@ export function passStateKey(pass: Pick<Pass, 'kind' | 'state' | 'moved'>): stri
   return pass.kind === 'ASK' ? 'pass.askNo' : 'pass.declined'
 }
 
-/** The things the strip over the box shows: for the office what waits; for a designer what waits, and what was answered no in the last day. */
-export function stripOf(passes: readonly Pass[], reader: 'office' | 'designer', now: Date): Pass[] {
+/** What a designer did on the order after something was not sent: read by the strip below. */
+export interface DesignerSince {
+  /** When they last wrote in this chat (null: never, or not read). */
+  readonly wroteAt?: string | null
+  /** The cards they put away. */
+  readonly away?: ReadonlySet<string>
+}
+
+/** It was not sent, and says so until it is read: put away, or let go because the designer went on (wrote again, handed the next thing over). */
+export const maySetAside = (pass: Pick<Pass, 'state'>): boolean => pass.state === 'DECLINED'
+
+/**
+ * The things the strip over the box shows: for the office what waits; for a designer what the customer asks to change, what was answered no in the last
+ * day and stands yet, and what waits. The first of them stands over the box, the others behind "+ 2 more" (PassCards).
+ */
+export function stripOf(passes: readonly Pass[], reader: 'office' | 'designer', now: Date, since: DesignerSince = {}): Pass[] {
   if (reader === 'office') return passes.filter((pass) => pass.state === 'WAITS')
   const day = 24 * 60 * 60_000
   // The customer's change stands until the designer handed the next design over.
   const handed = passes.filter((pass) => pass.kind === 'DESIGN' && pass.state !== 'TAKEN_BACK').map((pass) => pass.at)
-  return passes.filter((pass) =>
-    pass.kind === 'SHOWN'
-      ? pass.change !== null && pass.state === 'SENT' && !handed.some((at) => at > pass.at)
-      : pass.state === 'WAITS' || (pass.state === 'DECLINED' && pass.moved !== null && now.getTime() - Date.parse(pass.moved.at) < day),
-  )
+  const wrote = [...passes.filter((pass) => pass.kind !== 'SHOWN' && pass.state !== 'TAKEN_BACK').map((pass) => pass.at), ...(since.wroteAt ? [since.wroteAt] : [])].map((at) => Date.parse(at))
+  const wentOn = (pass: Pass): boolean => wrote.some((at) => at > Date.parse(pass.moved!.at))
+  const stands = (pass: Pass): boolean => {
+    if (pass.kind === 'SHOWN') return pass.change !== null && pass.state === 'SENT' && !handed.some((at) => at > pass.at)
+    if (pass.state === 'WAITS') return true
+    return pass.state === 'DECLINED' && pass.moved !== null && now.getTime() - Date.parse(pass.moved.at) < day && !since.away?.has(pass.id) && !wentOn(pass)
+  }
+  const rank = (pass: Pass): number => (pass.kind === 'SHOWN' ? 0 : pass.state === 'DECLINED' ? 1 : 2)
+  return passes.filter(stands).sort((a, b) => rank(a) - rank(b)) // the newest first within each, as they were read
 }
 
 /**

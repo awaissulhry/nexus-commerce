@@ -29,6 +29,7 @@ import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
 import { emailInHandlers } from './platform/email-in/handlers'
 import { chatWaitHandler } from './platform/threads/chat/waiting'
+import { chatWaitSweepCron } from './platform/threads/chat/waiting-sweep'
 import { emailSendHandler } from './platform/email-out/outbound'
 import { digestCron } from './platform/email-out/digest/digest'
 import { instantMailHandler, notificationsHandler } from './platform/notifications/fan-out'
@@ -526,6 +527,8 @@ if (mode === 'worker') {
   // B-W2b-177: document expiry reminders (daily 06:40 Europe/Rome).
   crons.push(expiryRemindersCron({ database, log }))
   // B-W2b-184: approval requests (expiry and settle catch-up, every 10 minutes); Home › Approvals by e-mail (every 5 minutes).
+  // Every minute: a chat message whose time is over and that no job is left for goes now.
+  crons.push(chatWaitSweepCron({ database, log }))
   crons.push(approvalsSweepCron({ database, log }), officeApprovalsMailCron({ database, log, cookieSecret: env.FACTORY_COOKIE_SECRET }))
   // B-W2b-171: hourly, the body photos' deletion day (90 days after the garment ships) and their deletion when it passes.
   crons.push(measurementPhotosCron({ database, log }))
