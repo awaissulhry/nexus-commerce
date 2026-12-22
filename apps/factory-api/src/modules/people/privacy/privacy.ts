@@ -22,6 +22,7 @@ import {
 import { minimumGroupChangeOf, minimumGroupProblems } from '@nexus/factory-domain/people/privacy/groups'
 import { PEOPLE_FIGURES_VIEW, PEOPLE_PRIVACY_MANAGE, PEOPLE_PRIVACY_VIEW } from '@nexus/factory-domain/people/privacy/permissions'
 import { GATE_PURPOSES, type GatePurpose } from '@nexus/factory-domain/people/privacy/purposes'
+import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import { scanSubjectOf, type MonitoringBasis, type ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -100,8 +101,10 @@ async function gateFactsFor(db: Db, site: SiteRow, purpose: GatePurpose, now: Da
   const notice = await noticeInForce(db, site.companyId, 'WORKER_FLOOR')
   const dpiaRow = await db.privacyDpia.findFirst({ where: { companyId: site.companyId, status: 'STORED' }, select: DPIA_SELECT })
   const rules = await db.productionSettings.findUnique({ where: { id: site.id }, select: { scanSubject: true, monitoringBasis: true, monitoringReference: true } })
+  const place = await db.site.findUniqueOrThrow({ where: { id: site.id }, select: { address: true, company: { select: { address: true, country: true } } } })
   return {
     purpose,
+    inItaly: siteCountry(place, place.company) === 'IT',
     workerNotice: notice ? { id: notice.id, label: notice.label } : null,
     dpia: dpiaRow ? { id: dpiaRow.id, versionNo: dpiaRow.versionNo, reviewDueOn: day(dpiaRow.reviewDueOn) } : null,
     dpiaRow,
@@ -191,6 +194,7 @@ async function siteDetailOf(db: Db, site: SiteRow, now: Date): Promise<SiteDetai
     site,
     scanSubject: facts.scanSubject,
     siteBasis: facts.siteBasis,
+    inItaly: facts.inItaly,
     workerNotice: facts.workerNotice,
     dpia: facts.dpiaRow ? dpiaViewOf(facts.dpiaRow) : null,
     privacyPage: 'admin.privacy',

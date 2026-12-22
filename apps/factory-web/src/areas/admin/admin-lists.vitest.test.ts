@@ -43,7 +43,7 @@ const translator = (locale: Locale) => createTranslator(locale, CATALOGUE[locale
 const companies = COMPANIES.map((company) => ({ id: company.id, name: company.legalName, sites: company.sites.map((site) => ({ id: site.id, name: site.name })) }))
 const siteOptions = SITES.map((site) => ({ id: site.id, name: site.name, companyId: site.companyId }))
 const siteChoices = SITES.map((site) => ({ id: site.id, name: site.name, companyId: site.companyId, stations: site.id === SITES[0]!.id ? STATIONS.map((station) => ({ id: station.id, code: station.code, name: station.name })) : [], lines: [] }))
-const structure = { site: SITES[0]!, company: { id: COMPANIES[0]!.id, code: 'DEMO', legalName: COMPANIES[0]!.legalName }, lines: LINES, workCentres: CENTRES, stations: STATIONS }
+const structure = { site: SITES[0]!, company: { id: COMPANIES[0]!.id, code: 'DEMO', legalName: COMPANIES[0]!.legalName, country: COMPANIES[0]!.country }, lines: LINES, workCentres: CENTRES, stations: STATIONS }
 type Words = ReturnType<typeof useRoleWords>
 
 /** One cell as the grid would draw it: its renderer with the row, or the text its value getter gives. */

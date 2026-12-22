@@ -66,9 +66,10 @@ export const NO_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
 
 /** Record types whose history is written over several customers' goods: read whole only by a person who reaches every customer. */
 export const EVERY_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
-  'AccountingExport', 'BankLine', 'BankStatement', 'CertificateCoverage', 'CutIssue', 'CutOrder', 'DataRequest', 'DispatchManifest', 'ExportJob',
+  'AccountingExport', 'BankLine', 'BankStatement', 'CertificateCoverage', /* what every customer's orders use or are mailed from */ 'CompanyPart', 'CutIssue', 'CutOrder',
+  'DataRequest', 'DispatchManifest', 'ExportJob',
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
-  'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
+  'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch', 'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment',
   'SavedView', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
 ])

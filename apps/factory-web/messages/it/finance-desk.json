@@ -143,8 +143,8 @@
   },
   "goods": {
     "left": "partita {day}",
-    "noPrice": "senza prezzo",
-    "noPriceWhy": "Una riga dell’ordine non ha prezzo. Scrivilo prima, poi la fattura può partire.",
+    "noPrice": "senza prezzo concordato",
+    "noPriceWhy": "Una riga dell’ordine non ha prezzo, o il cliente non l’ha accettato. Sistemalo prima nell’ordine, poi la fattura può partire.",
     "setPrice": "Scrivi il prezzo…"
   },
   "group": {

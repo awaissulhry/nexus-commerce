@@ -7,7 +7,7 @@ import { FACTORY_RULES, type RuleId } from '@nexus/factory-domain/org/rules'
  */
 
 /** The settings pages a window can show; RuleWindow.tsx loads each when it is asked for. */
-export const RULE_PAGES = ['sales', 'purchasing', 'finance', 'production', 'quality', 'products', 'plant', 'warehouse', 'shipping', 'planning', 'people', 'compliance', 'orders', 'invoices'] as const
+export const RULE_PAGES = ['sales', 'purchasing', 'finance', 'production', 'quality', 'products', 'plant', 'warehouse', 'shipping', 'planning', 'people', 'compliance', 'orders', 'invoices', 'leather'] as const
 export type RulePage = (typeof RULE_PAGES)[number]
 
 export interface RuleCardOf {
@@ -28,7 +28,7 @@ const CARDS: readonly (RuleCardOf & { readonly rules: readonly RuleId[] })[] = [
   { page: 'sales', card: 'quote', setting: 'quotes', needs: 'quotes.view', rules: ['quoteDays', 'quoteDeposit'] },
   { page: 'sales', card: 'reminders', setting: 'quotes', needs: 'quotes.view', rules: ['quoteReminders', 'fittingReminders'] },
   { page: 'sales', card: 'policy', setting: 'quotes', needs: 'sales.returns.view', rules: ['returnDays', 'returnGoodsDays', 'returnFreight', 'returnFee'] },
-  // Three small cards of the list itself: no settings page has them.
+  // Small cards of the list itself: no settings page has them.
   { page: 'orders', card: 'cutoffs', setting: 'quotes', needs: 'orders.view', rules: ['cancelUntil', 'cancelDays', 'changeUntil', 'cancelFee'] },
   { page: 'invoices', card: 'invoices', setting: 'money', needs: 'payables.view', rules: ['invoiceQuantity', 'invoicePrice'] },
   { page: 'finance', card: 'smallRest', setting: 'money', needs: 'money.price', rules: ['smallRest'], onlyShown: true },
@@ -38,7 +38,9 @@ const CARDS: readonly (RuleCardOf & { readonly rules: readonly RuleId[] })[] = [
   { page: 'production', card: 'checks', setting: 'floorRules', needs: 'production.settings.view', rules: ['basketsAtPrint', 'tooMany', 'stepSkipped', 'noSkill', 'scrapLimit'] },
   { page: 'production', card: 'bundle', setting: 'floorRules', needs: 'production.settings.view', rules: ['bundleSize'] },
   { page: 'production', card: 'coupons', setting: 'floorRules', needs: 'production.settings.view', rules: ['bundleCodes', 'bundleStuck'] },
-  { page: 'production', card: 'cutting', setting: 'floorRules', needs: 'production.settings.view', rules: ['oneShade', 'hidePhoto', 'smallestRest', 'leatherMore'] },
+  { page: 'production', card: 'cutting', setting: 'floorRules', needs: 'production.settings.view', rules: ['oneShade', 'hidePhoto', 'smallestRest'] },
+  // Kept by who buys: a card of the list itself, the Floor rules page is not open to them.
+  { page: 'leather', card: 'leather', setting: 'floorRules', needs: 'purchasing.view', rules: ['leatherMore'] },
   { page: 'quality', card: 'duties', setting: 'qualityRules', needs: 'quality.rules.view', rules: ['whoReleases', 'whoLetsGo'] },
   { page: 'quality', card: 'results', setting: 'qualityRules', needs: 'quality.rules.view', rules: ['stopAtFaults', 'checkUndo'] },
   { page: 'products', card: 'states', setting: 'productRules', needs: 'product.styles.view', rules: ['productStates'] },
@@ -71,6 +73,16 @@ export function changedBySetting(changed: readonly RuleId[]): Readonly<Record<st
   const out: Record<string, number> = {}
   for (const rule of changed) out[cardOf(rule).setting] = (out[cardOf(rule).setting] ?? 0) + 1
   return out
+}
+
+/** The right a window's page asks before it shows anything, where the rule itself is read with another right. */
+const PAGE_NEEDS: Partial<Record<RulePage, string>> = { finance: 'payables.view' }
+
+/** Whether this person's window of a rule shows its card: not for a rule its own page keeps, nor where that page would say "no access". */
+export const windowOpens = (rule: RuleId, can: (right: string) => boolean): boolean => {
+  const card = cardOf(rule)
+  const needs = PAGE_NEEDS[card.page]
+  return !card.onlyShown && (needs === undefined || can(needs))
 }
 
 export const isRuleId = (value: string | null | undefined): value is RuleId => FACTORY_RULES.some((rule) => rule.id === value)

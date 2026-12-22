@@ -1,8 +1,9 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { materialsAtPrintContract, printAndStartContract, printStartPreviewContract, takePrintBackContract } from './contract'
+import { materialsAtPrintContract, printAndStartContract, printNeedsContract, printStartPreviewContract, takePrintBackContract } from './contract'
 import { manifest } from './manifest'
 import { materialsAtPrint } from './materials'
+import { printNeeds } from './needs'
 import { printStartPreview } from './preview'
 import { printAndStart } from './start'
 import { takePrintBack } from './take-back'
@@ -13,6 +14,7 @@ import { takePrintBack } from './take-back'
  * again" and the print sheet are ../prints.
  */
 export default defineRoutes('production.printStart', manifest, async (app) => {
+  app.get('/production/print-start/needs', { schema: printNeedsContract }, async (request) => printNeeds(request))
   app.get('/production/orders/:orderId/print-start', { schema: printStartPreviewContract }, async (request) => printStartPreview(request, request.params.orderId))
 
   app.get('/production/orders/:orderId/print-start/materials', { schema: materialsAtPrintContract }, async (request) => materialsAtPrint(request, request.params.orderId))

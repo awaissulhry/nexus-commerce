@@ -190,7 +190,7 @@
     "roleAll": "Per tutte le aziende. Si cambia dopo in Permessi in ufficio.",
     "before": "«{name}» ha già lavorato qui.",
     "here": "«{name}» lavora già qui. Puoi comunque aggiungere un'altra persona con questo nome.",
-    "later": "Contratto, matricola e primo giorno possono arrivare dopo.",
+    "later": "Contratto, matricola e primo giorno si possono aggiungere dopo.",
     "noBadges": "I badge non li stampi tu: ogni riga dirà «Dai un badge».",
     "noRecords": "La scheda la fanno le risorse umane: la riga lo dirà.",
     "goPrint_one": "Aggiungi {count} e stampa il badge",

@@ -18,11 +18,19 @@ export const ruleView = output({
   cost: money.cost(output({ now: amountMinor().nullable(), currency: currency().nullable() })).optional(),
   margin: money.margin(output({ nowPct: z.string(), usualPct: z.string() })).optional(),
   price: money.price(output({ now: amountMinor().nullable(), currency: currency().nullable() })).optional(),
-  /** It is not the usual answer. */
+  /** The rule's own page says more: some roles, carriers or kinds of material have another answer than `now`. */
+  others: output({ of: z.enum(['roles', 'carriers', 'kinds']), count: z.number().int() }).optional(),
+  /** Somebody gave it another answer than the usual one, and it holds. */
   changed: z.boolean(),
-  /** Who gave it this answer and when (null: usual, or nobody recorded it). */
+  /** It holds another answer than the usual one, and nobody gave it: it was so from the start. */
+  fromStart: z.boolean(),
+  /** How often it was changed in the row the answer comes from (also when it is the usual one again). */
+  times: z.number().int().min(0),
+  /** Who changed it last and when (null: nobody did). */
   changedAt: instant().nullable(),
   changedBy: output({ id: id(), name: z.string() }).nullable(),
+  /** When the reader changed it last, also when it was put back or changed by somebody else since (null: never). */
+  mineAt: instant().nullable(),
   /** The reader may change it on its page. */
   mayChange: z.boolean(),
   /** It is not the usual answer, and one press here gives it that one again (./back). */

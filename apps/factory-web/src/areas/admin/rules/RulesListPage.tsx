@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
 import { RULE_TABS, type RuleId, type RuleTab } from '@nexus/factory-domain/org/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
@@ -13,7 +14,7 @@ import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { StepUp } from '../shared/view/parts'
 import { goBack, readRules, type RuleFact } from './api'
-import { cardOf, isRuleId } from './cards'
+import { cardOf, isRuleId, windowOpens } from './cards'
 import { NS, rowsOf, tabOfRule, type RuleRow, type Show } from './model'
 import { RuleWindow } from './RuleWindow'
 import { RulesListView, type RuleBack } from './view/RulesListView'
@@ -37,6 +38,7 @@ export function RulesListPage() {
   const [open, setOpen] = useState<RuleId | null>(isRuleId(wanted) ? wanted : null)
   const [tab, setTab] = useState<RuleTab>(() => (isRuleId(wanted) ? tabOfRule(wanted) : isTab(params?.get('in')) ? (params!.get('in') as RuleTab) : 'selling'))
   const [show, setShow] = useState<Show>(params?.get('show') === 'changed' ? 'changed' : 'all')
+  const [only, setOnly] = useState({ mine: params?.get('by') === 'me', month: params?.get('when') === 'month' })
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(params?.get('site') ?? null)
   const siteId = (scope.site ?? scope.sites.find((site) => site.id === picked) ?? scope.sites[0])?.id ?? null
@@ -86,7 +88,11 @@ export function RulesListPage() {
   const write = useCallback(
     (next: { tab: RuleTab; show: Show; rule: RuleId | null }) => {
       const terms = new URLSearchParams()
-      if (next.show === 'changed') terms.set('show', 'changed')
+      if (next.show === 'changed') {
+        terms.set('show', 'changed')
+        if (only.mine) terms.set('by', 'me')
+        if (only.month) terms.set('when', 'month')
+      }
       else terms.set('in', next.tab)
       if (next.rule) {
         terms.set('rule', next.rule)
@@ -96,8 +102,13 @@ export function RulesListPage() {
       }
       router.replace(`${pathname}?${terms.toString()}`, { scroll: false })
     },
-    [pathname, router, siteId],
+    [pathname, router, siteId, only],
   )
+  // "By me" and "This month" stand in the address, so the list can be sent.
+  useEffect(() => {
+    if (show === 'changed' && !open) write({ tab, show, rule: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when one of the two was pressed
+  }, [only])
   // A rule asked for by the address (the search, a link) gets the terms its page needs.
   useEffect(() => {
     if (open) write({ tab, show, rule: open })
@@ -105,6 +116,7 @@ export function RulesListPage() {
   }, [siteId])
 
   const maySettings = useMemo(() => navPages(officeNavFor(permissionCheck(session.permissions))).some((page) => page.href === '/admin'), [session.permissions])
+  const can = useMemo(() => permissionCheck(session.permissions), [session.permissions])
   const rows = useMemo(() => rowsOf(facts ?? [], (part) => usesPart(session, part)), [facts, session])
   const row = open ? (rows.find((entry) => entry.id === open) ?? null) : null
   return (
@@ -120,7 +132,10 @@ export function RulesListPage() {
           query,
           sites: scope.site ? [] : scope.sites,
           siteId,
+          ...only,
+          monthStart: businessDayRange(`${businessDate(new Date()).slice(0, 7)}-01`).start.toISOString(),
           back,
+          opens: (rule) => windowOpens(rule, can),
           mayAudit: session.permissions.includes('audit.view'),
           maySettings,
         }}
@@ -136,6 +151,7 @@ export function RulesListPage() {
             write({ tab, show: next, rule: null })
           },
           onBack: (row, undo) => void onBack(row, undo),
+          onOnly: (next) => setOnly((now) => ({ ...now, ...next })),
           onQuery: setQuery,
           onSite: setPicked,
           onChange: (next) => {
@@ -145,7 +161,7 @@ export function RulesListPage() {
           onRetry: read,
         }}
       />
-      {row && !cardOf(row.id).onlyShown && (
+      {row && windowOpens(row.id, can) && (
         <RuleWindow
           key={row.id}
           row={row}

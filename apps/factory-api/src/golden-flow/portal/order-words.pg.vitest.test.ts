@@ -4,6 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { ErrorReport } from '@nexus/factory-domain/observability/report'
 import { callerFor, command } from '../../core/command'
 import { createErrorTracker, useErrorTracker } from '../../observability/tracker'
+import { WHO_ACTS } from '../../modules/purchasing/order-now/who'
 import { ORDER_THREAD_TYPES } from '../../platform/threads/order-wall'
 import { ensureThread, writeMessage } from '../../platform/threads/threads'
 import type { EventHandler } from '../../platform/outbox/dispatch'
@@ -51,6 +52,19 @@ const MUST_CARRY = [
   'GET /sales/customers/:partyId/feed',
 ] as const
 
+/** Reads that want a question of their own: what each is asked. Every one of them must answer the owner, or it proves nothing. */
+const first = (name: string): string => `${name}=${[...(known.get(name) ?? [])][0] ?? ''}`
+const OWN_QUESTIONS: Readonly<Record<string, () => string[]>> = {
+  'GET /inventory/deliveries/from-customer': () => [`orderId=${customerSends}`],
+  'GET /inventory/deliveries/window': () => [first('purchaseOrderId')],
+  'GET /inventory/now/count': () => [`${first('siteId')}&${first('locationId')}`],
+  'GET /inventory/now/item': () => [`${first('siteId')}&${first('itemId')}`],
+  'GET /planning/always': () => [`${first('siteId')}&${first('itemId')}`],
+  'GET /purchasing/order-now/things': () => [`${first('companyId')}&${first('supplierId')}`],
+  'GET /purchasing/who-may': () => WHO_ACTS.map((act) => `act=${act}&${first('companyId')}`),
+  'GET /sales/order-price/:kind/:recordId/state': () => [''],
+}
+
 let w: World
 let owner: Person
 let designer: Person
@@ -60,6 +74,8 @@ let indexers: readonly SearchIndexer[]
 const unexpected: ErrorReport[] = []
 const orders: string[] = []
 const requests: string[] = []
+/** An order of the same customer that waits for material the customer sends. */
+let customerSends = ''
 /** The reads that carry an order's words: route → the addresses whose answer held the word when the owner asked. */
 const carriers = new Map<string, string[]>()
 const notReached: string[] = []
@@ -90,8 +106,9 @@ function addressesOf(path: string, most = 2): string[] | null {
     const records: readonly (readonly [string, string])[] = [...orders.map((order) => ['SalesOrder', order] as const), ...requests.map((request) => ['PortalOrderRequest', request] as const), ['Party', w.id('party:P1')]]
     urls = records.map(([type, id]) => path.replace(':recordType', type).replace(':recordId', id))
   }
+  if (path.includes(':kind/:recordId')) urls = [...orders.map((order) => ['ORDER', order] as const), ...requests.map((request) => ['REQUEST', request] as const)].map(([kind, id]) => path.replace(':kind', kind).replace(':recordId', id))
   for (const [, name] of path.matchAll(/:(\w+)/g)) {
-    if (name === 'recordType' || (name === 'recordId' && path.includes(':recordType'))) continue
+    if (!urls[0]!.includes(`:${name}`)) continue
     const list = path.slice(0, path.indexOf(`/:${name}`))
     const ids = [...(known.get(name!) ?? []), ...(known.get(list) ?? [])].slice(0, name === 'orderId' || name === 'salesOrderId' ? orders.length : most)
     if (ids.length === 0) return null
@@ -161,6 +178,10 @@ describe('the words of an order, over every office read', { timeout: 900_000 }, 
     requests.push(request!.id)
     await ok(owner, 'POST', `/threads/PortalOrderRequest/${request!.id}/notes`, { body: `${WORD} request: made-up words about the first idea.` }, 201)
     keep('requestId', request!.id)
+    const [sends] = await admin<{ id: string }>(w, `SELECT "orderId"::text AS id FROM "CustomerMaterial" WHERE "partyId" = $1 AND "receivedQuantity" < "expectedQuantity" ORDER BY id LIMIT 1`, [w.id('party:P1')])
+    expect(sends, 'the seeds hold an order whose customer still sends something').toBeDefined()
+    customerSends = sends!.id
+    await ok(owner, 'POST', `/threads/SalesOrder/${customerSends}/notes`, { body: `${WORD} labels: made-up words about what the customer sends.` }, 201)
     await settle()
     keep('partyId', w.id('party:P1'))
     keep('companyId', w.id('company:A'))
@@ -170,6 +191,14 @@ describe('the words of an order, over every office read', { timeout: 900_000 }, 
     await of('workOrderId', `SELECT DISTINCT c."workOrderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = ANY($1::uuid[]) LIMIT 2`)
     await of('shipmentId', `SELECT id::text AS id FROM "Shipment" WHERE "salesOrderId" = ANY($1::uuid[]) LIMIT 2`)
     await of('quoteId', `SELECT v."quoteId"::text AS id FROM "SalesOrder" o JOIN "QuoteVersion" v ON v.id = o."quoteVersionId" WHERE o.id = ANY($1::uuid[]) LIMIT 2`)
+    // What the reads of the stock, the deliveries and the buying are asked about (OWN_QUESTIONS).
+    const one = async (name: string, sql: string, values: unknown[]) => (await admin<{ id: string }>(w, sql, values)).forEach((row) => keep(name, row.id))
+    const { coming } = await ok(owner, 'GET', '/inventory/deliveries')
+    expect(coming.length, 'the seeds hold a delivery still to come').toBeGreaterThan(0)
+    known.set('purchaseOrderId', new Set([coming[0].purchaseOrderId]))
+    await one('supplierId', `SELECT "partyId"::text AS id FROM "PurchaseOrder" WHERE "companyId" = $1 ORDER BY id LIMIT 1`, [w.id('company:A')])
+    await one('itemId', `SELECT m."itemId"::text AS id FROM "StockMove" m WHERE m."siteId" = $1 ORDER BY m.id LIMIT 1`, [w.id('site:A1')])
+    await one('locationId', `SELECT m."toLocationId"::text AS id FROM "StockMove" m WHERE m."siteId" = $1 AND m."toLocationId" IS NOT NULL ORDER BY m.id LIMIT 1`, [w.id('site:A1')])
     await of('invoiceId', `SELECT DISTINCT i."invoiceId"::text AS id FROM "InvoiceLine" i JOIN "SalesOrderLine" l ON l.id = i."salesOrderLineId" WHERE l."orderId" = ANY($1::uuid[]) LIMIT 2`)
   })
 
@@ -189,7 +218,7 @@ describe('the words of an order, over every office read', { timeout: 900_000 }, 
       if (!paths) return void notReached.push(key)
       let answered = 0
       for (const path of paths) {
-        for (const question of questions()) {
+        for (const question of OWN_QUESTIONS[key]?.() ?? questions()) {
           const status = await seen(key, question === '' ? path : `${path}?${question}`)
           if (status === 200) answered += 1
           // A read that answers bare needs no other question, but the search and the lists that take a record or a word.
@@ -206,6 +235,7 @@ describe('the words of an order, over every office read', { timeout: 900_000 }, 
     console.log([...carriers].map(([key, urls]) => `  ${key} (${urls.length})`).sort().join('\n'))
     // Said, not failed: what the owner got no answer from in this world. A read of messages among them needs its record above.
     console.log(`no answer in this world, so not proven here:\n  ${notReached.sort().join('\n  ')}`)
+    expect(notReached.filter((key) => OWN_QUESTIONS[key]), 'asked their own question, and no answer').toEqual([])
     // Most reads answer: a sweep that reaches ever fewer proves ever less.
     expect(notReached.length).toBeLessThan(routes.length / 3)
     for (const key of MUST_CARRY) expect([...carriers.keys()], key).toContain(key)

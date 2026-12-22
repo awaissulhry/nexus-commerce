@@ -8,6 +8,13 @@
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
     "designWaitsWhy": "The history keeps that you went on.",
+    "first": {
+      "MAKING": "{piece} is made first. The rest follows after the customer's yes.",
+      "WAITS": "{piece} was made first and waits for the customer's yes.",
+      "YES": "The customer said yes to the first piece: this starts the rest.",
+      "CHANGE": "The customer wants something changed on the first piece.",
+      "why": "Start here only when the rest shall not wait."
+    },
     "sum": {
       "pages_one": "{count} page",
       "pages_other": "{count} pages",

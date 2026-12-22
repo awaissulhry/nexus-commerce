@@ -6,6 +6,8 @@
   "show": "Mostra",
   "all": "Tutte",
   "changed": "Cambiate da noi",
+  "byMe": "Da me",
+  "thisMonth": "Questo mese",
   "find": "Trova una regola…",
   "findLabel": "Trova una regola",
   "tabs": "Tipi di regole",
@@ -56,6 +58,18 @@
   "isChanged": "Cambiata",
   "by": "{name} · {day}",
   "someone": "Non sappiamo chi",
+  "byTimes": "{name} · {day}, cambiata {count} volte",
+  "fromStart": "Così dall’inizio",
+  "putBack_one": "Come al solito · cambiata una volta, da {name} il {day}",
+  "putBack_other": "Come al solito · cambiata {count} volte, l’ultima da {name} il {day}",
+  "others": {
+    "roles_one": "Diversa per {count} ruolo",
+    "roles_other": "Diversa per {count} ruoli",
+    "carriers_one": "Diversa per {count} corriere",
+    "carriers_other": "Diversa per {count} corrieri",
+    "kinds_one": "Diversa per {count} tipo di materiale",
+    "kinds_other": "Diversa per {count} tipi di materiale"
+  },
   "change": "Cambia…",
   "look": "Guarda…",
   "toUsual": "Torna al solito",
@@ -241,6 +255,10 @@
       "days": "Indica da 1 a 365 giorni, o lascia vuoto.",
       "amount": "Indica una somma di 0 o più."
     },
-    "failed": "Non è stato possibile leggerlo."
+    "failed": "Non è stato possibile leggerlo.",
+    "leather": {
+      "title": "Quando la pelle è più piccola o più grande di quello che dice il suo documento",
+      "body": "Un lotto che differisce di più apre un reclamo alla conceria."
+    }
   }
 }

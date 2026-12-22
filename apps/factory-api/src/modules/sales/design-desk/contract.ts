@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, instant, output } from '@nexus/factory-domain/core/contracts'
+import { basketPictureView } from '../../production/baskets/pictures-contract'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life' // owr-s1-f12a: a desk card's state
 
 /**
@@ -54,6 +55,9 @@ export const designDeskContract = defineContract({
           what: z.string(),
           since: instant(),
           state: z.enum(['ASKED', 'TAKEN', 'WITH_CUSTOMER']),
+          /** What the basket is ("Race suit"), and its picture: the design of its own line (production/baskets/pictures.ts); null: no basket. */
+          label: z.string().nullable(),
+          picture: basketPictureView.nullable(),
           department: output({ number: z.number().int(), shortName: z.string(), tone: z.string(), nameI18n: z.record(z.string(), z.string()) }).nullable(),
           may: output({ askCustomer: z.boolean(), giveAnswer: z.boolean() }),
         }),

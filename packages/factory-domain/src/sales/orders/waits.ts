@@ -18,7 +18,8 @@ import type { Words } from '../portal-orders/status'
  *   the factory's turn    CHANGE_REQUEST (a change asked) · NEW_LINES (new lines asked after Confirm: one row an order, with how many) · COUNTER_AGREED (they agreed to our counter-offer, or it lapsed: carry it
  *                         out or answer again) · CUSTOMER_FILE (a file they asked for) · PAYMENT_NOTICE ("I paid") · PROBLEM (their
  *                         problem on a batch) · PRICE_MISSING (a line of the order has no price yet) · PRICE_TOO_HIGH (the customer's
- *                         "too high") · REVISION_REFUSED · REPROMISE_REFUSED
+ *                         "too high") · REVISION_REFUSED · REPROMISE_REFUSED · FLOOR_ASK (a worker's
+ *                         question to the designer that this reader answers or gives to one; the office's only)
  *
  *   money      DEPOSIT, REST, PAYMENT_NOTICE, ACCEPT and REVISION_REFUSED (and a COUNTER with a fee) exist only for a reader who sees the
  *              order's prices; the designer never reads one. A row never carries an amount. The changed order (ACCEPT, and the
@@ -28,7 +29,9 @@ import type { Words } from '../portal-orders/status'
  */
 
 export const CUSTOMER_TURN_KINDS = ['DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'PRICE', 'DEPOSIT', 'REST'] as const
-export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'NEW_LINES', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'REVISION_REFUSED', 'REPROMISE_REFUSED'] as const
+export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'NEW_LINES', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'REVISION_REFUSED', 'REPROMISE_REFUSED', 'FLOOR_ASK'] as const
+/** The office's own: a customer is never told of one, whatever is read. */
+export const OFFICE_ONLY_WAIT_KINDS: readonly string[] = ['FLOOR_ASK']
 /** Every kind, in the order the window lists them. */
 export const ORDER_WAIT_KINDS = [...CUSTOMER_TURN_KINDS, ...FACTORY_TURN_KINDS] as const
 export type OrderWaitKind = (typeof ORDER_WAIT_KINDS)[number]
@@ -69,7 +72,7 @@ export function noticeWaits(notice: { readonly state: string; readonly namesStep
 export type WaitSide = 'OFFICE' | 'PORTAL'
 
 /** What a row opens: the record of that id (MESSAGE: one message of the order's chat; LINES: the order's own lines, its id). */
-export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE', 'PRICE'] as const
+export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE', 'PRICE', 'FLOOR_ASK'] as const
 export type WaitDoorTo = (typeof WAIT_DOORS)[number]
 export interface WaitDoor {
   readonly to: WaitDoorTo
@@ -83,7 +86,7 @@ export interface WaitFact {
   /** The day it is wanted by; null: none. */
   readonly due?: Date | null
   readonly door: WaitDoor
-  /** The customer's own words for a file it asked for (FILE_CHECK, CUSTOMER_FILE); how many lines it asked for (NEW_LINES). */
+  /** The customer's own words for a file it asked for (FILE_CHECK, CUSTOMER_FILE); how many lines it asked for (NEW_LINES); the basket (FLOOR_ASK). */
   readonly what?: string | null
 }
 
@@ -134,6 +137,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     PRICE_TOO_HIGH: { it: 'Il cliente trova il prezzo troppo alto', en: 'The customer finds the price too high' },
     REVISION_REFUSED: { it: "Il cliente non ha accettato l'ordine modificato", en: 'The customer did not accept the changed order' },
     REPROMISE_REFUSED: { it: 'Il cliente non ha accettato la nuova data', en: 'The customer did not accept the new date' },
+    FLOOR_ASK: { it: 'Rispondi alla domanda della produzione', en: 'Answer the question of the floor' },
   },
   PORTAL: {
     DESIGN: { it: 'Approvate il disegno', en: 'Approve the design' },
@@ -159,6 +163,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     PRICE_TOO_HIGH: { it: 'La fabbrica rivede il prezzo', en: 'The factory looks at the price again' },
     REVISION_REFUSED: { it: "La fabbrica rivede l'ordine che non avete accettato", en: 'The factory looks again at the order you did not accept' },
     REPROMISE_REFUSED: { it: 'La fabbrica rivede la data che non avete accettato', en: 'The factory looks again at the date you did not accept' },
+    FLOOR_ASK: { it: 'La fabbrica lavora al vostro ordine', en: 'The factory works on your order' }, // never shown: OFFICE_ONLY_WAIT_KINDS
   },
 })
 
@@ -188,6 +193,7 @@ export function waitRowsOf(side: WaitSide, facts: readonly WaitFact[], now: Date
   const seen = new Set<string>()
   const rows = facts
     .filter((fact) => {
+      if (side === 'PORTAL' && OFFICE_ONLY_WAIT_KINDS.includes(fact.kind)) return false
       const key = `${fact.kind}:${fact.door.id}`
       return seen.has(key) ? false : (seen.add(key), true)
     })

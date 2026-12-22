@@ -2,6 +2,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
+import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
 import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import type { OrderPriceKind, OrderPriceView, SetOrderPriceAnswer, SetOrderPriceBody } from '@nexus/factory-domain/sales/order-price/contracts'
 import { priceBackHeld, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, PRICE_TAKEN_BACK } from '@nexus/factory-domain/sales/order-price/rules'
@@ -12,7 +13,7 @@ import { serverClock } from '../../../core/time'
 import { NOT_A_PRICE_HOLDER } from '../brand-prices/store'
 import { applyAmendment } from '../orders/amend'
 import { prepareRevisedAsk } from '../orders/ask-revised'
-import { PRICES_WRITE_WORDS } from '../../pricing/prices-writes'
+import { theirOwnPrices } from '../orders/waiting-changes'
 import { askedAnew, askPriceInCommand, heardInPortal, recordTypeOf, withdrawPriceAsks } from './ask'
 import { firstPriceInCommand } from '../orders/first-price'
 import { lockOrder } from '../orders/store'
@@ -32,7 +33,7 @@ import { pricedRecord, readPrice } from './read'
  * after it a price that was there before comes back, and one that was still to come stays (the order has a price now: another one is typed).
  */
 const LINE_GONE = AGREED_WORDS.gone.en
-const FREE_WORDS = 'A price of 0 is invoiced at 0: write why it is free.'
+const FREE_WORDS = PRICES_WRITE_WORDS.free.en
 
 interface Priced {
   readonly line: GivenLine
@@ -40,8 +41,15 @@ interface Priced {
   readonly changes: boolean
 }
 
+/** The prices of one press: the window's body, or the one line of the Prices sheet (BY_ITSELF: it has no tick, the customer is asked when it can be). */
+interface PricesTyped {
+  readonly lines: readonly { readonly lineId: string; readonly version: number; readonly price?: string | undefined }[]
+  readonly ask: boolean | 'BY_ITSELF'
+  readonly freeReason?: string | undefined
+}
+
 /** The typed prices on the lines as they are now: every line named is there, at the version it was read. */
-function pricedLines(facts: PriceFacts, body: SetOrderPriceBody): Priced[] {
+function pricedLines(facts: PriceFacts, body: Pick<PricesTyped, 'lines'>): Priced[] {
   const lines = new Map(facts.lines.map((line) => [line.lineId, line]))
   const named = new Set<string>()
   const typed = body.lines.map((entry): Priced => {
@@ -109,16 +117,40 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
 }
 
 /** PUT /sales/order-price/:kind/:recordId */
-export async function setOrderPrice(caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> {
+export const setOrderPrice = (caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> => givePrices(caller, kind, id, body, idempotencyKey)
+
+/**
+ * The first price of ONE line of a confirmed order, typed in the Prices sheet: the same act. The sheet has no tick, so the customer is asked quietly by
+ * itself, about the whole order, once its last price is there; never about prices that are all its own, nor when nobody of it could answer.
+ */
+export async function giveFirstPrice(caller: CommandCaller, orderId: string, line: { readonly lineId: string; readonly version: number; readonly price: string; /** The agreed price it is typed over; null: none. */ readonly agreed: string | null }, freeReason: string | undefined, idempotencyKey?: string): Promise<void> {
+  const { agreed, ...typed } = line
+  await givePrices(caller, 'ORDER', orderId, { lines: [typed], ask: 'BY_ITSELF', ...(freeReason === undefined ? {} : { freeReason }) }, idempotencyKey, agreed)
+}
+
+/** Every price is the one the customer typed itself: that is its yes. */
+async function allTheirOwn(caller: CommandCaller, record: PriceRecord, given: readonly GivenLine[]): Promise<boolean> {
+  return caller.withClient(async (client) => {
+    const order = await client.salesOrder.findUnique({ where: { id: record.id }, select: { currency: true, taxMode: true, lines: { where: { id: { in: given.map((line) => line.lineId) } }, select: { id: true, quantity: true, sizes: { select: { unitPrice: true } } } } } })
+    if (!order || order.lines.length !== given.length) return false
+    const price = new Map(given.map((line) => [line.lineId, line.price]))
+    return (await theirOwnPrices(client, order, order.lines.map((line) => ({ ...line, unitPrice: price.get(line.id)! })))).size === given.length
+  })
+}
+
+async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: string, body: PricesTyped, idempotencyKey?: string, agreedNow: string | null = null): Promise<SetOrderPriceAnswer> {
   const { context, record } = await pricedRecord(caller, kind, id)
   const now = serverClock.now()
   const { facts, heard } = await caller.withClient(async (client) => ({ facts: await priceFactsOf(client, record, now), heard: await heardInPortal(client, context.tenantId, record, now) }))
   if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(record.kind === 'REQUEST' ? PRICES_WRITE_WORDS.notOpen.en : PRICES_WRITE_WORDS.frozenLine.en)
   const typed = pricedLines(facts, body)
   const given = allLines(facts, typed)
-  if (body.ask && given.length < facts.lines.length) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
-  const ask = body.ask ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
-  if (ask && !heard && ask.to === null) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
+  const whole = given.length === facts.lines.length
+  if (body.ask === true && !whole) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
+  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && !(await allTheirOwn(caller, record, given))) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
+  const heardAtAll = heard || (prepared !== null && prepared.to !== null)
+  const ask = body.ask === true || heardAtAll ? prepared : null
+  if (ask && !heardAtAll) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
   const changes = typed.filter((entry) => entry.changes)
   // Free of charge is somebody's decision: it is invoiced at 0, so its words stand in the history.
   if (changes.some((entry) => samePrice(entry.line.price, '0')) && !body.freeReason) throw new ValidationError(FREE_WORDS, [{ path: 'body/freeReason', message: FREE_WORDS }])
@@ -127,7 +159,7 @@ export async function setOrderPrice(caller: CommandCaller, kind: OrderPriceKind,
   if (later.some((entry) => !lineOpen(facts.record, { price: entry.line.before }))) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
   const givenId = newId()
 
-  const firstPrices = new Map(first.map((entry) => [entry.line.lineId, { price: entry.line.price, agreed: facts.lines.find((line) => line.lineId === entry.line.lineId)?.behind ?? null }]))
+  const firstPrices = new Map(first.map((entry) => [entry.line.lineId, { price: entry.line.price, agreed: facts.lines.find((line) => line.lineId === entry.line.lineId)?.behind ?? agreedNow }]))
   const askAndSay = async (tools: CommandTools) => {
     // Inside an amendment the order is locked and moved on already.
     if (first.length > 0) await firstPriceInCommand(tools, record.id, firstPrices, later.length > 0 ? undefined : facts.record.version)

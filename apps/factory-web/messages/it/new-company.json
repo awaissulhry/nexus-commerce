@@ -86,7 +86,8 @@
     "failed": "Non ho potuto leggere che cosa manca. È anche nelle Impostazioni.",
     "go": "Vai a {name}",
     "undo": "Annulla",
-    "undone": "{name} è di nuovo via."
+    "undone": "{name} è di nuovo via.",
+    "subSeen": "In quello che puoi vedere non manca niente."
   },
   "made": {
     "site": "1 sede",
@@ -122,7 +123,9 @@
     },
     "mail": {
       "title": "E-mail",
-      "missing": "Non ha un indirizzo suo: per lei non parte nessuna e-mail"
+      "missing": "Non ha un indirizzo suo: per lei non parte nessuna e-mail",
+      "test": "Funziona solo in prova: nessuna e-mail arriva a un cliente",
+      "paused": "È in pausa: non parte nessuna e-mail"
     },
     "letter": {
       "title": "Lettera ai lavoratori",
@@ -135,6 +138,14 @@
     "people": {
       "title": "Le tue persone",
       "none": "Nessuno lavora ancora in {name}"
+    },
+    "dataPaper": {
+      "title": "Documento firmato sui dati dei lavoratori",
+      "missing": "Senza, niente lavoro in reparto con i nomi. Il testo viene da un consulente"
+    },
+    "basis": {
+      "title": "Perché un lavoratore può essere nominato",
+      "missing": "Non ancora scritto per {names}. Fino ad allora il reparto non registra nomi"
     }
   },
   "missing": {
@@ -197,7 +208,15 @@
     "printers_one": "{count} stampante",
     "printers_other": "{count} stampanti",
     "stations_one": "{count} linea o postazione",
-    "stations_other": "{count} linee e postazioni"
+    "stations_other": "{count} linee e postazioni",
+    "returns_one": "{count} reso in viaggio",
+    "returns_other": "{count} resi in viaggio",
+    "outsideWork_one": "{count} lavoro presso un altro laboratorio",
+    "outsideWork_other": "{count} lavori presso altri laboratori",
+    "supplierInvoices_one": "{count} fattura fornitore non ancora pagata",
+    "supplierInvoices_other": "{count} fatture fornitori non ancora pagate",
+    "draftInvoices_one": "{count} fattura non ancora finita",
+    "draftInvoices_other": "{count} fatture non ancora finite"
   },
   "bank": {
     "title": "Conto bancario di {name}",
@@ -214,6 +233,20 @@
     "looks": "{company}: scegliere l’aspetto dei suoi documenti",
     "bank": "{company}: aggiungere il conto bancario per le fatture",
     "letter": "{company}: pubblicare la lettera ai lavoratori",
-    "portal": "{company}: pubblicare le regole del portale"
+    "portal": "{company}: pubblicare le regole del portale",
+    "dataPaper": "{company}: archiviare il documento firmato sui dati dei lavoratori",
+    "basis": "{company}: scrivere perché un lavoratore può essere nominato"
+  },
+  "unseen": {
+    "line_one": "C’è {count} altra cosa che non puoi vedere: {things}. Chiedi al titolare.",
+    "line_other": "Ci sono altre {count} cose che non puoi vedere: {things}. Chiedi al titolare.",
+    "thing": {
+      "numbers": "i numeri dei suoi documenti",
+      "bank": "il conto bancario",
+      "mail": "la sua e-mail",
+      "notices": "le lettere e le regole del portale",
+      "basis": "perché un lavoratore può essere nominato",
+      "people": "i suoi lavoratori"
+    }
   }
 }

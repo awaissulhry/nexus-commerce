@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../../lib/api/browser-address'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life' // owr-s1-f12a: a card's state
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
@@ -54,6 +55,9 @@ export const deskSchema = z.object({
       since: z.string(),
       // owr-s5-f1 (FLOOR finish audit rows 1-2; P fplus.js:50 ASK_STATE.cust): WITH_CUSTOMER once the office passed it to the customer.
       state: z.enum(['ASKED', 'TAKEN', 'WITH_CUSTOMER']),
+      /** What the basket is ("Race suit"), and its picture: the design of its OWN line, never the order's one picture; null or absent: none. */
+      label: z.string().nullable().optional().default(null),
+      picture: z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string(), contentType: z.string() }).nullable().optional().default(null),
       // owr-s5-f1 (P office.js:86 `STG(b.stage).short`): the department the basket stands at now; absent: an older answer.
       department: z.object({ number: z.number(), shortName: z.string(), tone: z.string(), nameI18n: z.record(z.string(), z.string()) }).nullable().optional().default(null),
       // owr-s5-f1 (P fplus.js:180 askCustBtns): the order page's doors — Ask the customer · Give the answer to the floor…; absent: none.

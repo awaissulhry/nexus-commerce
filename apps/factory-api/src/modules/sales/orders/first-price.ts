@@ -2,10 +2,13 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
+import { BY_HAND_NOTES } from '@nexus/factory-domain/sales/orders/money-plan'
+import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
 import { depositDueDaysOf, quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { CommandTools } from '../../../core/command'
+import { withdrawPending } from '../../../platform/approvals/engine'
 import { planCredit, recordOrderCredit } from '../credit/check'
 import { askOrderApproval, orderShapeOf, planOrderApproval } from '../orders-depth/approval'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
@@ -14,7 +17,7 @@ import { quotePartyOf } from '../quotes/store'
 import { usableTerms } from '../terms/store'
 import { askDepositInCommand } from './confirmed-again'
 import { moneyWithFirstPrices } from './pricing'
-import { cancelScheduleInCommand, insertSteps, instalmentsOfOrder, lockStepRequests, remakeScheduleInCommand } from './schedule'
+import { cancelScheduleInCommand, handStepIdsOf, insertSteps, instalmentsOfOrder, lockStepRequests, remakeScheduleInCommand } from './schedule'
 import { dayOrNull, lockOrder, readLines, readOrder } from './store'
 
 /**
@@ -26,7 +29,7 @@ import { dayOrNull, lockOrder, readLines, readOrder } from './store'
  *   the deposit    the customer's usual share of the whole order, asked while the goods are still here (an unpaid ask on a part of the order is
  *                  replaced; one that was paid, waived or taken away by hand stays as it is); its payment steps
  *   the credit     checked and kept; over the limit, its yes is asked. The release and the shipment ask the credit themselves, as ever
- *   the rules      a rule for a second person is asked. The order goes on meanwhile; a no is told to who set the price
+ *   the rules      a rule for a second person is asked; one still waiting for a yes on a part of the order is taken back first, the credit's too. The order goes on meanwhile; a no is told to who set the price
  * An order that still waits for our yes asks the credit and the rules with that yes, not here.
  */
 export const FIRST_PRICE_ACTION = 'orders.firstPrice'
@@ -79,18 +82,21 @@ type Priced = NonNullable<Awaited<ReturnType<typeof readOrder>>>
 /** The deposit and the payment steps for the whole order; the deposit's id when one is asked now. */
 async function moneyPlanInCommand(tools: CommandTools, order: Priced): Promise<string | null> {
   const { tx } = tools
-  const requests = await tx.depositRequest.findMany({ where: { orderId: order.id }, select: { id: true, status: true, depositPct: true, kind: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const requests = await tx.depositRequest.findMany({ where: { orderId: order.id }, select: { id: true, status: true, statusNote: true, depositPct: true, kind: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const steps = await tx.salesOrderMilestone.findMany({ where: { orderId: order.id }, select: { seq: true, status: true } })
-  const touched = requests.some((row) => row.status !== 'OPEN') || steps.some((step) => step.status === 'PAID' || step.status === 'WAIVED')
+  // What a person decided stays. A deposit this app cancelled itself (a price that came before, a confirm or a cancel taken back) is no decision.
+  const byHand = requests.some((row) => row.status === 'PAID' || row.status === 'WAIVED' || (row.status === 'CANCELLED' && BY_HAND.has(row.statusNote ?? ''))) || (await handStepIdsOf(tx, order.id)).size > 0
+  const touched = byHand || steps.some((step) => step.status === 'PAID' || step.status === 'WAIVED')
   const paidSome = requests.length > 0 && ((await tx.paymentAllocation.aggregate({ where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } }))._sum.amount ?? 0) !== 0
   if (!HERE.includes(order.status) || touched || paidSome) {
     // The goods left, or a deposit was paid, waived or taken away: what stands stays, the open steps follow the new total.
     if (steps.length > 0) await remakeScheduleInCommand(tools, order, order.grossAmount, null, { note: NOTE })
     return null
   }
-  const open = requests[0] ?? null
+  const waiting = requests.filter((row) => row.status === 'OPEN')
+  const open = waiting[0] ?? null
   const share = open?.depositPct?.toString() ?? (await usualShareOf(tools, order))
-  for (const row of requests) {
+  for (const row of waiting) {
     await tx.depositRequest.update({ where: { id: row.id }, data: { status: 'CANCELLED', statusNote: NOTE, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'orders.cancelDeposit', recordType: 'DepositRequest', recordId: row.id, companyId: order.companyId, before: { status: 'OPEN' }, after: { status: 'CANCELLED', orderId: order.id }, reason: NOTE })
   }
@@ -113,6 +119,7 @@ async function moneyPlanInCommand(tools: CommandTools, order: Priced): Promise<s
   return deposit?.id ?? null
 }
 const NOTE = 'The price came: asked again on the whole order.'
+const BY_HAND: ReadonlySet<string> = new Set(Object.values(BY_HAND_NOTES))
 
 /** The share a new order of this customer asks (its own, else its terms', else the company's); null: none. */
 async function usualShareOf(tools: CommandTools, order: Priced): Promise<string | null> {
@@ -122,9 +129,15 @@ async function usualShareOf(tools: CommandTools, order: Priced): Promise<string 
   return quoteDefaultsOf({ partyDepositPct: party.row.defaultDepositPct === null ? null : party.row.defaultDepositPct.toString(), terms: await usableTerms(tools.tx, order.paymentTermsId, order.companyId), partyTermsText: party.row.paymentTerms, settingsDepositPct: rules.defaultDepositPct, language: order.language === 'en' ? 'en' : 'it' }).depositPct
 }
 
+const ASKED_ANEW = 'Another price of this order came: a yes is asked on the new sum.'
+
 async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<('CREDIT' | 'YES')[]> {
   const { tx, now } = tools
   const asker = tools.context.audience === 'office' ? tools.context.actorId : null
+  // A yes that is still waited for was asked on a part of the order: it is taken back, and asked on the sum as it is now.
+  const checks = await tx.creditCheck.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, step: { in: [...ORDER_STEPS] }, result: 'HOLD' }, select: { id: true } })
+  for (const open of checks.length === 0 ? [] : await tx.approvalTask.findMany({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) }, status: 'PENDING' }, select: { recordId: true } })) await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: open.recordId, byId: asker, words: ASKED_ANEW })
+  await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: order.id, byId: asker, words: ASKED_ANEW })
   const credit = await planCredit(tx, { step: 'ORDER', partyId: order.partyId, companyId: order.companyId, subject: { amount: order.grossAmount, currency: order.currency }, exclude: [order.id], now, askers: asker ? [asker] : [] })
   await recordOrderCredit(tools, credit, order.id)
   const { priorityLevel } = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { priorityLevel: true } })

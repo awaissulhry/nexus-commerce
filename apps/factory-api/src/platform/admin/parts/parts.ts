@@ -27,24 +27,26 @@ type Db = FactoryClient | CommandTx
 /**
  * Which parts the company has records of: ONE question to the database. Only what a person makes for that part itself counts, never a row
  * another page writes by the way (a promise typed on an order, a worker given a step from the order's window), so an order does not switch
- * a part on. Each line starts at the table that is empty while the part is not used, so "not used" is answered at once.
+ * a part on. It is asked on every page, also in a company that uses none of it beside one with years of it: a table kept by the site is asked
+ * site by site (each has an index by site; the three that grow every day are asked in the order of that index, or the database reads them
+ * all), the others by the company.
  */
 async function inUseOf(db: Db, companyId: string): Promise<ReadonlySet<Part>> {
   const [row] = await db.$queryRaw<Record<Part, boolean>[]>`
-    WITH asked AS (SELECT ${companyId}::uuid AS company)
+    WITH asked AS (SELECT ${companyId}::uuid AS company), places AS (SELECT "tenantId", "id" FROM "Site" WHERE "companyId" = ${companyId}::uuid)
     SELECT
-      EXISTS (SELECT 1 FROM "Line" r WHERE r."companyId" = a.company) AS "chains",
+      EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "Line" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" LIMIT 1) one) AS "chains",
       EXISTS (SELECT 1 FROM "CutOrder" r WHERE r."companyId" = a.company) AS "cuttingRoom",
       EXISTS (SELECT 1 FROM "SubcontractOrder" r WHERE r."companyId" = a.company) AS "outsideWork",
-      EXISTS (SELECT 1 FROM "PieceRateTable" r WHERE r."companyId" = a.company) AS "piecePay",
-      (EXISTS (SELECT 1 FROM "ClockEvent" r WHERE r."companyId" = a.company)
-        OR EXISTS (SELECT 1 FROM "RosterEntry" r WHERE r."companyId" = a.company)
-        OR EXISTS (SELECT 1 FROM "EmployeeSkill" r JOIN "Site" s ON s."tenantId" = r."tenantId" AND s."id" = r."siteId" WHERE s."companyId" = a.company)) AS "clock",
-      (EXISTS (SELECT 1 FROM "RiskAssessment" r WHERE r."companyId" = a.company)
-        OR EXISTS (SELECT 1 FROM "PpeIssue" r WHERE r."companyId" = a.company)
+      EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "PieceRateTable" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" LIMIT 1) one) AS "piecePay",
+      (EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "ClockEvent" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" ORDER BY r."occurredAt" LIMIT 1) one)
+        OR EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "RosterEntry" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" ORDER BY r."date" LIMIT 1) one)
+        OR EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "EmployeeSkill" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" LIMIT 1) one)) AS "clock",
+      (EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "RiskAssessment" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" LIMIT 1) one)
+        OR EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "PpeIssue" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" ORDER BY r."issuedAt" LIMIT 1) one)
         OR EXISTS (SELECT 1 FROM "HealthPlan" r WHERE r."companyId" = a.company)
         OR EXISTS (SELECT 1 FROM "HealthVisit" r WHERE r."companyId" = a.company)
-        OR EXISTS (SELECT 1 FROM "Chemical" r WHERE r."companyId" = a.company)
+        OR EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "Chemical" r WHERE r."tenantId" = p."tenantId" AND r."siteId" = p."id" LIMIT 1) one)
         OR EXISTS (SELECT 1 FROM "PayrollExport" r WHERE r."companyId" = a.company)) AS "workPapers",
       EXISTS (SELECT 1 FROM "AccountingExport" r WHERE r."companyId" = a.company) AS "bookkeeper",
       (EXISTS (SELECT 1 FROM "Capa" r WHERE r."companyId" = a.company)
@@ -54,7 +56,7 @@ async function inUseOf(db: Db, companyId: string): Promise<ReadonlySet<Part>> {
         OR EXISTS (SELECT 1 FROM "ChangeOrder" r WHERE r."companyId" = a.company)
         OR EXISTS (SELECT 1 FROM "TechnicalFile" r WHERE r."companyId" = a.company)
         OR EXISTS (SELECT 1 FROM "SustainabilityClaim" r WHERE r."companyId" = a.company)) AS "fullQuality",
-      EXISTS (SELECT 1 FROM "PlanVersion" v JOIN "PromiseRecord" r ON r."tenantId" = v."tenantId" AND r."planVersionId" = v."id" WHERE v."companyId" = a.company) AS "planAhead",
+      EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "PlanVersion" v JOIN "PromiseRecord" r ON r."tenantId" = v."tenantId" AND r."planVersionId" = v."id" WHERE v."tenantId" = p."tenantId" AND v."siteId" = p."id" LIMIT 1) one) AS "planAhead",
       EXISTS (SELECT 1 FROM "MeasurementProfile" m JOIN "SalesOrderLine" r ON r."tenantId" = m."tenantId" AND r."measurementProfileId" = m."id" WHERE r."companyId" = a.company) AS "riders",
       (EXISTS (SELECT 1 FROM "WorkOrderKit" r JOIN "WorkOrder" w ON w."tenantId" = r."tenantId" AND w."id" = r."workOrderId" WHERE w."companyId" = a.company)
         OR EXISTS (SELECT 1 FROM "TransferOrder" r WHERE r."companyId" = a.company)) AS "giveOut",

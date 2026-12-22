@@ -11,7 +11,6 @@ import './check.css'
  */
 export function SizeChip({ size, toMeasure = false, stacked = false }: { readonly size: string; readonly toMeasure?: boolean; readonly stacked?: boolean }) {
   const fw = useFloorWords(BASKET_NS)
-  if (toMeasure) return <span className="fw-ck-size" data-measure="true">{fw('design.toMeasure')}</span>
   if (toMeasure)
     return (
       <span className="fw-ck-size" data-measure="true" data-stacked={stacked ? 'true' : undefined}>

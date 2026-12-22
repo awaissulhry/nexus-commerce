@@ -6,6 +6,8 @@
   "show": "Show",
   "all": "All",
   "changed": "Changed by us",
+  "byMe": "By me",
+  "thisMonth": "This month",
   "find": "Find a rule…",
   "findLabel": "Find a rule",
   "tabs": "Kinds of rules",
@@ -56,6 +58,18 @@
   "isChanged": "Changed",
   "by": "{name} · {day}",
   "someone": "We do not know who",
+  "byTimes": "{name} · {day}, changed {count} times",
+  "fromStart": "So from the start",
+  "putBack_one": "As usual · changed once, by {name} on {day}",
+  "putBack_other": "As usual · changed {count} times, last by {name} on {day}",
+  "others": {
+    "roles_one": "Other for {count} role",
+    "roles_other": "Other for {count} roles",
+    "carriers_one": "Other for {count} carrier",
+    "carriers_other": "Other for {count} carriers",
+    "kinds_one": "Other for {count} kind of material",
+    "kinds_other": "Other for {count} kinds of material"
+  },
   "change": "Change…",
   "look": "Look…",
   "toUsual": "Back to the usual",
@@ -241,6 +255,10 @@
       "days": "Give 1 to 365 days, or leave it empty.",
       "amount": "Give a sum of 0 or more."
     },
-    "failed": "This could not be read."
+    "failed": "This could not be read.",
+    "leather": {
+      "title": "When the leather is smaller or bigger than its paper says",
+      "body": "A lot that differs more opens a claim to the tannery."
+    }
   }
 }

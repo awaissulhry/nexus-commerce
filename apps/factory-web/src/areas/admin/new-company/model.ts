@@ -126,11 +126,13 @@ export function pressProblem(error: unknown): { readonly field: DraftField | nul
 
 export type RowState = 'ok' | 'warn' | 'people'
 export interface StartRow {
-  readonly id: 'numbers' | 'places' | 'looks' | 'tax' | 'bank' | 'mail' | 'letter' | 'portal' | 'people'
+  readonly id: 'numbers' | 'places' | 'looks' | 'tax' | 'bank' | 'mail' | 'letter' | 'dataPaper' | 'basis' | 'portal' | 'people'
   readonly state: RowState
   /** Words of the catalogue: `row.<id>.title`, and what is missing by its field. */
   readonly detail: string
   readonly fields?: readonly string[]
+  /** Names the words say as a list (the sites it is about). */
+  readonly names?: readonly string[]
   readonly action?: { readonly key: string } & ({ readonly href: string } | { readonly bank: true })
   /** Who may finish it, where this person may not: they are named, and one press puts it on the Today of the first. */
   readonly who?: readonly { readonly id: string; readonly name: string }[]
@@ -152,20 +154,38 @@ export function startRows(start: CompanyStart, may: (right: string) => boolean, 
   const missing = fieldsOf([...start.papers.missing, ...start.invoices.missing])
   if (missing.length > 0) rows.push({ id: 'tax', state: 'warn', detail: start.papers.missing.length > 0 ? 'row.tax.papers' : 'row.tax.invoices', fields: missing, ...go('act.add', at(`/companies/${start.company.id}?tab=legal`), start.papers.may) })
   if (start.bank && !start.bank.set) rows.push({ id: 'bank', state: 'warn', detail: 'row.bank.missing', ...(start.bank.may ? { action: { key: 'act.add', bank: true } } : {}) })
-  if (start.mail === 'NONE') rows.push({ id: 'mail', state: 'warn', detail: 'row.mail.missing', ...go('act.look', at('/connections#mail'), may('integrations.manage')) })
+  if (start.mail && start.mail !== 'WORKS') rows.push({ id: 'mail', state: 'warn', detail: start.mail === 'NONE' ? 'row.mail.missing' : start.mail === 'TEST' ? 'row.mail.test' : 'row.mail.paused', ...go('act.look', at('/connections#mail'), may('integrations.manage')) })
   if (start.letter && !start.letter.set) rows.push({ id: 'letter', state: 'warn', detail: 'row.letter.missing', ...go('act.open', at(`/privacy?company=${start.company.id}&view=notices`), start.letter.may) })
+  if (start.dataPaper && !start.dataPaper.set) rows.push({ id: 'dataPaper', state: 'warn', detail: 'row.dataPaper.missing', ...go('act.open', at(`/privacy?company=${start.company.id}&view=dpia`), start.dataPaper.may) })
+  if (start.basis && start.basis.sites.length > 0) rows.push({ id: 'basis', state: 'warn', detail: 'row.basis.missing', names: start.basis.sites, ...go('act.open', `${companyPrefix(start.company.code)}/production/settings`, start.basis.may) })
   if (start.portalTerms && !start.portalTerms.set) rows.push({ id: 'portal', state: 'warn', detail: 'row.portal.missing', ...go('act.read', at(`/privacy?company=${start.company.id}&view=notices`), start.portalTerms.may) })
   if (start.workers === 0) {
     const floor = start.sites.some((site) => site.status === 'ACTIVE' && site.kind !== 'OFFICE')
     rows.push({ id: 'people', state: 'people', detail: 'row.people.none', ...(floor ? go('act.people', at('/users?new=worker'), may('workers.manage')) : go('act.people', at('/users?new=invite'), may('users.invite'))) })
   }
-  const FINISHED_BY: Partial<Record<StartRow['id'], keyof NonNullable<CompanyStart['who']>>> = { numbers: 'numbers', places: 'places', looks: 'looks', bank: 'bank', letter: 'notices', portal: 'notices' }
+  const FINISHED_BY: Partial<Record<StartRow['id'], keyof NonNullable<CompanyStart['who']>>> = { numbers: 'numbers', places: 'places', looks: 'looks', bank: 'bank', letter: 'notices', dataPaper: 'notices', basis: 'basis', portal: 'notices' }
   return rows.map((row) => {
     const thing = FINISHED_BY[row.id]
     const who = !row.action && thing ? (start.who?.[thing] ?? []) : []
     return who.length > 0 ? { ...row, who } : row
   })
 }
+
+/**
+ * What of the list stands on somebody's Today already: the open tasks on the company with the very words the button writes, in either
+ * language. So "Take it back" is there again when the window is opened again, and a second press makes no second task.
+ */
+export function askedOf<Task extends { readonly title: string; readonly status: string }>(tasks: readonly Task[], company: string, titleIn: readonly ((key: string, params: { readonly company: string }) => string)[]): Map<StartRow['id'], Task> {
+  const open = tasks.filter((task) => task.status === 'OPEN')
+  const found = new Map<StartRow['id'], Task>()
+  for (const id of ASKED_ROWS) {
+    const words = titleIn.map((words) => words(`task.${id}`, { company }))
+    const task = open.find((entry) => words.includes(entry.title))
+    if (task) found.set(id, task)
+  }
+  return found
+}
+const ASKED_ROWS = ['numbers', 'places', 'looks', 'bank', 'letter', 'dataPaper', 'basis', 'portal'] as const
 
 // ---- the way back -------------------------------------------------------------------------------------------------------------------------
 
@@ -176,6 +196,10 @@ const STANDING_PAGE: Readonly<Record<CompanyStanding, { readonly path: string; r
   workOrders: { path: '/production/work-orders', right: 'workorders.view' },
   purchaseOrders: { path: '/purchasing/orders', right: 'purchasing.view' },
   invoices: { path: '/finance/invoices', right: 'invoices.view' },
+  draftInvoices: { path: '/finance/invoices', right: 'invoices.view' },
+  supplierInvoices: { path: '/finance/payables', right: 'payables.view' },
+  outsideWork: { path: '/purchasing/subcontracting', right: 'purchasing.view' },
+  returns: { path: '/sales/returns', right: 'sales.returns.view' },
   stock: { path: '/warehouse/stock', right: 'inventory.stock.view' },
   workers: { path: '/admin/users', right: 'workers.view' },
   devices: { path: '/admin/devices', right: 'devices.view' },

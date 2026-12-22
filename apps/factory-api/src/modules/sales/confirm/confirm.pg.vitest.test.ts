@@ -64,6 +64,8 @@ const SESSIONS: Record<string, SessionContext> = {
   closer: office([grant(['orders.view', 'orders.manage', 'orders.close'])]),
   // Reads orders, may not confirm one.
   reader: office([grant(['orders.view'])]),
+  // Keeps the certificates, and nothing of the orders.
+  certificates: office([grant(['home.view', 'compliance.certificates.manage'])]),
 }
 
 type Json = Record<string, any>
@@ -234,6 +236,31 @@ describe('everything that stands in the way is said at once', () => {
       await force(`UPDATE "Style" SET "ppeCategory" = $2::text::"PpeCategory" WHERE id = $1`, [G.style, was!.ppe])
       for (const { id } of covers) await force(`UPDATE "CertificateCoverage" SET status = 'ACTIVE' WHERE id = $1`, [id])
       for (const { id } of addresses) await force(`UPDATE "PartyAddress" SET "isDefaultBillTo" = true WHERE id = $1`, [id])
+    }
+  })
+})
+
+describe('what confirmed orders lack before their print, for who solves it', () => {
+  it('one row for the product with every order that waits; nobody else is asked, and it goes when the certificate is there or the order is printed', async () => {
+    const [was] = await admin<{ ppe: string }>(`SELECT "ppeCategory"::text AS ppe FROM "Style" WHERE id = $1`, [G.style])
+    const covers = await admin<{ id: string }>(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])
+    const [one, two] = [await confirmedOrder(), await confirmedOrder()]
+    const mine = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CERTIFICATE' && row.on.id === G.style)
+    expect(await mine('certificates')).toEqual([])
+    await force(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [G.style])
+    await force(`UPDATE "CertificateCoverage" SET status = 'ARCHIVED' WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])
+    try {
+      const [row] = await mine('certificates')
+      expect(row!.count).toBeGreaterThanOrEqual(2)
+      expect(JSON.stringify(row)).not.toMatch(/amount":\{|unitPrice|partyId/)
+      // Sales confirms and prints, and does not keep the certificates: it is not asked.
+      expect(await mine('sales')).toEqual([])
+      expect((await call('reader', 'GET', '/production/print-start/needs')).statusCode).toBe(403)
+      await force(`UPDATE "SalesOrder" SET status = 'CANCELLED', "cancelReason" = 'Made-up', "closedAt" = now() WHERE id = ANY($1::uuid[])`, [[one, two]])
+      expect((await mine('certificates'))[0]?.count ?? 0).toBe(row!.count - 2)
+    } finally {
+      await force(`UPDATE "Style" SET "ppeCategory" = $2::text::"PpeCategory" WHERE id = $1`, [G.style, was!.ppe])
+      for (const { id } of covers) await force(`UPDATE "CertificateCoverage" SET status = 'ACTIVE' WHERE id = $1`, [id])
     }
   })
 })

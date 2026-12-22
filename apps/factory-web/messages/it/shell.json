@@ -642,6 +642,9 @@
     "now": "Ora inizi da {page}",
     "said": "Dalla prossima volta inizi da {page}."
   },
+  "words": {
+    "productSetUp": "sizes colours choices kinds measures logos taglie colori scelte tipi misure loghi"
+  },
   "short": {
     "another": "Un’altra pagina? Scrivi il suo nome",
     "tabs": "Pagine di {row}",

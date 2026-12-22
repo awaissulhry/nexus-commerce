@@ -9,7 +9,7 @@ import { NS } from '../model'
 
 /** The frame of the two cards: what it is about, its fields, and "Save" while something is changed. */
 export interface OwnCardProps {
-  readonly id: 'cutoffs' | 'invoices'
+  readonly id: 'cutoffs' | 'invoices' | 'leather'
   readonly ready: boolean
   readonly failed: boolean
   readonly note?: string | undefined

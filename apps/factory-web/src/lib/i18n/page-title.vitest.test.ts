@@ -85,6 +85,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   '(office)/w/[company]/plant/page.tsx': 'an area entry: sends to its first page',
   '(office)/w/[company]/production/cutting/[id]/page.tsx': 'an old address: sends to the work order\'s Cutting tab',
   '(office)/w/[company]/admin/documents/templates/[templateId]/page.tsx': 'an old address: sends to How papers look',
+  '(office)/w/[company]/people/employees/badges/page.tsx': 'an old address: sends to Employees with those people ticked in Print badges',
   '(office)/tech-pack/[code]/page.tsx': 'the tech pack\'s QR: sends to the PDF window of the person\'s company',
   '(links)/l/page.tsx': 'a one-off link: each link\'s own task draws its heading, none names the page before the token is read',
   '(portal)/p/signin/page.tsx': 'the portal sign-in: its layout names it in the request\'s language (portal-signin meta.title)',

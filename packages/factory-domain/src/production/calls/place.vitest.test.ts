@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { USUAL_CALLS } from './usual'
 import { READY_DEPARTMENTS, readyNames } from '../departments/ready'
-import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeFor, placeLocaleOf, placeOfStation, placeShown, placeText, READER_LOCALES, readerLocaleOf, TOLD_PLACES, toldPlaceOf } from './place'
+import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeFor, placeLocaleOf, placeOfDepartment, placeOfStation, placeShown, placeText, READER_LOCALES, readerLocaleOf, TOLD_PLACES, toldPlaceOf } from './place'
 
 describe('where a call for help comes from when its sender does not stand at the station it hangs on', () => {
   it('says that the place is not known, then the place the person said, in the language of the company', () => {
@@ -22,6 +22,9 @@ describe('where a call for help comes from when its sender does not stand at the
     // No department: a station, a person's own words. A department with no words in that language keeps its own name.
     expect(placeFor('SEW-01 · Sewing 1', departments, 'en')).toBe('SEW-01 · Sewing 1')
     expect(placeFor('lavaggio', [{ name: 'Lavaggio', shortName: 'Lav', nameI18n: null }], 'en')).toBe('Lavaggio')
+    // The station picked by hand stands behind the department and keeps its name.
+    const behind = placeOfDepartment('Cucitura', { code: 'SEW-01', name: 'Sewing 1' })
+    expect([behind, placeFor(behind, departments, 'en'), placeOfDepartment('Cucitura')]).toEqual(['Cucitura · SEW-01 · Sewing 1', 'Stitching · SEW-01 · Sewing 1', 'Cucitura'])
     // Two departments of one name with different words for the reader: nobody is sent to the wrong one.
     const two = [{ name: 'Finishing', shortName: 'Fin', nameI18n: { it: 'Finitura' } }, { name: 'Trimming', shortName: 'Trim', nameI18n: { it: 'Finitura' } }]
     expect(placeFor('Finitura', two, 'en')).toBe('Finitura')

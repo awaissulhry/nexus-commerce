@@ -16,13 +16,15 @@
     "blocked": "serve prima un altro punto",
     "unknown": "non controllato",
     "failed": "controllo non riuscito",
-    "checking": "controllo in corso"
+    "checking": "controllo in corso",
+    "off": "spento"
   },
   "act": {
     "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
-    "open": "Apri…"
+    "open": "Apri…",
+    "switchOn": "Attiva"
   },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",
@@ -32,25 +34,26 @@
     "numbers": "Numeri per i documenti",
     "sizes": "Taglie",
     "departments": "Reparti",
+    "product": "Un primo prodotto",
+    "price": "Un prezzo",
+    "portalRules": "Regole del portale",
+    "customer": "Un primo cliente",
+    "packages": "I clienti possono chiederti di spedire un pacco",
     "mail": "Il tuo indirizzo di posta",
     "baskets": "Cesti alla stampa",
     "places": "Posti in magazzino",
     "morningRun": "Che cosa comprare, ogni mattina",
     "helpCalls": "Pulsanti di aiuto in reparto",
-    "emergency": "Numero di emergenza",
+    "cartons": "Scatole per imballare",
     "letter": "Lettera ai lavoratori",
     "workData": "Documento sui dati del lavoro",
+    "floorNames": "Base giuridica per i nomi in reparto",
     "device": "Un tablet o telefono",
     "printer": "Una stampante per etichette",
     "people": "Le tue persone",
-    "product": "Un primo prodotto",
-    "price": "Un prezzo",
-    "portalRules": "Regole del portale",
-    "customer": "Un primo cliente",
-    "cartons": "Scatole per imballare",
-    "floorNames": "Base giuridica per i nomi in reparto",
     "languages": "Lingue del reparto",
-    "team": "Una squadra"
+    "team": "Una squadra",
+    "emergency": "Numero di emergenza"
   },
   "detail": {
     "checking": "Controllo in corso…",
@@ -63,8 +66,8 @@
     },
     "company": {
       "none": "Ancora nessuna",
-      "done": "{names}",
-      "missing": "{name}: ai suoi documenti serve ancora"
+      "missing": "{name}: ai suoi documenti serve ancora",
+      "done": "{names}"
     },
     "site": {
       "none": "{name} non ha ancora uno stabilimento",
@@ -110,6 +113,34 @@
       "done_one": "1 reparto",
       "done_other": "{count} reparti"
     },
+    "product": {
+      "none": "Ancora nessuno. Un ordine ne ha bisogno",
+      "notMine": "Ancora nessuno. Lo crea chi gestisce i prodotti",
+      "done_one": "1 prodotto",
+      "done_other": "{count} prodotti"
+    },
+    "price": {
+      "none": "Ancora nessuno. Un ordine prende il prezzo da qui",
+      "draft": "Scritto, ma non ancora in vigore",
+      "notMine": "Ancora nessuno. Lo crea chi gestisce i prezzi",
+      "done": "In vigore"
+    },
+    "portalRules": {
+      "open": "Ancora nessuna in vigore. Fino ad allora nessun cliente può essere invitato",
+      "openAt": "{name}: ancora nessuna in vigore. Fino ad allora nessun cliente può essere invitato",
+      "done": "In vigore: {names}"
+    },
+    "customer": {
+      "none": "Ancora nessuno. Nessuno può ordinare",
+      "notMine": "Ancora nessuno. Lo aggiunge chi gestisce i clienti",
+      "done_one": "1 cliente o marchio",
+      "done_other": "{count} clienti e marchi"
+    },
+    "packages": {
+      "off": "Spento: nessun cliente vede “Pacchi” nel portale",
+      "offAt": "{name}: spento, i suoi clienti non vedono “Pacchi” nel portale",
+      "done": "Attivo: {names}"
+    },
     "mail": {
       "none": "Così le e-mail arrivano da te",
       "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
@@ -130,6 +161,13 @@
       "openAt": "{name}: ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
       "done": "Archiviato: {names}"
     },
+    "floorNames": {
+      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta",
+      "letter": "{name}: scrivi quando i lavoratori hanno ricevuto la lettera. Fino ad allora il reparto aspetta",
+      "notMine": "{name}: nessuna registrata. La scrive il responsabile di produzione",
+      "station": "Il reparto scrive la postazione, nessun nome: {names}",
+      "done": "Registrata: {names}"
+    },
     "device": {
       "none": "Basta leggere un codice",
       "waiting_one": "1 aspetta la lettura del suo codice",
@@ -146,6 +184,19 @@
       "none": "Aggiungi chi lavora in reparto",
       "done_one": "1 persona in reparto",
       "done_other": "{count} persone in reparto"
+    },
+    "languages": {
+      "letter_one": "1 persona a {name} legge: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
+      "letter_other": "{count} persone a {name} leggono: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
+      "off_one": "1 persona a {name} legge: {languages}, ma lì è spento",
+      "off_other": "{count} persone a {name} leggono: {languages}, ma lì è spento",
+      "done": "Gli schermi parlano: {languages}"
+    },
+    "team": {
+      "none": "{name} non ne ha ancora. Un ordine va a una squadra",
+      "notMine": "{name} non ne ha ancora. La crea chi gestisce la struttura",
+      "done_one": "1 squadra",
+      "done_other": "{count} squadre"
     },
     "places": {
       "open": "A {name} mancano: {places}. “Compila” li crea",
@@ -178,55 +229,6 @@
       },
       "done": "Pronti a {names}"
     },
-    "emergency": {
-      "open": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Il numero è giusto?",
-      "notMine": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Se è giusto lo dice chi gestisce i dispositivi",
-      "done": "Il reparto chiama il {number}",
-      "doneMany": "Il reparto chiama: {numbers}"
-    },
-    "product": {
-      "none": "Ancora nessuno. Un ordine ne ha bisogno",
-      "notMine": "Ancora nessuno. Lo crea chi gestisce i prodotti",
-      "done_one": "1 prodotto",
-      "done_other": "{count} prodotti"
-    },
-    "price": {
-      "none": "Ancora nessuno. Un ordine prende il prezzo da qui",
-      "draft": "Scritto, ma non ancora in vigore",
-      "notMine": "Ancora nessuno. Lo crea chi gestisce i prezzi",
-      "done": "In vigore"
-    },
-    "portalRules": {
-      "open": "Ancora nessuna in vigore. Fino ad allora nessun cliente può essere invitato",
-      "openAt": "{name}: ancora nessuna in vigore. Fino ad allora nessun cliente può essere invitato",
-      "done": "In vigore: {names}"
-    },
-    "customer": {
-      "none": "Ancora nessuno. Nessuno può ordinare",
-      "notMine": "Ancora nessuno. Lo aggiunge chi gestisce i clienti",
-      "done_one": "1 cliente o marchio",
-      "done_other": "{count} clienti e marchi"
-    },
-    "floorNames": {
-      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta",
-      "letter": "{name}: scrivi quando i lavoratori hanno ricevuto la lettera. Fino ad allora il reparto aspetta",
-      "notMine": "{name}: nessuna registrata. La scrive il responsabile di produzione",
-      "station": "Il reparto scrive la postazione, nessun nome: {names}",
-      "done": "Registrata: {names}"
-    },
-    "languages": {
-      "letter_one": "1 persona a {name} legge: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
-      "letter_other": "{count} persone a {name} leggono: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
-      "off_one": "1 persona a {name} legge: {languages}, ma lì è spento",
-      "off_other": "{count} persone a {name} leggono: {languages}, ma lì è spento",
-      "done": "Gli schermi parlano: {languages}"
-    },
-    "team": {
-      "none": "{name} non ne ha ancora. Un ordine va a una squadra",
-      "notMine": "{name} non ne ha ancora. La crea chi gestisce la struttura",
-      "done_one": "1 squadra",
-      "done_other": "{count} squadre"
-    },
     "cartons": {
       "open_one": "{name} non ne ha: nessuna scatola si può chiudere. “Compila” ne crea 1",
       "open_other": "{name} non ne ha: nessuna scatola si può chiudere. “Compila” ne crea {count}",
@@ -234,7 +236,23 @@
       "notMine": "{name} non ne ha: nessuna scatola si può chiudere. Le crea chi gestisce il magazzino",
       "done_one": "1 scatola",
       "done_other": "{count} scatole"
+    },
+    "emergency": {
+      "open": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Il numero è giusto?",
+      "notMine": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Se è giusto lo dice chi gestisce i dispositivi",
+      "done": "Il reparto chiama il {number}",
+      "doneMany": "Il reparto chiama: {numbers}"
     }
+  },
+  "field": {
+    "legalName": "la ragione sociale",
+    "address": "l’indirizzo",
+    "vatNumber": "la partita IVA",
+    "taxNumber": "il numero fiscale",
+    "fiscalCode": "il codice fiscale",
+    "register": "il Registro Imprese (REA)",
+    "shareCapital": "il capitale sociale",
+    "currency": "la valuta"
   },
   "size": {
     "EU-44-60": "da 44 a 60",
@@ -335,6 +353,11 @@
     "notMine": "Li cambia il responsabile di produzione.",
     "wrong": "{name} è conosciuto come “{work}”. Di’ che cosa si fa lì, così un percorso può usarlo per quello."
   },
+  "packages": {
+    "on": "Ora i clienti di {name} possono chiedere un pacco.",
+    "off": "I clienti di {name} non possono chiedere un pacco.",
+    "undo": "Annulla"
+  },
   "emergency": {
     "right": "Sì, è giusto",
     "change": "Cambia…",
@@ -345,15 +368,5 @@
     "save": "Salva",
     "saved": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male.",
     "ask": "Il numero è giusto? È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete."
-  },
-  "field": {
-    "legalName": "la ragione sociale",
-    "address": "l’indirizzo",
-    "vatNumber": "la partita IVA",
-    "taxNumber": "il numero fiscale",
-    "fiscalCode": "il codice fiscale",
-    "register": "il Registro Imprese (REA)",
-    "shareCapital": "il capitale sociale",
-    "currency": "la valuta"
   }
 }

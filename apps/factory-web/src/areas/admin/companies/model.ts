@@ -1,4 +1,5 @@
-import { allZones, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
+import { companyCountry } from '@nexus/factory-domain/documents/legal'
+import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
 import { matches, type Loaded, type Notice } from '../shared/model'
@@ -106,14 +107,16 @@ export interface NewSiteDraft {
 }
 
 /** Field → message key of what is wrong (empty: ready). */
-export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[]): Record<string, string> {
+/** `company`: the one it is made for; a site in another country than its company needs the address that says so. */
+export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[], company?: SiteCompany): Record<string, string> {
   const out: Record<string, string> = {}
   if (!draft.companyId) out.companyId = 'form.required'
   if (draft.name.trim() === '') out.name = 'form.required'
   const code = draft.code.trim().toUpperCase()
   if (!ORG_CODE.test(code)) out.code = 'form.code'
   else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
-  const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '')
+  if (draft.timezone === '') out.timezone = 'form.required'
+  const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '') || (company !== undefined && companyCountry(company) !== draft.country)
   if (anyAddress) {
     if (draft.line1.trim() === '') out.line1 = 'form.required'
     if (draft.postalCode.trim() === '') out.postalCode = 'form.required'
@@ -125,6 +128,39 @@ export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[]): 
 export function siteAddress(draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>): Address | null {
   if ([draft.line1, draft.postalCode, draft.city].every((part) => part.trim() === '')) return null
   return { line1: draft.line1.trim(), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.country === 'IT' ? draft.province.trim() || null : null, country: draft.country }
+}
+
+type SiteCompany = Pick<Company, 'id' | 'address' | 'country' | 'timezone'>
+/** The clock of a site in this country: the one it has, else its company's, while it is one of the country's; else the country's only one; '': somebody picks. */
+function clockIn(country: string, now: string, company: SiteCompany | undefined): string {
+  const zones = zonesOfCountry(country)
+  const kept = [now, company?.timezone ?? ''].find((zone) => zones.includes(zone))
+  return kept ?? zoneOfCountry(country) ?? ''
+}
+
+/** A blank site of this company: in its country, with the clock of that country. */
+export const blankSite = (company: SiteCompany | undefined): NewSiteDraft =>
+  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', line1: '', postalCode: '', city: '', province: '', country: '' }, company)
+
+/** The same site at another company: it stands where that company does, until somebody says another country. */
+export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined): NewSiteDraft =>
+  company ? { ...siteInCountry({ ...draft, timezone: '' }, companyCountry(company), company), companyId: company.id } : draft
+
+/** The same site in this country; its clock follows. */
+export const siteInCountry = (draft: NewSiteDraft, country: string, company: SiteCompany | undefined): NewSiteDraft => ({ ...draft, country, timezone: clockIn(country, draft.timezone, company) })
+
+/** The window that is open now: "New site" waits for the companies, because it starts with the country and the clock of one. */
+export const dialogToShow = (dialog: OrgDialog | null, companies: Loaded<CompanyWithSites>): OrgDialog | null => (dialog === 'new-site' && !companies.items ? null : dialog)
+
+/** A site that says Italy while its company stands elsewhere (a window once wrote Italy by itself): the two countries to ask about; null: no doubt. */
+export function siteCountryDoubt(site: Pick<Site, 'address'>, company: string): { readonly site: string; readonly company: string } | null {
+  const country = site.address?.country.trim().toUpperCase()
+  return country === 'IT' && company !== 'IT' ? { site: country, company } : null
+}
+/** What one press writes: the same address in the company's country, and that country's clock when the site's is not one of its. */
+export function siteMovedTo(site: Pick<Site, 'address' | 'timezone'>, country: string): { address: Address; timezone?: string } {
+  const timezone = clockIn(country, site.timezone, undefined)
+  return { address: { ...site.address!, country }, ...(timezone !== '' && timezone !== site.timezone ? { timezone } : {}) }
 }
 
 /** An address on one line ("Via Esempio 1, 00000 Demoville MI"). */
@@ -265,7 +301,7 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   if (changed.has('soleShareholder')) body.soleShareholder = after.soleShareholder
   if (changed.has('inLiquidation')) body.inLiquidation = after.inLiquidation
   if (['line1', 'line2', 'postalCode', 'city', 'province', 'addressCountry'].some((field) => changed.has(field as keyof CompanyDraft))) {
-    body.address = after.line1.trim() === '' && after.postalCode.trim() === '' && after.city.trim() === '' ? null : { line1: after.line1.trim(), line2: text(after.line2), postalCode: after.postalCode.trim(), city: after.city.trim(), province: text(after.province), country: after.addressCountry.trim().toUpperCase() || 'IT' }
+    body.address = after.line1.trim() === '' && after.postalCode.trim() === '' && after.city.trim() === '' ? null : { line1: after.line1.trim(), line2: text(after.line2), postalCode: after.postalCode.trim(), city: after.city.trim(), province: text(after.province), country: (after.addressCountry.trim() || before.addressCountry).toUpperCase() }
   }
   if (changed.has('locale')) body.locale = after.locale
   if (changed.has('timezone')) body.timezone = after.timezone

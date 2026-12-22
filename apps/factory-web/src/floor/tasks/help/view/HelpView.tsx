@@ -227,7 +227,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
               onMore={(typeId) => send({ type: 'tile', typeId })}
             />
           </section>
-          {!here ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
+          {!here && !station?.place ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
           {(model.loose ?? []).length > 0 ? (
             <FloorList label={t('tiles.stillOpen')}>
               {model.loose!.map((call) => (

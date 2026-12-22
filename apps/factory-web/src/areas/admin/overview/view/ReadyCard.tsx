@@ -2,14 +2,14 @@
 
 import { Fragment } from 'react'
 import Link from 'next/link'
-import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag } from 'lucide-react'
+import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag, Power } from 'lucide-react'
 import { ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Section } from '../../../../lib/record-sections/Kit'
 import type { EmergencySite } from '../../shared/emergency/emergency'
 import { partsOf, type FillPlan } from '../fill'
-import { doneCount, type Point, type PointState, type ReadyLists } from '../model'
+import { doneCount, type PackagesOf, type Point, type PointState, type ReadyLists } from '../model'
 
 /**
  * "Get the factory ready" (Admin › All settings): the progress, "Fill in the usual things" while something can be made, and two short
@@ -17,12 +17,14 @@ import { doneCount, type Point, type PointState, type ReadyLists } from '../mode
  * where it lives. Draws its model; fetches nothing.
  */
 
-const ICON: Readonly<Record<PointState, typeof Check>> = { done: Check, open: ChevronRight, waiting: Clock, blocked: CircleAlert, unknown: CircleDashed, failed: CircleAlert, checking: CircleDashed }
+const ICON: Readonly<Record<PointState, typeof Check>> = { done: Check, open: ChevronRight, waiting: Clock, blocked: CircleAlert, unknown: CircleDashed, failed: CircleAlert, checking: CircleDashed, off: Power }
 
+/** What a press on a point does here, on this page. */
 interface PointActions {
   onRetry?: (point: Point) => void
   onNumberRight?: (site: EmergencySite) => void
   onNumberChange?: (site: EmergencySite) => void
+  onPackages?: (company: PackagesOf, on: boolean) => void
 }
 
 export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; onFill?: () => void } & PointActions) {
@@ -93,7 +95,7 @@ function languageNames(codes: readonly string[], locale: string): string {
   return new Intl.ListFormat(locale, { type: 'conjunction' }).format(codes.map((code) => names.of(code) ?? code))
 }
 
-function PointRow({ point, onRetry, onNumberRight, onNumberChange }: { point: Point } & PointActions) {
+function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages }: { point: Point } & PointActions) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const Icon = ICON[point.state]
@@ -125,6 +127,11 @@ function PointRow({ point, onRetry, onNumberRight, onNumberChange }: { point: Po
         </Button>
       ) : point.emergency ? (
         <EmergencyAnswer site={point.emergency} onRight={onNumberRight} onChange={onNumberChange} />
+      ) : point.switchOn ? (
+        <Button size="sm" onClick={() => onPackages?.(point.switchOn!, true)}>
+          {t('act.switchOn')}
+          <span className="nds-vh"> {name}</span>
+        </Button>
       ) : point.action ? (
         <Button size="sm" asChild>
           <Link href={point.action.href}>
