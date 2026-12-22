@@ -23,7 +23,7 @@ import { healthHandlers } from '../../../modules/safety/health/jobs'
 // B-W2b-160: a picture's stripped copy after file.available.
 import { stripPicturesHandler } from '../../../platform/files/thumbs/handler'
 // B-W2b-167: partner notifications (no reader while every seeded portal is off: nothing is made).
-import { partnerNotificationsHandler } from '../../../platform/portal/notifications/fan-out'
+import { partnerInstantMailHandler, partnerNotificationsHandler } from '../../../platform/portal/notifications/fan-out'
 import { onlinePaymentHandlers } from '../../../modules/payments/online/follow-up'
 // B-W2b-170
 import { trackingLinkHandler } from '../../../modules/shipping/tracking-link/handler'
@@ -69,7 +69,7 @@ import { inquiryFromAddressHandler } from '../../../modules/sales/inquiries/from
 import { requestReceiptHandler } from '../../../modules/sales/inquiries/receipt' // th-backend-g step 2
 // B-TH-013
 import { resumeOnReplyHandler } from '../../../modules/sales/inquiries/resume-on-reply'
-import { bounceTaskHandler } from '../../../platform/email-out/delivery-status/tasks'
+import { bounceTaskHandler, notSentTaskHandler } from '../../../platform/email-out/delivery-status/tasks'
 import { confirmationMailHandler } from '../../../modules/sales/orders-depth/confirmation-mail'
 // B-W2b-398: the customer notice, tracking problems, the carrier's proof of delivery, used return labels.
 import { customerNoticeHandler } from '../../../modules/shipping/notices/handler'
@@ -148,7 +148,7 @@ const W2A_LISTS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['W2B_125_HANDLERS', ['incidentHandlers']],
   ['W2B_135_HANDLERS', ['healthHandlers']],
   ['W2B_160_HANDLERS', ['stripPicturesHandler']],
-  ['W2B_167_HANDLERS', ['partnerNotificationsHandler']],
+  ['W2B_167_HANDLERS', ['partnerNotificationsHandler', 'partnerInstantMailHandler']],
   ['W2B_185_HANDLERS', ['onlinePaymentHandlers']],
   // B-W2b-170: the tracking page's link mailed when the goods leave.
   ['W2B_170_HANDLERS', ['trackingLinkHandler']],
@@ -188,7 +188,7 @@ const W2A_LISTS: ReadonlyArray<readonly [string, readonly string[]]> = [
   // B-W2b-F55: + the deposit invoice (TD02) of a deposit request money was placed on by any other command (typed by hand, …).
   ['W2B_393_HANDLERS', ['suggestionHandlers', 'bankDepositInvoiceHandler', 'allocatedDepositInvoiceHandler']],
   // B-W2b-394: the capture address's match and the team inboxes' routing, inquiries from an inquiry address, a bounce's task.
-  ['W2B_394_HANDLERS', ['mailRouteHandler', 'inquiryFromAddressHandler', 'bounceTaskHandler', 'confirmationMailHandler', 'instantMailHandler', 'resumeOnReplyHandler', /* th-backend-g step 2 */ 'requestReceiptHandler']],
+  ['W2B_394_HANDLERS', ['mailRouteHandler', 'inquiryFromAddressHandler', 'bounceTaskHandler', 'notSentTaskHandler', 'confirmationMailHandler', 'instantMailHandler', 'resumeOnReplyHandler', /* th-backend-g step 2 */ 'requestReceiptHandler']],
   // B-W2b-398: the customer notice (its site switch), tracking problems, the carrier's proof of delivery, used return labels.
   ['W2B_398_HANDLERS', ['customerNoticeHandler', 'takenBackNoticeHandler', 'trackingProblemsHandler', 'carrierPodHandler', 'returnLabelsUsedHandler', 'paperCameHandler']],
   // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back → its cost of goods sold.
@@ -230,7 +230,7 @@ export async function searchIndexers(): Promise<readonly SearchIndexer[]> {
  * plan counted again after each Confirm (planning/after-confirm), because the day runs the plan itself and reads what each of its runs found.
  */
 export function everyHandler(indexers: readonly SearchIndexer[]): readonly EventHandler[] {
-  return [...workerHandlers(), notificationsHandler(), ...searchHandlers(indexers), alertsRecheckHandler(), ...ladderHandlers(), ...pressHandlers(), ...creditNoteHandlers(), ...payablesHandlers(), releaseOnWorkOrderDoneHandler(), pauseAtClockOutHandler(), ...attendanceHandlers(), ...overtimeHandlers(), ...earningsHandlers(), ...inspectionTriggerHandlers(), alertRulesHandler(), ...incidentHandlers(), ...healthHandlers(), stripPicturesHandler(), partnerNotificationsHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET }), ...onlinePaymentHandlers(), trackingLinkHandler(), sharesNotifyHandler(), quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), ...routingCheckpointHandlers(), ...buildPackHandlers(), ...distributorHandlers(), ...declarationHandlers(), ...reevaluateHandlers(), ...gateHandlers(), lotLifecycleHandler(), ...warehouseTaskHandlers(), approvedSendHandler(), orderGoesHandler(), deliveryTellsHandler(), ...creditHandlers(), supplyLateHandler(), orderScheduleHandler(), /* B-W2b-340 */ orderOptionsHandler(), /* B-W2b-377 */ releasedReceiptHandler(), /* B-W2b-386 */ systemHoldsHandler(), /* B-W2b-393 */ ...suggestionHandlers(), /* B-W2b-F48 */ bankDepositInvoiceHandler(), /* B-W2b-F55 */ allocatedDepositInvoiceHandler(), /* B-W2b-394 */ mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler(), /* B-W2b-398 */ customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), /* B-W2b-407 */ ...ppvHandlers(), ...costOfSalesHandlers(), /* B-W2b-428 */ factsHandler(), /* B-W2b-401 */ sdiTestAnswerHandler(), sdiArchiveCopyHandler(), /* B-W2b-402 */ trustedRemindersHandler(), paymentNoticeHandler(), /* B-W2b-405 */ ...collectPackageHandlers(), /* B-W2b-395 */ collectionDeliveredHandler(), /* B-W2b-GB02 */ settleAfterChangesHandler(), autoCarryHandler(), /* B-PR-17 */ brandKeeperHandler(), /* B-PR-42b */ supervisorFollowsHandler(), /* B-PR-43b */ issueAnsweredHandler(), /* B-SA-052 */ orderChangeNotesHandler(), /* B-OP-030 */ trackingNotesHandler(), /* B-CW-040 */ shipmentOrderNotesHandler(), ...packageHandlers()]
+  return [...workerHandlers(), notificationsHandler(), ...searchHandlers(indexers), alertsRecheckHandler(), ...ladderHandlers(), ...pressHandlers(), ...creditNoteHandlers(), ...payablesHandlers(), releaseOnWorkOrderDoneHandler(), pauseAtClockOutHandler(), ...attendanceHandlers(), ...overtimeHandlers(), ...earningsHandlers(), ...inspectionTriggerHandlers(), alertRulesHandler(), ...incidentHandlers(), ...healthHandlers(), stripPicturesHandler(), partnerNotificationsHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET }), partnerInstantMailHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET }), ...onlinePaymentHandlers(), trackingLinkHandler(), sharesNotifyHandler(), quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), ...routingCheckpointHandlers(), ...buildPackHandlers(), ...distributorHandlers(), ...declarationHandlers(), ...reevaluateHandlers(), ...gateHandlers(), lotLifecycleHandler(), ...warehouseTaskHandlers(), approvedSendHandler(), orderGoesHandler(), deliveryTellsHandler(), ...creditHandlers(), supplyLateHandler(), orderScheduleHandler(), /* B-W2b-340 */ orderOptionsHandler(), /* B-W2b-377 */ releasedReceiptHandler(), /* B-W2b-386 */ systemHoldsHandler(), /* B-W2b-393 */ ...suggestionHandlers(), /* B-W2b-F48 */ bankDepositInvoiceHandler(), /* B-W2b-F55 */ allocatedDepositInvoiceHandler(), /* B-W2b-394 */ mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), notSentTaskHandler(), confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler(), /* B-W2b-398 */ customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), /* B-W2b-407 */ ...ppvHandlers(), ...costOfSalesHandlers(), /* B-W2b-428 */ factsHandler(), /* B-W2b-401 */ sdiTestAnswerHandler(), sdiArchiveCopyHandler(), /* B-W2b-402 */ trustedRemindersHandler(), paymentNoticeHandler(), /* B-W2b-405 */ ...collectPackageHandlers(), /* B-W2b-395 */ collectionDeliveredHandler(), /* B-W2b-GB02 */ settleAfterChangesHandler(), autoCarryHandler(), /* B-PR-17 */ brandKeeperHandler(), /* B-PR-42b */ supervisorFollowsHandler(), /* B-PR-43b */ issueAnsweredHandler(), /* B-SA-052 */ orderChangeNotesHandler(), /* B-OP-030 */ trackingNotesHandler(), /* B-CW-040 */ shipmentOrderNotesHandler(), ...packageHandlers()]
 }
 
 /** background.ts starts exactly W1's HANDLERS and the W2a lists above: a list or factory a step adds fails the day until it runs here too. */

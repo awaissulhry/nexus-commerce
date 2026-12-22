@@ -297,8 +297,8 @@ function factsHeld(order: SubcontractOrder, act: OrderAction): Words | null {
   }
 }
 
-/** owr-ov-f2 (BLOCKS F37): the issue's passable stops this page says in its own words (`override.<CODE>`). */
-export const ISSUE_OVERRIDE_CODES: readonly string[] = Object.freeze(['SUBCONTRACT_NO_FEE', 'SUBCONTRACT_NO_RETURN_DATE', 'WORKSHOP_ON_HOLD'])
+/** owr-ov-f2 (BLOCKS F37): the passable stops of the issue and of the close this page says in its own words (`override.<CODE>`). */
+export const ISSUE_OVERRIDE_CODES: readonly string[] = Object.freeze(['SUBCONTRACT_NO_FEE', 'SUBCONTRACT_NO_RETURN_DATE', 'WORKSHOP_ON_HOLD', 'USE_NOT_BOOKED'])
 
 /** The warnings of a refused issue in the reader's language (a code this page does not know keeps the API's words). */
 export function issueWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], say: (code: string) => string): Warning[] {

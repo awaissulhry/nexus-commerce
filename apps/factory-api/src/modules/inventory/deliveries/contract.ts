@@ -56,7 +56,7 @@ export const listContract = defineContract({
       ),
       moreComing: z.boolean(),
       /** What customers give for their own orders and we do not have yet (only the customers the reader reaches). */
-      fromCustomers: z.array(output({ orderId: id(), number: z.string(), companyId: id(), customer: named, things: z.number().int(), first: z.array(thing), wantedBy: businessDate().nullable(), mayReceive: z.boolean() })),
+      fromCustomers: z.array(output({ orderId: id(), number: z.string(), companyId: id(), customer: named, things: z.number().int(), first: z.array(thing), wantedBy: businessDate().nullable(), /** Nothing more comes, somebody said: when and who; null: it is still to come. */ saidAll: output({ at: instant(), by: z.string().nullable() }).nullable(), mayReceive: z.boolean() })),
       /** Deliveries that came, the newest first: also the ones that wait for a yes, or for the buyer to name their order. */
       came: z.array(
         output({

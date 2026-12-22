@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -244,6 +244,7 @@ export async function updateLocation(caller: CommandCaller, locationId: string, 
         const retype = retypeProblems(before.kind, input.kind, { hasParent: before.parentId !== null, children: await tx.location.count({ where: { parentId: locationId, status: 'ACTIVE' } }) })
         if (retype.length > 0) throw new ValidationError(retype[0]!.message, atBody(retype))
       }
+      await keepsItsHold(tx, before, input.kind)
       const row = await tx.location.update({ where: { id: locationId }, data: { name, kind: input.kind ?? before.kind }, select: LOCATION_SELECT })
       audit({ recordType: 'Location', recordId: locationId, companyId: site.companyId, siteId: site.id, before: audited(before), after: audited(row) })
       locationChanged(emit, row, 'EDITED')
@@ -271,14 +272,25 @@ export async function moveLocation(caller: CommandCaller, locationId: string, in
   return result
 }
 
-/** The location holds stock: any stock key whose balance there is not 0. */
-async function holdsStock(tx: Pick<CommandTx, 'stockMove'>, locationId: string): Promise<boolean> {
+/** The location holds stock: any stock key (`narrow`: of these moves) whose balance there is not 0. */
+async function holdsStock(tx: Pick<CommandTx, 'stockMove'>, locationId: string, narrow: Prisma.StockMoveWhereInput = {}): Promise<boolean> {
   // One query after another: `tx` may be a transaction's client (one connection; no Promise.all on it, B-W2a-11).
-  const into = await tx.stockMove.groupBy({ by: ['itemId', 'itemColourId', 'lotId', 'hideId'], where: { toLocationId: locationId }, _sum: { baseQuantity: true } })
-  const outOf = await tx.stockMove.groupBy({ by: ['itemId', 'itemColourId', 'lotId', 'hideId'], where: { fromLocationId: locationId }, _sum: { baseQuantity: true } })
+  const into = await tx.stockMove.groupBy({ by: ['itemId', 'itemColourId', 'lotId', 'hideId'], where: { AND: [{ toLocationId: locationId }, narrow] }, _sum: { baseQuantity: true } })
+  const outOf = await tx.stockMove.groupBy({ by: ['itemId', 'itemColourId', 'lotId', 'hideId'], where: { AND: [{ fromLocationId: locationId }, narrow] }, _sum: { baseQuantity: true } })
   const key = (row: { itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null }) => `${row.itemId}|${row.itemColourId}|${row.lotId}|${row.hideId}`
   const out = new Map(outOf.map((row) => [key(row), row._sum.baseQuantity?.toString() ?? '0']))
   return into.some((row) => !(row._sum.baseQuantity?.minus(out.get(key(row)) ?? '0').isZero() ?? true))
+}
+
+/**
+ * A hold place is the only hold of what lies there without a lot: made a shelf, all of it would be free at once, by nobody's word. Refused
+ * while such goods lie there; every way to another kind asks it (the page, the import).
+ */
+export async function keepsItsHold(tx: Pick<CommandTx, 'stockMove'>, place: { readonly id: string; readonly code: string; readonly kind: string }, to: string | undefined): Promise<void> {
+  if (place.kind !== 'QUARANTINE' || to === undefined || to === 'QUARANTINE') return
+  if (!(await holdsStock(tx, place.id, { lotId: null, item: { is: { kind: { not: 'FINISHED' } } } }))) return
+  const message = `${place.code} is a hold place, and goods without a lot lie there: they would be free at once. Quality says first what they are, or they go to another hold place.`
+  throw new DomainError('conflict', message, [{ path: 'refusal/HOLD_GOODS_THERE', message }])
 }
 
 /** inventory.locations.archive: only an empty location with nothing active inside it; archived for good. */

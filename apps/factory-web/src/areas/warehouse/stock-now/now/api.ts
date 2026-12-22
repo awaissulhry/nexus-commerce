@@ -83,7 +83,7 @@ const itemSchema = z.object({
   supplier: z.object({ id: z.string(), name: z.string(), usualDays: z.number().nullable() }).nullable(),
   usualOrder: z.object({ quantity: z.string(), uom }).nullable(),
   always: z.string().nullable(),
-  numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), away: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable() }),
+  numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), away: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable(), inRolls: z.string() }),
   short: z
     .object({
       orderId: z.string(),

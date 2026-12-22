@@ -47,7 +47,7 @@ export interface MailboxAdapterOptions {
 }
 
 /** The kept key can never be opened again (another master key, a changed value); a key service that is only away for a moment is not this. */
-const LOST_KEY = /no key provider holds|does not open|malformed|does not exist/i
+const LOST_KEY = /no key provider holds|does not open|malformed|does not exist|did not unwrap.*(disabled|notfound|invalidstate|accessdenied)/i
 
 async function keptPassword(call: GatewayCall): Promise<string | undefined> {
   try {

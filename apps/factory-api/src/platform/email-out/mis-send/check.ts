@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { EMAIL_SEND, FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { mayGoByMail } from '@nexus/factory-domain/email/attached'
 import { isMailboxIdentity } from '@nexus/factory-domain/email/mailbox'
 import { addressDomain, isAddress, normalizeAddress } from '@nexus/factory-domain/email/rules'
 import { companyDomainOf } from '@nexus/factory-domain/email-in/rules'
@@ -49,7 +50,7 @@ export async function checkMisSend(caller: CommandCaller, record: RecordRef, bod
     const partyIds = [...new Set([partyId, ...findings.map((finding) => finding.partyId)].filter((id): id is string => id !== null))]
     const names = new Map((partyIds.length === 0 ? [] : await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, nameOf(party)]))
 
-    const files = body.attachments.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: body.attachments } }, select: { id: true, originalName: true, sizeBytes: true, visibility: true, partyId: true, companyId: true, recordType: true, recordId: true } })
+    const files = body.attachments.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: body.attachments } }, select: { id: true, originalName: true, contentType: true, sizeBytes: true, visibility: true, partyId: true, companyId: true, recordType: true, recordId: true } })
     const attachments = body.attachments.flatMap((fileId) => {
       const file = files.find((row) => row.id === fileId)
       if (!file || file.recordType !== record.type || file.recordId !== record.id || !can(actor, FILES_READ, { companyId: file.companyId })) return []
@@ -64,6 +65,7 @@ export async function checkMisSend(caller: CommandCaller, record: RecordRef, bod
       NAMES_OTHER_CUSTOMER: others.map(nameOf),
       INTERNAL_MENTION: mentionedIn(body.body, colleagues).map((person) => person.displayName),
       OFFICE_FILE: attachments.filter((file) => file.audience === 'OFFICE').map((file) => file.name),
+      PHOTO_PLACE: attachments.filter((file) => !mayGoByMail(files.find((row) => row.id === file.id)!.contentType)).map((file) => file.name),
     }
 
     return {

@@ -7,7 +7,7 @@ import { EMAIL_DELIVERY_VIEW } from '@nexus/factory-domain/email-delivery/permis
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
 import { fromLine } from '@nexus/factory-domain/email/headers'
 import { mailRefused, MAX_AGAIN_AGE_MS } from '@nexus/factory-domain/email/mailbox'
-import { isAddress } from '@nexus/factory-domain/email/rules'
+import { isAddress, normalizeAddress } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller } from '../../../core/command'
 import { movedOf, notTrueAnyMore, withMoved } from '../mailbox/still-true'
@@ -32,6 +32,11 @@ type AgainRow = { readonly status: string; readonly messageId: string | null; re
 
 /** Is it a mail whose whole text is kept and which never left (nor lost its addresses to an erasure)? One that carried a link is not. */
 export const canGoAgain = (row: AgainRow): boolean => row.status === 'FAILED' && row.messageId !== null && row.textKept && row.sentAt === null && row.sesMessageId === null && row.to.every(isAddress)
+
+const sameAddresses = (seen: readonly string[], now: readonly string[]): boolean => {
+  const [a, b] = [new Set(seen.map(normalizeAddress)), new Set(now.map(normalizeAddress))]
+  return a.size === b.size && [...a].every((address) => b.has(address))
+}
 
 const ROW = { id: true, companyId: true, status: true, threadId: true, messageId: true, sentAt: true, sesMessageId: true, textKept: true, to: true, cc: true, bcc: true, identityId: true, failureCode: true, recordType: true, recordId: true, queuedAt: true } as const satisfies Prisma.EmailOutboundSelect
 const [queued, statusChanged] = emailEvents
@@ -63,15 +68,17 @@ export async function stopWaiting(caller: CommandCaller, mailId: string, idempot
   return result
 }
 
-export async function sendAgain(caller: CommandCaller, mailId: string, body: { readonly twice?: boolean | undefined; readonly newAddress?: boolean | undefined }, idempotencyKey?: string): Promise<{ id: string; from: string }> {
+export async function sendAgain(caller: CommandCaller, mailId: string, body: { readonly twice?: boolean | undefined; readonly newAddresses?: readonly string[] | undefined }, idempotencyKey?: string): Promise<{ id: string; from: string }> {
   await mailFor(caller, mailId)
-  const { result } = await command(caller, { name: 'email.sendAgain', idempotencyKey, input: { mailId, twice: body.twice === true, newAddress: body.newAddress === true } }, async (tools) => {
+  const { result } = await command(caller, { name: 'email.sendAgain', idempotencyKey, input: { mailId, twice: body.twice === true, newAddresses: body.newAddresses ?? null } }, async (tools) => {
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ${mailId}::uuid FOR UPDATE`
     const kept = await tx.emailOutbound.findUniqueOrThrow({ where: { id: mailId }, select: ROW })
     if (!canGoAgain(kept)) throw mailRefused(kept.status === 'FAILED' && !kept.textKept ? 'TEXT_NOT_KEPT' : 'WENT_ALREADY')
-    // The person has another address now: they saw both, and it goes to the new one (never by itself).
-    const moved = body.newAddress === true ? await movedOf(tx, kept) : []
+    // The person has another address now: they saw both, and it goes to the new one (never by itself, and never to one that changed again
+    // since the look: nobody saw that one).
+    const moved = body.newAddresses ? await movedOf(tx, kept) : []
+    if (body.newAddresses && !sameAddresses(body.newAddresses, moved.map((entry) => entry.to))) throw mailRefused('ADDRESS_CHANGED')
     const row = withMoved(kept, moved)
     if (!canGoAgain(row)) throw mailRefused(row.status === 'FAILED' && !row.textKept ? 'TEXT_NOT_KEPT' : 'WENT_ALREADY')
     if (row.failureCode === 'NOT_SURE' && body.twice !== true) throw mailRefused('MAY_ARRIVE_TWICE')

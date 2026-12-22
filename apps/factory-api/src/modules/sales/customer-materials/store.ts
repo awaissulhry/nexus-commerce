@@ -40,6 +40,7 @@ export const MATERIAL_COLUMNS = {
   receivedQuantity: true,
   usedQuantity: true,
   returnedQuantity: true,
+  saidAllAt: true,
   note: true,
   updatedById: true,
   version: true,
@@ -143,7 +144,9 @@ export async function planInCommand(tools: CommandTools, order: OrderLike, lineI
     }
     const same = q(known.expectedQuantity) === row.expectedQuantity && JSON.stringify(known.expectedBySize ?? {}) === JSON.stringify(row.expectedBySize)
     if (same) continue
-    await tx.customerMaterial.update({ where: { id: known.id }, data: { expectedQuantity: row.expectedQuantity, expectedBySize: row.expectedBySize, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    // More is needed than when somebody said "that is all": it is asked again.
+    const again = known.saidAllAt !== null && new Dec(row.expectedQuantity).gt(known.expectedQuantity.toString()) ? { saidAllAt: null, saidAllById: null } : {}
+    await tx.customerMaterial.update({ where: { id: known.id }, data: { ...again, expectedQuantity: row.expectedQuantity, expectedBySize: row.expectedBySize, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     changed += 1
   }
   for (const row of existing) {
@@ -230,7 +233,9 @@ export async function recountInCommand(tools: CommandTools, partyId: string, mat
     if (wantedKeys && !wantedKeys.has(key(row.itemId, row.itemColourId))) continue
     const next = { receivedQuantity: shared.received.get(row.id) ?? '0.0000', usedQuantity: counted.find((entry) => entry.id === row.id)!.used, returnedQuantity: counted.find((entry) => entry.id === row.id)!.returned }
     if (q(row.receivedQuantity) === next.receivedQuantity && q(row.usedQuantity) === next.usedQuantity && q(row.returnedQuantity) === next.returnedQuantity) continue
-    await tx.customerMaterial.update({ where: { id: row.id }, data: { ...next, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    // Less is here than when somebody said "that is all" (its delivery was taken back): it is asked again.
+    const again = row.saidAllAt !== null && new Dec(next.receivedQuantity).lt(row.receivedQuantity.toString()) ? { saidAllAt: null, saidAllById: null } : {}
+    await tx.customerMaterial.update({ where: { id: row.id }, data: { ...next, ...again, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     changedRows += 1
     const entry = orders.get(row.orderId) ?? { id: row.orderId, number: row.order.number, companyId: row.order.companyId, partyId: row.order.partyId /* B-SA-001 */, rows: 0 }
     entry.rows += 1

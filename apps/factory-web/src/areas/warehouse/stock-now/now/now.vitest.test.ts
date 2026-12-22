@@ -122,6 +122,13 @@ describe('"Give to an order…"', () => {
     expect(giveHeld(item, { ...draft, amount: '21', overReason: 'One broke' })).toBeNull()
     expect(giveHeld(stockItem({ may: { ...item.may, over: false } }), { ...draft, amount: '21', overReason: 'One broke' })?.key).toBe('give.held.over')
     expect(giveHeld(stockItem({ needs: [] }), draft)?.key).toBe('give.held.order')
+    // What lies in rolls with their own tags is the cutting table's: not filled in, said before anybody types, and held.
+    const rolls = stockItem({ numbers: { ...item.numbers, inRolls: '28.0000' } })
+    expect(giveDraft(rolls, false).amount).toBe('12')
+    expect(giveHeld(rolls, { ...draft, amount: '13' })?.key).toBe('give.held.rolls')
+    const said = render(createElement(GiveWindow, { state: { ref: OPEN, item: rolls, failed: false, draft: giveDraft(rolls, false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
+    expect(said).toContain('28 more lie in rolls with their own tags')
+    expect(said).toContain('12 there')
   })
   it('says it in the window: the order with what it needs, the number, the button with the number', () => {
     const item = stockItem()

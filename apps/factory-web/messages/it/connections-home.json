@@ -51,6 +51,7 @@
         "paused": "In pausa",
         "stopped": "Non funziona",
         "silent": "Non risponde",
+        "refuses": "Non prende email",
         "rests": "Piena per oggi"
       },
       "what": {
@@ -62,6 +63,7 @@
         "silentNone": "{service} non risponde. Le email non possono partire",
         "silent_one": "{service} non risponde. 1 email aspetta",
         "silent_other": "{service} non risponde. {count} email aspettano",
+        "refuses": "{service} non ha preso nessuna delle ultime email",
         "pausedNone": "Nessuna email parte",
         "paused_one": "Nessuna email parte. 1 email aspetta",
         "paused_other": "Nessuna email parte. {count} email aspettano",
@@ -78,6 +80,7 @@
         "reconnect": "Copi ogni link e documento. Ricollega la casella",
         "goOn": "Partono quando premi “Riprendi”",
         "triesAgain": "L’app riprova ogni 5 minuti. Poi partono da sole",
+        "lookThere": "Apri la casella nel browser: spesso un messaggio dice perché",
         "byItself": "Partono da sole dalle {at}",
         "byItselfSoon": "Partono da sole"
       },
@@ -379,7 +382,10 @@
     "tested": "Email di prova {at}",
     "notTested": "Mai provata",
     "day": "{used} di {limit} email in 24 ore",
-    "dayLine": "Le ultime {kept} restano per inviti e link di accesso.",
+    "dayLine": "{kept} restano per inviti, link e codici.",
+    "nearlyFull": "La giornata di email è quasi piena: alza il limite",
+    "nearlyFullLine": "Poi i documenti aspettano fino a domani. Codici e inviti partono ancora.",
+    "raise": "Alza a {limit}",
     "waitsUntil_one": "1 email aspetta. Parte da sola dalle {at}.",
     "waitsUntil_other": "{count} email aspettano. Partono da sole dalle {at}.",
     "waitsSoon_one": "1 email aspetta. Parte da sola.",
@@ -431,6 +437,7 @@
     "again": "Manda di nuovo",
     "againAsk": "Manda di nuovo…",
     "newAddress": "Manda al nuovo indirizzo…",
+    "anew": "Ne è partita una più nuova uguale.",
     "stop": "Non mandare…",
     "newLink": "Manda un nuovo link",
     "blocked": "Vai agli indirizzi bloccati",
@@ -479,7 +486,9 @@
       "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente.",
       "NOT_DUE": "Intanto è stato pagato, o si deve meno.",
       "OLD_PAPER": "È stata fatta una versione più nuova del documento.",
-      "RECORD_OVER": "Intanto l’ordine è stato annullato."
+      "SENT_ANEW": "Intanto la stessa è stata mandata di nuovo.",
+      "RECORD_OVER": "Intanto l’ordine è stato annullato.",
+      "PHOTO_PLACE": "Una foto o un video dice ancora dove è stato fatto e non si può ripulire. Allega la foto come JPEG, poi manda una nuova email."
     }
   },
   "twice": {
@@ -550,6 +559,7 @@
     "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente. Non è partito nulla.",
     "NOT_DUE": "Intanto è stato pagato, o si deve meno. Guarda prima le fatture.",
     "OLD_PAPER": "È stata fatta una versione più nuova del documento. Manda quella dalla sua pagina.",
+    "SENT_ANEW": "Intanto la stessa è stata mandata di nuovo. Questa arriverebbe una seconda volta.",
     "RECORD_OVER": "Intanto l’ordine è stato annullato. Non è partito nulla.",
     "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato."
   },

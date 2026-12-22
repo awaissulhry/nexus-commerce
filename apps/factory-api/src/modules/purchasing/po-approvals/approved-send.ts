@@ -8,6 +8,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
+import { notSentTask } from '../../../platform/email-out/delivery-status/tasks'
 import { processEmail } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
@@ -64,6 +65,7 @@ async function holdSend(system: CommandCaller, order: { readonly id: string; rea
 /** The send of one approved order (also called by tests with the system caller). */
 export async function sendApproved(system: CommandCaller, event: { readonly eventId: string; readonly payload: unknown }): Promise<'SENT' | 'HELD' | 'SETTLED'> {
   const { purchaseOrderId, taskId } = payload.parse(event.payload)
+  const tenantId = system.factoryContext && 'tenantId' in system.factoryContext ? system.factoryContext.tenantId : null
   const found = await system.withClient(async (client) => ({
     order: await client.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { id: true, number: true, status: true, version: true, approvalTaskId: true, companyId: true, siteId: true } }),
     task: await client.approvalTask.findUnique({ where: { id: taskId }, select: { status: true, requestedById: true, preview: true } }),
@@ -77,7 +79,7 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
   const email = processEmail()
   const host: SendHost = { caller: person, link: (token) => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`, system: () => system }
   try {
-    await sendAs(
+    const answer = await sendAs(
       host,
       order.id,
       {
@@ -94,6 +96,8 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
       },
       `po-approved-send-${taskId}`,
     )
+    // Nobody is at the screen: a mail that did not go is a task for who asked for the order to be sent.
+    if ('sent' in answer && answer.sent.emailId && answer.delivery !== null && answer.delivery !== 'sent' && tenantId) await notSentTask(system, tenantId, answer.sent.emailId, { absent: true, causationId: event.eventId })
     return 'SENT'
   } catch (error) {
     if (!(error instanceof DomainError)) throw error

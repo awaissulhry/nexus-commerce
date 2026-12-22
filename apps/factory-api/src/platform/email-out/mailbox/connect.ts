@@ -116,10 +116,11 @@ async function viewIn(client: Db, runtime: Pick<EmailRuntime, 'mailboxMode'>, ac
       connectedAt: settings.connectedAt!,
       testedAt: settings.testedAt,
       lastSentAt: last?.sentAt ? toUtcIso(last.sentAt) : null,
-      problem: isSignInProblem(settings.problem) ? { code: settings.problem!, since: settings.problemAt ?? settings.connectedAt! } : settings.silence ? { code: settings.silence.problem, since: settings.silence.since } : null,
+      problem: isSignInProblem(settings.problem) ? { code: settings.problem!, since: settings.problemAt ?? settings.connectedAt! } : settings.silence ? { code: settings.silence.problem, since: settings.silence.since } : settings.notTaken?.saidAt ? { code: 'MAIL_REFUSED', since: settings.notTaken.since } : null,
     },
     queue: {
       used: queue.used,
+      papers: queue.papers,
       dailyLimit: queue.dailyLimit,
       dailyMost: mostLimitOf(settings.service, settings.address),
       keptFrom: queue.keptFrom,
@@ -197,7 +198,7 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'silence'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, silence: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'linksSaidAt' | 'silence' | 'notTaken'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null, silence: null, notTaken: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -311,11 +312,11 @@ export async function testMailboxAgain(runtime: EmailRuntime, caller: CommandCal
       return { at: toUtcIso(tools.now), gone: 0 }
     }
     const current = connected(await mailboxOf(tools.tx))
-    const settings = await writeSettings(tools.tx, current, { testedAt: toUtcIso(tools.now), problem: null, problemAt: null, limitHitAt: null, silence: null })
+    const settings = await writeSettings(tools.tx, current, { testedAt: toUtcIso(tools.now), problem: null, problemAt: null, limitHitAt: null, silence: null, notTaken: null })
     if (current.status === 'ACTIVE') await markSenders(tools.tx, current.id, 'SUCCESS', tools.now)
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { problem: current.settings.problem }, after: { tested: true, problem: null, gone } })
-    if (current.settings.problem || current.settings.silence?.saidAt) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'RESUMED', problem: null } }))
+    if (current.settings.problem || current.settings.silence?.saidAt || current.settings.notTaken?.saidAt) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'RESUMED', problem: null } }))
     return { at: toUtcIso(tools.now), gone }
   })
   return { test: problem ? null : { to: mail.to[0]!, at: result.at }, problem, gone: result.gone, state: await readMailbox(runtime, caller) }
@@ -346,9 +347,10 @@ export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller
   if (body.dailyLimit > most) throw new ValidationError(`The mail service lets at most ${most} mails go in 24 hours.`, [{ path: 'body/dailyLimit', message: `At most ${most}.` }])
   await command(caller, { name: 'email.setMailboxLimit', idempotencyKey, input: { accountId: mailbox.id, ...body }, record: { type: 'IntegrationAccount', id: mailbox.id, expectedVersion: body.version } }, async (tools) => {
     const current = connected(await mailboxOf(tools.tx))
-    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null, codesSaidAt: null })
+    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null })
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { dailyLimit: current.settings.dailyLimit }, after: { dailyLimit: body.dailyLimit, gone } })
+    if (body.dailyLimit !== current.settings.dailyLimit) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'LIMIT_SET', problem: null, dailyLimit: body.dailyLimit, ...byOf(tools) } }))
     return null
   })
   return { state: await readMailbox(runtime, caller) }

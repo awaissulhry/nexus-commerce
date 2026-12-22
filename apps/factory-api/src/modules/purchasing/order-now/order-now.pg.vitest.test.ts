@@ -323,6 +323,29 @@ describe('what a person asked for never vanishes with the order', () => {
       expect(await told(asked.id)).toEqual(['CONVERTED', 'OPEN'])
     }
   })
+
+  it('only its line is cancelled on an order that goes on: that one is to buy again, the other stays ordered', async () => {
+    const [stays, leaves] = [await ask(), await ask('7')]
+    const lineFor = (asked: Json, quantity: string) => ({ request: { kind: 'ASKED', id: asked.id, version: asked.version }, quantity, uom: 'M', unitPrice: '3.10' })
+    const pressed = await as('POST', '/purchasing/order-now', press(stays, 'PHONE', { lines: [lineFor(stays, '20'), lineFor(leaves, '7')] }), 201)
+    expect(await goes(pressed.order.id)).toBe('SENT')
+    const [kept, gone] = [(await requestOf(stays.id)).line!, (await requestOf(leaves.id)).line!]
+    expect(kept).not.toBe(gone)
+    // While the line is still ordered the database keeps it so.
+    const byHand = `UPDATE "PurchaseRequest" SET status = 'OPEN', "convertedAt" = NULL, "convertedById" = NULL, "purchaseOrderLineId" = NULL WHERE id = $1`
+    await expect(admin(byHand, [leaves.id])).rejects.toThrow(/opens again only while/)
+    await as('POST', `/purchasing/orders/${pressed.order.id}/lines/cancel`, { version: await versionOf(pressed.order.id), lineIds: [gone], reason: 'They have only one of the two (made-up).' })
+    expect(await requestOf(leaves.id)).toMatchObject({ status: 'OPEN', line: null })
+    expect(await told(leaves.id)).toEqual(['CONVERTED', 'OPEN'])
+    expect(await requestOf(stays.id)).toMatchObject({ status: 'CONVERTED', line: kept })
+    expect(await told(stays.id)).toEqual(['CONVERTED'])
+    // It is bought again as any other, and the first order's own end does not touch it.
+    const again = await as('POST', '/purchasing/order-now', press({ id: leaves.id, version: (await requestOf(leaves.id)).version }, 'PHONE'), 201)
+    expect(await goes(again.order.id)).toBe('SENT')
+    await cancel(pressed.order.id)
+    expect(await requestOf(stays.id)).toMatchObject({ status: 'OPEN', line: null })
+    expect((await requestOf(leaves.id)).status).toBe('CONVERTED')
+  })
 })
 
 describe('something that is not in the list of materials', () => {
