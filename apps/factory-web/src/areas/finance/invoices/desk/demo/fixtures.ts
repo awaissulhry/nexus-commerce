@@ -23,7 +23,7 @@ import { PapersView, type PapersModel } from '../view/PapersView'
 const uid = (block: string, n: number) => `0190f0e2-${block}-7000-8000-${String(n).padStart(12, '0')}`
 const party = (index: 0 | 1 | 2) => ({ id: PARTIES[index]!.id, name: PARTIES[index]!.name })
 const goods = (n: number, over: Partial<GoodsRow>): GoodsRow => ({ key: `ddt|${uid('d001', n)}`, ddtId: uid('d001', n), shipmentId: null, salesOrderId: null, companyId: COMPANY, party: party(0), orders: [{ id: uid('0a01', n), number: `SO-2026-01${n}` }], pieces: '7', what: 'Demo jacket', leftOn: '2026-10-28', amount: 204000, currency: 'EUR', noPrice: false, until: '2026-11-09', daysLeft: 11, monthly: false, ...over })
-const late: LateRow = { id: uid('1a7e', 1), number: 'FT-2026-00018', companyId: COMPANY, party: party(1), order: { id: uid('0a01', 90), number: 'SO-2026-0090' }, open: 105000, currency: 'EUR', dueDate: '2026-09-28', daysLate: 31, reminded: 2, remindedAt: '2026-10-14T08:00:00.000Z', reminder: { id: uid('4e11', 1), version: 3, action: 'EMAIL', status: 'PREPARED' } }
+const late: LateRow = { id: uid('1a7e', 1), number: 'FT-2026-00018', companyId: COMPANY, party: party(1), order: { id: uid('0a01', 90), number: 'SO-2026-0090' }, open: 105000, lateOpen: 35000, currency: 'EUR', dueDate: '2026-09-28', daysLate: 31, reminded: 2, remindedAt: '2026-10-14T08:00:00.000Z', reminder: { id: uid('4e11', 1), version: 3, action: 'EMAIL', status: 'PREPARED' } }
 const said: SaidRow = { id: uid('5a1d', 1), version: 1, companyId: COMPANY, party: party(2), order: { id: uid('0a01', 91), number: 'SO-2026-0091' }, amount: 60000, currency: 'EUR', paidOn: '2026-10-27', method: 'Bank transfer', note: 'We paid on Tuesday.', hasFile: true, at: '2026-10-28T10:00:00.000Z' }
 const draft: DraftRow = { id: uid('d4af', 1), version: 2, docType: 'TD01', companyId: COMPANY, party: party(2), orders: [], pieces: '2', gross: 102000, currency: 'EUR', startedAt: '2026-10-28T15:00:00.000Z', startedBy: 'Fiona Conti', until: '2026-11-03', daysLeft: 5 }
 export const WORK: Work = {
@@ -31,7 +31,7 @@ export const WORK: Work = {
   goods: { count: 3, rows: [goods(4, {}), goods(9, { party: party(1), pieces: '2', amount: 42000, until: '2026-10-31', daysLeft: 2 }), goods(5, { party: party(2), pieces: '48', amount: 0, noPrice: true, leftOn: '2026-10-25', until: '2026-10-30', daysLeft: 1 })] },
   refused: { count: 1, rows: [{ id: uid('4e00', 1), number: 'FT-2026-00030', companyId: COMPANY, party: party(2), gross: 84000, currency: 'EUR', state: 'REJECTED', code: '00305', words: null, until: '2026-11-05' }] },
   said: { count: 1, rows: [said] },
-  late: { count: 2, rows: [late, { ...late, id: uid('1a7e', 2), number: 'FT-2026-00024', party: party(0), order: null, open: 80000, dueDate: '2026-10-17', daysLate: 12, reminded: 0, remindedAt: null, reminder: null }] },
+  late: { count: 2, rows: [late, { ...late, id: uid('1a7e', 2), number: 'FT-2026-00024', party: party(0), order: null, open: 80000, lateOpen: 80000, dueDate: '2026-10-17', daysLate: 12, reminded: 0, remindedAt: null, reminder: null }] },
   remindersOn: [COMPANY],
   drafts: { count: 1, rows: [draft] },
 }
@@ -101,7 +101,7 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], partyHref: nowhere, settingsHref: nowhere })
     }
     case 'late':
-      return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
+      return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, asOf: WORK.asOf, off: (model.remindersOff ?? 0) > 0, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
     case 'said':
       return createElement(SaidPanel, { row: row.row, busy: false, problem: null, mayAnswer: may, onMoney: () => undefined, orderHref: nowhere })
     case 'refused':

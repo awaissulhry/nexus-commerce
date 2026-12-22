@@ -151,6 +151,8 @@ async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: str
         party: { id: row.partyId, name: names.get(row.partyId) ?? '—' },
         order: (row.salesOrderId ? orders.get(row.salesOrderId) : undefined) ?? null,
         open: asMoney('price', row.instalments.reduce((sum, instalment) => sum + instalment.open, 0)),
+        /** What of it is past its day: a reminder asks for this and no more. */
+        lateOpen: asMoney('price', row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < today ? sum + instalment.open : sum), 0)),
         currency: row.currency,
         dueDate,
         daysLate,

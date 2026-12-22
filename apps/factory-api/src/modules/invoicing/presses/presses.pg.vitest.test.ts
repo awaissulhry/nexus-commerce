@@ -234,7 +234,7 @@ describe('what waits, the four numbers, the papers by number', () => {
     const later = (await as('GET', '/invoicing/work')).late
     const sums = await as('GET', '/invoicing/numbers')
     vi.setSystemTime(new Date(now))
-    expect(later.rows.find((row: Json) => row.id === sample!.id)).toMatchObject({ open: 41_000, daysLate: expect.any(Number), reminded: 0, reminder: { action: 'EMAIL', status: 'PREPARED' } })
+    expect(later.rows.find((row: Json) => row.id === sample!.id)).toMatchObject({ open: 41_000, lateOpen: 41_000, daysLate: expect.any(Number), reminded: 0, reminder: { action: 'EMAIL', status: 'PREPARED' } })
     expect(sums.owed.lateCustomers).toBeGreaterThan(0)
     expect(before.owed).toMatchObject({ sums: [{ currency: 'EUR', amount: expect.any(Number) }], invoices: expect.any(Number) })
   })
@@ -487,7 +487,11 @@ describe('a reminder waits the same way', () => {
       return row.problems.map((problem: Json) => problem.path)
     }
 
+    // Some days later the invoice is past its day: only then is there something to remind of.
+    const before = Date.now()
+    afterAll(() => vi.setSystemTime(new Date(before)))
     beforeAll(async () => {
+      vi.setSystemTime(new Date(Date.now() + 20 * 86_400_000))
       invoiceId = (await admin(`SELECT "invoiceIds"[1] AS id FROM "PaymentReminder" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id
       orderId = moneyA.shipping.quality.serialSalesOrderId
     })

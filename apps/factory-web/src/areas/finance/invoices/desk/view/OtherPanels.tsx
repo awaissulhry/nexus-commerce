@@ -8,6 +8,7 @@ import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Reminder } from '../../../receivables/api'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { dayInstant, money, sdiErrorKey, type Phrase } from '../../../_shared/model'
 import type { GoodsRow, LateRow, MailState, Press, RefusedRow, SaidRow } from '../api'
 import { hardHolds, mailProblemKey } from '../model'
@@ -73,6 +74,8 @@ export function LatePanel({
   problem,
   mayRemind,
   mayWrite,
+  asOf,
+  off = false,
   invoiceHref,
   onMoney,
   more,
@@ -90,6 +93,10 @@ export function LatePanel({
   readonly problem: Phrase | null
   readonly mayRemind: boolean
   readonly mayWrite: boolean
+  /** The day of the list: one reminder a day is enough. */
+  readonly asOf?: string
+  /** The Owner's switch is off: only one a person writes goes. */
+  readonly off?: boolean
   readonly invoiceHref: string
   /** "Money came in…" opens in place; null: not for this person. */
   readonly onMoney: (() => void) | null
@@ -104,11 +111,12 @@ export function LatePanel({
   const day = (value: string) => formatDate(value.length === 10 ? dayInstant(value) : value, { locale })
   const mail = reminder?.action === 'EMAIL' && reminder.status === 'PREPARED'
   const held = reminder?.held ?? []
+  const today = row.remindedAt !== null && asOf !== undefined && businessDate(new Date(row.remindedAt)) === asOf
   return (
     <PanelFrame
       title={`${row.number} · ${row.party.name}`}
       line={[t('late.days', { count: row.daysLate }), row.reminded > 0 ? t('late.reminded', { count: row.reminded, day: day(row.remindedAt!) }) : t('late.never')].join(' · ')}
-      action={row.open !== undefined ? <Pill tone="danger">{t('late.open', { amount: money(row.open, row.currency, locale) })}</Pill> : undefined}
+      action={row.lateOpen !== undefined ? <Pill tone="danger">{t('late.open', { amount: money(row.lateOpen, row.currency, locale) })}</Pill> : undefined}
       onClose={onClose}
       foot={
         <>
@@ -125,12 +133,13 @@ export function LatePanel({
                 <Send size={14} aria-hidden /> {t('late.send')}
               </Button>
             ) : reminder ? null : (
-              <Button variant="primary" heldReason={mayWrite ? null : t('held.remind')} disabled={busy} aria-busy={busy || undefined} onClick={onWrite}>
+              <Button variant="primary" heldReason={!mayWrite ? t('held.remind') : today ? t('late.why.SENT_TODAY') : null} disabled={busy} aria-busy={busy || undefined} onClick={onWrite}>
                 {t('late.write')}
               </Button>
             )}
           </div>
           {mail && <p className="fw-fin-hint">{t('late.undo')}</p>}
+          {off && (mail || !reminder) && <p className="fw-fin-hint">{t('late.off')}</p>}
         </>
       }
     >
@@ -148,6 +157,7 @@ export function LatePanel({
       ) : (
         <p className="fw-fin-hint">{t('late.none')}</p>
       )}
+      {row.open !== undefined && row.lateOpen !== undefined && row.open > row.lateOpen && <p className="fw-fin-hint">{t('late.notDue', { amount: money(row.open - row.lateOpen, row.currency, locale) })}</p>}
       {held.length > 0 && (
         <Banner tone="warning" title={t('late.held')}>
           <ul className="fw-fin-list">

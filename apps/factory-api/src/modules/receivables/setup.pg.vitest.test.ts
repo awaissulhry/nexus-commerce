@@ -188,10 +188,42 @@ describe('the steps, their words, and who the switch holds back', () => {
     const sent = (await ok(call('finance', 'POST', `/receivables/reminders/${byHand.id}/approve`, { version: byHand.version, send: true }))).reminder
     expect(sent).toMatchObject({ status: 'SENT', email: { to: [expect.stringContaining('@')] } })
     expect((await outbox('payment_reminder.sent')).map((event) => event.payload.reminderId)).toEqual([byHand.id])
-    // The second time in the firmer words.
+    // One a day is enough. The day after, the second time in the firmer words.
     const again = (await ok(call('finance', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1 }), 201)).reminder
     expect(again).toMatchObject({ level: 2, byHand: true })
     expect(again.text.subject).toContain('Secondo sollecito')
+    const second = () => call('finance', 'POST', `/receivables/reminders/${again.id}/approve`, { version: again.version, send: true })
+    expect(await refusal(second(), 409)).toEqual(['reminder/SENT_TODAY'])
+    clock.at = new Date(clock.at.getTime() + 86_400_000)
+    expect((await ok(second())).reminder.status).toBe('SENT')
+  })
+
+  it('30 / 60 / 90 days, the first part late: a reminder by hand asks for that part and says its days; before that it asks for nothing', async () => {
+    // The seeds' invoice of 610.00 with 410.00 open, its days parted: 100.00 of what is open is late, 150.00 and 160.00 come later.
+    const [sample] = await admin(`SELECT id, "grossTotal", "paymentTerms" FROM "Invoice" WHERE "tenantId" = $1 AND number = 'FT-2026-00001'`, [ids.tenant])
+    const terms = async (value: Json) => {
+      await admin('ALTER TABLE "Invoice" DISABLE TRIGGER USER')
+      await admin(`UPDATE "Invoice" SET "paymentTerms" = $2::jsonb WHERE id = $1`, [sample!.id, JSON.stringify(value)])
+      await admin('ALTER TABLE "Invoice" ENABLE TRIGGER USER')
+    }
+    const part = (amount: number, dueDate: string) => ({ method: 'MP05', amount, dueDate })
+    await terms({ condition: 'TP02', installments: [part(sample!.grossTotal - 31_000, '2026-12-01'), part(15_000, '2026-12-31'), part(16_000, '2027-01-30')] })
+    const ask = (over: Json = {}) => call('finance', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P1, invoiceIds: [sample!.id], ...over })
+    const reminder = (await ok(ask(), 201)).reminder
+    expect(reminder.amountDue).toBe(10_000)
+    expect(reminder.oldestDueDate).toBe('2026-12-01')
+    expect(reminder.text.body).toContain('100,00')
+    expect(reminder.text.body).not.toContain('410,00')
+    expect(reminder.held.map((held: Json) => held.code)).not.toContain('CHANGED')
+    // The second part's day passes while it waits: it asks what it asked, so it is not stale.
+    clock.at = new Date('2027-01-02T09:00:00.000Z')
+    expect((await ok(call('finance', 'GET', `/receivables/reminders/${reminder.id}`))).reminder.held.map((held: Json) => held.code)).not.toContain('CHANGED')
+    clock.at = new Date('2026-12-11T09:00:00.000Z')
+    await ok(call('finance', 'POST', `/receivables/reminders/${reminder.id}/cancel`, { version: reminder.version, reason: 'Made-up' }))
+    clock.at = new Date('2026-11-20T09:00:00.000Z')
+    expect(await refusal(ask(), 409)).toEqual(['reminder/NOTHING_LATE'])
+    clock.at = new Date('2026-12-11T09:00:00.000Z')
+    await terms(sample!.paymentTerms)
   })
 
   it("the switch is the Owner's with a fresh code; finance may not; off again needs no code", async () => {

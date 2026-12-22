@@ -1,7 +1,15 @@
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { HeldReason } from '@nexus/factory-domain/receivables/reminders'
 import { STOP_HELD, type StopReason } from '@nexus/factory-domain/receivables/stops/stops'
 import type { Reader } from '../store'
+
+/** Of these invoices, those a mail or a letter reminded of on this day (a call is no mail). */
+export async function remindedToday(db: Reader, invoiceIds: readonly string[], today: BusinessDate): Promise<Set<string>> {
+  const { start, end } = businessDayRange(today)
+  const sent = invoiceIds.length === 0 ? [] : await db.paymentReminder.findMany({ where: { status: 'SENT', action: { not: 'CALL' }, sentAt: { gte: start, lt: end }, invoiceIds: { hasSome: [...invoiceIds] } }, select: { invoiceIds: true } })
+  const named = new Set(sent.flatMap((row) => row.invoiceIds))
+  return new Set(invoiceIds.filter((id) => named.has(id)))
+}
 
 /**
  * What holds the reminders of some invoices on a day (B-W2b-402; FIN-112), for the reminder views (their `held`) and the
@@ -11,6 +19,7 @@ import type { Reader } from '../store'
  *   RIBA_IN_COLLECTION   one of its instalments is in an issued Ri.Ba. batch, not settled yet (the bank is collecting it)
  *   PAYMENT_PROCESSING   a card or SEPA payment of it in progress (a payment intent not finished), or a bank line that surely
  *                        pays it (a HIGH suggestion) waits to be accepted
+ *   SENT_TODAY           a mail or a letter about it went today already
  *   SAID_PAID            the customer said "I paid" and nobody answered yet: whatever paper they named, the money may be for any of theirs
  * W2a's own (money on account, a credit note drafted, a deposit to carry) stay in the reminder view.
  */
@@ -32,6 +41,7 @@ export async function reminderHoldsOf(db: Reader, invoiceIds: readonly string[],
   for (const intent of intents) if (intent.invoiceId) add(intent.invoiceId, 'PAYMENT_PROCESSING')
   const lines = await db.bankMatch.findMany({ where: { acceptedAt: null, confidence: 'HIGH', invoiceIds: { hasSome: ids } }, select: { invoiceIds: true } })
   for (const line of lines) for (const invoiceId of line.invoiceIds) if (ids.includes(invoiceId)) add(invoiceId, 'PAYMENT_PROCESSING')
+  for (const id of await remindedToday(db, ids, today)) add(id, 'SENT_TODAY')
   const owed = await db.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, buyerPartyId: true } })
   const said = owed.length === 0 ? [] : await db.paymentNotice.findMany({ where: { state: 'OPEN', companyId: { in: owed.map((row) => row.companyId) }, partyId: { in: owed.map((row) => row.buyerPartyId) } }, select: { companyId: true, partyId: true } })
   for (const invoice of owed) if (said.some((notice) => notice.companyId === invoice.companyId && notice.partyId === invoice.buyerPartyId)) add(invoice.id, 'SAID_PAID')

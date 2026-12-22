@@ -21,7 +21,7 @@ import { recordGeneratedFile, type PreparedGeneratedFile } from '../../platform/
 import { cancelReminderRow, insertReminder, ladderPassInCommand } from './ladder'
 // B-W2b-402: the stop rules and the trusted levels shown on each reminder.
 import { trustedFor } from '@nexus/factory-domain/receivables/notices/notices'
-import { reminderHoldsOf } from './stops/holds'
+import { remindedToday, reminderHoldsOf } from './stops/holds'
 import { letterPdf } from './pdf'
 import {
   assertMay,
@@ -325,7 +325,7 @@ export async function prepareReminder(caller: CommandCaller, body: PrepareBody, 
     if (currencies.length > 1) throw new ValidationError('One reminder asks for one currency.', [{ path: 'body/invoiceIds', message: `Choose the invoices of one currency (${currencies.join(', ')}).` }])
     const reminders = (await remindersOf(tx, scope, open.map((invoice) => invoice.id))).map(knownReminderOf)
     const planned = reminderByHand(settings.ladder, open, reminders, day, await interestRuleFor(tx, settings))
-    if (!planned) throw refused('NOTHING_OPEN')
+    if (!planned) throw refused('NOTHING_LATE')
     const blocking = reminders.find((reminder) => (reminder.status === 'PREPARED' || reminder.status === 'APPROVED') && reminder.level === planned.level && reminder.currency === planned.currency)
     if (blocking) throw refused('OPEN_AT_LEVEL', 'reminder/OPEN_AT_LEVEL', `A reminder of this level (${planned.level}) is already waiting for this customer (${blocking.id}): approve, skip or cancel it first.`)
     const id = await insertReminder(tools, scope, planned, settings, open.find((invoice) => invoice.iban)?.iban ?? null, context.actorId)
@@ -422,6 +422,8 @@ async function sendInCommand(tools: CommandTools, row: ReminderRow, context: Off
   if (!mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
   const claim = await claimOf(tools, row, settings, today())
   if (claim.claimed !== row.amountDue) throw refused('CHANGED', `${path}/CHANGED`)
+  // Whatever way it is sent (the list, the press that waited, the old page): a customer hears one of these a day. A call is only written down.
+  if (row.action !== 'CALL' && (await remindedToday(tx, row.invoiceIds, today())).size > 0) throw refused('SENT_TODAY', `${path}/SENT_TODAY`)
   let outboundId: string | null = null
   let fileId: string | null = null
   if (row.action === 'EMAIL') {

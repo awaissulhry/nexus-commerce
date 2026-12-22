@@ -175,7 +175,7 @@
     "money": "Money came in…",
     "never": "never reminded",
     "none": "No reminder is ready for this invoice.",
-    "open": "{amount} open",
+    "open": "{amount} late",
     "ready": "The reminder is ready. You may change its words.",
     "reminded_one": "reminded {day}",
     "reminded_other": "reminded {count} times, last {day}",
@@ -195,9 +195,12 @@
       "STOP_PROMISE_TO_PAY": "Reminders are stopped: they promised a day.",
       "SWITCHED_OFF": "Reminders are switched off.",
       "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet.",
-      "SAID_PAID": "They say they paid. Look for the money and answer them."
+      "SAID_PAID": "They say they paid. Look for the money and answer them.",
+      "SENT_TODAY": "A reminder went today already. One a day is enough."
     },
-    "write": "Write a reminder"
+    "write": "Write a reminder",
+    "notDue": "{amount} more is not due yet. The reminder does not ask for it.",
+    "off": "Reminders are off. This one goes only because you send it."
   },
   "mail": {
     "noMailbox": "No mailbox is connected yet. The invoice gets its number, and here you copy the link, download it or use WhatsApp.",
@@ -367,6 +370,10 @@
     "FAILED": "It could not be done, and nothing went out. Press again.",
     "NOT_READY": "The factory is busy. Press again in a moment.",
     "INTERNAL_ERROR": "Something broke on our side, and nothing went out. Press again.",
-    "DATABASE_RULE": "A rule of the factory stops it. Look at it again."
+    "DATABASE_RULE": "A rule of the factory stops it. Look at it again.",
+    "NOTHING_LATE": "Nothing is late here yet.",
+    "SENT_TODAY": "A reminder went today already. One a day is enough.",
+    "OPEN_AT_LEVEL": "A reminder for this customer waits already. Look at it first.",
+    "NOTHING_OPEN": "It is paid."
   }
 }

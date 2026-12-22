@@ -175,7 +175,7 @@
     "money": "Sono entrati soldi…",
     "never": "mai sollecitata",
     "none": "Nessun sollecito è pronto per questa fattura.",
-    "open": "{amount} aperti",
+    "open": "{amount} in ritardo",
     "ready": "Il sollecito è pronto. Puoi cambiare le parole.",
     "reminded_one": "sollecitata il {day}",
     "reminded_other": "sollecitata {count} volte, l’ultima il {day}",
@@ -195,9 +195,12 @@
       "STOP_PROMISE_TO_PAY": "Solleciti fermi: hanno promesso un giorno.",
       "SWITCHED_OFF": "I solleciti sono spenti.",
       "UNPLACED_PAYMENT": "Soldi di questo cliente non sono ancora messi su una fattura.",
-      "SAID_PAID": "Dicono di aver pagato. Cerca i soldi e rispondi."
+      "SAID_PAID": "Dicono di aver pagato. Cerca i soldi e rispondi.",
+      "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta."
     },
-    "write": "Scrivi un sollecito"
+    "write": "Scrivi un sollecito",
+    "notDue": "Altri {amount} non sono ancora scaduti. Il sollecito non li chiede.",
+    "off": "I solleciti sono spenti. Questo parte solo perché lo mandi tu."
   },
   "mail": {
     "noMailbox": "Nessuna casella e-mail è ancora collegata. La fattura prende il numero, e qui copi il link, la scarichi o usi WhatsApp.",
@@ -367,6 +370,10 @@
     "FAILED": "Non è riuscito e non è partito niente. Premi di nuovo.",
     "NOT_READY": "La fabbrica è occupata. Premi di nuovo tra un momento.",
     "INTERNAL_ERROR": "Qualcosa si è rotto da noi e non è partito niente. Premi di nuovo.",
-    "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo."
+    "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo.",
+    "NOTHING_LATE": "Qui non c’è ancora niente di scaduto.",
+    "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta.",
+    "OPEN_AT_LEVEL": "Un sollecito per questo cliente aspetta già. Guardalo prima.",
+    "NOTHING_OPEN": "È pagata."
   }
 }

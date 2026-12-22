@@ -102,6 +102,14 @@ describe('the page', () => {
         expect(html, `${id} (${locale})`).not.toMatch(/\b(?:invoices|receivables|payments|money)\.(?:view|manage|issue|price|record)\b/)
       }
   })
+  it('a late invoice asks for its late part, says what is not due yet; while reminders are off, that it goes only by hand', () => {
+    const page = drawn('late')
+    expect(page).toMatch(/€\s350\.00 late/)
+    expect(page).toMatch(/€\s700\.00 more is not due yet/)
+    expect(page).not.toContain('This one goes only because you send it')
+    expect(drawn('late-none')).toContain('This one goes only because you send it')
+  })
+
   it('says before the press that the number is final, and names no tax office that is not there', () => {
     expect(drawn('todo')).toContain('only a credit note repairs it')
     expect(drawn('no-link')).toContain('No connection to the tax office')

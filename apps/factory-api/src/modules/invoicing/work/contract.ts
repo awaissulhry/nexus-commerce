@@ -53,6 +53,8 @@ export const workContract = defineContract({
           party,
           order: order.nullable(),
           open: money.price(z.number().int()),
+          /** What of it is past its day: a reminder asks for this and no more. */
+          lateOpen: money.price(z.number().int()),
           currency: z.string(),
           dueDate: businessDate(),
           daysLate: z.number().int(),

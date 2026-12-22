@@ -407,6 +407,8 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             problem={sideProblem}
             mayRemind={remind}
             mayWrite={receivablesCan.manage}
+            asOf={work?.asOf}
+            off={!!work && !work.remindersOn.includes(row.companyId)}
             invoiceHref={invoiceHref(row.id)}
             onMoney={can.recordPayments ? () => cameIn.open({ customer: { id: row.party.id, name: row.party.name, companyId: row.companyId }, invoiceId: row.id }) : null}
             more={[
@@ -417,7 +419,13 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             onSend={() => void sendReminder(row.party.name)}
             onWrite={() =>
               void act('write', async () => {
-                await prepareReminder(api, { companyId: row.companyId, partyId: row.party.id, invoiceIds: [row.id] }, newIdempotencyKey())
+                try {
+                  await prepareReminder(api, { companyId: row.companyId, partyId: row.party.id, invoiceIds: [row.id] }, newIdempotencyKey())
+                } catch (error) {
+                  const why = failedAt(error)
+                  if (!why?.startsWith('reminder/')) throw error
+                  setSideProblem({ key: pressProblemOf({ code: why.slice('reminder/'.length), path: why, message: '' }).key })
+                }
                 await read()
               })
             }

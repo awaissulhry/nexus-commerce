@@ -141,7 +141,7 @@ function lineOf(row: Row, { t, f, day, today, pieces }: { t: Say; f: Say; day: (
     case 'said':
       return { title: join(row.row.order.number, row.row.party.name), line: row.row.note ? `“${row.row.note}”` : t('said.day', { day: day(row.row.paidOn) }), amount: row.row.amount, currency: row.row.currency, until: t('said.when', { day: ago(row.row.at) }), late: false }
     case 'late':
-      return { title: join(row.row.number, row.row.party.name), line: join(row.row.order?.number ?? null, row.row.reminded > 0 ? t('late.reminded', { count: row.row.reminded, day: day(row.row.remindedAt!) }) : t('late.never')), amount: row.row.open, currency: row.row.currency, until: t('late.days', { count: row.row.daysLate }), late: true }
+      return { title: join(row.row.number, row.row.party.name), line: join(row.row.order?.number ?? null, row.row.reminded > 0 ? t('late.reminded', { count: row.row.reminded, day: day(row.row.remindedAt!) }) : t('late.never')), amount: row.row.lateOpen, currency: row.row.currency, until: t('late.days', { count: row.row.daysLate }), late: true }
     case 'draft':
       return { title: row.row.party.name, line: join(f(`docType.${row.row.docType}`), orders(row.row.orders), t('draft.started', { day: ago(row.row.startedAt), name: row.row.startedBy ?? t('draft.somebody') })), amount: row.row.gross, currency: row.row.currency, until: row.row.until ? t('until.day', { day: day(row.row.until) }) : '', late: (row.row.daysLeft ?? 0) < 0 }
   }
