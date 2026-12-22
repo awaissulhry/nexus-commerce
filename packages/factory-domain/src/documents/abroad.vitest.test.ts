@@ -80,6 +80,18 @@ describe('the invoice of a company outside Italy', () => {
     expect(() => composeDocument({ ...document, totals: { ...document.totals!, dueMinor: 1 }, company: legal, sample: false })).toThrow()
   })
 
+  it('takes what was paid before off the parts of the payment, the first one first', () => {
+    const { issued } = paper('en', IBAN)
+    const terms = (first: number) => ({ condition: 'TP01' as const, installments: [{ method: 'MP05', amount: first, dueDate: '2027-01-31' }, { method: 'MP05', amount: 700_000 - first, dueDate: '2027-02-28' }] })
+    const asked = (first: number) => {
+      const document = invoiceCopyOf({ ...issued, paymentTerms: terms(first), paidBefore: [{ day: '2026-12-01', amountMinor: 200_000, takenOff: true }, { day: '2026-12-02', amountMinor: 99, takenOff: false }] }, 'en')
+      return [document.payment!.instalments!.map((part) => part.amountMinor), document.invoice!.dueDate, document.totals!.dueMinor]
+    }
+    expect(asked(350_000)).toEqual([[150_000, 350_000], '2027-01-31', 500_000])
+    expect(asked(150_000)).toEqual([[500_000], '2027-02-28', 500_000])
+    expect(invoiceCopyOf({ ...issued, paymentTerms: terms(350_000) }, 'en').payment!.instalments!.map((part) => part.amountMinor)).toEqual([350_000, 350_000])
+  })
+
   it('has no e-invoice, and its paper keeps the seller of that day', () => {
     const { issued } = paper('en', IBAN)
     expect(isAbroadSeller(issued.seller)).toBe(true)

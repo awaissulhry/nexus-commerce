@@ -103,6 +103,8 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   if (invoice.docType === 'TD04' && invoice.creditOfId) await lockMoney(tx, context, 'invoice', invoice.creditOfId)
   await lockAll(tx, context, 'invoice', lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])))
 
+  // The company stays where it is until this is done: a change of its country waits, and then counts this invoice.
+  await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${invoice.companyId}::uuid FOR SHARE`
   const date = businessDate(now)
   const review = await reviewIssue(tx, invoice, lines, date, now)
   const kind = await seriesKindFor(tx, invoice.companyId, invoice.docType)

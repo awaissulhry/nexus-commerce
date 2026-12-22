@@ -335,7 +335,7 @@ export async function createCompany(caller: CommandCaller, input: CreateCompanyB
 }
 
 /** A company with a history on one side of the border of Italy stays there (factory-domain tax/abroad `countryStops`), each reason by name. */
-async function refuseCrossing(db: Pick<FactoryClient | CommandTx, 'invoice' | 'integrationAccount'>, way: 'OUT' | 'IN', company: { readonly id: string; readonly regimeFiscale: string | null; readonly vatNumber: string | null }): Promise<void> {
+async function refuseCrossing(db: Pick<FactoryClient | CommandTx, 'invoice' | 'integrationAccount'>, way: 'OUT' | 'IN', company: { readonly id: string; readonly regimeFiscale: string | null; readonly vatNumber: string | null; readonly fiscalCode: string | null }): Promise<void> {
   const issuedInvoices = await db.invoice.count({ where: { companyId: company.id, status: { not: 'DRAFT' } } })
   const taxOfficeLinks = await db.integrationAccount.count({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } } })
   const stops = countryStops(way, { ...company, issuedInvoices, taxOfficeLinks })
@@ -351,7 +351,7 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
   const { address, ...plain } = fields
   const placed = (row: { country: string; address: unknown }) => ({ country: row.country, address: row.address as { country?: string | null } | null })
   const way = crossesItaly(placed(before), placed({ country: fields.country ?? before.country, address: address === undefined ? before.address : address }))
-  const crossing = { id: before.id, regimeFiscale: fields.regimeFiscale === undefined ? before.regimeFiscale : fields.regimeFiscale, vatNumber: fields.vatNumber === undefined ? before.vatNumber : fields.vatNumber }
+  const crossing = { id: before.id, regimeFiscale: fields.regimeFiscale === undefined ? before.regimeFiscale : fields.regimeFiscale, vatNumber: fields.vatNumber === undefined ? before.vatNumber : fields.vatNumber, fiscalCode: fields.fiscalCode === undefined ? before.fiscalCode : fields.fiscalCode }
   if (way) {
     await caller.withClient((client) => refuseCrossing(client, way, crossing))
     if (countryConfirmed !== true) throw new DomainError('conflict', way === 'OUT' ? 'From now on: no Italian VAT and no e-invoice for this company. Say yes to change its country.' : 'From now on Italian law makes the invoices of this company. Say yes to change its country.', [{ path: 'country/CONFIRM', message: 'Say yes to change the country.' }])
@@ -368,7 +368,11 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
     caller,
     { name: 'org.editCompany', idempotencyKey, input: { companyId, ...input }, record: { type: 'Company', id: before.id, expectedVersion: input.version } },
     async ({ tx, audit }) => {
-      if (way) await refuseCrossing(tx, way, crossing)
+      if (way) {
+        // An invoice that is being issued holds the company: wait for it, then count it.
+        await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${before.id}::uuid FOR UPDATE`
+        await refuseCrossing(tx, way, crossing)
+      }
       await tx.company.update({ where: { id: before.id }, data: changes, select: { id: true } })
       // factory-db exports Prisma's types, not its runtime DbNull: a JSON column is cleared in SQL.
       if (address === null) await tx.$executeRaw`UPDATE "Company" SET "address" = NULL WHERE "id" = ${before.id}::uuid`

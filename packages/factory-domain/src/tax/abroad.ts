@@ -3,6 +3,7 @@ import type { DocumentLanguage } from '../documents/model'
 import { isEuMemberState } from './eu'
 import { TaxRuleError } from './rules'
 import { parseDecimal } from './decimal'
+import { isValidPartitaIva } from './tax-ids'
 
 /**
  * A sale by a company outside Italy: its own two answers in place of the Italian rules, so that a person can read why a line says what it
@@ -34,10 +35,15 @@ export const countryOfCompany = (company: { readonly country?: string | null; re
 export const isAbroadCompany = (company: Parameters<typeof countryOfCompany>[0]): boolean => countryOfCompany(company) !== 'IT'
 
 const ITALIAN_VAT = /^IT\d{11}$/
+/** An Italian VAT number, with its IT or as eleven digits whose check digit is right (another country's number of eleven digits is typed with its own letters before it). */
+const isItalianNumber = (value: string | null | undefined): boolean => {
+  const number = (value ?? '').replace(/\s+/g, '').toUpperCase()
+  return ITALIAN_VAT.test(number) || isValidPartitaIva(number)
+}
 /** What an Italian company still carries that no company outside Italy has: its regime, its VAT number. */
-export const italianLeftovers = (company: { readonly regimeFiscale?: string | null; readonly vatNumber?: string | null }): ('REGIME' | 'VAT_NUMBER')[] => [
+export const italianLeftovers = (company: { readonly regimeFiscale?: string | null; readonly vatNumber?: string | null; readonly fiscalCode?: string | null }): ('REGIME' | 'VAT_NUMBER')[] => [
   ...(company.regimeFiscale?.trim() ? (['REGIME'] as const) : []),
-  ...(ITALIAN_VAT.test((company.vatNumber ?? '').replace(/\s+/g, '').toUpperCase()) ? (['VAT_NUMBER'] as const) : []),
+  ...(isItalianNumber(company.vatNumber) || isItalianNumber(company.fiscalCode) ? (['VAT_NUMBER'] as const) : []),
 ]
 
 type Placed = Parameters<typeof countryOfCompany>[0]
@@ -54,7 +60,7 @@ export const COUNTRY_STOPS = Object.freeze({
  * Why a company may not cross the border of Italy now: another law makes its invoices from then on, and one wrong country in an address
  * would take the Italian VAT off every invoice. Empty: it may, with a clear yes and a fresh code.
  */
-export function countryStops(way: 'OUT' | 'IN', company: { readonly regimeFiscale?: string | null; readonly vatNumber?: string | null; readonly issuedInvoices: number; readonly taxOfficeLinks: number }): (keyof typeof COUNTRY_STOPS)[] {
+export function countryStops(way: 'OUT' | 'IN', company: { readonly regimeFiscale?: string | null; readonly vatNumber?: string | null; readonly fiscalCode?: string | null; readonly issuedInvoices: number; readonly taxOfficeLinks: number }): (keyof typeof COUNTRY_STOPS)[] {
   if (company.issuedInvoices > 0) return ['INVOICES']
   return way === 'IN' ? [] : [...(company.taxOfficeLinks > 0 ? (['TAX_OFFICE'] as const) : []), ...italianLeftovers(company)]
 }

@@ -25,6 +25,7 @@ import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { issuedInvoiceOf } from '../invoice-files'
+import { paidBeforeOf } from '../deposit-paid'
 import { dressAsIssued } from '../paper-kept'
 import { autoCarryHandler } from '../../payments/auto-carry'
 import { textOf } from '../../../adapters/ses/fake'
@@ -246,7 +247,7 @@ describe('one wrong country never takes the Italian VAT off', () => {
     await force(`UPDATE "Invoice" SET "companyId" = $2 WHERE "companyId" = $1 AND status <> 'DRAFT'`, [A.companyB, A.companyA])
     await force(`UPDATE "IntegrationAccount" SET status = 'DISABLED' WHERE provider = 'SDI' AND "companyId" = $1`, [A.companyB])
     expect(await move(THERE, { countryConfirmed: true })).toEqual({ status: 409, issues: ['country/REGIME', 'country/VAT_NUMBER'] })
-    expect(await move(THERE, { regimeFiscale: null, vatNumber: null })).toEqual({ status: 409, issues: ['country/CONFIRM'] })
+    expect(await move(THERE, { regimeFiscale: null, vatNumber: null, fiscalCode: '1234567-8' })).toEqual({ status: 409, issues: ['country/CONFIRM'] })
     await set(HERE, {})
     expect(await move(THERE)).toEqual({ status: 409, issues: ['country/CONFIRM'] })
     expect(await move(THERE, { countryConfirmed: true })).toEqual({ status: 403, issues: ['stepUp'] })
@@ -256,6 +257,24 @@ describe('one wrong country never takes the Italian VAT off', () => {
     // Without crossing the border nothing is asked.
     h.clock.advance(6 * 60_000)
     expect((await move({ ...THERE, city: 'Lahore' })).status).toBe(200)
+  })
+
+  it('waits for an invoice that is being issued, and then counts it', async () => {
+    await set(HERE, {})
+    await stepUp(h, owner, ownerSecret)
+    const { version } = await row()
+    await admin('BEGIN')
+    let answered = false
+    try {
+      await admin(`SELECT id FROM "Company" WHERE id = $1 FOR SHARE`, [A.companyB]) // as the issue holds it
+      const changing = owner.send('PATCH', `/org/companies/${A.companyB}`, { version, address: THERE, countryConfirmed: true }).then((answer) => ((answered = true), answer))
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      expect(answered).toBe(false)
+      await admin('COMMIT')
+      expect((await changing).status).toBe(200)
+    } finally {
+      if (!answered) await admin('ROLLBACK')
+    }
   })
 
   it('is refused for good once the company has issued an invoice', async () => {
@@ -582,5 +601,18 @@ describe('an account by its number, not an IBAN, wherever a customer reads how t
     const page = await opened(await as('POST', `/payments/invoices/${other.id}/link`, {}, 201), '/payments/link/pay')
     expect(page.bank.bank).toMatchObject({ iban: null, accountNumber: ACCOUNT })
     expect(page.bank.text).toMatch(new RegExp(`(account number|numero di conto) ${ACCOUNT}`))
+  })
+})
+
+describe('two invoices of one order before the first took its deposit', () => {
+  it('each paper says what will go onto it, and nothing is said twice', async () => {
+    const [line] = await admin(`SELECT l."orderId" FROM "InvoiceLine" i JOIN "Invoice" v ON v.id = i."invoiceId" JOIN "SalesOrderLine" l ON l.id = i."salesOrderLineId" WHERE v."companyId" = $1 AND v.number = $2 LIMIT 1`, [A.companyA, next])
+    for (const amount of [20_222, 20_333]) await as('POST', '/payments/deposit-received', { depositRequestId: await depositOf(amount), amount, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    const [first, second] = [await draft(), await draft()]
+    const facts = (invoice: Json, grossTotal: number) => ({ id: invoice.id as string, companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', currency: 'EUR', grossTotal, salesOrderId: line!.orderId as string })
+    const said = async (invoice: Json, gross: number) => (await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => paidBeforeOf(client, facts(invoice, gross), []))).filter((paid) => paid.amountMinor > 20_000).map((paid) => [paid.amountMinor, paid.takenOff])
+    expect(await said(first!, 30_000)).toEqual([[20_222, true], [20_333, false]])
+    await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-10', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "grossTotal" = 30000, "salesOrderId" = $2 WHERE id = $1`, [first!.id, line!.orderId])
+    expect(await said(second!, 50_000)).toEqual([[20_333, true]])
   })
 })

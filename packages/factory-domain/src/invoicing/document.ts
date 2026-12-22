@@ -457,7 +457,7 @@ function copyParty(billTo: BillTo): DocumentInput['party'] {
  * the holder are the company's when it is that account. Null when it asks for no money: a credit note, a self-invoice, a deposit
  * already paid (TP03), a total of 0 or less.
  */
-export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'grossTotal' | 'paymentTerms' | 'bank'>): DocumentPayment | null {
+export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'grossTotal' | 'paymentTerms' | 'bank' | 'paidBefore'>): DocumentPayment | null {
   if (!ASKS_FOR_MONEY.includes(invoice.docType) || invoice.grossTotal <= 0) return null
   const terms = invoice.paymentTerms ?? null
   if (terms?.condition === 'TP03') return null
@@ -467,7 +467,18 @@ export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'gross
   const iban = parts.map((part) => part.iban).find((value): value is string => typeof value === 'string' && value.trim() !== '') ?? own?.iban ?? null
   // A bank without IBANs: the company's own account by its number.
   const bank: PaperBank | null = iban === null ? (own?.accountNumber ? own : null) : own?.iban && compact(own.iban) === compact(iban) ? own : { iban }
-  return { method: parts[0]?.method ?? null, bank, instalments: parts.map((part) => ({ dueDate: part.dueDate ?? null, amountMinor: part.amount })) }
+  return { method: parts[0]?.method ?? null, bank, instalments: stillToPay(parts, invoice.paidBefore ?? []) }
+}
+
+/** The parts of a payment less what was paid before: off the first part first, a part it covers is not asked. */
+function stillToPay(parts: readonly { readonly amount: MinorUnits; readonly dueDate?: string | null }[], paidBefore: readonly PaidBefore[]): { dueDate: string | null; amountMinor: MinorUnits }[] {
+  let off = paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0)
+  const covered = off > 0
+  return parts.flatMap((part) => {
+    const taken = Math.min(off, part.amount)
+    off -= taken
+    return covered && taken === part.amount ? [] : [{ dueDate: part.dueDate ?? null, amountMinor: part.amount - taken }]
+  })
 }
 
 const ASKS_FOR_MONEY: readonly InvoiceDocType[] = ['TD01', 'TD02', 'TD05', 'TD24']
@@ -502,7 +513,7 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     ...(invoice.credits ? [{ kind: 'INVOICE' as const, number: invoice.credits.number, date: invoice.credits.issueDate }] : []),
   ]
   const deposit = invoice.lines.filter((line) => line.kind === 'DEPOSIT_DEDUCTION').reduce((sum, line) => sum - (line.grossAmount ?? line.netAmount), 0)
-  const due = invoice.paymentTerms?.installments.map((item) => item.dueDate).filter((date): date is string => typeof date === 'string').sort()[0] ?? null
+  const due = stillToPay(invoice.paymentTerms?.installments ?? [], invoice.paidBefore ?? []).map((item) => item.dueDate).filter((date): date is string => typeof date === 'string').sort()[0] ?? null
   return {
     type: 'INVOICE_COPY',
     language,

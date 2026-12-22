@@ -126,5 +126,9 @@ describe('a company that changes its country', () => {
     expect(countryStops('IN', { ...none, issuedInvoices: 1 })).toEqual(['INVOICES'])
     expect(countryStops('OUT', { ...none, taxOfficeLinks: 1, regimeFiscale: 'RF01', vatNumber: 'IT 12345670017' })).toEqual(['TAX_OFFICE', 'REGIME', 'VAT_NUMBER'])
     expect(countryStops('OUT', { ...none, vatNumber: '1234567890123' })).toEqual([])
+    // Eleven digits with the right check digit are an Italian number without its IT, in either field.
+    expect(countryStops('OUT', { ...none, vatNumber: '12345670017' })).toEqual(['VAT_NUMBER'])
+    expect(countryStops('OUT', { ...none, fiscalCode: '12345670017' })).toEqual(['VAT_NUMBER'])
+    expect(countryStops('OUT', { ...none, vatNumber: 'HR12345670017', fiscalCode: '12345670018' })).toEqual([])
   })
 })
