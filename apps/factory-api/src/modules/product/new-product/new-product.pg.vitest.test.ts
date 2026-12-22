@@ -152,6 +152,26 @@ describe('like one we make', () => {
     expect((open.things as Json[]).find((thing) => thing.code === 'MATERIALS')).toMatchObject({ stops: 'NOTHING', mine: true })
   })
 
+  it('a kind has its usual way: a product of it with no route of its own goes through the kind’s departments, in their order', async () => {
+    const departments = await admin<{ id: string }>(`SELECT d.id::text AS id FROM "Department" d WHERE d."tenantId" = $1 AND d."companyId" IS NULL AND d.status = 'ACTIVE' AND EXISTS (SELECT 1 FROM "Operation" o WHERE o."departmentId" = d.id AND o."departmentDefault" AND o.status = 'ACTIVE') ORDER BY d.number DESC LIMIT 3`, [A.tenant])
+    expect(departments).toHaveLength(3)
+    const way = [departments[1]!.id, departments[2]!.id, departments[0]!.id]
+    const template = newId()
+    await admin(`INSERT INTO "RouteTemplate" (id, "tenantId", name) VALUES ($1, $2, 'Made-up vests')`, [template, A.tenant])
+    for (const [index, department] of way.entries()) await admin(`INSERT INTO "RouteTemplateStep" (id, "tenantId", "templateId", seq, "departmentId") VALUES ($1, $2, $3, $4, $5)`, [newId(), A.tenant, template, index + 1, department])
+    const { type } = await ok('manager', 'POST', '/product/types', { code: 'TEST-VEST-WAY', name: 'Made-up vests', productType: 'VEST', routeTemplateId: template }, 201)
+    expect(type.route).toEqual({ own: { id: template, name: 'Made-up vests' }, inUse: { id: template, name: 'Made-up vests' } })
+    const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
+    await replica(`UPDATE "Style" SET "productType" = 'VEST', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
+    const answer = await ok('manager', 'POST', URL_NEW, like('A vest of that kind', { parts: ['COLOURS'], kindId: type.id }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
+    const steps = await admin<{ department: string }>(`SELECT "departmentId"::text AS department FROM "RoutingOperation" WHERE "styleId" = $1 ORDER BY seq`, [answer.product.id])
+    expect(steps.map((step) => step.department)).toEqual(way)
+    // A closed ready route gives nothing: the kind goes the normal way again, and nobody may pick it.
+    await admin(`UPDATE "RouteTemplate" SET status = 'CLOSED' WHERE id = $1`, [template])
+    expect((await ok('manager', 'GET', `/product/types/${type.id}`)).type.route).toEqual({ own: { id: template, name: 'Made-up vests' }, inUse: null })
+    expect((await call('manager', 'POST', '/product/types', { code: 'TEST-VEST-2', name: 'Another', productType: 'VEST', routeTemplateId: template })).statusCode).toBe(400)
+  })
+
   it('without a colour there is nothing to make: it stays a draft, and says why', async () => {
     const answer = await ok('manager', 'POST', URL_NEW, like('No colour yet', { parts: ['ROUTING'] }), 201)
     expect(answer.released).toBe(false)

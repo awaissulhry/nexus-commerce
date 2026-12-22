@@ -1410,6 +1410,8 @@ model RouteTemplate {
   steps   RouteTemplateStep[]
   // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the order structures whose route it is.
   orderStructures OrderStructure[] @relation("OrderStructureRouteTemplate")
+  // The kinds of product that take it.
+  productTypes ProductTypeProfile[] @relation("ProductTypeProfileRoute")
 
   // The target of its steps' reference.
   @@unique([tenantId, id])

@@ -16,6 +16,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
+import { usualDepartments } from '../types/types'
 import { copyRoutes } from '../routes/store' // owb-pd2 2.3: the routes travel into the next draft
 import { openTypeChangeReviewsInCommand } from '../../compliance/type-changes/detect'
 import { assertMayOverrideEditRule, editRuleCheck, requireEditRule } from '../lifecycle/edit-rule'
@@ -247,18 +248,21 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
 }
 
 /**
- * A revision released WITHOUT a routing step takes the factory's NORMAL ROUTE: every open department with floor screens, in the factory's
- * order (Pattern … Packing), each with its own default operation, scanned, 0 minutes (capacity and labour cost count 0 until somebody types
+ * A revision released WITHOUT a routing step takes its kind's USUAL WAY (Product set-up: the ready route of its type, ../types usualDepartments),
+ * else the factory's NORMAL ROUTE: every open department with floor screens, in the factory's order (Pattern … Packing), each with its own default operation, scanned, 0 minutes (capacity and labour cost count 0 until somebody types
  * them). So its baskets pass the quality check and the packing like every other product's. Where no such department has its operation, ONE
  * scanned "Make" step as before (insertDefaultMakeStep), so the work order keeps a scan point.
  */
 async function insertNormalRoute(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null }): Promise<void> {
   const { tx } = tools
-  const departments = await tx.department.findMany({
+  const { productTypeProfileId } = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: { productTypeProfileId: true } })
+  const usual = productTypeProfileId ? await usualDepartments(tx, productTypeProfileId) : null
+  const normal = await tx.department.findMany({
     where: { status: 'ACTIVE', floorReady: true, OR: [{ companyId: null }, ...(target.companyId ? [{ companyId: target.companyId }] : [])] },
     select: { id: true },
     orderBy: [{ seq: 'asc' }, { number: 'asc' }],
   })
+  const departments = usual ? usual.map((id) => ({ id })) : normal
   const operations = new Map((await tx.operation.findMany({ where: { departmentId: { in: departments.map((department) => department.id) }, departmentDefault: true, status: 'ACTIVE' }, select: { id: true, code: true, name: true, nameI18n: true, workCentreKind: true, departmentId: true } })).map((operation) => [operation.departmentId, operation]))
   const steps = departments.flatMap((department) => (operations.has(department.id) ? [{ departmentId: department.id, operation: operations.get(department.id)! }] : []))
   if (steps.length < 2) return insertDefaultMakeStep(tools, target)

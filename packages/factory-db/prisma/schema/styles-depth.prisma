@@ -181,6 +181,9 @@ model ProductTypeProfile {
   defaultPpeCategory    PpeCategory?
   defaultPpeStandard    String?
   defaultPpeClass       String?
+  /// The ready route a product of this type takes while nobody wrote its own (null: the parent's, else the factory's normal route): of the
+  /// type's company or of the whole factory (ProductTypeProfile_route_guard); a closed one gives nothing.
+  routeTemplateId       String?      @db.Uuid
   status                MasterStatus @default(ACTIVE)
   version               Int          @default(1)
   createdAt             DateTime     @default(now()) @db.Timestamptz(3)
@@ -204,6 +207,7 @@ model ProductTypeProfile {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   parent              ProductTypeProfile?  @relation("ProductTypeProfileParent", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   children            ProductTypeProfile[] @relation("ProductTypeProfileParent")
+  routeTemplate       RouteTemplate?       @relation("ProductTypeProfileRoute", fields: [tenantId, routeTemplateId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   defaultSizeScale    SizeScale?           @relation(fields: [tenantId, defaultSizeScaleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   labelTemplate       LabelTemplate?       @relation(fields: [tenantId, labelTemplateId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   measurementTemplate MeasurementTemplate? @relation(fields: [tenantId, measurementTemplateId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
