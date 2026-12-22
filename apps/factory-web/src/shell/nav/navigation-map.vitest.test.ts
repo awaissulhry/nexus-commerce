@@ -659,11 +659,11 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
     }
   })
 
-  it('each tile in the station modes the tree gives it, the build\'s two named differences apart', () => {
+  it('each tile in the station modes the tree gives it, the build\'s named differences apart', () => {
     // Operation also at the inspection bench (the floor tasks' decision: a routing's scanned INSPECTION operation). My
     // work (B-W2a-74): at the packing bench too (the dispatch list is per station). B-W2b-308: at the warehouse it is the task
-    // inbox (SCM-274), as the tree gives it.
-    const added: Partial<Record<TileKey, readonly FloorMode[]>> = { operation: ['inspection'], mywork: ['packing'] }
+    // inbox (SCM-274), as the tree gives it. Pack on a warehouse tablet too: in a small factory the packing table is a tablet of the warehouse.
+    const added: Partial<Record<TileKey, readonly FloorMode[]>> = { operation: ['inspection'], mywork: ['packing'], pack: ['warehouse'] }
     const removed: Partial<Record<TileKey, readonly FloorMode[]>> = {}
     for (const page of FLOOR) {
       const rule = TILE_RULES.find((entry) => entry.key === page.tile)!
@@ -722,7 +722,8 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
       inspection: ['mywork', 'incoming', 'final', 'inline', 'operation', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-308: My work (the task inbox) at the warehouse. B-W2b-310: Count after Pick & issue.
       // B-W2b-F37: Pick & issue after Receive, before Move & put away (the tree's order; Owner 2026-11-13).
-      warehouse: ['mywork', 'receive', 'pick', 'move', 'count', 'returnsin', 'kits', 'machine', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'],
+      // Pack after Pick & issue: who may pack finds it on the warehouse's tablet.
+      warehouse: ['mywork', 'receive', 'pick', 'pack', 'move', 'count', 'returnsin', 'kits', 'machine', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'],
     })
     for (const mode of FLOOR_MODES) {
       const first = tilePage(homeTiles(mode, everything, false), 0)
@@ -735,8 +736,9 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
     const onDevice = (device: string) => homeTiles(null, everything, false, device).map((tile) => tile.key)
     // B-W2b-105: In-line inspection on a team leader's line tablet (design floor.inline Modes: supervisor).
     // owb-fl-safety (#2257, the Owner's "Put them back now"): Call for help on a line tablet and a phone too, as Report an incident.
-    expect(onDevice('LINE')).toEqual(['inline', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'])
-    expect(onDevice('PHONE')).toEqual(['clock', 'myday', 'help', 'incident', 'lineview', 'scan'])
+    // Pack on a line tablet and a phone too: no station is needed to pack.
+    expect(onDevice('LINE')).toEqual(['pack', 'inline', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'])
+    expect(onDevice('PHONE')).toEqual(['pack', 'clock', 'myday', 'help', 'incident', 'lineview', 'scan'])
     expect(onDevice('STATION')).toEqual(['scan'])
     for (const locale of LOCALES) {
       const floor = CATALOGUE[locale].floor ?? {}
