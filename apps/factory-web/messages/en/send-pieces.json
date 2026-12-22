@@ -9,7 +9,7 @@
     "print": "Send and print",
     "send": "It left"
   },
-  "foot": "The delivery note gets its number with this press.",
+  "foot": "Its delivery note gets a number now.",
   "readFailed": "The shipment could not be read",
   "retry": "Try again",
   "what": {

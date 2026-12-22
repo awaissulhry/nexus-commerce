@@ -9,7 +9,7 @@
     "print": "Spedisci e stampa",
     "send": "È partito"
   },
-  "foot": "Il documento di trasporto prende il numero quando premi.",
+  "foot": "Il documento prende il numero ora.",
   "readFailed": "Non è stato possibile leggere la spedizione",
   "retry": "Riprova",
   "what": {

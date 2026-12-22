@@ -36,6 +36,7 @@ export const piecesSchema = z.object({
   may: z.boolean(),
   goods: z.array(z.object({ shipmentLineId: z.string(), orderId: z.string(), order: z.string(), styleId: z.string(), name: z.string(), colour: z.string(), size: z.string(), left: z.number(), serials: z.array(z.string()) })),
   note: z.boolean(),
+  courier: z.string().nullable().optional(),
   paymentDue: z.boolean(),
   addresses: z.array(addressSchema),
   boxGrams: z.number().nullable(),

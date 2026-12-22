@@ -50,3 +50,13 @@ describe('as it is drawn', () => {
     expect(en).toContain('?tab=carrier')
   })
 })
+
+describe('a shipment that came back', () => {
+  it('says when it left and when it was taken back, with why; without it nothing more', () => {
+    const base = { createdAt: '2026-12-18T09:00:00.000Z', packedAt: '2026-12-20T09:00:00.000Z', shippedAt: null, deliveredAt: null, cancelledAt: null }
+    const back = eventsOf({ ...base, cameBack: [{ at: '2026-12-22T09:00:00.000Z', leftAt: '2026-12-20T10:00:00.000Z', reason: 'The wrong box was marked' }] }, null)
+    expect(back.map((event) => event.key)).toEqual(['back', 'left', 'packed', 'made'])
+    expect(back[0]!.why).toBe('The wrong box was marked')
+    expect(eventsOf(base, null).map((event) => event.key)).toEqual(['packed', 'made'])
+  })
+})

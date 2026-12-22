@@ -228,6 +228,19 @@ describe('goods the customer fetches', () => {
     expect((await leave(id)).status).toBe(200)
     await happened(id, 'PACKED', 'SHIPPED')
     expect((await row(id)).status).toBe('DELIVERED')
+
+    // One press brings both back, or nothing: a stop of the leaving leaves the delivery as it was.
+    const both = (codes: string[]) => post(`/shipping/shipments/${id}/undo-delivered`, { here: true, override: { reason, codes } })
+    const half = await both(['DELIVERY_UNDO'])
+    expect([half.status, half.body.error.issues[0].path]).toEqual([409, 'override/SHIP_UNDO'])
+    expect((await row(id)).status).toBe('DELIVERED')
+    const whole = await both(['DELIVERY_UNDO', 'SHIP_UNDO'])
+    expect([whole.status, whole.body.shipment?.status], whole.text).toEqual([200, 'PACKED'])
+    // A box a courier brought is not here with one press.
+    const brought = await left(0, '52')
+    const refused = await post(`/shipping/shipments/${brought}/undo-delivered`, { here: true, override: { reason, codes: ['DELIVERY_UNDO', 'SHIP_UNDO'] } })
+    expect(refused.status).toBe(409)
+    expect((await row(brought)).status).toBe('SHIPPED')
   })
 })
 

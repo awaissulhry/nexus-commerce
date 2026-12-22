@@ -309,6 +309,9 @@ describe('a customer over the credit limit', () => {
       // Pressed again it waits for the same yes.
       expect((await post('warehouse', `/shipping/shipments/${done.body.shipment.id}/ship`, {})).status).toBe(409)
       expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "CreditCheck" WHERE "recordId" = $1`, [done.body.shipment.id]))[0]!.n).toBe(1)
+      // Undo cancels the shipment this press made: nobody has to say yes to it any more.
+      expect((await post('warehouse', path(done.body.shipment.id, 'take-back'), { withShipment: true })).status).toBe(200)
+      expect(await w.admin<Json>(`SELECT t.status::text FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE t.kind = 'CREDIT_OVERRIDE' AND c."recordId" = $1`, [done.body.shipment.id])).toEqual([{ status: 'WITHDRAWN' }])
       // A shipment that is there already: the same.
       const planned = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
       const second = await post('warehouse', path(planned.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], leaves: true })

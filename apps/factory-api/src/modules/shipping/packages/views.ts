@@ -74,7 +74,7 @@ export const shownSize = (name: Pick<PieceOf, 'madeToMeasure' | 'sizeText'> | un
 
 /** `picture`: the small picture of the line's product, where the reader's door shows one (office). */
 export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: PiecePicture | null }>
-/** A piece's picture for the office. `fileId`: the design of its own line; absent: the product's picture. */
+/** A piece's picture for the office, the one the customer sees. `fileId`: its own line has a design, which keeps it apart from another line of the product. */
 interface PiecePicture extends NonNullable<LinePicture> {
   readonly fileId?: string
 }

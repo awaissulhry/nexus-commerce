@@ -46,7 +46,7 @@
   flex: none;
   color: var(--nds-text-2);
 }
-.fw-spc-card li > span {
+.fw-spc-words {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

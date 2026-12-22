@@ -23,6 +23,6 @@ export const undoReadContract = defineContract({ params, response: { 200: output
 
 export const undoDeliveredContract = defineContract({
   params,
-  body: input({ version: z.number().int().min(1).optional(), override: overrideField().optional() }),
+  body: input({ version: z.number().int().min(1).optional(), override: overrideField().optional(), /** Goods the customer fetched: their leaving is undone with it, they are here again. */ here: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
   response: { 200: answer },
 })

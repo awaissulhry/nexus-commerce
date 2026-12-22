@@ -14,14 +14,14 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
-import { readUndo, shipShipment, undoDelivered, undoShipped, type UndoRead } from '../shipments/api'
+import { readUndo, shipShipment, undoDelivered, undoFetched, undoShipped, type UndoRead } from '../shipments/api'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { finishPack, papersOf, readPack } from '../pack-window/api'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import '../pack-window/pack-window.css'
-import { BACK_STOPS, backLines, LEAVING_NS, numbers, oldNotes, passedWith, stoppedOf, undoArrivalWith, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
+import { BACK_STOPS, backLines, LEAVING_NS, numbers, oldNotes, passedWith, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
@@ -163,8 +163,9 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     try {
       // Goods the customer fetched left and arrived with one press: the way back is one press too.
       const here = back.row.arrived !== true || (back.row.fetched === true && Boolean(back.read?.delivered.here))
-      if (back.row.arrived) await undoDelivered(api, back.row.id, null, undoArrivalWith(why), newIdempotencyKey())
-      if (here) await undoShipped(api, back.row.id, null, undoWith(why), newIdempotencyKey())
+      if (back.row.arrived && here) await undoFetched(api, back.row.id, undoFetchedWith(why))
+      else if (back.row.arrived) await undoDelivered(api, back.row.id, null, undoArrivalWith(why), newIdempotencyKey())
+      else await undoShipped(api, back.row.id, null, undoWith(why), newIdempotencyKey())
       setBack(null)
       toast(!here ? t('done.onTheWay', { number: back.row.number }) : t('done.undone', { count: 1, numbers: back.row.number }), 'success')
     } catch (error) {
@@ -201,7 +202,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
           act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? press([ask.row, ...ask.rest], passedWith(ask.stopped, override, ask.passed), ask.gone, ask.fresh) : undefined) }}
         />
         {papersOfRow && ask === null && old === null ? (
-          <WindowShell open onClose={() => setPapersOfRow(null)} icon={FileWarning} tone="amber" title={t('papers.title', { number: papersOfRow.number })} subtitle={t('papers.text')}>
+          <WindowShell open onClose={() => setPapersOfRow(null)} icon={FileWarning} tone="yellow" title={t('papers.title', { number: papersOfRow.number })} subtitle={t('papers.text')}>
             <BorderPapers shipmentId={papersOfRow.id} prefix={session.company ? companyPrefix(session.company.code) : ''} law />
           </WindowShell>
         ) : null}

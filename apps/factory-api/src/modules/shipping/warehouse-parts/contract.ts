@@ -50,7 +50,9 @@ export const partsContract = defineContract({
       goods: z.array(output({ shipmentLineId: id(), orderId: id(), order: z.string(), styleId: id(), name: z.string(), colour: z.string(), size: z.string(), left: z.number().int(), serials: z.array(z.string()) })),
       /** It travels with a delivery note, made in the same press. */
       note: z.boolean(),
-      paymentDue: z.boolean(),
+      /** The courier the window starts with; null: none is usual. */
+    courier: z.string().nullable(),
+    paymentDue: z.boolean(),
       /** Where it may go: the order's address first, then the customer's others. */
       addresses: z.array(addressView),
       /** What its boxes weighed together, in grams (null: not weighed): the window proposes a share of it. */

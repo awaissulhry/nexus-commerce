@@ -350,6 +350,8 @@ export const shipmentSchema = z.object({
   carrierName: z.string().nullable(),
   serviceCode: z.string().nullable(),
   ddtRequired: z.boolean(),
+  /** Each time its leaving was taken back: when, the moment it had left, and why. */
+  cameBack: z.array(z.object({ at: instant, leftAt: instant.nullable(), reason: z.string().nullable() })).optional(),
   invoiceTravels: z.boolean().optional(),
   noteDay: z.string().nullable().optional(),
   packedAt: instant.nullable(),
@@ -655,6 +657,11 @@ export function undoShipped(api: ApiClient, shipmentId: string, version: number 
 /** Undo delivered / returned: back to SHIPPED; `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
 export function undoDelivered(api: ApiClient, shipmentId: string, version: number | null, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-delivered`, { body: { ...(version === null ? {} : { version }), ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+}
+
+/** Goods the customer fetched: their delivery and their leaving undone with one command, they are here again. `override` names both codes. */
+export function undoFetched(api: ApiClient, shipmentId: string, override: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-delivered`, { body: { here: true, override }, schema: undoAnswerSchema, idempotencyKey })
 }
 
 const ddtRowSchema = z.object({ id: z.string(), number: z.string(), documentDate: z.string(), status: z.enum(['LIVE', 'CANCELLED']), issuedAt: instant, cancelledAt: instant.nullable(), fileId: z.string().nullable() })

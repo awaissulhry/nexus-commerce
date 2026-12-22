@@ -62,6 +62,8 @@ export const BACK_STOPS: readonly ShipUndoStopCode[] = SHIP_UNDO_STOPS
 
 /** An Undo right after the press, and a take-back with the person's own words. */
 export const undoWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [SHIP_UNDO] })
+/** Goods the customer fetched left and arrived with one press: both come back with one command. */
+export const undoFetchedWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [DELIVERY_UNDO, SHIP_UNDO] })
 export const undoArrivalWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [DELIVERY_UNDO] })
 export const WHY = Object.freeze({ min: 3, max: 300 })
 export const whyHeld = (why: string): boolean => why.trim().length < WHY.min

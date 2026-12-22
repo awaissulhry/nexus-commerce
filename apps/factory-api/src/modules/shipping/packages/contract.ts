@@ -56,7 +56,7 @@ const refusal = output({ code: z.enum(REFUSAL_CODES), words: z.string().nullable
 // ---- the customer ---------------------------------------------------------------------------------------------------------------------
 
 const picture = output({ url: z.string(), expiresAt: z.string() }).nullable()
-/** The office's: `fileId` the design of its own line, so two pieces of one product with two designs stay two; null: the product's picture. */
+/** The office's: the picture the customer sees; `fileId` the design of its own line, so two pieces of one product with two designs stay two; null: none. */
 const officePicture = output({ url: z.string(), expiresAt: z.string(), fileId: id().nullable() }).nullable()
 const portalPiece = output({
   /** The order by its customer's own number and PO. */

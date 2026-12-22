@@ -14,6 +14,7 @@ import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatus, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
+import { withdrawCreditAsk } from '../../sales/credit/check'
 import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orderRefsOfShipments, ordersChanged, ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
@@ -48,6 +49,12 @@ import { shipToOfDelivery } from '../deliver-to'
  */
 
 // ---- reading ------------------------------------------------------------------------------------------------------
+
+/** Each time a leaving was taken back, with the day it had left and why: the page's history says it, the shipment itself shows nothing of it any more. */
+async function cameBackOf(db: CommandTx, shipmentId: string): Promise<{ at: string; leftAt: string | null; reason: string | null }[]> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, action: 'shipping.shipUndone' }, select: { at: true, before: true, reason: true }, orderBy: { at: 'desc' }, take: 20 })
+  return rows.map((row) => ({ at: toUtcIso(row.at), leftAt: (row.before as { shippedAt?: string | null } | null)?.shippedAt ?? null, reason: row.reason }))
+}
 
 /** The day a note says, when that is not today at the site; null: it says today. */
 function otherDay(noted: Date, zone: string | null): string | null {
@@ -85,6 +92,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     leavesFrom: (await leavingFrom(db, shipment.siteId)).from,
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
     noteDay: shipment.status === 'PACKED' ? await noteDayOf(db, shipment) : null,
+    cameBack: await cameBackOf(db, shipment.id),
     ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
@@ -874,6 +882,8 @@ export async function cancelInCommand(tools: CommandTools, shipmentId: string, r
   await tools.tx.shipment.update({ where: { id: current.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason }, select: { id: true } })
   tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: 'CANCELLED', unpackedSerials: serials.map((serial) => serial.serial) }, reason })
   tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: 'CANCELLED', partyId: current.partyId /* B-SA-004 */ } })
+  // Nobody has to say yes to goods that do not go.
+  await withdrawCreditAsk(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: current.id, partyIds: [current.partyId] }, 'The shipment is cancelled.')
   changed(tools, current, 'CANCELLED', 'status')
   return current
 }
