@@ -48,11 +48,12 @@ const partyB = seedUuid(NS, 'party:P3')
 const OFFICE = { writer: newId(), reader: newId(), betaDesk: newId(), stranger: newId() } as const
 const all = { companies: 'all', sites: 'all' } as const
 const SESSIONS: Record<keyof typeof OFFICE, SessionContext> = {
+  // An order's conversation asks orders.view beside threads.read (./order-wall): all four hold it, so each refusal below is about its own rule.
   // Session 6 (N22): a return's and a complaint's conversation asks the view right of its own page (./records THREAD_GATES).
-  writer: { audience: 'office', tenantId: T, actorId: OFFICE.writer, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read', 'sales.returns.view', 'quality.complaints.view'], ...all, parties: 'all' }] },
-  reader: { audience: 'office', tenantId: T, actorId: OFFICE.reader, grants: [{ permissions: ['threads.read'], ...all, parties: 'all' }] },
-  betaDesk: { audience: 'office', tenantId: T, actorId: OFFICE.betaDesk, grants: [{ permissions: ['threads.read', 'threads.post'], ...all, parties: [partyB] }] },
-  stranger: { audience: 'office', tenantId: T, actorId: OFFICE.stranger, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read'], ...all, parties: 'all' }] },
+  writer: { audience: 'office', tenantId: T, actorId: OFFICE.writer, grants: [{ permissions: ['orders.view', 'threads.read', 'threads.post', 'threads.manage', 'files.read', 'sales.returns.view', 'quality.complaints.view'], ...all, parties: 'all' }] },
+  reader: { audience: 'office', tenantId: T, actorId: OFFICE.reader, grants: [{ permissions: ['orders.view', 'threads.read'], ...all, parties: 'all' }] },
+  betaDesk: { audience: 'office', tenantId: T, actorId: OFFICE.betaDesk, grants: [{ permissions: ['orders.view', 'threads.read', 'threads.post'], ...all, parties: [partyB] }] },
+  stranger: { audience: 'office', tenantId: T, actorId: OFFICE.stranger, grants: [{ permissions: ['orders.view', 'threads.read', 'threads.post', 'threads.manage', 'files.read'], ...all, parties: 'all' }] },
 }
 
 let h: Harness
