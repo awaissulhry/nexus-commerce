@@ -124,6 +124,25 @@ describe('the papers that are missing', () => {
     expect(paperOf(beforeAny, jacket.style, 'DECLARATION_OF_CONFORMITY')!.languages).toEqual(waits)
   })
 
+  it('answers for one order, and for goods that nobody ordered yet, in the same shape', async () => {
+    const orderId = beforeAny.products[0].orders[0].id
+    const one = await ok('planner', 'GET', `/compliance/missing?salesOrderId=${orderId}`)
+    expect(productOf(one, jacket.style)).toMatchObject({ day: '2027-01-15', orders: [{ id: orderId }], ordersCount: 1, workOrdersCount: 0 })
+    expect(paperOf(one, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ who: [{ name: 'Quinn Quality' }], acts: ['ASK'] })
+    // Every product of the answer is of this order.
+    for (const product of one.products as Json[]) expect(product.orders).toHaveLength(1)
+    await no('planner', 'GET', `/compliance/missing?salesOrderId=${newId()}`, undefined, 404)
+    // Who does not reach the customer learns nothing of the order, also not that it is there.
+    await no('walled', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 404)
+
+    const early = await ok('planner', 'GET', `/compliance/missing?styleIds=${jacket.style}&neededBy=2027-03-01`)
+    expect(early.products).toHaveLength(1)
+    expect(early.products[0]).toMatchObject({ style: { code: 'SEED-JKT-02' }, day: '2027-03-01', orders: [], ordersCount: 0, workOrdersCount: 0 })
+    expect(paperOf(early, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ stops: ['SHIPPING'], who: [{ name: 'Quinn Quality' }] })
+    await no('planner', 'GET', '/compliance/missing?styleIds=not-an-id', undefined, 400)
+    await no('sales', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 403)
+  })
+
   it('shows an order only to who sees orders, and only the customers a person reaches', async () => {
     const reader = await ok('viewer', 'GET', '/compliance/missing')
     expect(productOf(reader, jacket.style)).toMatchObject({ orders: [], ordersCount: 1 })

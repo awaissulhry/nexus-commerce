@@ -22,7 +22,19 @@ const missingPaper = output({
 })
 
 export const missingContract = defineContract({
-  querystring: input({ styleId: id().optional() }),
+  querystring: input({
+    styleId: id().optional(),
+    /** The papers of one order: only its own goods and days. */
+    salesOrderId: id().optional(),
+    /** The papers of goods nobody ordered yet, comma-separated (an order that is still being written), needed by `neededBy`. */
+    styleIds: z
+      .string()
+      .max(2300)
+      .transform((value) => value.split(',').map((part) => part.trim()).filter((part) => part !== ''))
+      .pipe(z.array(id()).min(1).max(60))
+      .optional(),
+    neededBy: businessDate().optional(),
+  }),
   response: {
     200: output({
       today: businessDate(),
