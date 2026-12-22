@@ -37,7 +37,8 @@ async function over(page: Page, id: string, path: string, change: (body: Json) =
 async function open(page: Page, id: string) {
   expect((await page.goto(`${HOME}?plan=${id}`))?.status()).toBe(200)
   const win = page.getByRole('dialog').first()
-  await expect(win.getByRole('tablist', { name: 'Parts of this send' })).toBeVisible()
+  // A draft has no tab row: the steps are always there.
+  await expect(win.getByRole('list', { name: 'Where it is' })).toBeVisible()
   return win
 }
 const check = (code: string, pass: boolean | null, value: number | null, limit: number | null, words: string) => ({ code, pass, value, limit, words })
@@ -84,8 +85,10 @@ test.describe('FBA send window · the FB-21 reads @supply', () => {
     await asDraft(page)
     const win = await open(page, DRAFT)
     await expect(win.getByText('fits December capacity')).toBeVisible()
+    await win.getByText('fits December capacity').click()
     await expect(win.getByText('Capacity · Apparel (December)')).toBeVisible()
     await expect(win.getByText('9.1 at Amazon · 1.3 booked · 0.6 this send · 3.0 m³ left of 14.0')).toBeVisible()
+    await win.getByRole('button', { name: /^Why/ }).first().click()
     await expect(win.getByText(/Max a SKU · \d+ of 120 · not capping/)).toBeVisible()
   })
 
@@ -141,11 +144,11 @@ test.describe('FBA send window · the FB-21 reads @supply', () => {
     await win.getByRole('button', { name: /^Print \d+ labels?$/ }).click()
     await some
     await expect(win.getByText(/Printed \d\d:\d\d by Anna · 3 labels\. The rest is not printed yet\.$/)).toBeVisible()
-    await expect(win.getByText('Now · print everything once')).toBeVisible()
+    await expect(win.getByText('Now · print the labels')).toBeVisible()
     expect(sent[0].body.kinds).toContain('BOX')
     expect(sent[0].body.kinds).not.toContain('ITEM')
     const all = page.waitForEvent('popup')
-    await win.getByRole('button', { name: /^Print all · \d+ labels?$/ }).click()
+    await win.getByRole('button', { name: /^Print labels · \d+$/ }).click()
     await all
     await expect(win.getByText(/^Printed \d\d:\d\d by Anna · \d+ labels?$/)).toBeVisible()
     expect(sent).toHaveLength(2)
@@ -166,6 +169,7 @@ test.describe('FBA send window · the FB-21 reads @supply', () => {
           await expectTheme(page, mode)
           await expect(win.getByText(/Reading the /)).toHaveCount(0)
           const at = name === 'quantities' ? win.getByText('Capacity · Apparel (December)') : name === 'placement' ? win.getByText(/^Limits for/) : null
+          if (name === 'quantities') await win.getByText('fits December capacity').click()
           if (at) await at.evaluate((el) => el.scrollIntoView({ block: 'center' }))
           const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
           expect(wide, `${name} ${width} scrolls sideways`).toBeLessThanOrEqual(0)

@@ -1,7 +1,7 @@
 /**
- * FBA v3 FW-34 (lane G) — the send window's Ship & track step (boards F56 FbaSendShipTrack + F56 phone). Real clicks on
+ * FBA v3 FW-34 (lane G) — the send window's Shipped step (boards F56 FbaSendShipTrack + F56 phone). Real clicks on
  * the local ISR stack with seed-fba's plans. The seed has no own-carrier plan, so the read is changed here; the one write
- * (POST …/shipments/:id/shipped) is refused here, so no stock moves and the plans stay as seeded.
+ * (POST …/plans/:id/shipped) is refused here, so no stock moves and the plans stay as seeded.
  *
  *   ISR2_BASE_URL=http://localhost:3215 zsh scripts/isr2/stack.sh e2e --tree <worktree> --page fba \
  *     -c smoke/supply/supply.config.ts smoke/supply/fba-send-ship.spec.ts
@@ -49,10 +49,10 @@ async function ownCarrier(page: Page, { noBoxes = false } = {}) {
   })
 }
 
-/** The confirm, refused: what was sent, and its key. */
+/** The press on Shipped, refused: what was sent, and its key. */
 async function refuseShipped(page: Page) {
   const sent: Array<{ body: unknown; key: string | null }> = []
-  await page.route('**/api/fba/inbound/shipments/*/shipped', async (route) => {
+  await page.route('**/api/fba/inbound/plans/*/shipped', async (route) => {
     const request = route.request()
     sent.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] ?? null })
     return route.fulfill({ status: 400, json: { ok: false, code: 'REFUSED', error: REFUSAL } })
@@ -78,26 +78,23 @@ async function tabbed(page: Page, presses: number) {
   return names
 }
 
-test.describe('FBA send window · Ship & track @supply', () => {
-  test('partnered: Amazon gives the tracking, nothing to type, the confirm sends none', async ({ page, fences }) => {
+test.describe('FBA send window · Shipped @supply', () => {
+  test('partnered: Amazon gives the tracking, nothing to type, one press on Shipped sends none', async ({ page, fences }) => {
     fences.allowConsoleError(/status of 400/)
     const sent = await refuseShipped(page)
     const win = await openPlan(page, READY)
-    await expect(win.getByText('Now · ready to ship')).toBeVisible()
-    await expect(win.getByRole('columnheader', { name: 'UPS tracking (from Amazon)' })).toBeVisible()
+    await expect(win.getByText(/^Now · (print the labels|the boxes can go)$/)).toBeVisible()
     await expect(win.getByPlaceholder('Paste or scan')).toHaveCount(0)
-    await win.getByRole('button', { name: /^Confirm .* shipped$/ }).click()
-    const ask = page.getByRole('dialog', { name: /^Mark .* shipped\?$/ })
-    await expect(ask.getByRole('textbox')).toHaveCount(0)
+    await expect(win.getByText(/Shipped takes \d+ units? out of stock at /)).toBeVisible()
     expect(sent).toEqual([])
-    await ask.getByRole('button', { name: 'Mark shipped' }).click()
-    await expect(ask.getByText(REFUSAL)).toBeVisible()
+    await win.getByRole('button', { name: 'Shipped', exact: true }).click()
+    await expect(win.getByText(REFUSAL)).toBeVisible()
     expect(sent).toHaveLength(1)
     expect(sent[0].body).toEqual({})
     expect(sent[0].key).toBeTruthy()
   })
 
-  test('own carrier: Confirm waits for every box; a pasted list fills the boxes', async ({ page, fences }) => {
+  test('own carrier: Shipped waits for every box; a pasted list fills the boxes', async ({ page, fences }) => {
     fences.allowConsoleError(/status of 400/)
     await ownCarrier(page)
     const sent = await refuseShipped(page)
@@ -107,7 +104,7 @@ test.describe('FBA send window · Ship & track @supply', () => {
     const fields = win.getByPlaceholder('Paste or scan')
     const n = await fields.count()
     expect(n).toBeGreaterThan(1)
-    const confirm = win.getByRole('button', { name: /^Confirm .* shipped$/ })
+    const confirm = win.getByRole('button', { name: 'Shipped', exact: true })
     await expect(confirm).toHaveAttribute('aria-disabled', 'true')
     await fields.first().evaluate((el, text) => {
       const data = new DataTransfer()
@@ -117,25 +114,19 @@ test.describe('FBA send window · Ship & track @supply', () => {
     await expect(fields.last()).toHaveValue(`GLS-${n}`)
     await expect(win.getByText(`${n} of ${n} boxes have tracking`)).toBeVisible()
     await confirm.click()
-    await page.getByRole('dialog', { name: /^Mark .* shipped\?$/ }).getByRole('button', { name: 'Mark shipped' }).click()
     await expect(page.getByText(REFUSAL).first()).toBeVisible()
     expect((sent[0].body as { tracking: Array<{ trackingId: string }> }).tracking.map((t) => t.trackingId)).toEqual(Array.from({ length: n }, (_, i) => `GLS-${i + 1}`))
   })
 
-  test('no boxes from Amazon yet: Print box labels and Confirm are shown, held with why', async ({ page }) => {
+  test('no boxes from Amazon yet: Shipped is shown, held with why', async ({ page }) => {
     await ownCarrier(page, { noBoxes: true })
     const sent = await refuseShipped(page)
     const win = await openPlan(page, READY)
     await expect(win.getByText('Now · ready to ship · own carrier')).toBeVisible()
-    for (const name of [/^Print box labels$/, /^Confirm .* shipped$/]) {
-      const button = win.getByRole('button', { name })
-      await expect(button).toBeVisible()
-      await expect(button).toHaveAttribute('aria-disabled', 'true')
-      await button.hover()
-      await expect(page.getByText(/Amazon has not given this shipment.s boxes yet: wait for the labels\./).first()).toBeVisible()
-      await button.click({ force: true })
-    }
-    await expect(page.getByRole('dialog', { name: /^Mark .* shipped\?$/ })).toHaveCount(0)
+    const button = win.getByRole('button', { name: 'Shipped', exact: true })
+    await expect(button).toHaveAttribute('aria-disabled', 'true')
+    await expect(win.getByText(/Amazon has not given this shipment.s boxes yet: wait for the labels\./).first()).toBeVisible()
+    await button.click({ force: true })
     expect(sent).toEqual([])
   })
 
@@ -143,10 +134,9 @@ test.describe('FBA send window · Ship & track @supply', () => {
     const win = await openPlan(page, SHIPPED)
     await expect(win.getByText('Now · on the way')).toBeVisible()
     await expect(win.getByText('3 of 3 boxes have tracking · nobody typed it')).toBeVisible()
-    await expect(win.getByText('Partnered: nothing to confirm or type')).toBeVisible()
     await expect(win.getByText(/^Own stock moved: \d+ units left/)).toBeVisible()
     await expect(win.getByText(/years? ago/)).toHaveCount(0)
-    await expect(win.getByRole('button', { name: /^Confirm .* shipped$/ })).toHaveCount(0)
+    await expect(win.getByRole('button', { name: 'Shipped', exact: true })).toHaveCount(0)
   })
 
   test('phone: Scan tracking gives each number to the next box', async ({ page }) => {
@@ -162,8 +152,10 @@ test.describe('FBA send window · Ship & track @supply', () => {
     await expect(win.getByText(/^1 of \d+ boxes have tracking$/)).toBeVisible()
   })
 
-  test('keyboard: Tab goes box to box and to Confirm; Enter asks, Escape closes the question only', async ({ page }) => {
+  test('keyboard: Tab goes box to box and to Shipped; Enter sends it once', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 400/)
     await ownCarrier(page)
+    const sent = await refuseShipped(page)
     const win = await openPlan(page, READY)
     const fields = win.getByPlaceholder('Paste or scan')
     const n = await fields.count()
@@ -174,13 +166,11 @@ test.describe('FBA send window · Ship & track @supply', () => {
       await page.keyboard.press('Tab')
     }
     const names = await tabbed(page, 60)
-    expect(names.some((x) => /^Confirm .* shipped$/.test(x)), 'Confirm by Tab').toBe(true)
-    await win.getByRole('button', { name: /^Confirm .* shipped$/ }).focus()
+    expect(names, 'Shipped by Tab').toContain('Shipped')
+    await win.getByRole('button', { name: 'Shipped', exact: true }).focus()
     await page.keyboard.press('Enter')
-    const ask = page.getByRole('dialog', { name: /^Mark .* shipped\?$/ })
-    await expect(ask).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(ask).toBeHidden()
+    await expect(win.getByText(REFUSAL)).toBeVisible()
+    expect(sent).toHaveLength(1)
     await expect(win.getByRole('tablist', { name: 'Parts of this send' })).toBeVisible()
   })
 

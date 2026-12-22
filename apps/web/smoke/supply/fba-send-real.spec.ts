@@ -24,7 +24,8 @@ async function open(page: Page, key: string) {
   expect((await page.goto(`${HOME}?plan=${id}`))?.status()).toBe(200)
   const answer = await read
   const win = page.getByRole('dialog').first()
-  await expect(win.getByRole('tablist', { name: 'Parts of this send' })).toBeVisible()
+  // A draft has no tab row: the steps are always there.
+  await expect(win.getByRole('list', { name: 'Where it is' })).toBeVisible()
   await expect(win.getByText(/Reading the /)).toHaveCount(0)
   const get = (path: string): Promise<Json> => page.evaluate(async (url) => (await fetch(url, { credentials: 'include' })).json(), `${answer.url().split('?')[0]}${path}`)
   return { win, plan: await answer.json() as Json, get }
@@ -60,9 +61,10 @@ test.describe('FBA send window · the real FB-21 reads @supply', () => {
     const { win, plan } = await open(page, 'draft_capacity')
     const [type] = plan.capacity.types.filter((t: Json) => t.needM3 > 0)
     expect(plan.capacity.fits).toBe(true)
+    await win.getByText(/fits \w+ capacity$/).click()
     await expect(win.getByText(/^Capacity · Standard-size \(\w+\)$/)).toBeVisible()
     await expect(win.getByText(`${type.atAmazonM3.toFixed(1)} at Amazon`, { exact: false })).toBeVisible()
-    await expect(win.getByText(/^fits \w+ capacity$/)).toBeVisible()
+    await win.getByRole('button', { name: /^Why/ }).first().click()
     await expect(win.getByText(/of the \d+\.\d m³ left this month · not capping/)).toBeVisible()
   })
 
