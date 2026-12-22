@@ -51,7 +51,7 @@ export async function readHome(api: ApiClient, person: string): Promise<TaskOutc
   return answer
 }
 
-const placeSchema = z.object({ atWarehouse: z.boolean() })
+const placeSchema = z.object({ atWarehouse: z.boolean(), lastTime: z.boolean().optional() })
 export const readAtWarehouse = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof placeSchema>>> => floorRead(api, '/floor/session/warehouse', { schema: placeSchema })
 export const goToWarehouse = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof placeSchema>>> => floorWrite(api, 'POST', '/floor/session/warehouse', { body: {}, schema: placeSchema })
 

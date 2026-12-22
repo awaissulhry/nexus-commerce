@@ -1,15 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
+import { useRouter } from 'next/navigation'
 import { useLiveChanges } from '../../record-panels/live'
 import { useT } from '../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { PHONE_PATHS } from '../frame/phone-nav'
 import { handTaskToMove } from '../tasks/move/handoff'
+import { fetchWalk, keptWalk } from '../tasks/issue/picklist/api'
 import { TASK_ROUTES } from '../tasks/routes'
 import { keptHome, readHome, type WarehouseHome as Home } from './api'
-import { givePath } from './model'
+import { givePath, worksToHold } from './model'
 import { WAREHOUSE_EVERY_MS, WAREHOUSE_PAUSE_MS, warehouseReadsAgainOn } from './live'
 import { WAREHOUSE_NS } from './view/parts'
 import { WarehouseHomeView, type WarehouseHomeAction, type WarehouseHomeState } from './view/WarehouseHomeView'
@@ -62,6 +65,27 @@ export function WarehouseHome() {
     }
   }, [read, soon])
   useLiveChanges({ onChange: (change) => (warehouseReadsAgainOn(change.type) ? soon() : undefined), onReconnect: soon }, person !== null && online)
+
+  // The next works are read while there is a network: their pages open, and their scans are kept, where there is none.
+  const pages = useRouter()
+  const held = useRef(new Set<string>())
+  const mayGive = me?.permissions.includes('inventory.issue') ?? false
+  useEffect(() => {
+    if (!home || !online || !mayGive) return
+    let live = true
+    void (async () => {
+      for (const work of worksToHold(home)) {
+        if (!live) return
+        if (held.current.has(work)) continue
+        held.current.add(work)
+        pages.prefetch(givePath(work), { kind: PrefetchKind.FULL })
+        if (!keptWalk(work) && !(await fetchWalk(api, work)).ok) held.current.delete(work)
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [api, home, mayGive, online, pages])
 
   if (!me) return null
   const onAction = (action: WarehouseHomeAction) => {

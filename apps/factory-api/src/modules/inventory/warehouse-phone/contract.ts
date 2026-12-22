@@ -68,7 +68,7 @@ export const homeContract = defineContract({
   },
 })
 
-export const placeReadContract = defineContract({ response: { 200: output({ atWarehouse: z.boolean() }) } })
+export const placeReadContract = defineContract({ response: { 200: output({ atWarehouse: z.boolean(), lastTime: z.boolean() }) } })
 export const placeContract = defineContract({ body: input({}), response: { 200: output({ atWarehouse: z.literal(true) }) } })
 
 // ---- a delivery at the door ------------------------------------------------------------------------------------------------------------

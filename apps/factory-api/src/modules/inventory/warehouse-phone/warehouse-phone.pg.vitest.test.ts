@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { A, PHONE_SESSION, RACK, warehouseWorld, ZIP, type Json, type WarehouseWorld } from './testing/world'
 // This file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -38,14 +39,38 @@ describe('"I am at the warehouse"', { timeout: 120_000 }, () => {
     }
     expect(await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)).toEqual({ atWarehouse: true })
     expect(await session()).toEqual({ d: null, s: null, w: true })
-    expect(await ok('phone', 'GET', '/floor/session/warehouse')).toEqual({ atWarehouse: true })
-    expect(await ok('second', 'GET', '/floor/session/warehouse')).toEqual({ atWarehouse: false })
+    expect(await ok('phone', 'GET', '/floor/session/warehouse')).toEqual({ atWarehouse: true, lastTime: false })
+    expect(await ok('second', 'GET', '/floor/session/warehouse')).toEqual({ atWarehouse: false, lastTime: false })
     if (department) {
       await ok('phone', 'POST', '/floor/session/department', { departmentId: department.id }, 200)
       expect(await session()).toMatchObject({ d: department.id, w: false })
       await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)
       expect(await session()).toEqual({ d: null, s: null, w: true })
     }
+  })
+
+  it('a new session opens on the warehouse when they stood there last time; that is no place said today: a call for help still asks', async () => {
+    await admin(`UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL, "atWarehouse" = false WHERE id = $1`, [PHONE_SESSION])
+    const before = async (hoursAgo: number, warehouse: boolean, departmentId: string | null) => {
+      const id = newId()
+      await admin(`INSERT INTO "FloorSession" SELECT (jsonb_populate_record(NULL::"FloorSession", to_jsonb(s) || jsonb_build_object('id', $1::text, 'tokenHash', md5($1::text) || md5($1::text), 'startedAt', s."startedAt" - make_interval(hours => $2::int), 'lastSeenAt', s."startedAt" - make_interval(hours => $2::int), 'endedAt', s."startedAt" - make_interval(hours => $2::int), 'endReason', 'SIGNED_OUT', 'atWarehouse', $3::boolean, 'departmentId', $4::text))).* FROM "FloorSession" s WHERE s.id = $5`, [id, hoursAgo, warehouse, departmentId, PHONE_SESSION])
+      return id
+    }
+    const read = () => ok('phone', 'GET', '/floor/session/warehouse')
+    expect(await read()).toEqual({ atWarehouse: false, lastTime: false })
+    const made = [await before(24, true, null)]
+    expect(await read()).toEqual({ atWarehouse: false, lastTime: true })
+    // Never written as said: whoever runs to a hurt person asks where they are.
+    expect(await session()).toEqual({ d: null, s: null, w: false })
+    const { call: hurt } = await ok('phone', 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: `asks-${w.nextKey()}` }, 201)
+    expect((await admin<{ place: string | null }>('SELECT place FROM "HelpCall" WHERE id = $1', [hurt.id]))[0]!.place).toBeNull()
+    await ok('phone', 'POST', `/production/calls/station/${hurt.id}/cancel`, {}, 200)
+    // They worked in a department after that: the warehouse is not their last place any more.
+    const [department] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND "workCentreKind" = 'CUTTING' AND status = 'ACTIVE' LIMIT 1`, [A.tenant])
+    made.push(await before(12, false, department!.id))
+    expect(await read()).toEqual({ atWarehouse: false, lastTime: false })
+    await admin(`DELETE FROM "FloorSession" WHERE id = ANY($1::uuid[])`, [made])
+    await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)
   })
 
   it('the database never lets the mark stand beside a station', async () => {

@@ -56,7 +56,7 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, l
     asksPlace.current = sessionKey
     const picks = phoneHead.get().picks
     void readAtWarehouse(api).then((answer) => {
-      if (answer.ok) phoneHead.answerWarehouse(person, answer.value.atWarehouse, picks)
+      if (answer.ok) phoneHead.answerWarehouse(person, answer.value.atWarehouse || answer.value.lastTime === true, picks)
       if (!answer.ok) asksPlace.current = null
     })
   }, [api, warehouse, person, sessionKey, online])

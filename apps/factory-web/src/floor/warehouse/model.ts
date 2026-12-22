@@ -40,6 +40,15 @@ export function todoOf(home: WarehouseHome): Todo[] {
   ]
 }
 
+/** How many works the phone holds ready, so they open where there is no network. */
+export const HELD_READY = 4
+
+/** The works to hold ready: who waits first, then the list's own order; not what is here in no part. */
+export function worksToHold(home: Pick<WarehouseHome, 'calls' | 'give'>): string[] {
+  const called = callsInOrder(home.calls ?? []).flatMap((call) => (call.workOrderId && call.givenAt === null ? [call.workOrderId] : []))
+  return [...new Set([...called, ...(home.give?.rows ?? []).filter((row) => !row.nothingHere).map((row) => row.workOrderId)])].slice(0, HELD_READY)
+}
+
 /** How many rows of the list stand open; the rest is one tap. */
 export const TODO_OPEN = 6
 

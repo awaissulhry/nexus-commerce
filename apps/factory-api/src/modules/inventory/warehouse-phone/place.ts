@@ -39,8 +39,20 @@ export async function standAtWarehouse(caller: CommandCaller, idempotencyKey?: s
   return { atWarehouse: true }
 }
 
-/** GET /floor/session/warehouse: does the person signed in on this device now stand at the warehouse? */
-export async function isAtWarehouse(caller: CommandCaller): Promise<boolean> {
+/**
+ * GET /floor/session/warehouse: does the person signed in on this device now stand at the warehouse (said in this session)? And if they said no
+ * place yet: did they stand there the last time they used this phone (`lastTime`)? Then their first page is the warehouse's list. That is no
+ * place said today: a call for help from here still asks where they are.
+ */
+export async function warehousePlace(caller: CommandCaller): Promise<{ readonly atWarehouse: boolean; readonly lastTime: boolean }> {
   const context = floorOf(caller)
-  return caller.withClient((db) => standsAtWarehouse(db, context))
+  return caller.withClient(async (db) => {
+    if (await standsAtWarehouse(db, context)) return { atWarehouse: true, lastTime: false }
+    const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { mode: true, currentSessionId: true } })
+    const now = device?.mode === 'PHONE' && device.currentSessionId ? await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { id: true, workerId: true, departmentId: true } }) : null
+    if (!now || now.workerId !== context.actorId || now.departmentId !== null) return { atWarehouse: false, lastTime: false }
+    // The last session in which they said a place at all.
+    const before = await db.floorSession.findFirst({ where: { deviceId: context.deviceId, workerId: context.actorId, id: { not: now.id }, OR: [{ atWarehouse: true }, { departmentId: { not: null } }] }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], select: { atWarehouse: true } })
+    return { atWarehouse: false, lastTime: before?.atWarehouse === true }
+  })
 }

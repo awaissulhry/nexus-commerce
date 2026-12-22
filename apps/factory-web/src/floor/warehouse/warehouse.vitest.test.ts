@@ -14,9 +14,9 @@ import { readScan } from '../scan/scan-model'
 import { WALK } from '../tasks/issue/picklist/fixtures'
 import { stopKey, type Walk } from '../tasks/issue/picklist/model'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
-import { BUSY, call, CUTTING, NOTHING, phoneFrame } from './fixtures'
+import { BUSY, call, CUTTING, give, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
-import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, refusedWords, takenHere, todoOf } from './model'
+import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, refusedWords, takenHere, todoOf, worksToHold } from './model'
 import { amount } from './view/parts'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
 import { warehouseOpen } from './scan-open'
@@ -35,6 +35,13 @@ describe('one list, the most urgent first', () => {
     expect(todoOf(NOTHING)).toEqual([])
     // A part the person may not do is null, and not there.
     expect(todoOf({ ...BUSY, give: null, comesIn: null, comesBack: null, putAway: null, send: null, count: null })).toEqual([])
+  })
+
+  it('holds the next works ready for a place without network: who waits, then the list; never what is not here', () => {
+    expect(worksToHold(BUSY)).toEqual(['w-1', 'w-2'])
+    const rows = Array.from({ length: 9 }, (_, at) => give(`n-${at}`))
+    expect(worksToHold({ calls: [call('c', { workOrderId: 'n-7' }), call('d', { workOrderId: 'n-8', givenAt: '2026-12-22T09:10:00.000Z' })], give: { rows, more: 0 } })).toEqual(['n-7', 'n-0', 'n-1', 'n-2'])
+    expect(worksToHold({ calls: null, give: null })).toEqual([])
   })
 
   it('who got nothing yet waits first', () => {

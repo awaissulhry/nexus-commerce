@@ -4,12 +4,12 @@ import { deliveryBackContract, deliveryContract, homeContract, placeContract, pl
 import { deliveryAtDoor, takeDeliveryBack, takeIn } from './delivery'
 import { warehouseHome } from './home'
 import { manifest } from './manifest'
-import { isAtWarehouse, standAtWarehouse } from './place'
+import { warehousePlace, standAtWarehouse } from './place'
 
 /** The warehouse on a phone: what waits (./home), a delivery at the door (./delivery), and "I am at the warehouse" (./place). */
 export default defineRoutes('inventory.warehousePhone', manifest, async (app) => {
   app.get('/inventory/warehouse-phone', { schema: homeContract }, async (request) => warehouseHome(request))
-  app.get('/floor/session/warehouse', { schema: placeReadContract }, async (request) => ({ atWarehouse: await isAtWarehouse(request) }))
+  app.get('/floor/session/warehouse', { schema: placeReadContract }, async (request) => warehousePlace(request))
   app.post('/floor/session/warehouse', { schema: placeContract }, async (request) => standAtWarehouse(request, idempotencyKeyFrom(request)))
   app.get('/inventory/warehouse-phone/deliveries/:orderId', { schema: deliveryContract }, async (request) => deliveryAtDoor(request, request.params.orderId))
   app.post('/inventory/warehouse-phone/deliveries/:orderId', { schema: takeInContract }, async (request, reply) => reply.code(201).send(await takeIn(request, request.params.orderId, request.body, idempotencyKeyFrom(request))))
