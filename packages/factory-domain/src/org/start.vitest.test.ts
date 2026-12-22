@@ -83,6 +83,17 @@ describe("another company's papers: the same look, none of its words", () => {
     expect(designProblems(next)).toEqual([])
   })
 
+  it('drops a column of their own and a typed name of a column; the sheet stays full and right', () => {
+    const lines = own.papers.QUOTE.lines
+    const [first, ...others] = lines.columns
+    const renamed = [{ ...first!, width: first!.width - 100, label: { it: 'Codice per Marca Finta', en: 'Code for Made-up Brand' } }, ...others, { key: 'own:x1' as const, width: 100, label: { it: 'Nota Finta', en: 'Made-up note' } }]
+    const next = lookForAnotherCompany({ ...own, papers: { ...own.papers, QUOTE: { ...own.papers.QUOTE, lines: { ...lines, columns: renamed } } } }, null)
+    expect(JSON.stringify(next)).not.toMatch(/Finta|Made-up/)
+    expect(next.papers.QUOTE.lines.columns.map((column) => column.key)).toEqual(lines.columns.map((column) => column.key))
+    expect(next.papers.QUOTE.lines.columns.reduce((sum, column) => sum + column.width, 0)).toBe(1000)
+    expect(designProblems(next)).toEqual([])
+  })
+
   it('a look that no longer says all a paper needs gives the ready look of its style', () => {
     const broken: PaperDesign = { ...own, top: own.top.slice(0, 1) }
     expect(lookForAnotherCompany(broken, null)).toEqual({ ...ready, letters: 'BOOK', colour: null })

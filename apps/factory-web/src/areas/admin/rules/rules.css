@@ -19,6 +19,8 @@
 .fw-rul-table .fw-rul-now { color: var(--nds-text); }
 .fw-rul-usual > span { display: block; }
 .fw-rul-usual > .nds-btn { margin: var(--nds-space-2) 0 0 calc(-1 * var(--nds-space-8)); }
+.fw-rul-others { display: block; margin-top: var(--nds-space-2); font-size: var(--nds-font-size-sm); }
+.fw-rul-off { display: block; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); }
 .fw-rul-only { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-rul-own { display: grid; gap: var(--nds-space-16); }
 .fw-rul-refused { display: block; margin-top: var(--nds-space-4); color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); text-align: start; }

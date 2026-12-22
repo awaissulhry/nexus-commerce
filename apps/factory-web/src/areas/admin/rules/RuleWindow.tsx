@@ -25,6 +25,7 @@ const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
   planning: page(() => import('../../planning/settings/PlanningSettingsPage').then((module) => module.PlanningSettingsPage)),
   people: page(() => import('../../people/settings/PeopleSettingsPage').then((module) => module.PeopleSettingsPage)),
   orders: page(() => import('./own/OrderCutoffs').then((module) => module.OrderCutoffs)),
+  leather: page(() => import('./own/LeatherTolerance').then((module) => module.LeatherTolerance)),
   invoices: page(() => import('./own/InvoiceTolerance').then((module) => module.InvoiceTolerance)),
   compliance: page(() => import('../../compliance/settings/RulesMarketsPage').then((module) => module.RulesMarketsPage)),
 }

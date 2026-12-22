@@ -28,7 +28,7 @@ export interface FindSetting {
   readonly href?: string
   /** A right it needs besides the page's own. */
   readonly needs?: string
-  /** Not shown while the company does not use this part (its page still opens by its address). */
+  /** The part of the app it belongs to: no list shows it while the company does not use that part; the search finds it and says so. */
   readonly part?: Part
   /** False: only the search finds it (it stands on a page that is listed already). */
   readonly listed?: false
@@ -94,6 +94,9 @@ export const SETTINGS: readonly FindSetting[] = Object.freeze([
   ...FACTORY_RULES.map(({ id, part }: FactoryRule & { readonly id: RuleId }): FindSetting => ({ id, place: 'rules', page: '/admin/rules', href: `/admin/rules?rule=${id}`, needs: cardOf(id).needs, ...(part ? { part } : {}), listed: false })),
 ])
 
+/** The settings page a rule stands on, for who wants the whole of it. */
+export const settingPageOf = (rule: RuleId): string => SETTINGS.find((entry) => entry.id === cardOf(rule).setting)?.page ?? '/admin'
+
 // ---- acts ---------------------------------------------------------------------------------------------------------------------------
 
 export interface FindAct {
@@ -147,17 +150,19 @@ export interface Findable {
   readonly place: string
   readonly href: string
   readonly listed: boolean
+  /** The part of the app it belongs to, where the company does not use that part yet: it is found, and says so. */
+  readonly off?: Part
 }
 
 /**
  * The settings this person may open. `companyId`: the reader's company (without it an entry of one company opens the list). `uses`: the parts
- * the company uses; a setting of another part is not shown.
+ * the company uses; a setting of another part is found too (it may have to be set before the part is used), marked `off`: no list shows it.
  */
 export function settingsFor(can: (right: string) => boolean, companyId: string | null, uses: (part: Part) => boolean = () => true): Findable[] {
   const open = openPages(can)
-  return SETTINGS.filter((entry) => open.has(entry.page) && (!entry.needs || can(entry.needs)) && (!entry.part || uses(entry.part))).map((entry) => {
+  return SETTINGS.filter((entry) => open.has(entry.page) && (!entry.needs || can(entry.needs))).map((entry) => {
     const href = entry.href ?? entry.page
-    return { id: entry.id, kind: 'setting' as const, place: entry.place, href: href.includes(':company') ? (companyId ? href.replace(':company', companyId) : entry.page) : href, listed: entry.listed !== false }
+    return { id: entry.id, kind: 'setting' as const, place: entry.place, href: href.includes(':company') ? (companyId ? href.replace(':company', companyId) : entry.page) : href, listed: entry.listed !== false, ...(entry.part && !uses(entry.part) ? { off: entry.part } : {}) }
   })
 }
 

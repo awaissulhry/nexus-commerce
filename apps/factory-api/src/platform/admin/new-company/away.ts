@@ -53,6 +53,10 @@ export async function putCompanyAway(caller: CommandCaller, companyId: string, b
   const { result } = await command(caller, { name: PUT_AWAY, idempotencyKey, input: { companyId, ...body }, record: { type: 'Company', id: companyId, expectedVersion: body.version } }, async (tools) => {
     const { tx, audit } = tools
     await lock(tools)
+    // An order (a bill, a worker …) being written for it right now is finished first, and then stands in the way as any other.
+    // The other half stays open: one that read the company as in use and is written only after this press still lands in the closed company.
+    // It is not lost: "Open it again" brings the company back with it.
+    await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${companyId}::uuid FOR UPDATE`
     const before = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: ROW })
     if (before.status !== 'ACTIVE') throw new InvalidStateError('The company is put away already.')
     if ((await tx.company.count({ where: { status: 'ACTIVE' } })) <= 1) throw new DomainError('conflict', 'It is the only company in use: it stays.', [{ path: 'refusal/LAST', message: 'It is the only company in use: it stays.' }])

@@ -10,11 +10,14 @@ import { missingStartKinds } from '@nexus/factory-domain/numbering/start'
 import type { CompanyStanding } from '@nexus/factory-domain/org/start'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
+import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { DOCUMENT_TEMPLATES_MANAGE } from '@nexus/factory-domain/templates/permissions'
 import { COMPANY_BANK_MANAGE, COMPANY_BANK_VIEW } from '@nexus/factory-domain/sales/deposits/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { FINAL_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
+import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -31,7 +34,10 @@ import type { CompanyStartView } from './contract'
 const NAMED = 5
 const OPEN_WORK = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'COMPLETED', 'ON_HOLD'] as const
 const OPEN_BUYING = ['DRAFT', 'PENDING_APPROVAL', 'SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED'] as const
-const OPEN_QUOTES = ['PENDING_APPROVAL', 'APPROVED', 'SENT'] as const
+const OPEN_QUOTES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT'] as const
+const OPEN_RETURNS = ['REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED'] as const
+const OPEN_OUTSIDE = ['DRAFT', 'ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED'] as const
+const UNPAID_BILLS = ['RECEIVED', 'APPROVED', 'DISPUTED'] as const
 
 export interface Standing {
   readonly what: CompanyStanding
@@ -58,12 +64,20 @@ export async function standingOf(client: CommandTx, actor: Actor, companyId: str
   add('orders', await client.salesOrder.count({ where: orders }), numbers(await client.salesOrder.findMany({ where: orders, ...byNumber })), reads(ORDERS_VIEW))
   const quotes = { ...own, status: { in: [...OPEN_QUOTES] } }
   add('quotes', await client.quote.count({ where: quotes }), numbers(await client.quote.findMany({ where: quotes, ...byNumber })), reads(QUOTES_VIEW))
+  const returns = { ...own, status: { in: [...OPEN_RETURNS] } }
+  add('returns', await client.returnAuthorisation.count({ where: returns }), numbers(await client.returnAuthorisation.findMany({ where: returns, ...byNumber })), reads(SALES_RETURNS_VIEW))
   const work = { ...own, status: { in: [...OPEN_WORK] } }
   add('workOrders', await client.workOrder.count({ where: work }), numbers(await client.workOrder.findMany({ where: work, ...byNumber })), reads(WORKORDERS_VIEW))
+  const outside = { ...own, status: { in: [...OPEN_OUTSIDE] } }
+  add('outsideWork', await client.subcontractOrder.count({ where: outside }), numbers(await client.subcontractOrder.findMany({ where: outside, ...byNumber })), reads(PURCHASING_VIEW))
   const buying = { ...own, status: { in: [...OPEN_BUYING] } }
   add('purchaseOrders', await client.purchaseOrder.count({ where: buying }), numbers(await client.purchaseOrder.findMany({ where: buying, ...byNumber })), reads(PURCHASING_VIEW))
+  const bills = { ...own, status: { in: [...UNPAID_BILLS] } }
+  add('supplierInvoices', await client.supplierInvoice.count({ where: bills }), numbers(await client.supplierInvoice.findMany({ where: bills, ...byNumber })), reads(PAYABLES_VIEW))
   const unpaid = await openInvoices(client, { companyId })
   add('invoices', unpaid.length, unpaid.map((row) => row.number), reads(INVOICES_VIEW))
+  // A draft has no number yet: only how many.
+  add('draftInvoices', await client.invoice.count({ where: { ...own, status: 'DRAFT' } }), [], reads(INVOICES_VIEW))
   const stock = await goodsOf(client, companyId)
   add('stock', stock.length, stock, reachesWholeWarehouse(actor, INVENTORY_STOCK_VIEW, { companyId }) && reads(INVENTORY_STOCK_VIEW))
 
@@ -94,6 +108,12 @@ async function goodsOf(client: CommandTx, companyId: string): Promise<string[]> 
   return rows.map((row) => row.code)
 }
 
+/** The sites whose floor records may not name a worker yet: nobody recorded the legal basis of the site. */
+async function sitesWithoutBasis(client: CommandTx, sites: readonly { readonly id: string; readonly name: string }[]): Promise<string[]> {
+  const on = await client.productionSettings.findMany({ where: { id: { in: sites.map((site) => site.id) }, monitoringBasis: { not: null } }, select: { id: true } })
+  return sites.filter((site) => !on.some((row) => row.id === site.id)).map((site) => site.name)
+}
+
 /** What a new company may still lack, and the right that finishes it. */
 const FINISHERS: ReadonlyArray<readonly [keyof CompanyStartView['who'], Permission]> = [
   ['numbers', NUMBERING_MANAGE],
@@ -101,6 +121,7 @@ const FINISHERS: ReadonlyArray<readonly [keyof CompanyStartView['who'], Permissi
   ['looks', DOCUMENT_TEMPLATES_MANAGE],
   ['bank', COMPANY_BANK_MANAGE],
   ['notices', PRIVACY_MANAGE],
+  ['basis', PRODUCTION_SETTINGS_MANAGE],
 ]
 
 /** GET /org/companies/:companyId/start — what the company still needs, each part only for who may read it, and whether it can be put away. */
@@ -112,7 +133,9 @@ export async function companyStartOf(caller: CommandCaller, companyId: string): 
     if (!row) throw new NotFoundError('Company not found.')
     const company = companyView(row)
     const sites = await client.site.findMany({ where: { companyId }, select: { id: true, name: true, kind: true, status: true }, orderBy: [{ code: 'asc' }] })
-    const floor = sites.some((site) => site.status === 'ACTIVE' && site.kind !== 'OFFICE')
+    const working = sites.filter((site) => site.status === 'ACTIVE' && site.kind !== 'OFFICE')
+    const floor = working.length > 0
+    const readsFloorRules = can(actor, PRODUCTION_SETTINGS_VIEW, { companyId })
     const series = await client.numberSeries.findMany({ where: { companyId }, select: { kind: true, status: true } })
     const active = new Set(series.filter((entry) => entry.status === 'ACTIVE').map((entry) => entry.kind as string))
     const manages = can(actor, COMPANIES_MANAGE, { companyId })
@@ -121,7 +144,7 @@ export async function companyStartOf(caller: CommandCaller, companyId: string): 
     const fields = (issues: readonly { readonly path: string }[]): string[] => [...new Set(issues.map((issue) => issue.path.replace('company/', '')))]
     const mayAway = manages && can(actor, SITES_MANAGE, { companyId })
     const others = manages ? FINISHERS.filter(([, right]) => !can(actor, right, { companyId })) : []
-    const named = await whoMay(client, [...new Set(others.map(([, right]) => right))], companyId, new Date())
+    const named = await whoMay(client, [...new Set(others.map(([, right]) => right))], companyId, new Date(), COMPANIES_VIEW)
     const who = Object.fromEntries(FINISHERS.map(([thing, right]) => [thing, others.some(([other]) => other === thing) ? [...(named.get(right) ?? [])].slice(0, 3) : []])) as CompanyStartView['who']
 
     return {
@@ -136,6 +159,16 @@ export async function companyStartOf(caller: CommandCaller, companyId: string): 
       mail: can(actor, INTEGRATIONS_VIEW, { companyId }) ? (await mailStatesOf(client, [companyId])).get(companyId)! : null,
       letter: floor && readsNotices ? await said('WORKER_FLOOR') : null,
       portalTerms: readsNotices ? await said('PORTAL_TERMS') : null,
+      dataPaper: floor && readsNotices ? { set: (await client.privacyDpia.count({ where: { companyId, status: 'STORED' } })) > 0, may: can(actor, PRIVACY_MANAGE, { companyId }) } : null,
+      basis: floor && readsFloorRules ? { sites: await sitesWithoutBasis(client, working), may: can(actor, PRODUCTION_SETTINGS_MANAGE, { companyId }) } : null,
+      unseen: [
+        ...(can(actor, NUMBERING_VIEW, { companyId }) ? [] : ['numbers' as const]),
+        ...(can(actor, COMPANY_BANK_VIEW, { companyId }) ? [] : ['bank' as const]),
+        ...(can(actor, INTEGRATIONS_VIEW, { companyId }) ? [] : ['mail' as const]),
+        ...(readsNotices ? [] : ['notices' as const]),
+        ...(!floor || readsFloorRules ? [] : ['basis' as const]),
+        ...(can(actor, 'workers.view', { companyId }) ? [] : ['people' as const]),
+      ],
       who,
       workers: can(actor, 'workers.view', { companyId }) ? await client.worker.count({ where: { companyId, status: 'ACTIVE' } }) : null,
       putAway: {

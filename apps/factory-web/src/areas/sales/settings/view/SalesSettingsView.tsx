@@ -16,8 +16,8 @@ import type { StepUpState } from '../../../quality/_shared/hooks'
 import { StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { FREIGHT_PAYERS, type FreightPayer, type PolicyAnswer, type SalesSettings, type Series } from '../api'
-import { policyProblems, quoteProblems, ruleSentence, salesSeries, sourceWords, type PolicyDraft, type QuoteDraft, type Scope, type SettingsCan, type Words } from '../model'
-import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
+import { policyDraftOf, policyProblems, quoteDraftOf, quoteProblems, remindersDraftOf, ruleSentence, salesSeries, sourceWords, type PolicyDraft, type QuoteDraft, type Scope, type SettingsCan, type Words } from '../model'
+import { PageOnly, RuleCard, useOneCard } from '../../../../lib/one-card/OneCard'
 import '../settings.css'
 
 /**
@@ -237,6 +237,15 @@ function CardHead({ model, card, actions }: { model: SalesSettingsModel; card: S
   const t = useWords()
   const held = heldOf(model, card)
   const editing = model.edit?.card === card
+  // Alone in a window ("Change…" on the list of rules) the card opens ready to type, once.
+  const alone = useOneCard() !== null
+  const opened = useRef(false)
+  const ready = card === 'policy' ? model.policy.value !== null : model.settings.value !== null
+  useEffect(() => {
+    if (!alone || opened.current || held || editing || !ready) return
+    opened.current = true
+    actions?.onEdit?.(card)
+  }, [alone, held, editing, ready, actions, card])
   if (editing) return null
   return (
     <Button size="sm" heldReason={held ? say(t, held) : null} onClick={() => actions?.onEdit?.(card)}>
@@ -245,9 +254,21 @@ function CardHead({ model, card, actions }: { model: SalesSettingsModel; card: S
   )
 }
 
+/** The card says something else than what was read. */
+function typedIn({ edit, settings, policy, scope }: SalesSettingsModel): boolean {
+  if (!edit) return false
+  const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
+  if (edit.card === 'policy') return !policy.value || !same(edit.policy, policyDraftOf(policy.value, scope))
+  if (!settings.value) return true
+  return edit.card === 'reminders' ? !same(edit.reminders, remindersDraftOf(settings.value, scope)) : !same(edit.quote, quoteDraftOf(settings.value, scope))
+}
+
 function EditBar({ model, actions, problems }: { model: SalesSettingsModel; actions?: SalesSettingsActions; problems: number }) {
   const t = useWords()
   const edit = model.edit!
+  const alone = useOneCard() !== null
+  // In that window nothing is said to be unsaved before something was typed.
+  if (alone && !edit.busy && !edit.problem && !typedIn(model)) return null
   const held = edit.busy ? t('quality:common.working') : edit.showProblems && problems > 0 ? t('card.fixFirst', { count: problems }) : null
   return (
     <div className="nds-actionbar" role="region" aria-label={t('card.editBar')}>

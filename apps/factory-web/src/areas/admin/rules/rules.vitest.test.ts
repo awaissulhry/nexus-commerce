@@ -17,7 +17,7 @@ import { findTexts } from '../../../shell/palette/find-words'
 import { RULES_OPENED_BY } from '../nav'
 import { cardOf, changedBySetting, RULE_PAGES } from './cards'
 import { demoFacts, designScreen } from './fixtures'
-import { ALWAYS, answersOf, answerWords, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
+import { ALWAYS, answersOf, answerWords, changedRows, historyOf, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
 
 const words = (locale: 'en' | 'it') => ({ t: createTranslator(locale, CATALOGUE[locale]['rules-list']!), f: createTranslator(locale, CATALOGUE[locale]['find']!) })
 /** Every answer a rule with words of its own can have, from the code that keeps it. */
@@ -65,8 +65,8 @@ describe('each rule', () => {
       expect(RULE_PAGES).toContain(card.page)
       expect(SETTINGS.some((entry) => entry.id === card.setting && entry.listed !== false), card.setting).toBe(true)
       // One card is a component of its own (Finance), and two are a whole tab (the plan's horizon, the leather report).
-      // Two cards are the list's own (./own): no settings page has them.
-      if (card.page === 'orders' || card.page === 'invoices' || card.page === 'finance' || card.page === 'compliance' || card.card === 'horizon') continue
+      // Some cards are the list's own (./own): no settings page has them.
+      if (['orders', 'invoices', 'leather'].includes(card.page) || card.page === 'finance' || card.page === 'compliance' || card.card === 'horizon') continue
       expect(text[card.page], `${card.page} ${card.card}`).toMatch(new RegExp(`<RuleCard id=(?:"${card.card}"|\\{[^}]*'${card.card}'[^}]*\\})`))
     }
   })
@@ -153,5 +153,31 @@ describe('back to the usual, in the row', () => {
     expect(rowOf(after, f('setting.noSkill'))).toContain(`aria-label="Undo: ${f('setting.noSkill')}"`)
     expect(rowOf(after, f('setting.scrapLimit'))).toMatch(/role="alert"[^>]*>Somebody changed it just now/)
     expect(draw('rules-look')).not.toContain('Back to the usual')
+  })
+})
+
+describe('changed by us', () => {
+  const fact = (id: RuleId, over: object) => ({ ...demoFacts(true, {}).find((entry) => entry.id === id)!, ...over })
+  const rows = rowsOf([
+    fact('quoteDays', { changed: true, times: 1, changedAt: '2026-12-03T10:00:00Z', mineAt: null }),
+    fact('scrapLimit', { changed: false, times: 2, changedAt: '2026-12-12T10:00:00Z', mineAt: '2026-12-12T10:00:00Z' }),
+    fact('bundleSize', { changed: true, times: 2, changedAt: '2026-12-20T10:00:00Z', mineAt: '2026-11-02T10:00:00Z' }),
+    fact('lowStock', { changed: false, times: 0, changedAt: null, mineAt: null }),
+  ] as never)
+  const ids = (only: Parameters<typeof changedRows>[1]) => changedRows(rows, only).map((row) => row.id)
+  it('shows what is changed now; "by me" and "this month" also what was put back, by the time of the change', () => {
+    const since = '2026-11-30T23:00:00.000Z'
+    expect(ids({ mine: false, since: null })).toEqual(['quoteDays', 'bundleSize'])
+    expect(ids({ mine: true, since: null })).toEqual(['scrapLimit', 'bundleSize'])
+    expect(ids({ mine: false, since })).toEqual(['quoteDays', 'scrapLimit', 'bundleSize'])
+    expect(ids({ mine: true, since })).toEqual(['scrapLimit'])
+  })
+  it('says how often and by whom, also when it is usual again, and never "changed" of what nobody changed', () => {
+    const { t } = words('en')
+    const by = { id: 'u', name: 'Finn Demo' }
+    expect(historyOf({ changed: false, times: 2, changedAt: '2026-12-12T10:00:00Z', changedBy: by }, t, 'en')).toBe('As usual · changed 2 times, last by Finn Demo on 12/12/2026')
+    expect(historyOf({ changed: true, times: 1, changedAt: '2026-12-12T10:00:00Z', changedBy: by }, t, 'en')).toBe('Finn Demo · 12/12/2026')
+    expect(historyOf({ changed: false, fromStart: true, times: 0, changedAt: null, changedBy: null }, t, 'en')).toBe('So from the start')
+    expect(historyOf({ changed: false, times: 0, changedAt: null, changedBy: null }, t, 'en')).toBe('Never changed')
   })
 })
