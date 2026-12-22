@@ -16,8 +16,8 @@ export interface SaidCall {
 /** The words of a call on a lock screen, for each language a reader has: the kind and the place, nothing else (factory-domain calls/phone-ring). */
 export async function lockWordsFor(db: Reader, call: SaidCall, says: RingSays, nobodyThere = false): Promise<(locale: string | null) => LockWords> {
   const company = (await placeLocalesOf(db, [call.station.companyId]))(call.station.companyId)
-  const typed = call.standsElsewhere && call.place !== null
-  // What a person typed is said only when it is a place of the factory: then its departments, lines and stations are read.
+  const typed = call.place !== null
+  // What a person typed or picked is said only when it is a place of the factory: then its departments, lines and stations are read.
   const departments = typed ? await db.department.findMany({ where: { OR: [{ companyId: null }, { companyId: call.station.companyId }] }, select: { name: true, shortName: true, nameI18n: true } }) : []
   const lines = typed ? await db.line.findMany({ where: { siteId: call.siteId }, select: { name: true } }) : []
   const stations = typed ? await db.station.findMany({ where: { siteId: call.siteId }, select: { code: true, name: true } }) : []
@@ -30,7 +30,7 @@ export async function lockWordsFor(db: Reader, call: SaidCall, says: RingSays, n
     const place = call.place === null ? null : placeFor(call.place, departments, locale)
     const { told } = toldPlaceOf({ standsElsewhere: call.standsElsewhere, place, stationCode: call.station.code, basket: null, team: null }, locale)
     const name = told === 'STATION' ? placeOfStation(call.station) : place
-    const words = lockWordsOf({ code: call.type.code, kind: call.type.kind as CallKind, says, escalated: call.escalatedAt !== null, nobodyThere, place: lockPlaceOf(told, name, known) }, locale)
+    const words = lockWordsOf({ code: call.type.code, kind: call.type.kind as CallKind, says, escalated: call.escalatedAt !== null, nobodyThere, place: lockPlaceOf(told, name, known, { place, locale }) }, locale)
     said.set(locale, words)
     return words
   }

@@ -103,7 +103,7 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
     const title = message ? words(message.title, 120) : ''
     return {
       title: title || 'Nexus Factory',
-      body: message ? words(message.body, 240) : '',
+      body: message ? words(message.body, 480) : '',
       tag: message && typeof message.tag === 'string' && message.tag !== '' ? message.tag.slice(0, 64) : undefined,
       url: target(message ? message.url : null, origin),
       again: message?.again === true,

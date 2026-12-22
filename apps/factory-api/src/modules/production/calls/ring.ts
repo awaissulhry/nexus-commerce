@@ -62,11 +62,11 @@ class NotNow extends Error {}
 
 /** The person pressed again: everybody hears it again. The call as it is after that; null: it was the second tap of one press, or it closed. */
 export async function pressedAgain(caller: CommandCaller, call: CallRow, pressedAt: Date, key: string): Promise<CallRow | null> {
-  if (!pressRings(call, pressedAt)) return null
+  if (!pressRings(call, call.comers, pressedAt)) return null
   try {
     await command(caller, { name: 'production.pressCallAgain', idempotencyKey: key, input: { callId: call.id } }, async (tools) => {
       const now = await lockCall(tools.tx, call.id)
-      if (!now || !pressRings(now, pressedAt)) throw new NotNow()
+      if (!now || !pressRings(now, now.comers, pressedAt)) throw new NotNow()
       await ringInCommand(tools, now, 'PRESSED', pressedAt)
       return { callId: call.id }
     })

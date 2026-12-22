@@ -35,7 +35,7 @@ export async function comeToHurt(caller: CommandCaller, callId: string, move: Co
       if (closed) refuse(closed)
       const mine = call.comers.find((comer) => comer.personId === personId) ?? null
       if (move === 'ON_THE_WAY' ? mine : move === 'HERE' ? mine && hereSince(call, mine) : !mine) throw new SaidAlready()
-      const at = latest(sentAtOf(occurredAt, now), call.sentAt, call.seenAt, mine?.comingAt ?? null, mine?.hereAt ?? null, move === 'HERE' ? call.pressedAgainAt : null)
+      const at = latest(sentAtOf(occurredAt, now), call.sentAt, call.seenAt, mine?.comingAt ?? null, mine?.hereAt ?? null)
       const where = { callId, personId, endedAt: null }
       if (move === 'NOT_COMING') await tx.helpCallComer.updateMany({ where, data: { endedAt: at, ended: 'WITHDREW', updatedAt: now } })
       else if (mine) await tx.helpCallComer.updateMany({ where, data: { hereAt: at, updatedAt: now } })

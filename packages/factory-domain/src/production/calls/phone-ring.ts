@@ -1,5 +1,5 @@
 import { isAnyFloorAskCode } from '../baskets/signals'
-import { isPerPersonCode, type ReaderLocale, type ToldPlace } from './place'
+import { isPerPersonCode, stationShown, type ReaderLocale, type ToldPlace } from './place'
 import { hereSince, RING_EVERY_MS, type Comer } from './ring'
 import { isOpenCall, type CallKind } from './rules'
 
@@ -222,7 +222,7 @@ export interface LockWords {
 
 const TITLE_MAX = 120
 /** What the page's worker shows of a push (sw/push.ts): two places stand there whole. */
-const BODY_MAX = 240
+const BODY_MAX = 480
 const clip = (text: string, max: number = TITLE_MAX): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
 export function lockWordsOf(facts: RingFacts, locale: ReaderLocale): LockWords {
@@ -240,13 +240,14 @@ export const testWordsOf = (locale: ReaderLocale): LockWords => WORDS[locale].te
 
 /**
  * The place a lock screen may say. The place of a call can be words that somebody typed, and a basket's name leads to a customer: so only a
- * place the factory itself has (`known`: its departments, lines and stations in every language) is said, never anything else.
+ * place the factory itself has (`known`: its departments, lines and stations in every language) is said, never anything else. A person hurt at a
+ * station who called again from a phone may be near another place since (`maybe`): both are said.
  */
-export function lockPlaceOf(told: ToldPlace, name: string | null, known: readonly string[]): string | null {
+export function lockPlaceOf(told: ToldPlace, name: string | null, known: readonly string[], maybe: { readonly place: string | null; readonly locale: ReaderLocale } | null = null): string | null {
   if (name === null || (told !== 'STATION' && told !== 'NEAR')) return null
-  if (told === 'STATION') return name
   const plain = (text: string) => text.trim().toLocaleLowerCase('en')
-  return known.some((one) => plain(one) === plain(name)) ? name : null
+  const ours = (place: string | null | undefined): string | null => (place != null && known.some((one) => plain(one) === plain(place)) ? place : null)
+  return told === 'STATION' ? stationShown(name, ours(maybe?.place), maybe?.locale ?? 'en') : ours(name)
 }
 
 // ---- when the office is left alone --------------------------------------------------------------------------------------------------------

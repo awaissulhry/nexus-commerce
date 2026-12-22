@@ -2,7 +2,7 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
-import { isPerPersonCode, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeOfStation, stationShown, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import { hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
@@ -284,7 +284,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           type: { code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
           group: floorGroupOf(row.type.code),
           hurt: isPerPersonCode(row.type.code),
-          place: { told: place.told, name: place.told === 'STATION' ? `${row.station.code} · ${row.station.name}` : place.told === 'NEAR' ? said.place : null },
+          place: { told: place.told, name: place.told === 'STATION' ? stationShown(placeOfStation(row.station), said.place, said.locale) : place.told === 'NEAR' ? said.place : null },
           basket,
           note: row.note,
           by: row.workerId ? (names.get(row.workerId) ?? null) : null,

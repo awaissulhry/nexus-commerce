@@ -458,6 +458,23 @@ describe('a call for help rings', () => {
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
+  it('called at a station, and again from a phone whose department was picked before: the phones say both places', async () => {
+    const [packing] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
+    await admin(`UPDATE "Device" SET "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "deviceId" = $1 AND "endedAt" IS NULL) WHERE id = $1`, [P.caller.phone])
+    await ok('caller', 'POST', '/floor/session/department', { departmentId: packing!.id })
+    await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, tablet, P.caller.worker, randomBytes(32).toString('hex')])
+    const sent = await send('callerAtTablet', SAFETY_CODE)
+    await work()
+    const at = gotOf('red').at(-1)!.message
+    expect(at.body).toMatch(/^SEW-01 · /)
+    await older(sent.id, 60)
+    rangSince()
+    expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
+    await work()
+    expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body} · called again from a phone: maybe near ${packing!.name}`)
+    await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
+  })
+
   it('the only one who came cannot come: it rings everybody from the start, again and again', async () => {
     const sent = await send('caller', SAFETY_CODE)
     await work()

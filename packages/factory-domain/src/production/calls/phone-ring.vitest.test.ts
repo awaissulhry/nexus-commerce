@@ -123,6 +123,15 @@ describe('the lock screen', () => {
     expect(lockPlaceOf('STATION', 'SEW-01 · Sewing 1', [])).toBe('SEW-01 · Sewing 1')
     expect(lockPlaceOf('UNKNOWN', null, [])).toBeNull()
   })
+
+  it('a person hurt at a station who called again from a phone: both places, never cut; and only a place of the factory', () => {
+    const both = (place: string | null) => lockPlaceOf('STATION', 'SEW-01 · Sewing 1', ['Packing'], { place, locale: 'en' })
+    expect(both('Packing')).toBe('SEW-01 · Sewing 1 · called again from a phone: maybe near Packing')
+    expect(both('next to Seed Red')).toBe('SEW-01 · Sewing 1')
+    expect(both(null)).toBe('SEW-01 · Sewing 1')
+    const long = `${'S'.repeat(120)} · called again from a phone: maybe near ${'P'.repeat(200)}`
+    expect(said({ nobodyThere: true, place: long }).body.startsWith(long)).toBe(true)
+  })
 })
 
 it('the office is left alone at night, by its own clock, and on a day it does not work', () => {
