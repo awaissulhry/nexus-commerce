@@ -968,13 +968,17 @@
       "PROMISE": "Promise date {from} → {to}",
       "PRIORITY": "Priority: {from} → {to}",
       "PRINT": "Print and start",
-      "CONFIRM": "Order confirmed"
+      "CONFIRM": "Order confirmed",
+      "CANCEL": "Order cancelled",
+      "CLOSE": "Order closed"
     },
     "title": {
       "PROMISE": "Take back the promise date",
       "PRIORITY": "Take back the priority",
       "PRINT": "Take back print and start",
-      "CONFIRM": "Take back the confirm"
+      "CONFIRM": "Take back the confirm",
+      "CANCEL": "Take back the cancel",
+      "CLOSE": "Open the order again"
     },
     "told": "the customer was told",
     "noRight": "your role may not",
@@ -984,13 +988,16 @@
       "PROMISE": "The customer knows this day. They get a message with the old day.",
       "PRIORITY": "The customer knows it.",
       "PRINT": "The customer knows it.",
-      "CONFIRM": "The customer knows that it is confirmed. They get a message: it waits for our yes again, please pay nothing yet."
+      "CONFIRM": "The customer knows that it is confirmed. They get a message: it waits for our yes again, please pay nothing yet.",
+      "CANCEL": "The customer knows that it is cancelled. They get a message: it goes on.",
+      "CLOSE": "The customer knows it."
     },
     "leaves": {
       "paper": "The order confirmation went by mail to {to}. A short mail says that it does not count for now.",
       "deposit": "The deposit is not asked any more. The next yes asks it again.",
       "teams": "The teams stay on the order.",
-      "drafts": "The draft work orders stay: {numbers}."
+      "drafts": "The draft work orders stay: {numbers}.",
+      "cancelled": "The order has the step it had, with the same deposit and payments. Draft work orders, and what was asked of us on it, stay closed: make or answer them again."
     },
     "why": "Why",
     "whyHint": "It stays in the history, with your name.",
@@ -1005,7 +1012,10 @@
       "PROMISE": "{number} has its old day again.",
       "PRIORITY": "{number} has its old priority again.",
       "PRINT": "The start of {number} is taken back. Throw the printed cards away: they are not valid.",
-      "CONFIRM": "{number} waits for our yes again."
+      "CONFIRM": "{number} waits for our yes again.",
+      "CANCEL": "{number} goes on where it was.",
+      "CLOSE": "{number} is open again.",
+      "REFUSE": "{number} waits for our answer again."
     },
     "priority": {
       "LOW": "low",
@@ -1030,6 +1040,20 @@
       "quote": "Quote {number}",
       "office": "Typed by the office",
       "more": "More facts and links"
+    },
+    "ended": {
+      "CANCEL": "{number} is cancelled.",
+      "CLOSE": "{number} is closed.",
+      "REFUSE": "{number} is refused."
+    },
+    "refused": {
+      "title": "We said no on {day}",
+      "titleBy": "We said no on {day} ({by})",
+      "words": "The customer read: “{reason}”",
+      "quiet": "The customer was not told yet.",
+      "press": "Take the no back",
+      "window": "Take the no back",
+      "told": "The customer knows that we said no. They get a message: we look at the order again."
     }
   },
   "bp": {

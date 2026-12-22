@@ -52,6 +52,7 @@ import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import type { Ahead } from '../look-api'
+import type { CellFile } from '../../../../../lib/files-cell/model'
 import { cellFilesOf, gridFilesOf } from '../../../../../lib/lines-grid/draft/model'
 import { DraftFilesTab } from './DraftFilesTab'
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
@@ -378,6 +379,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const isDraft = record.request.status === 'DRAFT'
   const allFiles = [...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])]
   const ownFiles = isDraft ? allFiles.filter((file) => file.lineId === null) : []
+  const fileDoor = actions?.grid?.files?.each ?? null
   /** "Line 2", or nothing for a file of the whole order. */
   const whereOf = (fileId: string): string | null => {
     const lineId = allFiles.find((file) => file.id === fileId)?.lineId ?? null
@@ -403,8 +405,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       ) : tab !== 'overview' ? (
         <>
           <DraftFilesTab
-            files={(model.grid.files?.each?.withPictures ?? ((files) => [...files]))(cellFilesOf({ files: gridFilesOf(record.request).filter((file) => !ownFiles.some((own) => own.id === file.id)), removedFiles: [] }, false)).map((file) => ({ ...file, where: whereOf(file.id) }))}
-            {...(model.grid.files?.each ? { door: model.grid.files.each.door } : {})}
+            files={(fileDoor?.withPictures ?? ((files: readonly CellFile[]) => [...files]))(cellFilesOf({ files: gridFilesOf(record.request).filter((file) => !ownFiles.some((own) => own.id === file.id)), removedFiles: [] }, false)).map((file) => ({ ...file, where: whereOf(file.id) }))}
+            {...(fileDoor ? { door: fileDoor.door } : {})}
             own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
           />
           {/* The band's Confirm opens here too. */}

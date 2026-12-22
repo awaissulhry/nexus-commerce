@@ -43,12 +43,12 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
   const byCode = new Map<string, MissingRow>()
   for (const problem of problems) {
     // One row for a thing that is missing for several work orders; a problem with its own values (a line, a size) stays its own row.
-    const key = problem.params ? `${problem.code}|${JSON.stringify(problem.params)}` : problem.code
+    const key = problem.params ? `${problem.code}|${JSON.stringify(problem.params)}` : `${problem.code}|${problem.code === 'MATERIAL' ? '' : (problem.product?.id ?? '')}`
     const now = byCode.get(key)
     const named = problem.code === 'MATERIAL' ? names.materials : problem.code === 'CERTIFICATE' ? names.certificates : undefined
     byCode.set(key, now ? { ...now, count: now.count + 1 } : { code: problem.code, solver: solverOf(problem.code), stops: problem.class !== 'WARN', problem, names: named ?? [], count: 1 })
   }
-  if (names.planned === false && !byCode.has('MATERIAL')) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1 })
+  if (names.planned === false && !byCode.has('MATERIAL|')) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1 })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length }] : []
   return [...[...byCode.values()].sort((a, b) => Number(b.stops) - Number(a.stops)), ...price]
@@ -59,3 +59,11 @@ export const saysWhatIsMissing = (order: Pick<Order, 'status' | 'chain'>): boole
 
 /** Where the solver works, under the company's prefix; null: on this page. */
 export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE: '/warehouse', COMPLIANCE: '/compliance', PRODUCTS: '/products', PRODUCTION: '/production', FINANCE: '/finance', QUALITY: '/quality/holds', OFFICE: null }
+
+/** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */
+export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined }): string | null {
+  const solver = solverOf(problem.code)
+  if (problem.product && (solver === 'COMPLIANCE' || solver === 'PRODUCTS')) return `/products/styles/${encodeURIComponent(problem.product.id)}?tab=${solver === 'COMPLIANCE' ? 'compliance' : (PRODUCT_TAB[problem.code] ?? 'overview')}`
+  return SOLVER_HREF[solver]
+}
+const PRODUCT_TAB: Readonly<Record<string, string>> = { BOM: 'bom', BOM_GAP: 'bom', NO_LINES: 'bom', NO_LEATHER: 'bom', COLOUR_MISSING: 'bom', QUANTITY_NOT_POSITIVE: 'bom', SIZE_QUANTITY_MISSING: 'bom', NO_STEPS: 'routing', MINUTES_NOT_POSITIVE: 'routing', REVISION: 'versions', REVISION_DRAFT: 'versions', PRODUCT_RELEASE: 'versions', SIZE_RANGE: 'sizes', RELEASE_SCOPE: 'versions' }

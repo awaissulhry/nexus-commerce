@@ -4,7 +4,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
-import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideOutcome, type OverrideInput, TICKED_WORDS } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
 import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
@@ -97,6 +97,8 @@ const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printe
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
+  // "Start anyway", a tick: the release keeps why it went on in the app's own words.
+  const materialTicked = reason === null && (body.override?.codes.includes('MATERIAL') ?? false)
   let released: readonly { readonly companyId: string; readonly siteId: string }[] = [] // gh-s4-speed-material-memo
   const { result } = await withCreditHolds(caller, idempotencyKey, () =>
     withGateRecords(caller, idempotencyKey, () =>
@@ -127,16 +129,16 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const answer = printProblems(checks, [...refusals, ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems], releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
-        if (answer.needsMaterialReason && reason === null) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
+        if (answer.needsMaterialReason && reason === null && !materialTicked) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
         // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).
         if (overrideOutcome(answer.overrideCodes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.length > 0) {
           throw new DomainError('conflict', RELEASE_OVERRIDE_WORDS.en, issuesOf(answer.problems))
         }
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.
-        if (answer.needsMaterialReason) tools.overridden({ codes: ['MATERIAL'], reason: reason! })
+        if (answer.needsMaterialReason) tools.overridden(reason === null ? { codes: ['MATERIAL'], reason: '', ticked: ['MATERIAL'] } : { codes: ['MATERIAL'], reason })
 
         // 5. Each DRAFT released, today's release (a shortage passes with its reason; the passable stops with the kit's).
-        const overrides = { ...(reason ? { materialOverride: { reason } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }
+        const overrides = { ...(reason !== null || materialTicked ? { materialOverride: { reason: reason ?? TICKED_WORDS } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }
         for (const draft of drafts) await releaseInCommand(tools, context, draft.id, overrides, { bumpVersion: true })
         released = drafts
 
@@ -210,6 +212,7 @@ export interface PrintDraft {
   readonly number: string
   readonly siteId: string
   readonly styleId: string
+  readonly styleCode: string
   readonly companyId: string
   /** The label template the release freezes (the compliance gate reads it, as the release's gate does). */
   readonly labelTemplateId: string | null
@@ -310,8 +313,8 @@ export async function printChecksInCommand(
     const range = facts.style.sizes.join(', ')
     const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
-    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), ...(outside.length > 0 ? { params } : {}) })
-    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
+    checks.push({ workOrderNumber: workOrder.number, product: { id: header.styleId, code: facts.style.code }, checklist: checklistOf(facts, null), ...(outside.length > 0 ? { params } : {}) })
+    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, styleCode: facts.style.code, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
   return { drafts, checks, refusals }
 }

@@ -98,6 +98,8 @@ export interface PrintProblem {
   readonly class: CheckClass
   /** The work order it is about (null: the order's, e.g. the customer's credit). */
   readonly workOrderNumber: string | null
+  /** The product it is about, so a person knows which one to open; absent: the whole order's, or a line's (its `params`). */
+  readonly product?: ProblemProduct | undefined
   readonly words: string
   /**
    * owr-gh-s2-print-words (glitch hunt T8): the numbers of the words, so a window says them in its own language by the code (the
@@ -109,6 +111,11 @@ export interface PrintProblem {
   readonly params?: ProblemParams | undefined
 }
 
+export interface ProblemProduct {
+  readonly id: string
+  readonly code: string
+}
+
 /** owr-gh-s2-print-words, vid PR-17: the numbers and names a problem's words carry. */
 export type ProblemParams = Readonly<Record<string, string | number>>
 
@@ -116,6 +123,7 @@ export type ProblemParams = Readonly<Record<string, string | number>>
 export interface WorkOrderChecks {
   /** owr-s3-27: null — a work order the print WILL make (the preview's dry run): it has no number yet. */
   readonly workOrderNumber: string | null
+  readonly product?: ProblemProduct | undefined
   readonly checklist: ReleaseChecklist
   /**
    * vid PR-17: the words' numbers and names of a problem of the checklist, by its path — a cell out of the style's range
@@ -128,6 +136,7 @@ export interface WorkOrderChecks {
 export interface ExtraProblem {
   readonly code: PrintExtraCheck
   readonly workOrderNumber: string | null
+  readonly product?: ProblemProduct | undefined
   readonly words: string
   /**
    * owr-ov-b3 (BLOCKS B9): a PRODUCT_RELEASE stop the person may pass — the product's own code ("Release as is", e.g. NO_STEPS): listed
@@ -166,11 +175,11 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
       for (const issue of check.problems) {
         const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? check.code
         const params = entry.params?.[issue.path] // vid PR-17
-        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue), ...(params ? { params } : {}) })
+        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}) })
       }
     }
   }
-  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words, ...(extra.params ? { params: extra.params } : {}) })
+  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, ...(extra.product ? { product: extra.product } : {}), words: extra.words, ...(extra.params ? { params: extra.params } : {}) })
   const listed = new Set(problems.map((problem) => problem.code))
   // owr-ov-b3 (B9): the product's own codes a person may pass come after the work order's, each once.
   const productCodes = [...new Set(extras.flatMap((extra) => (extra.override ? [extra.override] : [])))]

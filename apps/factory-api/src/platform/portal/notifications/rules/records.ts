@@ -194,6 +194,19 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.waiting_again', anchor: null })]
     },
   },
+  // A cancel the customer had asked for and was told of, taken back: the order goes on. A cancel nobody of the customer was told of says nothing.
+  {
+    name: 'portalNews.salesOrderGoesOn',
+    events: ['sales_order.status_changed'],
+    async drafts(context, raw) {
+      const event = payload<{ orderId: string; from: string; to: string }>(salesEvents, 'sales_order.status_changed', raw)
+      if (event.from !== 'CANCELLED') return []
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, companyId: true, partyId: true, status: true, customerSeq: true } })
+      if (!order || order.status === 'CANCELLED') return []
+      const last = await context.tx.notification.findFirst({ where: { recordType: 'SalesOrder', recordId: order.id, messageKey: { in: ['portal.order.cancel_accepted', 'portal.order.goes_on'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+      return last?.messageKey === 'portal.order.cancel_accepted' ? [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.goes_on', anchor: null })] : []
+    },
+  },
   {
     name: 'portalNews.promiseChanged',
     events: ['sales_order.promise_changed'],

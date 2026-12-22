@@ -59,9 +59,16 @@ export const takeBackConfirmContract = defineContract({
   response: { 200: output({ orderId: id(), number: z.string(), printTakenBack: z.boolean(), mailed: z.boolean().nullable() }) },
 })
 
+const backBody = input({ version: z.number().int().min(1).optional(), reason: z.string().trim().max(500).nullish() })
+/** A cancel, or a close, taken back: the step the order has again (./end-back.ts). */
+export const takeBackEndContract = defineContract({ params: orderParams, body: backBody, response: { 200: output({ orderId: id(), number: z.string(), status: z.enum(['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED']) }) } })
+/** The no to an order the customer sent: who said it and its way back; taken back, it waits for our answer again. */
+export const refusalBackContract = defineContract({ params: lookContract.params, response: { 200: output({ requestId: id(), version: z.number().int(), refused: output({ at: z.string(), by: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() }).nullable() }) } })
+export const takeBackRefusalContract = defineContract({ params: lookContract.params, body: backBody, response: { 200: output({ requestId: id(), version: z.number().int(), told: z.boolean() }) } })
+
 /** One act of the order done by hand that can go back (or says why not now), newest first. */
 const act = output({
-  kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM']),
+  kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']),
   at: z.string(),
   by: z.string().nullable(),
   /** What it changed, as the page says it: two days, two priorities; null: the act has no two values. */

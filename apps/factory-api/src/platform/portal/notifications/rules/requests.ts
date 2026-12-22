@@ -1,5 +1,6 @@
 import { can } from '@nexus/factory-domain/core/permissions'
 import { events as portalOrderingEvents } from '@nexus/factory-domain/portal-ordering/events'
+import { isLaterAct } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { PORTAL_HOME_VIEW } from '@nexus/factory-domain/portal/tasks/permissions'
 import { events as inquiryEvents } from '@nexus/factory-domain/sales-inquiries/events'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
@@ -23,6 +24,7 @@ import { requestYourNumber } from '../../../../modules/sales/portal-ordering/you
  * th2-backend step 7 (threads plan §0.5, counts do not leak): the customer reads only its own number — the notice's record chip is
  * "#7" (customerRefOf), the sentence "your request 7" in the reader's language; never the office's series (INQ-…).
  *   portal_order_request.refused   a catalogue order we did not accept (its words are on its page), to who may order
+ *   portal_order_request.open_again   the same people, when that no is taken back and they had been told of it
  */
 
 const payloadOf = <T>(list: readonly { readonly type: string; readonly payload: { parse(value: unknown): unknown } }[], type: string) => (raw: unknown) => list.find((event) => event.type === type)!.payload.parse(raw) as T
@@ -30,6 +32,7 @@ const received = payloadOf<{ inquiryId: string; source: string; partyId: string 
 const changed = payloadOf<{ inquiryId: string; status: string; change: string; partyId: string | null }>(inquiryEvents, 'inquiry.changed')
 const closed = payloadOf<{ inquiryId: string; status: string; partyId: string | null; declineReason: string | null }>(inquiryEvents, 'inquiry.closed')
 const refused = payloadOf<{ requestId: string; number: string; partyId: string }>(portalOrderingEvents, 'portal_order_request.refused')
+const openAgain = payloadOf<{ requestId: string; number: string; partyId: string }>(portalOrderingEvents, 'portal_order_request.open_again')
 
 type RequestKey = 'portal.request.received' | 'portal.request.need_info' | 'portal.request.declined'
 
@@ -83,22 +86,40 @@ export const REQUEST_NEWS_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.orderRequestRefused',
     events: ['portal_order_request.refused'],
     async drafts(context, raw) {
-      const event = refused(raw)
-      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: event.requestId }, select: { id: true, customerRef: true, companyId: true, partyId: true, status: true, customerSeq: true /* owr-s2-22 */ } })
-      if (!row || row.status !== 'REFUSED') return []
-      const place = { companyId: row.companyId, partyId: row.partyId }
-      return [
-        {
-          partyId: row.partyId,
-          companyId: row.companyId,
-          // owr-s2-9c (the portal series wall): never the office's RQ- number. owr-s2-22: its own number ("#7", given at its Send), else its PO.
-          record: { type: 'PortalOrderRequest', id: row.id, label: customerRefOf('ORDER', requestYourNumber(row)?.seq) ?? row.customerRef ?? '—' },
-          messageKey: 'portal.order_request.refused',
-          params: {},
-          anchor: null,
-          forReader: (reader) => can(reader.actor, PORTAL_HOME_VIEW, place) && can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, place),
-        },
-      ]
+      const row = await sentOrderOf(context.tx, refused(raw).requestId)
+      // Taken back and refused once more: the second no tells it, so the customer hears it once.
+      if (!row || row.status !== 'REFUSED' || isLaterAct(row.decidedAt, context.event)) return []
+      return [sentOrderNews(row, 'portal.order_request.refused')]
+    },
+  },
+  // The no taken back: told only to a customer who was told of the no, and only while the order still waits for our answer.
+  {
+    name: 'portalNews.orderRequestOpenAgain',
+    events: ['portal_order_request.open_again'],
+    async drafts(context, raw) {
+      const row = await sentOrderOf(context.tx, openAgain(raw).requestId)
+      if (!row || row.status !== 'SENT') return []
+      const last = await context.tx.notification.findFirst({ where: { recordType: 'PortalOrderRequest', recordId: row.id, messageKey: { in: ['portal.order_request.refused', 'portal.order_request.open_again'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+      return last?.messageKey === 'portal.order_request.refused' ? [sentOrderNews(row, 'portal.order_request.open_again')] : []
     },
   },
 ])
+
+
+const sentOrderOf = (tx: Parameters<PartnerRule['drafts']>[0]['tx'], requestId: string) =>
+  tx.portalOrderRequest.findUnique({ where: { id: requestId }, select: { id: true, customerRef: true, companyId: true, partyId: true, status: true, decidedAt: true, customerSeq: true /* owr-s2-22 */ } })
+
+/** The news of an order the customer sent, to who may order there. */
+function sentOrderNews(row: NonNullable<Awaited<ReturnType<typeof sentOrderOf>>>, messageKey: 'portal.order_request.refused' | 'portal.order_request.open_again'): PartnerDraft {
+  const place = { companyId: row.companyId, partyId: row.partyId }
+  return {
+    partyId: row.partyId,
+    companyId: row.companyId,
+    // owr-s2-9c (the portal series wall): never the office's RQ- number. owr-s2-22: its own number ("#7", given at its Send), else its PO.
+    record: { type: 'PortalOrderRequest', id: row.id, label: customerRefOf('ORDER', requestYourNumber(row)?.seq) ?? row.customerRef ?? '—' },
+    messageKey,
+    params: {},
+    anchor: null,
+    forReader: (reader) => can(reader.actor, PORTAL_HOME_VIEW, place) && can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, place),
+  }
+}

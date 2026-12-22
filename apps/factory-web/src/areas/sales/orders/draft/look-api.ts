@@ -44,11 +44,24 @@ const printBack = z.object({ orderId: z.string(), workOrders: z.number().int(), 
 export const takePrintBack = (api: ApiClient, orderId: string, body: { reason?: string }, idempotencyKey: string): Promise<z.infer<typeof printBack>> =>
   api.post(`/production/orders/${encodeURIComponent(orderId)}/print-start/take-back`, { body, schema: printBack, idempotencyKey })
 
+const endBack = z.object({ orderId: z.string(), number: z.string(), status: z.string() })
+/** A cancel, or a close, taken back: the order has the step it had. */
+export const takeEndBack = (api: ApiClient, orderId: string, end: 'cancel' | 'close', body: { reason?: string }, idempotencyKey: string): Promise<z.infer<typeof endBack>> =>
+  api.post(`${order(orderId)}/${end}/take-back`, { body, schema: endBack, idempotencyKey })
+
+const refusal = (requestId: string) => `/sales/order-requests/${encodeURIComponent(requestId)}/refuse/take-back`
+const refusalSchema = z.object({ requestId: z.string(), version: z.number().int(), refused: z.object({ at: z.string(), by: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() }).nullable() })
+export type RefusalBack = z.infer<typeof refusalSchema>
+/** The no to an order the customer sent: who said it, and its way back. */
+export const readRefusalBack = (api: ApiClient, requestId: string, signal?: AbortSignal): Promise<RefusalBack> => api.get(refusal(requestId), { schema: refusalSchema, signal })
+export const takeRefusalBack = (api: ApiClient, requestId: string, body: { reason?: string }, idempotencyKey: string) =>
+  api.post(refusal(requestId), { body, schema: z.object({ requestId: z.string(), version: z.number().int(), told: z.boolean() }), idempotencyKey })
+
 const takeBacksSchema = z.object({
   orderId: z.string(),
   number: z.string(),
   version: z.number().int(),
-  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() })),
+  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() })),
   confirm: z.object({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
 })
 export type TakeBacks = z.infer<typeof takeBacksSchema>

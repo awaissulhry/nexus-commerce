@@ -60,6 +60,8 @@ const fromTemplate = (key: string): Permission[] => {
 const SESSIONS: Record<string, SessionContext> = {
   // The real Sales template: orders.manage and production.print.start, never product.styles.manage.
   sales: office([grant(fromTemplate('sales'))], SALES_ID),
+  // Closes an order that is not settled, and cancels one.
+  closer: office([grant(['orders.view', 'orders.manage', 'orders.close'])]),
   // Reads orders, may not confirm one.
   reader: office([grant(['orders.view'])]),
 }
@@ -358,6 +360,86 @@ describe('the start of the work taken back', () => {
     const acts = (await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).acts as Json[]
     expect(acts.map((act) => act.kind).sort()).toEqual(['CONFIRM', 'PRINT'])
     expect(acts.every((act) => act.door.held !== null && act.door.stands.length > 0)).toBe(true)
+  })
+})
+
+describe('the end of an order taken back', () => {
+  const cancel = async (id: string, reason = 'Made-up: they changed their mind') => {
+    const now = await orderNow(id)
+    return ok('closer', 'POST', `${orderUrl(id)}/cancel`, { version: now.version, reason, confirmNumber: now.number })
+  }
+  const stepsOf = (id: string) => admin<{ id: string; status: string }>(`SELECT id, status::text AS status FROM "SalesOrderMilestone" WHERE "orderId" = $1 ORDER BY seq`, [id])
+  const actOf = async (id: string, session = 'sales') => (await ok(session, 'GET', `${orderUrl(id)}/take-backs`)).acts[0]
+
+  it('a cancel: the step it had, the same deposit and steps open again; twice; a plain update stays refused; who may not reads why', async () => {
+    const id = await confirmedOrder()
+    const [deposits, steps] = [await depositsOf(id), await stepsOf(id)]
+    for (const round of [1, 2]) {
+      await cancel(id)
+      expect((await depositsOf(id)).map((row) => row.status), `round ${round}`).toEqual(deposits.map(() => 'CANCELLED'))
+      expect(await actOf(id, 'reader')).toMatchObject({ kind: 'CANCEL', from: 'CONFIRMED', told: false, door: { offered: false, held: null, stands: [], asksReason: false } })
+      await expect(admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED', "cancelReason" = NULL, "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
+      expect((await call('reader', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).statusCode).toBe(403)
+      expect(await ok('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).toMatchObject({ orderId: id, status: 'CONFIRMED' })
+      expect(await admin(`SELECT status::text AS status, "cancelReason", "closedAt" FROM "SalesOrder" WHERE id = $1`, [id])).toEqual([{ status: 'CONFIRMED', cancelReason: null, closedAt: null }])
+      expect(await depositsOf(id)).toEqual(deposits)
+      expect(await stepsOf(id)).toEqual(steps)
+    }
+    expect((await refused('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {}, 409)).message).toContain('not cancelled')
+    // It goes on like any other: its work starts.
+    expect((await printOrder(id)).baskets).toBe(2)
+  })
+  it('an order that waited for our yes waits again', async () => {
+    const id = await confirmedOrder()
+    await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {})
+    await cancel(id)
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).toMatchObject({ status: 'PENDING_APPROVAL' })
+    expect(await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)).toMatchObject({ held: null })
+  })
+  it('work the cancel took off the floor stops it, by its number; nothing is written', async () => {
+    // A change of a work order names who proposed it: a real person of the factory.
+    const person = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, 'Made-up closer', 'ACTIVE', now())`, [person, A.tenant, `${person}@example.test`])
+    SESSIONS.closer = office([grant(['orders.view', 'orders.manage', 'orders.close'])], person)
+    const id = await confirmedOrder()
+    await printOrder(id)
+    await cancel(id)
+    const [change] = await admin<{ workOrderId: string; number: string }>(`SELECT c."workOrderId", w.number FROM "WorkOrderChange" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderId" = $1`, [id])
+    expect(change, 'the cancel proposes its work order a change').toBeDefined()
+    // As the production manager carried it out.
+    await force(`UPDATE "WorkOrderChange" SET status = 'APPLIED', "decidedAt" = now(), "decidedById" = "proposedById" WHERE "salesOrderId" = $1`, [id])
+    expect(await actOf(id)).toMatchObject({ kind: 'CANCEL', door: { stands: [{ type: 'WorkOrder', id: change!.workOrderId, label: change!.number }] } })
+    expect(paths(await refused('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {}, 409))).toEqual([`stands/WorkOrder/${change!.workOrderId}`])
+    expect((await orderNow(id)).status).toBe('CANCELLED')
+    // Only proposed: it falls with the cancel, the work orders stay as they are.
+    await force(`UPDATE "WorkOrderChange" SET status = 'PROPOSED', "decidedAt" = NULL, "decidedById" = NULL WHERE "salesOrderId" = $1`, [id])
+    expect(await ok('closer', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).toMatchObject({ status: 'CONFIRMED' }) // the step it had: no worker runs here to move it on
+    expect(await admin(`SELECT DISTINCT status::text AS status FROM "WorkOrderChange" WHERE "salesOrderId" = $1`, [id])).toEqual([{ status: 'STALE' }])
+  })
+  it('a close by a person: open again at its step; who only reads may not', async () => {
+    const id = await confirmedOrder()
+    await force(`UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, [id])
+    await ok('closer', 'POST', `${orderUrl(id)}/close`, { version: (await orderNow(id)).version, reason: 'Made-up: the rest is a gift' })
+    expect(await actOf(id)).toMatchObject({ kind: 'CLOSE', from: 'SHIPPED', door: { offered: true, held: null } })
+    await expect(admin(`UPDATE "SalesOrder" SET status = 'SHIPPED', "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
+    expect((await call('reader', 'POST', `${orderUrl(id)}/close/take-back`, {})).statusCode).toBe(403)
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/close/take-back`, {})).toMatchObject({ status: 'SHIPPED' })
+    expect((await refused('sales', 'POST', `${orderUrl(id)}/close/take-back`, {}, 409)).message).toContain('not closed')
+  })
+  it('a no to an order the customer sent: it waits for our answer again, and can be confirmed', async () => {
+    const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+    await force(`UPDATE "PortalOrderRequest" SET status = 'SENT', number = $2, "sentAt" = now(), "sentById" = "createdById" WHERE id = $1`, [draft.id, `MADE-UP-${draft.id.slice(-6)}`])
+    await ok('sales', 'POST', `${requestUrl(draft.id)}/refuse`, { version: draft.version, reason: 'Made-up: we cannot make this' })
+    const back = `${requestUrl(draft.id)}/refuse/take-back`
+    expect(await ok('reader', 'GET', back)).toMatchObject({ refused: { told: false, door: { offered: false, held: null, asksReason: false } } })
+    await expect(admin(`UPDATE "PortalOrderRequest" SET status = 'SENT', "decidedAt" = NULL, "decidedById" = NULL, "refuseReason" = NULL WHERE id = $1`, [draft.id])).rejects.toThrow(/it never changes again/)
+    expect((await call('reader', 'POST', back, {})).statusCode).toBe(403)
+    const answer = await ok('sales', 'POST', back, {})
+    expect(await admin(`SELECT status::text AS status, "decidedAt", "refuseReason" FROM "PortalOrderRequest" WHERE id = $1`, [draft.id])).toEqual([{ status: 'SENT', decidedAt: null, refuseReason: null }])
+    expect(await ok('sales', 'GET', back)).toMatchObject({ refused: null, version: answer.version })
+    const body = { version: answer.version, as: 'ORDER' }
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, body)
+    expect((await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, ...answersOf(look) })).made.salesOrderId).toBeTruthy()
   })
 })
 

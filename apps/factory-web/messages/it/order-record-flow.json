@@ -968,13 +968,17 @@
       "PROMISE": "Data promessa {from} → {to}",
       "PRIORITY": "Priorità: {from} → {to}",
       "PRINT": "Stampa e avvio",
-      "CONFIRM": "Ordine confermato"
+      "CONFIRM": "Ordine confermato",
+      "CANCEL": "Ordine annullato",
+      "CLOSE": "Ordine chiuso"
     },
     "title": {
       "PROMISE": "Annulla la data promessa",
       "PRIORITY": "Annulla la priorità",
       "PRINT": "Annulla stampa e avvio",
-      "CONFIRM": "Annulla la conferma"
+      "CONFIRM": "Annulla la conferma",
+      "CANCEL": "Riprendi l’ordine annullato",
+      "CLOSE": "Riapri l’ordine"
     },
     "told": "il cliente lo sa",
     "noRight": "il tuo ruolo non può",
@@ -984,13 +988,16 @@
       "PROMISE": "Il cliente conosce questo giorno. Riceve un messaggio con il giorno di prima.",
       "PRIORITY": "Il cliente lo sa.",
       "PRINT": "Il cliente lo sa.",
-      "CONFIRM": "Il cliente sa che è confermato. Riceve un messaggio: aspetta di nuovo il nostro sì, per ora non pagare niente."
+      "CONFIRM": "Il cliente sa che è confermato. Riceve un messaggio: aspetta di nuovo il nostro sì, per ora non pagare niente.",
+      "CANCEL": "Il cliente sa che è annullato. Riceve un messaggio: va avanti.",
+      "CLOSE": "Il cliente lo sa."
     },
     "leaves": {
       "paper": "La conferma d’ordine è andata per e-mail a {to}. Una breve e-mail dice che per ora non vale.",
       "deposit": "L’acconto non è più chiesto. Il prossimo sì lo chiede di nuovo.",
       "teams": "Le squadre restano sull’ordine.",
-      "drafts": "Le bozze degli ordini di lavoro restano: {numbers}."
+      "drafts": "Le bozze degli ordini di lavoro restano: {numbers}.",
+      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo."
     },
     "why": "Perché",
     "whyHint": "Resta nella cronologia, con il tuo nome.",
@@ -1005,7 +1012,10 @@
       "PROMISE": "{number} ha di nuovo il giorno di prima.",
       "PRIORITY": "{number} ha di nuovo la priorità di prima.",
       "PRINT": "L’avvio di {number} è annullato. Buttate le schede stampate: non valgono.",
-      "CONFIRM": "{number} aspetta di nuovo il nostro sì."
+      "CONFIRM": "{number} aspetta di nuovo il nostro sì.",
+      "CANCEL": "{number} riprende da dove era.",
+      "CLOSE": "{number} è di nuovo aperto.",
+      "REFUSE": "{number} aspetta di nuovo la nostra risposta."
     },
     "priority": {
       "LOW": "bassa",
@@ -1030,6 +1040,20 @@
       "quote": "Preventivo {number}",
       "office": "Scritto dall’ufficio",
       "more": "Altri dati e collegamenti"
+    },
+    "ended": {
+      "CANCEL": "{number} è annullato.",
+      "CLOSE": "{number} è chiuso.",
+      "REFUSE": "{number} è rifiutato."
+    },
+    "refused": {
+      "title": "Abbiamo detto no il {day}",
+      "titleBy": "Abbiamo detto no il {day} ({by})",
+      "words": "Il cliente ha letto: “{reason}”",
+      "quiet": "Il cliente non è ancora stato avvisato.",
+      "press": "Riprendi il no",
+      "window": "Riprendi il no",
+      "told": "Il cliente sa che abbiamo detto no. Riceve un messaggio: guardiamo di nuovo l’ordine."
     }
   },
   "bp": {

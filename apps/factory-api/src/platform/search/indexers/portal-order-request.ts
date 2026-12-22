@@ -16,6 +16,7 @@ export default defineIndexer({
     'portal_order_request.sent': 'subject',
     'portal_order_request.accepted': 'subject',
     'portal_order_request.refused': 'subject',
+    'portal_order_request.open_again': 'subject',
     'portal_order_request.withdrawn': 'subject',
     // owb-po1 Take it back: the request is a DRAFT again — the event re-reads it, and the read (no drafts) drops it from the search.
     'portal_order_request.taken_back': 'subject',

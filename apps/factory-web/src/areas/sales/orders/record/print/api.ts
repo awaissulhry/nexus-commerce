@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({
@@ -44,6 +44,8 @@ export const previewSchema = z.object({
   pages: z.array(
     z.object({
       salesOrderLineId: z.string(),
+      /** The line's place in the order. */
+      seq: z.number().optional(),
       label: z.string(),
       fileId: z.string().nullable(),
       pageCount: z.number().nullable(),
@@ -75,12 +77,36 @@ export function printStartPreview(api: ApiClient, orderId: string, signal?: Abor
   return api.get(`/production/orders/${enc(orderId)}/print-start`, { schema: previewSchema, signal })
 }
 
+/** What of the material is missing for the order, by name (read apart: the window opens without waiting for it). */
+export const materialsSchema = z.object({
+  orderId: z.string(),
+  /** false: the products have no released list of materials — nobody can say what is short. */
+  planned: z.boolean(),
+  missing: z.array(
+    z.object({
+      itemId: z.string(),
+      itemColourId: z.string().nullable(),
+      name: z.string(),
+      colour: z.string().nullable(),
+      uom: z.string(),
+      needed: z.string(),
+      there: z.string(),
+      missing: z.string(),
+      toOrder: z.string(),
+      comesOn: z.string().nullable(),
+      /** false: nobody ever counted it at this site, so nobody knows whether it lies there. */
+      counted: z.boolean(),
+      lines: z.array(z.number()),
+    }),
+  ),
+})
+export type MaterialsRead = z.infer<typeof materialsSchema>
+export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })
+
 export interface StartBody {
   readonly version: number
-  /** MATERIAL goes on with a reason (today's materialOverride.reason); absent when no MATERIAL warning. */
-  readonly materialReason?: string
-  /** owr-ov-b1 (the override kit): the preview's `overrideCodes` with the same reason; absent when there are none. */
-  readonly override?: { readonly reason: string; readonly codes: readonly string[] }
+  /** Every stop the person goes past: `ticked` those with a tick, the others with the words. */
+  readonly override?: { readonly reason: string; readonly codes: readonly string[]; readonly ticked?: readonly string[] }
 }
 
 export const startedSchema = z.object({ printId: z.string(), orderId: z.string(), workOrders: z.array(z.object({ id: z.string(), number: z.string() })), baskets: z.number(), version: z.number() })

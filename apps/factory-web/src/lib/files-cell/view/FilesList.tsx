@@ -78,7 +78,7 @@ export function FilesList({ files, door, label }: { readonly files: readonly (Ce
           )
         })}
       </ul>
-      {big && fileSignOf(big) === 'picture' ? <Lightbox open onClose={() => setBig(null)} items={[{ url: big.url, alt: big.name ?? '' }]} index={0} /> : null}
+      {big && fileSignOf(big) === 'picture' ? <Lightbox open onClose={() => setBig(null)} items={[{ url: big.url, alt: big.name ?? '' }]} index={0} onIndex={() => undefined} /> : null}
       {big && fileSignOf(big) === 'pdf' ? (
         <Modal open onClose={() => setBig(null)} title={big.name ?? ''} size="xl">
           <PdfViewer src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />

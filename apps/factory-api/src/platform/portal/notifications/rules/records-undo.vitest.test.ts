@@ -5,6 +5,7 @@ import { trackingLinkHandler } from '../../../../modules/shipping/tracking-link/
 import { paymentNoticeHandler } from '../../../../modules/receivables/notices/customer'
 import { partnerNotificationsHandler } from '../fan-out'
 import { RECORD_RULES } from './records'
+import { REQUEST_NEWS_RULES } from './requests'
 import type { PartnerRuleContext } from './types'
 
 /**
@@ -93,6 +94,33 @@ describe('an order confirmed, then its yes taken back', () => {
     expect(await created({ status: 'CANCELLED', moves: [MADE_CONFIRMED] })).toEqual([])
     expect(await created({ status: 'PENDING_APPROVAL', moves: [MADE_WAITING] })).toEqual(['portal.order.received'])
     expect(await created({ status: 'CONFIRMED', moves: [MADE_WAITING, yes(4_000)] })).toEqual(['portal.order.received'])
+  })
+})
+
+describe('a cancel, or a no, taken back', () => {
+  it('a cancel the customer was told of: "it goes on", once; one nobody told them of says nothing', async () => {
+    expect(await moved('CANCELLED', 'CONFIRMED', { status: 'CONFIRMED', told: ['portal.order.confirmed', 'portal.order.cancel_accepted'] })).toEqual(['portal.order.goes_on'])
+    expect(await moved('CANCELLED', 'IN_PRODUCTION', { status: 'IN_PRODUCTION', told: ['portal.order.goes_on'] })).toEqual([])
+    expect(await moved('CANCELLED', 'CONFIRMED', { status: 'CONFIRMED', told: ['portal.order.confirmed'] })).toEqual([])
+    // Cancelled once more meanwhile.
+    expect(await moved('CANCELLED', 'CONFIRMED', { status: 'CANCELLED', told: ['portal.order.cancel_accepted'] })).toEqual([])
+  })
+  it('a no: silent when it was taken back in time; told of it, the customer hears that we look again', async () => {
+    const news = async (type: string, world: { status: string; decidedAt?: Date | null; told?: string | null }): Promise<string[]> => {
+      const tx = {
+        portalOrderRequest: { findUnique: async () => ({ id: ID.order, customerRef: null, companyId: ID.company, partyId: ID.party, status: world.status, decidedAt: world.decidedAt ?? null, customerSeq: 7 }) },
+        notification: { findFirst: async () => (world.told ? { messageKey: world.told } : null) },
+      }
+      const context = { tx, event: { type, occurredAt: at } } as unknown as PartnerRuleContext
+      const payload = { requestId: ID.order, number: 'SEED-RQ-1', partyId: ID.party }
+      return (await Promise.all(REQUEST_NEWS_RULES.filter((rule) => rule.events.includes(type)).map((rule) => rule.drafts(context, payload)))).flat().map((draft) => draft.messageKey)
+    }
+    expect(await news('portal_order_request.refused', { status: 'REFUSED', decidedAt: new Date(at) })).toEqual(['portal.order_request.refused'])
+    expect(await news('portal_order_request.refused', { status: 'SENT' })).toEqual([])
+    expect(await news('portal_order_request.refused', { status: 'REFUSED', decidedAt: new Date(later(6_000)) })).toEqual([])
+    expect(await news('portal_order_request.open_again', { status: 'SENT', told: 'portal.order_request.refused' })).toEqual(['portal.order_request.open_again'])
+    expect(await news('portal_order_request.open_again', { status: 'SENT' })).toEqual([])
+    expect(await news('portal_order_request.open_again', { status: 'ACCEPTED', told: 'portal.order_request.refused' })).toEqual([])
   })
 })
 
