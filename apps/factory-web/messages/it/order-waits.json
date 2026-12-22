@@ -45,6 +45,7 @@
       "QUESTION": "Apri Produzione",
       "FILE_CHECK": "Apri i file",
       "LABEL": "Apri le spedizioni",
+      "PRICE": "Vedi il prezzo",
       "DEPOSIT": "Apri Importi",
       "REST": "Apri Importi",
       "CHANGE_REQUEST": "Rispondi…",
@@ -53,6 +54,8 @@
       "CUSTOMER_FILE": "Invia il file",
       "PAYMENT_NOTICE": "Apri Importi",
       "PROBLEM": "Apri il problema",
+      "PRICE_MISSING": "Indica il prezzo…",
+      "PRICE_TOO_HIGH": "Indica il prezzo…",
       "REVISION_REFUSED": "Apri le modifiche",
       "REPROMISE_REFUSED": "Apri le date"
     },
@@ -67,6 +70,7 @@
       "QUESTION": "Rispondete…",
       "FILE_CHECK": "Controllate il file",
       "LABEL": "Inviate l'etichetta…",
+      "PRICE": "Rispondete…",
       "DEPOSIT": "Pagate…",
       "REST": "Pagate…",
       "CHANGE_REQUEST": "Vedete la modifica",
@@ -75,6 +79,8 @@
       "CUSTOMER_FILE": "Aprite i file",
       "PAYMENT_NOTICE": "Aprite Importi",
       "PROBLEM": "Vedete il problema",
+      "PRICE_MISSING": "Vedete le righe",
+      "PRICE_TOO_HIGH": "Vedete le righe",
       "REVISION_REFUSED": "Vedete le modifiche",
       "REPROMISE_REFUSED": "Vedete le modifiche"
     },

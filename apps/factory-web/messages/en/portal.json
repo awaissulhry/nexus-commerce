@@ -200,7 +200,8 @@
       "CONFIRM_KIT": "Kits to confirm",
       "REPORT_PROGRESS": "Progress to report",
       "ANSWER_QUESTIONNAIRE": "Questionnaires to fill in",
-      "RECONFIRM_ORDER": "Changed orders to re-confirm"
+      "RECONFIRM_ORDER": "Changed orders to re-confirm",
+      "ACCEPT_PRICE": "Prices to accept"
     }
   },
   "thread": {

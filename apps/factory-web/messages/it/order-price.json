@@ -1,0 +1,60 @@
+{
+  "title": "Indica il prezzo",
+  "col": {
+    "what": "Cosa",
+    "pieces": "Pezzi",
+    "each": "Prezzo per uno",
+    "total": "Totale"
+  },
+  "field": "Prezzo per uno: {what}",
+  "sum": "In tutto, senza IVA",
+  "listed": "Il nostro prezzo prima: {price}",
+  "agreed": "già concordato",
+  "ask": {
+    "title": "{customer} deve dire sì",
+    "words": "Trova il prezzo nella sua Home, con Sì e No. Intanto l’ordine va avanti.",
+    "nobody": "Nessuno di {customer} vede i prezzi nel portale: chiedi tu."
+  },
+  "keep": {
+    "title": "Tienilo per il {year}",
+    "words_one": "Va anche nei prezzi concordati di {customer}, che lì dice sì. Si cambia nella pagina Prezzi.",
+    "words_other": "Vanno anche nei prezzi concordati di {customer}, che lì dice sì. Si cambiano nella pagina Prezzi."
+  },
+  "tooHigh": "{customer} trova il prezzo troppo alto",
+  "waits": "{customer} non ha ancora risposto all’ultimo prezzo. Un nuovo prezzo chiede di nuovo.",
+  "staysNote": "L’ordine è confermato: un prezzo dato resta. Più tardi puoi scriverne un altro.",
+  "backNote": "Puoi annullarlo finché il cliente non risponde.",
+  "later": "Più tardi",
+  "send": "Manda il prezzo",
+  "save": "Salva il prezzo",
+  "held": {
+    "reading": "Sto leggendo l’ordine…",
+    "missing_one": "Scrivi un prezzo per ancora {count} riga.",
+    "missing_other": "Scrivi un prezzo per ancora {count} righe.",
+    "wrong": "Un prezzo non è un numero che possiamo leggere.",
+    "same": "Non è cambiato niente: scrivi un prezzo, o chiedi al cliente.",
+    "closed": "Questo ordine non prende più un nuovo prezzo.",
+    "busy": "Sto salvando…"
+  },
+  "problem": {
+    "read": "Il prezzo dell’ordine non si è potuto leggere. Chiudi la finestra e aprila di nuovo.",
+    "changed": "Qualcuno ha cambiato l’ordine proprio ora. L’abbiamo letto di nuovo: guarda e premi ancora.",
+    "forbidden": "Il tuo ruolo non indica i prezzi.",
+    "failed": "Non è andato. Premi ancora."
+  },
+  "done": {
+    "asked": "Il prezzo di {number} aspetta il sì del cliente.",
+    "saved": "Il prezzo di {number} è indicato.",
+    "undone": "Il prezzo di {number} è come prima.",
+    "kept": "Il prezzo concordato dell’anno non è stato salvato. Scrivilo nella pagina Prezzi.",
+    "answered": "Il cliente ha già risposto: indica un nuovo prezzo."
+  },
+  "card": {
+    "MISSING": "Indica il prezzo",
+    "TOO_HIGH": "Troppo alto per il cliente: un nuovo prezzo",
+    "sub_one": "{number} · {customer} · {count} pezzo",
+    "sub_other": "{number} · {customer} · {count} pezzi",
+    "press": "Indica il prezzo…"
+  },
+  "noNumber": "Ordine senza numero"
+}

@@ -1,0 +1,18 @@
+/* "Set the price": the lines, then the two ticks side by side (one under the other in a narrow window). */
+.fw-sp {
+  display: grid;
+  gap: var(--nds-space-16);
+}
+.fw-sp-field {
+  max-width: 130px;
+  text-align: right;
+}
+.fw-sp-ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--nds-space-12);
+}
+.fw-sp-note {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}

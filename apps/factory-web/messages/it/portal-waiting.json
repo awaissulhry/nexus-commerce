@@ -29,6 +29,7 @@
     "REVISED_ORDER": "Riconfermate l'ordine modificato {label}",
     "REPROMISE": "Rispondete sulla nuova data {label}",
     "COUNTER_OFFER": "Rispondete alla nostra proposta {label}",
+    "ORDER_PRICE": "Rispondete al prezzo {label}",
     "CONCESSION": "Rispondete sulla concessione {label}",
     "PROOF": "Approvate la bozza del design {label}",
     "SIGNATURE": "Firmate {label}",
@@ -40,6 +41,7 @@
     "reconfirm": "Riconfermate",
     "answerDate": "Rispondete",
     "answerCounter": "Rispondete",
+    "answerPrice": "Rispondete",
     "sign": "Firmate",
     "view": "Vedete",
     "pay": "Pagate"

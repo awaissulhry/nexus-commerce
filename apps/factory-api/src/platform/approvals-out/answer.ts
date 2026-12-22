@@ -30,7 +30,7 @@ import { settleRequest } from './settle'
 import { localeOf, lockRequest, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
-import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
+import { grainPermission, heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 
 /**
  * The partner's answer (B-W2b-184; design links.approve "Your decision: approve · approve with comments (where the kind
@@ -247,7 +247,9 @@ export async function answerByLink(app: FastifyInstance, request: FastifyRequest
 // ---- the portal ---------------------------------------------------------------------------------------------------------
 
 /** The page permission of a kind beside portal.approvals.view: a revised order shows the order's lines. */
-const pageNeeds = (kind: ApprovalKind): readonly Permission[] => (KIND_RULES[kind].task === 'RECONFIRM_ORDER' ? [PORTAL_APPROVALS_VIEW, PORTAL_SALES_ORDERS_VIEW] : [PORTAL_APPROVALS_VIEW])
+const pageNeeds = (kind: ApprovalKind): readonly Permission[] =>
+  // A price is asked of who sees prices: anyone else of the customer never reads that it waits.
+  kind === 'ORDER_PRICE' ? [PORTAL_APPROVALS_VIEW, PORTAL_SALES_ORDERS_VIEW, grainPermission('price') as Permission] : KIND_RULES[kind].task === 'RECONFIRM_ORDER' ? [PORTAL_APPROVALS_VIEW, PORTAL_SALES_ORDERS_VIEW] : [PORTAL_APPROVALS_VIEW]
 
 function portalWho(request: FastifyRequest): Answerer & { readonly companyId: string; readonly preview: boolean; readonly caller: CommandCaller } {
   const session = portalSessionOf(request)
@@ -269,8 +271,9 @@ async function orderOfApproval(request: FastifyRequest, system: CommandCaller, r
   const kind = row.kind as ApprovalKind
   const adapter = adapterOf(kind, row.recordType)
   const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
-  if (!record?.thread || record.partyId !== row.partyId) return null
-  return record.thread.type === 'SalesOrder' ? { kind: 'order', id: record.thread.id } : record.thread.type === 'PortalOrderRequest' ? { kind: 'request', id: record.thread.id } : null
+  const order = record?.order ?? record?.thread ?? null
+  if (!record || !order || record.partyId !== row.partyId) return null
+  return order.type === 'SalesOrder' ? { kind: 'order', id: order.id } : order.type === 'PortalOrderRequest' ? { kind: 'request', id: order.id } : null
 }
 
 /** GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). */

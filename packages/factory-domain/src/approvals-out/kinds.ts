@@ -33,13 +33,17 @@ import type { PartnerTaskKind } from '../portal/tasks/kinds'
  * A kind asked only by its own command (REPROMISE from the re-promise, COUNTER_OFFER from the counter) is offered on no record's
  * "Ask for approval": the record adapters list the kinds each record offers (apps/factory-api platform/approvals-out/records).
  *
+ *   ORDER_PRICE    PortalOrderRequest, SalesOrder: our price for this one order, accepted as it stands or refused with words ("too high")
+ *                  no    ACCEPT_PRICE   5 / 60 — asked only by its own command (sales/order-price), before Confirm or after it; it holds
+ *                  nothing up. It shows money as a revised order does: the party's own order, the price grain.
+ *
  * owr-s1-r5-1 (no-stops wave 3, S1 row 5; prototype rec.js:505-506 "Send the design for approval" on a Draft / Sent order whose
  * design is help or a change): an ARTWORK is asked on a Draft or Sent order too — its PortalOrderRequest, of its own customer — so
  * the customer approves the design before Confirm. Only ARTWORK: the request's other kinds stay on the order it becomes.
  */
 
 // B-PR-24: + FABRIC, TRIM, REPROMISE, COUNTER_OFFER (the schema's ApprovalKind, paired in factory-db domain-mirrors).
-export const APPROVAL_KINDS = ['CONCESSION', 'SAMPLE', 'COLOUR', 'LEATHER', 'ARTWORK', 'PROOF', 'REVISED_ORDER', 'SIGNATURE', 'FABRIC', 'TRIM', 'REPROMISE', 'COUNTER_OFFER'] as const
+export const APPROVAL_KINDS = ['CONCESSION', 'SAMPLE', 'COLOUR', 'LEATHER', 'ARTWORK', 'PROOF', 'REVISED_ORDER', 'SIGNATURE', 'FABRIC', 'TRIM', 'REPROMISE', 'COUNTER_OFFER', 'ORDER_PRICE'] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 
 export const APPROVAL_STATUSES = ['OPEN', 'APPROVED', 'APPROVED_WITH_CHANGES', 'REFUSED', 'WITHDRAWN', 'EXPIRED'] as const
@@ -108,6 +112,7 @@ export const KIND_RULES: Readonly<Record<ApprovalKind, KindRule>> = Object.freez
   TRIM: rule({ kind: 'TRIM', recordTypes: [...THREAD_RECORD_TYPES, SAMPLE_SWATCH_RECORD], withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 7, max: 60 }, needsFiles: true, name: { it: 'Accessorio', en: 'Trim' } }),
   REPROMISE: rule({ kind: 'REPROMISE', recordTypes: [REPROMISE_RECORD], withChanges: false, task: 'APPROVE', price: false, dueDays: { default: 5, max: 60 }, needsFiles: false, name: { it: 'Nuova data', en: 'New date' } }),
   COUNTER_OFFER: rule({ kind: 'COUNTER_OFFER', recordTypes: [COUNTER_OFFER_RECORD], withChanges: false, task: 'APPROVE', price: false, dueDays: { default: 5, max: 60 }, needsFiles: false, name: { it: 'Controproposta', en: 'Counter-offer' } }),
+  ORDER_PRICE: rule({ kind: 'ORDER_PRICE', recordTypes: [ORDER_REQUEST_RECORD, 'SalesOrder'], withChanges: false, task: 'ACCEPT_PRICE', price: true, dueDays: { default: 5, max: 60 }, needsFiles: false, name: { it: 'Prezzo', en: 'Price' } }),
 })
 
 /** The kinds a record type is asked with. */

@@ -30,6 +30,7 @@ import {
   type Settlement,
 } from '../api'
 import { isStepUpCancelled, useLive, useStepUp } from '../hooks'
+import { useSetPrice } from '../price/use-set-price'
 import { keepPageFacts, officeWaitDoorsOf, useOrderPage, withPageFacts } from './page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
@@ -983,7 +984,17 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const openRequest = useRef<(id: string) => void>(() => undefined)
   openRequest.current = (id) => door.open(id)
   const askOpen = useCallback((id: string) => openRequest.current(id), [])
-  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen }), [tabsOfReader, toTab, askOpen])
+  // The price of this order: its window over the page, for who sets prices; once set, the order and what waits on it are read again.
+  const { open: setPrice, window: priceWindow } = useSetPrice({
+    kind: 'ORDER',
+    recordId: orderId,
+    permissions: session.permissions,
+    onDone: () => {
+      void load()
+      afterWriteRef.current()
+    },
+  })
+  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen, setPrice }), [tabsOfReader, toTab, askOpen, setPrice])
   const page = useOrderPage({
     api,
     kind: 'ORDER',
@@ -1192,6 +1203,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     />
     {/* owr-s2-f2a (finish row 5): the customer's own columns' window (the Sent page's ONE window), over the page. */}
     {ownColumns.window}
+    {priceWindow}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
     {/* owr-s3-asks (N14 item 7): the proof of a made-to-measure line: the ONE "Ask a partner to approve" window, on the line. */}

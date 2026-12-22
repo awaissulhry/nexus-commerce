@@ -56,7 +56,7 @@ describe('N14: the ONE count', () => {
   })
 
   it('money asks are marked, every kind has its words on both sides, and a file names what was asked for', () => {
-    expect(ORDER_WAIT_KINDS.filter((kind) => isMoneyWait(kind, 'PORTAL'))).toEqual(['ACCEPT', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'])
+    expect(ORDER_WAIT_KINDS.filter((kind) => isMoneyWait(kind, 'PORTAL'))).toEqual(['ACCEPT', 'PRICE', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'REVISION_REFUSED'])
     // End check (th9 step 13): the changed order and its "no" are money in the portal only (answered there with its prices); in the
     // office every reader of the order counts them — Sales, who sees no price, makes the change and asks for the yes.
     expect(ORDER_WAIT_KINDS.filter((kind) => isMoneyWait(kind, 'OFFICE'))).toEqual(['DEPOSIT', 'REST', 'PAYMENT_NOTICE'])

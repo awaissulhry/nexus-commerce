@@ -48,6 +48,7 @@ import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · o
 import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 item 3: the chat's title = the band's (ONE rule)
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs, type RecordTab } from '../model' // owr-s2-4 (C-O7)
+import { useSetPrice } from '../price/use-set-price'
 import { officeWaitDoorsOf, useOrderPage, withPageFacts } from '../record/page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
@@ -860,10 +861,12 @@ function OfficeDraftContainer() {
   // confirmed order's own parts; a row opens this page's Files or Changes tab (a tab this reader has), else its words.
   const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])
   const toTab = useCallback((tab: RecordTab) => (requestId ? router.replace(`${officeDraftHref(prefix, requestId)}${tab === 'overview' ? '' : `&tab=${tab}`}`, { scroll: false }) : undefined), [router, prefix, requestId])
+  // The price of a sent order: its window over the page, for who sets prices.
+  const { open: setPrice, window: priceWindow } = useSetPrice({ kind: 'REQUEST', recordId: record?.request.status === 'SENT' ? record.request.id : null, permissions: session.permissions, onDone: () => void read() })
   const waitDoors = useMemo(() => {
-    const doors = officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null })
+    const doors = officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice })
     return { ...doors, APPROVAL: doors.CHANGE_REQUEST } // a Draft / Sent order has no Production dates: every yes waits in Changes
-  }, [tabsOfReader, toTab])
+  }, [tabsOfReader, toTab, setPrice])
   const page = useOrderPage({
     api,
     kind: 'REQUEST',
@@ -1068,6 +1071,7 @@ function OfficeDraftContainer() {
         {view}
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
+      {priceWindow}
       <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} onSend={design.look.onSend} onClose={design.look.onClose} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {ownWin && record ? (

@@ -166,8 +166,8 @@ describe('F-PR-09 — which act a request offers, and why it is held', () => {
     expect(overrideHeld(OPEN, 'decide', { ...CAN, offline: true })).toEqual({ key: 'held.offline' })
   })
 
-  it('the customer’s own word mirrors the API’s four kinds; every kind but a concession or a signature may be decided for them', () => {
-    expect([...OWN_WORD_KINDS].sort()).toEqual(['CONCESSION', 'PROOF', 'REVISED_ORDER', 'SIGNATURE'])
+  it('the customer’s own word mirrors the API’s own-word kinds; every kind but a concession or a signature may be decided for them', () => {
+    expect([...OWN_WORD_KINDS].sort()).toEqual(['CONCESSION', 'ORDER_PRICE', 'PROOF', 'REVISED_ORDER', 'SIGNATURE'])
     // owr-ov-a39a48 (BLOCKS A48): mirror of approvals-out/rules NEVER_DECIDED_KINDS.
     expect([...NEVER_DECIDED_KINDS].sort()).toEqual(['CONCESSION', 'SIGNATURE'])
     for (const kind of APPROVAL_KINDS.filter((one) => !NEVER_DECIDED_KINDS.includes(one))) expect(overrideHeld({ ...OPEN, kind }, 'decide', CAN), kind).toBeNull()

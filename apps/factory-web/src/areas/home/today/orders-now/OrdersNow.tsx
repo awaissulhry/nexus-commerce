@@ -24,6 +24,7 @@ import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
+import { PriceCards, usePriceCards } from '../price-cards/PriceCards'
 import './orders-now.css'
 
 type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'failed' }
@@ -124,6 +125,8 @@ function Now() {
   // owr-s2-5: the departments as the server names them (a DEPT value, a department's face in "Last changes").
   const { departments: named } = useDepartments(orders ? api : null)
   const pictures = useMemo(() => pictureReader(api), [api])
+  // The orders whose price this person sets: each a card with its own window.
+  const prices = usePriceCards()
   const rows = first.status === 'ready' ? first.value.rows : null
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
@@ -220,13 +223,14 @@ function Now() {
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
         {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
             its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length : null}>
+        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length + prices.rows.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length + prices.rows.length : null}>
           {!ready ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : needs.length + rowsNeeding.length === 0 ? (
+          ) : needs.length + rowsNeeding.length + prices.rows.length === 0 ? (
             <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
+              <PriceCards cards={prices} />
               {needs.map((need) => (
                 <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
               ))}

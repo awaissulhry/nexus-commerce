@@ -1,0 +1,59 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Button } from '@nexus/ui/primitives'
+import { RowCard } from '../../../../lib/orders-sheet/view/OfficeCards'
+import { pictureReader } from '../../../../lib/record-picture/api'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
+import { officeDraftHref } from '../../../sales/customers/record/drafts/model'
+import { orderHref } from '../../../sales/orders/list/sheet/model'
+import { readPricesWaiting, type PriceWaiting } from '../../../sales/orders/price/api'
+import { setsPrices } from '../../../sales/orders/price/model'
+import { SetPriceWindow } from '../../../sales/orders/price/SetPriceWindow'
+import { usePriceWords } from '../../../sales/orders/price/words'
+
+/** The orders whose price this person has to set; none for anybody else (they are never asked, so nothing is read). */
+export function usePriceCards(): { readonly rows: readonly PriceWaiting[]; readonly reload: () => void } {
+  const api = useOfficeApi()
+  const { permissions } = useOfficeSession()
+  const mine = setsPrices(permissions)
+  const [rows, setRows] = useState<readonly PriceWaiting[]>([])
+  const load = useCallback((signal?: AbortSignal) => (mine ? readPricesWaiting(api, signal).then(setRows, () => undefined) : undefined), [api, mine])
+  useEffect(() => {
+    const abort = new AbortController()
+    void load(abort.signal)
+    return () => abort.abort()
+  }, [load])
+  return { rows, reload: () => void load() }
+}
+
+/** The cards of Today: "Set the price" opens its window here; the person stays on Today. */
+export function PriceCards({ cards, onChanged }: { readonly cards: ReturnType<typeof usePriceCards>; readonly onChanged?: () => void }) {
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const prefix = companyPrefix(session.company?.code ?? '')
+  const p = usePriceWords()
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const [open, setOpen] = useState<PriceWaiting | null>(null)
+  return (
+    <>
+      {cards.rows.map((row) => (
+        <RowCard
+          key={`${row.kind}:${row.recordId}`}
+          tone={row.state === 'TOO_HIGH' ? 'red' : 'emerald'}
+          picture={<RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.recordId} number={row.number ?? ''} size="phone" read={pictures} />}
+          title={[p(`card.${row.state}`), row.subject || null].filter(Boolean).join(': ')}
+          sub={p('card.sub', { number: row.number ?? p('noNumber'), customer: row.customer, count: row.pieces })}
+          href={row.kind === 'ORDER' ? orderHref(prefix, { id: row.recordId }) : officeDraftHref(prefix, row.recordId)}
+        >
+          <Button size="sm" variant="primary" onClick={() => setOpen(row)}>
+            {p('card.press')}
+          </Button>
+        </RowCard>
+      ))}
+      {open ? <SetPriceWindow of={{ kind: open.kind, recordId: open.recordId }} onClose={() => setOpen(null)} onDone={() => (cards.reload(), onChanged?.())} /> : null}
+    </>
+  )
+}

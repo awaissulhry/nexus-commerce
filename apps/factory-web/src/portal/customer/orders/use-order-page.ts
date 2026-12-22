@@ -85,6 +85,7 @@ export function portalWaitDoorsOf(input: {
     PROBLEM: changes,
     ACCEPTANCE: changes,
     PROMISE: changes,
+    PRICE: () => at(input.tab('lines')),
   }
 }
 

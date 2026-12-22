@@ -1,4 +1,5 @@
 import { PRINT_BACK_ACTION } from '../../production/print-start/take-back'
+import { PRICE_BACK_ACTION, PRICE_GIVEN_ACTION } from '../order-price/rules'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_BACK_ACTION } from '../orders/confirm-back'
 /**
  * The ONE order log, three faces (owb- order workflow, research R-base D; design plan § 5zk C, § 5zl; prototype core.js whoFace
@@ -251,6 +252,9 @@ export const ORDER_LOG_ACTIONS = [
   'DESIGN_READY',
   // The confirm, and the start of the work, taken back.
   'CONFIRM_TAKEN_BACK',
+  // The price of the order set, and taken back: never an amount.
+  'PRICE_GIVEN',
+  'PRICE_TAKEN_BACK',
   'PRINT_STARTED',
   'PRINT_TAKEN_BACK',
   'DESIGNER_CONTACT',
@@ -344,6 +348,8 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   DESIGN_READY: 'image',
   // Icons the log already draws (LOG_ICONS): no new icon.
   CONFIRM_TAKEN_BACK: 'rotate-ccw',
+  PRICE_GIVEN: 'tag',
+  PRICE_TAKEN_BACK: 'rotate-ccw',
   PRINT_STARTED: 'circle-check',
   PRINT_TAKEN_BACK: 'rotate-ccw',
   DESIGNER_CONTACT: 'lock',
@@ -409,6 +415,8 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.approvalYes': 'CONFIRMED',
   [CONFIRM_AGAIN_ACTION]: 'CONFIRMED',
   [CONFIRM_BACK_ACTION]: 'CONFIRM_TAKEN_BACK',
+  [PRICE_GIVEN_ACTION]: 'PRICE_GIVEN',
+  [PRICE_BACK_ACTION]: 'PRICE_TAKEN_BACK',
   'orders.changePromise': 'PROMISE_MOVED',
   [PICTURE_SET_ACTION]: 'PICTURE_SET',
   'orders.changeShipTo': 'DELIVER_TO',

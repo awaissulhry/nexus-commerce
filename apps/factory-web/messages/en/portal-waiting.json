@@ -29,6 +29,7 @@
     "REVISED_ORDER": "Re-confirm the revised order {label}",
     "REPROMISE": "Answer the new date {label}",
     "COUNTER_OFFER": "Answer our suggestion {label}",
+    "ORDER_PRICE": "Answer the price {label}",
     "CONCESSION": "Answer the concession {label}",
     "PROOF": "Approve the design proof {label}",
     "SIGNATURE": "Sign {label}",
@@ -40,6 +41,7 @@
     "reconfirm": "Re-confirm",
     "answerDate": "Answer",
     "answerCounter": "Answer",
+    "answerPrice": "Answer",
     "sign": "Sign",
     "view": "View",
     "pay": "Pay"

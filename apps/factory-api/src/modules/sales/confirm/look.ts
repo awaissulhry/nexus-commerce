@@ -1,23 +1,17 @@
-import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { officePeopleWho } from '../../../platform/auth/who-may'
 import { serverClock } from '../../../core/time'
+import { NAMES_MAX, setsPrices } from '../order-price/read'
 import { assertMay } from '../orders/access'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { usualDayFor } from '../orders/usual-day'
 import { lookAtConfirmIn, officeRequest, type SentAcceptBody } from '../portal-ordering/office'
 
-/** Who sets our price on an order's line: the order's own right with the price grain (pricing/prices-writes). */
-export const setsPrices = (scope: { readonly companyId: string; readonly partyId: string }) => (actor: Actor): boolean => can(actor, ORDERS_MANAGE, scope) && can(actor, grainPermission('price') as Permission, scope)
-
-/** The most names a sentence says ("Otto Owner or Ada Admin sets it"). */
-const NAMES_MAX = 2
 
 /** The rollback of a look, carrying what the Confirm would have met. */
 class LookAnswer extends Error {

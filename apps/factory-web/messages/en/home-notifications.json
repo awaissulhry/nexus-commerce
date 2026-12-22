@@ -423,6 +423,8 @@
         "customerRefusedDesign": "{customer} refused the design of {record}: it waits on us",
         "customerAcceptedChange": "{customer} accepted the changed order {record}",
         "customerRefusedChange": "{customer} refused the changed order {record}: it waits on us",
+        "customerAcceptedPrice": "{customer} accepted the price of {record}",
+        "customerRefusedPrice": "{customer} finds the price of {record} too high: it waits on us",
         "customerApprovedSample": "{customer} approved the sample of {record}",
         "customerApprovedSampleChanges": "{customer} approved the sample of {record} with changes: read them in its thread",
         "customerRefusedSample": "{customer} refused the sample of {record}: it waits on us",

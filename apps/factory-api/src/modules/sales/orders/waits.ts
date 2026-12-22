@@ -20,6 +20,7 @@ import type { DraftWriter } from '../portal-ordering/writer'
 import { mayOn, officeContextOf, type OrderScope } from './access'
 import { orderDesignRecords } from './design-records'
 import type { Reader } from './store'
+import { priceFactsOf, priceRecordOf } from '../order-price/facts'
 
 /**
  * N14 (owner round 2026-12-17, Session 3 PR 2): what waits on each order, and for whom — the ONE read behind both order lists, both
@@ -109,6 +110,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   const records = [...(orderIds.length > 0 ? [{ recordType: 'SalesOrder', recordId: { in: orderIds } }] : []), ...(requestIds.length > 0 ? [{ recordType: 'PortalOrderRequest', recordId: { in: requestIds } }] : [])]
 
   await approvalsThatWait(db, reader, orders, requestIds, scopeOf, add)
+  await pricesThatWait(db, reader, orderIds, requestIds, scopeOf, add)
 
   // The asks: a change the customer asked (ours to answer), and our counter-offer — theirs while it is open, ours again once they said
   // yes or it lapsed; a no withdraws the ask (production/brand/facts.ts, B-PR-26: the same reading).
@@ -153,6 +155,33 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
 }
 
 type Add = (id: string | null | undefined, partyId: string, fact: WaitFact, money?: boolean) => void
+
+/**
+ * The price of the order: a line still to be priced is ours; asked of the customer it is theirs, on the order or on the request it was; too
+ * high is ours again, while it is still the price they answered. (A sent order's missing price is its own page's card: ../order-price/read.)
+ */
+async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonly string[], requestIds: readonly string[], scopeOf: ReadonlyMap<string, OrderScope>, add: Add): Promise<void> {
+  for (const row of orderIds.length === 0 ? [] : await db.salesOrderLine.groupBy({ by: ['orderId', 'partyId'], where: { orderId: { in: [...orderIds] }, takenOut: false, priceToFollow: true }, _min: { createdAt: true } })) {
+    if (row._min.createdAt) add(row.orderId, row.partyId, { kind: 'PRICE_MISSING', since: row._min.createdAt, door: { to: 'PRICE', id: row.orderId } })
+  }
+  const was = orderIds.length === 0 ? [] : await db.portalOrderRequest.findMany({ where: { salesOrderId: { in: [...orderIds] } }, select: { id: true, salesOrderId: true } })
+  const orderOf = new Map<string, string>([...orderIds.map((id) => [id, id] as const), ...requestIds.map((id) => [id, id] as const), ...was.map((row) => [row.id, row.salesOrderId!] as const)])
+  if (orderOf.size === 0) return
+  const seen = new Set<string>()
+  const now = serverClock.now()
+  for (const ask of await db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['SalesOrder', 'PortalOrderRequest'] }, recordId: { in: [...orderOf.keys()] } }, select: { id: true, recordId: true, partyId: true, status: true, createdAt: true, dueAt: true, answeredAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })) {
+    const id = orderOf.get(ask.recordId)!
+    if (seen.has(id)) continue
+    seen.add(id)
+    const scope = scopeOf.get(id)
+    if (!scope || !reader.seesApprovals(scope)) continue
+    if (ask.status === 'OPEN') add(id, ask.partyId, { kind: 'PRICE', since: ask.createdAt, due: ask.dueAt, door: { to: 'APPROVAL', id: ask.id } })
+    else if (ask.status === 'REFUSED') {
+      const record = await priceRecordOf(db, orderIds.includes(id) ? 'ORDER' : 'REQUEST', id)
+      if (record && (await priceFactsOf(db, record, now)).state === 'TOO_HIGH') add(id, ask.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.createdAt, door: { to: 'PRICE', id } })
+    }
+  }
+}
 
 /** A day is late once it is over, not from its first minute. */
 const endOfDay = (day: Date | null): Date | null => (day === null ? null : new Date(day.getTime() + 86_400_000))

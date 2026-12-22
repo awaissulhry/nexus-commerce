@@ -29,7 +29,8 @@
     "FABRIC": "Fabric",
     "TRIM": "Trim",
     "REPROMISE": "New date",
-    "COUNTER_OFFER": "Counter-offer"
+    "COUNTER_OFFER": "Counter-offer",
+    "ORDER_PRICE": "Price"
   },
   "state": {
     "OPEN": "Waiting for the answer",
@@ -61,7 +62,8 @@
         "FABRIC": "Fabric",
         "TRIM": "Trim",
         "REPROMISE": "New date",
-        "COUNTER_OFFER": "Counter-offer"
+        "COUNTER_OFFER": "Counter-offer",
+        "ORDER_PRICE": "Price for this order"
       },
       "hint": "The photos and the spec of what {company} asks you to approve. Open a photo full size; mark it to show us a spot."
     },

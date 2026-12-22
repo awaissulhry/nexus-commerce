@@ -265,6 +265,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.customerRefusedDesign': { en: '{customer} refused the design of {record}: it waits on us', it: '{customer} ha rifiutato il design di {record}: ora tocca a noi' },
   'notifications.orders.customerAcceptedChange': { en: '{customer} accepted the changed order {record}', it: '{customer} ha accettato l’ordine modificato {record}' },
   'notifications.orders.customerRefusedChange': { en: '{customer} refused the changed order {record}: it waits on us', it: '{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi' },
+  'notifications.orders.customerAcceptedPrice': { en: '{customer} accepted the price of {record}', it: '{customer} ha accettato il prezzo di {record}' },
+  'notifications.orders.customerRefusedPrice': { en: '{customer} finds the price of {record} too high: it waits on us', it: '{customer} trova troppo alto il prezzo di {record}: ora tocca a noi' },
   'notifications.orders.customerApprovedSample': { en: '{customer} approved the sample of {record}', it: '{customer} ha approvato il campione di {record}' },
   'notifications.orders.customerApprovedSampleChanges': { en: '{customer} approved the sample of {record} with changes: read them in its thread', it: '{customer} ha approvato il campione di {record} con modifiche: leggile nella sua conversazione' },
   'notifications.orders.customerRefusedSample': { en: '{customer} refused the sample of {record}: it waits on us', it: '{customer} ha rifiutato il campione di {record}: ora tocca a noi' },

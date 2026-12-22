@@ -58,7 +58,8 @@
   },
   "verb": {
     "APPROVE": "Approve",
-    "RECONFIRM_ORDER": "Review"
+    "RECONFIRM_ORDER": "Review",
+    "ACCEPT_PRICE": "Review"
   },
   "held": {
     "preview": "This is a preview: it is read-only.",
@@ -82,7 +83,8 @@
     "FABRIC": "Fabric",
     "TRIM": "Trim",
     "REPROMISE": "New date",
-    "COUNTER_OFFER": "Counter-offer"
+    "COUNTER_OFFER": "Counter-offer",
+    "ORDER_PRICE": "Price for this order"
   },
   "status": {
     "OPEN": "Waiting for your answer",
@@ -224,6 +226,12 @@
         "APPROVED_body": "We then carry out your request as we suggested.",
         "REFUSED": "Decline our suggestion",
         "REFUSED_body": "Your request is withdrawn: tell us why."
+      },
+      "ORDER_PRICE": {
+        "APPROVED": "Yes, this price is fine",
+        "APPROVED_body": "It counts for this order.",
+        "REFUSED": "Too high",
+        "REFUSED_body": "Tell us why, or what you had in mind. The order goes on: we come back to you."
       }
     }
   },

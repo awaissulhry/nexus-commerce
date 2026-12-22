@@ -42,6 +42,7 @@ export const PARTNER_TASK_KINDS = [
   'REPORT_PROGRESS',
   'ANSWER_QUESTIONNAIRE',
   'RECONFIRM_ORDER',
+  'ACCEPT_PRICE',
 ] as const
 export type PartnerTaskKind = (typeof PARTNER_TASK_KINDS)[number]
 export const isPartnerTaskKind = (value: unknown): value is PartnerTaskKind => typeof value === 'string' && (PARTNER_TASK_KINDS as readonly string[]).includes(value)
@@ -98,6 +99,8 @@ export const KIND_RULES: Readonly<Record<PartnerTaskKind, KindRule>> = Object.fr
   REPORT_PROGRESS: rule({ it: "Comunica l'avanzamento", en: 'Report progress' }, { it: "Comunica l'avanzamento di {label}", voi: "Comunicate l'avanzamento di {label}", en: 'Report the progress of {label}' }, [PORTAL_COMMENT], 'orders', { it: 'avanzamenti da comunicare', en: 'progress to report' }, 'ORDERS'),
   ANSWER_QUESTIONNAIRE: rule({ it: 'Compila', en: 'Fill in' }, { it: 'Compila il questionario {label}', voi: 'Compilate il questionario {label}', en: 'Fill in questionnaire {label}' }, [PORTAL_COMMENT], 'documents', { it: 'questionari da compilare', en: 'questionnaires to fill in' }, 'DOCUMENTS'),
   RECONFIRM_ORDER: rule({ it: 'Riconferma', en: 'Re-confirm' }, { it: "Riconferma l'ordine modificato {label}", voi: "Riconfermate l'ordine modificato {label}", en: 'Re-confirm the changed order {label}' }, [PORTAL_APPROVE], 'orders', { it: 'da riconfermare', en: 'to re-confirm' }, 'ORDERS', 'price'),
+  // Our price for one order: yes, or "too high" with words.
+  ACCEPT_PRICE: rule({ it: 'Accetta il prezzo', en: 'Accept the price' }, { it: 'Accetta: {label}', voi: 'Accettate: {label}', en: 'Accept: {label}' }, [PORTAL_APPROVE], 'orders', { it: 'prezzi da accettare', en: 'prices to accept' }, 'ORDERS', 'price'),
 })
 
 /**

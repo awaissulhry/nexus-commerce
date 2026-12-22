@@ -58,7 +58,8 @@
   },
   "verb": {
     "APPROVE": "Approva",
-    "RECONFIRM_ORDER": "Esamina"
+    "RECONFIRM_ORDER": "Esamina",
+    "ACCEPT_PRICE": "Esamina"
   },
   "held": {
     "preview": "Questa è un'anteprima: si può solo leggere.",
@@ -82,7 +83,8 @@
     "FABRIC": "Tessuto",
     "TRIM": "Accessorio",
     "REPROMISE": "Nuova data",
-    "COUNTER_OFFER": "Controproposta"
+    "COUNTER_OFFER": "Controproposta",
+    "ORDER_PRICE": "Prezzo per questo ordine"
   },
   "status": {
     "OPEN": "In attesa della vostra risposta",
@@ -224,6 +226,12 @@
         "APPROVED_body": "Poi eseguiamo la vostra richiesta come proposto.",
         "REFUSED": "Rifiutate la nostra proposta",
         "REFUSED_body": "La vostra richiesta viene ritirata: diteci perché."
+      },
+      "ORDER_PRICE": {
+        "APPROVED": "Sì, il prezzo va bene",
+        "APPROVED_body": "Vale per questo ordine.",
+        "REFUSED": "Troppo alto",
+        "REFUSED_body": "Diteci perché, o che cosa avevate in mente. L’ordine va avanti: vi rispondiamo."
       }
     }
   },
