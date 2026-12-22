@@ -29,6 +29,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import { activeTenants, asSystem, systemContext } from '../../outbox/system'
 import { recordLabelOf } from '../../threads/labels'
 import { mayOnThread, resolveRecord } from '../../threads/records'
+import { ownOrderHolds } from '../../threads/order-wall' // the designer's wall
 import { officeOf } from '../tasks'
 // B-TH-096 (threads plan TH-9, N16): a reminder on a message I shared with the customer is a follow-up that stops on their answer.
 import { isFollowUp, stopAnsweredFollowUps } from '../../threads/follow-ups'
@@ -188,7 +189,7 @@ export async function setReminder(caller: CommandCaller, body: SetBody, idempote
     const problems = [...whenProblems(body, now), ...noteProblems(body.note)]
     if (problems.length > 0) throw new ValidationError('The reminder is not valid.', problems)
     const found = await resolveRecord(tx, body.record.type, body.record.id)
-    if (!found || !mayOnThread(actor, THREADS_READ, body.record.type, found)) throw new NotFoundError('Record not found.')
+    if (!found || !mayOnThread(actor, THREADS_READ, body.record.type, found) || !(await ownOrderHolds(tx, context, body.record, found))) throw new NotFoundError('Record not found.')
     const label = await recordLabelOf(tx, body.record.type, body.record.id)
     if (label === null) throw new NotFoundError('Record not found.')
     if (body.messageId) {

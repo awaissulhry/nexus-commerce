@@ -437,6 +437,25 @@ export function saysOf(design: PaperDesign, papers: readonly Paper[], language: 
   return { words: words ? (words.length > 90 ? `${words.slice(0, 89).trimEnd()}…` : words) : null, pictures: things.some((thing) => thing.kind === 'picture') }
 }
 
+/** Words that stand in one language only: the thing, a paper it is on, and the language that has none. */
+export interface Unsaid {
+  readonly id: string
+  readonly paper: Paper
+  readonly language: DocumentLanguage
+}
+
+/** The first words on these papers that stand in one language only (`languages`: the ones the papers will be in); null: all are said. */
+export function unsaidOn(design: PaperDesign, papers: readonly Paper[], languages: readonly DocumentLanguage[] = ['it', 'en']): Unsaid | null {
+  for (const paper of papers) {
+    for (const { thing } of PARTS.flatMap((part) => shownRows(design, part, paper)).flatMap((row) => row.cells)) {
+      if (thing.kind !== 'text' && thing.kind !== 'signature') continue
+      const language = languages.find((name) => thing.words[name].trim() === '' && thing.words[otherLanguage(name)].trim() !== '')
+      if (language) return { id: thing.id, paper, language }
+    }
+  }
+  return null
+}
+
 /** Whether the words a person wrote on this paper speak of paying: the designer then says where the company's own account stands. It stops nobody. */
 export const paysInWords = (design: PaperDesign, paper: Paper, language: DocumentLanguage, words: Readonly<Record<string, Readonly<Record<string, string>>>>): boolean =>
   speaksOfPaying([wordsOn(design, paper, language), ...(takesOwnColumns(paper) ? wordsOfColumns(words) : [])].join('\n'))

@@ -1,7 +1,7 @@
 /*
- * Production › Floor control › Help calls (SCR-142): LAYOUT only — the page head, the tiles, Calls by hour beside Who is
- * called on a wide screen (one column on a narrow one), the list's cells, the call's detail and the dialogs. The controls
- * are the design system's; semantic tokens only. No page max-width (Owner rule 2026-10-29): the page fills the main area.
+ * Production › Floor control › Help calls (SCR-142): LAYOUT only — the page head, the open calls first, then the tiles, Calls by
+ * hour and Who is called one under the other (no empty half beside a long table), the list's cells, the call's detail and the
+ * dialogs. The controls are the design system's; semantic tokens only. No page max-width (Owner rule 2026-10-29): the page fills the main area.
  */
 .fw-cl {
   display: flex;
@@ -20,17 +20,12 @@
   min-width: 0;
 }
 
-.fw-cl-actions,
 .fw-cl-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-cl-inline {
   gap: var(--nds-space-4);
+  min-width: 0;
 }
 
 .fw-cl-status {
@@ -78,23 +73,10 @@
   font-weight: 600;
 }
 
-/* Calls by hour (2 parts) beside Who is called (1 part) from 1100 px; alone, Who is called takes the row. */
-.fw-cl-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-14);
-  align-items: stretch;
+/* A tile below brings the list it filters into view. */
+.fw-cl-first {
   min-width: 0;
-}
-
-@media (min-width: 1100px) {
-  .fw-cl-grid {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-
-  .fw-cl-grid.solo {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  scroll-margin-top: var(--nds-space-16);
 }
 
 .fw-cl-card {

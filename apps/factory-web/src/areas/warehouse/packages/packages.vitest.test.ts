@@ -5,8 +5,8 @@ import { ApiError } from '../../../lib/api/errors'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { fullSchema, officePackageSchema, type OfficePackage } from './api'
-import { benched, FULL, lacking, missingLine, pack, PIECES, sent, stopped, toPack } from './fixtures'
-import { addPiece, askedByOrder, benchLines, countOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, pickFirst, picturesOf, refusalOf, rowKeyOf, rowsFound, undoable, waysOf } from './model'
+import { benched, FULL, lacking, missingLine, pack, piece, PIECES, sent, stopped, toPack } from './fixtures'
+import { addPiece, askedByOrder, benchLines, countOf, goingOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, pickFirst, picturesOf, refusalOf, rowKeyOf, rowsFound, undoable, waysOf } from './model'
 import { PackageCard, type CardActions } from './view/PackageCard'
 import { PackagesSettingsView } from './view/PackagesSettingsView'
 import { officeWordsOf } from './words'
@@ -78,6 +78,18 @@ describe('the cards', () => {
     expect(askedByOrder([lacking(), toPack()])).toEqual({ 'order-0112': 1, 'order-0114': 2 })
     expect(picturesOf(lacking()).shown.map((entry) => [entry.count, entry.ready])).toEqual([[1, true], [2, true], [1, false]])
   })
+  it('to pack: what goes, never what stays on its order; the piece that goes instead, and one it waits for, count', () => {
+    const [suit, hoodie] = toPack().lines
+    const other = piece('Vest', 'M', '0115')
+    const left = toPack({ orders: [...toPack().orders, { id: other.order.id, number: other.order.number }], lines: [{ ...suit!, answered: { answer: 'REPLACED', keeps: 0, instead: { piece: other, quantity: 1 }, waitUntil: null, offers: [] } }, { ...hoodie!, answered: { answer: 'LEFT_OUT', keeps: 0, instead: null, waitUntil: null, offers: [] } }] })
+    expect(card(left)).toContain('1 piece from 1 order')
+    expect(card(left)).not.toContain('SEED-SO-0114')
+    expect(goingOf(left).shares.map((share) => [share.piece.name, share.quantity])).toEqual([['Vest', 1]])
+    expect(goingOf(left).orders.map((order) => order.id)).toEqual(['order-0115'])
+    expect(goingOf(toPack({ lines: [{ ...hoodie!, answered: { answer: 'WAIT_UNTIL', keeps: 1, instead: null, waitUntil: '2026-12-29', offers: [] } }] })).count).toBe(2)
+    // Until it is agreed it is what they ask for.
+    expect(goingOf(sent()).count).toBe(4)
+  })
   it('"Do it so" sends what the packing table proposes', () => {
     expect(benchLines(benched())).toEqual([{ lineId: 'hoodie', answer: 'LEFT_OUT', keeps: 1, instead: null, waitUntil: null }])
   })
@@ -107,6 +119,17 @@ describe('"New package…"', () => {
 
 describe('drawn', () => {
   const RAW = /\b(card|facts|warn|missing|way|foot|bench|act|held|settings|kinds)\.[a-zA-Z_]+/
+  it('a price on no shipment is said with its sum, only to who sees prices', () => {
+    const lost = toPack({ transport: { payer: 'CUSTOMER', price: 2400, currency: 'EUR' }, unbilled: 2400 })
+    expect(card(lost)).toMatch(/The transport price of [^<]*24[^<]* is on no shipment now: bill it by hand/)
+    expect(card(toPack({ ...lost, unbilled: 0 }))).not.toContain('on no shipment')
+    expect(card(toPack())).not.toContain('on no shipment')
+  })
+  it('a picture of a stored file is drawn through this app, never by its bare address', () => {
+    const [suit] = pack().lines
+    const html = card(pack({ lines: [{ ...suit!, piece: { ...suit!.piece, picture: { url: '/local-files?token=seed', expiresAt: '2027-01-01T00:00:00.000Z' } } }] }))
+    expect(html).toContain('src="/api/local-files?token=seed"')
+  })
   it.each(LOCALES)('every card in %s, with no raw key', (locale) => {
     for (const value of [pack(), lacking(), sent(), toPack(), benched(), stopped(), pack({ state: 'REFUSED', stage: 'REFUSED', main: null })]) expect(card(value, {}, locale), `${value.id} ${value.state}`).not.toMatch(RAW)
   })

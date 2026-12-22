@@ -1,8 +1,8 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
-import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -14,7 +14,8 @@ import { partnerCallerOf, partnerReaderOf } from '../search/partner/session'
 import type { AttachmentView } from './contract'
 import { openPartnerRecord } from './partner/service'
 import { mayOnThread } from './records'
-import { contextOf, officeRecord, visibleAttachments, type RecordRef } from './threads'
+import { openedRecord } from './office-record'
+import { contextOf, visibleAttachments, type RecordRef } from './threads'
 import { draftKeyOf } from './draft-keys'
 import { goneGroupIds, notOnGoneGroupsOrNone } from './chat/gone-groups' // owr-s1-l48b
 
@@ -174,8 +175,7 @@ async function officeWriter(caller: CommandCaller, record: RecordRef): Promise<O
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('A draft is kept for whoever may write on this conversation.')
   return context
 }

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { PackageStage } from '@nexus/factory-domain/shipping-packages/rules'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { Card, EmptyState } from '@nexus/ui/components'
+import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import type { Piece, Share } from '../api'
 import { pictureSet, pieceName, STAGE_TONE, type Translate } from '../model'
 
@@ -12,7 +13,7 @@ export function PiecePicture({ piece, count }: { readonly piece: Pick<Piece, 'na
   return (
     <span className="fw-ppk-pic">
       {/* The picture says what the words beside it say already. */}
-      {piece.picture ? <img src={piece.picture.url} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
+      {piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={20} aria-hidden />} /> : <Shirt size={20} aria-hidden />}
       {count !== undefined && count > 1 ? <span className="fw-ppk-pic-count">{count}</span> : null}
     </span>
   )

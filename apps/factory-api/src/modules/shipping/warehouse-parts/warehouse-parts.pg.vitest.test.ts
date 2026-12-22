@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { callerFor } from '../../../core/command'
 import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
@@ -43,9 +44,11 @@ const read = async (id: string): Promise<Json> => {
 }
 const send = async (id: string, pieces: Json[], to: Json, more: Json = {}) => post('warehouse', parts(id), { pieces, to, transportBy: 'CARRIER', carrierName: 'Seed Courier', packages: 1, grossWeightKg: '1.5', ...more })
 const refusal = (body: Json): string => body.error?.issues?.[0]?.path ?? JSON.stringify(body)
+/** An office person with these rights, for what has no route of its own in this world. */
+const person = (...permissions: Permission[]) => callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] })
+const PRICE = 'money.price' as Permission
 const notesToBill = async (): Promise<Json[]> => {
-  const finance = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [{ permissions: ['invoices.view', 'invoices.manage', 'money.price' as never], companies: 'all', sites: 'all', parties: 'all' }] })
-  return ((await shippedNotInvoiced(finance, { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.ddts)
+  return ((await shippedNotInvoiced(person('invoices.view', 'invoices.manage', PRICE), { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.ddts)
 }
 
 /** Three garments of the customer's second order, left with the way to our warehouse, arrived there. */
@@ -123,7 +126,7 @@ describe('one piece to one rider, the others stay', () => {
     expect(legs.find((leg) => leg.shipmentId === id)).toMatchObject({ gone: 1, may: { sendOn: false } })
     expect(refusal((await post('warehouse', `/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })).body)).toBe('refusal/PARTS_LEFT')
     expect(refusal((await post('warehouse', `/shipping/shipments/${id}/ddt`, {})).body)).toBe('refusal/PARTS_LEFT')
-    const boxes = await callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [] }).withClient((client) => warehouseBoxes(client, { companyId: w.companyId, partyId: w.alpha }, []))
+    const boxes = await person().withClient((client) => warehouseBoxes(client, { companyId: w.companyId, partyId: w.alpha }, []))
     expect(boxes.map((box) => box.shipmentId)).not.toContain(id)
   })
 
@@ -157,7 +160,7 @@ describe('one piece to one rider, the others stay', () => {
   })
 
   it('the customer sees what left and what is still there, never who sent it; another brand sees nothing', async () => {
-    const seen = async (partyId: string) => callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [] }).withClient((client) => atWarehouseOf(client, { partyId, shipmentIds: [id] }))
+    const seen = async (partyId: string) => person().withClient((client) => atWarehouseOf(client, { partyId, shipmentIds: [id] }))
     expect((await seen(w.alpha)).get(id)).toMatchObject({ left: 2, sentOn: false, parts: [{ pieces: 1, to: 'Made-up Rider, Milano', carrierName: 'Seed Courier', trackingNumber: 'SEED-1' }] })
     expect((await seen(w.beta)).size).toBe(0)
   })
@@ -196,7 +199,7 @@ describe('one piece to one rider, the others stay', () => {
     expect((await notesToBill()).filter((note) => note.shipmentId === id).map((note) => note.number)).toEqual([rest.body.note])
     expect(refusal((await post('warehouse', `/shipping/warehouse-parts/${first.partId}/take-back`, { reason: 'once more' })).body)).toBe('refusal/TAKEN_BACK')
     // Its paper is gone with it; the other one's prints, as a PDF.
-    const warehouse = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [{ permissions: ['shipping.view'], companies: 'all', sites: 'all', parties: 'all' }] })
+    const warehouse = person('shipping.view')
     await expect(partPapers(processFiles(), warehouse, first.partId)).rejects.toThrow('There is no paper of these pieces.')
     expect((await partPapers(processFiles(), warehouse, rest.body.partId)).pdf.subarray(0, 5).toString()).toBe('%PDF-')
     const refusedPaper = await post('warehouse', `/shipping/warehouse-parts/${first.partId}/papers`)
@@ -217,8 +220,7 @@ describe('without a note, and two at once', () => {
     const goods = (await read(id)).goods as Json[]
     expect((await read(id)).note).toBe(false)
     const queued = async () => {
-      const finance = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [{ permissions: ['invoices.view', 'money.price' as never], companies: 'all', sites: 'all', parties: 'all' }] })
-      return ((await shippedNotInvoiced(finance, { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.shipments).filter((row: Json) => row.shipmentId === id).length
+      return ((await shippedNotInvoiced(person('invoices.view', PRICE), { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.shipments).filter((row: Json) => row.shipmentId === id).length
     }
     const one = await send(id, [{ shipmentLineId: goods[0]!.shipmentLineId, quantity: 1 }], rider('Made-up Rider'))
     expect(one.status, one.text).toBe(201)

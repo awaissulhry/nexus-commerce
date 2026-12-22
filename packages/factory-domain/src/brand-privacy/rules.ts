@@ -114,11 +114,11 @@ export function addressFor<T>(address: T, sees: Pick<DesignerSees, 'address' | '
 export const CUSTOMER_DDT_SOURCES: readonly string[] = Object.freeze(['RepairOrder', 'ReturnAuthorisation', 'ShipmentWarehousePart'])
 
 /**
- * A file of the brand's papers (it prints where the goods go): a shipment's, a parcel's, and a DDT of a shipment or of a repair or a
+ * A file of the brand's papers (it prints where the goods go): a shipment's, a parcel's, a package's (the customer's own label), and a DDT of a shipment or of a repair or a
  * return. A DDT to a workshop or a supplier (a subcontract order, a supplier claim) is none; a DDT not found is none either.
  */
 export function isBrandPaper(recordType: string, ddt?: { readonly shipmentId: string | null; readonly sourceType: string | null } | null): boolean {
-  if (recordType === 'Shipment' || recordType === 'Parcel') return true
+  if (recordType === 'Shipment' || recordType === 'Parcel' || recordType === 'Package') return true
   if (recordType !== 'Ddt' || !ddt) return false
   return ddt.shipmentId !== null || CUSTOMER_DDT_SOURCES.includes(ddt.sourceType ?? '')
 }

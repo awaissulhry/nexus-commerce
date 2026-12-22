@@ -97,6 +97,8 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const [other, setOther] = useState<{ readonly id: string; readonly line: OfficeLine } | null>(null)
   const [full, setFull] = useState<{ readonly id: string; readonly value: OfficeFull | null; readonly failed: boolean } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  /** The words that were held because they look like a price: the same words go when they are sent again. */
+  const [priced, setPriced] = useState<string | null>(null)
 
   const turn = useRef(0)
   const told = useRef(onPackages)
@@ -134,7 +136,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
     },
     [t],
   )
-  const act = async (of: OfficePackage, work: () => Promise<OfficePackage>, message: (after: OfficePackage) => string, inWindow = false) => {
+  const act = async (of: OfficePackage, work: () => Promise<OfficePackage>, message: (after: OfficePackage) => string, inWindow = false, typed: string | null = null) => {
     setBusy(of.id)
     setProblem(null)
     try {
@@ -146,7 +148,10 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
       else toast(message(after), 'success')
       onMoved?.()
     } catch (error) {
-      if (inWindow) setProblem(said(error))
+      if (inWindow) {
+        setProblem(said(error))
+        setPriced(refusalOf(error) === 'NAMES_A_PRICE' ? typed : null)
+      }
       else toast(said(error), 'danger')
     } finally {
       setBusy(null)
@@ -158,6 +163,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const choose = (of: OfficePackage, next: Choices) => setChoices((now) => ({ ...now, [of.id]: next }))
   const show = (window: Window) => {
     setProblem(null)
+    setPriced(null)
     setOpen(window)
   }
   const readFull = (id: string) => {
@@ -291,13 +297,14 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
           couriers={fullOf(shown.id)?.value?.couriers ?? []}
           busy={busy === shown.id}
           problem={problem}
+          priced={priced}
           onFirst={(lineId, index) => choose(shown, pickFirst(own(shown), lineId, index))}
           onOther={(line) => setOther({ id: shown.id, line })}
-          onSend={(change: ChangeInput) => void act(shown, () => sendChange(api, shown, change), (after) => named(after.state === 'CHANGED' ? 'done.change' : 'done.changed')(after), true)}
+          onSend={(change: ChangeInput) => void act(shown, () => sendChange(api, shown, change), (after) => named(after.state === 'CHANGED' ? 'done.change' : 'done.changed')(after), true, change.words ?? null)}
           onClose={() => setOpen(null)}
         />
       ) : null}
-      {open?.kind === 'no' && shown ? <NoWindow words={words} pack={shown} busy={busy === shown.id} problem={problem} onSay={(code, own) => void act(shown, () => sayNo(api, shown, code, own), named('done.no'), true)} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'no' && shown ? <NoWindow words={words} pack={shown} busy={busy === shown.id} problem={problem} priced={priced} onSay={(code, own) => void act(shown, () => sayNo(api, shown, code, own, own !== null && own === priced), named('done.no'), true, own)} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'back' && shown ? <TakeBackWindow words={words} pack={shown} busy={busy === shown.id} problem={problem} onTakeBack={() => void act(shown, () => takeBack(api, shown), named('done.takenBack'), true)} onClose={() => setOpen(null)} /> : null}
       {other && otherPack ? (
         <OtherPieceWindow

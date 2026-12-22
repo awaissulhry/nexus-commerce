@@ -47,12 +47,28 @@ export interface DdtRow {
 
 const SHIPMENT_OF_DDT = { number: true, status: true, salesOrderId: true, freightCharge: true, shipTo: true, salesOrder: { select: { currency: true } } } as const satisfies Prisma.ShipmentSelect
 
+type ShipmentOfDdt = Prisma.ShipmentGetPayload<{ select: typeof SHIPMENT_OF_DDT }>
+interface PartOfDdt {
+  readonly id: string
+  readonly shipmentId: string
+  readonly shipTo: unknown
+  readonly shipment: ShipmentOfDdt
+  readonly first: boolean
+  readonly orders: readonly string[]
+}
+/** What a note carried: the whole of its shipment, or some of its pieces (`part`). */
+interface GoodsOfDdt {
+  readonly shipmentId: string
+  readonly shipment: ShipmentOfDdt
+  readonly part: PartOfDdt | null
+}
+
 /**
  * The pieces from our warehouse these notes carried, by the part each names as its source: where they went, the orders they are of, and
  * whether the part is the first of its shipment that stands (the shipment's freight is charged once, with that one).
  */
-async function partsOfDdts(db: Reader, partIds: readonly string[]) {
-  if (partIds.length === 0) return new Map<string, never>()
+async function partsOfDdts(db: Reader, partIds: readonly string[]): Promise<Map<string, PartOfDdt>> {
+  if (partIds.length === 0) return new Map()
   const rows = await db.shipmentWarehousePart.findMany({ where: { id: { in: [...partIds] } }, select: { id: true, shipmentId: true, shipTo: true, seq: true, shipment: { select: SHIPMENT_OF_DDT }, lines: { select: { shipmentLine: { select: { salesOrderLine: { select: { orderId: true } } } } }, orderBy: { id: 'asc' } } } })
   const first = new Map((await db.shipmentWarehousePart.groupBy({ by: ['shipmentId'], where: { shipmentId: { in: rows.map((row) => row.shipmentId) }, takenBackAt: null }, _min: { seq: true } })).map((row) => [row.shipmentId, row._min.seq]))
   return new Map(rows.map((row) => [row.id, { id: row.id, shipmentId: row.shipmentId, shipTo: row.shipTo, shipment: row.shipment, first: first.get(row.shipmentId) === row.seq, orders: [...new Set(row.lines.map((line) => line.shipmentLine.salesOrderLine.orderId))] }]))
@@ -79,29 +95,35 @@ export async function readDdts(db: Reader, where: Prisma.DdtWhereInput, take = 5
     },
   })
   const parts = await partsOfDdts(db, rows.flatMap((row) => (row.shipmentId === null && row.sourceId !== null ? [row.sourceId] : [])))
-  const goods = rows.flatMap((row) => {
+  // A note of a shipment, or of some of its pieces from our warehouse; any other note sells nothing.
+  const goodsOf = (row: (typeof rows)[number]): GoodsOfDdt | null => {
+    if (row.shipmentId !== null && row.shipment !== null) return { shipmentId: row.shipmentId, shipment: row.shipment, part: null }
     const part = row.sourceId === null ? undefined : parts.get(row.sourceId)
-    if (row.shipmentId !== null && row.shipment !== null) return [{ ...row, shipmentId: row.shipmentId, shipment: row.shipment, partId: null, orders: undefined }]
-    return part ? [{ ...row, shipmentId: part.shipmentId, shipment: { ...part.shipment, freightCharge: part.first ? part.shipment.freightCharge : null, shipTo: part.shipTo }, partId: part.id, orders: part.orders }] : []
+    return part ? { shipmentId: part.shipmentId, shipment: part.shipment, part } : null
+  }
+  const goods = rows.flatMap((row) => {
+    const of = goodsOf(row)
+    return of ? [{ row, of }] : []
   })
   // B-OP-045: the orders each DDT's shipment carries (one query for all; several since B-OP-047).
-  const carried = await orderIdsOfShipments(db, goods.map((row) => ({ id: row.shipmentId, salesOrderId: row.shipment.salesOrderId })))
-  return goods.map((row) => ({
+  const carried = await orderIdsOfShipments(db, goods.map(({ of }) => ({ id: of.shipmentId, salesOrderId: of.shipment.salesOrderId })))
+  return goods.map(({ row, of }) => ({
     id: row.id,
     number: row.number,
     date: day(row.documentDate),
     companyId: row.companyId,
     partyId: row.partyId,
-    shipmentId: row.shipmentId,
-    partId: row.partId,
-    shipmentNumber: row.shipment.number,
-    shipmentStatus: row.shipment.status,
-    salesOrderId: row.orders?.[0] ?? row.shipment.salesOrderId,
-    salesOrderIds: row.orders ?? carried.get(row.shipmentId) ?? [row.shipment.salesOrderId],
+    shipmentId: of.shipmentId,
+    partId: of.part?.id ?? null,
+    shipmentNumber: of.shipment.number,
+    shipmentStatus: of.shipment.status,
+    salesOrderId: of.part?.orders[0] ?? of.shipment.salesOrderId,
+    salesOrderIds: of.part?.orders ?? carried.get(of.shipmentId) ?? [of.shipment.salesOrderId],
     cancelled: row.cancellations.length > 0,
-    freightCharge: row.shipment.freightCharge,
-    orderCurrency: row.shipment.salesOrder.currency,
-    shipTo: row.shipment.shipTo,
+    // The freight of the shipment is charged once: with its own note, or with the first of its pieces that stands.
+    freightCharge: of.part && !of.part.first ? null : of.shipment.freightCharge,
+    orderCurrency: of.shipment.salesOrder.currency,
+    shipTo: of.part ? of.part.shipTo : of.shipment.shipTo,
   }))
 }
 

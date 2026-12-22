@@ -22,7 +22,8 @@
     "LETTER": "Sobrio, logo al centro"
   },
   "card": {
-    "picture": "Una fattura con l’aspetto “{look}”"
+    "picture": "Una fattura con l’aspetto “{look}”",
+    "all": "Usa su tutti i {count} documenti"
   },
   "shown": {
     "madeUp": "Mostrato con una fattura inventata.",
@@ -81,7 +82,10 @@
     "bankMissing": "Senza, la fattura non dice dove pagare.",
     "foot": "Parole in fondo",
     "footHint": "Scriveteci: ufficio@example.com",
-    "portal": "Per il portale clienti e le nostre e-mail: logo scuro e nomi"
+    "portal": "Per il portale clienti e le nostre e-mail: logo scuro e nomi",
+    "code": "Un nuovo logo o colore chiede un nuovo codice dalla tua app di autenticazione.",
+    "codeAll": "Un nuovo logo, colore o conto bancario chiede un nuovo codice dalla tua app di autenticazione.",
+    "codeBank": "Un nuovo conto bancario chiede un nuovo codice dalla tua app di autenticazione."
   },
   "missing": {
     "title": "Manca qualcosa",
@@ -201,8 +205,8 @@
     "stays": "Una versione messa in uso non cambia più: ci sono documenti fatti con questa.",
     "newVersion": "Modifica in una nuova versione…",
     "paying": "Queste parole parlano di pagamento. Il conto bancario dell’azienda sta sotto “Come pagare”.",
-    "began": "Questa bozza era già iniziata. Ultima modifica: {time}.",
-    "startWith": "Inizia da “{look}”"
+    "other": "C’è anche un’altra versione iniziata. Non è in uso.",
+    "goOther": "Continua con quella"
   },
   "kept": {
     "at": "Salvato {time}",
@@ -501,7 +505,15 @@
     "go": "Usalo",
     "says": "Ha parole per {name}: “{words}”. Starebbero sui documenti di tutti.",
     "pictures": "Ha un’immagine messa per {name}. Starebbe sui documenti di tutti.",
-    "backOne": "Puoi tornare indietro finché la fattura non è emessa."
+    "backOne": "Puoi tornare indietro finché la fattura non è emessa.",
+    "unsaid": {
+      "it": "Alcune parole ci sono solo in inglese. I documenti in italiano escono senza.",
+      "en": "Alcune parole ci sono solo in italiano. I documenti in inglese escono senza."
+    },
+    "write": {
+      "it": "Scrivi le parole in italiano",
+      "en": "Scrivi le parole in inglese"
+    }
   },
   "invoice": {
     "title": "Il documento",

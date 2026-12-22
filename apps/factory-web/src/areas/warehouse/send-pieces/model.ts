@@ -56,7 +56,7 @@ export const addressOf = (facts: Pick<Pieces, 'addresses'>, draft: Pick<PiecesDr
 /** Whether it crosses a customs border from the country of the warehouse. */
 export const crossesBorder = (facts: Pick<Pieces, 'customs' | 'addresses'>, draft: Pick<PiecesDraft, 'to' | 'typed'>): boolean => {
   const to = addressOf(facts, draft)
-  return to !== null && destinationClassOf(to.country, facts.customs.from, { postalCode: to.postalCode, city: to.city, province: to.province ?? null }) === 'EXPORT'
+  return to !== null && destinationClassOf(to.country, facts.customs.from, { postalCode: to.postalCode, city: to.city }) === 'EXPORT'
 }
 
 /** Why the button waits (null: it does not); a key of the catalogue. */

@@ -7,9 +7,10 @@ import { isApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
 import { designerContactApiOf, type OrderRef } from '../../../lib/designer-contact/api'
 import { onWallChanged } from '../../../lib/designer-contact/bus'
-import { firstNameOf, marksOf, passableTo, saidKey, stripOf } from '../../../lib/designer-contact/model'
+import { firstNameOf, marksOf, passableTo, saidKey, stripOf, usualEnd } from '../../../lib/designer-contact/model'
 import type { ContactsRead, Pass, PassesRead } from '../../../lib/designer-contact/schemas'
 import { PassCards, PassTo, WallBand, WallMarks } from '../../../lib/designer-contact/view/PassCards'
+import { formatDate } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useWallWords } from '../../../lib/designer-contact/words'
 import type { CardMessage } from '../../../lib/record-thread/card/model'
@@ -185,9 +186,10 @@ export function useDesignerWall(host: WallHost): DesignerWall {
           onAllow: (pass, step) =>
             run(pass, async () => {
               if (!read?.party) return
-              const answer = await wall.set({ userId: pass.designer.id, partyId: read.party.id, order, step, until: 'DESIGN_APPROVED', untilDay: null })
+              const end = usualEnd({ approved: people?.designApproved === true, today: romeToday() })
+              const answer = await wall.set({ userId: pass.designer.id, partyId: read.party.id, order, step, until: end.until, untilDay: end.day || null })
               const { actId } = answer
-              if (actId) doneWithUndo({ message: t(saidKey({ step, scope: 'order', until: 'DESIGN_APPROVED' }), { name: firstNameOf(pass.designer.name), customer, day: '' }), undo: async (key) => void (await wall.undo(actId, key)), onAnswer: all })
+              if (actId) doneWithUndo({ message: t(saidKey({ step, scope: 'order', until: end.until }), { name: firstNameOf(pass.designer.name), customer, day: end.day ? formatDate(`${end.day}T12:00:00Z`, { locale }) : '' }), undo: async (key) => void (await wall.undo(actId, key)), onAnswer: all })
             }),
           ...(maySendDesign(host.permissions)
             ? {

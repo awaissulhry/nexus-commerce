@@ -136,6 +136,10 @@ export interface BoxRow extends PackageBox {
   readonly siteId: string
   readonly salesOrderId: string
   readonly status: ShipmentStatus
+  /** When it left for the customer (from our warehouse: when it was sent on); null: it did not. */
+  readonly leftAt: Date | null
+  /** What it charges for the transport, minor units (money: never shown as it is). */
+  readonly freightCharge: number | null
   /** Who has it open to pack it: a user or a worker. */
   readonly packer: { readonly userId: string | null; readonly workerId: string | null; readonly since: Date } | null
   readonly lines: readonly { readonly id: string; readonly parcelId: string | null; readonly workOrderSizeId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
@@ -147,6 +151,8 @@ const BOX_SELECT = {
   siteId: true,
   salesOrderId: true,
   status: true,
+  shippedAt: true,
+  freightCharge: true,
   packageId: true,
   packerUserId: true,
   packerWorkerId: true,
@@ -181,6 +187,8 @@ export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[
       siteId: row.siteId,
       salesOrderId: row.salesOrderId,
       status: row.status,
+      leftAt: fromWarehouse ? (row.warehouseLeg?.forwardedAt ?? null) : row.shippedAt,
+      freightCharge: row.freightCharge,
       packer: row.packerSince === null ? null : { userId: row.packerUserId, workerId: row.packerWorkerId, since: row.packerSince },
       place: fromWarehouse ? 'OUR_WAREHOUSE' : 'FACTORY',
       boxed: row.lines.reduce((sum, line) => sum + (line.parcelId === null ? 0 : line.quantity), 0),
@@ -280,14 +288,41 @@ export async function stepsOf(db: Reader, packageIds: readonly string[]): Promis
   return out
 }
 
-/** The steps that say how the package stood (a proposal of the packing bench is only an idea: its picture is not the package). */
-export const standing = (steps: readonly StepRow[]): StepRow[] => steps.filter((step) => step.kind !== 'PROPOSED' && step.picture !== null)
+/**
+ * The steps that say how the package stood, as they still count: a proposal of the packing bench is only an idea (its picture is not the
+ * package), and a step that was taken back is as if it never was, with the taking back itself. A yes that its giver took back is no
+ * agreement: nothing is ever compared with it.
+ */
+export function standing(steps: readonly StepRow[]): StepRow[] {
+  const undone = new Set(steps.flatMap((step) => (step.undoesId === null ? [] : [step.undoesId])))
+  return steps.filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'UNDONE' && step.picture !== null && !undone.has(step.id))
+}
 
 /**
  * How the package stood when both sides agreed last: the customer's ask, or a yes. "Old" of "old and new side by side", and what a new
  * price, courier or address is compared with.
  */
 export const agreedOf = (steps: readonly StepRow[]): StepRow | null => [...standing(steps)].reverse().find((step) => step.toState === 'ASKED' || step.toState === 'CONFIRMED') ?? null
+
+/** The package with the header of a step: how its address, courier, payer and price stood then. */
+export function asIn(pack: PackageRow, step: StepRow): PackageRow {
+  const header = step.picture!.header
+  return {
+    ...pack,
+    toFrom: header.to.from,
+    toName: header.to.name,
+    toLines: header.to.lines,
+    toPostcode: header.to.postcode,
+    toCity: header.to.city,
+    toCountry: header.to.country,
+    toPhone: header.to.phone,
+    courier: header.courier,
+    courierName: header.courierName,
+    labelFileId: header.labelFileId,
+    payer: header.payer,
+    transportPrice: step.transportPrice,
+  }
+}
 
 /** Who did an act. */
 export interface Actor {
@@ -343,4 +378,14 @@ export async function recordStep(
 /** One command at a time over a customer's packages: two people never pick the same piece. Taken before any piece is counted. */
 export async function lockCustomer(tx: CommandTx, tenantId: string, partyId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.packages', ${tenantId}::uuid, ${partyId}::uuid), 0))`
+}
+
+/** The same lock for a command that holds a shipment's row already: tried for about two seconds, so that two never wait for each other. */
+export async function tryLockCustomer(tx: CommandTx, tenantId: string, partyId: string): Promise<boolean> {
+  for (let tries = 0; tries < 10; tries++) {
+    const [row] = await tx.$queryRaw<{ got: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.packages', ${tenantId}::uuid, ${partyId}::uuid), 0)) AS got`
+    if (row?.got) return true
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  return false
 }

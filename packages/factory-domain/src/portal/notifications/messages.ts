@@ -87,6 +87,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.yes_part': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said yes to {label}, but not everything goes: look at it{leaves}', it: 'Abbiamo detto sì a {label}, ma non parte tutto: guardatelo{leaves}' },
   'portal.package.changed': { topic: 'SHIPPED', category: 'ASSIGNMENT', en: 'We changed {label}. It needs your yes', it: 'Abbiamo modificato {label}. Serve il vostro sì' },
   'portal.package.told': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We changed something in {label}: look at it{leaves}', it: 'Abbiamo cambiato qualcosa in {label}: guardatelo{leaves}' },
+  'portal.package.as_agreed': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} goes as you agreed last. Our change is gone: nothing to answer{leaves}', it: '{label} parte come concordato l’ultima volta. La nostra modifica non c’è più: non serve una risposta{leaves}' },
   'portal.package.reminded': { topic: 'REMINDERS', category: 'ASSIGNMENT', en: 'Reminder: we changed {label}. It needs your yes', it: 'Promemoria: abbiamo modificato {label}. Serve il vostro sì' },
   'portal.package.no': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said no to {label}{why}', it: 'Abbiamo detto no a {label}{why}' },
   'portal.package.looks_again': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We are looking at {label} again', it: 'Stiamo guardando di nuovo {label}' },

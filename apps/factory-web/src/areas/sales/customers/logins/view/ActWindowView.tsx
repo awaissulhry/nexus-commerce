@@ -12,7 +12,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { WindowTone } from '../../../../../lib/window-shell/model'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { addDays } from '../../../../admin/users/partners/model'
-import { Fact } from '../../new-brand/view/NewBrandView'
+import { Fact, Missing } from '../../new-brand/view/NewBrandView'
 import { capabilitiesOf, comeBack, needsEnd, NS, ownAdmin, quickEnds, rolesFor, type DraftProblems, type LoginWindow, type PersonDraft, type WindowKind } from '../model'
 import '../../new-brand/new-brand.css'
 import '../logins.css'
@@ -200,6 +200,7 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
       break
   }
 
+  const held = model.asksCode && model.code.length < 6 ? t('code.first') : null
   return (
     <WindowShell
       open
@@ -209,7 +210,8 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
       title={t(`${kind}.title`, said)}
       subtitle={t(`${kind}.sub`, said)}
       closeHeld={model.busy ? t('busy') : null}
-      act={{ words: t(`${kind}.go`, said), onAct: () => actions?.onSubmit?.(), busy: model.busy, held: model.asksCode && model.code.length < 6 ? t('code.first') : null, ...(look.danger ? { danger: true } : {}), icon: <look.icon size={15} aria-hidden /> }}
+      before={held ? <Missing>{held}</Missing> : undefined}
+      act={{ words: t(`${kind}.go`, said), onAct: () => actions?.onSubmit?.(), busy: model.busy, held, ...(look.danger ? { danger: true } : {}), icon: <look.icon size={15} aria-hidden /> }}
     >
       <div className="fw-nb">
         {model.refused && <Banner tone="danger" title={model.refused} />}
@@ -217,11 +219,7 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
         {facts && <ul className="fw-nb-facts">{facts}</ul>}
         {model.asksCode && (
           <div className="fw-nb-code" ref={codeBox}>
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus={kind !== 'invite'} labels={ds.codeInput} />
+            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} autoFocus={kind !== 'invite'} labels={ds.codeInput} />
           </div>
         )}
       </div>

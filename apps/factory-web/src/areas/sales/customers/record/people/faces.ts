@@ -35,6 +35,16 @@ export function facesOf(rows: readonly PersonRow[], factory: readonly { readonly
 }
 
 /**
+ * The faces of the tab's People section: whoever stands in a card of their own above it does not stand here again — the factory's people
+ * (`factory`), and everybody of the customer who has a login (`logins`). null: they all stand above, so there is no section ("No person
+ * yet." would not be true); a customer with no person at all keeps it, with the button for the first one.
+ */
+export function sectionFacesOf(faces: readonly PersonFace[], above: { readonly factory: boolean; readonly logins: boolean }): PersonFace[] | null {
+  const here = faces.filter((face) => !(above.factory && face.side === 'factory') && !(above.logins && face.portal !== null))
+  return here.length === 0 && faces.some((face) => face.side === 'customer') ? null : here
+}
+
+/**
  * owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 custTabsOf — "People & addresses" + `pickList(c).length || null`) — the
  * tab's count: every face the tab's answer line counts, the customer's people and the factory's added up (ONE number for one thing);
  * none: null (a zero is not shown). The same join as the tab (peopleRows: a contact and a portal person with one e-mail are one).

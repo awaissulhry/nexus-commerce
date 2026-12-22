@@ -87,10 +87,10 @@ export const designScreen = defineDesignScreen<IncidentViewModel>({
     { id: 'what-help-called', label: 'The call for help saved on this tablet: its ticks', model: model(report('what', draft()), { emergency: emergency({ help: { kind: 'queued', label: 'Sicurezza', ticks: 'sending', refusal: null } }) }) },
     { id: 'what-help-coming', label: 'The station’s Safety call: someone on the way', model: model(report('what', draft()), { emergency: emergency({ help: { kind: 'open', label: 'Sicurezza', status: 'ON_THE_WAY' } }) }) },
     { id: 'what-help-lead', label: 'No Safety call at this station: the team leader’s call', model: model(report('what', draft()), { emergency: emergency({ help: { kind: 'send', label: 'Capo squadra' } }) }) },
-    { id: 'what-help-page', label: 'No call type to send in one tap: Call for help opens', model: model(report('what', draft()), { emergency: emergency({ help: { kind: 'page' } }) }) },
+    { id: 'what-help-failed', label: 'The device could neither keep nor send the call: call the number, call out loud, tap again', model: model(report('what', draft()), { emergency: emergency({ help: { kind: 'send', label: 'Sicurezza', failed: true } }) }) },
     { id: 'what-no-aiders', label: 'No first aider on record for this site', model: model(report('what', draft()), { emergency: emergency({ firstAiders: [] }) }) },
     { id: 'what-offline', label: 'Offline: the first aiders from this tablet’s memory, the report saves on the tablet', model: model(report('what', draft()), { online: false, emergency: emergency({ asOf: AT }) }) },
-    { id: 'what-offline-cold', label: 'Offline before any read: 112 still first, the first aiders unknown', model: model(report('what', draft()), { online: false, emergency: emergency({ firstAiders: null, help: { kind: 'page' } }) }) },
+    { id: 'what-offline-cold', label: 'Offline before any read: 112 still first, the first aiders unknown', model: model(report('what', draft()), { online: false, emergency: emergency({ firstAiders: null, help: { kind: 'send', label: 'Sicurezza' } }) }) },
 
     // ---- Where? ---------------------------------------------------------------------------------------------------------------
     { id: 'where', label: 'Where? "Here: this station" first, its machines, the site’s areas, somewhere else', model: model(report('where', draft({ kind: 'HAZARD' }))) },
@@ -99,7 +99,7 @@ export const designScreen = defineDesignScreen<IncidentViewModel>({
     { id: 'where-from-machine', label: 'The machine report’s machine, picked', model: model(report('where', draft({ kind: 'HAZARD', where: { kind: 'machine', id: 'machine-sew-07', assetNumber: 'DEMO-SEW-07', here: false } }), { where: WHERE_FROM_MACHINE })) },
     { id: 'where-elsewhere', label: 'Somewhere else: a few words (Next held until then)', model: model(report('where', draft({ kind: 'NEAR_MISS', where: { kind: 'elsewhere' } }))) },
     { id: 'where-no-station', label: 'A team leader’s line tablet (no station): areas and somewhere else', model: model(report('where', draft({ kind: 'HAZARD' }), { where: WHERE_NO_STATION, station: null }), { frame: signedInFrame('tile.incident', { station: { name: null, site: 'Stabilimento Demo Nord' } }) }) },
-    { id: 'where-offline', label: 'Offline, never read: here and somewhere else still work', model: model(report('where', draft({ kind: 'HAZARD' }), { where: WHERE_OFFLINE, asOf: null }), { online: false, emergency: emergency({ firstAiders: null, help: { kind: 'page' } }) }) },
+    { id: 'where-offline', label: 'Offline, never read: here and somewhere else still work', model: model(report('where', draft({ kind: 'HAZARD' }), { where: WHERE_OFFLINE, asOf: null }), { online: false, emergency: emergency({ firstAiders: null, help: { kind: 'send', label: 'Sicurezza' } }) }) },
     { id: 'where-offline-kept', label: 'Offline: areas and machines from this tablet’s memory, with the time', model: model(report('where', draft({ kind: 'HAZARD' }), { asOf: AT }), { online: false, emergency: emergency({ asOf: AT }) }) },
 
     // ---- Photo and people (optional); Send ----------------------------------------------------------------------------------

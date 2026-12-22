@@ -145,6 +145,8 @@ function Picture({ picture, src, align }: { readonly picture: PictureBox; readon
         ref={read}
         src={src}
         alt=""
+        // The browser's own pull of a picture would end the designer's.
+        draggable={false}
         onLoad={(event) => read(event.currentTarget)}
         className={picture.plate ? 'plate' : undefined}
         style={{ ...(width === null ? { height: pt(picture.height) } : { width: `min(100%, ${pt(width)})`, aspectRatio: `${size!.width} / ${size!.height}` }), ...(picture.plate ? { padding: pt(4) } : {}) }}

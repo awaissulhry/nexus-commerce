@@ -6,7 +6,7 @@ import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import type { Log } from '../../../core/queue'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { joinReleased, leftWithout, yesIsGone } from './acts'
+import { boxIsGone, joinReleased, leftWithout, yesIsGone } from './acts'
 import { THE_APP } from './store'
 
 /**
@@ -15,7 +15,8 @@ import { THE_APP } from './store'
  *   shipping.packagesJoin     quality.garments_released: a confirmed package that waits for just this piece gets it, on its shipment; the
  *                             package that was asked first comes first
  *   shipping.packagesFollow   shipment.status_changed of a shipment of a package: it left while a piece was still waited for → that piece
- *                             stays open on its order; its last shipment was cancelled by hand → the package is the customer's ask again
+ *                             stays open on its order; its last shipment was cancelled by hand → the package is the customer's ask again;
+ *                             one of several was → what lay on it does not go, and the customer is told
  *   shipping.packageReminder  (cron, hourly) a change the customer has not answered for 2 days: one reminder, never a second
  *
  * Each looks first and runs a command only when there is something to do; a repeat finds nothing.
@@ -62,7 +63,7 @@ export function packageHandlers(): EventHandler[] {
         const packageId = shipment?.packageId
         if (!packageId) return
         await run(caller, packageId, 'packages.follow', event.eventId, async (tools) => {
-          const done = payload.to === 'SHIPPED' ? await leftWithout(tools, packageId, THE_APP) : await yesIsGone(tools, packageId, THE_APP)
+          const done = payload.to === 'SHIPPED' ? await leftWithout(tools, packageId, THE_APP) : (await yesIsGone(tools, packageId, THE_APP)) || (await boxIsGone(tools, packageId, payload.shipmentId))
           if (!done) throw new NothingChanged()
           return null
         })

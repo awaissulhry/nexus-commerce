@@ -103,13 +103,28 @@ export const undoable = (pack: Pick<OfficePackage, 'steps'>): string | null => {
   return last && last.side === 'OFFICE' && last.kind !== 'UNDONE' ? last.id : null
 }
 
+/**
+ * What a card counts and shows: what they ask for, and once it is agreed what goes, also what it still waits for. A piece that stays on its
+ * order is nobody's to pack.
+ */
+export function goingOf(pack: Pick<OfficePackage, 'lines' | 'orders' | 'state'>): { readonly shares: readonly { readonly piece: OfficePiece; readonly quantity: number }[]; readonly count: number; readonly orders: OfficePackage['orders'] } {
+  const shares = pack.lines.flatMap((line) => {
+    const answer = pack.state === 'CONFIRMED' ? line.answered : null
+    const own = !answer || answer.answer === 'KEEP' || answer.answer === 'WAIT_UNTIL' ? line.quantity : answer.keeps
+    return [...(own > 0 ? [{ piece: line.piece, quantity: own }] : []), ...(answer?.instead ? [answer.instead] : [])]
+  })
+  const ids = new Set(shares.map((share) => share.piece.order.id))
+  return { shares, count: shares.reduce((sum, share) => sum + share.quantity, 0), orders: pack.orders.filter((order) => ids.has(order.id)) }
+}
+
 /** The pictures of a card: each product once with how many of it, five at most; `ready`: all of it is there. */
-export function picturesOf(pack: Pick<OfficePackage, 'lines'>): { readonly shown: readonly { readonly key: string; readonly piece: OfficePiece; readonly count: number; readonly ready: boolean }[]; readonly more: number } {
+export function picturesOf(pack: Pick<OfficePackage, 'lines' | 'orders' | 'state'>): { readonly shown: readonly { readonly key: string; readonly piece: OfficePiece; readonly count: number; readonly ready: boolean }[]; readonly more: number } {
   const byPiece = new Map<string, { piece: OfficePiece; count: number; ready: boolean }>()
-  for (const line of pack.lines) {
-    const key = `${line.piece.code}|${line.piece.colour}`
+  const missing = new Set(pack.lines.filter((line) => line.ready < line.quantity).map((line) => rowKeyOf(line.piece)))
+  for (const share of goingOf(pack).shares) {
+    const key = `${share.piece.code}|${share.piece.colour}`
     const now = byPiece.get(key)
-    byPiece.set(key, { piece: now?.piece ?? line.piece, count: (now?.count ?? 0) + line.quantity, ready: (now?.ready ?? true) && line.ready >= line.quantity })
+    byPiece.set(key, { piece: now?.piece ?? share.piece, count: (now?.count ?? 0) + share.quantity, ready: (now?.ready ?? true) && !missing.has(rowKeyOf(share.piece)) })
   }
   const all = [...byPiece].map(([key, value]) => ({ key, ...value }))
   return { shown: all.slice(0, 5), more: all.slice(5).reduce((sum, entry) => sum + entry.count, 0) }
@@ -134,7 +149,7 @@ export function refusalOf(error: unknown): string | null {
   return null
 }
 /** Only these have words of their own in the office; any other says "It did not work. Look again." */
-export const SAID_REFUSALS: ReadonlySet<string> = new Set(['NOT_ENOUGH', 'NOT_NOW', 'NOTHING_LEFT', 'NEEDS_THEIR_YES', 'NO_CHANGE', 'NOT_READY', 'OTHER_KIND', 'DECLARED', 'LEFT', 'UNDO_LATE', 'OTHER_NAME', 'NO_SITE', 'PACKED_BY_OTHER'])
+export const SAID_REFUSALS: ReadonlySet<string> = new Set(['NOT_ENOUGH', 'NOT_NOW', 'NOTHING_LEFT', 'NEEDS_THEIR_YES', 'NO_CHANGE', 'NOT_READY', 'OTHER_KIND', 'DECLARED', 'LEFT', 'UNDO_LATE', 'OTHER_NAME', 'NAMES_A_PRICE', 'NO_SITE', 'PACKED_BY_OTHER'])
 
 // ---- a package for a customer who called ----
 
