@@ -7,7 +7,8 @@
  * re-derives: the supply status ladder (supply-status.service `readSupplyStatuses`, FBA lane), the market readiness
  * (market-settings.service `marketReadiness`: capacity and its 35-day staleness), the month used (auto-limits
  * `monthToDateCents`), the business level (run.service `DEFAULT_RUN_DEPS.businessLevel`) and which rule owns a SKU
- * (rule-shape `ownerOf`). The queries are batched (one per table), never one per row.
+ * (rule-shape `ownerOf`), a send that waits for a person (read.service `planViews`). The queries are batched (one per
+ * table), never one per row.
  *
  * Honest about what is not built: a fact the backend does not have yet (m³ at Amazon, the restock report age) is returned
  * as null with its reason in the section's `comingLater`, never invented. FB-17 fills booking (booked, € since the run,
@@ -17,7 +18,7 @@
  */
 import { Prisma } from '@prisma/client'
 import { fbaChecksOf, type FbaLimitCheck } from '@nexus/shared/fba-limits'
-import type { FbaShipmentTransport } from '@nexus/shared/fba-send'
+import { FBA_PERSON_STATUSES, type FbaShipmentTransport } from '@nexus/shared/fba-send'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
@@ -34,6 +35,7 @@ import { cardView, type FbaExceptionCardView } from './exceptions.service.js'
 import { ownerOf, type ScopeRule } from './rule-shape.js'
 import { romeInstant } from '@nexus/shared/fba-working-day'
 import { bookingsSince, openBookings, type FbaBookingWindowState } from '../fba-inbound/booking.service.js'
+import { PLAN_VIEW_SELECT, planViews } from '../fba-inbound/read.service.js'
 import { readEngineSwitch } from '../automation/engine-switch.service.js'
 import { FBA_AUTO_ACTOR } from './auto-chain.service.js'
 import { stopRecordOf } from './emergency-stop.service.js'
@@ -105,6 +107,25 @@ export interface FbaTodayNeedsYouCard {
   exception: Pick<FbaExceptionCardView, 'code' | 'title' | 'state' | 'override' | 'words' | 'fixes' | 'exceptions' | 'version' | 'decision' | 'exceptionAt'>
 }
 
+/** Easy send slice 7: a send that waits for a person, whoever started it. One that is on a card is not here too. */
+export interface FbaTodaySend {
+  planId: string
+  /** DRAFT: not sent yet · WAITING_FOR_CHOICE: choose a price · READY_TO_SHIP: print labels, mark shipped · FAILED: stopped. */
+  status: (typeof FBA_PERSON_STATUSES)[number]
+  /** WAITING_FOR_CHOICE: Amazon's prices ended, so they must be asked again before one can be chosen. */
+  pricesEnded: boolean
+  /** Amazon shows boxes of it on the way that Nexus has not marked shipped. */
+  amazonShowsShipped: boolean
+  market: string | null
+  from: string | null
+  skus: number
+  units: number
+  /** Since when it waits (ISO); null = not known. */
+  since: string | null
+  /** Why it stopped or came back; null = nothing went wrong. */
+  words: string | null
+}
+
 export interface FbaTodayCoverMarket {
   market: string
   skus: number
@@ -129,7 +150,8 @@ export interface FbaTodayCapacityMarket {
 
 export interface FbaToday {
   generatedAt: string
-  needsYou: { count: number; cards: FbaTodayNeedsYouCard[]; comingLater: Record<string, string> }
+  /** `count` = cards + sends. */
+  needsYou: { count: number; cards: FbaTodayNeedsYouCard[]; sends: FbaTodaySend[]; comingLater: Record<string, string> }
   lastNight: null | {
     night: string
     runs: { count: number; done: number; skipped: number; failed: number; skipReasons: string[] }
@@ -209,7 +231,7 @@ const when = async <T>(yes: boolean, read: () => PromiseLike<T[]>): Promise<T[]>
 
 export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: TodayDeps = DEFAULT_TODAY_DEPS): Promise<FbaToday> {
   // One read per table, side by side.
-  const [rules, settings, pendingRead, latestRun, monthUsed, limits, level, voidOpen, booked, autoFacts, business] = await Promise.all([
+  const [rules, settings, pendingRead, latestRun, monthUsed, limits, level, voidOpen, booked, autoFacts, business, waitingSends] = await Promise.all([
     prisma.fbaAutomationRule.findMany({
       select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true, deletedAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -237,6 +259,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
     bookingsSince(new Date(now.getTime() - FBA_TODAY_BOOKED_DAYS * DAY_MS), now),
     turnOnAutoFacts(now),
     prisma.workspace.findUnique({ where: { id: workspaceIdForQuery() }, select: { name: true } }).catch(() => null),
+    sendsWaiting(now),
   ])
   const { rows: pending, plans: waitingPlans } = pendingRead
   const live = rules.filter((r) => r.deletedAt === null)
@@ -284,6 +307,8 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
       },
     }]
   }).sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || b.proposalId.localeCompare(a.proposalId))
+  const onCard = new Set(cards.map((c) => c.planId))
+  const sends = waitingSends.filter((send) => !onCard.has(send.planId))
 
   /* last night ────────────────────────────────────────────────────────────────────────────────── */
   let lastNight: FbaToday['lastNight'] = null
@@ -393,7 +418,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
 
   return {
     generatedAt: now.toISOString(),
-    needsYou: { count: cards.length, cards, comingLater: { carrier: LATER.carrier } },
+    needsYou: { count: cards.length + sends.length, cards, sends, comingLater: { carrier: LATER.carrier } },
     lastNight,
     coverByMarket,
     capacity,
@@ -430,6 +455,20 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
       comingLater: restockAt ? {} : { restockAt: LATER.restock },
     },
   }
+}
+
+/** Every Send-to-FBA plan that waits for a person, newest first, from the plan's own view (what the FBA shipments show). */
+async function sendsWaiting(now: Date): Promise<FbaTodaySend[]> {
+  const rows = await prisma.fbaInboundPlanV2.findMany({
+    where: { source: { not: null }, status: { in: [...FBA_PERSON_STATUSES] }, lines: { some: {} } },
+    select: PLAN_VIEW_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  })
+  if (!rows.length) return []
+  return (await planViews(prisma, rows, now)).map((p) => ({
+    planId: p.id, status: p.status as FbaTodaySend['status'], pricesEnded: p.can.newOptions, amazonShowsShipped: !!p.amazonAhead,
+    market: p.market, from: p.from?.code ?? null, skus: p.skus, units: p.units, since: p.card?.stepSince ?? null,
+    words: p.status === 'FAILED' ? p.card?.failure ?? null : p.message,
+  }))
 }
 
 /** FB-17d: the business switch's own record and the cards a person decided lately (two reads). */

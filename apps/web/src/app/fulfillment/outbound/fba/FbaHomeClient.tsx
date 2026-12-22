@@ -174,16 +174,14 @@ export default function FbaHomeClient() {
   const todayLive = useAreaLive<unknown>({ url: TODAY_ROUTE, stream: 'outbound', invalidationTypes: ['fba.automation_changed'] })
   const today = useMemo(() => parseToday(todayLive.data), [todayLive.data])
   const { refresh: refreshToday } = todayLive
-  const supplyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useSupplyStatusChanged({
-    enabled: true,
-    stream: 'outbound',
-    onEvent: () => {
-      if (supplyTimer.current) return
-      supplyTimer.current = setTimeout(() => { supplyTimer.current = null; refreshToday() }, SUPPLY_DEBOUNCE_MS)
-    },
-  })
-  useEffect(() => () => { if (supplyTimer.current) clearTimeout(supplyTimer.current) }, [])
+  // Several events close together (a level change, a send that moves step by step) read Today once.
+  const todayTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const refreshTodaySoon = useCallback(() => {
+    if (todayTimer.current) return
+    todayTimer.current = setTimeout(() => { todayTimer.current = null; refreshToday() }, SUPPLY_DEBOUNCE_MS)
+  }, [refreshToday])
+  useSupplyStatusChanged({ enabled: true, stream: 'outbound', onEvent: refreshTodaySoon })
+  useEffect(() => () => { if (todayTimer.current) clearTimeout(todayTimer.current) }, [])
   // A read that answered but is not Today's shape is a failed read (never an empty Today that says "Nothing needs you").
   const todayShapeFailed = todayLive.data !== null && today === null
   const todayView = {
@@ -255,7 +253,8 @@ export default function FbaHomeClient() {
       if (planRef.current) void readPlan(planRef.current)
     }, LIVE_DEBOUNCE_MS)
   }, [load, readPlan])
-  useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) reload() })
+  // Today lists the sends that wait for a person, so a send that moved reads it again too.
+  useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) { reload(); refreshTodaySoon() } })
   useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current) }, [])
   // A HELD plan waits for a setting (writes off, a sign-in), not for a job: it is not polled every 8 s (audit V); the
   // invalidation events and the next read show it moving.

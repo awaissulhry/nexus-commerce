@@ -7,6 +7,8 @@
  *   states       emergency stop on · Watch only · not the Owner (F31) · refresh failed · a decide answered 409
  *   Needs you    one card per stopped send: the exception, the limit meter, the checks, its fixes (POST …/decide, keyed);
  *                the card's name opens its exception window (`?exception=<id>`, FW-22). All calm: "Nothing needs you".
+ *                Then one card per send that waits for a person (price, labels, shipped, stopped, draft), whoever
+ *                started it (easy send slice 7): its button opens the send's window, where the act is.
  *   last night   four tiles (booked · spent since the run · void windows · watched only), the booked sends with Void now
  *                (F37 rows: €, who booked, a Countdown to Amazon's deadline; Void asks once in the home's dialog)
  *   cover        the FBA lane of the one supply ladder, per market (SupplyLadderBar)
@@ -33,10 +35,11 @@ import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { ExceptionCard } from './exceptions/ExceptionCard'
 import { ALL_EXCEPTIONS_HREF } from './exceptions/exceptionsModel'
 import { useExceptionDecide } from './exceptions/useExceptionDecide'
+import { SendCard } from './today/SendCard'
 import { MONEY_NOTE, voidHeld, voidRowView, type VoidTarget } from './today/stopVoidModel'
 import {
   capacityViews, cardView, coverViews, lastNightView, laterWords,
-  needsYouWords, nextRunItems, phoneLine, todayStates, type TodayAnswer,
+  needsYouWords, nextRunItems, phoneLine, planHref, sendView, todayStates, type TodayAnswer,
 } from './today/todayModel'
 import s from './today/today.module.css'
 
@@ -66,8 +69,6 @@ export interface TodayViewProps {
 }
 
 const VOID_HREF = `${FBA_HOME}?view=shipments&lane=way`
-/** A booked send's plan window over the Shipments board. */
-const planHref = (planId: string) => `${FBA_HOME}?view=shipments&plan=${encodeURIComponent(planId)}`
 
 export default function TodayView({ today, live, phone, heldReason, timeZone, liveNote, onStartAgain, startAgainBusy, onVoid }: TodayViewProps) {
   const { refresh } = live
@@ -145,7 +146,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
         <div className={s.head}>
           <h2 id="fba-today-needs" className={s.h2}>Needs you</h2>
           <Tag tone={today.needsYou.count > 0 ? 'warning' : 'neutral'}>{today.needsYou.count}</Tag>
-          {!phone && today.needsYou.count > 0 && <span className={s.muted}>{needsYouWords(today.needsYou.cards)}</span>}
+          {!phone && today.needsYou.count > 0 && <span className={s.muted}>{needsYouWords(today.needsYou.cards, today.needsYou.sends)}</span>}
           <span className={s.grow} />
           {!phone && <Link className={s.link} href={ALL_EXCEPTIONS_HREF}>All exceptions</Link>}
         </div>
@@ -173,6 +174,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
                 onFix={(fix) => decide.press(card, fix)}
               />
             ))}
+            {today.needsYou.sends.map((send) => <SendCard key={send.planId} view={sendView(send, now)} phone={phone} />)}
           </div>
         )}
       </section>

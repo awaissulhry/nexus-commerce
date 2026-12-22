@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   capacityViews, cardView, coverViews, decideBody, decideOutcome, lastNightView, levelChoices, levelPill, needsYouWords,
-  nextRunItems, nextRunWhen, openFixHref, parseToday, phoneLine, readAgesWords, rulesLevelWords, todayStates,
-  type TodayAnswer, type TodayCard,
+  nextRunItems, nextRunWhen, openFixHref, parseToday, phoneLine, readAgesWords, rulesLevelWords, sendView, todayStates,
+  type TodayAnswer, type TodayCard, type TodaySend,
 } from './todayModel'
 
 /**
@@ -60,7 +60,7 @@ function feeCard(): TodayCard {
 function answer(over: Partial<TodayAnswer> = {}): TodayAnswer {
   return {
     generatedAt: '2026-12-14T07:31:00Z',
-    needsYou: { count: 2, cards: [eurCard(), feeCard()], comingLater: LATER_NEEDS },
+    needsYou: { count: 2, cards: [eurCard(), feeCard()], sends: [], comingLater: LATER_NEEDS },
     lastNight: {
       night: '2026-12-14',
       runs: { count: 3, done: 3, skipped: 0, failed: 0, skipReasons: [] },
@@ -198,6 +198,10 @@ describe('Needs you', () => {
   })
 
   it('the section words', () => {
+    // With sends the words count both: a send may be booked already.
+    expect(needsYouWords([], [send()])).toBe('1 send waits for you')
+    expect(needsYouWords([], [send(), send()])).toBe('2 sends wait for you')
+    expect(needsYouWords([eurCard()], [send(), send()])).toBe('1 proposal and 2 sends wait for you')
     expect(needsYouWords([eurCard(), feeCard()])).toBe('stopped by a limit last night · nothing was booked for these')
     expect(needsYouWords([eurCard(), { ...feeCard(), verdict: 'NEEDS_PERSON' }])).toBe('1 stopped by a limit · 1 wait for a person · nothing was booked for these')
   })
@@ -208,6 +212,41 @@ describe('Needs you', () => {
     expect(decideOutcome(409, { code: 'COMES_LATER', error: 'comes with FB-17' }).kind).toBe('refused')
     expect(decideOutcome(403, { error: 'Only the Owner picks "Raise"' })).toEqual({ kind: 'refused', words: 'Only the Owner picks "Raise" Nothing was changed.' })
     expect(decideOutcome(null, null).kind).toBe('unknown')
+  })
+})
+
+const send = (over: Partial<TodaySend> = {}): TodaySend => ({
+  planId: 'plan-1', status: 'WAITING_FOR_CHOICE', pricesEnded: false, amazonShowsShipped: false, market: 'IT', from: 'IT-MAIN', skus: 4, units: 36,
+  since: '2026-12-14T04:31:00Z', words: null, ...over,
+})
+
+describe('Needs you: the sends that wait for a person (easy send slice 7)', () => {
+  it('a send names its way, its units and how long it waits, and opens its window', () => {
+    expect(sendView(send(), NOW)).toEqual({
+      id: 'plan-1', href: '/fulfillment/outbound/fba?view=shipments&plan=plan-1', title: 'IT-MAIN → Amazon IT', sub: '4 SKUs · 36 u · waits 3 h',
+      tone: 'warning', pill: 'Price ready', flag: 'Amazon\'s price is ready. Nothing is booked yet.', action: 'Choose a price',
+    })
+    expect(sendView(send({ from: null, market: null, since: null, skus: 1 }), NOW)).toMatchObject({ title: 'Own stock → Amazon', sub: '1 SKU · 36 u' })
+  })
+
+  it('each state says the next act', () => {
+    const say = (over: Partial<TodaySend>) => { const v = sendView(send(over), NOW); return [v.pill, v.flag, v.action] }
+    expect(say({ status: 'DRAFT' })).toEqual(['Not sent yet', 'A draft: nothing was sent to Amazon yet.', 'Open the draft'])
+    expect(say({ pricesEnded: true })).toEqual(['Price ended', 'Amazon\'s prices ended. Ask Amazon again.', 'Open the send'])
+    expect(say({ words: 'Nothing was booked: the price moved.' })).toEqual(['Not booked', 'Nothing was booked: the price moved.', 'Choose a price'])
+    expect(say({ status: 'READY_TO_SHIP' })).toEqual(['Labels ready', 'Print the labels. Mark the send shipped when the boxes leave.', 'Print labels'])
+    expect(say({ status: 'READY_TO_SHIP', amazonShowsShipped: true })).toEqual(['Not marked shipped', 'Amazon shows the boxes on the way. Mark the send shipped, so the units leave your stock.', 'Open the send'])
+    expect(say({ status: 'FAILED', words: 'Box weight exceeds the limit.' })).toEqual(['Stopped', 'Box weight exceeds the limit.', 'Open the send'])
+    expect(sendView(send({ status: 'FAILED' }), NOW)).toMatchObject({ tone: 'danger', flag: 'Open it to see why it stopped.' })
+  })
+
+  it('a send alone is enough: Today is not calm; an answer without sends reads as none', () => {
+    const only = answer({ needsYou: { count: 1, cards: [], sends: [send()], comingLater: {} } })
+    expect(todayStates(only, NOW, TZ).calm).toBeNull()
+    expect(phoneLine(only)).toMatch(/^1 needs you/)
+    const old = answer() as unknown as { needsYou: { sends?: unknown } }
+    delete old.needsYou.sends
+    expect(parseToday(old)?.needsYou.sends).toEqual([])
   })
 })
 

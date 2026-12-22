@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BELL_READ_PATH, bellSettingsOf, chipCounts, dayGroups, entryTime, nothingNewWords, quietHoursUntil, readFailedWords,
-  rowsForChip, snoozeBody, snoozeWords, snoozedToastWords, snoozesByProduct, splitSupplyBody, supplyEntries,
+  BELL_READ_PATH, bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, entryTime, nothingNewWords, quietHoursUntil, readFailedWords,
+  rowsForChip, snoozeBody, snoozeWords, snoozedToastWords, snoozesByProduct, splitSupplyBody,
   supplyEntryOf, supplyUnreadCount, untilWords, type BellAlertSettings, type NotificationRow,
 } from './supplyBellModel'
 
@@ -58,7 +58,7 @@ describe('supply entries (X14)', () => {
 
   it('lists supply entries newest first', () => {
     const rows = [supply('old', { createdAt: at(2026, 12, 14, 9, 0).toISOString() }), supply('new', { createdAt: at(2026, 12, 15, 9, 0).toISOString() })]
-    expect(supplyEntries(rows).map((e) => e.id)).toEqual(['new', 'old'])
+    expect(bellItems(rows).map((i) => i.entry?.id)).toEqual(['new', 'old'])
   })
 })
 
@@ -76,7 +76,7 @@ describe('chips and the bell count', () => {
     expect(rowsForChip(rows, 'unread').map((r) => r.id)).toEqual(['s1', 'w'])
   })
 
-  it('the bell counts unread SUPPLY entries only', () => {
+  it('the bell does not count other notices', () => {
     expect(supplyUnreadCount(rows)).toBe(1)
   })
 
@@ -87,6 +87,37 @@ describe('chips and the bell count', () => {
 
   it('reads 100 notices', () => {
     expect(BELL_READ_PATH).toBe('/api/notifications?limit=100')
+  })
+})
+
+// As easy send slice 7 writes it (apps/api fba-inbound/plan-notify.ts).
+const send = (id: string, p: Partial<NotificationRow> = {}) => row({
+  id, type: 'fba-send', title: 'Amazon\'s price is ready', body: '36 units to Amazon IT. Nothing is booked yet: choose a price.',
+  entityType: 'FbaInboundPlanV2', entityId: 'plan1', href: '/fulfillment/outbound/fba?view=shipments&plan=plan1',
+  meta: { planId: 'plan1', status: 'WAITING_FOR_CHOICE' }, ...p,
+})
+
+describe('a send to Amazon that needs its person (easy send slice 7)', () => {
+  const rows = [
+    supply('s1', { createdAt: at(2026, 12, 15, 9, 0).toISOString() }),
+    send('f1', { createdAt: at(2026, 12, 15, 10, 0).toISOString() }),
+    send('f0', { createdAt: at(2026, 12, 14, 10, 0).toISOString(), readAt: at(2026, 12, 14, 11, 0).toISOString() }),
+    row({ id: 'w', type: 'supply-alert-webhook-failed', severity: 'danger' }),
+  ]
+
+  it('is counted on the bell and shown when it opens, without another press', () => {
+    expect(supplyUnreadCount(rows)).toBe(2)
+    expect(rowsForChip(rows, 'supply').map((r) => r.id)).toEqual(['s1', 'f1', 'f0'])
+    expect(chipCounts(rows, 3)).toEqual({ supply: 3, everything: 4, unread: 3 })
+  })
+
+  it('stands between the level changes by time; it is no level change itself', () => {
+    expect(bellItems(rowsForChip(rows, 'supply')).map((i) => [i.row.id, i.entry?.to ?? null])).toEqual([['f1', null], ['s1', 'OUT'], ['f0', null]])
+  })
+
+  it('the bell says how many are unread, not that they are all SKUs', () => {
+    expect(bellLabel(2)).toBe('Notifications, 2 unread')
+    expect(bellLabel(0)).toBe('Notifications')
   })
 })
 

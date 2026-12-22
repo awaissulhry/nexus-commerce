@@ -3,7 +3,8 @@
  * one read (GET /api/fba/inbound/automation/today, FB-12), its words and what each control may do. Framework-free: the
  * tests import it in Node.
  *
- * Order on the page (F30 note): exceptions first ("Needs you"), then what ran by itself last night, then the FBA cover per
+ * Order on the page (F30 note): exceptions and the sends that wait for a person first ("Needs you"; easy send slice 7
+ * lists the sends, whoever started them), then what ran by itself last night, then the FBA cover per
  * market, the capacity used this month and the next run.
  *
  * Honest about what is not built (RULING L6): a field the server names in a section's `comingLater` (booking, € since the
@@ -19,6 +20,7 @@ import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import type { StatusTone } from '../../../../_ui/statusTone'
+import { ageWords } from '../../fbaBoardModel'
 import type { StockRead } from '../../fbaHome'
 import { FBA_RUN_AT_DEFAULT, fbaLevelOut, fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 
@@ -80,6 +82,22 @@ export interface TodayCard {
   decidedAt: string
   exception: TodayException
 }
+/** Easy send slice 7: a send that waits for a person, whoever started it. One that is on a card is not here too. */
+export interface TodaySend {
+  planId: string
+  status: 'DRAFT' | 'WAITING_FOR_CHOICE' | 'READY_TO_SHIP' | 'FAILED'
+  /** Amazon's prices ended: they must be asked again before one can be chosen. */
+  pricesEnded: boolean
+  /** Amazon shows boxes of it on the way that Nexus has not marked shipped. */
+  amazonShowsShipped: boolean
+  market: string | null
+  from: string | null
+  skus: number
+  units: number
+  since: string | null
+  /** Why it stopped or came back; null = nothing went wrong. */
+  words: string | null
+}
 export interface TodayCoverMarket {
   market: string
   skus: number
@@ -125,7 +143,8 @@ export interface TodayLastNight {
 }
 export interface TodayAnswer {
   generatedAt: string
-  needsYou: { count: number; cards: TodayCard[]; comingLater: Later }
+  /** `count` = cards + sends. */
+  needsYou: { count: number; cards: TodayCard[]; sends: TodaySend[]; comingLater: Later }
   lastNight: TodayLastNight | null
   coverByMarket: { markets: TodayCoverMarket[]; warnings: string[]; disabled: string | null }
   capacity: { markets: TodayCapacityMarket[]; comingLater: Later }
@@ -155,7 +174,8 @@ export function parseToday(body: unknown): TodayAnswer | null {
   if (!isRecord(b) || typeof b.generatedAt !== 'string') return null
   if (!isRecord(b.needsYou) || !Array.isArray(b.needsYou.cards) || !isRecord(b.nextRun) || !isRecord(b.viewer)) return null
   if (!isRecord(b.coverByMarket) || !isRecord(b.capacity) || !isRecord(b.readAges)) return null
-  return b as unknown as TodayAnswer
+  const t = b as unknown as TodayAnswer
+  return { ...t, needsYou: { ...t.needsYou, sends: Array.isArray(t.needsYou.sends) ? t.needsYou.sends : [] } }
 }
 
 /* ── words that come later (RULING L6) ──────────────────────────────────────────────────────────── */
@@ -392,8 +412,38 @@ export function cardView(card: TodayCard, ctx: DecideContext, later: Later): Car
   }
 }
 
-/** "stopped by a limit last night · nothing was booked for these" (and the mix when some wait for a fact). */
-export function needsYouWords(cards: readonly TodayCard[]): string {
+/** A send's window over the Shipments board. */
+export const planHref = (planId: string) => `${FBA_HOME}?view=shipments&plan=${encodeURIComponent(planId)}`
+
+export interface SendView { id: string; href: string; title: string; sub: string; tone: 'danger' | 'warning'; pill: string; flag: string; action: string }
+
+/** One send that waits for a person: what it is and the next act, which its window holds. */
+export function sendView(send: TodaySend, now: number): SendView {
+  const since = send.since ? Date.parse(send.since) : NaN
+  const say = (pill: string, flag: string, action = 'Open the send') => ({ pill, flag, action })
+  const next = send.status === 'DRAFT' ? say('Not sent yet', 'A draft: nothing was sent to Amazon yet.', 'Open the draft')
+    : send.status === 'FAILED' ? say('Stopped', send.words ?? 'Open it to see why it stopped.')
+      : send.status === 'READY_TO_SHIP'
+        ? send.amazonShowsShipped
+          ? say('Not marked shipped', 'Amazon shows the boxes on the way. Mark the send shipped, so the units leave your stock.')
+          : say('Labels ready', 'Print the labels. Mark the send shipped when the boxes leave.', 'Print labels')
+        : send.pricesEnded ? say('Price ended', 'Amazon\'s prices ended. Ask Amazon again.')
+          : send.words ? say('Not booked', send.words, 'Choose a price')
+            : say('Price ready', 'Amazon\'s price is ready. Nothing is booked yet.', 'Choose a price')
+  return {
+    id: send.planId, href: planHref(send.planId), title: `${send.from ?? 'Own stock'} → Amazon ${send.market ?? ''}`.trim(),
+    sub: [plural(send.skus, 'SKU'), `${send.units.toLocaleString('en-GB')} u`, Number.isFinite(since) ? `waits ${ageWords(now - since)}` : null].filter(Boolean).join(' · '),
+    tone: send.status === 'FAILED' ? 'danger' : 'warning', ...next,
+  }
+}
+
+/** "stopped by a limit last night · nothing was booked for these" (and the mix when some wait for a fact); with sends, how
+ *  many of each (a send may be booked already). */
+export function needsYouWords(cards: readonly TodayCard[], sends: readonly TodaySend[] = []): string {
+  if (sends.length) {
+    const both = [cards.length ? plural(cards.length, 'proposal') : null, plural(sends.length, 'send')].filter(Boolean).join(' and ')
+    return `${both} ${cards.length + sends.length === 1 ? 'waits' : 'wait'} for you`
+  }
   const stopped = cards.filter((c) => c.verdict === 'STOP').length
   const open = cards.length - stopped
   const why = open === 0 ? 'stopped by a limit last night' : stopped === 0 ? 'wait for a person' : `${stopped} stopped by a limit · ${open} wait for a person`

@@ -21,6 +21,8 @@
  *   tracking     a shipment marked Shipped → updateShipmentTrackingDetails with one tracking id per box.
  *   partnered    (FB-1) an Amazon-partnered shipment marked Shipped: updateShipmentTrackingDetails is never called;
  *                getShipment's tracking is copied onto the row (source AMAZON); none yet → looked at again later.
+ *   the bell     one notice per event (price ready, labels ready, stopped) to the person who pressed, also when a step
+ *                runs again; none while HELD goes round, none for a send Auto started.
  *
  * Real SQL (PGlite with the production schema and row-level security).
  */
@@ -515,5 +517,106 @@ describe('cancel', () => {
     const id = await newPlan({ status: 'CANCELLING', currentStep: 'CANCEL' })
     expect((await run(id)).status).toBe('CANCELLED')
     expect(fake.requests).toEqual([])
+  })
+})
+
+describe('the bell: a send started by hand tells the person who pressed', () => {
+  const people = { ana: '', ben: '' }
+  const notices = (planRowId: string) => inside(() => db().notification.findMany({ where: { entityType: 'FbaInboundPlanV2', entityId: planRowId }, orderBy: { createdAt: 'asc' } }))
+  /** The holds "Get Amazon's price" makes: their stock movement keeps who pressed. */
+  const pressedBy = (planRowId: string, actor: string) => inside(async () => {
+    for (const line of await db().fbaInboundPlanLine.findMany({ where: { planRowId } })) {
+      const reservationId = `hold-${line.id}`
+      await db().stockMovement.create({ data: { productId: line.productId, change: 0, balanceAfter: 0, reason: 'RESERVATION_CREATED', referenceType: 'StockReservation', referenceId: reservationId, reservationId, actor } })
+      await db().fbaInboundPlanLine.update({ where: { id: line.id }, data: { reservationId } })
+    }
+  })
+
+  beforeAll(async () => {
+    await inside(async () => {
+      const role = await db().role.findUnique({ where: { key: 'OWNER' } }) ?? await db().role.create({ data: { key: 'OWNER', name: 'Owner', isSystem: true, permissions: [] } })
+      const member = async (email: string, owner: boolean) => {
+        const user = await db().userProfile.create({ data: { email, displayName: email.split('@')[0], status: 'active' } })
+        const membership = await db().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: user.id, status: 'active' } })
+        if (owner) await db().workspaceMemberRole.create({ data: { membershipId: membership.id, roleId: role.id } })
+        return user.id
+      }
+      people.ana = await member('ana@example.test', false)
+      people.ben = await member('ben@example.test', true)
+    })
+  })
+
+  it('Amazon\'s price is ready: one notice, to who pressed (not who made the draft), that opens the send; a second run adds none', async () => {
+    const id = await newPlan({ createdBy: 'ben@example.test' })
+    await pressedBy(id, 'ana@example.test')
+    expect((await run(id)).status).toBe('WAITING_FOR_CHOICE')
+    await run(id)
+    expect(await notices(id)).toEqual([expect.objectContaining({
+      userId: people.ana, type: 'fba-send', severity: 'info', title: 'Amazon\'s price is ready', readAt: null,
+      body: '17 units to Amazon IT. Nothing is booked yet: choose a price.', href: `/fulfillment/outbound/fba?view=shipments&plan=${id}`,
+      meta: { planId: id, status: 'WAITING_FOR_CHOICE' },
+    })])
+  })
+
+  it('a booking whose answer was lost runs again: one "labels" notice, to who booked', async () => {
+    const id = await newPlan()
+    await pressedBy(id, people.ana)
+    await run(id)
+    await choose(id)
+    await setPlan(id, { confirmedBy: people.ben })
+    fake.script.crashAfter = ['confirmPlacementOption']
+    expect((await run(id)).status).toBe('CONFIRMING')
+    clock.advance(FBA_RECHECK_MS + 1_000)
+    expect((await run(id)).status).toBe('READY_TO_SHIP')
+    await run(id)
+    expect((await notices(id)).map((n) => [n.userId, n.title, n.severity])).toEqual([
+      [people.ana, 'Amazon\'s price is ready', 'info'], [people.ben, 'Labels are ready', 'success'],
+    ])
+  })
+
+  it('stopped: Amazon\'s own words, once per stop; "Try again" that stops again is a new event', async () => {
+    const id = await newPlan()
+    await pressedBy(id, people.ana)
+    fake.script.reject = { setPackingInformation: 'Box weight exceeds the limit for this marketplace.' }
+    await run(id)
+    await run(id)
+    expect((await notices(id)).map((n) => [n.userId, n.severity, n.title, n.body])).toEqual([
+      [people.ana, 'warn', 'A send to Amazon stopped', '17 units to Amazon IT. Box weight exceeds the limit for this marketplace.'],
+    ])
+    await setPlan(id, { status: 'BOXES', currentStep: 'BOXES', lastError: null, nextCheckAt: null })
+    await run(id)
+    expect(await notices(id)).toHaveLength(2)
+  })
+
+  it('nothing was booked and the send comes back: the notice says why, to who pressed Book', async () => {
+    const id = await newPlan()
+    await pressedBy(id, people.ana)
+    await run(id)
+    const options = (await planOf(id)).options as unknown as FbaPlanOptions
+    await setPlan(id, { status: 'CONFIRMING', currentStep: 'CONFIRM', choice: { placementOptionId: options.placements[0].placementOptionId, shipments: [] }, confirmedBy: null })
+    await run(id)
+    expect((await notices(id)).at(-1)).toMatchObject({ userId: people.ana, severity: 'warn', title: 'A send to Amazon needs you', body: expect.stringMatching(/^17 units to Amazon IT\. .*needs a person's click/) })
+  })
+
+  it('a send that waits and goes on by itself (HELD, again and again) rings nobody', async () => {
+    delete process.env.NEXUS_ENABLE_FBA_INBOUND_SEND
+    const id = await newPlan()
+    await pressedBy(id, people.ana)
+    for (let round = 0; round < 3; round++) {
+      expect((await run(id)).status).toBe('HELD')
+      clock.advance(15 * 60_000)
+    }
+    expect(await notices(id)).toEqual([])
+  })
+
+  it('Auto\'s own send rings nobody; a person who left is replaced by the owners', async () => {
+    const auto = await newPlan({ source: 'automation', createdBy: 'auto' })
+    await pressedBy(auto, 'auto')
+    await run(auto)
+    expect(await notices(auto)).toEqual([])
+    const left = await newPlan({ createdBy: 'gone@example.test' })
+    await pressedBy(left, 'gone@example.test')
+    await run(left)
+    expect((await notices(left)).map((n) => n.userId)).toEqual([people.ben])
   })
 })

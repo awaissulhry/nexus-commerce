@@ -7,6 +7,7 @@
  *   today   needs you = the stopped / waiting cards still PENDING, newest first; last night's runs, verdicts and watched
  *           sends; cover per market from the supply status (FBA lane) by the rule that owns each SKU; capacity from the
  *           market readiness; next run, low stock, levels; viewer rights; data ages. What is not built is null + comingLater.
+ *   sends   needs you also lists the sends that wait for a person (easy send slice 7), a send on a card only once.
  *
  * Real SQL (PGlite with the production schema and row-level security); supply, readiness and the business level are fakes.
  */
@@ -105,6 +106,9 @@ beforeEach(async () => {
     await d.fbaAutomationRun.deleteMany({})
     await d.fbaAutomationRule.deleteMany({})
     await d.brandSettings.deleteMany({})
+    await d.fBAShipmentItem.deleteMany({})
+    await d.fBAShipment.deleteMany({})
+    await d.fbaInboundPlanV2.deleteMany({})
   })
 })
 
@@ -294,5 +298,54 @@ describe('today', () => {
     expect(t.nextRun).toMatchObject({ runAt: '06:30', nextRunAt: null, kill: true, onLowStock: { on: false, why: 'Stopped by kill switch' } })
     expect(t.coverByMarket).toEqual({ markets: [], warnings: [], disabled: expect.stringContaining('NEXUS_DISABLE_SUPPLY_STATUS') })
     expect(d.readSupply).not.toHaveBeenCalled()
+  })
+
+  describe('needs you: the sends that wait for a person', () => {
+    const plan = (status: string, over: Record<string, unknown> = {}, units = 36) => inside(async () => {
+      const { id } = await db().fbaInboundPlanV2.create({ data: { source: 'matrix', status, marketplaceId: 'APJ6JRA9NG5V4', sourceLocationId: ids.main, createdBy: 'owner@x.test', createdAt: new Date('2026-12-14T07:00:00Z'), ...over } as never })
+      if (units) await db().fbaInboundPlanLine.create({ data: { planRowId: id, productId: ids.gale, msku: 'T-GALE', quantity: units, looseUnits: units } })
+      return id
+    })
+    beforeAll(() => inside(() => db().marketplace.create({ data: { channel: 'AMAZON', code: 'IT', name: 'Amazon Italy', currency: 'EUR', region: 'EU', language: 'it', languages: ['it'], marketplaceId: 'APJ6JRA9NG5V4' } as never })))
+
+    it('a price to choose, labels to print, a stop and a draft are listed with what stopped them; Amazon\'s own work and an empty draft are not', async () => {
+      const at = (n: number) => ({ createdAt: new Date(`2026-12-14T07:0${n}:00Z`) })
+      const choose = await plan('WAITING_FOR_CHOICE', { ...at(4), options: { placements: [], expiresAt: '2026-12-16T00:00:00Z' } })
+      const ended = await plan('WAITING_FOR_CHOICE', { ...at(3), options: { placements: [], expiresAt: '2026-12-14T01:00:00Z' } })
+      const labels = await plan('READY_TO_SHIP', at(2))
+      const failed = await plan('FAILED', { ...at(1), lastError: 'Box weight exceeds the limit.' })
+      const draft = await plan('DRAFT', at(0))
+      await plan('DRAFT', {}, 0)
+      for (const status of ['QUEUED', 'QUOTING', 'HELD', 'SHIPPED', 'CLOSED', 'CANCELLED']) await plan(status)
+      await plan('FAILED', { source: null })
+
+      const t = await inside(() => today.fbaToday(staff, NOW, deps()))
+      expect(t.needsYou.sends.map((x) => [x.planId, x.status, x.pricesEnded, x.words])).toEqual([
+        [choose, 'WAITING_FOR_CHOICE', false, null], [ended, 'WAITING_FOR_CHOICE', true, null], [labels, 'READY_TO_SHIP', false, null],
+        [failed, 'FAILED', false, 'Box weight exceeds the limit.'], [draft, 'DRAFT', false, null],
+      ])
+      expect(t.needsYou.sends[0]).toMatchObject({ market: 'IT', from: 'IT-MAIN', skus: 1, units: 36, amazonShowsShipped: false, since: expect.any(String) })
+      expect(t.needsYou.cards).toEqual([])
+      expect(t.needsYou.count).toBe(5)
+    })
+
+    it('boxes gone at Amazon and not marked in Nexus: the send says so', async () => {
+      const id = await plan('READY_TO_SHIP')
+      await inside(() => db().fBAShipment.create({ data: { shipmentId: 'FBA15TODAY1', destinationFC: 'MXP5', status: 'SHIPPED', amazonStatus: 'SHIPPED', amazonShippedSeenAt: NOW, planRowId: id, items: { create: [{ productId: ids.gale, quantitySent: 36 }] } } as never }))
+      expect((await inside(() => today.fbaToday(staff, NOW, deps()))).needsYou.sends).toMatchObject([{ planId: id, amazonShowsShipped: true }])
+    })
+
+    it('a send Auto started is on its card, not listed twice; once a person must print its labels it is listed', async () => {
+      const it1 = await rule('IT all', 'IT', 'AUTO')
+      const r = await run(it1.id, '2026-12-14', 'AUTO')
+      const c = await card(it1.id, r.id, '2026-12-14', 'APPROVED')
+      const id = await plan('WAITING_FOR_CHOICE', { source: 'automation', options: { placements: [] } })
+      await inside(() => db().fbaAutomationProposal.update({ where: { id: c.id }, data: { decidedBy: 'auto', planId: id } }))
+      await decision(it1.id, r.id, c.id, '2026-12-14T01:12:00Z', checks({ estimate: 31_240 }), 'AUTO')
+      const waiting = await inside(() => today.fbaToday(staff, NOW, deps()))
+      expect(waiting.needsYou).toMatchObject({ count: 1, cards: [{ planId: id }], sends: [] })
+      await inside(() => db().fbaInboundPlanV2.update({ where: { id }, data: { status: 'READY_TO_SHIP' } }))
+      expect((await inside(() => today.fbaToday(staff, NOW, deps()))).needsYou).toMatchObject({ count: 1, cards: [], sends: [{ planId: id, status: 'READY_TO_SHIP' }] })
+    })
   })
 })

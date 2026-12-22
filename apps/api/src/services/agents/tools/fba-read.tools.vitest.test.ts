@@ -219,7 +219,8 @@ describe('fba-send-needs — a product whose Amazon number was not read', () => 
 describe('the other pages', () => {
   it('fba-today: what waits, and one exception with its fixes; the Owner is told apart', async () => {
     const out = await ask('fba-today')
-    expect(out.today.needsYou.count).toBe(1)
+    // The card, and the send started by hand that waits for its price to be chosen.
+    expect(out.today.needsYou).toMatchObject({ count: 2, cards: [{ proposalId: ids.proposal }], sends: [{ planId: ids.plan, status: 'WAITING_FOR_CHOICE', units: 20 }] })
     expect(out).toMatchObject({ exceptions: [{ proposalId: ids.proposal, code: 'EUR_PER_SEND', fixes: expect.arrayContaining([expect.objectContaining({ id: 'RAISE_LIMIT', to: 140_000 })]) }], exceptionsByCode: { EUR_PER_SEND: 1 }, nextCursor: null })
     expect(await ask('fba-today', { marketplace: 'DE' })).toEqual({ exceptions: [], exceptionsByCode: {}, nextCursor: null })
     const one = await ask('fba-today', { proposalId: ids.proposal })
