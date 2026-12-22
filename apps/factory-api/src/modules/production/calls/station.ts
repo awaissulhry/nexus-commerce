@@ -14,6 +14,7 @@ import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { answeredSince, isPressersCall, ownOpenCall, shownAsOwn } from './own'
+import { heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
@@ -124,7 +125,10 @@ export async function stationState(caller: CommandCaller) {
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     })
-    const records = await Promise.all(open.map(async ({ id }) => callRecord(db, (await readCall(db, id))!, context, now)))
+    const records = await Promise.all(open.map(async ({ id }) => {
+      const row = (await readCall(db, id))!
+      return callRecord(db, row, context, now, await heardWords(caller, row))
+    }))
     return {
       subject,
       station: station ? { id: station.id, code: station.code, name: station.name, line: station.line ? { id: station.line.id, code: station.line.code, name: station.line.name } : null } : null,
@@ -177,7 +181,10 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const another = saved !== undefined && saved.workerId !== null && saved.workerId !== context.actorId
   const pressedBy = saved === undefined || !another ? context.actorId : await savedPresser(caller, context, saved)
   const now = new Date()
-  const answer = async (row: CallRow, existing: boolean, replayed: boolean) => ({ call: await caller.withClient((db) => callRecord(db, row, context, now)), existing, replayed })
+  const answer = async (row: CallRow, existing: boolean, replayed: boolean) => {
+    const heard = await heardWords(caller, row)
+    return { call: await caller.withClient((db) => callRecord(db, row, context, now, heard)), existing, replayed }
+  }
 
   // Sent before under this client event id (a queued call sent again): that call, nothing done again.
   const before = await caller.withClient((db) => callByClientEvent(db, context.deviceId, body.clientEventId))
@@ -265,7 +272,9 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         return { call: await callRecord(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
-    return { ...result, replayed }
+    // Who has it is said of now, never kept with the answer; the call is out already, whatever this read does.
+    const sent = await caller.withClient((db) => readCall(db, result.call.id)).catch(() => null)
+    return { ...result, call: { ...result.call, heard: sent ? await heardWords(caller, sent) : null }, replayed }
   } catch (error) {
     if (error instanceof AlreadyOpen) return answer(error.call, true, false)
     if (!isOpenCallClash(error)) throw error

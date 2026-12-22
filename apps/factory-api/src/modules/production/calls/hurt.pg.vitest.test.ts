@@ -119,7 +119,12 @@ describe('a person is hurt: the red button', () => {
     const department = (await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
     const told = await call('phone', 'POST', `/production/calls/station/${sent.call.id}/details`, { departmentId: department })
     expect(told.statusCode, told.body).toBe(200)
-    expect((await rowOf(sent.call.id)).place).toEqual(expect.any(String))
+    // The place reached the SAME call: still the only one, still open, and its own row and page say it.
+    const place = (await rowOf(sent.call.id)).place as string
+    expect(place.length).toBeGreaterThan(0)
+    expect(told.json().call).toMatchObject({ id: sent.call.id, status: 'SENT', saidPlace: { name: place } })
+    expect(await admin(`SELECT id, place FROM "HelpCall" WHERE "perPerson" AND status = 'SENT'`)).toEqual([{ id: sent.call.id, place }])
+    expect((await call('phone', 'GET', '/production/calls/station')).json().open).toMatchObject([{ id: sent.call.id, saidPlace: { name: place } }])
     await close('phone', sent.call.id)
   })
 

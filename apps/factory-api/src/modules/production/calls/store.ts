@@ -6,6 +6,7 @@ import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type Call
 import type { CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import type { CallContext } from './access'
+import type { HeardWords } from './heard'
 import { placeReaderOf } from './place-words'
 
 /**
@@ -427,7 +428,7 @@ const TIMELINE = [
  * One call (the office's DetailModal, the floor's "Your call" card): its timeline with who took each step, the caller
  * where the site names workers, who is coming ("Seed Worker · Line 1 team · on the way"), the waiting block.
  */
-export async function callRecord(db: Reader, row: CallRow, context: CallContext, now: Date) {
+export async function callRecord(db: Reader, row: CallRow, context: CallContext, now: Date, heard: HeardWords | null = null) {
   const [view] = await callViews(db, [row], context, now)
   const people = await peopleOf(db, context, [row.workerId, row.seenById, row.onTheWayById, row.solvedById, row.cancelledById], true)
   const personOf = (id: string | null) => (id ? (people.get(id) ?? { kind: 'USER' as const, name: null }) : null)
@@ -440,6 +441,7 @@ export async function callRecord(db: Reader, row: CallRow, context: CallContext,
     timeline,
     coming: isOpenCall(row.status) && (row.onTheWayAt || row.seenAt) ? { step: row.onTheWayAt ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
     resolutionNote: row.resolutionNote,
+    heard,
     waiting: block ? { blockId: block.id, code: block.code, status: block.status, startedAt: toUtcIso(block.startedAt), endedAt: iso(block.endedAt) } : null,
     bookWaiting: row.type.offStandardCodeId !== null,
   }
