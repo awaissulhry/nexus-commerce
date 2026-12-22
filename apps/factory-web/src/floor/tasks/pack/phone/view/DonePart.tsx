@@ -24,6 +24,8 @@ export interface DoneModel {
   readonly fresh: boolean
   readonly online: boolean
   readonly busy: string | null
+  /** A press got no answer: the office may still be ending the packing, so nobody is asked to do it by hand yet. */
+  readonly settling: boolean
   readonly rtl: boolean
   readonly locale: string
   /** Lines to read: a basket whose step stays open, a label problem, why it is not packed. */
@@ -66,7 +68,7 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
           {note}
         </TaskLine>
       ))}
-      {box.status === 'DRAFT' && box.waits === null ? (
+      {box.status === 'DRAFT' && box.waits === null && !model.settling ? (
         <section className="fw-px-stop" data-tone="plain" aria-label={t('done.tell')}>
           <span className="fw-px-stop-icon" aria-hidden="true">
             <PackageCheck />

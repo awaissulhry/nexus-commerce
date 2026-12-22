@@ -59,6 +59,8 @@
     "left_other": "{count} more to scan",
     "weigh": "Weigh and close",
     "firstClosed": "Box {box} is closed. Its label prints. Go on with box {next}.",
+    "shutWith": "Box {box} is closed with {kg} kg",
+    "shutOther": "You typed {typed} kg. Is that right? Then open the box again.",
     "tap": "{name}: what is in the box",
     "waitsUntil": "Waits until {day}. Agreed.",
     "waitsAgreed": "Waits until it is ready. Agreed.",

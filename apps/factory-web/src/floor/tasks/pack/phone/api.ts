@@ -147,6 +147,8 @@ export const leaveBox = (api: ApiClient, shipmentId: string, key: string) => flo
 
 /** A scan waits this long for the office; then it is kept on the phone under the same key, and goes from there. */
 export const SCAN_WAIT_MS = 8_000
+/** A label's number asks first whose box it is; with no answer after this it is taken as a piece's own number, and kept as any scan. */
+export const LABEL_WAIT_MS = 4_000
 /** "Close and print" ends the packing step of every basket and prints: it may take longer. After this the press can be made again, under the same key. */
 export const PRESS_WAIT_MS = 20_000
 

@@ -91,6 +91,10 @@ export const openBoxes = (bench: Pick<Bench, 'cartons'>) => {
 }
 /** The press "Close and print" did what it was for, whatever its answer: its box is closed, or is no box any more. */
 export const pressIsOver = (boxId: string | null, bench: Pick<Bench, 'cartons'>): boolean => boxId !== null && !bench.cartons.some((carton) => carton.id === boxId && !carton.closed)
+/** The box a press was for, once it is closed; null: it is open, or it is no box any more. */
+export const closedBoxOf = (boxId: string, bench: Pick<Bench, 'cartons'>) => bench.cartons.find((carton) => carton.id === boxId && carton.closed) ?? null
+/** The box was closed with another weight than the one typed last: an earlier press went through, and its answer was lost. */
+export const otherWeight = (carton: { readonly grossWeightKg: string | null }, typedKg: string | null): boolean => typedKg !== null && carton.grossWeightKg !== null && Number(carton.grossWeightKg) !== Number(typedKg)
 /** The boxes that are closed, the newest first. */
 export const closedBoxes = (bench: Pick<Bench, 'cartons'>) => [...bench.cartons].filter((carton) => carton.closed && carton.garments > 0).sort((a, b) => b.seq - a.seq)
 

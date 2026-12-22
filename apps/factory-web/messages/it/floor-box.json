@@ -59,6 +59,8 @@
     "left_other": "Ancora {count} da scansionare",
     "weigh": "Pesa e chiudi",
     "firstClosed": "Il collo {box} è chiuso. L'etichetta si stampa. Continua con il collo {next}.",
+    "shutWith": "Il collo {box} è chiuso con {kg} kg",
+    "shutOther": "Hai scritto {typed} kg. È giusto? Allora riapri il collo.",
     "tap": "{name}: cosa c'è nel collo",
     "waitsUntil": "Aspetta fino al {day}. Concordato.",
     "waitsAgreed": "Aspetta finché è pronto. Concordato.",

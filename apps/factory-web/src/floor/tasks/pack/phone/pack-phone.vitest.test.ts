@@ -17,7 +17,7 @@ import { FLOOR_NAMESPACES } from '../../routes'
 import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage } from './api'
 import { BOXES, BOXES_WAIT, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
-import { boxNow, boxSizes, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxNow, boxSizes, closedBoxOf, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, otherWeight, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -108,6 +108,12 @@ describe('two boxes, and an answer that never came', () => {
     expect(openBoxOf({ cartons: [two], openCartonId: two.id }, one.id)?.id).toBe(two.id)
     expect(openBoxes(both).map((carton) => carton.seq)).toEqual([1, 2])
     expect(openBoxes({ cartons: [{ ...one, closed: true }, two] })).toEqual([])
+  })
+  it('a press whose box an earlier press closed: the weight on the label is said when it is not the one typed last', () => {
+    const closed = shut(1, 1, 3, '3.2000')
+    expect(closedBoxOf('carton-1', { cartons: [closed] })).toBe(closed)
+    expect(closedBoxOf('carton-1', { cartons: [carton(1, 3)] })).toBeNull()
+    expect([otherWeight(closed, '3.4'), otherWeight(closed, '3.2'), otherWeight(closed, null)]).toEqual([true, false, false])
   })
   it('the weight window counts this box: with the scans still kept for it, without the ones for the other box; "all" only when the whole order lies in it', () => {
     const [one, two] = [carton(1, 1, { closed: false }), carton(2, 1, { closed: false })]
@@ -260,6 +266,13 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(firstBoxes(BOXES)).toMatchObject({ waiting: 4, toPack: BOXES.toPack.slice(0, 3) })
     expect(firstBoxes({ ...BOXES, toPack: [], waiting: 0 })).toBeNull()
     expect(firstBoxes(null)).toBeNull()
+  })
+  it('after a press without an answer nobody is asked at once to mark the box by hand: the office may still be ending it', () => {
+    const { model } = designScreen.cases.find((item) => item.id === 'not-marked')!
+    const words = (settling: boolean) => draw(createElement(View, { model: { ...model, done: { ...model.done!, settling } } }), 'en')
+    const ask = CATALOGUE.en['floor-box']!['done.tell']!
+    expect(words(false)).toContain(ask)
+    expect(words(true)).not.toContain(ask)
   })
   it('two boxes open: the lower button closes the one the pieces go into, it begins no third one', () => {
     expect(html('two-open')).toMatch(/Close box \d/)
