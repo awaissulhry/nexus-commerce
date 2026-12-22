@@ -58,7 +58,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
     const finished = item.kind === 'FINISHED'
     const live = finished ? null : await livePlanOf(client, site)
     const need = live ? stockNeedsOf(live).get(`${item.id}|${colourId ?? ''}`) : undefined
-    const free = freeHere(need?.free ?? null, sum(own), sum(away.filter((part) => part.hold === null && part.lot?.ownerPartyId == null)), need ? ZERO : ((await reservedOf(client, site.id)).get(`${item.id}|${colourId ?? ''}`) ?? ZERO))
+    const free = freeHere(need?.free ?? null, sum(own), need ? ZERO : ((await reservedOf(client, site.id)).get(`${item.id}|${colourId ?? ''}`) ?? ZERO))
     // The first order that is short, with everything it misses of this: when it comes, and the step it is needed at.
     const [short] = live && need?.firstShort ? await missingFor(client, site, { orderIds: [need.firstShort.orderId] }, live) : []
     const missing = short?.materials.find((row) => row.itemId === item.id && row.itemColourId === colourId) ?? null

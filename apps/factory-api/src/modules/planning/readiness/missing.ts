@@ -45,8 +45,9 @@ export interface MissingAnswer {
 
 /** The plan's warnings that say "this is not in the numbers" (no day, a late day, two suppliers: the need itself is counted). */
 const LEFT_OUT = ['NO_SITE', 'NO_RELEASED_BOM', 'NO_SIZE', 'SIZE_NOT_IN_BOM', 'COLOURWAY_NOT_IN_BOM', 'UNCONVERTIBLE_UNIT', 'SUB_ASSEMBLY'] as const satisfies readonly WarningCode[]
-export type LeftOutCode = (typeof LEFT_OUT)[number]
-const isLeftOut = (code: WarningCode): code is LeftOutCode => (LEFT_OUT as readonly WarningCode[]).includes(code)
+/** FROM_CUSTOMER: material the customer sends for it that has not come (all of it). It is never in the numbers: we do not buy it. */
+export type LeftOutCode = (typeof LEFT_OUT)[number] | 'FROM_CUSTOMER'
+const isLeftOut = (code: WarningCode): code is (typeof LEFT_OUT)[number] => (LEFT_OUT as readonly WarningCode[]).includes(code)
 
 const add = (a: string, b: string): string => new Dec(a).plus(b).toFixed(4)
 const more = (a: string, b: string): string => (new Dec(a).gte(b) ? a : b)
@@ -71,6 +72,14 @@ function merged(a: MissingMaterial, b: MissingMaterial): MissingMaterial {
   }
 }
 
+/** What customers send themselves for these orders and work orders, and has not all come. */
+async function fromCustomers(db: Reader, wanted: readonly { readonly orderId: string | null; readonly workOrderId: string | null }[], cells: readonly { readonly workOrderId: string; readonly orderLineId: string }[]) {
+  const orderIds = wanted.flatMap((entry) => (entry.orderId ? [entry.orderId] : []))
+  const lineIds = [...new Set(cells.filter((cell) => wanted.some((entry) => entry.workOrderId === cell.workOrderId)).map((cell) => cell.orderLineId))]
+  const rows = await db.customerMaterial.findMany({ where: { OR: [{ orderId: { in: orderIds } }, { orderLineId: { in: lineIds } }] }, select: { orderId: true, orderLineId: true, expectedQuantity: true, receivedQuantity: true, item: { select: { id: true, code: true, name: true } } }, orderBy: { id: 'asc' } })
+  return rows.filter((row) => row.receivedQuantity.lt(row.expectedQuantity))
+}
+
 export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orderIds?: readonly string[]; readonly workOrderIds?: readonly string[] }, live?: LivePlan): Promise<MissingAnswer[]> {
   const wanted = [...(ask.orderIds ?? []).map((id) => ({ orderId: id, workOrderId: null })), ...(ask.workOrderIds ?? []).map((id) => ({ orderId: null, workOrderId: id }))]
   if (wanted.length === 0) return []
@@ -82,8 +91,10 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
   const warnings = [...plan.inputs.demand.unplaced, ...plan.plan.warnings].flatMap((warning) => (isLeftOut(warning.code) ? [{ ...warning, code: warning.code }] : []))
   const cells = plan.inputs.input.workOrderCells
   const orderOfLine = new Map(plan.inputs.input.orderLines.map((line) => [line.orderLineId, line.orderId]))
-  const leftOutOf = (orderId: string | null, workOrderId: string | null): LeftOut[] =>
-    warnings
+  const theirs = await fromCustomers(db, wanted, cells)
+  const leftOutOf = (orderId: string | null, workOrderId: string | null): LeftOut[] => [
+    ...theirs.flatMap((row) => ((workOrderId === null ? row.orderId === orderId : cells.some((cell) => cell.workOrderId === workOrderId && cell.orderLineId === row.orderLineId)) ? [{ code: 'FROM_CUSTOMER' as const, orderLineId: row.orderLineId, item: row.item, size: null }] : [])),
+    ...warnings
       .filter((warning) => {
         const lineId = warning.orderLineId
         if (workOrderId === null) return (warning.orderId ?? (lineId ? orderOfLine.get(lineId) : undefined)) === orderId
@@ -92,7 +103,8 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
       .map((warning) => {
         const item = warning.itemId ? itemOf.get(warning.itemId) : undefined
         return { code: warning.code, orderLineId: warning.orderLineId ?? null, item: item ? { id: item.id, code: item.code, name: item.name } : null, size: warning.size ?? null }
-      })
+      }),
+  ]
   return wanted.map(({ orderId, workOrderId }) => {
     const found = new Map<string, MissingMaterial>()
     for (const [index, line] of plan.plan.requirements.entries()) {

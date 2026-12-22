@@ -95,9 +95,13 @@ async function madeForOf(client: FactoryClient, siteId: string, itemIds: readonl
   return out
 }
 
-/** What nobody needs of what is here: the plan counts what is away as stock too, so that part is taken off its number. */
-export function freeHere(planned: string | null, there: Decimal, away: Decimal, reserved: Decimal): string {
-  return quantityText(Dec.max(ZERO, planned === null ? there.minus(reserved) : Dec.min(there, new Dec(planned).minus(away))))
+/**
+ * What of it can be taken: the plan's own number (what lies outside the house, or belongs to a customer, is not in it), never more than
+ * lies here; what the plan does not know is free but for its reservations.
+ */
+export function freeHere(planned: string | null, there: Decimal, reserved: Decimal): string {
+  const free = planned === null ? there.minus(reserved) : Dec.min(new Dec(planned), there)
+  return quantityText(free.gt(0) ? free : ZERO)
 }
 
 /** Rows of one key (usable stock, one hold reason, one owner) with where most of it lies. */
@@ -165,7 +169,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
       lot: lots.length === 1 ? { id: lots[0]!, code: here.find((part) => part.lot)!.lot!.code } : null,
       forOrders: own && item.kind !== 'FINISHED' ? (need?.forOrders ?? quantityText(ZERO)) : null,
       missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
-      free: own && item.kind !== 'FINISHED' ? freeHere(need?.free ?? null, there, away, reserved.get(`${itemId}|${colourId}`) ?? ZERO) : null,
+      free: own && item.kind !== 'FINISHED' ? freeHere(need?.free ?? null, there, reserved.get(`${itemId}|${colourId}`) ?? ZERO) : null,
       firstShort: need?.firstShort ? { orderId: need.firstShort.orderId, orderNumber: need.firstShort.orderNumber, day: need.firstShort.day } : null,
       madeFor: orders,
     }
