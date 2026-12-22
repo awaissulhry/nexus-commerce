@@ -8,7 +8,7 @@
  * breaks apart.
  *
  *   family row   the parent: the size that sets its supply level (X09), worst order-by, SUM of speed, stock, sales, order qty and value,
- *                "Draft PO · n" (the family's SKUs that need an order, in the bulk dialog)
+ *                "Draft PO · n sizes" (the family's SKUs that need an order, in the bulk dialog; a SKU row counts units)
  *   SKU row      Draft PO · 22 (one press, one draft) · Work order · 22 (made in-house) · Set supplier (opens the window on
  *                its Supplier tab) · Raise PO-2655 1 → 22 (on a draft that holds too little) · Open PO-2655 (the drafts
  *                cover the need: the decision sticks, the row is dimmed) + "…" (which also opens a draft that is too small)
@@ -324,7 +324,7 @@ const actionColumn = (verbs: RefObject<RowVerbs>): ColDef<DisplayRow> => ({
         }]
       }
       return [{
-        id: 'family', label: `Draft PO · ${f.needing}`, onClick: () => v.draftFamily(f),
+        id: 'family', label: `Draft PO · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
         ariaLabel: () => `Draft PO for ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,
         disabled: () => (f.needing ? v.heldReason : 'No size of this family needs an order'),
       }]
