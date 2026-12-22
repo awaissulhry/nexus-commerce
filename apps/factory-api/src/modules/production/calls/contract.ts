@@ -248,7 +248,7 @@ export const listCallsContract = defineContract({
     typeId: id().optional(),
     kind: csv(CALL_KINDS).optional(),
     status: csv(CALL_STATUSES).optional(),
-    /** open (default: the inbox, oldest first), closed or all (newest first). */
+    /** open (default: the inbox, a person who is hurt first, then the newest), closed or all (newest first). */
     view: z.enum(CALL_VIEWS).default('open'),
     tile: z.enum(CALL_TILES).optional(),
     /** Sent on or after / before these days of the site (inclusive). */
