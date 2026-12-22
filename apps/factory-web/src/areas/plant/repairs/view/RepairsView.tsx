@@ -27,10 +27,10 @@ export function RepairsView({ model, onAction }: { readonly model: RepairsModel;
     ...(model.rules ? [{ id: 'rules', label: t('more.rules'), href: `${prefix}/plant/settings` }] : []),
   ]
   return (
-    <div className="fw-rp">
-      <div className="fw-rp-top">
+    <div className="fw-repair">
+      <div className="fw-repair-top">
         <MachineTabs on="repairs" prefix={prefix} tabs={model.tabs} counts={{ repairs: open, checks: all?.tiles.checksDue || null, machines: all?.tiles.machines ?? null }} />
-        <div className="fw-rp-acts">
+        <div className="fw-repair-acts">
           {all?.may.report ? (
             <Button variant="primary" onClick={() => onAction({ type: 'report' })}>
               <Plus size={14} aria-hidden /> {t('report.open')}
@@ -46,7 +46,7 @@ export function RepairsView({ model, onAction }: { readonly model: RepairsModel;
 
       <Card>
         {!all && !model.problem ? (
-          <div className="fw-rp-wait" role="status" aria-label={t('loading')}>
+          <div className="fw-repair-wait" role="status" aria-label={t('loading')}>
             {[0, 1, 2].map((row) => (
               <Skeleton key={row} height={44} />
             ))}
@@ -54,8 +54,8 @@ export function RepairsView({ model, onAction }: { readonly model: RepairsModel;
         ) : null}
         {all && all.repairs.length === 0 ? <EmptyState icon={<Check size={20} aria-hidden />} title={t('empty.title')} description={t('empty.sub')} /> : null}
         {all && all.repairs.length > 0 ? (
-          <ul className="fw-rp-rows">
-            <li className="fw-rp-heads" aria-hidden>
+          <ul className="fw-repair-rows">
+            <li className="fw-repair-heads" aria-hidden>
               <span>{t('head.machine')}</span>
               <span>{t('head.wrong')}</span>
               <span>{t('head.state')}</span>
@@ -82,11 +82,11 @@ function Tiles({ tiles, prefix }: { readonly tiles: Repairs['tiles']; readonly p
     { id: 'machinesWork', tone: 'success', icon: Check, count: tiles.machinesWork, words: t('tile.machinesWork', { total: tiles.machines }), href: `${prefix}/plant/machines` },
   ]
   return (
-    <ul className="fw-rp-tiles">
+    <ul className="fw-repair-tiles">
       {shown.map(({ id, tone, icon: Icon, count, words, href }) => {
         const inside = (
           <>
-            <span className="fw-rp-tile-icon">
+            <span className="fw-repair-tile-icon">
               <Icon size={18} aria-hidden />
             </span>
             <strong>{count}</strong>
@@ -96,11 +96,11 @@ function Tiles({ tiles, prefix }: { readonly tiles: Repairs['tiles']; readonly p
         return (
           <li key={id} data-tone={tone}>
             {href ? (
-              <a className="fw-rp-tile" href={href}>
+              <a className="fw-repair-tile" href={href}>
                 {inside}
               </a>
             ) : (
-              <span className="fw-rp-tile">{inside}</span>
+              <span className="fw-repair-tile">{inside}</span>
             )}
           </li>
         )
@@ -125,34 +125,34 @@ function Row({ repair, all, model, onAction }: { readonly repair: Repair; readon
     ...(repair.machine ? [{ id: 'machine', label: t('act.MACHINE'), href: `${prefix}/plant/machines/${repair.machine.id}` }] : []),
   ]
   return (
-    <li className="fw-rp-row" data-done={isDone(repair)}>
-      <span className="fw-rp-two">
+    <li className="fw-repair-row" data-done={isDone(repair)}>
+      <span className="fw-repair-two">
         <strong>{machineName(repair)}</strong>
-        <span className="fw-rp-hint">{[repair.machine ? labelOf(repair.machine.kind, locale) : t('row.whichBench'), ...place.filter((part) => part !== machineName(repair))].join(' · ')}</span>
+        <span className="fw-repair-hint">{[repair.machine ? labelOf(repair.machine.kind, locale) : t('row.whichBench'), ...place.filter((part) => part !== machineName(repair))].join(' · ')}</span>
       </span>
-      <span className="fw-rp-two">
+      <span className="fw-repair-two">
         <span>
           {wrong}
-          {repair.symptom && repair.words ? <span className="fw-rp-hint"> · {repair.words}</span> : null}
+          {repair.symptom && repair.words ? <span className="fw-repair-hint"> · {repair.words}</span> : null}
         </span>
-        <span className="fw-rp-hint">{by}</span>
-        {repair.otherReports > 0 ? <span className="fw-rp-hint">{t('row.others', { count: repair.otherReports })}</span> : null}
+        <span className="fw-repair-hint">{by}</span>
+        {repair.otherReports > 0 ? <span className="fw-repair-hint">{t('row.others', { count: repair.otherReports })}</span> : null}
         {repair.photos.length > 0 ? (
-          <button type="button" className="fw-rp-link" onClick={() => onAction({ type: 'photos', repair })}>
+          <button type="button" className="fw-repair-link" onClick={() => onAction({ type: 'photos', repair })}>
             <ImageIcon size={13} aria-hidden /> {t('row.photos', { count: repair.photos.length })}
           </button>
         ) : null}
       </span>
       <StateWords repair={repair} asOf={all.asOf} />
-      <span className="fw-rp-row-acts">
+      <span className="fw-repair-row-acts">
         {first ? (
           <Button size="sm" variant={isDone(repair) || first === 'PART_HERE' ? 'secondary' : 'primary'} disabled={busy} onClick={() => onAction({ type: 'act', repair, act: first })}>
             {t(`act.${first}`)}
           </Button>
         ) : isDone(repair) ? null : (
-          <span className="fw-rp-hint">{t('waitsForMaintenance')}</span>
+          <span className="fw-repair-hint">{t('waitsForMaintenance')}</span>
         )}
-        {menu.length > 0 ? <Menu items={menu} align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': `${t('act.more')}: ${machineName(repair)}`, size: 'sm' }} /> : null}
+        {menu.length > 0 ? <Menu items={menu} align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': `${t('act.more')}: ${machineName(repair)}` }} /> : null}
       </span>
     </li>
   )
@@ -178,8 +178,8 @@ function StateWords({ repair, asOf }: { readonly repair: Repair; readonly asOf: 
     repair.state === 'REPORTED' && repair.job?.dueAt ? t('row.due', { at: formatDate(repair.job.dueAt, { locale }) }) : null,
   ].filter(Boolean)
   return (
-    <span className="fw-rp-two">
-      <span className="fw-rp-tags">
+    <span className="fw-repair-two">
+      <span className="fw-repair-tags">
         {repair.notSafe && !isDone(repair) ? (
           <Tag tone="danger">
             <Lock size={12} aria-hidden /> {t('state.locked')}
@@ -191,7 +191,7 @@ function StateWords({ repair, asOf }: { readonly repair: Repair; readonly asOf: 
           </Tag>
         )}
       </span>
-      {line.length > 0 ? <span className="fw-rp-hint">{line.join(' · ')}</span> : null}
+      {line.length > 0 ? <span className="fw-repair-hint">{line.join(' · ')}</span> : null}
     </span>
   )
 }

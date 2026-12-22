@@ -99,7 +99,7 @@ function Container() {
     setDialogProblem(null)
     setDialog(next)
   }, [])
-  const say = useCallback((words: string, tone: 'success' | 'danger' = 'success') => void toast(words, { tone }), [toast])
+  const say = useCallback((words: string, tone: 'success' | 'danger' = 'success') => void toast(words, tone), [toast])
   const wrongOf = useCallback((repair: Repair) => (repair.symptom ? labelOf(repair.symptom, locale) : (repair.words ?? '')), [locale])
 
   // ---- the part ----

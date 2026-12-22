@@ -86,7 +86,7 @@ function Container() {
       )
       const address = `${prefix}/compliance/declarations/pdf?id=${encodeURIComponent(id)}`
       if (opened) opened.location.href = address
-      void toast(t('said.made'), { tone: 'success' })
+      void toast(t('said.made'), 'success')
     } catch (error) {
       opened?.close()
       throw error
@@ -95,7 +95,7 @@ function Container() {
 
   const ask = async (product: Product, paper: Paper) => {
     const answer = await askForPaper(api, { styleId: product.style.id, paper: paper.paper, ...(product.day ? { day: product.day } : {}) }, newIdempotencyKey())
-    if (answer.already) return void toast(t('said.already', { who: answer.who }), { tone: 'success' })
+    if (answer.already) return void toast(t('said.already', { who: answer.who }), 'success')
     doneWithUndo({ message: t('said.asked', { who: answer.who }), undo: (key) => takeBackAsk(api, answer.taskId, key), undone: t('said.back'), refusal: (error) => t(problemOf(error)), onAnswer: () => void load() })
   }
 
@@ -109,7 +109,7 @@ function Container() {
     try {
       await (which === 'ASK' ? ask(product, paper) : make(product, paper))
     } catch (error) {
-      void toast(t(which === 'ASK' && isApiError(error) && error.kind === 'conflict' ? 'problem.nobody' : problemOf(error)), { tone: 'danger' })
+      void toast(t(which === 'ASK' && isApiError(error) && error.kind === 'conflict' ? 'problem.nobody' : problemOf(error)), 'danger')
     } finally {
       setBusy(null)
       await load()
@@ -124,7 +124,7 @@ function Container() {
     try {
       await addSigned(api, dialog.product.style.id, { revisionId: dialog.product.revision.id, kind: dialog.paper.paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION_OF_CONFORMITY', language: dialog.language, file: dialog.file })
       setDialog(null)
-      void toast(t('said.added'), { tone: 'success' })
+      void toast(t('said.added'), 'success')
       await load()
     } catch (error) {
       setDialogProblem(problemOf(error))

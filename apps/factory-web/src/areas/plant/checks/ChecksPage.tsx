@@ -86,7 +86,7 @@ function Container() {
       if (dialog.paper) await uploadReport(api, answer.result.id, dialog.paper, newIdempotencyKey).catch(() => (lost = true))
       setDialog(null)
       const next = answer.result.nextDueOn
-      void toast(lost ? t('checks.saidPaperLost') : next ? t('checks.said', { day: formatDate(`${next}T12:00:00Z`, { locale }) }) : t('checks.saidPlain'), { tone: lost ? 'danger' : 'success' })
+      void toast(lost ? t('checks.saidPaperLost') : next ? t('checks.said', { day: formatDate(`${next}T12:00:00Z`, { locale }) }) : t('checks.saidPlain'), lost ? 'danger' : 'success')
       await load()
     } catch (error) {
       setDialogProblem(problemOf(error))

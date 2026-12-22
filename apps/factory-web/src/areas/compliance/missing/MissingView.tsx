@@ -21,8 +21,8 @@ export function MissingView({ model, onAction }: { readonly model: MissingModel;
   const t = useT(NS)
   const { all, prefix } = model
   return (
-    <div className="fw-cp">
-      <div className="fw-cp-top">
+    <div className="fw-missing-papers">
+      <div className="fw-missing-papers-top">
         <PaperTabs on="missing" prefix={prefix} tabs={model.tabs} count={all ? countOf(all) || null : null} />
         <Menu
           align="right"
@@ -34,11 +34,11 @@ export function MissingView({ model, onAction }: { readonly model: MissingModel;
           triggerProps={{ 'aria-label': t('more') }}
         />
       </div>
-      <p className="fw-cp-hint">{t('intro')}</p>
+      <p className="fw-missing-papers-hint">{t('intro')}</p>
       {model.problem ? <Banner tone="danger" title={t(model.problem)} action={<Button size="sm" onClick={() => onAction({ type: 'retry' })}>{t('retry')}</Button>} /> : null}
       {all?.more ? <Banner tone="info" title={t('many')} /> : null}
       {!all && !model.problem ? (
-        <div role="status" aria-label={t('loading')} className="fw-cp">
+        <div role="status" aria-label={t('loading')} className="fw-missing-papers">
           <Skeleton height={96} />
           <Skeleton height={96} />
         </div>
@@ -62,16 +62,16 @@ function ProductCard({ product, model, onAction }: { readonly product: Product; 
   const { style } = product
   return (
     <Card>
-      <div className="fw-cp-head">
-        <span className="fw-cp-two">
-          <Link className="fw-cp-name" href={`${model.prefix}/products/styles/${style.id}?tab=compliance`}>
+      <div className="fw-missing-papers-head">
+        <span className="fw-missing-papers-two">
+          <Link className="fw-missing-papers-name" href={`${model.prefix}/products/styles/${style.id}?tab=compliance`}>
             {style.name}
           </Link>
-          <span className="fw-cp-hint">{style.code}</span>
+          <span className="fw-missing-papers-hint">{style.code}</span>
         </span>
-        <span className="fw-cp-two" data-end>
+        <span className="fw-missing-papers-two" data-end>
           <span>{product.day ? t('needed', { day: formatDate(`${product.day}T12:00:00Z`, { locale }) }) : t('noDay')}</span>
-          <span className="fw-cp-hint">
+          <span className="fw-missing-papers-hint">
             {product.orders.length > 0
               ? product.orders.map((order, index) => (
                   <span key={order.id}>
@@ -83,7 +83,7 @@ function ProductCard({ product, model, onAction }: { readonly product: Product; 
           </span>
         </span>
       </div>
-      <ul className="fw-cp-lines">
+      <ul className="fw-missing-papers-lines">
         {product.papers.map((paper) => (
           <PaperLine key={paper.paper} product={product} paper={paper} model={model} onAction={onAction} />
         ))}
@@ -108,21 +108,21 @@ function PaperLine({ product, paper, model, onAction }: { readonly product: Prod
   ].filter(Boolean)
   const who = paper.made ? t('made', { day: day(paper.made.at) }) : paper.asked ? t('asked', { who: paper.asked.who ?? '–', day: day(paper.asked.at) }) : mine ? null : paper.who.length > 0 ? t('who', { count: paper.who.length, names: paper.who.map((one) => one.name).join(', ') }) : t('nobody')
   return (
-    <li className="fw-cp-line">
-      <span className="fw-cp-icon" data-tone={TONE[paper.urgency]}>
+    <li className="fw-missing-papers-line">
+      <span className="fw-missing-papers-icon" data-tone={TONE[paper.urgency]}>
         <Icon size={18} aria-hidden />
       </span>
-      <span className="fw-cp-two">
-        <span className="fw-cp-title">
+      <span className="fw-missing-papers-two">
+        <span className="fw-missing-papers-title">
           <strong>{t(`paper.${paper.paper}`)}</strong>
           <Tag tone={TONE[paper.urgency]}>
             {paper.urgency === 'NOW' ? <AlertTriangle size={12} aria-hidden /> : <Clock size={12} aria-hidden />} {t(`urgency.${paper.urgency}`)}
           </Tag>
         </span>
-        <span className="fw-cp-hint">{lines.join(' · ')}</span>
-        {who ? <span className="fw-cp-hint">{who}</span> : null}
+        <span className="fw-missing-papers-hint">{lines.join(' · ')}</span>
+        {who ? <span className="fw-missing-papers-hint">{who}</span> : null}
       </span>
-      <span className="fw-cp-acts">
+      <span className="fw-missing-papers-acts">
         {paper.made ? (
           <Button size="sm" asChild>
             <a href={`${model.prefix}/compliance/declarations/pdf?id=${encodeURIComponent(paper.made.documentId)}`} target="_blank" rel="noreferrer">
@@ -169,7 +169,7 @@ function Signed({ model, onAction }: { readonly model: MissingModel; readonly on
       size="md"
       footer={
         <>
-          <span className="fw-cp-foot">{t('signed.foot')}</span>
+          <span className="fw-missing-papers-foot">{t('signed.foot')}</span>
           <Button onClick={() => onAction({ type: 'close' })}>{t('cancel')}</Button>
           <Button variant="primary" heldReason={model.dialogBusy ? t('busy') : dialog.file ? undefined : t('signed.held')} onClick={send}>
             {t('signed.send')}
@@ -177,11 +177,11 @@ function Signed({ model, onAction }: { readonly model: MissingModel; readonly on
         </>
       }
     >
-      <div className="fw-cp">
+      <div className="fw-missing-papers">
         {model.dialogProblem ? <Banner tone="danger" title={t(model.dialogProblem)} /> : null}
         <Field label={t('signed.file')} required>
           {dialog.file ? (
-            <span className="fw-cp-title">
+            <span className="fw-missing-papers-title">
               {dialog.file.name}
               <Button size="sm" onClick={() => onAction({ type: 'dialog', dialog: { ...dialog, file: null } })}>
                 {t('signed.remove')}
@@ -192,8 +192,8 @@ function Signed({ model, onAction }: { readonly model: MissingModel; readonly on
           )}
         </Field>
         {languages.length > 1 ? (
-          <div className="fw-cp-title" role="group" aria-label={t('signed.language')}>
-            <span className="fw-cp-label">{t('signed.language')}</span>
+          <div className="fw-missing-papers-title" role="group" aria-label={t('signed.language')}>
+            <span className="fw-missing-papers-label">{t('signed.language')}</span>
             {languages.map((language) => (
               <FilterChip key={language} size="md" pressed={dialog.language === language} onClick={() => onAction({ type: 'dialog', dialog: { ...dialog, language } })}>
                 {language.toUpperCase()}

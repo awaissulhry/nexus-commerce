@@ -7,7 +7,7 @@ import { PapersView } from './PapersView'
 
 const READ: PapersRead = {
   risk: { measuresOverdue: 0, measuresDueSoon: 1, reviewsDue: 0, rolesWithoutKitOrTraining: 0, signaturesMissing: 0, assessments: 1, withoutVersion: 0, today: '2026-12-22' },
-  ppe: { peopleMissingKit: 2, receiptsNotSigned: 1, replacementsDue: 0, itemsBelowMinimum: null, complete: true },
+  ppe: { peopleMissingKit: 2, receiptsNotSigned: 1, replacementsDue: 0, itemsBelowMinimum: null, complete: true, today: '2026-12-22' },
   health: { overdue: 0, dueIn30: 1, beforeTask: 0, returnVisits: 0, unfitEnding: 0 },
   training: { overdue: 0, dueSoon: 0 },
   chemicals: { active: 9, withoutSds: 0, toRequest: 0, cabinets: 2 },

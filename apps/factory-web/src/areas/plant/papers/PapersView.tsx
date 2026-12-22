@@ -19,23 +19,23 @@ export function PapersView({ model }: { readonly model: PapersModel }) {
   const { lines, prefix } = model
   const missing = useMemo(() => lines?.filter((one) => one.tone === 'missing').length ?? 0, [lines])
   return (
-    <div className="fw-rp">
-      <div className="fw-rp-top">
+    <div className="fw-repair">
+      <div className="fw-repair-top">
         <MachineTabs on="papers" prefix={prefix} tabs={model.tabs} counts={{ papers: missing || null }} />
       </div>
       <Card>
-        <div className="fw-rp-intro">
+        <div className="fw-repair-intro">
           <strong>{t('papers.title')}</strong>
-          <span className="fw-rp-hint">{t('papers.sub')}</span>
+          <span className="fw-repair-hint">{t('papers.sub')}</span>
         </div>
         {lines === null ? (
-          <div className="fw-rp-wait" role="status" aria-label={t('papers.loading')}>
+          <div className="fw-repair-wait" role="status" aria-label={t('papers.loading')}>
             <Skeleton height={44} />
             <Skeleton height={44} />
             <Skeleton height={44} />
           </div>
         ) : (
-          <ul className="fw-rp-lines">
+          <ul className="fw-repair-lines">
             {lines.map((one) => (
               <Line key={one.id} line={one} prefix={prefix} />
             ))}
@@ -52,13 +52,13 @@ function Line({ line, prefix }: { readonly line: PaperLine; readonly prefix: str
   const name = t(`papers.${line.id}.name`)
   const act = line.act ? t(`papers.${line.act}`) : t('papers.open')
   return (
-    <li className="fw-rp-line" data-tone={TONE[line.tone]}>
-      <span className="fw-rp-tile-icon">
+    <li className="fw-repair-line" data-tone={TONE[line.tone]}>
+      <span className="fw-repair-tile-icon">
         <Icon size={16} aria-hidden />
       </span>
-      <span className="fw-rp-two">
+      <span className="fw-repair-two">
         <strong>{name}</strong>
-        <span className="fw-rp-hint">{line.said.map((one) => t(`papers.${one.key}`, one.count === undefined ? undefined : { count: one.count })).join(' · ')}</span>
+        <span className="fw-repair-hint">{line.said.map((one) => t(`papers.${one.key}`, one.count === undefined ? undefined : { count: one.count })).join(' · ')}</span>
       </span>
       <Button size="sm" variant={line.tone === 'missing' && line.act ? 'primary' : 'secondary'} asChild>
         <Link href={`${prefix}${line.href}`} aria-label={`${act} ${name}`}>

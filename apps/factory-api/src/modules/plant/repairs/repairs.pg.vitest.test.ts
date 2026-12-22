@@ -66,7 +66,7 @@ const floor = (permissions: Permission[], actorId: string, deviceId: string): Se
 const TECHNICIAN: Permission[] = ['plant.view', 'plant.machines.manage', 'plant.report', 'plant.requests.triage', 'plant.jobs.manage', 'plant.jobs.work', 'production.calls.view', 'production.calls.answer', 'purchasing.requests.ask']
 const SESSIONS: Record<string, SessionContext> = {
   tech: office(TECHNICIAN),
-  other: { ...office(TECHNICIAN), actorId: newId() },
+  other: { ...office(TECHNICIAN), actorId: newId() } as SessionContext,
   leader: office(['plant.view', 'plant.report', 'plant.requests.triage']),
   noCalls: office(TECHNICIAN.filter((permission) => !permission.startsWith('production.calls'))),
   viewer: office(['plant.view']),
@@ -307,7 +307,7 @@ describe('a retired machine', () => {
 describe('who is told', () => {
   it('tells the office person who reported it that the machine works, and not the technician about their own answer', async () => {
     const reporter = await addUser(h, TENANT, { email: `reporter-${run}@example.test`, role: 'floor_supervisor' })
-    SESSIONS.reporter = { ...office(['plant.view', 'plant.report']), actorId: reporter.id }
+    SESSIONS.reporter = { ...office(['plant.view', 'plant.report']), actorId: reporter.id } as SessionContext
     const id = (await ok('reporter', 'POST', '/plant/requests', { machineId: pressMachine, description: 'It smells burnt', down: false }, 201)).request.id
     const done = await press(id, 'works-again', { found: 'REPAIRED' })
     const [event] = await admin(`SELECT id, type, "tenantId", "companyId", "siteId", subject, payload FROM "OutboxEvent" WHERE type = 'maintenance_job.moved' AND subject = $1 AND payload->>'move' = 'handBack'`, [done.repairId])

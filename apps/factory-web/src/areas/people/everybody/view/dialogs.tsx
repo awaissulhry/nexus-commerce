@@ -7,6 +7,7 @@ import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
+import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useRoleWords } from '../../../admin/shared/view/parts'
 import { CopyLink } from '../../../admin/users/view/CopyLink'
@@ -95,6 +96,7 @@ function useFloorRole() {
 
 function AddWindow({ dialog, model, onAction }: Of<'add'>) {
   const t = useT(NS)
+  const ds = useDsLabels()
   const locale = useLocale()
   const floorRole = useFloorRole()
   const officeRole = useRoleWords()
@@ -136,10 +138,10 @@ function AddWindow({ dialog, model, onAction }: Of<'add'>) {
     >
       {(options?.sites.length ?? 0) > 0 && mayAdd?.office ? (
         <div className="fw-ev-places" role="radiogroup" aria-label={t('add.where')}>
-          <SelectableCard role="radio" selected={floor} onSelect={() => change({ place: 'floor' })} title={<><Factory size={16} aria-hidden /> {t('add.floor')}</>}>
+          <SelectableCard labels={ds.selectableCard} role="radio" selected={floor} onSelect={() => change({ place: 'floor' })} title={<><Factory size={16} aria-hidden /> {t('add.floor')}</>}>
             {t('add.floorSub')}
           </SelectableCard>
-          <SelectableCard role="radio" selected={!floor} onSelect={() => change({ place: 'office' })} title={<><Briefcase size={16} aria-hidden /> {t('add.office')}</>}>
+          <SelectableCard labels={ds.selectableCard} role="radio" selected={!floor} onSelect={() => change({ place: 'office' })} title={<><Briefcase size={16} aria-hidden /> {t('add.office')}</>}>
             {t('add.officeSub')}
           </SelectableCard>
         </div>

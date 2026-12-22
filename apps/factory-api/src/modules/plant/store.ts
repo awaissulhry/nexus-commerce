@@ -472,6 +472,7 @@ export const JOB_COLUMNS = {
   cancelReason: true,
   version: true,
   createdAt: true,
+  updatedAt: true,
   createdById: true,
   machine: { select: { id: true, assetNumber: true, status: true, classId: true, machineClass: { select: CLASS_BRIEF }, ...PLACE } },
   symptom: { select: SYMPTOM_BRIEF },

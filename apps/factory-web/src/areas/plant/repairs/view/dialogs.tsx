@@ -7,6 +7,7 @@ import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
 import { REPAIR_FOUND, REPAIR_LIMITS } from '@nexus/factory-domain/plant/repairs/rules'
 import { FileDropzone, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { labelOf } from '../../_shared/model'
 import { StepUpDialog } from '../../_shared/parts'
@@ -45,7 +46,7 @@ function Window({ title, sub, foot, send, icon, held = null, model, onAction, ch
       size="md"
       footer={
         <>
-          {foot ? <span className="fw-rp-foot">{foot}</span> : null}
+          {foot ? <span className="fw-repair-foot">{foot}</span> : null}
           <Button onClick={() => onAction({ type: 'close' })}>{t('cancel')}</Button>
           {send ? (
             <Button variant="primary" heldReason={model.dialogBusy ? t('held.busy') : held ? t(held) : undefined} onClick={press}>
@@ -56,7 +57,7 @@ function Window({ title, sub, foot, send, icon, held = null, model, onAction, ch
       }
     >
       <form
-        className="fw-rp-form"
+        className="fw-repair-form"
         onSubmit={(event) => {
           event.preventDefault()
           press()
@@ -71,6 +72,7 @@ function Window({ title, sub, foot, send, icon, held = null, model, onAction, ch
 
 function Works({ dialog, model, onAction }: Of<'works'>) {
   const t = useT(NS)
+  const ds = useDsLabels()
   const { repair } = dialog
   const change = (patch: Partial<typeof dialog>) => onAction({ type: 'dialog', dialog: { ...dialog, ...patch } })
   const minutes = repair.state === 'GOING' && model.all ? minutesFrom(repair.since, model.all.asOf) : null
@@ -90,10 +92,10 @@ function Works({ dialog, model, onAction }: Of<'works'>) {
       model={model}
       onAction={onAction}
     >
-      <div className="fw-rp-cards" role="radiogroup" aria-label={t('works.found')}>
+      <div className="fw-repair-cards" role="radiogroup" aria-label={t('works.found')}>
         {REPAIR_FOUND.map((found) => (
-          <SelectableCard key={found} role="radio" selected={dialog.found === found} onSelect={() => change({ found })} title={t(`works.${found}`)} aside={found === 'REPAIRED' ? <Check size={16} aria-hidden /> : <Eye size={16} aria-hidden />}>
-            <span className="fw-rp-hint">{t(`works.${found}Sub`)}</span>
+          <SelectableCard labels={ds.selectableCard} key={found} role="radio" selected={dialog.found === found} onSelect={() => change({ found })} title={t(`works.${found}`)} aside={found === 'REPAIRED' ? <Check size={16} aria-hidden /> : <Eye size={16} aria-hidden />}>
+            <span className="fw-repair-hint">{t(`works.${found}Sub`)}</span>
           </SelectableCard>
         ))}
       </div>
@@ -131,9 +133,9 @@ function MachinePick({ query, found, machineId, onAction, onPick }: { readonly q
     return () => clearTimeout(timer)
   }, [query])
   return (
-    <div className="fw-rp-pick">
+    <div className="fw-repair-pick">
       {found === null ? <Spinner size={14} /> : null}
-      {found?.length === 0 ? <span className="fw-rp-hint">{t('report.none')}</span> : null}
+      {found?.length === 0 ? <span className="fw-repair-hint">{t('report.none')}</span> : null}
       {(found ?? []).slice(0, 8).map((machine) => (
         <FilterChip key={machine.id} size="md" pressed={machine.id === machineId} onClick={() => onPick(machine)}>
           {[machine.assetNumber, labelOf(machine.class, locale), machine.station?.name].filter(Boolean).join(' · ')}
@@ -163,6 +165,7 @@ const BAD: readonly { readonly id: Bad; readonly key: string; readonly icon: Luc
 
 function Report({ dialog, model, onAction }: Of<'report'>) {
   const t = useT(NS)
+  const ds = useDsLabels()
   const locale = useLocale()
   const change = (patch: Partial<typeof dialog>) => onAction({ type: 'dialog', dialog: { ...dialog, ...patch } })
   const symptom = dialog.symptoms?.find((one) => one.id === dialog.symptomId) ?? null
@@ -188,8 +191,8 @@ function Report({ dialog, model, onAction }: Of<'report'>) {
       <MachinePick query={dialog.query} found={dialog.found} machineId={dialog.machine?.id ?? null} onAction={onAction} onPick={(machine) => change({ machine, symptoms: machine.class.id === dialog.machine?.class.id ? dialog.symptoms : null, symptomId: null })} />
       {dialog.machine ? (
         <>
-          <div className="fw-rp-pick" role="group" aria-label={t('report.wrong')}>
-            <span className="fw-rp-label">{t('report.wrong')}</span>
+          <div className="fw-repair-pick" role="group" aria-label={t('report.wrong')}>
+            <span className="fw-repair-label">{t('report.wrong')}</span>
             {dialog.symptoms === null ? <Spinner size={14} /> : null}
             {(dialog.symptoms ?? []).map((one) => (
               <FilterChip key={one.id} size="md" pressed={one.id === dialog.symptomId} onClick={() => change({ symptomId: one.id === dialog.symptomId ? null : one.id })}>
@@ -200,16 +203,16 @@ function Report({ dialog, model, onAction }: Of<'report'>) {
           <Field label={t('report.words')} hint={ready ? undefined : t('report.wordsNeeded')}>
             <Textarea honourRows value={dialog.words} rows={2} maxLength={2000} onChange={(event) => change({ words: event.target.value })} />
           </Field>
-          <div className="fw-rp-cards" role="radiogroup" aria-label={t('report.how')}>
+          <div className="fw-repair-cards" role="radiogroup" aria-label={t('report.how')}>
             {BAD.map(({ id, key, icon: Icon }) => (
-              <SelectableCard key={id} role="radio" selected={bad === id} heldReason={symptom?.unsafe === true && id !== 'UNSAFE' ? t('report.unsafeSub') : undefined} onSelect={() => change({ bad: id })} title={t(`report.${key}`)} aside={<Icon size={16} aria-hidden />}>
-                <span className="fw-rp-hint">{t(`report.${key}Sub`)}</span>
+              <SelectableCard labels={ds.selectableCard} key={id} role="radio" selected={bad === id} heldReason={symptom?.unsafe === true && id !== 'UNSAFE' ? t('report.unsafeSub') : undefined} onSelect={() => change({ bad: id })} title={t(`report.${key}`)} aside={<Icon size={16} aria-hidden />}>
+                <span className="fw-repair-hint">{t(`report.${key}Sub`)}</span>
               </SelectableCard>
             ))}
           </div>
           <Field label={t('report.photo')}>
             {dialog.photo ? (
-              <span className="fw-rp-row-acts" data-file>
+              <span className="fw-repair-row-acts" data-file>
                 {dialog.photo.name}
                 <Button size="sm" onClick={() => change({ photo: null })}>
                   {t('file.remove')}
@@ -230,7 +233,7 @@ function Photos({ dialog, model, onAction }: Of<'photos'>) {
   return (
     <Window icon={ImageIcon} title={machineName(dialog.repair)} model={model} onAction={onAction}>
       {dialog.addresses === null ? <Spinner size={16} /> : null}
-      <div className="fw-rp-photos">
+      <div className="fw-repair-photos">
         {(dialog.addresses ?? []).map((address) => (
           // The address is a short-lived one of the file store: Next's image service could not read it again.
           // eslint-disable-next-line @next/next/no-img-element

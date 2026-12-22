@@ -2,26 +2,26 @@
  * Certificates & papers › Missing LAYOUT: the tabs, one card for one product with a line for each paper it lacks. The controls are the design
  * system's; semantic tokens only.
  */
-.fw-cp { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
-.fw-cp p { margin: 0; }
-.fw-cp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
-.fw-cp-hint { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
-.fw-cp-two { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
-.fw-cp-two[data-end] { align-items: flex-end; text-align: end; font-size: var(--nds-font-size-sm); }
-.fw-cp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-14); }
-.fw-cp-name { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
-.fw-cp-lines { margin: 0; padding: 0; list-style: none; }
-.fw-cp-line { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
-.fw-cp-icon { display: inline-flex; color: var(--nds-text-2); }
-.fw-cp-icon[data-tone='danger'] { color: var(--nds-danger); }
-.fw-cp-icon[data-tone='warning'] { color: var(--nds-warning); }
-.fw-cp-title, .fw-cp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
-.fw-cp-acts { justify-content: flex-end; }
-.fw-cp-label { flex-basis: 100%; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
-.fw-cp-foot { margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.fw-missing-papers { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-missing-papers p { margin: 0; }
+.fw-missing-papers-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.fw-missing-papers-hint { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.fw-missing-papers-two { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-missing-papers-two[data-end] { align-items: flex-end; text-align: end; font-size: var(--nds-font-size-sm); }
+.fw-missing-papers-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-14); }
+.fw-missing-papers-name { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-missing-papers-lines { margin: 0; padding: 0; list-style: none; }
+.fw-missing-papers-line { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.fw-missing-papers-icon { display: inline-flex; color: var(--nds-text-2); }
+.fw-missing-papers-icon[data-tone='danger'] { color: var(--nds-danger); }
+.fw-missing-papers-icon[data-tone='warning'] { color: var(--nds-warning); }
+.fw-missing-papers-title, .fw-missing-papers-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-missing-papers-acts { justify-content: flex-end; }
+.fw-missing-papers-label { flex-basis: 100%; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fw-missing-papers-foot { margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 
 @media (max-width: 900px) {
-  .fw-cp-line { grid-template-columns: 24px minmax(0, 1fr); }
-  .fw-cp-acts { grid-column: 2; justify-content: flex-start; }
-  .fw-cp-two[data-end] { align-items: flex-start; text-align: start; }
+  .fw-missing-papers-line { grid-template-columns: 24px minmax(0, 1fr); }
+  .fw-missing-papers-acts { grid-column: 2; justify-content: flex-start; }
+  .fw-missing-papers-two[data-end] { align-items: flex-start; text-align: start; }
 }
