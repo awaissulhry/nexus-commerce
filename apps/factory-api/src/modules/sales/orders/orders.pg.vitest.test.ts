@@ -1121,10 +1121,11 @@ describe('the lines carry their picture and their artwork count, by the reader�
     return { BLK: of('BLK'), RED: of('RED') }
   }
 
-  it('with files.read: the colourway’s own picture, else the style’s main one; no small address before its preview exists', async () => {
+  it('with files.read: the design of its own line first; without one the colourway’s own picture, else the style’s main one; no small address before its preview exists', async () => {
     const lines = await linesOf('a.files')
     expect(lines.RED.picture).toEqual({ fileId: files.red, contentType: 'image/jpeg', small: null })
-    expect(lines.BLK.picture).toEqual({ fileId: files.main, contentType: 'image/jpeg', small: null })
+    // The BLK line has a design of its own (the ready one, never the one still uploading): its baskets show it, so the order's page does.
+    expect(lines.BLK.picture).toMatchObject({ fileId: files.artwork, contentType: 'application/pdf' })
   })
 
   it('artworkCount counts the files the reader may open: ready ones only, and only with files.read over their company', async () => {
