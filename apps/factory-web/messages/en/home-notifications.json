@@ -290,7 +290,9 @@
         "notSent": "A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}",
         "escalatedNear": "Help call near {record} still open: {title}",
         "escalatedBasket": "Help call about basket {record} still open: {title}",
-        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}"
+        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}",
+        "askedDesigner": "A worker asks you about order {record}: {title}",
+        "askedNoDesigner": "A worker asks the designer about order {record}, and no designer is on it: {title}"
       },
       "planning": {
         "schedulePublished": "New schedule {record} for line {title}: check the dispatch list",

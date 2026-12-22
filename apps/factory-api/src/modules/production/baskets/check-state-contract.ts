@@ -16,6 +16,8 @@ export const checkRights = output({
   secondName: z.boolean(),
   /** The garments a press here signs: fewer than the basket's when some were found bad after the check, or left the house already. */
   garments: z.number().int(),
+  /** What the release would wait for if the check were signed now (none: this press releases too): said before anybody signs. */
+  waits: z.array(waitOut),
 })
 export type CheckRights = z.infer<typeof checkRights>
 
@@ -32,7 +34,7 @@ export const checkStanding = output({
   waits: z.array(waitOut),
   /** A second person must release it: who can, and when they were told. */
   secondPerson: output({ people: z.array(clearerOut), toldAt: instant().nullable() }).nullable(),
-  /** This reader may release it now. */
+  /** This reader may release it now (a wait with `pass` among them: with the reason for it). */
   mayRelease: z.boolean(),
 })
 export type CheckStanding = z.infer<typeof checkStanding>

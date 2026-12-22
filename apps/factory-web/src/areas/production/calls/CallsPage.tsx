@@ -1,5 +1,6 @@
 'use client'
 
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -13,7 +14,7 @@ import {
   callCounts,
   callsByHour,
   cancelCall,
-  comeToCall,
+  cannotComeToCall, hereAtCall, comeToCall,
   getCall,
   listCalls,
   listTypes,
@@ -156,7 +157,8 @@ function Container() {
       if (!isCallChange(change.type)) return
       if (change.type === 'help_call.raised') {
         const kind = typeof change.fields.kind === 'string' ? change.fields.kind : 'OTHER'
-        setAnnouncement(t('announce.raised', { kind: t(`kind.${kind}`) }))
+        // A person hurt is said as that, never as a call of the kind "Other".
+        setAnnouncement(change.fields.code === SAFETY_CODE ? t('announce.hurt') : t('announce.raised', { kind: t(`kind.${kind}`) }))
       }
       refresh()
     },
@@ -233,6 +235,19 @@ function Container() {
       setNotice(null)
       void each([id], (call) => comeToCall(api, call))
         .then((result) => finish(result, 'notice.coming'))
+        .finally(() => setBusy(false))
+    },
+    [api, busy, each, finish],
+  )
+
+  /** A person hurt: I am here, or I cannot come (the call as it stands is read again after it). */
+  const say = useCallback(
+    (id: string, act: typeof hereAtCall, notice: string) => {
+      if (busy) return
+      setBusy(true)
+      setNotice(null)
+      void each([id], (call) => act(api, call))
+        .then((result) => finish(result, notice))
         .finally(() => setBusy(false))
     },
     [api, busy, each, finish],
@@ -364,6 +379,8 @@ function Container() {
         onChartBy: setChartBy,
         onAcknowledge: acknowledge,
         onComing: coming,
+        onHere: (id) => say(id, hereAtCall, 'notice.here'),
+        onCannotCome: (id) => say(id, cannotComeToCall, 'notice.cannotCome'),
         onDialog: openDialog,
         onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, draft: { code: '', note: '' }, problem: null }),
         onJobOpen: jobOpen,

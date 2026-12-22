@@ -14,6 +14,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { idempotencyKeyFrom, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { recordOfWorkerInCommand } from '../../../modules/people/employees/writes'
+import { languageOnForWorker } from '../../admin/org/floor-languages'
 import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
 import type { CreateWorkerBody, EditWorkerBody, RevokeBadgeBody, WorkerStatusBody, WorkerView } from './contract'
@@ -27,7 +28,7 @@ import { endSessions, floorRolesOf } from './store'
  * worker's company and site); every write is one office command with its audit row (never a secret in it).
  *
  *   workers      add (no PIN yet: a PIN reset gives the first), edit name, language, employee number, office link
- *                (version); deactivate (every sign-in ends) and reactivate.
+ *                (version); the language comes on for the site when its letter to the workers has it (the answer says so); deactivate (every sign-in ends) and reactivate.
  *   floor roles  the set of FLOOR roles a worker holds (WorkerRole): removed ones end, new ones start.
  *   badges       a new badge (128-bit code, shown once for printing) revokes the worker's older ones, is a new PIN and
  *                ends every sign-in of the worker; a lost or revoked badge ends its sign-ins at once.
@@ -197,7 +198,8 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
       const same = (text: string) => ({ equals: text, mode: 'insensitive' as const })
       const twin = read && (await tx.employee.findFirst({ where: { companyId: site.companyId, status: 'ACTIVE', firstName: same(read.firstName), lastName: same(read.lastName), workers: { none: {} } }, select: { id: true } }))
       if (read && !twin) await recordOfWorkerInCommand(tools, { workerId })
-      return workerViewOf(await workerRow(tx, workerId), now)
+      const language = await languageOnForWorker({ tx, audit }, site, data.locale)
+      return { ...workerViewOf(await workerRow(tx, workerId), now), language }
     })
     return result
   } catch (error) {
@@ -224,7 +226,8 @@ export async function editWorker(auth: OfficeAuth, request: FastifyRequest, work
       await tx.worker.updateMany({ where: { id: workerId }, data: changes })
       const previous = Object.fromEntries(Object.keys(changes).map((key) => [key, before[key as keyof typeof changes]]))
       audit({ recordType: 'Worker', recordId: workerId, companyId: before.companyId, siteId: before.siteId, before: previous, after: changes })
-      return workerViewOf(await workerRow(tx, workerId), now)
+      const language = changes.locale !== undefined && changes.locale !== before.locale && before.status === 'ACTIVE' ? await languageOnForWorker({ tx, audit }, { id: before.siteId, companyId: before.companyId }, changes.locale) : null
+      return { ...workerViewOf(await workerRow(tx, workerId), now), language }
     })
     return result
   } catch (error) {
@@ -251,6 +254,8 @@ export async function setWorkerStatus(auth: OfficeAuth, request: FastifyRequest,
         after: { status: to, sessionsEnded: ended.length },
         ...(body.reason ? { reason: body.reason } : {}),
       })
+      // Their language may have been taken off the site while they were away.
+      if (to === 'ACTIVE') await languageOnForWorker({ tx, audit }, { id: before.siteId, companyId: before.companyId }, before.locale)
       return workerViewOf(await workerRow(tx, workerId), now)
     },
   )

@@ -1,11 +1,12 @@
 import { z } from 'zod'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, type TaskOutcome } from '../tasks/shared/task-api'
 
 /**
- * The open calls the person signed in here hears (`GET /production/calls/for-me`, production.calls.answer): a person hurt first, then the
+ * The open calls the person signed in here hears (`GET /production/calls/for-me`, floor.work: a first aider hears a person hurt whatever their role): a person hurt first, then the
  * longest waiting. The office decides who hears a call (factory-domain calls/hearers); this screen only shows it.
  */
 const callForMe = z.object({
@@ -21,6 +22,11 @@ const callForMe = z.object({
   sentAt: z.string(),
   escalated: z.boolean(),
   mine: z.boolean(),
+  /** A person hurt: I am there; who else comes; how often it was rung again; who closed it while I was on the way. */
+  here: z.boolean().default(false),
+  comers: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), minutes: z.number(), here: z.boolean() })).default([]),
+  rung: z.number().default(0),
+  closed: z.enum(CALL_CLOSERS).nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>
 export const callsForMeSchema = z.object({ calls: z.array(callForMe) })

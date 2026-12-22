@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { Check, CheckCheck, Footprints, Wrench, X } from 'lucide-react'
+import { Check, CheckCheck, Footprints, MapPinCheck, Undo2, Wrench, X } from 'lucide-react'
 import { Banner, KeyValue, type TimelineStep } from '@nexus/ui/components'
 import { Button, Kbd } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../lib/i18n/format'
+import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
@@ -39,6 +39,8 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
   const ack = call ? ackHeld(call, state) : 'held.loading'
   const come = call ? comeHeld(call, state) : 'held.loading'
   const close = call ? closeHeld(call, state) : 'held.loading'
+  /** A person hurt: the reader said that they come. */
+  const mine = call?.open ? call.comers?.find((comer) => comer.me) : undefined
   const job = record && call ? jobHeld(call, record.canNameOutcome, model.can, model.busy) : 'held.loading'
   const navIds = ids.includes(detail.id) ? ids : [detail.id]
 
@@ -77,7 +79,7 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
       meta={
         call ? (
           <>
-            <StatusPill status={call.status} />
+            <StatusPill status={call.status} lapsed={call.lapsed} />
             {call.waitingBooked && <WaitingTag />}
           </>
         ) : undefined
@@ -97,9 +99,22 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
             <Button size="sm" variant="danger-outline" heldReason={close ? t(close) : null} onClick={() => actions?.onDialog?.({ kind: 'cancel', id: call.id, reason: '', problem: null })}>
               <X size={14} aria-hidden /> {t('detail.cancel')}
             </Button>
-            <Button size="sm" heldReason={come ? t(come) : null} onClick={() => actions?.onComing?.(call.id)}>
-              <Footprints size={14} aria-hidden /> {t('detail.coming')}
-            </Button>
+            {mine ? (
+              <>
+                {mine.here ? null : (
+                  <Button size="sm" heldReason={come ? t(come) : null} onClick={() => actions?.onHere?.(call.id)}>
+                    <MapPinCheck size={14} aria-hidden /> {t('detail.here')}
+                  </Button>
+                )}
+                <Button size="sm" heldReason={come ? t(come) : null} onClick={() => actions?.onCannotCome?.(call.id)}>
+                  <Undo2 size={14} aria-hidden /> {t('detail.cannotCome')}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" heldReason={come ? t(come) : null} onClick={() => actions?.onComing?.(call.id)}>
+                <Footprints size={14} aria-hidden /> {t('detail.coming')}
+              </Button>
+            )}
             <Button size="sm" heldReason={ack ? t(ack) : null} onClick={() => actions?.onAcknowledge?.([call.id])} aria-keyshortcuts="a">
               <Check size={14} aria-hidden /> {t('detail.ack')} <Kbd>A</Kbd>
             </Button>
@@ -182,7 +197,9 @@ export function CallDetailBody({ model, call, place }: { model: CallsModel; call
                 hint: call.bundle ? t('detail.bundle', { code: call.bundle.code }) : undefined,
               },
               { label: t('detail.team'), value: call.responderTeam ? call.responderTeam.name : t('routing.leaders') },
-              ...(call.coming ? [{ label: t('detail.comingLabel'), value: t(`coming.${call.coming.step}`, { who: who(call.coming.by), team: call.coming.team?.name ?? t('routing.leaders') }) }] : []),
+              ...((call.comers ?? []).length > 0
+                ? call.comers!.map((comer) => ({ label: t('detail.comingLabel'), value: who(comer.by), hint: comer.here ? t('detail.thereSince', { time: formatTime(comer.here, place) }) : t('detail.comesSince', { time: formatTime(comer.at, place) }) }))
+                : call.coming ? [{ label: t('detail.comingLabel'), value: t(`coming.${call.coming.step}`, { who: who(call.coming.by), team: call.coming.team?.name ?? t('routing.leaders') }) }] : []),
               ...(call.caller ? [{ label: t('detail.caller'), value: who(call.caller), hint: t('detail.callerHint') }] : []),
               { label: t('detail.sent'), value: formatDateTime(call.sentAt, place) },
               { label: t('detail.response'), value: <Duration seconds={call.times.responseSeconds} empty={call.open ? t('list.notYet') : '—'} /> },

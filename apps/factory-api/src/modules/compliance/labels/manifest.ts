@@ -12,6 +12,7 @@ export const manifest = defineManifest({
   'GET /compliance/labels/:templateId/preview': { audiences: ['office'], permission: 'compliance.certificates.view', scope: 'record' },
   'GET /compliance/labels/:templateId/preview/pdf': { audiences: ['office'], permission: 'compliance.certificates.view', scope: 'record' },
   'POST /compliance/labels': { audiences: ['office'], permission: 'compliance.labels.manage', scope: 'record' },
+  'POST /compliance/labels/standard': { audiences: ['office'], permission: 'compliance.labels.manage', scope: 'record' },
   'PATCH /compliance/labels/:templateId': { audiences: ['office'], permission: 'compliance.labels.manage', scope: 'record' },
   'POST /compliance/labels/:templateId/activate': { audiences: ['office'], permission: 'compliance.labels.manage', scope: 'record' },
   'POST /compliance/labels/:templateId/retire': { audiences: ['office'], permission: 'compliance.labels.manage', scope: 'record' },

@@ -30,7 +30,7 @@ const statusSchema = z.object({ readyForFloor: z.boolean() })
 const affectedSchema = z.object({ openWorkOrders: z.number(), workersActive: z.number(), workersNotAcknowledged: z.number(), devicesWithoutStation: z.number() })
 export type Affected = z.infer<typeof affectedSchema>
 
-const siteRulesSchema = z.object({ site: siteSchema, rules: rulesSchema, status: statusSchema })
+const siteRulesSchema = z.object({ site: siteSchema, /** The three answers of the Italian article; elsewhere the day the workers got the letter. */ inItaly: z.boolean(), rules: rulesSchema, status: statusSchema })
 export type SiteRules = z.infer<typeof siteRulesSchema>
 const detailSchema = siteRulesSchema.extend({ affected: affectedSchema })
 export type RulesDetail = z.infer<typeof detailSchema>

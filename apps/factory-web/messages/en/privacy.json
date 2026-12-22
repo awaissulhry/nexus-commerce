@@ -25,7 +25,14 @@
       "body": "The notices, the DPIA and the register on this page hold SAMPLE texts until the privacy consultant writes the real ones. Do not hand them to anyone as final.",
       "dialogBodyPublished": "The privacy consultant writes the real notice; it then comes into force as a new version, and everyone acknowledges it again.",
       "dialogTitle": "This text is a sample",
-      "dialogBody": "Publish it only for a trial: the privacy consultant writes the real notice. A published version never changes; a new version replaces it."
+      "dialogBody": "Publish it only for a trial: the privacy consultant writes the real notice. A published version never changes; a new version replaces it.",
+      "lineTitle": "Sample. Let your adviser read it.",
+      "lineBody": "Change what you want. The first line of each text says that it is a sample: take it out when your adviser has read the text. For a trial you can publish it with the line.",
+      "takeOut": "Our adviser read it: take the line out",
+      "question": "This is a sample. Did an adviser read it?",
+      "yes": "Yes, publish",
+      "anyway": "Publish it anyway",
+      "mark": "Sample text"
     },
     "duties": {
       "title": "Your privacy duties"
@@ -56,6 +63,13 @@
         "law": "GDPR art. 13",
         "done": "Version {label} is in force: each office person sees it once at sign-in.",
         "needs": "No staff notice is published: office staff are not told what the system keeps about them."
+      },
+      "portalTerms": {
+        "name": "Rules of the portal",
+        "law": "GDPR art. 13; the contract with the customer",
+        "done": "Version {label} is in force: each person of a customer or a supplier says yes to it at their first visit.",
+        "needs": "The portal rules are not published.",
+        "gates": "Nobody outside can be invited to the portal before they are published."
       },
       "dpia": {
         "name": "Impact assessment (DPIA)",
@@ -125,9 +139,9 @@
         "means": "The notice anyone can read at the company's public address, linked from every link page and e-mail."
       },
       "PORTAL_TERMS": {
-        "name": "Portal terms",
-        "who": "For customers' and suppliers' portal users",
-        "means": "The portal terms and the notice for partners. Each portal user accepts the version in force once, at their first visit."
+        "name": "Portal rules",
+        "who": "For the people of customers and suppliers",
+        "means": "The rules of the portal and what we keep about its people. Each person says yes to the version in force once, at their first visit. Without it nobody outside can be invited."
       }
     },
     "status": {
@@ -143,14 +157,15 @@
       "emptyTitle": "No worker notice yet",
       "empty": "No worker notice yet: floor sign-in waits for one.",
       "writeFirst": "Write the first version",
-      "otherTitle": "Staff notice and public notice",
+      "otherTitle": "The other notices",
       "otherIntro": "One of each per company; a new version replaces the one in force.",
       "noneInForce": "None in force",
       "openDraft": "Draft {label} · Open",
       "newVersion": "New version",
       "noDraft": "No draft",
       "copy": "Copy",
-      "staffWhere": "At each office sign-in"
+      "staffWhere": "At each office sign-in",
+      "portalWhere": "In the portal, at the first visit"
     },
     "col": {
       "version": "Version",
@@ -210,6 +225,7 @@
       "notYet": "—",
       "notYetOne": "Not yet",
       "public": "Read by anyone, no acknowledgement",
+      "portal": "Each person, at the first visit",
       "namesHere": "Names are shown here, inside this one notice only, sorted by name: never a ranking.",
       "countsOnly": "Counts only: names are shown to people who manage privacy.",
       "person": "Person",
@@ -237,6 +253,7 @@
       "label": "Version label",
       "labelHint": "As people see and acknowledge it, for example 2026-10.",
       "copy": "Start from the texts in force",
+      "sample": "Start with a sample text",
       "after": "It starts as a draft: nobody sees it until you publish it.",
       "create": "Make the draft"
     },
@@ -263,6 +280,8 @@
       "newTitle": "A new DPIA version",
       "newIntro": "Start a new version when the processing changes (a new site, a new floor tool) or at its review.",
       "start": "Start a new DPIA version",
+      "printSample": "Print a sample to sign",
+      "printHint": "A plain text to start from. Fill in the lines, let your adviser read it, sign it, and put the signed paper here as a PDF.",
       "noDraft": "No draft. People who manage privacy start one.",
       "step1": "1. The signed PDF",
       "step2": "2. Who signed it and when",
@@ -373,12 +392,15 @@
     "done": {
       "textSaved": "{language} saved.",
       "textRemoved": "{language} removed from the draft.",
+      "lineOut": "The line is out. Read the texts once more, then publish.",
       "pdfAdded": "The PDF in {language} is on the draft.",
       "published": {
         "WORKER_FLOOR": "Version {label} is in force. Every worker reads and acknowledges it on the tablet at their next sign-in.",
         "OFFICE_STAFF": "Version {label} is in force. Each office person sees it once at their next sign-in.",
-        "PRIVACY_PUBLIC": "Version {label} is in force at the company's public address."
+        "PRIVACY_PUBLIC": "Version {label} is in force at the company's public address.",
+        "PORTAL_TERMS": "Version {label} is in force. You can invite customers and suppliers now: each person says yes to it at their first visit."
       },
+      "publishedLanguages": "Version {label} is in force, and the screens at {sites} now speak {languages} too. Every worker reads and acknowledges it on the tablet at their next sign-in.",
       "draftDeleted": "Draft {label} deleted.",
       "paper": "The signed paper copy is recorded.",
       "paperAgain": "That paper copy was recorded already.",

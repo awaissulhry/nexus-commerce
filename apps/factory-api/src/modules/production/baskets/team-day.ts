@@ -1,17 +1,17 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, businessDate } from '@nexus/factory-domain/core/time'
-import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
 import { TEAM_ASK_CODE, TEAM_ASK_CODES, TEAM_DAY_REFUSALS, teamAskKindOf, type TeamAskKind } from '@nexus/factory-domain/production/baskets/team-day'
 import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { placeText } from '@nexus/factory-domain/production/calls/place'
-import { CALL_REFUSALS, OPEN_CALL_STATUSES, sentAtOf, type CallKind } from '@nexus/factory-domain/production/calls/rules'
+import { OPEN_CALL_STATUSES, sentAtOf, type CallKind } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { may, officeOf, refuse } from '../calls/access'
 import { namedWorker } from '../calls/station'
-import { callByClientEvent, callPlaceOf, peopleOf, stationOf, type CallRow } from '../calls/store'
+import { callByClientEvent, peopleOf, stationOf, type CallRow } from '../calls/store'
+import { standsAt, whereaboutsOf } from '../calls/whereabouts'
 import { routedStationOf } from '../calls/routed-station' // owr-s5-ov-c1 (C51)
 import { floorOf, systemView } from '../scans/access'
 import { scanSubjectFor } from '../settings/subject'
@@ -104,13 +104,12 @@ const askOf = (call: Pick<CallRow, 'id' | 'sentAt'> & { readonly type: { readonl
  * place of a station.
  */
 async function askStationOf(caller: CommandCaller, context: FloorContext, lineId: string | null) {
-  const place = await caller.withClient((db) => callPlaceOf(db, context))
-  const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId: null, lineId }))
-  if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
+  const own = standsAt(await whereaboutsOf(caller, context))
+  const stationId = own ?? (await routedStationOf(caller, context, { bundleId: null, lineId }))
   return caller.withClient(async (db) => {
-    const station = await stationOf(db, stationId!)
+    const station = await stationOf(db, stationId)
     if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
-    return { station, own: place.stationId !== null }
+    return { station, own: own !== null }
   })
 }
 

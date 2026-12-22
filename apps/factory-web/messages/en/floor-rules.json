@@ -33,7 +33,8 @@
       "waiting_one": "{count} worker has not acknowledged the notice: no floor record names them until they do.",
       "waiting_other": "{count} workers have not acknowledged the notice: no floor record names them until they do.",
       "noBasis": "Floor records would name workers, but no legal basis is on record: record it, or name the station only, before real floor work starts.",
-      "noBasisDefault": "This site has no floor rules yet and names workers by default, with no legal basis on record: record it, or name the station only, before real floor work starts."
+      "noBasisDefault": "This site has no floor rules yet and names workers by default, with no legal basis on record: record it, or name the station only, before real floor work starts.",
+      "noLetter": "The floor waits: say here when the workers got the letter, or name the station only."
     },
     "monitor": {
       "title": "Who floor records name",
@@ -42,7 +43,8 @@
     "subject": {
       "WORKER": {
         "title": "Name the signed-in worker",
-        "body": "Each floor record names the worker signed in on the tablet (and the station). Needs a legal basis on record, and each worker’s acknowledgement of the notice."
+        "body": "Each floor record names the worker signed in on the tablet (and the station). Needs a legal basis on record, and each worker’s acknowledgement of the notice.",
+        "bodyLetter": "Each floor record names the worker signed in on the tablet (and the station). The workers get the letter first, and each one confirms it."
       },
       "STATION": {
         "title": "Name the station only",
@@ -60,6 +62,11 @@
       "referenceHint": "The agreement’s or the authorisation’s number and date, or the opinion’s author and date. The document itself belongs in the files.",
       "onRecord": "On record: {kind} · {reference}",
       "none": "No legal basis on record.",
+      "letterTitle": "Did the workers get the letter?",
+      "letterDay": "The workers got the letter on",
+      "letterHint": "The letter says what the floor writes down about them. Each worker also reads and confirms it on the tablet.",
+      "letter": "The workers got the letter",
+      "noLetter": "Nobody said yet when the workers got the letter.",
       "recordedBy": "Recorded by {name} on {when}",
       "recordedAt": "Recorded on {when}",
       "kept": "The legal basis stays on record; it is never removed."
@@ -84,6 +91,7 @@
       "basis": "Give the legal basis and its reference first.",
       "basisKind": "Choose the legal basis.",
       "reference": "Give the reference of the legal basis.",
+      "letter": "Say when the workers got the letter.",
       "referenceLong": "Keep the reference to 200 characters.",
       "reason": "Say why floor records will name workers from now on.",
       "reasonLong": "Keep the reason to 500 characters."
@@ -143,6 +151,8 @@
       "label": "The law behind this switch",
       "title": "Statuto dei Lavoratori, L. 300/1970 art. 4 c.1",
       "body": "Tools that could also monitor workers may be used only for organisational, production, safety or asset-protection needs, after an agreement with the union representatives or the labour inspectorate’s authorisation; workers are told beforehand how their data is used (art. 4 c.3; GDPR art. 13).",
+      "letterTitle": "What the workers know first",
+      "letterBody": "People read what the floor writes down about them before it does. The law of your country may ask for more: ask your adviser.",
       "recorded": "On record: {kind} · {reference} · {when}",
       "none": "No legal basis on record at this site."
     },

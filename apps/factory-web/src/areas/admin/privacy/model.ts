@@ -1,4 +1,5 @@
 import { labelProblems, publishProblems, requiredLanguages } from '@nexus/factory-domain/privacy/notices'
+import { isSampleText, stillSample, withoutSampleLine } from '@nexus/factory-domain/privacy/samples'
 import { activityProblems, cleanList, dpiaStoreProblems } from '@nexus/factory-domain/privacy/records'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Activity, ActivityFields, AckPerson, CompanyOverview, CompanyRef, Dpia, DpiaList, DutyKey, Notice, NoticeAcks, NoticeKind, PeopleRules } from './api'
@@ -47,10 +48,12 @@ export function companyOf(companies: readonly CompanyRef[], asked: string | null
 
 // ---- the duties ------------------------------------------------------------------------------------------------------------
 
-/** The order the duties are said in (design: register, notices, DPIA, the worker notice). */
-export const DUTY_ORDER: readonly DutyKey[] = ['register', 'publicNotice', 'staffNotice', 'dpia', 'workerNotice']
+/** The order the duties are said in: the register, the notices for the people outside and in the office, the DPIA, the worker notice. */
+export const DUTY_ORDER: readonly DutyKey[] = ['register', 'publicNotice', 'staffNotice', 'portalTerms', 'dpia', 'workerNotice']
 /** Where each duty is done on this page. */
-export const DUTY_VIEW: Readonly<Record<DutyKey, PrivacyViewName>> = { register: 'register', publicNotice: 'notices', staffNotice: 'notices', dpia: 'dpia', workerNotice: 'notices' }
+export const DUTY_VIEW: Readonly<Record<DutyKey, PrivacyViewName>> = { register: 'register', publicNotice: 'notices', staffNotice: 'notices', portalTerms: 'notices', dpia: 'dpia', workerNotice: 'notices' }
+/** The notice a duty asks for: "Do it" opens its window at once. */
+export const DUTY_NOTICE: Readonly<Partial<Record<DutyKey, NoticeKind>>> = { publicNotice: 'PRIVACY_PUBLIC', staffNotice: 'OFFICE_STAFF', portalTerms: 'PORTAL_TERMS', workerNotice: 'WORKER_FLOOR' }
 
 export interface Phrase {
   key: string
@@ -87,6 +90,8 @@ export function dutyLines(overview: CompanyOverview, today: string): DutyLine[] 
         return { ...base, state: isDone ? 'done' : 'needs', words: isDone ? { key: 'pv.duty.publicNotice.done', params: { label: overview.notices.PRIVACY_PUBLIC?.label ?? '' } } : { key: 'pv.duty.publicNotice.needs' }, gates: null }
       case 'staffNotice':
         return { ...base, state: isDone ? 'done' : 'needs', words: isDone ? { key: 'pv.duty.staffNotice.done', params: { label: overview.notices.OFFICE_STAFF?.label ?? '' } } : { key: 'pv.duty.staffNotice.needs' }, gates: null }
+      case 'portalTerms':
+        return { ...base, state: isDone ? 'done' : 'needs', words: isDone ? { key: 'pv.duty.portalTerms.done', params: { label: overview.notices.PORTAL_TERMS?.label ?? '' } } : { key: 'pv.duty.portalTerms.needs' }, gates: isDone ? null : 'pv.duty.portalTerms.gates' }
       case 'workerNotice':
         return { ...base, state: isDone ? 'done' : 'needs', words: isDone ? { key: 'pv.duty.workerNotice.done', params: { label: overview.notices.WORKER_FLOOR?.label ?? '' } } : { key: 'pv.duty.workerNotice.needs' }, gates: isDone ? null : 'pv.duty.workerNotice.gates' }
       default: {
@@ -117,7 +122,31 @@ export function siteWords(site: CompanyOverview['sites'][number], overview: Comp
 
 // ---- notices -----------------------------------------------------------------------------------------------------------------
 
-export const KIND_ORDER: readonly NoticeKind[] = ['WORKER_FLOOR', 'OFFICE_STAFF', 'PRIVACY_PUBLIC']
+export const KIND_ORDER = ['WORKER_FLOOR', 'PORTAL_TERMS', 'OFFICE_STAFF', 'PRIVACY_PUBLIC'] as const satisfies readonly NoticeKind[]
+/** The notices of the small table under the worker notice's versions. */
+export const OTHER_KINDS = KIND_ORDER.filter((kind) => kind !== 'WORKER_FLOOR')
+/** The notices this page counts the acknowledgements of. */
+export const COUNTED_KINDS: readonly NoticeKind[] = ['WORKER_FLOOR', 'OFFICE_STAFF']
+
+/** `?write=<kind>`: the notice a link asks to write (the window of a new version opens with it); null: none, or no kind of this page. */
+export const writeOf = (value: string | null | undefined): NoticeKind | null => KIND_ORDER.find((kind) => kind === value) ?? null
+/** The address that opens the window to write a notice of a company. */
+export function writeHref(prefix: string, companyId: string | null, kind: NoticeKind): string {
+  const query = new URLSearchParams({ ...(companyId ? { company: companyId } : {}), write: kind })
+  return `${prefix}/admin/privacy?${query.toString()}`
+}
+/** What the window says once a notice is in force; the letter to the workers also names the languages the floor speaks from now on. */
+export function publishedWords(notice: Pick<Notice, 'kind' | 'label'>, languagesOn: readonly { readonly site: string; readonly locales: readonly string[] }[]): Phrase {
+  if (languagesOn.length === 0) return { key: `pv.done.published.${notice.kind}`, params: { label: notice.label } }
+  const languages = [...new Set(languagesOn.flatMap((entry) => entry.locales))].map(languageName).join(', ')
+  return { key: 'pv.done.publishedLanguages', params: { label: notice.label, languages, sites: languagesOn.map((entry) => entry.site).join(', ') } }
+}
+
+/** What a link to write a notice opens: its draft, the version in force when there is one already, else the window of a new version. */
+export function writeTarget(notices: readonly Notice[], kind: NoticeKind): { readonly open: string } | { readonly fresh: NoticeKind } {
+  const there = draftOf(notices, kind) ?? inForceOf(notices, kind)
+  return there ? { open: there.id } : { fresh: kind }
+}
 
 /** A company's versions of one notice, newest first. */
 export const versionsOf = (notices: readonly Notice[], kind: NoticeKind): Notice[] => notices.filter((notice) => notice.kind === kind).sort((a, b) => b.versionNo - a.versionNo)
@@ -182,7 +211,27 @@ export function suggestedLabel(taken: readonly string[], today: string): string 
 export interface NewNoticeDraft {
   kind: NoticeKind
   label: string
+  /** Start with a text: the one in force, or a sample when the company has none yet. */
   copyTexts: boolean
+}
+
+/** The first line of a sample as this page's own samples and older ones write it. */
+const OLD_SAMPLE = /^\s*(?:SAMPLE|ESEMPIO)\b/
+/** What the draft's texts say of themselves: `line`: a text still has the line "Sample. Let your adviser read it …"; `old`: another sample. */
+export function sampleState(notice: Notice, typed: Readonly<Record<string, string>>): 'line' | 'old' | null {
+  const bodies = [...new Set([...notice.languages.map((language) => language.locale), ...Object.keys(typed)])].map((locale) => typed[locale] ?? notice.languages.find((language) => language.locale === locale)?.body ?? '')
+  return bodies.some(isSampleText) ? 'line' : bodies.some((body) => stillSample(notice.kind, body) || OLD_SAMPLE.test(body)) ? 'old' : null
+}
+/** Publishing asks one thing first: a saved text is still our sample. */
+export const asksAdviser = (notice: Pick<Notice, 'kind' | 'languages'>): boolean => notice.languages.some((language) => stillSample(notice.kind, language.body))
+/** Publish was refused for that question (another window changed the texts meanwhile): the window asks it. */
+export const refusedForSample = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && error.issues.some((issue) => issuePath(issue) === 'sample')
+/** The texts that lose the line, by language (what is typed counts before what is saved). */
+export function withoutLines(notice: Notice, typed: Readonly<Record<string, string>>): { readonly locale: string; readonly body: string }[] {
+  return languagesInOrder(notice.languages).flatMap((locale) => {
+    const body = typed[locale] ?? notice.languages.find((language) => language.locale === locale)?.body ?? null
+    return body !== null && isSampleText(body) ? [{ locale, body: withoutSampleLine(body) }] : []
+  })
 }
 
 /** Why a new version cannot be made yet: a draft of that notice exists (open it instead), or the label. */
@@ -420,6 +469,8 @@ export type PrivacyDialog =
       adding: { locale: string; as: 'text' | 'pdf' } | null
       paper: { workerId: string; locale: string }
       confirmDelete: boolean
+      /** Publish was pressed on a sample: did an adviser read it? */
+      askSample: boolean
       busy: boolean
       problem: Phrase | null
       done: Phrase | null
@@ -430,6 +481,8 @@ export type PrivacyDialog =
   | { kind: 'archive'; activityId: string; busy: boolean; problem: Phrase | null }
 
 export interface PrivacyViewModel {
+  /** The page was opened by a link to one of its lists: it shows that list, not its top. */
+  toLists?: boolean
   prefix: string
   can: PrivacyCan
   /** People data rules (read-only; absent without people.privacy.view). */

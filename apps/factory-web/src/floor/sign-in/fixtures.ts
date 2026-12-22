@@ -65,7 +65,7 @@ export const designScreen = defineDesignScreen<SignInCase>({
     { id: 'names-letter', label: 'Names from one letter', model: signIn({ step: { kind: 'names', letter: 'C' } }) },
     { id: 'names-empty', label: 'Nobody set up yet', model: signIn({ step: { kind: 'names', letter: null }, roster: [] }) },
     { id: 'forgot', label: 'Forgot your PIN?', model: pin({ forgotOpen: true }, 'Luca Demo') },
-    { id: 'language', label: 'Language for this screen', model: signIn({ frame: deviceFrame('signIn.title', { languageOpen: true }) }), note: 'Each language in its own words; after sign-in the screen follows the person.' },
+    { id: 'language', label: 'A site with Urdu: its three language buttons', model: signIn({ frame: deviceFrame('signIn.title', { locales: ['it', 'en', 'ur'] }) }), note: 'Each language in its own words, for this screen only; after sign-in the screen follows the person.' },
     { id: 'change-current', label: 'New PIN: the office\'s PIN first', model: change('current'), note: 'After a reset, signed in with a badge alone: the PIN the office gave is asked first.' },
     { id: 'change-new', label: 'New PIN: type it', model: change('new') },
     { id: 'change-repeat', label: 'New PIN: again', model: change('repeat') },

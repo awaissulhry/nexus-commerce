@@ -184,7 +184,7 @@ function Container() {
       attempt.current = null
       ownChangeUntil.current = Date.now() + 5000
       setDetail((current) => (current.value ? { value: { ...current.value, site: answer.site, rules: answer.rules, status: answer.status, affected: answer.affected }, problem: null } : current))
-      setSites((current) => (current.status === 'ready' ? { status: 'ready', items: current.items.map((entry) => (entry.site.id === answer.site.id ? { site: answer.site, rules: answer.rules, status: answer.status } : entry)) } : current))
+      setSites((current) => (current.status === 'ready' ? { status: 'ready', items: current.items.map((entry) => (entry.site.id === answer.site.id ? { ...entry, site: answer.site, rules: answer.rules, status: answer.status } : entry)) } : current))
       setNotice({ tone: 'success', key })
       tookVersion(answer.rules.version)
       if (answer.site.id) void noticeAcks(api, answer.site.id).then((value) => setAcks({ value, problem: null })).catch(() => undefined)

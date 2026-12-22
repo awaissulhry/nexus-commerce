@@ -121,7 +121,7 @@ describe('on the messages', () => {
   it('a word passed on says by whom; the office reads to whom, and takes it back; the office\'s message for a designer says for whom', () => {
     const marks = marksOf([shown, pass({ id: 's', state: 'SENT', sentMessageId: 'm-9' }), pass({ id: 'gone', kind: 'SHOWN', state: 'TAKEN_BACK', messageId: 'm-2' })])
     expect([...marks.keys()]).toEqual(['m-1', 'm-9'])
-    const mark = (id: string, reader: 'office' | 'designer') => html(createElement(WallMarks, { marks: marks.get(id)!, reader, busy: false, onTakeBack: () => undefined }))
+    const mark = (id: string, reader: 'office' | 'designer') => html(createElement(WallMarks, { marks: marks.get(id)!, reader, customer: 'Seed Racing', busy: false, onTakeBack: () => undefined, onUndoDesign: () => undefined }))
     expect(mark('m-1', 'designer')).toContain('passed on by Sam')
     expect(mark('m-1', 'office')).toContain('passed to Dina by Sam')
     expect(mark('m-1', 'office')).toContain('Take back')
@@ -140,5 +140,36 @@ describe('on the messages', () => {
     expect(band(false)).toContain('Ask to write')
     expect(band(true)).not.toContain('Ask to write')
     expect(band(false, 'PASS')).toContain('The office sends it.')
+  })
+})
+
+describe('the note of a design in the chat', () => {
+  const at = (hours: number, minutes: number) => { const day = new Date(); day.setHours(hours, minutes, 0, 0); return day.toISOString() }
+  const time = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+  const sent = at(13, 18)
+  const answered = at(14, 2)
+  const design = (approval: Partial<NonNullable<Pass['approval']>> | null, more: Partial<Pass> = {}) =>
+    pass({ kind: 'DESIGN', state: 'SENT', messageId: 'm-1', moved: { at: sent, by: 'Sam Sales', words: null, stopped: false }, approval: approval && { requestId: 'r-1', version: 1, status: 'OPEN', by: null, at: null, takeBack: false, ...approval }, ...more })
+  const mark = (one: Pass, reader: 'office' | 'designer' = 'office', locale: 'en' | 'it' = 'en') =>
+    html(createElement(WallMarks, { marks: marksOf([one]).get('m-1') ?? [], reader, customer: 'Seed Racing', busy: false, onTakeBack: () => undefined, onUndoDesign: () => undefined }), locale)
+
+  it('says to whom and when it went, with Undo only while the customer has not answered', () => {
+    const open = mark(design({ takeBack: true }))
+    expect(open).toContain(`Sent to Seed Racing, ${time(sent)}`)
+    expect(open).toContain('Undo')
+    expect(mark(design({}), 'designer')).not.toContain('Undo')
+    expect(mark(design({}), 'office', 'it')).toContain('Mandata a Seed Racing')
+  })
+
+  it('then what the customer said, by whom and when; a design answered no was not sent', () => {
+    expect(mark(design({ status: 'APPROVED', by: 'Bianca Brand', at: answered }))).toContain(`Approved by Bianca Brand, ${time(answered)}`)
+    // A designer reads that it is approved, never by whom of the customer.
+    expect(mark(design({ status: 'APPROVED', at: answered }), 'designer')).toContain(`Approved, ${time(answered)}`)
+    expect(mark(design({ status: 'REFUSED', by: 'Bianca Brand', at: answered }))).toContain('Bianca Brand asks for a change')
+    expect(mark(design(null, { state: 'DECLINED' }))).toContain('Not sent')
+  })
+
+  it('a design that waits has no such line: its card over the box asks for the look', () => {
+    expect(marksOf([design(null, { state: 'WAITS', moved: null })]).get('m-1')).toBeUndefined()
   })
 })

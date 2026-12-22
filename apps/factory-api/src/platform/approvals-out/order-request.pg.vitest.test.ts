@@ -6,7 +6,7 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
 import { freshGuard } from '../auth/portal/testing/portal'
-import { addUser, Browser, enrolTotp, START, startHarness, stepUp, type Harness } from '../auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, START, startHarness, stepUp, type Harness } from '../auth/sessions/testing/harness'
 import { storeGeneratedFile } from '../files/files'
 import { systemContext } from '../outbox/system'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../search/partner/testing/world'
@@ -134,6 +134,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   freshGuard(h)
+  // The office asks on the system's clock, the customer answers on the harness's: a slow set-up must not put the yes before the ask.
+  notBehindSystemClock(h.clock)
 })
 
 afterAll(async () => {

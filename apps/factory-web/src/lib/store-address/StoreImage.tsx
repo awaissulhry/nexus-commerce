@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ImgHTMLAttributes, type ReactElement, type ReactNode, type SyntheticEvent } from 'react'
-import { isDead, storeAddressOf } from './address'
+import { isDead, isPdfAddress, storeAddressOf } from './address'
 import { freshAddress } from './fresh'
 
 /**
@@ -16,6 +16,9 @@ import { freshAddress } from './fresh'
  *               when there is none, it draws `fallback` (nothing without one).
  *   failed      a store address that fails anyway (a clock set wrong, the API restarted) asks a fresh one ONCE, then draws it; a
  *               second failure is final: `fallback` if given, else the `<img>` as before, and the caller's own `onError` is told.
+ *
+ *   a PDF       the address of a PDF is drawn by its first page (lib/pdf/held-pdf.ts: once per file, two at a time; `asking` meanwhile): a
+ *               design is often a PDF, and the server makes small pictures of photos only.
  *
  * Every `<img>` attribute passes through. A new `src` from the page starts again. `useStoreAddress` is the same rule for a part that
  * draws through the design system (StoreThumbnail, the Lightbox of lib/i18n/ds-parts).
@@ -82,7 +85,33 @@ export interface StoreAddressState {
 }
 
 /** The ONE rule of a stored file's picture (see the file's head): what to draw for the page's `src`. */
-export function useStoreAddress(src: string | null | undefined): StoreAddressState {
+export const useStoreAddress = (src: string | null | undefined): StoreAddressState => useFirstPage(useAddress(src))
+
+/** A PDF's address becomes its first page; one that does not open is a failed load like any other (a fresh address once, then final). */
+function useFirstPage(state: StoreAddressState): StoreAddressState {
+  const url = state.phase === 'draw' && isPdfAddress(state.url) ? state.url : undefined
+  const identity = url && storeAddressOf(url)?.identity
+  const [page, setPage] = useState<{ readonly identity: string; readonly src: string }>()
+  const failed = useRef(state.failed)
+  failed.current = state.failed
+  useEffect(() => {
+    if (!url || !identity) return undefined
+    let live = true
+    void import('../pdf/held-pdf')
+      .then(({ heldPdfPage, PDF_IN_A_LIST }) => heldPdfPage(identity, url, PDF_IN_A_LIST))
+      .then(
+        ({ src }) => live && setPage({ identity, src }),
+        () => live && failed.current(),
+      )
+    return () => {
+      live = false
+    }
+  }, [identity, url])
+  if (!url) return state
+  return page?.identity === identity ? { ...state, url: page?.src } : { ...state, url: undefined, phase: 'asking' }
+}
+
+function useAddress(src: string | null | undefined): StoreAddressState {
   const given = src ?? undefined
   const [state, setState] = useState<Shown>(() => shownOf(given))
   // A new address from the page: start again (React's "a state that follows a prop", set while drawing).

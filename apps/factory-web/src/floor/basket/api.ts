@@ -40,11 +40,13 @@ export const departmentLookSchema = z.object({
 export type DepartmentLook = z.infer<typeof departmentLookSchema>
 
 /**
- * The basket's picture: its order's picture stamped for this site (the floor never reads another file). `expiresAt`: added here.
+ * The basket's picture: the design of its own line, shared with this site (the floor never reads another file). `expiresAt`: added here.
  * owr-s5-23 step 6: `src` as the browser opens it (`browserAddress`: the local store's `/local-files?…` path through this app's `/api`;
  * R2's absolute address as it is) — once, at the parse; every basket picture of the floor (page, rows, team, help windows) reads it.
+ * `of`: whose it is (the basket's own line, its order, the product). `since`: when the floor got it, when it is not the one the basket was
+ * printed with. A PDF's address is the PDF's: StoreImage draws its first page.
  */
-export const basketPictureSchema = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().optional() })
+export const basketPictureSchema = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().optional(), contentType: z.string().optional(), of: z.enum(['LINE', 'ORDER', 'PRODUCT']).optional().catch(undefined), since: z.string().nullable().optional() })
 export type BasketPicture = z.infer<typeof basketPictureSchema>
 
 const teamSchema = z.object({
@@ -130,7 +132,7 @@ const basketSchema = z.object({
   customerCode: z.string(),
   due: z.string().nullable(),
   /** owb-fl-lm8: `label` says what the basket is (the product's name and the part it carries). */
-  words: z.object({ size: z.string().nullable(), colour: z.string().nullable(), label: z.string().nullable(), leather: z.string().nullable() }),
+  words: z.object({ size: z.string().nullable(), toMeasure: z.boolean().optional(), colour: z.string().nullable(), label: z.string().nullable(), leather: z.string().nullable() }),
   team: teamSchema.nullable(),
   rush: z.boolean(),
   /** owb-fl-lm8 (G6): who holds it now (the facts' person chip). */
@@ -150,13 +152,13 @@ const basketSchema = z.object({
 
 const clearerSchema = z.object({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
 /** What the release of a checked basket waits for, and who can clear it. */
-const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable() })
+const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable(), /** This reader's own role clears it. */ mine: z.boolean().optional(), /** The override code a reason passes it with (a label nobody can print here). */ pass: z.string().nullable().optional(), /** Why no label can be printed. */ label: z.string().nullable().optional() })
 export type ReleaseWaitRead = z.infer<typeof releaseWaitSchema>
 
 /** The final check of the basket, for who may read inspections: how it is done here, what this reader may do, the check that stands. */
 const checkSchema = z.object({
   way: z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable() }).nullable(),
-  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional() }).nullable(),
+  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(releaseWaitSchema).optional() }).nullable(),
   standing: z
     .object({
       passedAt: z.string(),
@@ -199,7 +201,7 @@ export const basketReadSchema = z.object({
       problem: callFlagSchema.nullable(),
       ask: callFlagSchema.nullable(),
       // owr-s5-14: `callId` — the ask it answers (its words stand in that ask's card). Optional: an older server sends none.
-      answer: z.object({ callId: z.string().optional(), words: z.string(), at: z.string() }).nullable(),
+      answer: z.object({ callId: z.string().optional(), words: z.string(), at: z.string(), /** The pictures sent with it (an older server: none). */ pictures: z.array(z.object({ fileId: z.string(), src: z.string() })).optional() }).nullable(),
     })
     .nullable()
     .optional()
@@ -285,6 +287,8 @@ const rowSchema = z.object({
   givenToYou: z.boolean().optional(),
   /** The size of its garments (the row's size chip). Optional (no default), as `worker`. */
   size: z.string().nullable().optional(),
+  /** Made to one person's measures: the card says so, not a size that is only where the pattern starts. */
+  toMeasure: z.boolean().optional(),
   /**
    * For who checks: TO_CHECK at the quality step, not checked yet; SECOND_PERSON its check is signed and a second person releases it;
    * RELEASE its release waits for something else (a paper). Optional (no default), as `worker`.
@@ -309,6 +313,8 @@ export const basketHomeSchema = z.object({
   checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
   /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
   otherTeam: z.number().int().optional(),
+  /** How many baskets stand here that only the people they were given to may open. Optional (no default), as `worker`. */
+  onlyNamed: z.number().int().optional(),
 })
 export type BasketHome = z.infer<typeof basketHomeSchema>
 
@@ -338,6 +344,14 @@ export const BASKET_HOME_PATH = '/production/baskets/home'
 /** One basket by its scanned code (or its id). `scanned`: the code came from a scan (the server words "another department" so). */
 export function fetchBasket(api: ApiClient, code: string, scanned: boolean): Promise<TaskOutcome<BasketRead>> {
   return floorRead(api, `/production/baskets/${seg(code)}`, { query: scanned ? { via: 'scan' } : {}, schema: basketReadSchema })
+}
+
+const ofPageSchema = z.object({ number: z.string(), baskets: z.array(rowSchema) })
+export type PageBaskets = z.infer<typeof ofPageSchema>
+
+/** The baskets made from a printed design page: the code on the page is its work order's number (`GET /production/baskets/of-page`). */
+export function fetchPageBaskets(api: ApiClient, number: string): Promise<TaskOutcome<PageBaskets>> {
+  return floorRead(api, '/production/baskets/of-page', { query: { number }, schema: ofPageSchema })
 }
 
 export function fetchBasketHome(api: ApiClient): Promise<TaskOutcome<BasketHome>> {
@@ -540,6 +554,8 @@ const teamOrderSchema = z.object({
   subject: z.string().nullable().optional(),
   number: z.string().nullable().optional(),
   due: z.string().nullable().optional(),
+  /** No team has this order: every team leader of the site lists it and may give its baskets (an older server: absent). */
+  noTeam: z.boolean().optional(),
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
 

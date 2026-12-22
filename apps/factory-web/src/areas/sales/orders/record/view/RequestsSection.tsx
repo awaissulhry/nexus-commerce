@@ -46,6 +46,7 @@ const APPROVALS_NS = 'approvals'
 export interface WaitActs {
   readonly onAct: (act: Exclude<WaitAct, 'sendDesign'>) => void
   readonly onFloorDone: (callId: string) => void
+  readonly onGiveDesigner?: (person: { readonly id: string; readonly name: string }) => void
 }
 export const WaitActsContext = createContext<WaitActs | null>(null)
 
@@ -341,6 +342,12 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
       return acts ? (
         <Button size="sm" variant="secondary" onClick={() => acts.onFloorDone(door.callId)}>
           {t('waits.door.floorDone')}
+        </Button>
+      ) : null
+    case 'giveDesigner':
+      return acts ? (
+        <Button size="sm" variant="primary" heldReason={model.floorAsks?.busy ? f('owr.floorAsk.giving') : null} onClick={() => acts.onGiveDesigner?.(door.person)}>
+          {f('owr.floorAsk.giveTo', { name: door.person.name })}
         </Button>
       ) : null
     case 'none':

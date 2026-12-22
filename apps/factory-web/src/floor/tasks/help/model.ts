@@ -1,4 +1,5 @@
 import { answersNextPress, isPerPersonCode, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { LIFE_MS } from '@nexus/factory-domain/production/calls/ring'
 import { CALL_LIMITS, MATERIAL_REASON_TILES, MAX_REQUESTED_QUANTITY, type MaterialReason } from '@nexus/factory-domain/production/calls/rules'
 import type { FloorTone } from '@nexus/ui/floor'
 import { reasonWords } from '../../../lib/line-board/model'
@@ -57,12 +58,15 @@ export function ownQueued(queued: readonly QueuedCall[], station: Pick<HelpStati
 
 export type TilePress = { readonly kind: 'open'; readonly callId: string } | { readonly kind: 'queued'; readonly clientEventId: string } | { readonly kind: 'send'; readonly type: CallType }
 
+/** A call for a person hurt that is old: no sign of life for half an hour, as the office says it, or counted here while there is no network. */
+export const isOld = (call: Pick<HelpCall, 'old' | 'aliveAt'>, now: Date): boolean => call.old === true || (typeof call.aliveAt === 'string' && now.getTime() - Date.parse(call.aliveAt) > LIFE_MS)
+
 /**
  * The open call that holds a tile now. A SAFETY call that names nobody holds it only for a moment (a second tap): later whoever presses may
  * be another person, and is never told that their call is out already.
  */
 export function heldBy(tile: HelpStation['tiles'][number], now: Date): HelpCall | null {
-  return tile.open && answersNextPress({ code: tile.type.code, named: tile.open.caller !== null, sentAt: new Date(tile.open.sentAt) }, now) ? tile.open : null
+  return tile.open && !isOld(tile.open, now) && answersNextPress({ code: tile.type.code, named: tile.open.caller !== null, sentAt: new Date(tile.open.sentAt) }, now) ? tile.open : null
 }
 
 /** The open calls no tile holds: each has its own way to its card. */

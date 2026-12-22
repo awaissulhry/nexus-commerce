@@ -1,10 +1,11 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
-import type { RequestContext, OfficeContext } from '../../core/context'
+import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { mayOn } from '../../modules/sales/orders/access'
 import { maySeeOrder, ORDER_RECORD, ownOrdersOf, REQUEST_RECORD, seesOnlyWhileOn, seesOwnOrdersOnly } from '../../modules/sales/orders/on-the-order'
-import type { WallScope } from './records'
+import { mayOnThread, type WallScope } from './records'
 import type { RecordRef } from './threads'
 
 /**
@@ -72,4 +73,27 @@ export function orderWallOf(office: OfficeContext, own: Awaited<ReturnType<typeo
     const at = { companyId: scope.companyId, partyId: scope.partyId }
     return mayOn(office, ORDERS_VIEW, at) || (own !== null && mayOn(office, ORDERS_VIEW_OWN, at) && mine.has(record.id))
   }
+}
+
+// ---- the ONE question ------------------------------------------------------------------------------------------------------------------
+/**
+ * May this person do `permission` on this conversation: the right on its thread (./records mayOnThread) AND, for an order's or its request's,
+ * the right to see that order. Every read that shows a word, a subject or an address of a conversation outside platform/threads asks THIS, or
+ * `conversationFilter` for a list: asked alone, mayOnThread shows an order's words to whoever reads conversations and sees no orders. The
+ * sweep golden-flow/portal/order-words.pg asks every office read of the app.
+ */
+export async function mayOnConversation(client: FactoryClient | CommandTx, context: RequestContext, permission: Permission, record: RecordRef, scope: WallScope): Promise<boolean> {
+  return mayOnThread(actorOf(context), permission, record.type, scope) && orderWallHolds(client, context, record, scope)
+}
+
+/** The same question for a list: one read of the orders the person is on, then a pure check per conversation, before any paging. */
+export async function conversationFilter(client: FactoryClient | CommandTx, context: RequestContext, permission: Permission): Promise<(record: RecordRef, scope: WallScope) => boolean> {
+  const [actor, wall] = [actorOf(context), await orderWallFilter(client, context)]
+  return (record, scope) => mayOnThread(actor, permission, record.type, scope) && wall(record, scope)
+}
+
+/** An office person as both ask for them where no session is at hand: a notice, or a mail the worker makes for its reader. */
+export function officeReaderOf(actor: Actor, personId: string): OfficeContext {
+  if (!actor.tenantId) throw new Error('An office reader belongs to a tenant.')
+  return { audience: 'office', tenantId: actor.tenantId, actorId: personId, grants: actor.grants, requestId: 'reader', ...(actor.contacts ? { contacts: actor.contacts } : {}) }
 }

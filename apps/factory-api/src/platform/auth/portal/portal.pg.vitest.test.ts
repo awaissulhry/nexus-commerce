@@ -565,7 +565,7 @@ describe('codes, links and session tokens are never stored', { timeout: SLOW_TES
         for (const [label, secret] of Object.entries(secrets)) expect(all.filter((row) => (row.row as string).includes(secret)), `${label} in ${table}`).toEqual([])
       }
       const result = (scope: string) => receipts.find((row) => row.scope === scope)!.response.result
-      expect(Object.keys(result('portal.signIn')).sort()).toEqual(['absoluteExpiresAt', 'companyId', 'id', 'idleExpiresAt', 'partyId'])
+      expect(Object.keys(result('portal.signIn')).sort()).toEqual(['absoluteExpiresAt', 'companyId', 'id', 'idleExpiresAt', 'kept', 'partyId'])
       expect(Object.keys(result('portal.signInCodeSent')).sort()).toEqual(['expiresAt', 'id', 'replaced'])
     } finally {
       h.auth.command = original

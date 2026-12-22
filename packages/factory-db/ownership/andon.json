@@ -23,6 +23,15 @@
         "columns": { "workerId": ["PRODUCTION"] }
       }
     },
+    "HelpCallComer": {
+      "about": "Who comes to a person hurt (a SAFETY help call): one row for each person who said it, on the floor or in the office, with \"I am here\" and how it ended (taken back, or closed with the call). personId is an actor id, as the takers of HelpCall. Never deleted.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_floor_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["site"] }
+      }
+    },
     "LineTarget": {
       "about": "Each line's hourly targets: the office sets and removes them; the floor reads them (the line view, the TV board) and the team leader gives the reason of a short hour (only the reason columns: the trigger). No person column but who gave the reason.",
       "kind": "tenant",

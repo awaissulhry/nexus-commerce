@@ -1,6 +1,8 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCTION_CALLS_MANAGE, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { CALL_REFUSALS, nextTypeOrder, typeDraftProblems, type CallKind } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -137,6 +139,8 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
   const site = (await caller.withClient((db) => siteOf(db, known.siteId)))!
   assertManage(context, site)
   if (body.kind !== undefined && body.kind !== known.kind) refuse(CALL_REFUSALS.KIND_FIXED)
+  // A person hurt: two minutes, and again until somebody is there. No setting makes that longer.
+  if (isPerPersonCode(known.code) && body.escalateAfterMinutes !== undefined && body.escalateAfterMinutes !== RING_EVERY_MINUTES) refuse(CALL_REFUSALS.SAFETY_MINUTES)
   const { result, replayed } = await command(caller, { name: 'production.changeCallType', idempotencyKey, input: { typeId, ...body }, record: { type: 'HelpCallType', id: typeId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const before = (await lockType(tx, typeId))!

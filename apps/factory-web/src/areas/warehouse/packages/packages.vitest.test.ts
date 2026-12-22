@@ -121,7 +121,7 @@ describe('drawn', () => {
   const RAW = /\b(card|facts|warn|missing|way|foot|bench|act|held|settings|kinds)\.[a-zA-Z_]+/
   it('a price on no shipment is said with its sum, only to who sees prices', () => {
     const lost = toPack({ transport: { payer: 'CUSTOMER', price: 2400, currency: 'EUR' }, unbilled: 2400 })
-    expect(card(lost)).toMatch(/The transport price of [^<]*24[.,]00[^<]* is on no shipment now: bill it by hand/)
+    expect(card(lost)).toMatch(/The transport price of €\s24 is on no shipment now: bill it by hand/)
     expect(card(toPack({ ...lost, unbilled: 0 }))).not.toContain('on no shipment')
     expect(card(toPack())).not.toContain('on no shipment')
   })

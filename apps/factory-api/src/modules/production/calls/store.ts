@@ -1,13 +1,14 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { placeLocaleOf, placeShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeLocaleOf, placeShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
+import { hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import type { CallContext } from './access'
-import type { HeardWords } from './heard'
 import { placeReaderOf } from './place-words'
+import type { HeardWords } from './heard'
 
 /**
  * Reading help calls and their types (B-W2b-35), for the office and the floor alike (each reads in its own scope: the
@@ -51,6 +52,12 @@ export const CALL_COLUMNS = {
   cancelledAt: true,
   cancelledById: true,
   escalatedAt: true,
+  // A person hurt (factory-domain calls/ring): pressed again, rung again, closed because nobody had; and who comes now (./comers.ts).
+  pressedAgainAt: true,
+  rungAt: true,
+  rungCount: true,
+  lapsedAt: true,
+  comers: { where: { endedAt: null }, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } },
   // owb-fl3: where on the basket picture the problem is (0–8; HelpCall.spot, owb-fl0); never in a list's answer.
   spot: true,
   outcomeRecordType: true,
@@ -68,6 +75,12 @@ export const CALL_COLUMNS = {
   bundle: { select: { id: true, code: true } },
 } as const satisfies Prisma.HelpCallSelect
 export type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL_COLUMNS }>
+
+/** How the call stands, as every screen says it: for a person hurt who comes is in its rows, not in the status (factory-domain calls/ring). */
+export const statusOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'seenAt' | 'comers'>): CallStatus => (row.perPerson ? hurtStatus(row, row.comers) : (row.status as CallStatus))
+/** Who is on the way and since when: an open call for a person hurt: the first who comes now. */
+export const onTheWayOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'onTheWayAt' | 'onTheWayById' | 'comers'>): { readonly at: Date | null; readonly by: string | null } =>
+  row.perPerson && isOpenCall(row.status) ? { at: row.comers[0]?.comingAt ?? null, by: row.comers[0]?.personId ?? null } : { at: row.onTheWayAt, by: row.onTheWayById }
 
 /** A call's company and site, for can(). */
 export const scopeOfCall = (row: Pick<CallRow, 'siteId' | 'station'>) => ({ companyId: row.station.companyId, siteId: row.siteId })
@@ -194,8 +207,9 @@ export async function callPlaceOf(db: Reader, context: { readonly deviceId: stri
   const device = await devicePlaceOf(db, context.deviceId)
   const session = await sessionPlaceOf(db, context)
   if (session.stationId) {
-    const station = await db.station.findUnique({ where: { id: session.stationId }, select: { lineId: true } })
-    return { stationId: session.stationId, lineId: station?.lineId ?? null, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
+    const station = await db.station.findUnique({ where: { id: session.stationId }, select: { lineId: true, status: true } })
+    // The office closed that station since: the person stands at none, and their call goes to who hears it all the same.
+    if (station?.status === 'ACTIVE') return { stationId: session.stationId, lineId: station?.lineId ?? null, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
   }
   return { stationId: device.stationId, lineId: device.lineId, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
 }
@@ -325,7 +339,8 @@ export async function typeViews(db: Reader, types: readonly TypeRow[], wall: Pri
     responder: type.responderTeam
       ? { kind: 'TEAM' as const, team: { id: type.responderTeam.id, code: type.responderTeam.code, name: type.responderTeam.name, active: type.responderTeam.status === 'ACTIVE' }, members: members.get(type.id) ?? 0 }
       : { kind: 'TEAM_LEADERS' as const, team: null, members: members.get(type.id) ?? 0 },
-    escalateAfterMinutes: type.escalateAfterMinutes,
+    // A person hurt: fixed, whatever the row says (factory-domain calls/ring).
+    escalateAfterMinutes: isPerPersonCode(type.code) ? RING_EVERY_MINUTES : type.escalateAfterMinutes,
     waitingCode: type.offStandardCode ? { id: type.offStandardCode.id, code: type.offStandardCode.code, labelIt: type.offStandardCode.labelIt, labelEn: type.offStandardCode.labelEn, active: type.offStandardCode.active } : null,
     sortOrder: type.sortOrder,
     active: type.active,
@@ -370,11 +385,12 @@ async function waitingOf(db: Reader, callIds: readonly string[]): Promise<Map<st
 }
 
 /** The rows of a list (the office's inbox, the line's open calls): nobody named but office users who answered. */
-export async function callViews(db: Reader, rows: readonly CallRow[], context: CallContext, now: Date) {
+export async function callViews(db: Reader, rows: readonly CallRow[], context: CallContext, now: Date, options: { /** The office's list: a call for a person hurt says who calls, so two people hurt at one station are read as two. */ readonly callers?: boolean } = {}) {
   const words = await codeWordsOf(db, rows.map((row) => row.type.code))
   const teamIds = [...new Set(rows.map((row) => row.type.responderTeamId).filter((id): id is string => id !== null))]
   const teams = new Map((teamIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true } })).map((team) => [team.id, team]))
   const people = await peopleOf(db, context, rows.map((row) => row.seenById), false)
+  const callers = options.callers ? await peopleOf(db, context, rows.map((row) => (row.perPerson ? row.workerId : null)), true) : null
   const waiting = await waitingOf(db, rows.map((row) => row.id))
   const elsewhere = rows.filter((row) => row.standsElsewhere)
   const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
@@ -387,12 +403,19 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       id: row.id,
       version: row.version,
       siteId: row.siteId,
-      status: row.status as CallStatus,
+      status: statusOf(row),
       open: isOpenCall(row.status),
+      /** Closed by the system: nobody had, and its person called anew. */
+      lapsed: row.lapsedAt !== null,
+      /** A person hurt: an old open call, with no sign of life for half an hour. It never answers the press of today. */
+      old: row.perPerson && isOldCall(row, row.comers, now),
+      /** The last sign of life of a call for a person hurt: of the caller, or of who saw it or comes. */
+      aliveAt: row.perPerson ? toUtcIso(lifeOf(row, row.comers)) : null,
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
       // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet.
       station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
+      calledBy: callers && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
       line: row.line && !row.standsElsewhere ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,
@@ -402,12 +425,12 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       requestedQuantity: row.requestedQuantity === null ? null : decimalText(row.requestedQuantity.toString()),
       sentAt: toUtcIso(row.sentAt),
       seenAt: iso(row.seenAt),
-      onTheWayAt: iso(row.onTheWayAt),
+      onTheWayAt: iso(onTheWayOf(row).at),
       solvedAt: iso(row.solvedAt),
       cancelledAt: iso(row.cancelledAt),
       escalatedAt: iso(row.escalatedAt),
       openSeconds: isOpenCall(row.status) ? secondsOpen(row.sentAt, now) : null,
-      times: callTimes(row),
+      times: callTimes({ ...row, onTheWayAt: onTheWayOf(row).at }),
       seenBy: seenBy ? { kind: seenBy.kind, name: seenBy.kind === 'USER' && context.audience === 'office' ? seenBy.name : null } : null,
       resolutionCode: row.resolutionCode,
       outcome: row.outcomeRecordType && row.outcomeRecordId ? { recordType: row.outcomeRecordType, recordId: row.outcomeRecordId } : null,
@@ -430,16 +453,21 @@ const TIMELINE = [
  */
 export async function callRecord(db: Reader, row: CallRow, context: CallContext, now: Date, heard: HeardWords | null = null) {
   const [view] = await callViews(db, [row], context, now)
-  const people = await peopleOf(db, context, [row.workerId, row.seenById, row.onTheWayById, row.solvedById, row.cancelledById], true)
+  const people = await peopleOf(db, context, [row.workerId, row.seenById, row.onTheWayById, row.solvedById, row.cancelledById, ...row.comers.map((comer) => comer.personId)], true)
   const personOf = (id: string | null) => (id ? (people.get(id) ?? { kind: 'USER' as const, name: null }) : null)
   const block = (await waitingOf(db, [row.id])).get(row.id) ?? null
-  const timeline = TIMELINE.filter(([, at]) => row[at] !== null).map(([step, at, by]) => ({ step, at: toUtcIso(row[at]!), by: by ? personOf(row[by]) : null }))
-  const comingId = row.onTheWayById ?? row.seenById
+  // A person hurt: the first who comes stands in the timeline as the one taker of every other kind does.
+  const way = onTheWayOf(row)
+  const shown = { ...row, onTheWayAt: way.at, onTheWayById: way.by }
+  const timeline = TIMELINE.filter(([, at]) => shown[at] !== null).map(([step, at, by]) => ({ step, at: toUtcIso(shown[at]!), by: by ? personOf(shown[by]) : null }))
+  const comingId = way.by ?? row.seenById
   return {
     ...view!,
     caller: row.workerId ? personOf(row.workerId) : null,
     timeline,
-    coming: isOpenCall(row.status) && (row.onTheWayAt || row.seenAt) ? { step: row.onTheWayAt ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
+    /** A person hurt: everybody who comes, since when, and who is there. `me`: the reader. */
+    comers: row.comers.map((comer) => ({ by: personOf(comer.personId), me: comer.personId === context.actorId, at: toUtcIso(comer.comingAt), here: iso(comer.hereAt) })),
+    coming: isOpenCall(row.status) && (way.at || row.seenAt) ? { step: way.at ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
     resolutionNote: row.resolutionNote,
     heard,
     waiting: block ? { blockId: block.id, code: block.code, status: block.status, startedAt: toUtcIso(block.startedAt), endedAt: iso(block.endedAt) } : null,

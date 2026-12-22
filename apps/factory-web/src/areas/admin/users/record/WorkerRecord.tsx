@@ -6,9 +6,10 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { editWorker, issueBadge, listCompanies, listRoles, listWorkers, resetPin, revokeBadge, setWorkerRoles, setWorkerStatus, type Role, type Worker } from '../../shared/api'
+import { editWorker, issueBadge, listCompanies, listRoles, listWorkers, resetPin, revokeBadge, setWorkerRoles, setWorkerStatus, type Role, type Worker, type WorkerLanguage } from '../../shared/api'
 import { problemKey, problemNotice, type Notice } from '../../shared/model'
 import type { RevealModel } from '../../shared/view/OneTimeReveal'
+import { writeHref } from '../../privacy/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
 import { personThreadMounted, workerTabOf, type WorkerDialog, type WorkerProfileDraft } from './model'
 import { WorkerRecordView } from './view/WorkerRecordView'
@@ -38,6 +39,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [language, setLanguage] = useState<WorkerLanguage | null>(null)
   const [reveal, setReveal] = useState<RevealModel | null>(null)
   const afterReveal = useRef<RevealModel | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
@@ -133,6 +135,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
         busy,
         dialogProblem,
         notice,
+        language: language ? { saved: language, letterHref: held.has('privacy.manage') ? writeHref(prefix, companyId, 'WORKER_FLOOR') : null } : null,
         reveal,
         stepUp,
         personId: session.user.id, // B-TH-269
@@ -145,7 +148,11 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
         },
         onSaveProfile: (draft: WorkerProfileDraft) =>
           worker
-            ? change('stepUp.sentence.default', () => editWorker(api, worker.id, { version: worker.version, displayName: draft.displayName.trim(), locale: draft.locale, employeeCode: draft.employeeCode.trim() || null }), 'worker.done.saved')
+            ? change('stepUp.sentence.default', async () => {
+                const saved = await editWorker(api, worker.id, { version: worker.version, displayName: draft.displayName.trim(), locale: draft.locale, employeeCode: draft.employeeCode.trim() || null })
+                setLanguage(saved.language)
+                return saved
+              }, 'worker.done.saved')
             : Promise.resolve(false),
         onIssueBadge: issue,
         onResetPin: () => tellPin(false),

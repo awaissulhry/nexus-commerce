@@ -5,7 +5,7 @@ import { ArrowRight, Camera, Check, CircleAlert, CircleCheck, CircleHelp, Downlo
 import { KIOSK_STEPS, type KioskHomeTest, type KioskRow, type KioskStepId } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, ScanInput, type CameraScanner, type FloorAction, type FloorActions, type FloorTone } from '@nexus/ui/floor'
-import { LOCALE_NAMES, type Locale } from '../../../lib/i18n/locales'
+import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import type { FloorMode } from '../../model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
@@ -31,7 +31,7 @@ export interface Binding {
   site: string
   station: string | null
   mode: FloorMode | null
-  language: Locale
+  language: FloorLocale
   /** B-W2b-67: what the office chose it for (an older answer: a station tablet), and the line it shows. */
   deviceMode: DeviceMode
   line: string | null
@@ -243,7 +243,7 @@ function BindingFacts({ binding }: { binding: Binding }) {
         // B-W2b-67: what the office chose; a station's tablet also says what its station does.
         { label: t('enrol.binding.mode'), value: binding.deviceMode === 'STATION' ? `${t('deviceMode.STATION')} · ${t(`mode.${binding.mode ?? 'none'}`)}` : t(`deviceMode.${binding.deviceMode}`) },
         ...(binding.line ? [{ label: t('enrol.binding.line'), value: binding.line }] : []),
-        { label: t('enrol.binding.language'), value: <span lang={binding.language}>{LOCALE_NAMES[binding.language]}</span> },
+        { label: t('enrol.binding.language'), value: <span lang={binding.language}>{FLOOR_LOCALE_NAMES[binding.language]}</span> },
       ]}
     />
   )

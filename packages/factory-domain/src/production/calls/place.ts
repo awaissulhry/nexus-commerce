@@ -35,8 +35,12 @@ export function placeText(words: string | null | undefined): string | null {
   const line = (words ?? '').replace(/\s+/g, ' ').trim().slice(0, PLACE_MAX).trim()
   return line === '' ? null : line
 }
+const BEHIND = ' · '
 /** A station as the place of a sender whose call is out already and hangs somewhere else. */
-export const placeOfStation = (station: { readonly code: string; readonly name: string }): string => placeText(`${station.code} · ${station.name}`)!
+export const placeOfStation = (station: { readonly code: string; readonly name: string }): string => placeText(`${station.code}${BEHIND}${station.name}`)!
+
+/** A department as the place of a sender, with the station they picked there by hand behind it: "Stitching", "Stitching · SEW-01 · Sewing 1". */
+export const placeOfDepartment = (department: string, picked: { readonly code: string; readonly name: string } | null = null): string => placeText(picked ? `${department}${BEHIND}${placeOfStation(picked)}` : department)!
 
 /** What a call shows in the place of a station: its short name and its line under it. */
 const SHOWN: Readonly<Record<ReaderLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string }>> = Object.freeze({
@@ -65,7 +69,10 @@ export function placeFor(place: string, departments: readonly NamedPlace[], loca
   const plain = (words: string) => words.trim().toLocaleLowerCase('en')
   const words = new Set(departments.filter((entry) => placeNamesOf(entry).some((name) => plain(name) === plain(place))).map((entry) => placeText(namesOf(entry)[locale]) ?? placeText(entry.name)))
   const [one] = words
-  return words.size === 1 && one ? one : place
+  if (words.size === 1 && one) return one
+  // A department with the station behind it: the department is turned, the station keeps its name.
+  const at = words.size === 0 ? place.indexOf(BEHIND) : -1
+  return at < 0 ? place : `${placeFor(place.slice(0, at), departments, locale)}${place.slice(at)}`
 }
 
 /**
@@ -88,7 +95,7 @@ export type ToldPlace = (typeof TOLD_PLACES)[number]
  * The place a notice names, and its word. A team leader's ask is the team's; a call that says its place names that; one about a basket
  * the basket; else nobody knows it yet and the notice says so. Only a call from the station it hangs on names that station.
  */
-export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: PlaceLocale): { readonly told: ToldPlace; readonly label: string } {
+export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: ReaderLocale): { readonly told: ToldPlace; readonly label: string } {
   if (call.team !== null) return { told: 'TEAM', label: call.team }
   if (!call.standsElsewhere) return { told: 'STATION', label: call.stationCode }
   if (call.place !== null) return { told: 'NEAR', label: call.place }

@@ -321,7 +321,7 @@ const PREFIXES = [
   'suppliers',
 ]
 /** Strings shaped like keys that are not: the New dialog's field paths. */
-const NOT_KEYS: ReadonlySet<string> = new Set(['identity.vatNumber', 'identity.fiscalCode'])
+const NOT_KEYS: ReadonlySet<string> = new Set(['identity.vatNumber', 'identity.fiscalCode', 'address.line1', 'address.city', 'address.postalCode', 'address.province'])
 // F-CA-fx2 (customer page › People & addresses tab, lane ca-): the tab's two folders speak `customer-people` (every key without a
 // prefix goes through useScopedT('customer-people'); a reused word names its catalogue, `parties:…`). Their keys are scanned with
 // the SAME pattern below and checked in THAT catalogue, in both languages — never taken for parties keys, never left unchecked.
@@ -334,8 +334,12 @@ const speaksPeople = (path: string): boolean => PEOPLE_TAB_DIRS.some((dir) => pa
 const CUSTOMER_TERMS = 'customer-terms'
 const TERMS_TAB_DIRS = [join('customers', 'record', 'terms'), join('customers', 'record', 'view', 'terms')]
 const speaksTerms = (path: string): boolean => TERMS_TAB_DIRS.some((dir) => path.includes(`${dir}${sep}`))
-const speaks = (path: string): 'parties' | typeof CUSTOMER_PEOPLE | typeof CUSTOMER_TERMS => (speaksPeople(path) ? CUSTOMER_PEOPLE : speaksTerms(path) ? CUSTOMER_TERMS : 'parties')
-function literalKeys(catalogue: 'parties' | typeof CUSTOMER_PEOPLE | typeof CUSTOMER_TERMS = 'parties'): string[] {
+// The window "New brand" and the page "Logins" each speak the catalogue named as their folder: scanned and checked in THAT one.
+const OWN_WORDS = ['new-brand', 'logins'] as const
+type Speaks = 'parties' | typeof CUSTOMER_PEOPLE | typeof CUSTOMER_TERMS | (typeof OWN_WORDS)[number]
+const speaks = (path: string): Speaks =>
+  speaksPeople(path) ? CUSTOMER_PEOPLE : speaksTerms(path) ? CUSTOMER_TERMS : (OWN_WORDS.find((folder) => path.includes(`${join('customers', folder)}${sep}`)) ?? 'parties')
+function literalKeys(catalogue: Speaks = 'parties'): string[] {
   const pattern = new RegExp(`['"\`]((?:${PREFIXES.join('|')})\\.[A-Za-z0-9_.]*[A-Za-z0-9_])['"\`]`, 'g')
   const keys = new Set<string>()
   for (const dir of ['parties', 'sales/customers', 'purchasing/suppliers'])
@@ -406,7 +410,8 @@ const built = [
       'identity.none',
       'step.none',
     ].map((key) => `${side.side}.${key}`),
-    ...['action', 'title', 'subtitle', 'go', 'after'].map((key) => `${side.side}.new.${key}`),
+    // A customer is made in the window "New brand" (words of its own); only the supplier's window still speaks here.
+    ...(side.side === 'suppliers' ? ['action', 'title', 'subtitle', 'noTaxNote', 'go', 'after'] : ['action', 'noTaxNote']).map((key) => `${side.side}.new.${key}`),
     // owr-s2-20 (pin moved: both sides had a Block window): the Owner's "One hold" — only a supplier is blocked; a customer goes on hold.
     ...(side.side === 'suppliers' ? ['title', 'titleMany', 'go', 'stops1', 'stops2'] : []).map((key) => `${side.side}.block.${key}`),
     ...['titleOne', 'titleMany', 'reach1'].map((key) => `${side.side}.archive.${key}`),
@@ -428,6 +433,12 @@ describe('every string of the four screens exists in it and en (PLAN §4.6)', ()
     const termsKeys = literalKeys(CUSTOMER_TERMS)
     expect(termsKeys).toContain('common.retry')
     expect(termsKeys.filter((key) => !inCatalogue(CUSTOMER_TERMS, key))).toEqual([])
+    for (const own of OWN_WORDS) {
+      const ownKeys = literalKeys(own)
+      expect(ownKeys.length, own).toBeGreaterThan(5)
+      // The words of an address are the party record's (read through its own translator there).
+      expect(ownKeys.filter((key) => !inCatalogue(own, key) && !has(key)), own).toEqual([])
+    }
     // op-fx1: the keys read through the orders translator exist in the orders catalogue, in both languages.
     // F-CP-113: + the made order's toast of the lines window (an orders word).
     expect(ordersReadKeys()).toEqual(['newOrder.window.made', 'record.dock.writeGeneral', 'record.dock.writeIn', 'rows.IN_PRODUCTION' /* F-CW-101 (cw W1): the Work tab's started-orders view */])
@@ -461,7 +472,9 @@ describe('every design case draws in both languages with no key left on screen',
   it('the four screens have the states the design asks for', () => {
     const ids = (screen: DesignScreen<unknown>) => screen.cases.map((item) => item.id)
     for (const screen of [customersScreen, suppliersScreen] as DesignScreen<unknown>[])
-      expect(ids(screen)).toEqual(expect.arrayContaining(['list', 'loading', 'error', 'empty', 'filtered-empty', 'no-access', 'read-only', 'selection', 'new', 'block', 'archive']))
+      expect(ids(screen)).toEqual(expect.arrayContaining(['list', 'loading', 'error', 'empty', 'filtered-empty', 'no-access', 'read-only', 'selection', 'block', 'archive']))
+    // A new customer is made in "New brand", which has a gallery of its own.
+    expect(ids(suppliersScreen as DesignScreen<unknown>)).toContain('new')
     for (const screen of [customerRecordScreen, supplierRecordScreen] as DesignScreen<unknown>[])
       expect(ids(screen)).toEqual(expect.arrayContaining(['loading', 'not-found', 'no-access', 'read-only', 'blocked', 'thread-docked', 'thread-no-right', 'notices'])) // B-TH-260
   })

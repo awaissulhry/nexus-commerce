@@ -25,7 +25,6 @@
     },
     "languageDialog": {
       "title": "Language",
-      "body": "For this screen only. After sign-in the screen speaks your own language.",
       "signedIn": "Your language here until you sign out."
     },
     "idle": {
@@ -554,6 +553,11 @@
       "locked": "Do not use this machine: it was marked unsafe and waits for a technician to sign it safe.",
       "doNotUse": "Do not use this machine: the office set it do-not-use.",
       "retired": "This machine is retired: its tag no longer reports problems."
+    },
+    "page": {
+      "title": "Which basket?",
+      "body_one": "{count} basket is made from this page. Tap it to open it.",
+      "body_other": "{count} baskets are made from this page. Tap the one in your hands."
     }
   },
   "label": {

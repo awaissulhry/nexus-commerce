@@ -147,7 +147,7 @@
     "cancel": "Back to the carton",
     "overweight": "Heavier than this packaging takes (up to {weight} kg): check the weight, or choose a bigger one.",
     "held": {
-      "noPackaging": "No packaging is set up: the office adds the cartons in Shipping settings.",
+      "noPackaging": "No packaging is set up: the office adds the cartons in “Carriers & shipping”.",
       "packaging": "Choose what it is packed in",
       "weight": "Type its weight"
     }

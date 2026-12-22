@@ -117,12 +117,12 @@ export function goingOf(pack: Pick<OfficePackage, 'lines' | 'orders' | 'state'>)
   return { shares, count: shares.reduce((sum, share) => sum + share.quantity, 0), orders: pack.orders.filter((order) => ids.has(order.id)) }
 }
 
-/** The pictures of a card: each product once with how many of it, five at most; `ready`: all of it is there. */
+/** The pictures of a card: each design once with how many of it, five at most; `ready`: all of it is there. */
 export function picturesOf(pack: Pick<OfficePackage, 'lines' | 'orders' | 'state'>): { readonly shown: readonly { readonly key: string; readonly piece: OfficePiece; readonly count: number; readonly ready: boolean }[]; readonly more: number } {
   const byPiece = new Map<string, { piece: OfficePiece; count: number; ready: boolean }>()
   const missing = new Set(pack.lines.filter((line) => line.ready < line.quantity).map((line) => rowKeyOf(line.piece)))
   for (const share of goingOf(pack).shares) {
-    const key = `${share.piece.code}|${share.piece.colour}`
+    const key = `${share.piece.code}|${share.piece.colour}|${share.piece.picture?.fileId ?? ''}`
     const now = byPiece.get(key)
     byPiece.set(key, { piece: now?.piece ?? share.piece, count: (now?.count ?? 0) + share.quantity, ready: (now?.ready ?? true) && !missing.has(rowKeyOf(share.piece)) })
   }

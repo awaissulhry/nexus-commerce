@@ -40,12 +40,20 @@ const brand = z.object({
   portalOn: z.boolean(),
   settingsVersion: z.number(),
   may: z.object({ invite: z.boolean(), manage: z.boolean(), preview: z.boolean() }),
+  /** The company whose missing portal rules keep an invitation back; null: nothing does. */
+  rulesMissingAt: z.string().nullable(),
   contact: z.object({ name: z.string(), email: z.string(), phone: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable(),
   people: z.array(login),
 })
 export type LoginBrand = z.infer<typeof brand>
 
-const answer = z.object({ mailReady: z.boolean(), codeUntil: z.string().nullable(), brands: z.array(brand) })
+const answer = z.object({
+  mailReady: z.boolean(),
+  codeUntil: z.string().nullable(),
+  /** The companies whose portal rules are not published, for who gives logins there. */
+  rulesMissing: z.array(z.object({ company: z.object({ id: z.string(), name: z.string() }), mayPublish: z.boolean(), ask: z.object({ id: z.string(), name: z.string() }).nullable() })),
+  brands: z.array(brand),
+})
 export type Logins = z.infer<typeof answer>
 
 /** Every organisation the reader may see; `partyId`: that one. */

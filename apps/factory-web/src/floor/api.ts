@@ -466,13 +466,14 @@ export async function lookupWorkOrder(api: ApiClient, number: string): Promise<W
 }
 
 const locationsAnswer = z.object({
-  sites: z.array(z.object({ id: z.string(), locations: z.array(z.object({ code: z.string(), name: z.string(), kind: z.string(), status: z.string(), path: z.array(z.string()) })) })),
+  sites: z.array(z.object({ id: z.string(), locations: z.array(z.object({ code: z.string(), labelCode: z.string().nullable().optional(), name: z.string(), kind: z.string(), status: z.string(), path: z.array(z.string()) })) })),
 })
 
-/** The site's location with this code (any case), or null. */
+/** The site's location with this code, or with this code on its printed label (any case), or null. */
 export async function lookupLocation(api: ApiClient, siteId: string, code: string): Promise<LocationCard | null> {
   const { sites } = await api.get('/inventory/locations', { query: { siteId }, schema: locationsAnswer })
   const wanted = code.trim().toUpperCase()
-  const found = sites.flatMap((site) => site.locations).find((location) => location.code.toUpperCase() === wanted)
+  const places = sites.flatMap((site) => site.locations)
+  const found = places.find((location) => location.code.toUpperCase() === wanted) ?? places.find((location) => location.labelCode?.toUpperCase() === wanted)
   return found ? { kind: 'location', code: found.code, name: found.name, locationKind: found.kind, path: found.path } : null
 }

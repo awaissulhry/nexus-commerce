@@ -22,6 +22,7 @@ import { applyQueued } from '../../../platform/floor-sync/kinds'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { openDesignerAsks, openDesignerProblems } from './asks'
+import { runCallEscalation } from './escalation'
 
 /**
  * Who hears a call for help: every kind a site can have, every way of calling (a tile, about a basket, the red button; an own phone with and
@@ -32,7 +33,7 @@ import { openDesignerAsks, openDesignerProblems } from './asks'
  *   Red team     the caller and its leader "red" (the team works on no line)
  *   L1-A         the seed's team of line 1; its leader "line"
  *   Green team   its leader "green"
- *   "inspector", "technician"; the office: "manager" (keeps the site's help calls), who is on no floor
+ *   "inspector", "technician"; "aider", an operator the site names a first aider in one case; the office: "manager" (keeps the site's help calls), who is on no floor
  */
 
 let h: Harness
@@ -55,7 +56,7 @@ const A = {
   lineTeam: idOf('people:team:A1:L1-A'),
 }
 const TENANT: TestTenant = { id: A.tenant, slug: ns, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }
-type Who = 'caller' | 'red' | 'line' | 'green' | 'inspector' | 'technician'
+type Who = 'caller' | 'red' | 'line' | 'green' | 'inspector' | 'technician' | 'aider'
 const P: Record<Who, { worker: string; phone: string }> = {
   caller: { worker: newId(), phone: newId() },
   red: { worker: newId(), phone: newId() },
@@ -63,17 +64,20 @@ const P: Record<Who, { worker: string; phone: string }> = {
   green: { worker: newId(), phone: newId() },
   inspector: { worker: newId(), phone: newId() },
   technician: { worker: newId(), phone: newId() },
+  /** An operator: their role answers no call. */
+  aider: { worker: newId(), phone: newId() },
 }
 const HEARERS = ['red', 'line', 'green', 'inspector', 'technician'] as const
 const T = { atStation: newId(), nowhere: newId(), redTeam: newId(), greenTeam: newId(), officeTeam: newId(), ownKind: newId() }
 
 const ANSWERS: Permission[] = ['floor.work', 'production.scan', 'production.calls.view', 'production.calls.answer']
-const RIGHTS: Record<Who, Permission[]> = { caller: ['floor.work', 'production.scan'], red: [...ANSWERS, 'floor.lead'], line: [...ANSWERS, 'floor.lead'], green: [...ANSWERS, 'floor.lead'], inspector: ANSWERS, technician: ANSWERS }
+const RIGHTS: Record<Who, Permission[]> = { caller: ['floor.work', 'production.scan'], red: [...ANSWERS, 'floor.lead'], line: [...ANSWERS, 'floor.lead'], green: [...ANSWERS, 'floor.lead'], inspector: ANSWERS, technician: ANSWERS, aider: ['floor.work', 'production.scan'] }
 const floorAt = (deviceId: string, who: Who): SessionContext => ({ audience: 'floor', tenantId: A.tenant, actorId: P[who].worker, siteId: A.siteA1, deviceId, grants: [{ permissions: RIGHTS[who], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] })
 const SESSIONS: Record<string, SessionContext> = {
   ...Object.fromEntries((Object.keys(P) as Who[]).map((who) => [who, floorAt(P[who].phone, who)])),
   tablet: floorAt(T.atStation, 'caller'),
   loose: floorAt(T.nowhere, 'caller'),
+  founder: { audience: 'office', tenantId: A.tenant, actorId: A.actor, grants: [{ permissions: ['production.departments.manage'], companies: 'all', sites: 'all', parties: 'all' }] },
   manager: { audience: 'office', tenantId: A.tenant, actorId: A.actor, grants: [{ permissions: ['production.calls.view', 'production.calls.answer', 'production.calls.manage'], companies: 'all', sites: 'all', parties: 'all' }] },
 }
 
@@ -115,11 +119,15 @@ async function screensOf(callId: string): Promise<Who[]> {
 }
 const heardBy = async (session: string, callId: string): Promise<Json> => (await ok(session, 'GET', '/production/calls/station')).open.find((row: Json) => row.id === callId)?.heard
 const inOffice = async (callId: string): Promise<boolean> => (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.some((row: Json) => row.id === callId)
-/** Who has the call in the bell, after the office's worker ran. */
-async function bellsOf(callId: string): Promise<string[]> {
-  for (const row of await admin(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type IN ('help_call.raised', 'help_call.escalated') ORDER BY "occurredAt", id`, [callId])) {
+/** The office's worker reads what happened to the call. */
+async function officeReads(callId: string, types: readonly string[]): Promise<void> {
+  for (const row of await admin(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = ANY($2::text[]) ORDER BY "occurredAt", id`, [callId, types])) {
     await fanOut(callerFor(h.database, systemContext(A.tenant, `bell-${row.id}`)), { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, occurredAt: row.occurredAt.toISOString(), payload: row.payload } as never)
   }
+}
+/** Who has the call in the bell, after the office's worker ran. */
+async function bellsOf(callId: string): Promise<string[]> {
+  await officeReads(callId, ['help_call.raised', 'help_call.escalated', 'help_call.rung'])
   return (await admin<{ userId: string }>(`SELECT DISTINCT "userId" FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [callId])).map((row) => row.userId)
 }
 const onDesk = async (callId: string): Promise<boolean> =>
@@ -127,13 +135,16 @@ const onDesk = async (callId: string): Promise<boolean> =>
 /** Ends every open call, so each case starts with a quiet hall. */
 const quiet = () => replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE "tenantId" = $1 AND status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [A.tenant])
 
+/** Signed in as the real sign-in does it: the device knows its session, so the department picked there is this person's place. */
 const signIn = async (who: Who, deviceId = P[who].phone) => {
-  await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, deviceId, P[who].worker, randomBytes(32).toString('hex')])
+  const session = newId()
+  await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, deviceId, P[who].worker, randomBytes(32).toString('hex')])
+  await admin('UPDATE "Device" SET "currentSessionId" = $2 WHERE id = $1', [deviceId, session])
 }
 const signOut = (...people: Who[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((who) => P[who].worker)])
 /** Only these people are signed in now (and the caller). */
 const onShift = async (...people: Who[]) => {
-  await signOut('red', 'line', 'green', 'inspector', 'technician')
+  await signOut('red', 'line', 'green', 'inspector', 'technician', 'aider')
   for (const who of people) await signIn(who)
 }
 
@@ -150,8 +161,8 @@ beforeAll(async () => {
   await addRole(h, TENANT, A.member, 'floor_supervisor')
 
   // The people of the floor: a copy of the seed's operator with another name, a worker, a role, an own phone.
-  const names: Record<Who, string> = { caller: 'Seed Caller', red: 'Seed Red', line: 'Seed Line', green: 'Seed Green', inspector: 'Seed Inspector', technician: 'Seed Technician' }
-  const roleOf: Record<Who, string> = { caller: 'operator', red: 'team_leader', line: 'team_leader', green: 'team_leader', inspector: 'floor_inspector', technician: 'technician' }
+  const names: Record<Who, string> = { caller: 'Seed Caller', red: 'Seed Red', line: 'Seed Line', green: 'Seed Green', inspector: 'Seed Inspector', technician: 'Seed Technician', aider: 'Seed Aider' }
+  const roleOf: Record<Who, string> = { caller: 'operator', red: 'team_leader', line: 'team_leader', green: 'team_leader', inspector: 'floor_inspector', technician: 'technician', aider: 'operator' }
   const [like] = await admin<{ employeeId: string }>('SELECT "employeeId" FROM "Worker" WHERE id = $1', [A.operator])
   for (const [id, code, name] of [[T.redTeam, 'RED', 'Red team'], [T.greenTeam, 'GREEN', 'Green team'], [T.officeTeam, 'PEOPLE', 'People office']] as const) {
     await replica(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, $5, $6)`, [id, A.tenant, A.companyA, A.siteA1, `${code}-${run}`, name])
@@ -248,13 +259,13 @@ describe('every kind of call reaches a person, on every way of calling', () => {
     }, 300_000)
   }
 
-  it('about a basket: the same people; the designer\'s questions stand on the Design desk, and the caller reads that', async () => {
+  it('about a basket: the same people; the designer\'s questions stand on the Design desk, and with no designer on the order the caller reads that the office has them', async () => {
     await noTeamNamed()
     await onShift('red', 'line', 'green', 'inspector', 'technician')
     for (const [code, who] of Object.entries(HEARS)) {
       const sent = await send('caller', code, BASKET)
       if (DESK.includes(code)) {
-        expect(sent.heard, code).toEqual({ at: 'DESIGN_DESK', now: false, names: [] })
+        expect(sent.heard, code).toEqual({ at: 'OFFICE', now: false, names: [], more: 0 })
         expect(await screensOf(sent.id), code).toEqual([])
         expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
         // The worker picked the team leader for the same question: it is on the floor.
@@ -293,6 +304,327 @@ describe('every kind of call reaches a person, on every way of calling', () => {
   })
 })
 
+describe('a factory that has no station at all (every new one)', () => {
+  let stations: string[] = []
+  const none = async () => {
+    await quiet()
+    await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])
+  }
+  const active = () => admin<{ id: string; code: string; name: string; lineId: string | null; kind: string }>(`SELECT s.id, s.code, s.name, s."lineId", c.kind::text AS kind FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s."siteId" = $1 AND s.status = 'ACTIVE'`, [A.siteA1])
+  beforeAll(async () => {
+    stations = (await active()).map((station) => station.id)
+  })
+  afterAll(async () => {
+    await quiet()
+    await admin(`UPDATE "Station" SET status = CASE WHEN id = ANY($2::uuid[]) THEN 'ACTIVE' ELSE 'ARCHIVED' END::"MasterStatus" WHERE "siteId" = $1`, [A.siteA1, stations])
+  })
+
+  for (const [way, session] of [['an own phone', 'caller'], ['a tablet at no station', 'loose']] as const) {
+    it(`${way}: every kind is the first one ever, and none is refused: the same people hear it, the office has it, and one station is made`, async () => {
+      await noTeamNamed()
+      await onShift('red', 'line', 'green', 'inspector', 'technician')
+      await admin('UPDATE "FloorSession" SET "stationId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+      for (const [code, who] of Object.entries(HEARS)) {
+        await none()
+        const sent = await send(session, code)
+        expect(await screensOf(sent.id), `${code}: whose screen`).toEqual(HEARERS.filter((one) => who.includes(one)))
+        expect(sent, code).toMatchObject({ status: 'SENT', saidPlace: { name: null }, heard: { at: 'FLOOR', now: true } })
+        expect(await inOffice(sent.id), `${code}: Help calls`).toBe(true)
+        expect((await active()).map((station) => station.lineId), `${code}: one station, on no team's line`).toEqual([null])
+      }
+    }, 300_000)
+  }
+
+  it('about a basket: every problem and every question, the designer\'s on the Design desk; the ask for a locked basket; none is refused', async () => {
+    await onShift('red', 'line', 'green', 'inspector', 'technician')
+    for (const [code, who] of [...Object.entries(HEARS), ['ASK_ACCESS', ['red']] as const]) {
+      await none()
+      const sent = await send('caller', code, BASKET)
+      if (DESK.includes(code)) {
+        // No designer is on this order: the question is at the office, and stands on the Design desk.
+        expect(sent.heard, code).toMatchObject({ at: 'OFFICE' })
+        expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
+        await none()
+        const leader = await send('caller', code, { ...BASKET, askTo: 'TEAM_LEADER' })
+        expect(await screensOf(leader.id), `${code} to the leader`).toEqual(['red'])
+        continue
+      }
+      expect(await screensOf(sent.id), code).toEqual(HEARERS.filter((one) => (who as readonly Who[]).includes(one)))
+    }
+  }, 300_000)
+
+  it('the person picked a department: the station is that department\'s and has its name, and the call says the place', async () => {
+    const [department] = await admin<{ id: string; kind: string; names: string[] }>(`SELECT id, "workCentreKind"::text AS kind, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" d WHERE "tenantId" = $1 AND status = 'ACTIVE' AND (SELECT count(*) FROM "Department" o WHERE o."tenantId" = d."tenantId" AND o.status = 'ACTIVE' AND o."workCentreKind" = d."workCentreKind") = 1 ORDER BY number DESC LIMIT 1`, [A.tenant])
+    await none()
+    await admin('UPDATE "FloorSession" SET "stationId" = NULL, "departmentId" = $2 WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker, department!.id])
+    const sent = await send('caller', 'MATERIAL')
+    const [station] = await active()
+    expect(station).toMatchObject({ id: sent.station.id, kind: department!.kind })
+    expect(department!.names).toContain(station!.name)
+    expect(department!.names).toContain(sent.saidPlace.name)
+    // It is written down like every station the office makes.
+    expect(await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [station!.id])).toEqual([{ action: 'org.createStation' }])
+    await admin('UPDATE "FloorSession" SET "departmentId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+  })
+
+  it('ten people in one moment make one station; a team leader\'s ask of the office goes as well', async () => {
+    await none()
+    await onShift('red', 'line')
+    const all = await Promise.all(Array.from({ length: 10 }, (_, index) => call(index % 2 === 0 ? 'caller' : 'line', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })))
+    for (const response of all) expect([200, 201], response.body).toContain(response.statusCode)
+    expect(await active()).toHaveLength(1)
+    await none()
+    const ask = await call('red', 'POST', '/production/baskets/team/ask', { kind: 'LESS', clientEventId: clientId() })
+    expect([200, 201], ask.body).toContain(ask.statusCode)
+  })
+})
+
+describe('the usual things were filled in: one station for each kind of work, and two departments that do the same kind', () => {
+  interface Department { id: string; kind: string; names: string[]; it: string }
+  const department = async (number: number): Promise<Department> =>
+    (await admin<Department>(`SELECT id, "workCentreKind"::text AS kind, ARRAY[name, "shortName", "nameI18n"->>'en', "nameI18n"->>'it'] AS names, coalesce("nameI18n"->>'it', name) AS it FROM "Department" WHERE "tenantId" = $1 AND number = $2`, [A.tenant, number]))[0]!
+  const pickHere = (departmentId: string, stationId?: string, session = 'caller') => ok(session, 'POST', '/floor/session/department', { departmentId, ...(stationId ? { stationId } : {}) })
+  const forMe = async (who: Who, callId: string): Promise<Json> => (await ok(who, 'GET', '/production/calls/for-me')).calls.find((row: Json) => row.id === callId)
+  const officeRow = async (callId: string): Promise<Json> => (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.find((row: Json) => row.id === callId)
+  const labelsOf = async (callId: string): Promise<string[]> => (await admin<{ label: string }>(`SELECT DISTINCT "recordLabel" AS label FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [callId])).map((row) => row.label)
+  let before: string[] = []
+  let pattern: Department
+  let cutting: Department
+  let stitching: Department
+  /** The station that both departments share, as the office's list has it. */
+  let shared: { id: string; code: string; name: string }
+
+  beforeAll(async () => {
+    before = (await admin<{ id: string }>(`SELECT id FROM "Station" WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])).map((row) => row.id)
+    await quiet()
+    await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])
+    await ok('founder', 'POST', '/admin/setup/fill', { stations: true })
+    ;[pattern, cutting, stitching] = [await department(1), await department(2), await department(4)] as [Department, Department, Department]
+    expect(pattern.kind).toBe(cutting.kind)
+    const [station, ...more] = await admin<{ id: string; code: string; name: string }>(`SELECT s.id, s.code, s.name FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s."siteId" = $1 AND s.status = 'ACTIVE' AND c.kind::text = $2`, [A.siteA1, pattern.kind])
+    expect(more).toEqual([])
+    shared = station!
+    await noTeamNamed()
+    await onShift('red', 'line')
+    await signOut('caller')
+    await signIn('caller')
+  })
+  afterAll(async () => {
+    await quiet()
+    await admin(`UPDATE "Station" SET status = CASE WHEN id = ANY($2::uuid[]) THEN 'ACTIVE' ELSE 'ARCHIVED' END::"MasterStatus" WHERE "siteId" = $1`, [A.siteA1, before])
+    await signOut('caller')
+    await signIn('caller')
+  })
+
+  for (const code of [SAFETY_CODE, 'MATERIAL', 'MACHINE']) {
+    it(`${code}, called from the first of the two: everybody reads that department, and nobody the other one or the station they share`, async () => {
+      expect((await pickHere(pattern.id)).station).toMatchObject({ id: shared.id })
+      const sent = await send('caller', code)
+      const state = await ok('caller', 'GET', '/production/calls/station')
+      const own = state.open.find((row: Json) => row.id === sent.id)
+      const leader = await forMe('red', sent.id)
+      const office = await officeRow(sent.id)
+      await bellsOf(sent.id)
+      const bell = await labelsOf(sent.id)
+      // The caller reads Italian; everybody else their own language.
+      expect(sent.saidPlace.name).toBe(pattern.it)
+      expect(own).toMatchObject({ saidPlace: { name: pattern.it }, station: { code: pattern.it }, line: null })
+      expect(state).toMatchObject({ station: null, place: pattern.it })
+      expect(leader.place).toMatchObject({ told: 'NEAR' })
+      expect(pattern.names).toContain(leader.place.name)
+      expect(pattern.names).toContain(office.station.code)
+      expect(bell.length).toBeGreaterThan(0)
+      for (const label of bell) expect(pattern.names).toContain(label)
+      const read = JSON.stringify([sent, own, state.station, state.place, leader, office, bell])
+      for (const wrong of [...cutting.names, shared.code, shared.name].filter(Boolean)) expect(read, wrong).not.toContain(wrong)
+    })
+  }
+
+  it('they go to another department: who comes to a person hurt reads the new place at once, and the bell says it; a call for a machine stays where the machine is', async () => {
+    await pickHere(pattern.id)
+    const hurt = await send('caller', SAFETY_CODE)
+    const machine = await send('caller', 'MACHINE')
+    await ok('red', 'POST', `/production/calls/${hurt.id}/on-the-way`, {})
+    await bellsOf(hurt.id)
+    await pickHere(stitching.id)
+    expect(stitching.names).toContain((await forMe('red', hurt.id)).place.name)
+    expect(stitching.names).toContain((await officeRow(hurt.id)).station.code)
+    expect(pattern.names).toContain((await officeRow(machine.id)).station.code)
+    await officeReads(hurt.id, ['help_call.changed'])
+    expect((await labelsOf(hurt.id)).some((label) => stitching.names.includes(label))).toBe(true)
+    // Pressed again there: the same call, the same place.
+    const again = await ok('caller', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })
+    expect(again).toMatchObject({ existing: true, call: { id: hurt.id, saidPlace: { name: stitching.it } } })
+  })
+
+  it('a station stands behind the department only when it was picked by hand', async () => {
+    const second = newId()
+    await admin(`INSERT INTO "Station" (id, "tenantId", "companyId", "siteId", "workCentreId", code, name, status) SELECT $2, "tenantId", "companyId", "siteId", "workCentreId", $3, 'Seed second table', 'ACTIVE' FROM "Station" WHERE id = $1`, [shared.id, second, `T-${run}`])
+    try {
+      expect(await pickHere(pattern.id)).toMatchObject({ station: null })
+      const first = await send('caller', 'MATERIAL')
+      expect(first.saidPlace.name).toBe(pattern.it)
+      await ok('caller', 'POST', `/production/calls/station/${first.id}/cancel`, {})
+      expect(await pickHere(pattern.id, second)).toMatchObject({ station: { id: second } })
+      const sent = await send('caller', 'MATERIAL')
+      expect(sent).toMatchObject({ saidPlace: { name: `${pattern.it} · T-${run} · Seed second table` }, station: { id: second } })
+      expect(pattern.names).toContain((await officeRow(sent.id)).station.code.split(' · ')[0])
+    } finally {
+      await quiet()
+      await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1`, [second])
+    }
+  })
+
+  it('a tablet that stands at a station cannot stand elsewhere: whatever department is picked on it, its call is its station\'s', async () => {
+    await admin(`UPDATE "Station" SET status = 'ACTIVE' WHERE id = $1`, [A.sew1])
+    try {
+      await signIn('caller', T.atStation)
+      await pickHere(pattern.id, undefined, 'tablet')
+      expect(await send('tablet', 'MATERIAL')).toMatchObject({ station: { id: A.sew1, code: 'SEW-01' }, saidPlace: null })
+    } finally {
+      await quiet()
+      await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1`, [A.sew1])
+    }
+  })
+})
+
+describe('a person hurt is never answered by an old call, and never silent while nobody is there', () => {
+  const MINUTES = (minutes: number) => `now() - interval '${minutes} minutes'`
+  /** The call (and who comes to it) as if it had all happened this long ago. */
+  const age = async (callId: string, minutes: number) => {
+    await replica(`UPDATE "HelpCallComer" SET "comingAt" = ${MINUTES(minutes)}, "hereAt" = CASE WHEN "hereAt" IS NULL THEN NULL ELSE ${MINUTES(minutes)} END WHERE "callId" = $1`, [callId])
+    await replica(`UPDATE "HelpCall" SET "sentAt" = ${MINUTES(minutes)}, "seenAt" = CASE WHEN "seenAt" IS NULL THEN NULL ELSE ${MINUTES(minutes)} END, "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = $1`, [callId])
+  }
+  const rings = async (callId: string) => (await admin<{ cause: string }>(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1 ORDER BY "occurredAt", id`, [callId])).map((row) => row.cause)
+  const quietLog = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never
+  const minute = () => runCallEscalation({ database: h.database, log: quietLog })
+  const stationCall = async (id: string) => (await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === id)
+  beforeEach(async () => {
+    await onShift('red', 'line', 'green')
+  })
+
+  it('somebody was on the way four days ago and nobody closed it: today\'s press is a new call that everybody hears, and the bell rings', async () => {
+    const monday = await send('caller', SAFETY_CODE)
+    await ok('line', 'POST', `/production/calls/${monday.id}/on-the-way`, {})
+    await age(monday.id, 4 * 24 * 60)
+    // Before the press the page must not say that help is called: the old one says that it is old.
+    expect(await stationCall(monday.id)).toMatchObject({ old: true })
+    const today = await send('caller', SAFETY_CODE)
+    expect(today.id).not.toBe(monday.id)
+    expect(today).toMatchObject({ status: 'SENT', old: false, comers: [] })
+    expect(await screensOf(today.id)).toEqual(['red', 'line', 'green'])
+    expect(await bellsOf(today.id)).toContain(A.actor)
+    // The old one is closed by nobody, in words, by the system.
+    expect(await admin(`SELECT status::text AS status, "cancelledById" AS by, "lapsedAt" IS NOT NULL AS lapsed FROM "HelpCall" WHERE id = $1`, [monday.id])).toEqual([{ status: 'CANCELLED', by: null, lapsed: true }])
+    expect((await admin(`SELECT reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.lapseCall'`, [monday.id]))[0]!.reason).toContain('Not closed by anybody')
+    expect((await ok('manager', 'GET', `/production/calls/${monday.id}`)).call).toMatchObject({ lapsed: true, status: 'CANCELLED' })
+  })
+
+  it('pressed again while it is open: everybody hears it again, once for each press; the second tap of one press rings nothing', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await age(sent.id, 6)
+    const bells = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 AND "userId" = $2`, [sent.id, A.actor]))[0]!.n
+    await bellsOf(sent.id)
+    const before = await bells()
+    const press = () => ok('caller', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })
+    expect(await press()).toMatchObject({ existing: true, call: { id: sent.id } })
+    await press()
+    expect(await rings(sent.id)).toEqual(['PRESSED'])
+    expect((await ok('green', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ id: sent.id, rung: 1 })
+    await bellsOf(sent.id)
+    expect(await bells()).toBe(before + 1)
+    // The same press sent twice by the phone rings once.
+    await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(1)} WHERE id = $1`, [sent.id])
+    const again = { code: SAFETY_CODE, clientEventId: clientId() }
+    const event = { clientEventId: again.clientEventId, seq: 1, kind: 'andon.call.send', occurredAt: new Date().toISOString(), workerId: P.caller.worker, payload: { code: SAFETY_CODE } }
+    for (let time = 0; time < 2; time++) expect((await ok('caller', 'POST', '/floor/sync', { sentAt: new Date().toISOString(), events: [event] })).events[0].status).toBe('duplicate')
+    expect(await rings(sent.id)).toEqual(['PRESSED', 'PRESSED'])
+  })
+
+  it('nobody there after two minutes: it rings again, also when somebody is on the way, again and again; "I am here" ends it', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await minute()
+    expect(await rings(sent.id)).toEqual([])
+    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await age(sent.id, 3)
+    await minute()
+    expect(await rings(sent.id)).toEqual(['TIME'])
+    expect(await stationCall(sent.id)).toMatchObject({ comers: [{ by: { name: 'Seed Line' }, here: null }] })
+    expect((await ok('green', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ id: sent.id, rung: 1, comers: [{ name: 'Seed Line', minutes: 3, here: false }] })
+    // Two passes in one beat ring once; two minutes later it rings again.
+    await minute()
+    expect(await rings(sent.id)).toEqual(['TIME'])
+    await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(2)} WHERE id = $1`, [sent.id])
+    await Promise.all([minute(), minute()])
+    expect(await rings(sent.id)).toEqual(['TIME', 'TIME'])
+    await ok('line', 'POST', `/production/calls/${sent.id}/here`, {})
+    await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(9)} WHERE id = $1`, [sent.id])
+    await minute()
+    expect(await rings(sent.id)).toHaveLength(2)
+    // Half an hour with no sign of life: it rings no more by itself, and stays on the screens.
+    const old = await send('green', SAFETY_CODE)
+    await age(old.id, 31)
+    await minute()
+    expect(await rings(old.id)).toEqual([])
+    expect(await screensOf(old.id)).toContain('red')
+  })
+
+  it('"I cannot come": the last one who came takes it back, and everybody hears it again at once; another one still comes: quiet', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await ok('green', 'POST', `/production/calls/${sent.id}/here`, {})
+    await ok('green', 'POST', `/production/calls/${sent.id}/not-coming`, {})
+    expect(await rings(sent.id)).toEqual([])
+    await ok('line', 'POST', `/production/calls/${sent.id}/not-coming`, {})
+    expect(await rings(sent.id)).toEqual(['WITHDREW'])
+    expect(await stationCall(sent.id)).toMatchObject({ status: 'SEEN', comers: [], heard: { now: true } })
+    // Said when they were not coming: nothing happens; and they may come after all.
+    await ok('line', 'POST', `/production/calls/${sent.id}/not-coming`, {})
+    expect(await rings(sent.id)).toHaveLength(1)
+    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    expect(await stationCall(sent.id)).toMatchObject({ status: 'ON_THE_WAY' })
+    // Another kind of call has no such words.
+    const material = await send('caller', 'MATERIAL')
+    expect((await call('red', 'POST', `/production/calls/${material.id}/here`, {})).statusCode).toBe(409)
+  })
+
+  it('no setting makes it slower, and the office cannot switch the ringing off', async () => {
+    const types = (await ok('manager', 'GET', `/production/calls/types?siteId=${A.siteA1}`)).types
+    const safety = types.find((type: Json) => type.code === SAFETY_CODE)
+    expect(safety.escalateAfterMinutes).toBe(2)
+    const change = (minutes: number | null) => app.inject({ method: 'PATCH', url: `/production/calls/types/${safety.id}`, headers: { 'x-test-session': 'manager', 'idempotency-key': clientId() }, payload: { version: safety.version, escalateAfterMinutes: minutes } })
+    for (const minutes of [null, 240]) expect((await change(minutes)).body).toContain('SAFETY_MINUTES')
+  })
+
+  it('the station picked on a phone was closed since: the call for a person hurt goes out all the same, and hangs elsewhere', async () => {
+    const [closed] = await admin<{ id: string }>(`INSERT INTO "Station" (id, "tenantId", "companyId", "siteId", "workCentreId", code, name, status) SELECT $2, "tenantId", "companyId", "siteId", "workCentreId", $3, 'Seed closed', 'ACTIVE' FROM "Station" WHERE id = $1 RETURNING id`, [A.sew1, newId(), `X-${run}`])
+    await signOut('caller')
+    await signIn('caller')
+    await admin(`UPDATE "FloorSession" SET "stationId" = $2 WHERE "workerId" = $1 AND "endedAt" IS NULL`, [P.caller.worker, closed!.id])
+    await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1`, [closed!.id])
+    for (const code of [SAFETY_CODE, 'MATERIAL']) expect((await send('caller', code)).station.id, code).not.toBe(closed!.id)
+    await admin(`UPDATE "FloorSession" SET "stationId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL`, [P.caller.worker])
+  })
+
+  it('the bell of the office: the safety officer and a first aider of the office hear a person hurt, and no other call', async () => {
+    const users = { officer: newId(), aider: newId(), nobody: newId() }
+    for (const [name, id] of Object.entries(users)) await replica(`INSERT INTO "User" SELECT (jsonb_populate_record(u, jsonb_build_object('id', $2::text, 'email', $3::text, 'displayName', $4::text))).* FROM "User" u WHERE u.id = $1`, [A.member, id, `${name}-${run}@example.test`, `Seed ${name}`])
+    await addRole(h, TENANT, users.officer, 'safety_officer')
+    await addRole(h, TENANT, users.aider, 'sales')
+    await addRole(h, TENANT, users.nobody, 'sales')
+    const [like] = await admin<{ employeeId: string }>('SELECT "employeeId" FROM "Worker" WHERE id = $1', [A.operator])
+    const employeeId = newId()
+    await replica(`INSERT INTO "Employee" SELECT (jsonb_populate_record(e, jsonb_build_object('id', $2::text, 'employeeCode', $3::text, 'userId', $4::text))).* FROM "Employee" e WHERE e.id = $1`, [like!.employeeId, employeeId, `O-${run}`, users.aider])
+    await replica(`INSERT INTO "SafetyAppointment" (id, "tenantId", "companyId", "siteId", role, "employeeId", "fromDate") VALUES ($1, $2, $3, $4, 'FIRST_AID', $5, current_date - 1)`, [newId(), A.tenant, A.companyA, A.siteA1, employeeId])
+    const hurt = await bellsOf((await send('caller', SAFETY_CODE)).id)
+    expect(hurt).toEqual(expect.arrayContaining([users.officer, users.aider, A.actor]))
+    expect(hurt).not.toContain(users.nobody)
+    const material = await bellsOf((await send('caller', 'MATERIAL')).id)
+    for (const id of Object.values(users)) expect(material).not.toContain(id)
+    // To hear it is no right to answer it.
+  })
+})
+
 describe('who is here decides who hears it', () => {
   const leaderCall = () => send('caller', 'TEAM_LEADER')
 
@@ -302,12 +634,12 @@ describe('who is here decides who hears it', () => {
     await onShift('line', 'green')
     const sent = await leaderCall()
     expect(await screensOf(sent.id)).toEqual(['red', 'line'])
-    expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: ['Seed Line'] })
+    expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: ['Seed Line'], more: 0 })
     await onShift('green')
     expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green'])
     await onShift('technician')
     expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green', 'inspector', 'technician'])
-    expect(await heardBy('caller', sent.id)).toEqual({ at: 'FLOOR', now: true, names: ['Seed Technician'] })
+    expect(await heardBy('caller', sent.id)).toEqual({ at: 'FLOOR', now: true, names: ['Seed Technician'], more: 0 })
     await onShift('red', 'technician')
     expect(await screensOf(sent.id)).toEqual(['red'])
   })
@@ -316,8 +648,8 @@ describe('who is here decides who hears it', () => {
     await onShift()
     for (const code of ['TEAM_LEADER', 'MATERIAL', SAFETY_CODE]) {
       const sent = await send('caller', code)
-      expect(sent.heard, code).toEqual({ at: 'FLOOR', now: false, names: [] })
-      expect(await heardBy('caller', sent.id), code).toEqual({ at: 'FLOOR', now: false, names: [] })
+      expect(sent.heard, code).toEqual({ at: 'FLOOR', now: false, names: [], more: 0 })
+      expect(await heardBy('caller', sent.id), code).toEqual({ at: 'FLOOR', now: false, names: [], more: 0 })
       expect(await bellsOf(sent.id), code).toContain(A.actor)
     }
     // A question about a basket that nobody of the floor has rings in the office at once as well.
@@ -337,15 +669,45 @@ describe('who is here decides who hears it', () => {
     await noTeamNamed()
   })
 
-  it('"I am coming": it stays with who comes, leaves the others, and the caller reads who; solved it is gone', async () => {
+  it('"I am coming" to a person hurt: said once however often it is tapped, others may come too, it stays on every screen until it is solved', async () => {
     await onShift('red', 'line', 'green')
     const sent = await send('caller', SAFETY_CODE)
-    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
-    expect(await screensOf(sent.id)).toEqual(['line'])
+    // A double tap: both at one moment, then once more. The person comes once, and no tap is refused.
+    const said = await Promise.all([call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {}), call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})])
+    for (const answer of [...said, await call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})]) expect(answer.statusCode, answer.body).toBe(200)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.comeToCall'`, [sent.id])).toEqual([{ n: 1 }])
+    expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green'])
+    await ok('green', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    expect((await ok('red', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ mine: false, here: false, comers: [{ name: 'Seed Line', here: false }, { name: 'Seed Green', here: false }] })
     expect((await ok('line', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ mine: true, status: 'ON_THE_WAY' })
-    expect((await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === sent.id)).toMatchObject({ coming: { step: 'ON_THE_WAY', by: { name: 'Seed Line' } } })
+    expect((await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === sent.id)).toMatchObject({ status: 'ON_THE_WAY', coming: { step: 'ON_THE_WAY', by: { name: 'Seed Line' } }, comers: [{ by: { name: 'Seed Line' }, here: null }, { by: { name: 'Seed Green' }, here: null }] })
+    await ok('line', 'POST', `/production/calls/${sent.id}/here`, {})
     await ok('line', 'POST', `/production/calls/${sent.id}/solve`, {})
-    expect(await screensOf(sent.id)).toEqual([])
+    // Who solved it has nothing left; the other one who was coming reads for a moment that it is closed, and by whom.
+    expect(await screensOf(sent.id)).toEqual(['green'])
+    expect((await ok('green', 'GET', '/production/calls/for-me')).calls).toMatchObject([{ id: sent.id, status: 'SOLVED', closed: 'LEADER' }])
+    expect(await admin(`SELECT "onTheWayById" AS first, status::text AS status FROM "HelpCall" WHERE id = $1`, [sent.id])).toEqual([{ first: P.line.worker, status: 'SOLVED' }])
+    expect(await admin(`SELECT ended::text AS ended, "hereAt" IS NOT NULL AS here FROM "HelpCallComer" WHERE "callId" = $1 ORDER BY "comingAt"`, [sent.id])).toEqual([{ ended: 'CLOSED', here: true }, { ended: 'CLOSED', here: false }])
+  })
+
+  it('somebody closed the call of a person hurt: its caller reads who, as a role; closed by themself, or open again: nothing', async () => {
+    await admin(`UPDATE "Worker" SET locale = 'en' WHERE id = $1`, [P.caller.worker])
+    await onShift('red', 'line', 'aider')
+    const closed = async () => (await ok('caller', 'GET', '/production/calls/station')).closedHurt
+    for (const [session, by] of [['line', 'LEADER'], ['manager', 'OFFICE']] as const) {
+      const sent = await send('caller', SAFETY_CODE)
+      expect(await closed(), 'an open one').toBeNull()
+      await ok(session, 'POST', `/production/calls/${sent.id}/solve`, {})
+      expect(await closed(), session).toEqual({ id: sent.id, by })
+    }
+    const own = await send('caller', SAFETY_CODE)
+    await ok('caller', 'POST', `/production/calls/station/${own.id}/solve`, {})
+    expect(await closed()).toEqual({ id: own.id, by: 'YOU' })
+    // Half an hour later it is told no more. Every closed call goes back in time: the newest one that was closed is the one told, and calls
+    // of the tests before were closed a moment ago too.
+    const back = ['sentAt', 'seenAt', 'onTheWayAt', 'solvedAt', 'cancelledAt'].map((column) => `"${column}" = "${column}" - interval '31 minutes'`).join(', ')
+    await replica(`UPDATE "HelpCall" SET ${back} WHERE "tenantId" = $1 AND status IN ('SOLVED', 'CANCELLED')`, [A.tenant])
+    expect(await closed()).toBeNull()
   })
 
   it('nobody came in its minutes: every leader has it', async () => {
@@ -354,7 +716,7 @@ describe('who is here decides who hears it', () => {
     expect(await screensOf(sent.id)).toEqual(['red'])
     await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '11 minutes', "escalatedAt" = now() WHERE id = $1`, [sent.id])
     expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green'])
-    expect((await ok('green', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ escalated: true })
+    expect((await ok('green', 'GET', '/production/calls/for-me')).calls.find((row: Json) => row.id === sent.id)).toMatchObject({ escalated: true })
   })
 
   it('a person hurt stands before every other call; a leader never hears their own call', async () => {
@@ -369,9 +731,77 @@ describe('who is here decides who hears it', () => {
   })
 })
 
+describe('a person hurt: the first aiders of the site', () => {
+  const forMe = async (who: Who) => (await ok(who, 'GET', '/production/calls/for-me')).calls as Json[]
+  /** As the phone's queue sends it. */
+  const queued = async (who: Who, step: string, callId: string): Promise<Json> => {
+    const event = { clientEventId: clientId(), seq: count, kind: 'andon.call.answer', occurredAt: new Date().toISOString(), payload: { callId, step } }
+    return (await ok(who, 'POST', '/floor/sync', { events: [event] })).events[0]
+  }
+
+  it('they hear it whatever their role, first in the words of the caller, and say that they come; no other call reaches them; when the naming ended it is over', async () => {
+    const appointment = newId()
+    await replica(`INSERT INTO "SafetyAppointment" (id, "tenantId", "companyId", "siteId", role, "employeeId", "fromDate") SELECT $1, w."tenantId", w."companyId", w."siteId", 'FIRST_AID', w."employeeId", current_date - 10 FROM "Worker" w WHERE w.id = $2`, [appointment, P.aider.worker])
+    await onShift('red', 'line', 'green', 'aider')
+    const hurt = await send('caller', SAFETY_CODE)
+    const material = await send('caller', 'MATERIAL')
+    expect(await screensOf(hurt.id)).toEqual(['red', 'line', 'green'])
+    expect(await forMe('aider')).toMatchObject([{ id: hurt.id, hurt: true, by: 'Seed Caller', mine: false }])
+    expect(await heardBy('caller', hurt.id)).toEqual({ at: 'FLOOR', now: true, names: ['Seed Aider', 'Seed Red', 'Seed Line'], more: 1 })
+
+    // REFUSED: a call that is not for a person hurt, and to cancel somebody's call for help.
+    expect(await queued('aider', 'ON_THE_WAY', material.id)).toMatchObject({ status: 'refused' })
+    expect(await queued('aider', 'CANCELLED', hurt.id)).toMatchObject({ status: 'refused' })
+    // "I am coming", then "Solved", from their phone's queue; the caller reads who.
+    expect(await queued('aider', 'ON_THE_WAY', hurt.id)).toMatchObject({ status: 'accepted' })
+    expect(await forMe('aider')).toMatchObject([{ id: hurt.id, mine: true }])
+    expect(await screensOf(hurt.id)).toEqual(['red', 'line', 'green'])
+    expect((await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === hurt.id)).toMatchObject({ coming: { by: { name: 'Seed Aider' } } })
+    expect(await queued('aider', 'SOLVED', hurt.id)).toMatchObject({ status: 'accepted' })
+
+    // Only the first aider is here: somebody has it, and nobody reads that nobody has.
+    await onShift('aider')
+    const again = await send('caller', SAFETY_CODE)
+    expect(again.heard).toEqual({ at: 'FLOOR', now: true, names: ['Seed Aider'], more: 0 })
+    await replica(`UPDATE "SafetyAppointment" SET "untilDate" = current_date - 1 WHERE id = $1`, [appointment])
+    expect(await forMe('aider')).toEqual([])
+    expect(await queued('aider', 'ON_THE_WAY', again.id)).toMatchObject({ status: 'refused' })
+    expect(await heardBy('caller', again.id)).toMatchObject({ now: false })
+  })
+})
+
+describe('the office reads it in its own words', () => {
+  it('two people hurt are read as two in the list: a person hurt names who calls; every other kind names nobody', async () => {
+    await onShift('red', 'line')
+    const mine = await send('caller', SAFETY_CODE)
+    const other = await send('line', SAFETY_CODE)
+    const material = await send('caller', 'MATERIAL')
+    const rows = (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls as Json[]
+    const called = (id: string) => rows.find((row) => row.id === id)!.calledBy
+    expect(called(mine.id)).toBe('Seed Caller')
+    // This leader has not read the worker notice, so no record names them.
+    expect(called(other.id)).toBeNull()
+    expect(called(material.id)).toBeNull()
+  })
+
+  it('the bell says the place in the language of each person', async () => {
+    const [place] = await admin<{ id: string; en: string; it: string }>(`SELECT id, "nameI18n"->>'en' AS en, "nameI18n"->>'it' AS it FROM "Department" WHERE "tenantId" = $1 AND "nameI18n"->>'en' <> "nameI18n"->>'it' ORDER BY number LIMIT 1`, [A.tenant])
+    await admin(`UPDATE "User" SET locale = CASE id WHEN $1 THEN 'en' ELSE 'it' END WHERE id IN ($1, $2)`, [A.actor, A.member])
+    await admin('UPDATE "FloorSession" SET "stationId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+    const sent = await send('caller', 'TEAM_LEADER')
+    await ok('caller', 'POST', `/production/calls/station/${sent.id}/details`, { departmentId: place!.id })
+    expect(await bellsOf(sent.id)).toEqual(expect.arrayContaining([A.actor, A.member]))
+    const labels = Object.fromEntries((await admin<{ userId: string; label: string }>(`SELECT "userId", "recordLabel" AS label FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'notifications.calls.raisedNear'`, [sent.id])).map((row) => [row.userId, row.label]))
+    expect(labels).toEqual({ [A.actor]: place!.en, [A.member]: place!.it })
+  })
+})
+
 describe('the walls', () => {
-  it('REFUSED: a person who may answer no call reads none (403); another factory\'s and another site\'s calls are nowhere', async () => {
-    expect((await call('caller', 'GET', '/production/calls/for-me')).statusCode).toBe(403)
+  it('a person whose role answers no call reads none, also not for a person hurt; the office has its own page (403)', async () => {
+    await onShift('red', 'aider')
+    await send('caller', SAFETY_CODE)
+    await send('red', 'MATERIAL')
+    expect(await ok('aider', 'GET', '/production/calls/for-me')).toEqual({ calls: [] })
     expect((await call('manager', 'GET', '/production/calls/for-me')).statusCode).toBe(403)
   })
 
@@ -380,7 +810,7 @@ describe('the walls', () => {
     try {
       await onShift('red', 'line')
       const sent = await send('caller', 'TEAM_LEADER')
-      expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: [] })
+      expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: [], more: 0 })
       expect(await screensOf(sent.id)).toContain('red')
       expect(JSON.stringify(await ok('red', 'GET', '/production/calls/for-me'))).not.toContain('Seed Caller')
     } finally {
