@@ -381,6 +381,22 @@ export const readyDesign = (style: ReadyLook): PaperDesign => ({
   papers: Object.fromEntries(PAPERS.map((paper) => [paper, { lines: READY_SHEETS[paper], after: afterOf(paper) }])) as PaperDesign['papers'],
 })
 
+/** JSON with its keys in order: the database keeps a stored design's keys in an order of its own. */
+const ordered = (value: unknown): unknown =>
+  Array.isArray(value) ? value.map(ordered) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => [key, ordered(entry)])) : value
+
+/** Whether two designs are the same, whatever the order of their keys. */
+export const sameDesign = (a: unknown, b: unknown): boolean => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b))
+
+/** The ready look a design still is: its places, sheets and letters untouched (the colour, and words a company wrote before, aside); else null. */
+export function readyOf(design: PaperDesign): ReadyLook | null {
+  const style = READY_LOOKS.find((ready) => ready === design.style)
+  if (!style) return null
+  const brought = (row: Row): boolean => /^[hft]w\d$/.test(row.id)
+  const bare = { ...design, colour: null, top: design.top.filter((row) => !brought(row)), foot: design.foot.filter((row) => !brought(row)), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...design.papers[paper], after: design.papers[paper].after.filter((row) => !brought(row)) }])) }
+  return sameDesign(bare, readyDesign(style)) ? style : null
+}
+
 /** The paper as it was before there were looks, as a design: what prints while no look is in use. */
 export const BEFORE_DESIGN: PaperDesign = Object.freeze({
   v: 1,

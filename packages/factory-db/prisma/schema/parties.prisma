@@ -330,6 +330,8 @@ model Party {
   scheduleSlots           ScheduleSlot[]
   // TH-4 config.prisma (threads plan, schema wave 7/9, B-TH-055): as a customer, the custom fields made for it alone.
   customFields            CustomField[]
+  // config.prisma: the looks of the papers made for it.
+  documentLooks           DocumentLook[]
   // TH-5 projects.prisma (threads plan, schema wave 8/9, B-TH-065): the projects it is the outside company of.
   projects                Project[]
   // owb-b1 order-columns.prisma, parties.prisma (order workflow build, schema wave "order workflow 1/1"): as a customer, its

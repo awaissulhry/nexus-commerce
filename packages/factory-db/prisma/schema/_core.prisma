@@ -246,6 +246,7 @@ model Company {
   customFields          CustomField[]
   picklists             Picklist[]
   documentTemplates     DocumentTemplate[]
+  documentLooks         DocumentLook[]
   emailTemplates        EmailTemplate[]
   messageTemplates      MessageTemplate[]
   // W2b-5 buying-depth.prisma (wave 40/44): its delivery tolerances.

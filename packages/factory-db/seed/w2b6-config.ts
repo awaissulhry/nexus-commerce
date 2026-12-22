@@ -1,5 +1,6 @@
+import { readyDesign } from '@nexus/factory-domain/documents/look/design'
 import type { Prisma } from '../src/generated/prisma/client'
-import { CustomFieldAudience, CustomFieldType, DocumentTemplateKind, MasterStatus, TemplateStatus } from '../src/generated/prisma/enums'
+import { CustomFieldAudience, CustomFieldType, DocumentLookScope, DocumentTemplateKind, MasterStatus, TemplateStatus } from '../src/generated/prisma/enums'
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedAuth } from './auth'
 import { seed as seedOptions } from './options'
@@ -24,6 +25,7 @@ import { seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future f
  *               and finish grade; SEED-Q-0003's old promotion code.
  *   documents   company A's quote template in Italian: version 1 RETIRED, version 2 ACTIVE, version 3 a DRAFT (the first
  *               row); its DDT template in English, version 1 ACTIVE.
+ *   looks       company A's papers: version 1 of a look for everybody, a DRAFT (the first row): every seeded paper prints as before.
  *   mails       every company's tracking-link mail (`shipping.tracking_link`) in Italian and English, ACTIVE; company A's own
  *               Italian one, a DRAFT (the first row).
  *   replies     company A's shared delay notice in Italian for orders (the first row) and in English; the member's own
@@ -60,6 +62,7 @@ export interface ConfigSeed {
   }
   readonly valueIds: readonly string[]
   readonly documentTemplateIds: { readonly quoteV1: string; readonly quoteV2: string; readonly quoteV3: string; readonly ddtEn: string }
+  readonly documentLookIds: { readonly draft: string }
   readonly emailTemplateIds: { readonly trackingIt: string; readonly trackingEn: string; readonly trackingItA: string }
   readonly messageTemplateIds: readonly string[]
   readonly templateLineOptionIds: readonly string[]
@@ -130,6 +133,7 @@ export async function seed(context: SeedContext): Promise<ConfigSeed> {
       quoteV3: firstId('config:doc:A:QUOTE:it:3'),
       ddtEn: id('config:doc:A:DDT:en:1'),
     },
+    documentLookIds: { draft: firstId('config:look:A:everybody:1') },
     emailTemplateIds: { trackingIt: id('config:mail:all:tracking:it:1'), trackingEn: id('config:mail:all:tracking:en:1'), trackingItA: firstId('config:mail:A:tracking:it:1') },
     messageTemplateIds: [firstId('config:reply:A:delay:it'), id('config:reply:A:delay:en'), id('config:reply:member:sample:it'), id('config:reply:all:certificate:en')],
     templateLineOptionIds: [firstId('config:template-option:SEASON:20:ARMOUR'), id('config:template-option:SEASON:20:LINER')],
@@ -285,6 +289,12 @@ export async function seed(context: SeedContext): Promise<ConfigSeed> {
         ].filter(ours),
         skipDuplicates: true,
       })
+
+      // --- how the papers look: one draft, used by nobody (every seeded paper prints as before) -------------------------
+      const lookKey = `look:${companyA}:everybody:1`
+      if (!(await tx.documentLook.findFirst({ where: { key: lookKey }, select: { id: true } }))) {
+        await tx.documentLook.create({ data: { id: firstId('config:look:A:everybody:1'), companyId: companyA, scope: DocumentLookScope.EVERYBODY, revision: 1, key: lookKey, design: readyDesign('CLEAR') as unknown as Prisma.InputJsonValue, ...stamp(minutes(9)) }, select })
+      }
 
       // --- e-mail templates (PLT-232) ----------------------------------------------------------------------------------
       await tx.emailTemplate.createMany({

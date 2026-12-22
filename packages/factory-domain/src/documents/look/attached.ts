@@ -18,6 +18,8 @@ export interface AttachedLook {
   readonly colour: string | null
   /** The company's logo for dark grounds, for a band of the look's colour. */
   readonly logoDark?: DocumentLogo | null
+  /** Reads the bytes of the look's own pictures (stored files of the company) when the PDF is painted; null: not readable, left out. */
+  readonly pictures?: (fileId: string) => Promise<Uint8Array | null>
 }
 
 export type LooksByPaper = Readonly<Partial<Record<Paper, AttachedLook>>>
