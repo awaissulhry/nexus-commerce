@@ -233,13 +233,17 @@ describe('owb-fl-lm8 — My day\'s numbers (GET /floor/me/day; look row 14: coun
     const before = (await day('worker'))!
     const leadBefore = (await day('lead'))!
     const id = await startBy(A.operator, A.phone)
+    let again: string | null = null
     try {
       expect((await day('worker'))!.started).toBe(before.started + 1)
       expect((await day('lead'))!.started).toBe(leadBefore.started)
+      // Started again (after a pause, or when it came back): the same basket, once. Else "Started 8 · Done 5" says that three are lost.
+      again = await startBy(A.operator, A.phone)
+      expect((await day('worker'))!.started).toBe(before.started + 1)
     } finally {
       await admin('BEGIN')
       await admin("SET LOCAL session_replication_role = 'replica'")
-      await admin('DELETE FROM "OperationScan" WHERE id = $1', [id])
+      await admin('DELETE FROM "OperationScan" WHERE id = ANY($1::uuid[])', [[id, again].filter(Boolean)])
       await admin('COMMIT')
     }
   })
