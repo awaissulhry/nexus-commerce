@@ -62,6 +62,8 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
 
   const locale = await requestLocale()
   if (office.kind === 'unavailable' || portal.kind === 'unavailable') return page(locale, 'office', <BoxUnavailable />)
+  // An office session that opens nothing here: a sign-in would only bring the person back.
+  if (office.kind === 'forbidden') return page(locale, 'office', <BoxNotFoundView />)
   const door = signInDoor({ portal: jar.has(PORTAL_ADDRESS_COOKIE), office: jar.has(TENANT_COOKIE) })
   if (door === 'portal') redirect(portalSignInHref(path))
   if (door === 'office') redirect(officeSignInHref(path))
