@@ -326,8 +326,8 @@ describe('work in progress (MES-167): per operation and cell, from the standing 
 describe('the gates and the clock', () => {
   const privacy = (dpia: boolean) => floorPrivacyStatus({ dpia: dpia ? { versionNo: 1, reviewDueOn: null } : null, workerNotice: { label: '2026-10' }, today: '2026-11-20' })
   it("holds scans until the floor is ready, in the gate's words, and sends them again later", () => {
-    expect(scansReadyRefusal(floorReadiness(privacy(true), floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: true })))).toBeNull()
-    expect(scansReadyRefusal(floorReadiness(privacy(false), floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: true })))).toEqual({
+    expect(scansReadyRefusal(floorReadiness(privacy(true), floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: true })))).toBeNull()
+    expect(scansReadyRefusal(floorReadiness(privacy(false), floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: true })))).toEqual({
       code: 'FLOOR_NOT_READY',
       message: `Scans are held at this site until its floor is ready: ${NO_DPIA_NOTE}`,
       fix: 'Ask the office to finish the floor set-up; the queue sends the scan again by itself.',

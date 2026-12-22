@@ -67,7 +67,8 @@ model ProductionSettings {
   /// the station only (Q16 (b), when an agreement under Statuto art. 4 c.1 is not in place).
   scanSubject            ScanSubject        @default(WORKER)
   /// The legal basis on record for naming workers (MES-278), its reference (the agreement with the RSU/RSA, the
-  /// Ispettorato's authorisation, or counsel's opinion that none is needed) and who recorded it, when: all or none.
+  /// Ispettorato's authorisation, or counsel's opinion that none is needed; outside Italy the day the workers got the letter) and who
+  /// recorded it, when: all or none. Its kind fits where the site stands when it is recorded (trigger ProductionSettings_basis_place).
   monitoringBasis        MonitoringBasis?
   monitoringReference    String?
   monitoringRecordedAt   DateTime?          @db.Timestamptz(3)
@@ -136,7 +137,8 @@ enum ShadeRule {
   OFF
 }
 
-/// The legal basis on record for naming workers in floor records (L. 300/1970 art. 4 c.1).
+/// The legal basis on record for naming workers in floor records (L. 300/1970 art. 4 c.1: the first three, only for a site in Italy;
+/// the last one only for a site outside it).
 enum MonitoringBasis {
   /// An agreement with the company's union representatives (RSU or RSA).
   UNION_AGREEMENT
@@ -144,6 +146,9 @@ enum MonitoringBasis {
   INL_AUTHORISATION
   /// Counsel's written opinion that the records need neither.
   NOT_REQUIRED
+  /// The workers got the letter that says what the floor writes down about them, on the day in the reference: a site outside Italy, where
+  /// that article asks nothing.
+  WORKERS_INFORMED
 }
 
 /// A work order (MES-001, MES-002, MES-003, MES-007): one style made at one site, from sales order lines, as a size grid

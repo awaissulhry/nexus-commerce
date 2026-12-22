@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { DEFAULT_ATTENDANCE_SETTINGS } from '@nexus/factory-domain/people/attendance/rules'
 import { STANDARD_ABSENCE_CODES } from '@nexus/factory-domain/people/attendance/absences'
 import { LAW_VALUES } from '@nexus/factory-domain/people/limits/rules'
+import { letterReference } from '@nexus/factory-domain/production/settings/monitoring'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { COMPANY, inShell, PEOPLE_ROLES, PREFIX, SCOPE_ALL, SCOPE_ONE, SITE_N, SITE_S, type PeopleRole } from '../_shared/fixtures'
 import type { AbsenceCode, CompanyPrivacy, Gate, LimitEntry, Limits, PayrollSettings, PurposeView, ReviewRule, RuleKind, SitePrivacy } from './api'
@@ -54,9 +55,12 @@ const gate = (purpose: Gate['purpose'], over: Partial<Gate> = {}): Gate => ({ id
 const off = (purpose: Gate['purpose'], missing: PurposeView['readiness']['missing'] = []): PurposeView => ({ purpose, open: false, gate: null, readiness: { canSwitchOn: missing.length === 0, missing, notes: [] }, notes: [] })
 const on = (row: Gate, notes: string[] = []): PurposeView => ({ purpose: row.purpose, open: true, gate: row, readiness: { canSwitchOn: true, missing: [], notes: [] }, notes })
 
-const site = (over: Partial<SitePrivacy> = {}): SitePrivacy => ({ site: siteRef(SITE_N), scanSubject: 'WORKER', siteBasis: { kind: 'UNION_AGREEMENT', reference: 'Accordo RSU 2026/4' }, workerNotice: { id: uid('5005', 1), label: 'Informativa v2' }, dpia: DPIA, purposes: [off('ATTENDANCE'), off('PERFORMANCE')], history: [], ...over })
+const site = (over: Partial<SitePrivacy> = {}): SitePrivacy => ({ site: siteRef(SITE_N), scanSubject: 'WORKER', siteBasis: { kind: 'UNION_AGREEMENT', reference: 'Accordo RSU 2026/4' }, inItaly: true, workerNotice: { id: uid('5005', 1), label: 'Informativa v2' }, dpia: DPIA, purposes: [off('ATTENDANCE'), off('PERFORMANCE')], history: [], ...over })
 const SITE_READY = site()
 const SITE_ON = site({ purposes: [on(gate('ATTENDANCE')), on(gate('PERFORMANCE', { basis: { kind: 'UNION_AGREEMENT', reference: 'Accordo RSU 2026/4' }, basisCoversLeads: true }))] })
+/** A site outside Italy: one basis for every purpose, the day the workers got the letter. */
+const LETTER: Gate['basis'] = { kind: 'WORKERS_INFORMED', reference: letterReference('2026-10-02') }
+const SITE_ABROAD = site({ siteBasis: LETTER, inItaly: false, purposes: [on(gate('ATTENDANCE', { basis: LETTER })), off('PERFORMANCE')] })
 const SITE_MISSING = site({ site: siteRef(SITE_S), scanSubject: 'STATION', siteBasis: null, workerNotice: null, dpia: null, purposes: [off('ATTENDANCE', [{ code: 'WORKER_NOTICE' }, { code: 'DPIA' }]), { ...off('PERFORMANCE', [{ code: 'WORKER_NOTICE' }, { code: 'DPIA' }, { code: 'SITE_BASIS' }]), readiness: { canSwitchOn: false, missing: [{ code: 'WORKER_NOTICE' }, { code: 'DPIA' }, { code: 'SITE_BASIS' }], notes: ["This site's floor records name the station only: no work figure about one person is recorded here."] } }] })
 const SITE_DRIFT = site({ purposes: [on(gate('ATTENDANCE'), ['The worker notice changed since this purpose was switched on: switch it off and on again to record the notice in force now.']), on(gate('PERFORMANCE'))] })
 
@@ -150,9 +154,11 @@ export const designScreen = defineDesignScreen<SettingsCase>({
     { id: 'gate-missing', label: 'A gate held: the missing items in words, the links to record them', model: page('hr', privacy({ sites: { status: 'ready', value: [SITE_MISSING] } })) },
     { id: 'gate-on', label: 'Both gates on: folded; who sees one person\'s figures', model: page('hr', privacy({ sites: { status: 'ready', value: [SITE_ON] } })) },
     { id: 'gate-drift', label: 'A newer notice since it was switched on: a note, never a block', model: page('hr', privacy({ sites: { status: 'ready', value: [SITE_DRIFT] } })) },
-    { id: 'switch-on-attendance', label: 'Switch on attendance: the basis and the reason', model: page('hr', dialog({ kind: 'on', site: siteA, purpose: 'ATTENDANCE', siteBasis: SITE_READY.siteBasis, basisKind: 'NOT_REQUIRED', reference: 'Parere Demo 2026/1', coversLeads: false, leads: false, reason: 'Nota e valutazione pronte', ...common })) },
-    { id: 'switch-on-performance', label: 'Switch on one person\'s figures: the site\'s basis, leads', model: page('hr', dialog({ kind: 'on', site: siteA, purpose: 'PERFORMANCE', siteBasis: SITE_READY.siteBasis, basisKind: '', reference: '', coversLeads: true, leads: false, reason: '', ...common })) },
-    { id: 'switch-on-code', label: 'Switching on asks a fresh code', model: page('hr', privacy({ dialog: { kind: 'on', site: siteA, purpose: 'ATTENDANCE', siteBasis: null, basisKind: 'NOT_REQUIRED', reference: 'Parere Demo 2026/1', coversLeads: false, leads: false, reason: 'Nota e valutazione pronte', busy: true, problem: null }, stepUp: { open: true, busy: false, sentence: 'stepUp.switchOn', problem: null } })) },
+    { id: 'switch-on-attendance', label: 'Switch on attendance: the basis and the reason', model: page('hr', dialog({ kind: 'on', site: siteA, purpose: 'ATTENDANCE', siteBasis: SITE_READY.siteBasis, inItaly: true, basisKind: 'NOT_REQUIRED', reference: 'Parere Demo 2026/1', coversLeads: false, leads: false, reason: 'Nota e valutazione pronte', ...common })) },
+    { id: 'gate-abroad', label: 'A site outside Italy: the letter is the basis, no Italian article', model: page('hr', privacy({ sites: { status: 'ready', value: [SITE_ABROAD] } })) },
+    { id: 'switch-on-abroad', label: 'Switch on attendance outside Italy: the day the workers got the letter', model: page('hr', dialog({ kind: 'on', site: siteA, purpose: 'ATTENDANCE', siteBasis: LETTER, inItaly: false, basisKind: '', reference: '', coversLeads: false, leads: false, reason: 'Nota e valutazione pronte', ...common })) },
+    { id: 'switch-on-performance', label: 'Switch on one person\'s figures: the site\'s basis, leads', model: page('hr', dialog({ kind: 'on', site: siteA, purpose: 'PERFORMANCE', siteBasis: SITE_READY.siteBasis, inItaly: true, basisKind: '', reference: '', coversLeads: true, leads: false, reason: '', ...common })) },
+    { id: 'switch-on-code', label: 'Switching on asks a fresh code', model: page('hr', privacy({ dialog: { kind: 'on', site: siteA, purpose: 'ATTENDANCE', siteBasis: null, inItaly: true, basisKind: 'NOT_REQUIRED', reference: 'Parere Demo 2026/1', coversLeads: false, leads: false, reason: 'Nota e valutazione pronte', busy: true, problem: null }, stepUp: { open: true, busy: false, sentence: 'stepUp.switchOn', problem: null } })) },
     { id: 'switch-off', label: 'Switch off: a reason, never a code', model: page('hr', { ...dialog({ kind: 'off', site: siteA, purpose: 'ATTENDANCE', version: 1, reason: '', ...common }) }) },
     { id: 'leads', label: 'Leads see figures: a reason and a code', model: page('hr', { ...dialog({ kind: 'leads', site: siteA, version: 1, reason: '', ...common }) }) },
     { id: 'widen', label: 'Group size lowered? Naming a role widens: reason and code', model: page('hr', privacy({ draft: { minimumGroupSize: 3, figureRoleKeys: ['admin', 'production_manager'], reason: '' } })) },

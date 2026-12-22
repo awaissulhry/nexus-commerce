@@ -205,7 +205,8 @@
   "basis": {
     "UNION_AGREEMENT": "Union agreement (RSU / RSA)",
     "INL_AUTHORISATION": "Labour inspectorate authorisation",
-    "NOT_REQUIRED": "Counsel's written opinion: none needed"
+    "NOT_REQUIRED": "Counsel's written opinion: none needed",
+    "WORKERS_INFORMED": "The workers got the letter"
   },
   "gate": {
     "title": {
@@ -263,6 +264,8 @@
     "basisPick": "Choose the basis",
     "basisReference": "Reference",
     "basisReferenceHint": "The opinion's author and date, or the agreement's number and date.",
+    "letterDay": "The workers got the letter on",
+    "letterLaw": "The law of your country may ask for more: ask your adviser.",
     "siteBasis": "Basis of this site: {basis}. To change it, use Production › Settings.",
     "covers": "The agreement names team leads",
     "coversHint": "Only an agreement or an authorisation can say so.",
@@ -270,7 +273,8 @@
     "reasonHint": "Kept with the decision.",
     "problem": {
       "reason": "Say why first.",
-      "basis": "Give the basis and its reference first."
+      "basis": "Give the basis and its reference first.",
+      "letter": "Say when the workers got the letter."
     }
   },
   "note": {

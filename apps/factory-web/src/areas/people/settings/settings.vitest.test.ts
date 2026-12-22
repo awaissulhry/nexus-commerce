@@ -120,12 +120,13 @@ describe('settings: privacy', () => {
   it('only an agreement or an authorisation can cover leads, and a gate needs a reason', () => {
     expect(basisCanCoverLeads('UNION_AGREEMENT')).toBe(true)
     expect(basisCanCoverLeads('NOT_REQUIRED')).toBe(false)
+    expect(basisCanCoverLeads('WORKERS_INFORMED')).toBe(false)
     expect(gateReasonHeld('no')).toBe('gate.problem.reason')
     expect(gateReasonHeld('pronti')).toBeNull()
   })
 
   it('every sentence the API says about a gate has our words', () => {
-    const facts = { purpose: 'PERFORMANCE' as const, workerNotice: null, dpia: { id: 'd', versionNo: 2, reviewDueOn: '2026-01-01' }, siteBasis: null, scanSubject: 'STATION' as const, today: '2026-11-02' }
+    const facts = { purpose: 'PERFORMANCE' as const, workerNotice: null, dpia: { id: 'd', versionNo: 2, reviewDueOn: '2026-01-01' }, siteBasis: null, inItaly: true, scanSubject: 'STATION' as const, today: '2026-11-02' }
     const notes = [
       ...gateReadiness(facts).notes,
       ...gateDriftNotes({ gate: { noticeId: 'old', dpiaId: 'old', basisKind: 'NOT_REQUIRED', basisReference: 'a', purpose: 'PERFORMANCE' }, workerNotice: { id: 'new' }, dpia: { id: 'new' }, siteBasis: { kind: 'UNION_AGREEMENT', reference: 'b' } } as never),
@@ -243,6 +244,14 @@ describe('every design case draws in both languages with no key left on screen',
       }
     })
   }
+
+  it('a site outside Italy: the letter is the basis and no Italian article is named; the switch asks one day', () => {
+    const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en') => render(settingsScreen as unknown as DesignScreen<unknown>, (settingsScreen.cases.find((item) => item.id === id)! as { model: unknown }).model, locale)
+    const page = drawn('gate-abroad')
+    expect(page).toContain('The workers got the letter · 02/10/2026')
+    expect(page).not.toMatch(/WORKERS_INFORMED|The workers got the letter on 2026/)
+    expect(drawn('gate-abroad', 'it')).toContain('I lavoratori hanno ricevuto la lettera · 02/10/2026')
+  })
 
   it('the dynamic words exist in both languages', () => {
     for (const locale of LOCALES) {

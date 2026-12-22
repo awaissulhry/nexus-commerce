@@ -215,7 +215,11 @@
       "print_createPrinter": "added",
       "print_updatePrinter": "changed",
       "privacy_publishNotice": "published",
-      "production_reportScan": "reported work on"
+      "production_reportScan": "reported work on",
+      "production_recordLegalBasis": "recorded why the floor may name workers in",
+      "production_changeScanSubject": "changed who the floor names in",
+      "people_switchOnPurpose": "switched on",
+      "people_switchOffPurpose": "switched off"
     },
     "area": {
       "auth": "Sign-in and security",
@@ -289,7 +293,9 @@
       "FloorSession": "Floor sign-in",
       "NumberBlock": "Block of numbers",
       "PortalSignInCode": "Portal sign-in code",
-      "Session": "Session"
+      "Session": "Session",
+      "ProductionSettings": "Floor rules",
+      "PeopleLegalGate": "Use of people data"
     },
     "field": {
       "status": "status",
@@ -327,7 +333,32 @@
       "isDefault": "default",
       "reset": "starts again",
       "fiscal": "fiscal",
-      "adviserReadSample": "an adviser read our sample text"
+      "adviserReadSample": "an adviser read our sample text",
+      "scanSubject": "who the floor names",
+      "monitoringBasis": "why it may name workers",
+      "monitoringReference": "paper or day",
+      "monitoringRecordedAt": "recorded on",
+      "monitoringRecordedById": "recorded by",
+      "basis": "basis",
+      "basisReference": "paper or day"
+    },
+    "value": {
+      "letterOn": "the workers got the letter on {day}",
+      "scanSubject": {
+        "WORKER": "the worker",
+        "STATION": "the station only"
+      },
+      "basis": {
+        "UNION_AGREEMENT": "union agreement",
+        "INL_AUTHORISATION": "labour inspectorate’s authorisation",
+        "NOT_REQUIRED": "written legal opinion: neither needed",
+        "WORKERS_INFORMED": "the workers got the letter (site outside Italy)"
+      },
+      "purpose": {
+        "ATTENDANCE": "attendance",
+        "PERFORMANCE": "one person’s work figures",
+        "FLOOR_CHAT": "floor chat"
+      }
     },
     "keys": {
       "mode": "Switch between story and table"

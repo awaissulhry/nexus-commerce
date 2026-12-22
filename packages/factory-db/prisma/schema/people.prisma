@@ -569,7 +569,8 @@ model PeopleLegalGate {
   siteId            String          @db.Uuid
   purpose           PeoplePurpose
   /// The legal basis on record, and its reference (the agreement with the RSU/RSA, the Ispettorato's authorisation, or
-  /// counsel's written opinion that neither is needed).
+  /// counsel's written opinion that neither is needed; outside Italy the day the workers got the letter). Its kind fits where the site
+  /// stands when the purpose is switched on (trigger PeopleLegalGate_basis_place).
   basis             MonitoringBasis
   basisReference    String
   /// The recorded basis lets the person's team lead see their figures too (PERFORMANCE only; design people.settings

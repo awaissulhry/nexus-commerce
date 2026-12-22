@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { letterReference } from '../../production/settings/monitoring'
 import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { ROLE_TEMPLATES } from '../../auth/roles/templates'
 import { EVENT_CATALOGUE } from '../../events/catalogue'
@@ -24,6 +25,7 @@ const facts = (patch: Partial<GateFacts> = {}): GateFacts => ({
   workerNotice: NOTICE,
   dpia: DPIA,
   siteBasis: SITE_BASIS,
+  inItaly: true,
   scanSubject: 'WORKER',
   today: '2026-11-02',
   ...patch,
@@ -96,6 +98,23 @@ describe('the legal gate per site and purpose (Statuto art. 4)', () => {
     const opinion = facts({ purpose: 'PERFORMANCE', siteBasis: { kind: 'NOT_REQUIRED', reference: 'Opinion' } })
     expect(paths(switchOnProblems({ facts: opinion, basisCoversLeads: true, reason: 'ok go' }))).toEqual(['body/basisCoversLeads'])
     expect(paths(switchOnProblems({ facts: perf, leadsSeeFigures: true, reason: 'ok go' }))).toEqual(['body/leadsSeeFigures'])
+  })
+
+  it('outside Italy every purpose rests on one fact, the day the workers got the letter; never on an answer of the Italian article', () => {
+    const letter = { kind: 'WORKERS_INFORMED' as const, reference: letterReference('2026-10-20') }
+    const abroad = facts({ inItaly: false, siteBasis: letter })
+    for (const purpose of ['ATTENDANCE', 'FLOOR_CHAT'] as const) {
+      expect(switchOnProblems({ facts: { ...abroad, purpose }, basis: letter, reason: 'It starts here.' })).toEqual([])
+      expect(paths(switchOnProblems({ facts: { ...abroad, purpose }, basis: { kind: 'NOT_REQUIRED', reference: 'Opinion' }, reason: 'It starts here.' }))).toEqual(['body/basis/kind'])
+      expect(paths(switchOnProblems({ facts: { ...abroad, purpose }, reason: 'It starts here.' }))).toEqual(['body/basis'])
+      expect(paths(switchOnProblems({ facts: facts({ purpose }), basis: letter, reason: 'It starts here.' }))).toEqual(['body/basis/kind'])
+    }
+    const performance = { ...abroad, purpose: 'PERFORMANCE' as const }
+    expect(switchOnProblems({ facts: performance, reason: 'It starts here.' })).toEqual([])
+    expect(paths(switchOnProblems({ facts: performance, basisCoversLeads: true, reason: 'It starts here.' }))).toEqual(['body/basisCoversLeads'])
+    // The address changed country since: the basis on record carries no new decision.
+    expect(gateReadiness({ ...performance, siteBasis: SITE_BASIS }).missing.map((entry) => entry.code)).toEqual(['SITE_BASIS'])
+    expect(gateReadiness({ ...facts({ purpose: 'PERFORMANCE' }), siteBasis: letter }).missing.map((entry) => entry.code)).toEqual(['SITE_BASIS'])
   })
 
   it('owr-s5-1a FLOOR_CHAT (D13: the floor chat, OFF per site): switched on like attendance — the notice, the DPIA, a typed basis with its reference and a reason; never leads; its own law, words and closed words', () => {
