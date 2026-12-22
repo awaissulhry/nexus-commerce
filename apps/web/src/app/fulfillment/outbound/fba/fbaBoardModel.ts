@@ -345,8 +345,9 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
         card.actions = [{ id: 'pack', label: 'Pack & mark shipped', primary: true }]
         return card
       case 'FAILED':
-        card.lead = 'Try again'
-        card.pill = { kind: 'pill', tone: 'danger', words: 'Failed' }
+        // A packing fee waits for the Owner: nothing failed, and "Try again" is not the way.
+        card.lead = plan.packingFee ? 'Packing fee' : 'Try again'
+        card.pill = plan.packingFee ? { kind: 'pill', tone: 'warning', words: 'Packing fee' } : { kind: 'pill', tone: 'danger', words: 'Failed' }
         if (plan.message) card.lines.push({ text: plan.message, tone: 'muted' })
         card.actions = plan.can.retry ? [{ id: 'retry', label: 'Try again', primary: true }] : [{ ...open, primary: true }]
         return card

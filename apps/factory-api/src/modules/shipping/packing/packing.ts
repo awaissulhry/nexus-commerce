@@ -32,6 +32,7 @@ import { holdOnPacking } from '../../quality/holds/checks'
 import { pdfFileIdsOf } from '../ddt/store'
 import { readSettings } from '../settings/settings'
 import { PACKING_DOCUMENTS } from './contract'
+import { numberPackedBoxes, reopenUnscannedBoxes } from '../cartons/store'
 import { contentsView, lockedStatus, packLineOf, packParcelOf, readContents, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { currentPackingListFile } from '../shipments/packing-list'
 
@@ -388,6 +389,8 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
 async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
   await lockedStatus(tools, shipment.id, [from], to === 'PACKED' ? 'it is packed' : 'it is unpacked')
   let warnings: CheckResult[] = []
+  // Box labels (2026-12-22): the office's own boxes take their number here; unpacked, they are open again.
+  const boxes = to === 'PACKED' ? await numberPackedBoxes(tools, shipment.id) : await reopenUnscannedBoxes(tools, shipment.id)
   if (to === 'PACKED') {
     const { lines, parcels } = await readContents(tools.tx, shipment.id)
     await refuseIfHeld(tools, shipment.id, { parcelIds: parcels.map((parcel) => parcel.id), workOrderIds: lines.map((line) => line.workOrderId), serialIds: lines.flatMap((line) => line.serials.map((entry) => entry.id)) })
@@ -404,7 +407,7 @@ async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT'
   assertTransition(shipmentMachine, from, to, { ...(await shipmentFacts(tools.tx, shipment.id)), weightsWaived })
   await passChecks(tools, warnings, override)
   await tools.tx.shipment.update({ where: { id: shipment.id }, data: { status: to, packedAt: to === 'PACKED' ? tools.now : null }, select: { id: true } })
-  tools.audit({ action: to === 'PACKED' ? 'shipping.packShipment' : 'shipping.unpackShipment', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: from }, after: { status: to } })
+  tools.audit({ action: to === 'PACKED' ? 'shipping.packShipment' : 'shipping.unpackShipment', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: from }, after: { status: to, ...(boxes.length > 0 ? { [to === 'PACKED' ? 'boxesNumbered' : 'boxesReopened']: boxes } : {}) } })
   tools.emit({ type: 'shipment.status_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, from, to, partyId: shipment.partyId /* B-SA-004 */ } })
 }
 

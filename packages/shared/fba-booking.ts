@@ -17,7 +17,9 @@
  *
  * Pure: nothing here reads, books or sends.
  */
-import type { FbaAgreedPrice, FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions, FbaPlanStepEntry } from './fba-send.js'
+import type {
+  FbaAgreedPrice, FbaChoiceRequest, FbaFee, FbaPackingFeeOffer, FbaPackingFeeStop, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions, FbaPlanStepEntry,
+} from './fba-send.js'
 import { FBA_PALLET } from './fba-cartons.js'
 import type { FbaException, FbaExceptionCode } from './fba-exceptions.js'
 import { euros } from './fba-limits.js'
@@ -229,6 +231,33 @@ export function fbaOwnerFee(options: FbaPlanOptions | null | undefined, packing:
   const feeCents = fees.reduce((s, f) => s + signed(f), 0) - discounts.reduce((s, f) => s + cents(f.value!.amount), 0)
   const amount = !money[0] || money[0] === 'EUR' ? euros(feeCents) : `${money[0]} ${(feeCents / 100).toFixed(2)}`
   return { feeCents, words: feeCents > 0 ? `Amazon charges ${amount} on this send: only the Owner accepts a fee once` : null }
+}
+
+/* ── a packing fee (Owner, 2026-12-17) ────────────────────────────────────────────────────────── */
+
+/** The problem code of a send that stopped because Amazon has no free way to pack it. */
+export const FBA_PACKING_FEE = 'PACKING_FEE'
+
+/** Amazon's fee for one way to pack (its fees − discounts, as the price before the booking counts them). null = an amount or
+ *  its currency is missing, or it names two currencies: that is never "free". No fee line = €0. */
+export function fbaPackingFee(fees: readonly FbaFee[]): Pick<FbaPackingFeeOffer, 'feeCents' | 'currency'> | null {
+  const money = new Set(currencies(fees))
+  if (money.size > 1 || fees.some((f) => !f.value?.currency || !Number.isFinite(f.value.amount))) return null
+  return { feeCents: fees.reduce((s, f) => s + signed(f), 0), currency: [...money][0] ?? 'EUR' }
+}
+
+/** "€12.50" · "GBP 5.00": the server's words and the button name it the same way. */
+export const fbaPackingFeePrice = (fee: Pick<FbaPackingFeeOffer, 'feeCents' | 'currency'>): string =>
+  `${fee.currency === 'EUR' ? '€' : `${fee.currency} `}${(fee.feeCents / 100).toFixed(2)}`
+export const fbaPackingFeeWords = (offered: FbaPackingFeeOffer | null): string => (offered
+  ? `Amazon has no free way to pack this send: the cheapest costs ${fbaPackingFeePrice(offered)}. Only the Owner accepts it. Nothing is booked.`
+  : 'Amazon names no free way to pack this send, and no clear price in one currency: there is nothing to accept. Cancel the send. Nothing is booked.')
+
+/** The send stands at a packing fee that nobody accepted; null = it does not. */
+export function fbaPackingFeeStop(plan: { status: string; step: string | null; packing: unknown }): FbaPackingFeeStop | null {
+  if (plan.status !== 'FAILED' || plan.step !== 'PACK') return null
+  const stop = (plan.packing as FbaPackingSnapshot | null)?.feeStop
+  return stop && !stop.accepted ? stop : null
 }
 
 /* ── pallets (FB-18) ──────────────────────────────────────────────────────────────────────────── */

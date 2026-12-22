@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { FbaPlanView } from '@nexus/shared/fba-send'
+import { planActions } from './fbaShipments'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/fulfillment/outbound/fba', useSearchParams: () => new URLSearchParams('') }))
 vi.mock('@/lib/workspaces/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }))
@@ -15,7 +16,13 @@ vi.mock('@/lib/workspaces/Link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { PlanOverview, PlanShipments, PlanTimeline } = await import('./FbaPlanModal')
+// The window's frame, drawn in place (a real one is a portal, which server markup leaves out).
+vi.mock('@/design-system/patterns', async (original) => ({
+  ...(await original<object>()),
+  DetailModal: ({ children, footer }: { children?: unknown; footer?: unknown }) => createElement('section', null, children as never, createElement('footer', null, footer as never)),
+}))
+
+const { FbaPlanModal, PlanOverview, PlanShipments, PlanTimeline } = await import('./FbaPlanModal')
 
 /** The actors as the plan read carries them today: an e-mail and a user id. Neither may reach the screen. */
 const EMAIL = 'sara.m@example-shop.it'
@@ -99,5 +106,41 @@ describe('the plan window', () => {
     const at = steps.map((s) => out.indexOf(s))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+})
+
+describe('a send that stands at a packing fee (Owner, 2026-12-17)', () => {
+  const stop = (offered: object | null) => plan({
+    status: 'FAILED', step: 'PACK', confirmedAt: null, shipments: [], message: 'the same words', packingFee: { offered } as never,
+    steps: [{ step: 'PACK', call: null, operationId: null, shipmentId: null, startedAt: '2026-12-17T09:00:00Z', finishedAt: '2026-12-17T09:00:00Z', result: 'FAILED', problems: [], note: null }],
+  })
+  const windowOf = (p: FbaPlanView, isOwner: boolean | null, heldReason: string | null = null) => html(createElement(FbaPlanModal, {
+    open: true, plan: p, loading: false, error: null, onRetryRead: noop, readAt: null, tab: 'overview', nav: {}, onClose: noop, heldReason, isOwner,
+    onApplied: noop, onChanged: noop, onGone: noop, onNotice: noop, returnFocusTo: () => null,
+  } as never))
+  const buttons = (out: string) => (out.match(/<button[^]*?<\/button>/g) ?? [])
+  const offered = { packingOptionId: 'po-1', feeCents: 1250, currency: 'EUR' }
+
+  it('the Owner: a warning and one button with the price; no "Amazon refused", no "Try again"', () => {
+    const out = windowOf(stop(offered), true)
+    expect(out).toContain('Amazon wants €12.50 to pack this send')
+    expect(out).toContain('Only the Owner accepts it. Nothing is booked.')
+    const accept = buttons(out).filter((b) => b.includes('Accept €12.50 and go on'))
+    expect(accept).toHaveLength(1)
+    expect(accept[0]).not.toContain('aria-disabled="true"')
+    expect(out).not.toMatch(/Amazon refused|Try again/)
+  })
+
+  it('not the Owner: the button is held, with the reason', () => {
+    const [accept] = buttons(windowOf(stop(offered), false)).filter((b) => b.includes('Accept €12.50 and go on'))
+    expect(accept).toMatch(/aria-disabled="true"/)
+    expect(accept).toContain('Only the Owner accepts an Amazon fee')
+  })
+
+  it('no clear price: no button to accept; the cancel stays in the menu, as for every stop', () => {
+    const out = windowOf(stop(null), true)
+    expect(out).toContain('Amazon names no clear price for packing this send')
+    expect(buttons(out).some((b) => /Accept/.test(b))).toBe(false)
+    expect(planActions(stop(null))).toMatchObject({ cancel: true, retry: false })
   })
 })

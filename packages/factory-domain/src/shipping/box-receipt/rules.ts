@@ -1,5 +1,6 @@
 import type { TrackingSource, TrackingStatus } from '../labels/tracking'
 import type { ShipmentStatus } from '../shipments'
+import { bySizeRange } from '../size-order'
 
 /**
  * Boxes received one by one (box labels with a QR, 2026-12-22), pure. A person of the office, or of the brand the boxes are for,
@@ -195,9 +196,9 @@ export function boxContents(pieces: readonly BoxPiece[]): BoxOrder[] {
   }
   return [...orders.values()].map((order) => ({
     order: order.order,
-    products: [...order.products.values()].map(({ range, sizes, ...product }) => {
-      const place = (size: string | null): number => (size === null || range.indexOf(size) === -1 ? range.length : range.indexOf(size))
-      return { ...product, sizes: [...sizes].map(([size, quantity]) => ({ size, quantity })).sort((a, b) => place(a.size) - place(b.size) || (a.size ?? '').localeCompare(b.size ?? '', 'en', { numeric: true })) }
-    }),
+    products: [...order.products.values()].map(({ range, sizes, ...product }) => ({
+      ...product,
+      sizes: [...sizes].map(([size, quantity]) => ({ size, quantity })).sort((a, b) => bySizeRange(range)(a.size, b.size)),
+    })),
   }))
 }
