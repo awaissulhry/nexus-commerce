@@ -11,7 +11,7 @@ import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
-import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
+import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type HelpStation } from './api'
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { keepHelp, keptHelp } from './kept'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
@@ -55,7 +55,8 @@ export function FloorHelp() {
         void sessionEnded()
         return null
       }
-      const kept = KEPT.get('station') ?? keptHelp(deviceId)
+      const memory = KEPT.get('station') ?? keptHelp(deviceId)
+      const kept = memory ? { ...memory, value: hurtFirst(memory.value) } : null
       const waits = answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable'
       if (kept && waits) {
         setStation({ value: kept.value, asOf: kept.asOf })
@@ -141,7 +142,8 @@ export function FloorHelp() {
   const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
 
   const press = async (typeId: string) => {
-    const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)
+    // A person hurt can call also while nothing could be read here.
+    const tile = station?.value.tiles.find((entry) => entry.type.id === typeId) ?? (typeId === HURT_TILE.type.id ? HURT_TILE : undefined)
     if (!tile) return
     const what = tilePress(tile, queued, new Date())
     feedback('success')

@@ -3,6 +3,7 @@ import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import type { HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../../tasks/shared/task-api'
@@ -41,6 +42,8 @@ export interface CallFlag {
   readonly spot?: number | null
   /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked, else by its code; absent or null: by the code. */
   readonly to?: 'DESIGNER' | 'TEAM_LEADER' | null
+  /** Who has it on a screen now (floor/calls/heard.ts); absent: an older server. */
+  readonly heard?: HeardWords | null
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed it to the customer; absent: no. */
   readonly withCustomer?: boolean
 }

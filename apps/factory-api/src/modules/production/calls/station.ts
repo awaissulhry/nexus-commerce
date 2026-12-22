@@ -14,6 +14,7 @@ import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { answeredSince, isPressersCall, ownOpenCall, shownAsOwn } from './own'
+import { safetyTypeOf } from './hurt'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
@@ -191,7 +192,12 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   // Such a call only hangs there (`standsElsewhere`): it never takes the place of the call of who stands at that station.
   const basketId = body.bundleId ?? null
   const standsAt = body.stationId ?? place.stationId
-  const stationId = standsAt ?? (await routedStationOf(caller, context, { bundleId: basketId, typeId: body.typeId }))
+  // A person hurt comes by its code: the site has that kind from here on, also when its list lacked it or it was switched off (./hurt.ts).
+  const hurt = () => safetyTypeOf(caller, { id: context.siteId, companyId: here.site.companyId }, keyOf(context, body.clientEventId))
+  const byId = body.typeId === undefined ? null : isUuid(body.typeId) ? await caller.withClient((db) => readType(db, body.typeId!)) : null
+  const type = body.code !== undefined || (byId && byId.siteId === context.siteId && isPerPersonCode(byId.code) && !byId.active) ? await hurt() : byId
+  if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
+  const stationId = standsAt ?? (await routedStationOf(caller, context, { bundleId: basketId, typeId: type.id }))
   if (!stationId) refuse(basketId === null ? CALL_REFUSALS.SITE_WITHOUT_STATION : noStationRefusal(place, CALL_REFUSALS.NO_STATION))
   const station = await caller.withClient((db) => stationOf(db, stationId!))
   if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
@@ -202,8 +208,6 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const otherStation = elsewhere && !can(actorOf(context), 'floor.lead', { companyId: station.companyId, siteId: station.siteId }) ? [otherStationCheck()] : []
   const held = overrideOutcome(otherStation, body.override).refused
   if (held.length > 0) throw new OverrideNeededError(held)
-  const type = isUuid(body.typeId) ? await caller.withClient((db) => readType(db, body.typeId)) : null
-  if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   // owb-fl-lm4: a team ask goes from the Team card (POST /production/baskets/team/ask), which names the team.
   if (isTeamAskCode(type.code)) refuse(TEAM_DAY_REFUSALS.NOT_A_STATION_CALL)
   // owr-s5-15: the locked basket's ask is about one basket.

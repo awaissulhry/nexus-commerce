@@ -7,7 +7,7 @@ import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_MANAGE } from '@nexus/factory
 import { CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { events as floorSyncEvents } from '@nexus/factory-domain/floor-sync/events'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
-import { isPerPersonCode, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, SAFETY_CODE, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import { isPressedNow } from '@nexus/factory-domain/production/calls/rules'
 import { isAnyFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
@@ -215,8 +215,9 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       if (payload.kind !== CALL_SEND_KIND) return []
       const row = await context.tx.floorRefusedAction.findUnique({ where: { id: payload.refusedId }, select: { companyId: true, siteId: true, deviceId: true, workerId: true, stationId: true, code: true, payload: true, status: true, deviceTime: true, serverTime: true } })
       if (!row || row.status !== 'OPEN') return []
-      const typeId = (row.payload as { typeId?: unknown } | null)?.typeId
-      const type = typeof typeId === 'string' && isUuid(typeId) ? await context.tx.helpCallType.findUnique({ where: { id: typeId }, select: { siteId: true, code: true, responderTeamId: true } }) : null
+      const sent = row.payload as { typeId?: unknown; code?: unknown } | null
+      const typeId = sent?.typeId
+      const type = typeof typeId === 'string' && isUuid(typeId) ? await context.tx.helpCallType.findUnique({ where: { id: typeId }, select: { siteId: true, code: true, responderTeamId: true } }) : sent?.code === SAFETY_CODE ? { siteId: row.siteId, code: SAFETY_CODE, responderTeamId: null } : null
       // A question of the Ask window is no call for help.
       if (type && (isAnyFloorAskCode(type.code) || isTeamAskCode(type.code))) return []
       const [device, site, worker, station, words] = [

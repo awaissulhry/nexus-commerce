@@ -6,11 +6,13 @@ import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
+import { useDepartments } from '../../../lib/department/use-departments'
 import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
-import { readHelpStation, type HelpStation } from '../help/api'
-import { CALL_SEND, heldBy, queuedCalls, sendPayload } from '../help/model'
+import { addDetails, readHelpStation, type HelpStation } from '../help/api'
+import { hurtWaiting, pressHurt } from '../help/hurt'
+import { asksPlace, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
@@ -21,8 +23,8 @@ import {
   EMERGENCY,
   EMPTY_DRAFT,
   helpCallName,
-  helpCallOf,
-  helpPress,
+  hurtCallOf,
+  hurtTypeOf,
   isKnownRefusal,
   kindPicked,
   nextUpload,
@@ -109,7 +111,11 @@ export function FloorIncident() {
   })
   const [help, setHelp] = useState<HelpStation | null>(() => HELP.get('station')?.value ?? null)
   /** The call for help this screen saved on the tablet (its two ticks). */
-  const [helpSent, setHelpSent] = useState<{ clientEventId: string; typeId: string } | null>(null)
+  const [helpSent, setHelpSent] = useState<{ clientEventId: string } | null>(null)
+  /** The call could neither be kept here nor sent; where the person is: being told, or it did not go. */
+  const [helpFailed, setHelpFailed] = useState(false)
+  const [placing, setPlacing] = useState<'busy' | 'failed' | null>(null)
+  const { departments } = useDepartments(api, { locale: store.floorLocale })
   /** The call whose recording made the station be read again (once per call). */
   const helpFollowed = useRef<string | null>(null)
   /** The report saved in the queue (with the name): its client id; the office's receipt names the incident. */
@@ -317,23 +323,23 @@ export function FloorIncident() {
 
   // ---- the call for help ------------------------------------------------------------------------------------------------------
 
-  const helpType = helpCallOf(help)
-  const queuedHelp = useMemo(() => queuedCalls(queueSnapshot.items).filter((call) => call.workerId === me?.worker.id) /* a SAFETY call is one for each person */, [queueSnapshot.items, me])
+  // One tap sends the call for a person hurt, by its code: no station, no kind at the site, no read and no network can stop it.
+  const helpType = hurtTypeOf(help)
+  const hurtQueued = useMemo(() => hurtWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, help) /* one for each person */, [queueSnapshot.items, me, help])
   // owr-s5-n1 (look17b L17b-2 (2)): on an Urdu floor the call's name in the floor's Urdu where the site names it in no Urdu
   const ti = useT('floor-incident')
   const urdu = useFloorLanguage() === 'ur' ? ti : null
   const helpButton = useMemo<HelpButton>(() => {
-    if (!help || !helpType) return { kind: 'page' }
-    const label = helpCallName(helpType, locale, urdu)
+    const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
-    const tile = help.tiles.find((entry) => entry.type.id === helpType.id)
-    const open = tile ? heldBy(tile, new Date()) : null
-    if (open && open.open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) return { kind: 'open', label, status: open.status }
+    const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
+    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) {
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null }
+    }
     if (view) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
-    const waiting = queuedHelp.find((call) => call.typeId === helpType.id)
-    if (waiting) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, waiting.clientEventId)?.ticks ?? 'saved', refusal: null }
-    return { kind: 'send', label }
-  }, [help, helpType, helpSent, queueSnapshot, queuedHelp, locale, urdu])
+    if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null }
+    return { kind: 'send', label, failed: helpFailed }
+  }, [help, helpType, helpSent, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
 
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {
@@ -345,18 +351,24 @@ export function FloorIncident() {
   }, [helpSent, queueSnapshot, online, readAll])
 
   const callHelp = async () => {
-    if (!help || !helpType) return router.push(TASK_ROUTES.help)
-    const press = helpPress(help, helpType, queuedHelp, new Date())
-    if (press.kind === 'open') return
-    if (press.kind === 'queued') return setHelpSent({ clientEventId: press.clientEventId, typeId: helpType.id })
-    try {
-      const item = await queue.enqueue(CALL_SEND, sendPayload(press.type))
-      feedback('success')
-      setHelpSent({ clientEventId: item.clientEventId, typeId: helpType.id })
-    } catch {
-      feedback('error')
-      router.push(TASK_ROUTES.help)
-    }
+    setHelpFailed(false)
+    const pressed = await pressHurt({ api, queue, waiting: hurtQueued })
+    feedback(pressed.kind === 'failed' ? 'error' : 'success')
+    if (pressed.kind === 'kept') return setHelpSent({ clientEventId: pressed.clientEventId })
+    setHelpFailed(pressed.kind === 'failed')
+    if (pressed.kind === 'sent') await readAll()
+  }
+
+  /** Where the person is, told on the call that is out already: a failure only says to tap again. */
+  const sayPlace = async (departmentId: string) => {
+    const call = hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
+    if (!call || !online || placing === 'busy') return
+    setPlacing('busy')
+    const answer = await addDetails(api, call, { departmentId }, newIdempotencyKey())
+    if (!answer.ok && ended(answer.problem)) return
+    feedback(answer.ok ? 'success' : 'error')
+    if (answer.ok) await readAll()
+    setPlacing(answer.ok ? null : 'failed')
   }
 
   // ---- what the person does ---------------------------------------------------------------------------------------------------
@@ -495,6 +507,8 @@ export function FloorIncident() {
         return setCurrent(startReport(null))
       case 'callHelp':
         return void callHelp()
+      case 'place':
+        return void sayPlace(action.departmentId)
       case 'openHelp':
         return router.push(TASK_ROUTES.help)
     }
@@ -507,9 +521,12 @@ export function FloorIncident() {
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
     number: start?.value.emergency.number ?? EMERGENCY,
+    dials: (me.device.mode ?? store.device?.device.mode) === 'PHONE',
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,
     help: helpButton,
+    departments,
+    online,
   }
 
   let step: IncidentStep

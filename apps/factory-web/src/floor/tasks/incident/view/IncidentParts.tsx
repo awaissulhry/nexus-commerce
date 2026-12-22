@@ -8,6 +8,11 @@ import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
 import { formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
+import { useT } from '../../../../lib/i18n/provider'
+import type { Department } from '../../../../lib/department/model'
+import type { HeardWords } from '../../../calls/heard'
+import { HeardLine } from '../../../calls/view/HeardLine'
+import { WhereAreYou } from '../../help/view/HelpView'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
 
@@ -23,24 +28,31 @@ export interface FirstAider {
   readonly shift: string | null
 }
 
-/** The emergency's call for help: one tap sends the station's Safety (or team leader's) call; else Call for help opens. */
+/**
+ * The red button: one tap sends the call for a person hurt, from every device. `failed`: this device could neither send nor keep it (call out
+ * loud, call the number). Once the office has it, `place`: where they are is asked (null: it is known), never before.
+ */
 export type HelpButton =
-  | { readonly kind: 'page' }
-  | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean }
+  | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean; readonly failed?: boolean }
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
-  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY' }
+  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null }
 
 export interface EmergencyModel {
   /** 112: factory-domain's, so it shows before any read and with no network. */
   readonly number: string
+  /** This device can call it: a phone. A tablet shows the number only. */
+  readonly dials?: boolean
   /** The site's first aiders in force; null: never read on this tablet (offline since it started). */
   readonly firstAiders: readonly FirstAider[] | null
   /** Read earlier, shown from this tablet's memory. */
   readonly asOf?: string | null
   readonly help: HelpButton
+  /** The places to tap once the call is out. */
+  readonly departments?: readonly Department[]
+  readonly online?: boolean
 }
 
-export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' }
+export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'place'; readonly departmentId: string }
 
 /** "Someone badly hurt?": 112 first, the first aiders by name, and the call for help. Before any form. */
 export function EmergencyBanner({ model, t, locale, onAction, headingId }: { model: EmergencyModel; t: Translate; locale: Locale; onAction: (action: EmergencyAction) => void; headingId: string }) {
@@ -63,6 +75,11 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
             {model.number}
           </strong>
         </p>
+        {model.dials ? (
+          <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={`tel:${model.number.replace(/[^+\d]/g, '')}`}>
+            {t('emergency.callNow')}
+          </FloorButton>
+        ) : null}
         {aiders === null ? (
           <p className="fw-in-emergency-line">{t('emergency.aidersUnknown')}</p>
         ) : aiders.length === 0 ? (
@@ -83,28 +100,30 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
           </div>
         )}
         {model.asOf ? <p className="fw-floor-muted">{t('emergency.asOf', { time: formatTime(model.asOf, { locale }) })}</p> : null}
-        <HelpCall help={model.help} t={t} onAction={onAction} />
+        <HelpCall model={model} t={t} onAction={onAction} />
       </div>
     </section>
   )
 }
 
-function HelpCall({ help, t, onAction }: { help: HelpButton; t: Translate; onAction: (action: EmergencyAction) => void }) {
+function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate; onAction: (action: EmergencyAction) => void }) {
+  const th = useT('floor-help')
+  const { help } = model
+  const sendButton = (label: string, busy = false) => (
+    <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
+      {t('emergency.helpCall', { call: label })}
+    </FloorButton>
+  )
   switch (help.kind) {
-    case 'page':
-      return (
-        <div className="fw-in-help">
-          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'openHelp' })}>
-            {t('emergency.help')}
-          </FloorButton>
-        </div>
-      )
     case 'send':
       return (
         <div className="fw-in-help">
-          <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={help.busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
-            {t('emergency.helpCall', { call: help.label })}
-          </FloorButton>
+          {help.failed ? (
+            <p className="fw-in-emergency-line" role="alert">
+              <strong>{t('emergency.helpFailed', { number: model.number })}</strong>
+            </p>
+          ) : null}
+          {sendButton(help.label, help.busy)}
           <p className="fw-floor-muted">{t('emergency.helpOneTap')}</p>
         </div>
       )
@@ -114,10 +133,12 @@ function HelpCall({ help, t, onAction }: { help: HelpButton; t: Translate; onAct
           <p className="fw-in-emergency-line">
             <strong>{help.ticks === 'refused' ? t('emergency.helpRefused', { call: help.label }) : t('emergency.helpCalled', { call: help.label })}</strong> <Ticks state={help.ticks} />
           </p>
-          {help.refusal ? <p className="fw-in-emergency-line">{help.refusal}</p> : null}
-          <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
-            {t('emergency.helpFollow')}
-          </FloorButton>
+          {help.ticks === 'refused' ? (
+            <>
+              <p className="fw-in-emergency-line">{help.refusal ?? t('emergency.helpFailed', { number: model.number })}</p>
+              {sendButton(help.label)}
+            </>
+          ) : null}
         </div>
       )
     case 'open':
@@ -126,6 +147,8 @@ function HelpCall({ help, t, onAction }: { help: HelpButton; t: Translate; onAct
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
+          {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} /> : null}
+          {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={onAction} t={th} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
