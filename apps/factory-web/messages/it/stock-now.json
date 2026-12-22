@@ -94,7 +94,11 @@
       "WAITS_YES": "attende un sì",
       "NO_ORDER": "attende chi compra"
     },
-    "moreRows": "Ci sono più ordini aperti di quanti ne mostri una pagina. Scrivi un fornitore o un numero per trovarne uno."
+    "moreRows": "Ci sono più ordini aperti di quanti ne mostri una pagina. Scrivi un fornitore o un numero per trovarne uno.",
+    "saidAll": "È tutto, detto il {day}",
+    "saidAllBy": "È tutto, detto da {name} il {day}",
+    "nothingMore": "non arriva altro",
+    "moreComes": "Arriva ancora qualcosa"
   },
   "pick": {
     "title": "Che cosa è arrivato?",
@@ -231,7 +235,9 @@
     "word": "Una parola in più, se vuoi",
     "wordItalian": "In italiano, come lo leggono loro.",
     "wordEnglish": "In inglese, come lo leggono loro.",
-    "mayNot": "Va in attesa. Avvisa chi compra: scrive al fornitore."
+    "mayNot": "Va in attesa. Avvisa chi compra: scrive al fornitore.",
+    "photosCannot_one": "{count} foto non può andare al fornitore: questo tipo (HEIC) qui non si apre. Resta da noi. Rifalla qui, o scegli un JPEG.",
+    "photosCannot_other": "{count} foto non possono andare al fornitore: questo tipo (HEIC) qui non si apre. Restano da noi. Rifalle qui, o scegli dei JPEG."
   },
   "photo": {
     "add": "Aggiungi una foto",
@@ -311,7 +317,13 @@
     "place": "Va in",
     "noLot": "Questo materiale non è gestito a lotti: quello di un cliente non si può distinguere. Chiedi al responsabile di produzione.",
     "done": "A magazzino per {customer}: {number}.",
-    "problem": "Non è stato possibile mettere a magazzino. Controlla i numeri e il posto e riprova."
+    "problem": "Non è stato possibile mettere a magazzino. Controlla i numeri e il posto e riprova.",
+    "thatIsAll": "È tutto: per questo ordine non arriva altro",
+    "sayAll": "È tutto, si va avanti",
+    "saidAll": "{customer} non manda altro per l’ordine {number}. Ora nessuno lo aspetta.",
+    "doneAll": "In giacenza per {customer}: {number}. Per questo ordine non arriva altro.",
+    "moreComes": "Deve ancora arrivare per l’ordine {number}.",
+    "moreProblem": "Non è stato possibile cambiarlo. Guarda l’elenco e riprova."
   },
   "uom": {
     "PCS": "pz",

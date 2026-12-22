@@ -716,8 +716,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   draft, an internal note names the person, `purchase_order.going_held`. `POST /purchasing/orders/:id/go` = a waiting draft goes the same way.
 - `POST /purchasing/orders/:id/back` {back: LIST | DRAFT} = the Undo: a compare-and-set on the draft, so exactly one of worker and Undo wins; LIST
   removes the lines (plan lines and asked requests open again) and cancels the order. After it left: 409 `stands/PurchaseOrder/<id>`.
-- `ask-to-buy/convert.ts reopenAsked`: a request CONVERTED into an order's line opens again when the line leaves a draft or the order is CANCELLED,
-  whatever state it was in (the …_buying_request_back guards allow exactly that). Its asker is told by the send itself, once (`tellAskers` in send.ts). A request may name no material (words only); the buyer names it
+- `ask-to-buy/convert.ts reopenAsked`: a request CONVERTED into an order's line opens again when the line leaves a draft, or its order
+  or only the line itself is cancelled, whatever state the order was in (the …_buying_request_back guards allow exactly that). Its asker is told by the send itself, once (`tellAskers` in send.ts). A request may name no material (words only); the buyer names it
   with `POST /purchasing/ask-to-buy/:id/material` before it is ordered.
 - Reads: `POST …/order-now/window` (facts of the window: contact, language, price AGREED | LAST | USUAL), `GET …/order-now/things`, `GET /purchasing/ordered`
   (the tab; our orders that wait only for a reader of every party), `GET /purchasing/buying/counts`, `GET /purchasing/who-may?act=BUY|SALES`.
@@ -735,6 +735,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   untold discrepancies closed; the old record's Reverse does the same). A claim the supplier heard of stays and is named (`told`).
 - `materialPlaces` (places.ts) = THE usual place of a material: where its last goods went, else the site's usual place for its kind, else its store.
   `noteForPerson` (purchasing/order-now/tell-person.ts) = a worker's note for the presser, or for the colleagues who may when they can not act any more.
+- A customer who sends less than its order needs: `POST /inventory/receipts/customer/all` {orderId, all} (or `thatIsAll` on the receipt) = "that is all, go
+  on": `CustomerMaterial.saidAllAt|saidAllById`; every read of what a customer still owes leaves such a row out; `all: false` takes it back, and so does
+  a list that needs more than before.
 - `GET …/window`, `…/from-customer`, `…/without-order` = what each window shows; `GET /inventory/deliveries` = the tab; none of them holds money.
 
 ## Stock: where it is, give, move, count (`src/modules/inventory/stock-now/`)
@@ -747,14 +750,18 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   `POST …/move` (one material, all of it unless a quantity; hides whole), `POST …/count` (counts.ts `startInCommand`, `submitInCommand`,
   `applyInCommand` in one command; `says` = what the window showed, a move in between is refused and never written as a difference: it takes the give's and
   the move's locks first; a second person is asked for a big difference, for one person's small ones of a material together over 30 days, and for
-  goods taken off a hold place). A count that needed a yes goes back with one (count-back.ts: a count that waits; nothing moves before). `POST …/acts/:moveId/back` = the whole act, also a whole count: inventory.reverse, or who did it within 5 minutes with the act's
+  goods taken off a hold place). A count that needed a yes goes back with one (count-back.ts: a count that waits; nothing moves before); the ledger's reverse refuses its moves
+  (`refusal/COUNT_NEEDS_TWO`, on a ledger row `needsTwo`). `POST …/acts/:moveId/back` = the whole act, also a whole count: inventory.reverse, or who did it within 5 minutes with the act's
   right. Give, move and back serve the floor too (own site, own device).
 - A material WITHOUT lots that lies at a QUARANTINE place is on hold everywhere: `quality/holds/stock.ts heldByQualityHolds(…).places` for whoever
   offers or counts stock, and the ledger (`locations-depth/moves.ts placeRefusals`) refuses an ISSUE or a TRANSFER to an open place
   (`warehouse/HOLD_PLACE`; with quality.lots.release or .override a warning passed with a reason), and an ADJUSTMENT, a COUNT or the way back that takes
-  it off there, unless Quality does it or postMoves is told `holdSaid` (a second person said yes; the one who put it there takes it back at once).
+  it off there; nor does the place itself get another kind while such goods lie there (`locations.ts keepsItsHold`); unless Quality does it or postMoves is told `holdSaid` (a second person said yes; the one who put it there takes it back at once).
+- An issue without a named place never takes from outside the house (AWAY_PLACES: a workshop, a customer, a van) and does not count it as there.
 - What the PLAN counts as stock (`planning/store.ts readStock`): never goods outside the house (AWAY_PLACES) nor a customer's own; what a kit has at a
-  workshop counts as given to its work order (`atWorkshopsFor`). `readiness/missing.ts missingFor`: `leftOut` not empty = never "enough".
+  workshop counts as given to its work order (`atWorkshopsFor`), also after the job is closed. `readiness/missing.ts missingFor`: `leftOut` not empty =
+  never "enough": what the customer sends itself (from the list of materials, planned or not; sent back or on hold is not here), a line of another plant.
+- Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason).
 
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),

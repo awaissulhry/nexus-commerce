@@ -2,7 +2,7 @@ import type { Uom } from '@nexus/factory-db'
 import { z } from 'zod'
 import { businessDate as businessDay, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -32,6 +32,10 @@ import { lotNumber, receiptNumber } from './numbers'
  *   POST /inventory/receipts/customer/returns   inventory.receive over the site: {siteId, partyId, orderId?, note?, lines[{lotId,
  *                                               fromLocationId, quantity}]}
  *
+ *   POST /inventory/receipts/customer/all        inventory.receive over a plant of the order: {orderId, all}: "that is all, go on" (all: true)
+ *                                               of what the customer still owed for the order, with when and who; all: false takes it back.
+ *                                               With goods: `thatIsAll` on the receipt itself, in the same command.
+ *
  * HIDE-tracked leather is not received here hide by hide (W1's hide tags and measures are a purchase receipt's): receive it as
  * a LOT-tracked material, or by the purchase route.
  */
@@ -45,6 +49,8 @@ export interface CustomerReceiptBody {
   readonly supplierDdtDate?: BusinessDate | null | undefined
   readonly receivedAt?: string | undefined
   readonly note?: string | null | undefined
+  /** Nothing more comes for the order, although less came than was expected. */
+  readonly thatIsAll?: boolean | undefined
   readonly lines: readonly { readonly itemId: string; readonly itemColourId?: string | null | undefined; readonly quantity: string; readonly uom?: Uom | undefined; readonly supplierLotRef?: string | null | undefined }[]
 }
 
@@ -72,6 +78,50 @@ async function orderOf(tools: CommandTools, input: { readonly orderId: string | 
   const order = await tools.tx.salesOrder.findUnique({ where: { id: input.orderId }, select: { id: true, number: true, partyId: true, companyId: true, status: true } })
   if (!order || order.partyId !== input.partyId || order.companyId !== input.companyId) throw new DomainError('validation_failed', "The order is not one of this customer's with this site's company.", [{ path: 'body/orderId', message: "One of the customer's orders." }])
   return order
+}
+
+/**
+ * "That is all, go on" of an order's materials that did not come whole (`all`), or taken back: on the rows, with when and who; the row's
+ * numbers stay as they are. Answers how many it said it of. The order's materials are planned first when nobody did.
+ */
+async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean): Promise<number> {
+  const { tx, now } = tools
+  await tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
+  if (all && (await tx.customerMaterial.count({ where: { orderId: order.id } })) === 0) await planInCommand(tools, order)
+  const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true }, orderBy: { id: 'asc' } })
+  const open = rows.filter((row) => (all ? row.saidAllAt === null && row.receivedQuantity.lt(row.expectedQuantity) : row.saidAllAt !== null))
+  if (open.length === 0) return 0
+  const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
+  await tx.customerMaterial.updateMany({ where: { id: { in: open.map((row) => row.id) } }, data: { saidAllAt: all ? now : null, saidAllById: all ? actorId : null, updatedById: actorId, updatedAt: now, version: { increment: 1 } } })
+  tools.audit({
+    action: all ? 'inventory.customerSentAll' : 'inventory.customerSendsMore',
+    recordType: 'SalesOrder',
+    recordId: order.id,
+    companyId: order.companyId,
+    after: { order: order.number, thatIsAll: all, materials: open.map((row) => ({ id: row.id, itemId: row.itemId, expected: row.expectedQuantity.toFixed(4), received: row.receivedQuantity.toFixed(4), uom: row.uom })) },
+  })
+  tools.emit({ type: 'customer_material.changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: all ? 'SAID_ALL' : 'MORE_COMES', rows: open.length, partyId: order.partyId } })
+  return open.length
+}
+
+/** POST /inventory/receipts/customer/all */
+export async function sayAll(caller: CommandCaller, body: { readonly orderId: string; readonly all: boolean }, idempotencyKey?: string): Promise<{ orderId: string; all: boolean; materials: number }> {
+  const actor = actorOf(officeContextOf(caller))
+  const order = await caller.withClient(async (client) => {
+    const found = await client.salesOrder.findUnique({ where: { id: body.orderId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, lines: { select: { siteId: true } } } })
+    if (!found) return null
+    // Whoever may take its goods in at a plant that makes it may say so (../deliveries/list `mayReceive`).
+    const plants = await client.site.findMany({ where: { companyId: found.companyId, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true } })
+    const sites = new Set(found.lines.flatMap((line) => (line.siteId ? [line.siteId] : plants.map((plant) => plant.id))))
+    return [...sites].some((siteId) => can(actor, INVENTORY_RECEIVE, { companyId: found.companyId, siteId, partyId: found.partyId })) ? found : null
+  })
+  if (!order) throw new NotFoundError('Order not found.')
+  const { result } = await command(caller, { name: 'inventory.customerSaysAll', idempotencyKey, input: body }, async (tools) => {
+    const materials = await sayAllInCommand(tools, order, body.all)
+    if (materials === 0) throw new InvalidStateError(body.all ? `Nothing is still to come for ${order.number} from its customer.` : `Nobody said "that is all" for ${order.number}.`)
+    return { orderId: order.id, all: body.all, materials }
+  })
+  return result
 }
 
 /** POST /inventory/receipts/customer */
@@ -146,6 +196,7 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
     if (order && (await tx.customerMaterial.count({ where: { orderId: order.id } })) === 0) await planInCommand(tools, order)
     const counted = await recountInCommand(tools, party.id, body.lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId ?? null })))
     for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId /* B-SA-001: the order row's own */ } })
+    if (order && body.thatIsAll) await sayAllInCommand(tools, order, true)
     return { receiptId, number, lotIds }
   })
   return customerReceiptView(caller, result.receiptId)
@@ -233,6 +284,7 @@ export const recordCustomerReceiptContract = defineContract({
     supplierDdtDate: businessDay().nullish(),
     receivedAt: instant().optional(),
     note: text(2000).nullish(),
+    thatIsAll: z.boolean().optional(),
     lines: z.array(input({ itemId: id(), itemColourId: id().nullish(), quantity: z.string().trim().min(1).max(20), uom: uom.optional(), supplierLotRef: text(80).nullish() })).min(1).max(CUSTOMER_MATERIAL_LIMITS.receiptLines),
   }),
   response: {
@@ -251,6 +303,8 @@ export const recordCustomerReceiptContract = defineContract({
     }),
   },
 })
+
+export const sayAllContract = defineContract({ body: input({ orderId: id(), all: z.boolean() }), response: { 200: output({ orderId: id(), all: z.boolean(), materials: z.number().int() }) } })
 
 export const returnToCustomerContract = defineContract({
   body: input({

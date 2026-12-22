@@ -34,7 +34,7 @@ const comingSchema = z.object({
   mayReceive: z.boolean(),
 })
 export type Coming = z.infer<typeof comingSchema>
-const customerSchema = z.object({ orderId: z.string(), number: z.string(), companyId: z.string(), customer: named, things: z.number(), first: z.array(thing), wantedBy: z.string().nullable(), mayReceive: z.boolean() })
+const customerSchema = z.object({ orderId: z.string(), number: z.string(), companyId: z.string(), customer: named, things: z.number(), first: z.array(thing), wantedBy: z.string().nullable(), saidAll: z.object({ at: z.string(), by: z.string().nullable() }).nullable(), mayReceive: z.boolean() })
 export type FromCustomer = z.infer<typeof customerSchema>
 const cameSchema = z.object({
   receiptId: z.string(),
@@ -192,7 +192,11 @@ export interface CustomerBody {
   readonly orderId: string
   readonly locationId: string
   readonly supplierDdtNumber?: string | null
+  /** Nothing more comes for the order. */
+  readonly thatIsAll?: boolean
   readonly lines: readonly { readonly itemId: string; readonly itemColourId?: string | null; readonly quantity: string; readonly uom: Uom }[]
 }
 export const takeInFromCustomer = (api: ApiClient, body: CustomerBody, idempotencyKey: string): Promise<{ id: string; number: string }> =>
   api.post('/inventory/receipts/customer', { body, schema: z.object({ receipt: z.object({ id: z.string(), number: z.string() }) }), idempotencyKey }).then((answer) => answer.receipt)
+/** "That is all, go on" without goods today, or taken back: it is still to come. */
+export const sayAll = (api: ApiClient, orderId: string, all: boolean, idempotencyKey: string): Promise<{ materials: number }> => api.post('/inventory/receipts/customer/all', { body: { orderId, all }, schema: z.object({ materials: z.number() }), idempotencyKey })

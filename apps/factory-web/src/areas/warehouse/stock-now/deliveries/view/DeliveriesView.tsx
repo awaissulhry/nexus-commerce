@@ -30,6 +30,7 @@ export type DeliveriesAction =
   | { readonly type: 'show'; readonly show: DeliveryShow }
   | { readonly type: 'came'; readonly purchaseOrderId: string }
   | { readonly type: 'cameFromCustomer'; readonly orderId: string }
+  | { readonly type: 'moreComes'; readonly row: FromCustomer }
   | { readonly type: 'pick' }
   | { readonly type: 'loose' }
   | { readonly type: 'askThem'; readonly row: Coming }
@@ -267,14 +268,18 @@ function CustomerRows({ rows, onAction }: { readonly rows: readonly FromCustomer
             </span>
           </td>
           <td data-label={t('deliveries.col.when')}>
-            <span>{t('deliveries.noDay')}</span>
+            <span>{row.saidAll ? t(row.saidAll.by ? 'deliveries.saidAllBy' : 'deliveries.saidAll', { name: row.saidAll.by ?? '', day: formatDate(row.saidAll.at, { locale }) }) : t('deliveries.noDay')}</span>
             <span className="fw-bn-hint">{row.wantedBy ? t('deliveries.orderDue', { day: formatDate(dayAt(row.wantedBy), { locale }) }) : t('deliveries.freeMaterial')}</span>
           </td>
           <td data-label={t('deliveries.col.state')}>
-            <Tag tone="info">{t('deliveries.fromCustomer')}</Tag>
+            <Tag tone={row.saidAll ? 'neutral' : 'info'}>{t(row.saidAll ? 'deliveries.nothingMore' : 'deliveries.fromCustomer')}</Tag>
           </td>
           <td className="fw-bn-end">
-            {row.mayReceive ? (
+            {row.mayReceive && row.saidAll ? (
+              <Button size="sm" variant="quiet" onClick={() => onAction({ type: 'moreComes', row })}>
+                <Undo2 size={14} aria-hidden /> {t('deliveries.moreComes')}
+              </Button>
+            ) : row.mayReceive ? (
               <Button size="sm" onClick={() => onAction({ type: 'cameFromCustomer', orderId: row.orderId })}>
                 <PackageCheck size={14} aria-hidden /> {t('deliveries.itCame')}
               </Button>

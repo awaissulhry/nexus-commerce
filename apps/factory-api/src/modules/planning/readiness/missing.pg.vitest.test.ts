@@ -263,6 +263,10 @@ describe('what is missing for an order, from the database', () => {
       expect(sent.missing).toBe(before.missing)
       expect(n(sent.free)).toBe(n(before.free) - n('10'))
       adds(sent)
+      // The job is closed and nobody booked what it used: it is not bought a second time.
+      await raw(`UPDATE "SubcontractOrder" SET status = 'CLOSED', "closedAt" = now() WHERE id = $1`, [orderId])
+      expect(await lining()).toEqual(sent)
+      await raw(`UPDATE "SubcontractOrder" SET status = 'AT_WORKSHOP', "closedAt" = NULL WHERE id = $1`, [orderId])
     })
 
     it('what the brand sends itself and has not sent yet is named, so nothing is "enough"', async () => {
@@ -272,6 +276,58 @@ describe('what is missing for an order, from the database', () => {
       for (const answer of await ask({ orderIds: [cell!.order], workOrderIds: [workOrder] })) expect(answer.leftOut.filter((entry) => entry.code === 'FROM_CUSTOMER')).toEqual([{ code: 'FROM_CUSTOMER', orderLineId: cell!.id, item: { id: A.lining, code: expect.any(String), name: expect.any(String) }, size: null }])
       await raw(`UPDATE "CustomerMaterial" SET "receivedQuantity" = 7 WHERE id = $1`, [row])
       expect((await ask({ workOrderIds: [workOrder] }))[0]!.leftOut).toEqual([])
+      await raw(`DELETE FROM "CustomerMaterial" WHERE id = $1`, [row])
+    })
+
+    it('the list of materials says what the brand sends, also when nobody planned it; sent back or on hold is not here; "that is all" asks for no more', async () => {
+      const [cell] = await admin<{ id: string; order: string; bom: string; revision: string }>(`SELECT l.id, l."orderId" AS "order", b.id AS bom, b."revisionId" AS revision FROM "WorkOrderSize" z JOIN "SalesOrderLine" l ON l.id = z."salesOrderLineId" JOIN "WorkOrderMaterial" w ON w."workOrderId" = z."workOrderId" JOIN "BomLine" b ON b.id = w."bomLineId" WHERE z."workOrderId" = $1 AND b."itemId" = $2 LIMIT 1`, [workOrder, A.lining])
+      const brand = seedUuid(NS, 'party:P1')
+      const waits = async (what: Parameters<typeof missingFor>[2] = { workOrderIds: [workOrder] }) => (await ask(what)).map((answer) => [answer.enough, [...new Set(answer.leftOut.filter((entry) => entry.code === 'FROM_CUSTOMER').map((entry) => entry.item?.id))]])
+      const missing = [[false, [A.lining]]]
+      const here = [[expect.any(Boolean), []]]
+      expect(await waits()).toEqual(here)
+      await raw(`UPDATE "BomLine" SET "customerSuppliedByPartyId" = $3 WHERE "revisionId" = $1 AND "itemId" = $2`, [cell!.revision, A.lining, brand])
+      // Two lines of the list ask for it: it is named once.
+      expect(await waits()).toEqual(missing)
+      await raw(`UPDATE "BomLine" SET "customerSuppliedByPartyId" = NULL WHERE "revisionId" = $1 AND id <> $2`, [cell!.revision, cell!.bom])
+      // Nobody planned it, nothing came: the plan has no number for it, and it is said.
+      expect(await waits()).toEqual(missing)
+      expect(await waits({ orderIds: [cell!.order] })).toEqual(missing)
+      const orderLines = await admin<{ id: string; order: string }>(`SELECT DISTINCT l.id, l."orderId" AS "order" FROM "WorkOrderSize" z JOIN "SalesOrderLine" l ON l.id = z."salesOrderLineId" WHERE z."workOrderId" = $1`, [workOrder])
+      const set = (values: Json) => raw(`UPDATE "CustomerMaterial" SET "receivedQuantity" = $2, "returnedQuantity" = $3, "saidAllAt" = $4 WHERE "partyId" = $1`, [brand, values.received ?? 0, values.returned ?? 0, values.said ? new Date().toISOString() : null])
+      const [colour] = await admin<{ id: string | null }>(`SELECT "itemColourId" AS id FROM "BomLine" WHERE id = $1`, [cell!.bom])
+      for (const orderLine of orderLines) await raw(`INSERT INTO "CustomerMaterial" (id, "tenantId", "companyId", "partyId", "orderId", "orderLineId", "bomRevisionId", "bomLineId", "itemId", "itemColourId", uom, "expectedQuantity", "expectedBySize", "receivedQuantity", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'M', 500, '{}', 0, now())`, [newId(), A.tenant, site.companyId, brand, orderLine.order, orderLine.id, cell!.revision, cell!.bom, A.lining, colour!.id ?? A.liningGRY])
+      expect(await waits()).toEqual(missing)
+      await set({ received: 500 })
+      expect(await waits()).toEqual(here)
+      await set({ received: 500, returned: 499.9 })
+      expect(await waits()).toEqual(missing)
+      // The 500 m of theirs that lie here are on hold: they came, and nobody can use them.
+      await set({ received: 500 })
+      await admin(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'A stain (made-up).', "qualityDecidedAt" = now() WHERE code = 'T-THEIRS'`)
+      expect(await waits()).toEqual(missing)
+      await admin(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED', "qualityDecidedAt" = now() WHERE code = 'T-THEIRS'`)
+      expect(await waits()).toEqual(here)
+      // Less came, and a person said that this is all; what goes back after that is missed again.
+      await set({ received: 0.5 })
+      expect(await waits()).toEqual(missing)
+      await set({ received: 0.5, said: true })
+      expect(await waits()).toEqual(here)
+      await set({ received: 0.5, returned: 0.1, said: true })
+      expect(await waits()).toEqual(missing)
+      await raw(`DELETE FROM "CustomerMaterial" WHERE "partyId" = $1`, [brand])
+      await raw(`UPDATE "BomLine" SET "customerSuppliedByPartyId" = NULL WHERE "revisionId" = $1 AND "itemId" = $2`, [cell!.revision, A.lining])
+      expect(await waits()).toEqual(here)
+    })
+
+    it('a line that another plant makes is named: this answer knows nothing of it', async () => {
+      const lines = await admin<{ id: string; site: string | null }>(`SELECT id, "siteId" AS site FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [first])
+      await raw(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [lines[0]!.id, idOf('site:A2')])
+      const [answer] = await ask({ orderIds: [first] })
+      expect(answer!.leftOut).toContainEqual({ code: 'OTHER_PLANT', orderLineId: lines[0]!.id, item: null, size: null })
+      expect(answer).toMatchObject({ enough: false, comesOn: null })
+      await raw(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [lines[0]!.id, lines[0]!.site])
+      expect((await ask({ orderIds: [first] }))[0]!.leftOut).toEqual([])
     })
   })
 })

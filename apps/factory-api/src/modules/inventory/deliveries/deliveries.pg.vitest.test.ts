@@ -490,4 +490,30 @@ describe('what customers send themselves', () => {
     await asSeed(`UPDATE "SalesOrderLine" SET "siteId" = NULL WHERE id = $1`, [line!.id])
     expect(await seen('otherPlant')).toEqual([[line!.number, true]])
   })
+
+  it('"that is all, go on": it is not waited for any more, with who and when; it is taken back, and only who may take goods in says it', async () => {
+    const row = async () => ((await ok('operator', 'GET', '/inventory/deliveries')).fromCustomers as Json[])[0]!
+    const { orderId, number } = await row()
+    expect(await row()).toMatchObject({ saidAll: null, things: 1 })
+    const all = '/inventory/receipts/customer/all'
+    await refused('viewer', 'POST', all, { orderId, all: true }, 403)
+    // Kept to a supplier, or to another customer: this order is not there for them.
+    await refused('kept', 'POST', all, { orderId, all: true }, 404)
+    await refused('operator', 'POST', all, { orderId, all: false }, 409)
+    await ok('operator', 'POST', all, { orderId, all: true })
+    const [kept] = await admin<{ expected: string; received: string; by: string; at: Date | null }>(`SELECT "expectedQuantity"::text AS expected, "receivedQuantity"::text AS received, "saidAllById" AS by, "saidAllAt" AS at FROM "CustomerMaterial" WHERE "orderId" = $1`, [orderId])
+    expect(kept).toMatchObject({ expected: '7.0000', received: '3.0000', by: IDS.operator, at: expect.any(Date) })
+    expect(await row()).toMatchObject({ number, things: 1, saidAll: { at: expect.any(String) }, mayReceive: true })
+    // There is nothing to take in for it, and it is not said twice.
+    await refused('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`, undefined, 409)
+    await refused('operator', 'POST', all, { orderId, all: true }, 409)
+    await ok('second', 'POST', all, { orderId, all: false })
+    expect(await row()).toMatchObject({ saidAll: null })
+    expect((await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)).lines).toHaveLength(1)
+    expect((await admin<{ action: string; actor: string }>(`SELECT action, "actorId" AS actor FROM "AuditLog" WHERE "recordId" = $1 AND action LIKE 'inventory.customerSen%' ORDER BY at`, [orderId])).map((entry) => [entry.action, entry.actor])).toEqual([
+      ['inventory.customerSentAll', IDS.operator],
+      ['inventory.customerSendsMore', IDS.second],
+    ])
+    expect((await admin<{ change: string }>(`SELECT payload->>'change' AS change FROM "OutboxEvent" WHERE type = 'customer_material.changed' AND subject = $1 ORDER BY "occurredAt", id`, [orderId])).map((event) => event.change)).toEqual(['SAID_ALL', 'MORE_COMES'])
+  })
 })

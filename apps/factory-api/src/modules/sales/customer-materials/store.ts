@@ -40,6 +40,7 @@ export const MATERIAL_COLUMNS = {
   receivedQuantity: true,
   usedQuantity: true,
   returnedQuantity: true,
+  saidAllAt: true,
   note: true,
   updatedById: true,
   version: true,
@@ -143,7 +144,9 @@ export async function planInCommand(tools: CommandTools, order: OrderLike, lineI
     }
     const same = q(known.expectedQuantity) === row.expectedQuantity && JSON.stringify(known.expectedBySize ?? {}) === JSON.stringify(row.expectedBySize)
     if (same) continue
-    await tx.customerMaterial.update({ where: { id: known.id }, data: { expectedQuantity: row.expectedQuantity, expectedBySize: row.expectedBySize, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    // More is needed than when somebody said "that is all": it is asked again.
+    const again = known.saidAllAt !== null && new Dec(row.expectedQuantity).gt(known.expectedQuantity.toString()) ? { saidAllAt: null, saidAllById: null } : {}
+    await tx.customerMaterial.update({ where: { id: known.id }, data: { ...again, expectedQuantity: row.expectedQuantity, expectedBySize: row.expectedBySize, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     changed += 1
   }
   for (const row of existing) {
