@@ -5,6 +5,7 @@ import { cartonRefusal, refusalPath, type CartonRefusal, type ScannedPiece } fro
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
+import { codeOf, nameRefOf } from '../../production/baskets/read'
 import { assertMay, shippingContextOf, type ShippingContext } from '../access'
 // owr-ov-d (BLOCKS D22): garments beyond their releases move with the shipment's own passed reason.
 import { passStoredUnreleased } from '../cells'
@@ -42,12 +43,36 @@ export const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null =
 /** A code as scanned or typed, and its upper-case form (labels print codes in capitals). */
 const forms = (code: string): string[] => [...new Set([code.trim(), code.trim().toUpperCase()])]
 
+/** The number on the card of a basket without its "B-" ("0001J2"). */
+const BARE_NUMBER = /^[0-9A-Z]{4,8}$/i
+
+/**
+ * What a scanned or typed code may mean, the first that is a piece counts: a basket's name typed from its card ("B-0001J2", in small letters
+ * too) is its card; its number alone ("0001j2") is the card only where nothing else has that code (a serial, a barcode or a batch wins).
+ */
+export async function codesOf(caller: CommandCaller, code: string, siteId: string): Promise<readonly string[]> {
+  if (nameRefOf(code)) return [await codeOf(caller, code.trim(), siteId)]
+  if (!BARE_NUMBER.test(code.trim())) return [code]
+  const card = await codeOf(caller, `B-${code.trim()}`, siteId)
+  // Its own name back: no basket at this site, or more than one, has the number.
+  return nameRefOf(card) ? [code] : [code, card]
+}
+
+/** The piece the first of these codes names (see `codesOf`), or null. */
+export async function pieceNamed(tx: CommandTx, codes: readonly string[], cellId: string | null, lines: readonly BenchLine[]): Promise<ScannedPiece | null> {
+  for (const code of codes) {
+    const piece = await pieceOf(tx, code, cellId, lines)
+    if (piece) return piece
+  }
+  return null
+}
+
 /**
  * What a scanned code is: a garment serial, a SKU or barcode (GTIN) of the colour × size matrix, the card of a basket, or a
  * batch (or work order) number of a batch label — preferring the work order on this shipment — with the cell the packer chose. Null:
  * nothing of this factory has it.
  */
-export async function pieceOf(tx: CommandTx, code: string, cellId: string | null, lines: readonly BenchLine[]): Promise<ScannedPiece | null> {
+async function pieceOf(tx: CommandTx, code: string, cellId: string | null, lines: readonly BenchLine[]): Promise<ScannedPiece | null> {
   const codes = forms(code)
   const serial = await tx.garmentSerial.findFirst({
     where: { serial: { in: codes } },

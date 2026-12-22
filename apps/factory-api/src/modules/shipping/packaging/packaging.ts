@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { optionalStyleWall, styleBrandWhere } from '../../product/styles/store'
 import { assertMay, officeContextOf } from '../access'
-import { draftLabelsDue } from '../cartons/store'
+import { movedLabelsDue, sameKept } from '../mark-values/store'
 import { companyTypedSizes } from '../cartons/typed-sizes'
 
 /**
@@ -460,7 +460,7 @@ export async function createTemplate(caller: CommandCaller, body: LabelInput & {
         }
         await assertLogos(tools.tx, label, [], body.companyId, body.partyId ?? null)
         const row = await tools.tx.shippingMarkTemplate.create({ data: { id, companyId: body.companyId, partyId: body.partyId ?? null, ...labelData(label), createdById: officeContextOf(caller).actorId }, select: TEMPLATE_SELECT })
-        await templateDraftsDue(tools.tx, body.companyId, body.partyId ?? null)
+        await templateLabelsDue(tools.tx, body.companyId, body.partyId ?? null)
         tools.audit({ action: 'shipping.createMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: id, companyId: body.companyId, after: { partyId: body.partyId ?? null, ...label } })
         return { template: templateView(row) }
       }),
@@ -469,8 +469,11 @@ export async function createTemplate(caller: CommandCaller, body: LabelInput & {
   return result
 }
 
-/** Another label for the customer's boxes (the default: every customer's): one printed in a DRAFT of a box the office packed is due again. */
-const templateDraftsDue = (tx: CommandTx, companyId: string, partyId: string | null) => draftLabelsDue(tx, { drafts: { companyId, ...(partyId ? { partyId } : {}) } })
+/** Another label for the customer's boxes (the default: of every customer without a label of their own): those printed of boxes that are still here are due again. */
+const templateLabelsDue = async (tx: CommandTx, companyId: string, partyId: string | null): Promise<void> => {
+  const own = partyId === null ? await tx.shippingMarkTemplate.findMany({ where: { companyId, active: true, partyId: { not: null } }, select: { partyId: true } }) : []
+  await movedLabelsDue(tx, { companyId, ...(partyId ? { partyId } : { partyId: { notIn: own.flatMap((template) => template.partyId ?? []) } }) })
+}
 
 /** shipping.packaging.manage: a template's rows, logos, QR code and language, or switched off or on (its company and customer never change). */
 export async function changeTemplate(caller: CommandCaller, templateId: string, body: LabelInput & { version?: number | undefined; language?: string | undefined; active?: boolean | undefined }, idempotencyKey?: string) {
@@ -485,7 +488,8 @@ export async function changeTemplate(caller: CommandCaller, templateId: string, 
       command(caller, { name: 'shipping.changeMarkTemplate', idempotencyKey, input: { templateId, ...body }, record: { type: 'ShippingMarkTemplate', id: before.id, expectedVersion: body.version } }, async (tools) => {
         await assertLogos(tools.tx, next, was.logos, before.companyId, before.partyId)
         const row = await tools.tx.shippingMarkTemplate.update({ where: { id: before.id }, data: { ...labelData(next), ...(body.active === undefined ? {} : { active: body.active }) }, select: TEMPLATE_SELECT })
-        await templateDraftsDue(tools.tx, before.companyId, before.partyId)
+        // Saved without a change, no label is another one.
+        if (!sameKept(was, next) || row.active !== before.active) await templateLabelsDue(tools.tx, before.companyId, before.partyId)
         tools.audit({ action: 'shipping.changeMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: before.id, companyId: before.companyId, before: { ...was, active: before.active }, after: { ...next, active: row.active } })
         return { template: templateView(row) }
       }),
