@@ -254,7 +254,8 @@ export async function approvalState(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   return caller.withClient(async (db) => {
     const { tasks, pending, hold, reasons } = await waitOf(db, order.id)
-    const waiting = order.status === 'PENDING_APPROVAL'
+    // Its confirm was taken back and nothing else is open: it waits for "Confirm the order…", not for a second person's yes; none is asked.
+    const waiting = order.status === 'PENDING_APPROVAL' && !(reasons.length === 0 && (await takenBackNoYesSince(db, order.id)))
     const all = waiting && reasons.length === 0 ? (['NO_REQUEST'] as WaitReason[]) : reasons
     const names = await namesOf(db, tasks.flatMap((task) => [task.requestedById, task.approverUserId, task.decidedById]), tasks.map((task) => task.approverRoleId))
     return {

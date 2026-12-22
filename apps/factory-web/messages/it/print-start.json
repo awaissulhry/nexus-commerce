@@ -62,6 +62,7 @@
       "CELLS": "Alcune celle taglia non si possono ancora produrre: il controllo di rilascio dell'ordine di lavoro le indica.",
       "BATCH_NUMBER": "L'azienda non ha una serie per i lotti: un amministratore la imposta in Sistema › Documenti e numerazioni.",
       "CERTIFICATE": "Nessun certificato valido lo copre. Senza certificato la legge non fa partire il lavoro.",
+      "CERTIFICATE_NO_SIZES": "Nessun certificato valido lo copre e non ha ancora taglie: dai prima le taglie al prodotto, poi il certificato. Senza, la legge non fa partire il lavoro.",
       "COMPLIANCE_GATE": "Manca un documento che la legge chiede. Senza, il lavoro non parte.",
       "CREDIT_HOLD": "Il credito del cliente è bloccato: il lavoro parte quando l'amministrazione lo lascia passare.",
       "HOLDS": "È in sospeso: la qualità toglie il blocco prima del rilascio.",

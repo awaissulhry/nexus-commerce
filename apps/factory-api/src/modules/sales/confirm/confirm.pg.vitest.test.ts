@@ -350,6 +350,8 @@ describe('a confirm taken back', () => {
     expect(await admin(`SELECT status::text AS status FROM "SalesOrderMilestone" WHERE "orderId" = $1 AND status = 'OPEN'`, [id])).toEqual([])
     // Once: there is nothing to take back any more.
     expect((await refused('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}, 409)).message).toContain('waits for our yes')
+    // It waits for "Confirm the order…", and for no second person: the page never offers to ask one.
+    expect(await ok('sales', 'GET', `${orderUrl(id)}/approval`)).toMatchObject({ status: 'PENDING_APPROVAL', waiting: false, reasons: [], may: { ask: false } })
 
     const waiting = await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)
     expect(waiting).toMatchObject({ held: null, promiseDate: '2099-03-01' })

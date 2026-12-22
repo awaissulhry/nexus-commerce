@@ -188,6 +188,17 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         const refusal = gate.decision.refusal
         // The certificate is the release's own check too (the press names that one): said once.
         const saidAlready = refusal !== null && isCertificateCoverage(refusal.line.requirement) && found.checks[index]!.checklist.checks.some((check) => check.code === 'CERTIFICATE' && check.state === 'BLOCKED')
+        if (refusal && saidAlready) {
+          // …in the gate's words, which name the way out; a product without sizes of its own needs those first, so that is said too.
+          const style = await tools.tx.style.findUnique({ where: { id: draft.styleId }, select: { sizes: true } })
+          const entry = checks[index]!
+          const path = `certificate/${draft.styleId}`
+          checks[index] = {
+            ...entry,
+            checklist: { ...entry.checklist, checks: entry.checklist.checks.map((check) => (check.code === 'CERTIFICATE' && check.state === 'BLOCKED' ? { ...check, problems: [{ path, message: refusal.words }] } : check)) },
+            ...(style?.sizes.length === 0 ? { params: { ...entry.params, [path]: { noSizes: 1 } } } : {}),
+          }
+        }
         if (refusal && !saidAlready) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: refusal.words })
       }
       // owr-ov-b3 (BLOCKS B9): a work order of a DRAFT revision this person may release first ("Release revision N and start"): the

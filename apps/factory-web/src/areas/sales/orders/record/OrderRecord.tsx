@@ -87,6 +87,7 @@ import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
 import { useOrderProduction } from './overview/use-order-production' // F-SA-232: Overview's production read (the order's own pieces)
 import { useEndUndo } from './take-back/use-end-undo'
+import { onOrderUndone } from './take-back/undone-here'
 import { useOrderAsks } from './production/use-order-asks' // F-PT-103: the order's asks (the issues list)
 import { healthViewOf } from './production/now' // F-PT-404: the health mark through the page's one read
 import { useStyleSpecs } from './production/use-style-specs' // F-PT-401: the order's styles (What we make it to)
@@ -442,6 +443,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     afterWriteRef.current()
   }
   const onEnded = useEndUndo(useCallback(() => endedAgain.current(), []))
+  // An Undo pressed at the foot of the screen that was made before this page opened (a Confirm on the draft).
+  useEffect(() => onOrderUndone((undoneId) => (undoneId === orderId ? endedAgain.current() : undefined)), [orderId])
   const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
   // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).

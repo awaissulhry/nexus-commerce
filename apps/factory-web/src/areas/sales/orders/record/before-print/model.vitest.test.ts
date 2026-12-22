@@ -20,6 +20,11 @@ describe('what an order lacks before the print', () => {
     const rows = missingRowsOf({ state: 'READY', problems: [of('st-1'), of('st-2'), of('st-1')] }, [])
     expect(rows.map((row) => [row.code, row.products.map((product) => product.code)])).toEqual([['CERTIFICATE', ['st-1', 'st-2']]])
   })
+  it('a product without sizes of its own: its certificate needs the sizes first, and that is said', () => {
+    const of = (id: string, params?: Record<string, number>) => ({ ...problem('CERTIFICATE', 'LAW', params), product: { id, code: id } })
+    const rows = missingRowsOf({ state: 'READY', problems: [of('st-1', { noSizes: 1 }), of('st-2', { noSizes: 1 }), of('st-3')] }, [])
+    expect(rows.map((row) => [problemPhraseOf(row.problem!)?.key, row.products.length])).toEqual([['start.problem.CERTIFICATE_NO_SIZES', 2], ['start.problem.CERTIFICATE', 1]])
+  })
   it('a made-to-measure piece asks for its measures on this order, never for a size of the product', () => {
     const [row] = missingRowsOf({ state: 'READY', problems: [problem('SIZE_RANGE', 'WARN', { line: 30, size: 'made to measure', range: '' })] }, [])
     expect(row).toMatchObject({ solver: 'OFFICE' })

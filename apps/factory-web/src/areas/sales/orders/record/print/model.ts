@@ -131,6 +131,7 @@ export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>):
   const params = problem.params ?? {}
   // A number or name the words need and the API did not send: its words say it.
   if ((NEEDS[problem.code] ?? []).some((name) => params[name] === undefined)) return null
+  if (problem.code === 'CERTIFICATE' && params.noSizes === 1) return { key: 'start.problem.CERTIFICATE_NO_SIZES', params }
   if (isMeasured(problem) && params.line !== undefined) return { key: 'start.problem.SIZE_MEASURED', params }
   // vid PR-17: a size out of the range with its line, size and range — those words; none sent: the warning's general words.
   if (problem.code === 'SIZE_RANGE' && params.line !== undefined && params.size !== undefined && params.range !== undefined) {

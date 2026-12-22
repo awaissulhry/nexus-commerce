@@ -62,6 +62,7 @@
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
       "BATCH_NUMBER": "The company has no batch number series: an administrator sets one up in Admin › Documents & numbering.",
       "CERTIFICATE": "No valid certificate covers it. Without the certificate the law does not let the work start.",
+      "CERTIFICATE_NO_SIZES": "No valid certificate covers it, and it has no sizes yet: give the product its sizes first, then the certificate. Without it the law does not let the work start.",
       "COMPLIANCE_GATE": "A paper that the law asks is missing. Without it the work does not start.",
       "CREDIT_HOLD": "The customer's credit is on hold: the work starts once finance lets it through.",
       "HOLDS": "It is on hold: quality releases the hold before the release.",
