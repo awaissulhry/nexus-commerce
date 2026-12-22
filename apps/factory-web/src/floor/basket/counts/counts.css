@@ -2,7 +2,7 @@
 .fw-cnt {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-density-target-gap);
+  gap: var(--nds-density-gap);
   margin: 0;
   padding: 0;
   list-style: none;

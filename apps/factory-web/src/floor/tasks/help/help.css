@@ -71,7 +71,7 @@
 .fw-six {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--nds-density-target-gap);
+  gap: var(--nds-density-gap);
 }
 .fw-six-tile.nds-floor-btn {
   flex-direction: column;

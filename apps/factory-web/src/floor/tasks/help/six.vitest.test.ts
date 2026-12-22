@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -77,6 +78,24 @@ describe('the window', () => {
     const urdu = view('ur')
     expect(urdu).toContain('کوئی زخمی ہے')
     expect(urdu).toContain('Someone is hurt')
+  })
+})
+
+describe('it fits one look on a phone (390 × 844)', () => {
+  const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+  it('two pictures a row, parted by the floor\'s own gap and never by the 48 px between targets; no word is cut inside', () => {
+    const help = css('./help.css')
+    const six = help.slice(help.indexOf('.fw-six {'), help.indexOf('.fw-six-state'))
+    expect(six).toContain('grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));')
+    expect(six).toContain('gap: var(--nds-density-gap);')
+    expect(six).not.toContain('target-gap')
+    expect(six).toContain('hyphens: none;')
+    // Red row 88, three rows of 112, two gaps of 16 between them and one above, under a head of 60 and over a bar of 73: the rest is free.
+    expect(60 + 16 + 28 + 16 + 88 + 16 + 3 * 112 + 2 * 16 + 73).toBeLessThan(844)
+    const floor = css('../../floor.css')
+    expect(floor).toMatch(/@container nds-floor-frame \(max-width: 479\.98px\) \{[\s\S]*?--nds-density-target-gap: var\(--nds-density-gap\);/)
+    expect(floor).toMatch(/:is\(\.nds-floor-btn-label, \.nds-floor-tile-label\) \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
   })
 })
 

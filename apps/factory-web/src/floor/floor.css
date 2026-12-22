@@ -64,7 +64,24 @@
 .nds-floor-frame .nds-floor-tiles[data-columns] .nds-floor-tile-label {
   align-self: start;
 }
+/* A word is never cut in the middle ("Maintenan-ce", "Ho/me"): a button is never narrower than its longest word, and no word gets a hyphen. */
+.nds-floor-frame :is(.nds-floor-btn-label, .nds-floor-tile-label) {
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
 @container nds-floor-frame (max-width: 479.98px) {
+  /* On a phone the 48 px between targets made holes on every page and pushed buttons off the screen: there the floor's own gap parts them
+     (every target is 48 px and more by itself). A tile has less room inside and its word the text's size, so "Maintenance" stands whole in
+     half a phone. */
+  .nds-floor-frame > * {
+    --nds-density-target-gap: var(--nds-density-gap);
+  }
+  .nds-floor-frame .nds-floor-tile {
+    padding: var(--nds-space-12);
+  }
+  .nds-floor-frame .nds-floor-tile-label {
+    font-size: var(--nds-density-font-body);
+  }
   /* VS23 — at phone width a two-column grid of tiles broke its words ("formazio-ne"): one tile a row. */
   .nds-floor-frame .nds-floor-tiles[data-columns='2'] {
     grid-template-columns: minmax(0, 1fr);
@@ -356,6 +373,12 @@
    Problem and Steps 560, the handover 640). ONE size, `--fw-floor-window`; a phone keeps the DS sheet (modalSheet.css, under 720 px).
    Kept: the two `xl` task windows (the team leader's override and Cut anyway: the PIN pad beside what it signs, made to fit a tablet
    without scrolling) are no design window. `max-width: 100%` (the DS Modal's) keeps it inside a narrow window. */
+/* The same on a phone for the floor's windows (they stand outside the frame). */
+@media (max-width: 479.98px) {
+  .nds-modal.fw-floor-dialog {
+    --nds-density-target-gap: var(--nds-density-gap);
+  }
+}
 .fw-floor-dialog {
   --fw-floor-window: 640px;
 }
