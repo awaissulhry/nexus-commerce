@@ -5,7 +5,7 @@ import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-d
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type Clock } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { strangeAccounts, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
