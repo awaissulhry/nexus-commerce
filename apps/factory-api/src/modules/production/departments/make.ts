@@ -23,7 +23,11 @@ const NUMBER_LOCK = 'factory.department'
 
 export function refused(code: DepartmentRefusal, facts: { readonly code?: string; readonly names?: string } = {}): DomainError {
   const message = departmentRefusalWords(code, 'en', facts)
-  return new DomainError(code === 'NAME_EMPTY' || code.startsWith('ORDER_') ? 'validation_failed' : 'conflict', message, [{ path: `refusal/${code}`, message }])
+  return new DomainError(code === 'NAME_EMPTY' || code.startsWith('ORDER_') ? 'validation_failed' : 'conflict', message, [
+    { path: `refusal/${code}`, message },
+    // What stands in the way, for a screen that says the refusal in its own language.
+    ...(facts.names ? [{ path: 'refusal/names', message: facts.names }] : []),
+  ])
 }
 
 export const officeActor = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)

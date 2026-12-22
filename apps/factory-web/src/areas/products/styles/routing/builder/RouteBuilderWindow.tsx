@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import type { DepartmentWork } from '@nexus/factory-domain/production/departments/ready'
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { DepartmentAnswer } from '../../../../../lib/department/model'
 import { readDepartments } from '../../../../../lib/department/use-departments'
@@ -8,7 +9,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import type { RouteParty } from '../route/api'
 import { deptLooksOf, totalMinutesOf, type Words } from '../route/model'
 import { createTemplate, readCustomers, readRouteSources, readTemplates, setTemplateOpen, type RouteSource, type RouteTemplate } from './api'
-import { addDepartment, orderDepartments, renameDepartment, setDepartmentOpen } from './departments-api'
+import { addDepartment, orderDepartments, renameDepartment, sayWork, setDepartmentOpen } from './departments-api'
 import { manageRowsOf, nameProblemOf, orderAfterMove, renameOf, withDepartment } from './manage'
 import {
   addStep,
@@ -102,7 +103,9 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
   const [manage, setManage] = useState(false)
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
+  const [works, setWorks] = useState<Readonly<Record<string, DepartmentWork>>>({})
   const [newName, setNewName] = useState('')
+  const [newWork, setNewWork] = useState<DepartmentWork | ''>('')
   const [manageBusy, setManageBusy] = useState(false)
   const [manageProblem, setManageProblem] = useState<Words | null>(null)
   const [manageDone, setManageDone] = useState<Words | null>(null)
@@ -291,17 +294,39 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
       setManageProblem(refused)
       return
     }
+    if (newWork === '') {
+      setManageProblem({ key: 'manage.work.first' })
+      return
+    }
     const name = newName.trim()
-    const made = await manageAct(() => addDepartment(api, name), () => ({ key: 'manage.done.added', params: { name } }))
+    const work = newWork
+    const made = await manageAct(() => addDepartment(api, name, work), () => ({ key: 'manage.done.added', params: { name } }))
     if (made) {
       setFresh((current) => new Set([...current, made.id]))
       setNewName('')
+      setNewWork('')
     }
+  }
+  /** "What happens here?" of a department that is there already: the answer chosen in its row. */
+  const saveWork = async (departmentId: string) => {
+    const work = works[departmentId]
+    const row = departments.find((each) => each.id === departmentId)
+    const look = looks.find((each) => each.id === departmentId)
+    if (work === undefined || !row || !look) return
+    const saved = await manageAct(() => sayWork(api, row, work), () => ({ key: 'manage.done.work', params: { name: look.dept.shortName } }))
+    if (saved)
+      setWorks((current) => {
+        const next = { ...current }
+        delete next[departmentId]
+        return next
+      })
   }
   const manageModel: ManageViewModel = {
     rows: manageRowsOf(looks, fresh),
     drafts,
+    works,
     newName,
+    newWork,
     addHeld: manageBusy ? { key: 'held.busy' } : null,
     busy: manageBusy,
     problem: manageProblem,
@@ -358,6 +383,15 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
                 setNewName(text)
                 setManageProblem(null)
               },
+              onNewWork: (work) => {
+                setNewWork(work)
+                setManageProblem(null)
+              },
+              onWork: (departmentId, work) => {
+                setWorks((current) => ({ ...current, [departmentId]: work }))
+                setManageProblem(null)
+              },
+              onSaveWork: (departmentId) => void saveWork(departmentId),
               onAddDepartment: () => void addNew(),
             }}
           />

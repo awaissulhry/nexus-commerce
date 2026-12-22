@@ -298,6 +298,22 @@
 .fw-rb-mrow {
   cursor: default;
 }
+/* a row that also says what happens there may take a second line (a narrow list, a phone) */
+.fw-rb-mrow,
+.fw-rb-mnew {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 2.75rem;
+  padding-block: var(--nds-space-4);
+}
+.fw-rb-mwork {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
 .fw-rb-mrow[data-closed] {
   background: var(--nds-surface-sunken);
 }

@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { ChevronDown, ChevronUp, Lock, LockOpen, Plus, SlidersHorizontal } from 'lucide-react'
+import type { DepartmentWork } from '@nexus/factory-domain/production/departments/ready'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { Words } from '../../route/model'
-import { DEPARTMENT_NAME_MAX, type ManageRow } from '../manage'
+import { DEPARTMENT_NAME_MAX, goesOnFloor, type ManageRow } from '../manage'
 import '../../../../../../lib/department/department.css'
 import { DeptFlag } from './DeptFlag'
+import { WorkSelect } from './WorkSelect'
 import '../builder.css'
 
 /**
@@ -23,13 +25,19 @@ import '../builder.css'
  * owr-s4-11 (look SP-11, prototype prod.js routeBuilder + rbManage + deptAdd): Manage pressed stays outlined with the primary's tint
  * (builder.css); the ↑ ↓ are the design's chevrons (its route rows' arrows); "Add" is solid — a press without a name, or with a name
  * that is there already, says why under the list (the design's sayBad / "dup"), only a running write holds it.
+ * "What happens here?": a choice beside the name of a new department (asked before Add) and of one whose work may still be said; there
+ * another answer waits for Save, with what it means under it, because a department the floor works with keeps its name for good.
  */
 
 export interface ManageViewModel {
   readonly rows: readonly ManageRow[]
   /** What is typed in a row's name field, by department id (absent: its name as it is). */
   readonly drafts: Readonly<Record<string, string>>
+  /** What happens there, chosen in a row and not saved yet, by department id. */
+  readonly works: Readonly<Record<string, DepartmentWork>>
   readonly newName: string
+  /** What happens in the new department ('' = not said yet). */
+  readonly newWork: DepartmentWork | ''
   /** Why Add is held: only a write running (owr-s4-11: a missing or taken name is said when Add is pressed). */
   readonly addHeld: Words | null
   readonly busy: boolean
@@ -44,7 +52,11 @@ export interface ManageViewActions {
   readonly onLock: (departmentId: string, open: boolean) => void
   /** owr-s4-6b: one place up (-1) or down (+1) in the factory's order. */
   readonly onMove: (departmentId: string, delta: -1 | 1) => void
+  /** Another answer to "What happens here?" in a row: kept until Save. */
+  readonly onWork: (departmentId: string, work: DepartmentWork) => void
+  readonly onSaveWork: (departmentId: string) => void
   readonly onNewName: (text: string) => void
+  readonly onNewWork: (work: DepartmentWork) => void
   readonly onAddDepartment: () => void
 }
 
@@ -123,6 +135,7 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
                 <span className="fw-rb-name">{row.dept.shortName}</span>
               </>
             )}
+            {row.work && <WorkSelect value={model.works[row.id] ?? row.work} label={t('manage.work.of', { name: row.dept.shortName })} disabled={model.busy} onChange={(work) => actions.onWork(row.id, work)} />}
             {row.closed && <Tag tone="warning">{t('manage.closed')}</Tag>}
             {row.fresh && <Tag tone="neutral">{t('builder.new')}</Tag>}
             <span className="fw-rb-grow" />
@@ -140,6 +153,14 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
             {/* owr-s4-6b (D4): ↑ ↓ end every row, so they stand in one column (a floor department has no lock). */}
             <ToolbarButton icon={<ChevronUp size={16} />} label={t('manage.upOf', { name: row.dept.shortName })} disabled={model.busy || !row.up} data-fw-move={`${row.id}:-1`} onClick={() => move(row.id, -1)} />
             <ToolbarButton icon={<ChevronDown size={16} />} label={t('manage.downOf', { name: row.dept.shortName })} disabled={model.busy || !row.down} data-fw-move={`${row.id}:1`} onClick={() => move(row.id, 1)} />
+            {row.work && model.works[row.id] !== undefined && model.works[row.id] !== row.work && (
+              <span className="fw-rb-mwork">
+                <span className="fw-rb-hint">{row.floorReady ? null : t(goesOnFloor(model.works[row.id]!) ? 'manage.work.onFloor' : 'manage.work.notOnFloor')}</span>
+                <Button size="sm" variant="primary" disabled={model.busy} onClick={() => actions.onSaveWork(row.id)}>
+                  {t('manage.work.save')}
+                </Button>
+              </span>
+            )}
             {/* owb-pd-lm14 (prototype routeBuilder in Manage): no "+" while managing — adding to the route is the list's job, Manage off. */}
           </li>
         ))}
@@ -159,9 +180,11 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
               }
             }}
           />
+          <WorkSelect value={model.newWork} label={t('manage.work.ofNew')} disabled={model.busy} onChange={actions.onNewWork} />
           <Button size="sm" heldReason={model.addHeld ? say(model.addHeld) : null} onClick={actions.onAddDepartment}>
             <Plus size={13} aria-hidden /> {t('manage.add')}
           </Button>
+          {model.newWork !== '' && <span className="fw-rb-mwork fw-rb-hint">{t(goesOnFloor(model.newWork) ? 'manage.work.onFloor' : 'manage.work.notOnFloor')}</span>}
         </li>
       </ul>
       <div aria-live="polite" className="fw-rb-notes">
