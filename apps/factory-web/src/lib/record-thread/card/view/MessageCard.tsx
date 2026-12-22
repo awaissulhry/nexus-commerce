@@ -94,6 +94,9 @@ export interface CardActions {
   onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
   /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through, for the same people (`mayHide`). Absent: no button. */
   onHideFile?: (fileId: string, from: 'brand' | 'floor') => void
+  /** The designer's wall: the host's small button at a message's corner ("Pass to Dina"), and its line under the words ("passed on by Sam"). */
+  quickOf?: (message: CardMessage) => ReactNode
+  noteOf?: (message: CardMessage) => ReactNode
 }
 
 /** tw- W2.2: a row whose door the host does not give is not drawn. */
@@ -203,7 +206,9 @@ export function MessageCard({
     : message.authorKind === 'PARTY'
       ? bridge
         ? t('org.customer')
-        : context.partyName
+        : context.partyName === message.author
+          ? null // a designer reads the customer's name in place of the person's: once is enough
+          : context.partyName
       : message.authorKind === 'WORKER' && !message.room
         ? real
           ? t('org.shownAs', { name: real.shownName })
@@ -258,6 +263,18 @@ export function MessageCard({
         <p className="fw-rt-bline is-quiet is-waits" role="note">
           <Clock size={13} aria-hidden />
           <span>{PAPER_WAITS_WORDS.office[locale === 'it' ? 'it' : 'en']}</span>
+          {foot}
+        </p>
+      ),
+    })
+  }
+  const wall = readOnly ? null : (actions?.noteOf?.(message) ?? null)
+  if (wall !== null) {
+    end.push({
+      key: 'wall',
+      draw: (foot) => (
+        <p className="fw-rt-bline is-quiet">
+          {wall}
           {foot}
         </p>
       ),
@@ -377,7 +394,7 @@ export function MessageCard({
       run={place}
       flash={flash}
       readOnly={readOnly}
-      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null }}
+      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null, extra: readOnly ? null : actions?.quickOf?.(message) }}
       // F-SA-265: a message about a part of its record (a line, a shipment…) jumps back to its row on the page.
       top={
         <>

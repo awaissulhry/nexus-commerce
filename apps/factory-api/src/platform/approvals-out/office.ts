@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
@@ -29,6 +30,11 @@ import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
 import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
 import { passChecks } from '../overrides/overrides'
+import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
+import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
+import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
+import { designGone, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
+import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 // owr-s1-r5-2: an order's design approvals include the artwork asked on the Draft / Sent order it was confirmed from (read through).
@@ -89,10 +95,14 @@ function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof sc
  * on-the-order.ts maySeeOrder, the ONE rule); a caller with orders.view.own who does not see the order: not found. Every other
  * kind and record type keeps the record's own right (`needs`). Its only read is GET /approvals-out?recordType&recordId of that one
  * record, its ARTWORK / PROOF requests only — never GET /approvals-out/:requestId, never a withdraw (the record's write right).
+ * The designer's wall: asking the customer is the office's. A factory designer asks only on an order whose customer the office lets them
+ * write to, in the portal alone: never by mail, never to an address or a contact, and no link is ever answered to them. Below that step
+ * the ask is refused (the finished design goes to the office with the same press: ./design-to-office.ts), and what they read is that a design
+ * waits or is approved, not the customer's words (`forDesigner`); a change the customer asks is left out: it is the office's to pass on.
  */
 export const DESIGN_KINDS: readonly ApprovalKind[] = Object.freeze(['ARTWORK', 'PROOF'])
 // owr-s1-r5-1: + a Draft or Sent order (its PortalOrderRequest: an ARTWORK), on the same "on the order" rule (a request's follow counts).
-const DESIGN_RECORDS: readonly string[] = Object.freeze(['SalesOrder', 'SalesOrderLine', ORDER_REQUEST_RECORD])
+export const DESIGN_RECORDS: readonly string[] = Object.freeze(['SalesOrder', 'SalesOrderLine', ORDER_REQUEST_RECORD])
 
 /** The order of a design record: the order itself, a line's order, or the Draft / Sent order's request (null: none). */
 async function orderOfDesignRecord(client: Client, recordType: string, recordId: string): Promise<{ readonly salesOrderId: string } | { readonly requestId: string } | null> {
@@ -106,7 +116,7 @@ async function orderOfDesignRecord(client: Client, recordType: string, recordId:
  * The designer's path on a record: 'none' (not a design record, a record of no customer, or no orders.view.own over it — the
  * record's own right decides), 'off' (orders.view.own, but the caller does not see the order: not found), 'on'.
  */
-async function designerPath(client: Client, context: OfficeContext, recordType: string, recordId: string, record: { readonly companyId: string; readonly partyId: string | null }): Promise<'none' | 'off' | 'on'> {
+export async function designerPath(client: Client, context: OfficeContext, recordType: string, recordId: string, record: { readonly companyId: string; readonly partyId: string | null }): Promise<'none' | 'off' | 'on'> {
   if (!DESIGN_RECORDS.includes(recordType) || !record.partyId) return 'none'
   const scope = { companyId: record.companyId, partyId: record.partyId }
   if (!can(actorOf(context), ORDERS_VIEW_OWN, scope)) return 'none'
@@ -127,8 +137,32 @@ async function ownRequestsWhere(client: Client, recordType: string, recordId: st
   return carried ? [own, carried] : [own]
 }
 
-/** A view read on the designer's path: it never withdraws (that stays the record's write right). */
-const withoutWithdraw = <T extends { readonly may: { readonly withdraw: boolean } }>(view: T): T => ({ ...view, may: { ...view.may, withdraw: false } })
+type OfficeView = Awaited<ReturnType<typeof officeView>>
+
+/** The conversation the wall asks about: a line's design is its order's. */
+export async function wordsOfDesign(client: Client, recordType: string, recordId: string, record: { readonly companyId: string; readonly partyId: string | null }): Promise<{ readonly type: string; readonly id: string; readonly scope: WallScope }> {
+  const order = DESIGN_RECORDS.includes(recordType) ? await orderOfDesignRecord(client, recordType, recordId) : null
+  const at = { companyId: record.companyId, siteId: null, partyId: record.partyId }
+  const place = order === null ? { type: recordType, id: recordId } : 'salesOrderId' in order ? { type: 'SalesOrder', id: order.salesOrderId } : { type: ORDER_REQUEST_RECORD as string, id: order.requestId }
+  return { ...place, scope: await wallScopeOf(client, { recordType: place.type, recordId: place.id, ...at }) }
+}
+
+/**
+ * A view read on the designer's path: it never withdraws (that stays the record's write right), and it holds no way to a person of the
+ * customer (no link, no address, no contact). `words`: the designer reads the customer's words here; else the answer is its yes or no.
+ */
+function forDesigner(view: OfficeView, words: boolean, passed = false): OfficeView {
+  const may = { ...view.may, withdraw: false }
+  if (words) return { ...view, contactId: null, links: [], may }
+  return {
+    ...view,
+    answer: view.answer ? { ...view.answer, typedName: '', words: passed ? view.answer.words : null, personName: null, markup: passed ? view.answer.markup : null } : null,
+    decidedForParty: view.decidedForParty ? { ...view.decidedForParty, evidence: null } : null,
+    contactId: null,
+    links: [],
+    may,
+  }
+}
 // ── end owb-b8 ──
 
 // ---- what the office reads ----------------------------------------------------------------------------------------------
@@ -286,10 +320,15 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   const scope = scopeOf(record)
   // owb-b8: today's reader (partners.approvals.view + the record's view), else the designer's path on a design record.
   let designOnly = false
+  let words = true // the designer's wall
   if (!can(actor, PARTNERS_APPROVALS_VIEW, scope) || !can(actor, adapter.view, scope)) {
     const path = can(actor, PARTNERS_APPROVALS_ASK, scope) ? await request.withClient((client) => designerPath(client, context, recordType, recordId, record)) : 'none'
     if (path === 'off') throw new NotFoundError('Record not found.')
-    if (path === 'on') designOnly = true
+    if (path === 'on') {
+      designOnly = true
+      const place = await request.withClient((client) => wordsOfDesign(client, recordType, recordId, record))
+      words = readsCustomerWords(actor, place.type, place.scope)
+    }
     else needs(actor, adapter, scope, 'view')
   }
   const rows = await request.withClient((client) =>
@@ -300,15 +339,17 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
   const views = await request.withClient(async (client) => {
     const read = await officeReads(client, rows)
+    const passed = designOnly && !words ? await passedChanges(client, context.actorId, rows.map((row) => row.id)) : new Set<string>()
     const out = []
     for (const row of rows) {
+      if (!seesDesignAnswer(row.status, { words, passed: passed.has(row.id) })) continue // the designer's wall: a change the customer asks is the office's to pass on
       const view = await officeView(client, row, viewer, read)
-      out.push(designOnly ? withoutWithdraw(view) : view)
+      out.push(designOnly ? forDesigner(view, words, passed.has(row.id)) : view)
     }
     return out
   })
   const kinds = designOnly ? adapter.kinds.filter((kind) => DESIGN_KINDS.includes(kind)) : [...adapter.kinds]
-  return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views }
+  return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views, ...(designOnly ? { toOffice: !words } : {}) }
 }
 
 // ---- ask ---------------------------------------------------------------------------------------------------------------------
@@ -440,7 +481,8 @@ export async function writeAskInCommand(tools: CommandTools, ask: AskToWrite): P
 }
 
 /** POST /approvals-out. */
-export async function askApproval(request: FastifyRequest, body: AskBody, idempotencyKey?: string, first?: AskFirst) {
+export async function askApproval(request: FastifyRequest, given: AskBody, idempotencyKey?: string, first?: AskFirst) {
+  let body = given
   const { context, actor } = officeOf(request)
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()
@@ -454,6 +496,10 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   const path = DESIGN_KINDS.includes(body.kind) && can(actor, PARTNERS_APPROVALS_ASK, scope) && !can(actor, adapter.ask, scope) ? await request.withClient((client) => designerPath(client, context, body.recordType, body.recordId, record)) : 'none'
   if (path === 'off') throw new NotFoundError('Record not found.')
   if (path === 'none') needs(actor, adapter, scope, 'ask')
+  // The designer's wall: the office asks the customer; a designer only where the office lets them write to it, and only in the portal.
+  const place = await request.withClient((client) => wordsOfDesign(client, body.recordType, body.recordId, record))
+  assertTellsCustomer(context, place.type, place.scope, 'ONLY_OFFICE_ASKS')
+  if (path === 'on') body = { ...body, send: false, email: undefined, contactId: undefined, sendOutside: undefined }
   if (record.held && !first) throw new InvalidStateError(record.held) // gh-s1-rest (S1-B2): with `first`, the command's re-read decides
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
@@ -518,7 +564,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
   const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(body.question.trim()), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: inLanguage(facts.refs.own(body.question.trim()), locale), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(
@@ -544,13 +590,20 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
       const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
+      // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
+      if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
+        const at = { type: place.type as OrderType, id: place.id }
+        const whose = await designSent(tools, at, requestId, context.actorId)
+        if (path === 'on' || whose.length > 0) await designGone(tools, at, context.actorId, whose)
+      }
       return { requestId, outboundId }
     },
   )
   const row = (await request.withClient((client) => readOfficeRow(client, result.requestId)))!
   const read = await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId }))
-  const view = path === 'on' ? withoutWithdraw(read) : read // owb-b8
+  const view = path === 'on' ? forDesigner(read, true) : read // owb-b8
   if (replayed) return { request: view, url: null, delivery: null }
+  if (path === 'on') return { request: view, url: null, delivery: null } // the designer's wall: no link is theirs to pass on
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { request: view, url, delivery: null }
   const delivery = await deliverMail(systemCallerOf(request)(context.tenantId), result.outboundId, requestMail(locale, mailFacts, url).body, sender?.name ?? null, auth.clock)
@@ -599,5 +652,6 @@ async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId:
   const revoked = await revokeLinksInCommand(tools, current, byId)
   await closeTasksInCommand(tools, { recordType: RECORD, recordId: current.id, sourceKey: sourceKeyOf(current.id), status: 'CANCELLED', doneById: null })
   tools.audit({ recordType: RECORD, recordId: current.id, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
+  await designWithdrawn(tools, current.id, byId) // the designer's wall: the design that went with it waits again
   tools.emit({ type: 'approval_request.withdrawn', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind: current.kind as ApprovalKind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
 }

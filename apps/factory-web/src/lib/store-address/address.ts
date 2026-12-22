@@ -80,6 +80,9 @@ export function storeAddressOf(url: string | null | undefined): StoreAddress | n
   return localAddressOf(url) ?? s3AddressOf(url)
 }
 
+/** A PDF's address (the type it was signed for): no browser draws it in an `<img>`. */
+export const isPdfAddress = (url: string | null | undefined): boolean => /\|application\/pdf\b/i.test(storeAddressOf(url)?.identity ?? '')
+
 /** A store address that is over (or about to be): drawing it would only earn a 403. Any other address is never dead. */
 export function isDead(url: string | null | undefined, now: number): boolean {
   const address = storeAddressOf(url)

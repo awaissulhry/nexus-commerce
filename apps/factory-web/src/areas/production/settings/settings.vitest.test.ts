@@ -7,7 +7,7 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { Rules } from './api'
 import { designScreen } from './fixtures'
-import { bundleHeld, changeProblem, draftOf, floorRulesCan, impactOf, planOf, readinessOf, StepUpCancelled, subjectBody, tabOf, withStepUp } from './model'
+import { bundleHeld, changeProblem, draftOf, floorRulesCan, heldFor, impactOf, letterBasis, letterDayIn, planOf, readinessOf, StepUpCancelled, subjectBody, tabOf, withStepUp } from './model'
 import { FloorRulesView } from './view/FloorRulesView'
 
 const TOPS = [...new Set(Object.keys(CATALOGUE.en['floor-rules'] ?? {}).map((key) => key.split('.')[0]!))]
@@ -45,6 +45,25 @@ describe('Floor rules (SCR-074): the monitoring switch', () => {
     expect(planOf(fresh, { ...draftOf(fresh), basisKind: 'NOT_REQUIRED', reference: 'Parere avv. Esempio, 2/10/2026' })).toMatchObject({ action: 'legalBasis', held: null, stepUp: false })
   })
 
+  it('outside Italy one plain question: the day the workers got the letter; Italy keeps its three answers', () => {
+    const fresh = rules({ isDefault: true, legalBasis: null, version: null })
+    const empty = draftOf(fresh)
+    const given = { ...empty, ...letterBasis('2026-12-20') }
+    expect(letterDayIn(given)).toBe('2026-12-20')
+    // The day alone is enough: one press keeps it, no code is asked.
+    expect(planOf(fresh, given)).toMatchObject({ action: 'legalBasis', held: null, stepUp: false, changes: 1 })
+    expect(planOf(fresh, { ...given, ...letterBasis('') })).toMatchObject({ action: null, changes: 0 })
+    expect([heldFor('fr.held.basis', false), heldFor('fr.held.basis', true), heldFor('fr.held.reason', false), heldFor(null, false)]).toEqual(['fr.held.letter', 'fr.held.basis', 'fr.held.reason', null])
+    expect(readinessOf({ inItaly: false, rules: fresh, affected: AFFECTED }, null)).toMatchObject({ ready: false, lines: [{ key: 'fr.status.noLetter' }] })
+
+    const cases = Object.fromEntries(designScreen.cases.map((item) => [item.id, (item.model as { model: unknown }).model]))
+    const asks = draw(cases['abroad-no-letter'])
+    expect(asks).toContain('The workers got the letter on')
+    for (const word of ['RSU', 'INL', 'Statuto', 'L. 300/1970', 'legal basis']) expect(asks, word).not.toContain(word)
+    expect(draw(cases['abroad-letter'])).toContain('On record: The workers got the letter · 12/10/2026')
+    expect(draw(cases['default-no-basis'])).toContain('RSU')
+  })
+
   it('replacing the basis is its own call (no code); a reason or reference too long is held', () => {
     const current = rules()
     expect(planOf(current, { ...draftOf(current), reference: 'Accordo RSU 3/2027' })).toMatchObject({ action: 'legalBasis', stepUp: false, held: null })
@@ -54,9 +73,9 @@ describe('Floor rules (SCR-074): the monitoring switch', () => {
   })
 
   it('says readiness and a change’s reach in counts, never a name', () => {
-    expect(readinessOf({ rules: rules({ scanSubject: 'STATION', legalBasis: null }), affected: AFFECTED }, null)).toEqual({ ready: true, lines: [{ key: 'fr.status.station' }] })
-    expect(readinessOf({ rules: rules({ legalBasis: null }), affected: AFFECTED }, null).ready).toBe(false)
-    expect(readinessOf({ rules: rules(), affected: AFFECTED }, { workers: { active: 36, acknowledged: 35, notAcknowledged: 1 }, versions: [] }).lines[1]).toEqual({ key: 'fr.status.waiting', params: { count: 1 } })
+    expect(readinessOf({ inItaly: true, rules: rules({ scanSubject: 'STATION', legalBasis: null }), affected: AFFECTED }, null)).toEqual({ ready: true, lines: [{ key: 'fr.status.station' }] })
+    expect(readinessOf({ inItaly: true, rules: rules({ legalBasis: null }), affected: AFFECTED }, null).ready).toBe(false)
+    expect(readinessOf({ inItaly: true, rules: rules(), affected: AFFECTED }, { workers: { active: 36, acknowledged: 35, notAcknowledged: 1 }, versions: [] }).lines[1]).toEqual({ key: 'fr.status.waiting', params: { count: 1 } })
     expect(impactOf('WORKER', 'STATION', AFFECTED).map((line) => line.key)).toEqual(['fr.impact.narrow', 'fr.impact.devices', 'fr.impact.openOrders', 'fr.impact.keep'])
     expect(impactOf('STATION', 'WORKER', AFFECTED).map((line) => line.key)).toEqual(['fr.impact.widen', 'fr.impact.notAcknowledged', 'fr.impact.openOrders', 'fr.impact.keep'])
     expect(impactOf('WORKER', 'WORKER', AFFECTED)).toEqual([])

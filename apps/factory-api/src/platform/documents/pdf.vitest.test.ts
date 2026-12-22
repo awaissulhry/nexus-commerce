@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
-import type { CompanyLegal, DocumentInput } from '@nexus/factory-domain/documents/model'
+import { attachDocumentLogo, type CompanyLegal, type DocumentInput } from '@nexus/factory-domain/documents/model'
+import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
+import { BEFORE_DESIGN, READY_LOOKS, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
+import { PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
+import { lookSample } from '@nexus/factory-domain/documents/look/sample'
 import { composeLabel } from '@nexus/factory-domain/labels/model'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { renderLabelPdf } from './label-pdf'
 import { printableText } from './fonts'
-import { renderDocumentPdf } from './pdf'
-import { pdfPageCount, pdfStreams, pdfText } from './testing/pdf-text'
+import { footIsFull, renderDocumentPdf } from './pdf'
+import { pdfPageCount, pdfStreams, pdfText, pdfTextRuns } from './testing/pdf-text'
 
 // The renderer on its own: what a printed document says, read back from the PDF bytes. Every company, tax number and
 // address is FAKE (as in the FatturaPA fixtures: office code 000 has no tax office).
@@ -103,6 +107,20 @@ describe('renderDocumentPdf', () => {
     expect(text).toContain('€305.00')
   })
 
+  it('prints how to pay beside the totals, and why no VAT applies', async () => {
+    const invoice: DocumentInput = {
+      ...ddt(),
+      type: 'INVOICE_COPY',
+      language: 'en',
+      transport: null,
+      lines: [{ description: 'Leather jacket', quantity: '1', uom: 'PCS', unitPrice: '250', amountMinor: 25000, vatRate: '0', vatNature: 'N3.2' }],
+      totals: { netMinor: 25000, vat: [{ rate: '0', nature: 'N3.2', taxableMinor: 25000, vatMinor: 0, reason: 'Made-up law 41' }], grossMinor: 25000 },
+      payment: { method: 'MP05', bank: { iban: 'IT00X0000000000000000000000', bankName: 'Banca Finta', accountHolder: 'Pelletteria Fittizia S.r.l.' } },
+    }
+    const text = pdfText(await renderDocumentPdf(composeDocument(invoice)))
+    for (const expected of ['How to pay', 'Banca Finta · IT00 X000 0000 0000 0000 0000 000', 'Please write: 2026/000143', 'N3.2: Made-up law 41']) expect(text, expected).toContain(expected)
+  })
+
   // B-W2b-GF2 (G076): the fonts are embedded, so every European letter prints as written.
   it('prints Polish, Greek, Czech and Cyrillic as written (embedded fonts); only what the fonts lack becomes "?"', async () => {
     expect(printableText('Società € “x” — Łódź\n')).toBe('Società € “x” — Łódź ')
@@ -122,6 +140,133 @@ describe('renderDocumentPdf', () => {
     // owr-s3-7 (pin moved): Inter, the design system's font, no longer Liberation Sans (Arial's metrics).
     expect(pdf.toString('latin1')).toMatch(/\/BaseFont \/[A-Z]{6}\+Inter-Regular/)
     expect(sha256(await renderDocumentPdf(composeDocument(foreign)))).toBe(sha256(pdf))
+  })
+})
+
+describe('renderDocumentPdf without a look', () => {
+  // What the painter drew for each paper before there were looks (every text, box and line of its pages, hashed): not a point moved.
+  const DRAWN: Readonly<Record<Paper, string>> = {
+    INVOICE: '94edf430939ef9a2',
+    CREDIT_NOTE: '1aca9dadfa0d14fb',
+    PROFORMA: 'dda98afcc15ce08b',
+    QUOTE: 'bae4110fd527a24d',
+    ORDER_CONFIRMATION: '3f9890b32cc564ee',
+    DDT: '5ab115a94d202bd9',
+    PACKING_LIST: 'f57f8e9ceaf03479',
+    COMMERCIAL_INVOICE: '6421712033d20099',
+    PURCHASE_ORDER: 'c4efe383e7826767',
+  }
+  const drawn = (pdf: Buffer): string => createHash('sha256').update(pdfStreams(pdf).filter((stream) => / Tm\b/.test(stream) || /\bBT\b/.test(stream)).join('\n')).digest('hex').slice(0, 16)
+  it.each(PAPERS)('%s is drawn as it always was', async (paper) => {
+    expect(drawn(await renderDocumentPdf(composeDocument({ ...lookSample(paper, 'it', { ...COMPANY }, '2026-12-22'), payment: null, notes: 'Una nota' })))).toBe(DRAWN[paper])
+  })
+})
+
+describe('renderDocumentPdf with a look', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const dressed = (design: PaperDesign, paper: Paper, logo: (() => Promise<Uint8Array | null>) | null = null) => {
+    const company = attachLooks(attachDocumentLogo({ ...COMPANY }, logo ? { fileId: 'x', load: logo } : null), { [paper]: { id: null, revision: 1, design, colour: null } })
+    return lookSample(paper, 'en', company, '2026-12-22')
+  }
+
+  it.each(READY_LOOKS)('%s prints every word of every paper on its page, and the same bytes twice', async (style) => {
+    for (const paper of PAPERS) {
+      const document = composeDocument(dressed(readyDesign(style), paper))
+      const pdf = await renderDocumentPdf(document)
+      const text = pdfText(pdf).replace(/\s+/g, ' ')
+      for (const expected of [document.title, document.identity[0]!.value, ...document.totals.map((row) => row.value), ...document.facts.map((fact) => fact.value), ...document.signatures, 'Page 1 of 1']) expect(text, `${paper}: ${expected}`).toContain(expected)
+      expect(pdfPageCount(pdf), paper).toBe(1)
+      expect(sha256(await renderDocumentPdf(composeDocument(dressed(readyDesign(style), paper))))).toBe(sha256(pdf))
+    }
+  })
+
+  it('begun from the paper as it was, what a person adds is printed: words in the foot, a line, another edge', async () => {
+    const words = (id: string, en: string) => ({ id, kind: 'text' as const, words: { it: '', en }, size: 8, bold: false, italic: false, ink: 'TEXT' as const })
+    const design: PaperDesign = { ...BEFORE_DESIGN, edge: 'WIDE', top: [...BEFORE_DESIGN.top, { id: 'mine', cells: [{ at: 0, span: 12, thing: words('hello', 'Hello from the top') }] }], foot: [{ id: 'more', cells: [{ at: 0, span: 12, thing: words('bye', 'Goodbye from the foot') }] }, ...BEFORE_DESIGN.foot] }
+    const text = pdfText(await renderDocumentPdf(composeDocument(dressed(design, 'INVOICE')))).replace(/\s+/g, ' ')
+    for (const expected of ['Hello from the top', 'Goodbye from the foot', 'Page 1 of 1', '€2,488.80']) expect(text).toContain(expected)
+  })
+
+  /** Each text with the place it is drawn at (points from the page's left and bottom), in drawing order. */
+  const drawnAt = (pdf: Buffer): { text: string; x: number; y: number }[] => {
+    const places = pdfStreams(pdf).flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)])
+    const runs = pdfTextRuns(pdf)
+    expect(places).toHaveLength(runs.length)
+    return runs.map((text, index) => ({ text, x: Number.parseFloat(places[index]![1]!), y: Number.parseFloat(places[index]![2]!) }))
+  }
+
+  it.each(READY_LOOKS)('%s prints a deposit, a reason for no tax and a big sum each on its own line, every amount whole', async (style) => {
+    const totals = { netMinor: 2_074_000_000, vat: [{ rate: '0', nature: 'N3.1', taxableMinor: 2_074_000_000, vatMinor: 0, reason: 'Made-up reason' }], grossMinor: 2_074_000_000, depositMinor: 300_000 }
+    for (const narrow of [false, true]) {
+      const ready = readyDesign(style)
+      const after = [{ id: 'sum', cells: [{ at: 0, span: 5, thing: { id: 'totals', kind: 'totals' as const } }, { at: 6, span: 6, thing: { id: 'pay', kind: 'pay' as const } }] }, ...ready.papers.INVOICE.after.slice(1)]
+      const design: PaperDesign = narrow ? { ...ready, edge: 'WIDE', papers: { ...ready.papers, INVOICE: { ...ready.papers.INVOICE, after } } } : ready
+      const drawn = drawnAt(await renderDocumentPdf(composeDocument({ ...dressed(design, 'INVOICE'), currency: 'PKR', totals })))
+      const total = drawn.findIndex((run) => run.text === 'Net amount')
+      const rows = ['Net amount', 'No VAT (N3.1)', 'Total', 'Deposit already invoiced', 'N3.1: Made-up reason'].map((label) => drawn.slice(total).find((run) => run.text.trim() === label)!)
+      expect(rows.every(Boolean), `${style} ${narrow}`).toBe(true)
+      // Each stands under the one before, by its letters at least.
+      for (const [index, row] of rows.entries()) if (index > 0) expect(rows[index - 1]!.y - row.y, row.text).toBeGreaterThan(8)
+      for (const [index, amount] of ['PKR 20,740,000.00', 'PKR 0.00', 'PKR 20,740,000.00', '-PKR 3,000.00'].entries()) {
+        const beside = drawn.find((run) => run.y === rows[index]!.y && run.text === amount)
+        expect(beside, `${rows[index]!.text}: ${amount}`).toBeDefined()
+        expect(beside!.x).toBeGreaterThan(rows[index]!.x)
+      }
+    }
+  })
+
+  it('prints the legal line and the page number on every page, however many words stand at the foot: what finds no room stands under the lines', async () => {
+    const words = Array.from({ length: 60 }, (_, index) => `Condition ${index + 1}`).join('\n')
+    const long = { id: 'long', kind: 'text' as const, words: { it: '', en: words }, size: 8, bold: false, italic: false, ink: 'TEXT' as const }
+    const clear = readyDesign('CLEAR')
+    for (const foot of [[{ id: 'l', cells: [{ at: 0, span: 12, thing: long }] }, ...clear.foot], [{ id: 'l', cells: [{ at: 0, span: 6, thing: { id: 'legal', kind: 'legal' as const } }, { at: 6, span: 4, thing: long }, { at: 10, span: 2, thing: { id: 'page', kind: 'page' as const } }] }]]) {
+      const document = composeDocument(dressed({ ...clear, foot }, 'INVOICE'))
+      expect(await footIsFull(document)).toBe(true)
+      const pdf = await renderDocumentPdf(document)
+      const pages = pdfPageCount(pdf)
+      const text = pdfText(pdf)
+      expect(pages).toBe(2)
+      expect(text.match(/Pelletteria Fittizia S\.r\.l\. · Registered office/g)).toHaveLength(pages)
+      expect(text.match(/Page \d of 2/g)).toEqual(['Page 1 of 2', 'Page 2 of 2'])
+      expect(text.match(/Condition 60/g)).toHaveLength(1)
+    }
+    expect(await footIsFull(composeDocument(dressed(clear, 'INVOICE')))).toBe(false)
+  })
+
+  it('goes over as many pages as 200 lines with long words need: the head on each, the totals and the notice once, at the end', async () => {
+    const input = dressed(readyDesign('CLEAR'), 'INVOICE')
+    const lines = Array.from({ length: 200 }, (_, index) => ({ ...input.lines[index % 4]!, description: `Line ${index + 1} ${'with many long words '.repeat(index % 6)}` }))
+    const pdf = await renderDocumentPdf(composeDocument({ ...input, lines }))
+    const pages = pdfPageCount(pdf)
+    expect(pages).toBeGreaterThan(5)
+    const text = pdfText(pdf)
+    expect(text.match(/\bWhat\b/g)).toHaveLength(pages)
+    expect(text).toContain(`Page ${pages} of ${pages}`)
+    expect(text.match(/€2,488\.80/g)).toHaveLength(1)
+    expect(text.match(/Courtesy copy/g)).toHaveLength(1)
+    for (const line of [1, 77, 200]) expect(text).toContain(`Line ${line}`)
+  })
+
+  it('is never refused for a picture: a logo that is not there or cannot be read is left out', async () => {
+    for (const load of [async () => null, async () => Buffer.from('not a picture'), async () => Promise.reject(new Error('the store does not answer'))]) {
+      const pdf = await renderDocumentPdf(composeDocument(dressed(readyDesign('BAND'), 'INVOICE', load)))
+      expect(pdfText(pdf)).toContain('Pelletteria Fittizia S.r.l.')
+    }
+    expect((await renderDocumentPdf(composeDocument(dressed(readyDesign('BAND'), 'INVOICE', async () => PNG)))).toString('latin1')).toMatch(/\/Subtype \/Image/)
+  })
+
+  it('reads a picture of the look from the company’s files', async () => {
+    const clear = readyDesign('CLEAR')
+    const fileId = '0199f0a0-0000-7000-8000-000000000009'
+    const design: PaperDesign = { ...clear, foot: [{ id: 'pic', cells: [{ at: 0, span: 3, thing: { id: 'stamp', kind: 'picture', fileId, height: 10 } }] }, ...clear.foot] }
+    const asked: string[] = []
+    const pictures = async (id: string) => {
+      asked.push(id)
+      return PNG
+    }
+    const company = attachLooks({ ...COMPANY }, { QUOTE: { id: null, revision: 1, design, colour: null, pictures } })
+    await renderDocumentPdf(composeDocument(lookSample('QUOTE', 'en', company, '2026-12-22')))
+    expect(asked).toEqual([fileId])
   })
 })
 

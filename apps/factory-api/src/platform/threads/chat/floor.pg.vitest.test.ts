@@ -83,8 +83,8 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
     const read = await readThread(owner(), { type: 'SalesOrder', id: order }, { limit: 50, withFloor: true })
     const ofBasket = read.messages.find((message) => message.id === basket)
     const ofPlain = read.messages.find((message) => message.id === plain.messageId)
-    expect(ofBasket?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'SEED-WO-0001', basketCode: bundle.code })
-    expect(ofPlain?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'SEED-WO-0001', basketCode: null })
+    expect(ofBasket?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'SEED-WO-0001', basketCode: bundle.code, open: true })
+    expect(ofPlain?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'SEED-WO-0001', basketCode: null, open: true })
   })
 
   it('an office note of the work order that is NOT for the floor never shows', async () => {
@@ -142,6 +142,44 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
     expect(refused.code).toBe('validation_failed')
     expect(refused.issues[0]).toMatchObject({ path: 'refusal/PICK_WORK_ORDER', message: 'This order has several work orders: pick the one for the floor.' })
     expect(refused.issues.map((issue) => issue.message)).toEqual(expect.arrayContaining(['SEED-WO-0001', 'SEED-WO-0002']))
+  })
+
+  it('an answer to a floor message goes where that message stands: its work order — nobody is asked which — and its basket’s chat', async () => {
+    // Sales' own note for the floor, on the second of two open work orders: the answer names no work order.
+    const plain = await written(h, world, { type: 'WorkOrder', id: wo2 }, { bodyText: 'Floor: which zip?', forFloor: true })
+    const answer = await postFloorNote(owner(), order, { body: 'The black one', replyToMessageId: plain.messageId }, `s3f-${newId()}`)
+    expect(answer.workOrderId).toBe(wo2)
+    expect(answer.message).toMatchObject({ forFloor: true, replyTo: { id: plain.messageId } })
+    // A worker's question in a basket's chat: the answer is about that basket.
+    const thread = (await adminOf(h)<{ id: string }>(`SELECT id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = 'WorkOrder' AND "recordId" = $2`, [world.tenantId, wo1]))[0]!.id
+    const question = newId()
+    await planted(h, [
+      {
+        sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorId", "authorName", "bodyText", "forFloor", "aboutKind", "aboutId", at, "createdAt")
+              VALUES ($1, $2, $3, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'WORKER', $4, 'Made-up Worker', 'Basket: which thread colour?', true, 'Bundle', $5, now(), now())`,
+        values: [question, world.tenantId, thread, newId(), bundle.id],
+      },
+    ])
+    const toBasket = await postFloorNote(owner(), order, { body: 'The red one', replyToMessageId: question }, `s3f-${newId()}`)
+    expect(toBasket.workOrderId).toBe(wo1)
+    expect((await adminOf(h)(`SELECT "aboutKind", "aboutId"::text AS "aboutId", "replyToMessageId"::text AS "replyToMessageId" FROM "Message" WHERE id = $1`, [toBasket.message.id]))[0]).toEqual({ aboutKind: 'Bundle', aboutId: bundle.id, replyToMessageId: question })
+    // Another work order beside it, a message that is not the floor's, an unknown one: refused, nothing written.
+    const own = await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: 'Order note, not for the floor' })
+    await expect(postFloorNote(owner(), order, { body: 'x', workOrderId: wo2, replyToMessageId: question })).rejects.toMatchObject({ code: 'validation_failed', issues: [{ path: 'body/workOrderId' }] })
+    for (const id of [own.messageId, newId()]) await expect(postFloorNote(owner(), order, { body: 'x', replyToMessageId: id })).rejects.toMatchObject({ code: 'validation_failed', issues: [{ path: 'body/replyToMessageId' }] })
+  })
+
+  it('the work is finished: the page says so before the press (`open` false), and an answer is refused in words', async () => {
+    const note = await written(h, world, { type: 'WorkOrder', id: wo2 }, { bodyText: 'Floor: the last one', forFloor: true })
+    const [before] = await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [wo2])
+    await planted(h, [{ sql: `UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id = $1`, values: [wo2] }])
+    try {
+      const read = await readThread(owner(), { type: 'SalesOrder', id: order }, { limit: 200, withFloor: true })
+      expect(read.messages.find((message) => message.id === note.messageId)?.floor).toMatchObject({ workOrderId: wo2, open: false })
+      await expect(postFloorNote(owner(), order, { body: 'Too late', replyToMessageId: note.messageId })).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'refusal/WORK_ORDER_OVER', message: 'This work is finished: the floor reads no new note about it.' }] })
+    } finally {
+      await planted(h, [{ sql: `UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1`, values: [wo2, before!.status] }])
+    }
   })
 
   it('no work order → 409 NO_WORK_ORDER', async () => {

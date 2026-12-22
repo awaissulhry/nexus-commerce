@@ -17,7 +17,7 @@ import type { EmailTemplate, MailEventInfo, MailEventsAnswer, MailPreview } from
 import { isDraftedLanguage } from '@nexus/factory-domain/templates/message-languages'
 import { languageUnread } from '../../mail-templates/model'
 import { MAIL_LIMITS, mailChanges, mailProblems, newVersionHeld, placeholderToken, publishHeld, saveHeld, STATUS_TONE, type MailDraft } from '../model'
-import { TEMPLATE_NAMESPACES, useKindWords, type EditorConfirm, type EditorNotice, type EditorRead } from './DocTemplateEditorView'
+import { TEMPLATE_NAMESPACES, useKindWords, type EditorConfirm, type EditorNotice, type EditorRead } from './shared'
 import { TemplateEditor, TemplateText } from './TemplateEditor'
 import { useTplWords } from './words'
 

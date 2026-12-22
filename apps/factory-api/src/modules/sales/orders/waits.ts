@@ -10,8 +10,9 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { isMoneyWait, NO_WAITS, noticeWaits, paymentAskedNow, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaitKind, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { readsCustomerWords } from '../../../platform/threads/records' // the designer's wall
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import type { PortalReader } from '../portal-orders/access'
 import { dayOf } from '../portal-orders/store'
@@ -48,6 +49,8 @@ export interface WaitsReader {
   readonly seesMoney: (order: OrderScope) => boolean
   readonly seesApprovals: (order: OrderScope) => boolean
   readonly seesProblems: (order: OrderScope) => boolean
+  /** The office: whether the reader reads what the customer asks for in words (a factory designer does not: the designer's wall). */
+  readonly readsCustomer: (order: OrderScope) => boolean
   readonly isTaskForReader: (task: { readonly kind: PartnerTaskKind; readonly sourceKey: string | null }, order: OrderScope) => boolean
   /** The portal: its own party's records only (the tenant's read is asked for no other). */
   readonly partyId: string | null
@@ -60,6 +63,7 @@ export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
   seesMoney: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_VIEW, order),
   seesApprovals: () => true,
   seesProblems: (order) => mayOn(context, WORKORDERS_VIEW, order),
+  readsCustomer: (order) => readsCustomerWords(actorOf(context), 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId }),
   isTaskForReader: () => true,
   partyId: null,
 })
@@ -70,6 +74,7 @@ export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPric
   // End check (walk T5/T17): only a person who may answer an ask is told it is their turn (the approval page's own rule, portal.approve).
   seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order) && can(reader.actor, PORTAL_APPROVE, order),
   seesProblems: () => true,
+  readsCustomer: () => true,
   isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
   partyId: reader.partyId,
 })
@@ -134,6 +139,8 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   }
   // The files the customer asked for: ours to send, then theirs to check (accepted or asked again: over).
   for (const row of await db.customerFileAsk.findMany({ where: { OR: records, withdrawnAt: null, acceptedAt: null, askedAgainAt: null }, select: { id: true, recordId: true, partyId: true, what: true, dueOn: true, answeredAt: true, createdAt: true } })) {
+    const scope = scopeOf.get(row.recordId)
+    if (scope && !reader.readsCustomer(scope)) continue // the designer's wall: the office's to answer, in the customer's words
     const door = { to: 'FILE_ASK', id: row.id } as const
     add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn), door, what: row.what })
   }

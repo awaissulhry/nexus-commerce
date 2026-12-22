@@ -5,7 +5,7 @@ import { TEMPLATE_LANGUAGES } from '@nexus/factory-domain/templates/language'
 // Claude's drafts, "to be read once" until LANGUAGE_REVIEW names who read them.
 import { MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/factory-domain/templates/message-languages'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { personSchema, slotVersionSchema, TEMPLATE_STATUSES } from '../doc-templates/api'
+import { personSchema, slotVersionSchema, TEMPLATE_STATUSES } from './shared'
 
 /**
  * E-mail templates' calls (B-W2b-432 on B-W2b-422's API): the events whose mail takes a template (placeholders, the code's

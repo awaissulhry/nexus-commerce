@@ -19,6 +19,7 @@ import {
   getPortalAccess,
   invitePartner,
   listRequests,
+  portalPasswordLink,
   portalSignInLink, // glitch hunt C1
   resendInvitation,
   revokeInvitation,
@@ -26,7 +27,7 @@ import {
   type PartnerPerson,
   type PortalAccess as Access,
 } from '../../../admin/users/partners/api'
-import { dayOf, endOfDay, inviteBody, partnerCan, partnerChangeOf, partnerProblem, personBody, portalAddress, settingsBody, signedInOf, type RowAction } from '../../../admin/users/partners/model'
+import { dayOf, endOfDay, inviteBody, opensPortal, partnerCan, partnerChangeOf, partnerProblem, personBody, portalAddress, settingsBody, signedInOf, type RowAction } from '../../../admin/users/partners/model'
 import { openPreview } from '../../../admin/users/partners/preview'
 import { limitsApply, productionPreviewAddress } from './limits/model' // F-PR-07
 import { useLimits } from './limits/use-limits' // F-PR-07
@@ -243,7 +244,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
       for (const person of people) {
         try {
           const answer = await guard<unknown>(SENTENCE[action], (): Promise<unknown> => {
-            if (action === 'resend') return resendInvitation(api, party.id, person.id)
+            if (action === 'resend') return resendInvitation(api, party.id, person.id, access !== null && opensPortal(access) !== null)
             if (action === 'revoke') return revokeInvitation(api, party.id, person.id, person.version)
             return changePartnerStatus(api, party.id, person.id, action, { version: person.version, ...(reason ? { reason } : {}) })
           })
@@ -268,12 +269,16 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     return true
   }
 
-  /** Glitch hunt C1: a sign-in link by hand for a person who joined, while no mail can go — answered once, shown in the notice. */
+  /**
+   * Glitch hunt C1: a link by hand for a person who joined, while no mail can go — answered once, shown in the notice. A customer's person
+   * chooses a new password with it (7 days); anybody else signs in with it (15 minutes).
+   */
   const signInLink = async (person: PartnerPerson): Promise<boolean> => {
+    const [give, done] = person.kind === 'CUSTOMER' ? ([portalPasswordLink, 'done.passwordLink'] as const) : ([portalSignInLink, 'done.signInLink'] as const)
     setBusy(true)
     try {
-      const answer = await guard('stepUp.sentence.signInLink', () => portalSignInLink(api, party.id, person.id, newIdempotencyKey()))
-      setNotice(answer.delivery === 'link' && answer.link ? { key: 'done.signInLink', tone: 'warning', params: { name: person.displayName }, links: [{ name: person.displayName, link: answer.link }] } : { key: 'done.linkGiven', tone: 'warning', params: { name: person.displayName } })
+      const answer = await guard('stepUp.sentence.signInLink', () => give(api, party.id, person.id, newIdempotencyKey()))
+      setNotice(answer.delivery === 'link' && answer.link ? { key: done, tone: 'warning', params: { name: person.displayName }, links: [{ name: person.displayName, link: answer.link }] } : { key: 'done.linkGiven', tone: 'warning', params: { name: person.displayName } })
       return true
     } catch (error) {
       if (!isStepUpCancelled(error)) setNotice({ key: partnerProblem(error), tone: 'danger' })
@@ -362,7 +367,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
           inviteKey.current ??= newIdempotencyKey()
           const key = inviteKey.current
           // Glitch hunt C1–C2: the notice says what the answer says (sent · not sent · the link to give by hand, once).
-          return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft), key), (answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() }), true)
+          return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft, access ? opensPortal(access) : null), key), (answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() }), true)
         },
         onChangePerson: (person, draft) => {
           const body = personBody(person, draft)

@@ -54,7 +54,7 @@ export async function takeOverFactsOf(caller: CommandCaller, context: FloorConte
   if (!can(actorOf(context), FLOOR_LEAD, { companyId: input.workOrder.companyId, siteId: input.workOrder.siteId })) return NO_TAKE_OVER
   return systemView(caller).withClient(async (db: Reader) => {
     const team = await leaderTeam(db, context, serverClock.now())
-    const order = await orderFactsOf(db, { workOrderId: input.workOrder.id, workOrderSizeId: input.bundle.workOrderSizeId, siteId: input.workOrder.siteId })
+    const order = await orderFactsOf(db, { workOrderId: input.workOrder.id, workOrderSizeId: input.bundle.workOrderSizeId })
     const inNeed = async () =>
       (team !== null && basketTeamsOf(order.teams, input.bundle.id).includes(team.id)) ||
       // S5 N25: given to them today (dispatch/gives.ts), never a give of another day.

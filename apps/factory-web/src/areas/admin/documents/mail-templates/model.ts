@@ -1,7 +1,7 @@
 import { MAIL_TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { barDay, barTest } from '../../kit/bar'
 import { reachOf, type Reach } from '../../kit/bulk-model'
-import type { CompanyChoice, ListNotice, ListRead } from '../doc-templates/model'
+import type { CompanyChoice, ListNotice, ListRead } from './shared'
 // th-backend-g step 3 (B-TH-098's web half): a row per event and message language (it, en, de, fr, es).
 import { isDraftedLanguage, type MessageLanguage } from '@nexus/factory-domain/templates/message-languages'
 import type { EmailTemplate, EmailTemplatesAnswer, MailEvent, MailEventsAnswer, MailSlot } from './api'

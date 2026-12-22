@@ -19,6 +19,7 @@ import {
   answerProblem,
   answerRefusal,
   approvalIds,
+  isFirstDay,
   approvalOfTask,
   approvalTitle,
   commentNeeded,
@@ -466,6 +467,18 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
         expect(html).not.toMatch(/@(?!example\b)[a-z0-9-]+\.(com|it|eu)\b/)
       }
     }
+  })
+
+  it('on the first day: three doors in place of tiles that say 0, and where the first order will stand', () => {
+    const html = caseHtml('first-day', 'en')
+    for (const words of ['Start here', 'Send your first order', 'Say hello to the factory', 'Add a colleague', 'No order yet. Your first one stands here, with its picture and its place in the factory.']) expect(html, words).toContain(words)
+    // The page itself: the phone's bar at its foot always holds New order.
+    const page = html.slice(html.indexOf('<main'), html.indexOf('</main>'))
+    expect(page).toContain('Start here')
+    for (const words of ['data-tile', 'Nothing waits for you', '>New order<']) expect(page, words).not.toContain(words)
+    expect(isFirstDay({ count: 0, items: [], chips: [] } as unknown as HomeOrdersRead)).toBe(true)
+    expect(isFirstDay({ count: 1, items: [], chips: [] } as unknown as HomeOrdersRead)).toBe(false)
+    expect(isFirstDay(null)).toBe(false)
   })
 
   it('the prototype’s Home: the greeting, four tiles, Your orders in work with New order, Waiting for you — in that order, one column', () => {

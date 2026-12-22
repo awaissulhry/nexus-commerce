@@ -6,6 +6,7 @@ import { idleEndAfter, isLiveAt, liveUntil, sessionLengthsMs, type SecurityRules
 import type { Authenticator, SessionContext } from '../../../core/context'
 import type { Clock } from '../../../core/time'
 import { assertCsrf, isUnsafeMethod, sessionCookieOf } from './cookies'
+import { contactsInForce } from '../../threads/designer/contacts'
 import { reachesCompany, sessionAccess } from './grants'
 import { securityRulesIn } from './rules'
 import { parseToken, tokenHash, type AuthToken } from './secrets'
@@ -162,6 +163,7 @@ export function officeAuthenticator(core: { readonly database: FactoryDatabase; 
         actorId: token.userId,
         ...(companyId ? { companyId } : {}),
         grants: access.grants,
+        ...(await contactsInForce(client, token.userId, access.grants, now)), // the designer's wall: a factory designer's contacts (no read for anybody else)
       }
     })
   }

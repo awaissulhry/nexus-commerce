@@ -7,6 +7,7 @@ import { systemCallerOf as linePictureCaller } from '../../../platform/files/fil
 import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c: the front + back pair (the portal's walled read)
 import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): the leathers a New line may pick
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
+import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -43,6 +44,8 @@ import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
+import { withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
+import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { draftPrivacy } from '../../brand-privacy/portal' // N22
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
@@ -454,7 +457,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const pastNumber = remade && writer.door === 'office' ? await writer.inTenant((db) => db.salesOrder.findFirst({ where: { id: remade.id, partyId: row.partyId }, select: { number: true, companyId: true, partyId: true } })) : null
   const remakeOf = remade && pastNumber && can(writer.actor, ORDERS_VIEW, { companyId: pastNumber.companyId, partyId: pastNumber.partyId }) ? { ...remade, number: pastNumber.number } : remade
   // owr-s1-p2 (FINISH PORTAL H9; P rec.js:121 + waitingOf 'help'): the customer's Factory designer follows it (the sheet's ONE rule).
-  const designerHelps = (await writer.inTenant((db) => designerHelpsOf(db, [{ id: row.id, partyId: row.partyId, orderId: null, requestIds: [row.id] }]))).has(row.id)
+  const forHelp = { id: row.id, partyId: row.partyId, orderId: null, requestIds: [row.id] }
+  const designerHelps = (await writer.inTenant((db) => designerHelpsOf(db, [forHelp]))).has(row.id)
+  const designerAsked = !designerHelps && (await writer.inTenant((db) => graphicsHelpWaiting(db, [forHelp]))).has(row.id) // the customer asked: the office has it
   // owr-s1-r5-4 (no-stops row 5; P rec.js:90 + :510 `pact` "Look at the design"): the design of this Draft / Sent order that waits for the
   // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
   // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
@@ -485,6 +490,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     message: await messageOf(db, writer, { requestId: row.id, partyId: row.partyId }),
     waits: waitsView((await orderWaitsOf(db, writerWaitsReader(writer), { orderIds: [], requestIds: [row.id] })).get(row.id)),
   }))
+  // The designer's wall: what the customer typed, without a way to a person in it.
+  const words = sees.people === false ? wordsWithoutContacts({ subject: row.subject, note: row.note }, ['subject', 'note']) : row
   return {
     request: {
       id: row.id,
@@ -495,12 +502,12 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       status: row.status as RequestStatus,
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
-      subject: row.subject, // od-s s.3 (addendum R2): the draft's title
+      subject: words.subject, // od-s s.3 (addendum R2): the draft's title
       lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of this draft
       customerRef: row.customerRef,
       shipToAddressId: sees.address ? row.shipToAddressId : null, // N22
       requestedDate: dayText(row.requestedDate),
-      note: row.note,
+      note: words.note,
       currency: row.currency,
       createdAt: iso(row.createdAt)!,
       updatedAt: iso(row.updatedAt)!,
@@ -529,6 +536,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       materials, // owr-s2-9
       remakeOf, // owr-s2-2 P4
       designerHelps, // owr-s1-p2 (FINISH PORTAL H9)
+      designerAsked,
       designApproval: waitingDesign ? { requestId: waitingDesign.id } : null, // owr-s1-r5-4
       productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
@@ -548,7 +556,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // od-s s.3 (L5): the portal reads only whether the factory works on the design, never a style id (the office reads its own styles).
       ...(writer.door === 'portal' ? { designStarted } : {}),
     },
-    addresses: (sees.address ? addresses : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
+    addresses: (sees.address ? (sees.people === false ? addresses.map(withoutPerson) : addresses) : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
     ...(sees.address ? {} : { addressesHidden: true }), // N22: the page says "Hidden by …", never "no address yet"
     seesPrices,
   }

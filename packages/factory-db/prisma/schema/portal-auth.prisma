@@ -5,8 +5,8 @@
 // kind PORTAL_TERMS with its PartnerNoticeAck (privacy.prisma). apps/factory-api's portal sign-in (B-W2b-159), partner
 // organisations (B-W2b-162) and company branding (B-W2b-161) write them, always through command().
 //
-//   PortalSignInCode  one e-mail holds a link AND a 6-digit code (Owner answer C3: e-mail codes only, no password, no
-//                     SMS); 15 minutes, 5 tries; only hashes are stored; one live code per person and purpose; a used,
+//   PortalSignInCode  one e-mail holds a link AND a 6-digit code (no SMS; a customer's person may have a password beside
+//                     it, auth.prisma User.passwordHash); 15 minutes, 5 tries; only hashes are stored; one live code per person and purpose; a used,
 //                     expired, tried-out or replaced code never opens again (the …_portal_identity_w2b_guards triggers).
 //   PortalSettings    per party: the portal OFF until the office switches it on (every party ships OFF; the first live
 //                     partner is switched on by hand), production progress OFF until the office shares it with that

@@ -9,7 +9,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import type { ChargeKind } from '@nexus/factory-domain/invoicing/charges/charges'
 import { checkSources, prepareLines, type LineInput, type PaymentInput, type PreparedLine } from '../drafts'
-import { sourceOfPayment, storedSourceOf, termsJsonOf } from '../terms'
+import { sourceTyped, storedSourceOf, termsJsonOf } from '../terms'
 import { coreLineOf, partyFacts, reviewIssue } from '../facts'
 import { invoiceDetail, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow, type LineRow } from '../store'
 import { lockInvoice, readSends } from './store'
@@ -165,7 +165,7 @@ export async function correctInCommand(tools: CommandTools, invoiceId: string, i
     throw new ConflictError('The corrected total would be below what is already paid and credited on this invoice: reverse the payment first, or correct the lines differently.')
   }
   // B-W2a-54: the terms are made again from where they came from (terms.ts), on the invoice's own date.
-  const source = input.payment === undefined ? storedSourceOf(current.paymentTerms) : sourceOfPayment(input.payment)
+  const source = input.payment === undefined ? storedSourceOf(current.paymentTerms) : await sourceTyped(tx, current.companyId, input.payment)
   const terms = await termsJsonOf(tx, current.companyId, source, gross, dayOf(current.issueDate!))
   const data: Prisma.InvoiceUncheckedUpdateInput = {
     ...(totals

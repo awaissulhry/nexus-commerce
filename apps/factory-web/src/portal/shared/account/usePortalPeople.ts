@@ -18,18 +18,23 @@ import {
   fetchHandover,
   fetchOpenTasks,
   fetchSessions,
+  changePassword,
   inviteColleague,
   proveStepUp,
+  proveStepUpByPassword,
   startStepUp,
   type Colleagues,
+  type OwnPassword,
   type PortalSessionRow,
 } from './api'
 import { adminNames, colleagueRows, handoverSummary, inviteProblems, maskedEmail, raisesToAdmin, roleChoices, seatsHeld, sessionRows, stepUpFresh, tasksToMove, type ColleagueRow, type InviteDraft } from './model'
 import type { CardState } from './view/AccountCard'
 import type { ColleaguesActions, ColleaguesModel } from './view/ColleaguesSection'
+import type { PasswordDialogModel } from './view/PasswordDialogs'
 import type { PeopleDialog, PeopleDialogActions, RoleChoice } from './view/PeopleDialogs'
 import type { EmailCardActions, EmailCardModel, SecurityCardModel } from './view/SettingsCards'
-import { failedWords, inviteFailed, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
+import { passwordFaultOf } from '../../signin/model'
+import { failedWords, inviteFailed, passwordLine, passwordWords, thrownOutLine, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
 // ---- F-CP-153 (customer page plan C6, D13; review G2, F4): "Your team" — the customer admin's further acts and its projects.
 import { addProjectPerson, fetchProjectPeople, giveAccessBack, pauseAccess, resendInvitation, revokeInvitation } from './api'
 import { bulkPreview, projectsByPerson, seatsFullOf, type TeamAct, type TeamFacts } from './model'
@@ -41,7 +46,7 @@ import { isOpenProject } from '@nexus/factory-domain/projects/rules'
 /**
  * The account work every partner kind's page shares (lifted from the customer's Account container, B-W2b-196, by B-W2b-193
  * for the supplier's Profile): the organisation's colleagues (read; the admin invites, changes a role, deactivates — the
- * requests handed to a leaver move to a chosen colleague first, F14), every admin act behind a fresh e-mail code (asked
+ * requests handed to a leaver move to a chosen colleague first, F14), every admin act behind "Confirm it's you" (the own password, or a code by e-mail; asked
  * first when the session has none fresh, and again when the API says so), the person's e-mail settings (⌘S; leaving with
  * changes asks — the frame's guard) and their sessions (Sign out the others). Each part reads on its own (one failing never
  * empties another). Live: a colleague invited or changed reads the list again; a reconnect too. What just happened goes to
@@ -82,6 +87,8 @@ export interface PortalPeople {
   security: SecurityCardModel
   onEndOthers: () => void
   onRetrySessions: () => void
+  /** Set or change the own password. */
+  onPassword: () => void
   dialog: PeopleDialog | null
   dialogActions: PeopleDialogActions
 }
@@ -100,6 +107,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
   // ── loads ──
   const [colleagues, setColleagues] = useState<Load<Colleagues>>(loading)
   const [sessions, setSessions] = useState<Load<PortalSessionRow[]>>(loading)
+  const [password, setPassword] = useState<OwnPassword | null>(null)
   const [email, setEmail] = useState<{ state: CardState; settings: EmailSettings | null; draft: EmailDraft; saving: boolean; failed: string | null; savedAt: number | null }>({ state: 'loading', settings: null, draft: {}, saving: false, failed: null, savedAt: null })
 
   const readColleagues = useCallback(async () => {
@@ -111,7 +119,9 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
   }, [api])
   const readSessions = useCallback(async () => {
     try {
-      setSessions({ state: 'ready', value: (await fetchSessions(api)).sessions })
+      const read = await fetchSessions(api)
+      setPassword(read.password ?? null)
+      setSessions({ state: 'ready', value: read.sessions })
     } catch {
       setSessions((current) => (current.value ? current : { state: 'error', value: null }))
     }
@@ -166,9 +176,12 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
 
+  /** Whoever has a password confirms with it: no mail, no wait. "Send me a code instead" goes the other way (`byCode`). */
+  const hasPassword = me.user.hasPassword === true || (password !== null && password.changedAt !== null)
   const askStepUp = useCallback(
-    async (work: () => Promise<void>) => {
-      pending.current = { work, back: dialogRef.current }
+    async (work: () => Promise<void>, byCode = false) => {
+      if (!byCode) pending.current = { work, back: dialogRef.current }
+      if (hasPassword && !byCode) return setDialog({ kind: 'stepUp', by: 'password', to: maskedEmail(me.user.email), busy: false, error: null })
       setDialog({ kind: 'stepUp', to: maskedEmail(me.user.email), busy: true, error: null })
       try {
         await startStepUp(api)
@@ -177,7 +190,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
         setDialog({ kind: 'stepUp', to: maskedEmail(me.user.email), busy: false, error: stepUpStartFailed(error, t) }) // glitch hunt C3
       }
     },
-    [api, me.user.email, t],
+    [api, hasPassword, me.user.email, t],
   )
 
   /** An admin act: a fresh step-up first (5 minutes), asked again when the API says so. */
@@ -194,10 +207,11 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
     [stepUpUntil, askStepUp],
   )
 
-  const onStepUpCode = async (code: string) => {
+  /** "It's you": the pop-up it was asked for comes back and its work goes on. */
+  const confirmed = async (prove: () => Promise<{ stepUpUntil: string }>, wordsOf: (error: unknown) => string) => {
     setDialog((current) => (current?.kind === 'stepUp' ? { ...current, busy: true, error: null } : current))
     try {
-      const proved = await proveStepUp(api, code)
+      const proved = await prove()
       setStepUpUntil(proved.stepUpUntil)
       const next = pending.current
       pending.current = null
@@ -210,8 +224,42 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
         }
       }
     } catch (error) {
-      setDialog((current) => (current?.kind === 'stepUp' ? { ...current, busy: false, error: stepUpWords(error, t) } : current))
+      setDialog((current) => (current?.kind === 'stepUp' ? { ...current, busy: false, error: wordsOf(error) } : current))
     }
+  }
+  const onStepUpCode = (code: string) => confirmed(() => proveStepUp(api, code), (error) => stepUpWords(error, t))
+  const onStepUpPassword = (own: string) => confirmed(() => proveStepUpByPassword(api, own), (error) => passwordWords(error, t))
+
+  // ── the own password ──
+  const openPassword = () => {
+    if (readOnly) return
+    setDialog({ kind: 'password', person: { email: me.user.email, displayName: me.user.displayName, companies: [me.party.name, me.company.name] }, has: hasPassword, busy: false, currentWrong: null, refused: null, failed: null })
+  }
+  const inPassword = (change: Partial<PasswordDialogModel>) => setDialog((open) => (open?.kind === 'password' ? { ...open, ...change } : open))
+  /** One press: the password they have now confirms it's them, then the new one is kept. Without one yet: a code by e-mail first. */
+  const savePassword = async (input: { current: string | null; password: string }) => {
+    const save = async () => {
+      inPassword({ busy: true, currentWrong: null, refused: null, failed: null })
+      try {
+        const changed = await changePassword(api, input.password)
+        setDialog(null)
+        say({ tone: 'success', text: t('receipt.password', { count: changed.sessionsEnded }) })
+        void readSessions()
+      } catch (error) {
+        if (isApiError(error) && error.kind === 'step_up') throw error
+        const refused = isApiError(error) ? passwordFaultOf(error) : null
+        inPassword({ busy: false, refused, failed: refused ? null : failedWords(error, t) })
+      }
+    }
+    if (input.current === null) return withStepUp(save)
+    const current = input.current
+    inPassword({ busy: true, currentWrong: null, refused: null, failed: null })
+    try {
+      setStepUpUntil((await proveStepUpByPassword(api, current)).stepUpUntil)
+    } catch (error) {
+      return inPassword({ busy: false, currentWrong: passwordWords(error, t) })
+    }
+    await save().catch((error: unknown) => inPassword({ busy: false, failed: failedWords(error, t) }))
   }
 
   const close = () => {
@@ -543,10 +591,18 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
     emailSaving: email.saving,
     security: {
       state: readOnly ? 'ready' : sessions.state,
-      sessions: sessionRows(sessionList).map((row) => ({ ...row, started: formatDateTime(row.startedAt, { locale }), lastSeen: formatDateTime(row.lastSeenAt, { locale }) })),
+      sessions: sessionRows(sessionList).map((row) => ({ ...row, started: formatDateTime(row.startedAt, { locale }), lastSeen: formatDateTime(row.lastSeenAt, { locale }), kept: row.keptUntil ? formatDate(row.keptUntil, { locale }) : null })),
       others,
       readOnly,
+      password: password
+        ? {
+            set: password.changedAt !== null,
+            line: passwordLine(password, t, (iso) => formatDate(iso, { locale })),
+            alarm: thrownOutLine(password.thrownOut, t, (iso) => formatDate(iso, { locale })),
+          }
+        : null,
     },
+    onPassword: openPassword,
     onEndOthers: () => {
       if (others > 0 && !readOnly) setDialog({ kind: 'endOthers', count: others, busy: false, failed: null })
     },
@@ -578,6 +634,12 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
       },
       onEndOthersConfirm: () => void endOthers(),
       onStepUpCode: (code) => void onStepUpCode(code),
+      onStepUpPassword: (own) => void onStepUpPassword(own),
+      onStepUpByCode: () => {
+        const waiting = pending.current
+        if (waiting) void askStepUp(waiting.work, true)
+      },
+      onPasswordSave: (input) => void savePassword(input),
       // ---- F-CP-153
       onTeamConfirm: () => void runTeam(),
       onProjectChoice: (projectId) => setDialog((open) => (open?.kind === 'project' ? { ...open, choice: projectId, failed: null } : open)),

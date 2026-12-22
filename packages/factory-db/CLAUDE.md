@@ -164,6 +164,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    bound to the person's party, sign-in codes (15 minutes, 5 tries, hashes only, one live per person and purpose: a partial
    unique; dead codes never open again), portal settings, company branding, the portal terms' acknowledgements append-only;
    its own triggers on User, Session, Invitation, Role and RoleAssignment, no earlier function redefined),
+   `…_portal_password_guards` (no generated part; it redefines the User and Session functions of `…_portal_identity_w2b_guards`: a
+   CUSTOMER's person may have a password (with the day it was set) and a kept session of 30 days; supplier, workshop, adviser and preview as before),
    `…_files_depth_w2b_guards` (W2b wave 18/22, files in depth: versions numbered in their series, one new version at a time and
    one current at commit (deferred), a superseded version read-only, copies with their source's bytes, the expiry reminder, the
    thumbnail once, upload sessions in parts, markups append-only, one active required-document rule per key (partial uniques);
@@ -444,7 +446,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    active field picks from it; deactivated, never deleted); document and e-mail template versions (born DRAFT, DRAFT → ACTIVE (once,
    with when and by whom) → RETIRED, words frozen once published, RETIRED frozen whole, only a DRAFT removed; placeholders only as
    `{{name}}`; one ACTIVE per company, kind and language, or per event, company or every company, and language: the partial uniques
-   `DocumentTemplate_one_active`, `EmailTemplate_one_active`); saved replies (an office person's own or shared; a record type of the
+   `DocumentTemplate_one_active`, `EmailTemplate_one_active`; document templates are no longer written by the API); saved replies (an office person's own or shared; a record type of the
    tenant); a quote template line's options (B-W2b-374's need: the rules of a quote line's option; its own triggers
    `QuoteTemplateLine_options_check` (a line with options keeps its style and becomes no fee) and `OptionGroup_template_takes_check`
    (words `options: …` for the takes route); no earlier function redefined; it calls recall's `factory_recall_words_ok`,
@@ -847,6 +849,17 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    left one, its NEW `factory_shipping_mark_logo_guard` (a logo is an available PNG or JPEG of the template's company or of its own
    customer, never another customer's), a shipment's typed label values an object; it redefines the packing wave's
    `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field),
+   `…_designer_contact_guards` (a factory designer's contact with a customer, 2026-12-22, after its generated
+   `…_designer_packages_looks_help_schema`: NEW `factory_designer_contact_office_person`, `factory_designer_contact_guard` (born open, for an order of its
+   own customer or all of them, only ended, once) and `factory_designer_pass_guard` (what goes through the office only moves, a version at a
+   time), and the partial uniques `DesignerContact_one_open_all` / `DesignerContact_one_open_record`, `DesignerPass_one_ask_waits` /
+   `DesignerPass_shown_once`; no earlier function redefined),
+   `…_packages_guards` (packages a customer asks for, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: Package,
+   its lines, offers, steps and rules — never deleted, the state only moves along its ways, what was asked never changes, an offer is
+   closed once, steps append-only, a package holds the pieces of one company, "the same piece" is the same product, colour and size —
+   by NEW `factory_package_guard`, `factory_package_line_guard`, `factory_package_line_offer_guard`, `factory_package_rule_guard` and
+   `factory_shipment_package_guard` (a shipment keeps its package; one packer at most); the partial uniques `PackageLineOffer_open_key`,
+   `PackageRule_company_key` / `PackageRule_party_key`; it uses `factory_customer_seq_give` as it is; no earlier function redefined),
    `…_quality_check_once_guards` (one check at the quality step, 2026-12-22, after its generated `…_quality_check_once_schema`: NEW
    `factory_quality_scan_is_making` (a scan at an INSPECTION or PACKING step is no making), `factory_production_office_check` (the
    office's own check of a basket names no worker), `factory_quality_basket_check` (an inspection and a release of one basket) and the
@@ -859,7 +872,20 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    garment, the Done of a mended basket (for good), baskets made by hand; a row with no name when a record names nobody, or a basket that
    came back was moved on by a hand that is not its mender's (a scan only forgotten says nothing) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
    `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: a
-   signed check was asked the inspector's sentence at its signature, and is not asked again at the release)):
+   signed check was asked the inspector's sentence at its signature, and is not asked again at the release),
+   `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: DocumentLook — a version
+   names its papers, when it was put into use and by whom, all or none (a draft); once used its design, papers, people and number
+   never change, it is stopped and the stop taken back, a draft again only while no invoice names it; only a draft is removed; its
+   key `look:<companyId>:<everybody | partyId | paper-<id>>:<revision>` — and Invoice: a look it names is in use, of its company, for
+   everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
+   `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
+   not removed; no earlier function redefined),
+   `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
+   `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
+   SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names
+   nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
+   and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two
+   `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

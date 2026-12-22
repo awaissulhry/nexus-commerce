@@ -12,8 +12,10 @@ import {
   colleaguesContract,
   colleagueStatusContract,
   inviteContract,
+  loginsContract,
   myAccessContract,
   organisationsContract,
+  passwordLinkContract,
   portalAccessContract,
   previewContract,
   productionChangeContract,
@@ -23,6 +25,7 @@ import {
   signInLinkContract,
   settingsContract,
   statusContract,
+  stopPasswordLinkContract,
   // B-CP-078
   factoryDesignerContract,
   factoryDesignerChoicesContract,
@@ -32,11 +35,14 @@ import {
 import { manifest } from './manifest'
 import { factoryDesigner, factoryDesignerChoices, portalFactoryDesigner, setFactoryDesigner } from './designer' // B-CP-078
 import { changePerson, changeProduction, changeSettings, changeStatus, invitePerson, organisations, portalAccess, preview, productionLimits, resendInvitation, revokeInvitation, signInLink } from './office'
+import { logins } from './logins'
+import { passwordLink, stopPasswordLink } from './password-link'
 
 /**
  * Partner organisations, their people and roles (B-W2b-162; PLT-006, PLT-021, PLT-022, SAL-060, SCM-092):
  *
  * GET   /partners                                              the partner organisations (Admin › Users "Partners")
+ * GET   /partners/logins[?partyId=]                            who can sign in, organisation by organisation, each with one state
  * GET   /partners/:partyId                                     a party's Portal access: switch, limits, roles, people
  * POST  /partners/:partyId/settings                            portal on/off, people and roles allowed, production progress (C1)
  * GET   /partners/:partyId/production                          B-PR-14: the customer's production limits (the limits card)
@@ -45,6 +51,7 @@ import { changePerson, changeProduction, changeSettings, changeStatus, invitePer
  * POST  /partners/:partyId/people/:userId/invitation           the invitation again
  * POST  /partners/:partyId/people/:userId/invitation/revoke    the open invitation stops
  * POST  /partners/:partyId/people/:userId/sign-in-link         glitch hunt C1: a portal sign-in link by hand while no mail can go
+ * POST  /partners/:partyId/people/:userId/password-link[/stop] a link for a new password by hand while no mail can go (customers)
  * PATCH /partners/:partyId/people/:userId                      role, capabilities, end of access
  * POST  /partners/:partyId/people/:userId/{suspend|reactivate|deactivate}
  * POST  /partners/:partyId/preview                             the party's portal, read-only, in this browser
@@ -64,6 +71,7 @@ export default defineRoutes('auth-partners', manifest, async (app) => {
   // Paths stay literal, one call each (scripts/factory/check-route-manifest.mjs reads them).
   const auth = () => officeAuthOf(app)
   app.get('/partners', { schema: organisationsContract }, (request) => organisations(auth(), request))
+  app.get('/partners/logins', { schema: loginsContract }, (request) => logins(auth(), request, request.query))
   app.get('/partners/:partyId', { schema: portalAccessContract }, (request) => portalAccess(auth(), request, request.params.partyId))
   app.post('/partners/:partyId/settings', { schema: settingsContract }, (request) => changeSettings(auth(), request, request.params.partyId, request.body, idempotencyKeyFrom(request)))
   // B-PR-14
@@ -74,6 +82,8 @@ export default defineRoutes('auth-partners', manifest, async (app) => {
   app.post('/partners/:partyId/people/:userId/invitation/revoke', { schema: revokeContract }, (request) => revokeInvitation(auth(), request, request.params.partyId, request.params.userId, request.body))
   // Glitch hunt C1: a portal sign-in link by hand while no mail can go (hand-link.ts).
   app.post('/partners/:partyId/people/:userId/sign-in-link', { schema: signInLinkContract }, (request) => signInLink(auth(), request, request.params.partyId, request.params.userId, request.body, idempotencyKeyFrom(request)))
+  app.post('/partners/:partyId/people/:userId/password-link', { schema: passwordLinkContract }, (request) => passwordLink(auth(), request, request.params.partyId, request.params.userId, request.body, idempotencyKeyFrom(request)))
+  app.post('/partners/:partyId/people/:userId/password-link/stop', { schema: stopPasswordLinkContract }, (request) => stopPasswordLink(auth(), request, request.params.partyId, request.params.userId))
   app.patch('/partners/:partyId/people/:userId', { schema: changeContract }, (request) => changePerson(auth(), request, request.params.partyId, request.params.userId, request.body, idempotencyKeyFrom(request)))
   app.post('/partners/:partyId/people/:userId/suspend', { schema: statusContract }, (request) => changeStatus(auth(), request, request.params.partyId, request.params.userId, request.body, 'suspend'))
   app.post('/partners/:partyId/people/:userId/reactivate', { schema: statusContract }, (request) => changeStatus(auth(), request, request.params.partyId, request.params.userId, request.body, 'reactivate'))

@@ -31,22 +31,37 @@ describe('owr-s1-f12b: the design desk sends the design at once', () => {
     expect(body).toEqual({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 'o-1', question: 'Approve SO-2026-0042', dueAt: '2026-12-12T12:00:00.000Z', fileIds: ['f-pic'], send: false, language: 'it' })
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-2026-0042', pictureFileId: 'f-pic', language: 'it', today: '2026-12-05', question: (n) => `Approve ${n}`, recipient: { email: 'lia.cliente@example.com' } })).toMatchObject({ send: true, email: 'lia.cliente@example.com' })
     // Both callers build it there — never a second copy of the body.
-    expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }), recipient: to })')
+    expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: designQuestion, recipient: to })')
     // owr-s1-r5-3: + the card's record type (a Draft / Sent order's card asks on its request).
-    expect(read('./DesignDeskPage.tsx')).toContain('...designAskBodyOf({ orderId: card.orderId, recordType, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }) })')
-    expect(read('./DesignDeskPage.tsx')).toContain('<DoItAnywayWindow open={designWait !== null}')
+    expect(read('./DesignDeskPage.tsx')).toContain('designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: designQuestion })')
+    // The office looks first: the ONE window "Look and send…", then the same body (areas/_shared/design-look).
+    expect(read('./DesignDeskPage.tsx')).toContain('if (!card.toOffice) return designSend.look(')
+    expect(read('../../_shared/design-look/use-design-send.tsx')).toContain('...designAskBodyOf({ orderId: design.record.id, recordType: design.record.type,')
+  })
+
+  it('THE DESIGNER\'S WALL: a designer\'s card gives the design to the office (the read says so); nobody else\'s does', () => {
+    const read = desk(SEND)
+    const mine = html(createElement(DesignDeskView, { model: model({ ...read, asked: read.asked.map((row) => ({ ...row, toOffice: true })) }) }))
+    expect(mine).toContain('Send the design to the office')
+    expect(mine).not.toContain('Look and send…')
+    expect(html(createElement(DesignDeskView, { model: model(read) }))).not.toContain('to the office')
+    // Handed over, it waits: no second send, and the designer may take it back.
+    const waits = html(createElement(DesignDeskView, { model: model({ ...read, asked: read.asked.map((row) => ({ ...row, toOffice: true, waits: { passId: 'p-1', version: 1 } })) }) }))
+    expect(waits).toContain('Waits for the office')
+    expect(waits).toContain('Take it back')
+    expect(waits).not.toContain('Send the design to the office')
   })
 
   it('the card\'s button: at once (no link); held while the order has no picture; no door without the right; an older answer keeps the link', () => {
     const ready = html(createElement(DesignDeskView, { model: model(desk(SEND)) }))
-    expect(ready).toContain('Send the design for approval')
+    expect(ready).toContain('Look and send…')
     expect(ready).not.toContain('href="/w/demo/sales/orders/o-1"><svg') // the old link door is gone when the send facts are read
     const noPicture = html(createElement(DesignDeskView, { model: model(desk(null)) }))
     expect(noPicture).toContain('Choose the order’s picture (the mockup) first: it is what the customer approves.')
     const noRight = html(createElement(DesignDeskView, { model: model(desk(SEND), { maySend: false }) }))
-    expect(noRight).not.toContain('Send the design for approval')
+    expect(noRight).not.toContain('Look and send…')
     const older = html(createElement(DesignDeskView, { model: model(desk(undefined)) }))
-    expect(older).toContain('Send the design for approval')
+    expect(older).toContain('Look and send…')
     expect(older).toContain('href="/w/demo/sales/orders/o-1"')
   })
 })

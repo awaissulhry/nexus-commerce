@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { validateXML } from 'xmllint-wasm'
+import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
 import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
-import { billToOf, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
+import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
 
@@ -35,6 +36,37 @@ const company = {
 }
 const itIdentity = { country: 'IT', taxMode: 'IT_B2B' as const, vatNumber: 'IT76543210009', fiscalCode: null, sdiRecipientCode: 'FAKE001', pec: null }
 const address = { line1: 'Viale delle Prove 42', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' }
+
+describe('the company on the paper of an issued invoice', () => {
+  const printed = { ...company, tradeName: 'Fittizia', currency: 'EUR', pec: 'fittizia@pec.example.com', documentFooter: 'Made-up foot' }
+  const { seller } = sellerOf(company)
+
+  it('is what was kept, untouched, while its own seller says the same (as the database gives the seller back, its keys in another order)', () => {
+    const stored = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(seller!).reverse()))) as NonNullable<typeof seller>
+    expect(companyAsIssued(printed, stored, true)).toBe(printed)
+    expect(companyAsIssued(printed, stored, false)).toBe(printed)
+  })
+  it('names the seat and the tax numbers of the e-invoice when a correction changed them, and keeps the rest', () => {
+    const corrected = sellerOf({ ...company, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9', line2: 'Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } }).seller!
+    expect(companyAsIssued(printed, corrected, true)).toEqual({ ...printed, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9, Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } })
+  })
+  it('keeps what a stored seller does not say: without a register entry of its own the paper is printed all the same', () => {
+    const { rea: _rea, ...silent } = { ...seller!, address: { ...seller!.address, street: 'Via dei Conciatori Finti', streetNumber: '7' } }
+    const today = { ...printed, soleShareholder: true, fiscalCode: '98765432109' }
+    const said = companyAsIssued(today, silent, false)
+    expect(said).toEqual({ ...today, address: { ...company.address, line1: 'Via dei Conciatori Finti 7' } })
+    expect(legalProblems(said)).toEqual([])
+  })
+  it('of its own day, takes a codice fiscale the seller leaves out for the Partita IVA; as it is now, only when the Partita IVA is another', () => {
+    const wrong = { ...printed, fiscalCode: '98765432109' }
+    expect(companyAsIssued(wrong, seller!, true).fiscalCode).toBe('12345670009')
+    expect(companyAsIssued(wrong, seller!, false).fiscalCode).toBe('98765432109')
+    expect(companyAsIssued({ ...wrong, vatNumber: 'IT90010000009' }, seller!, false)).toMatchObject({ vatNumber: 'IT12345670009', fiscalCode: '12345670009' })
+  })
+  it('prints the house number of the buyer too, when it stands apart from the street', () => {
+    expect(printedAddressOf({ street: 'Viale delle Prove', streetNumber: '42', postcode: '40121', city: 'Bologna', province: 'BO', country: 'IT' })).toEqual(address)
+  })
+})
 
 describe('the totals of a draft (one computation: computeVat, then minor units)', () => {
   it('NET: line amounts rounded to the cent, VAT per treatment, stamp duty only on non-taxable amounts', () => {
@@ -207,6 +239,27 @@ describe('the issued invoice as FatturaPA and as its courtesy copy (FIN-057, FIN
   it('the copy prints the buyer, the lines and the totals as issued', () => {
     const copy = invoiceCopyOf(issued(), 'it')
     expect(copy).toMatchObject({ type: 'INVOICE_COPY', number: 'FT-2026-00004', invoice: { kind: 'TD02' }, party: { vatNumber: 'IT76543210009', sdiCode: 'FAKE001' }, totals: { netMinor: 150000, grossMinor: 183000 } })
+  })
+
+  it('the copy says how the invoice is paid: the account its own terms name; a credit note and a deposit already paid ask for nothing', () => {
+    const own = { accountHolder: 'Pelletteria Fittizia S.r.l.', iban: 'IT00X0000000000000000000000', bic: null, bankName: 'Banca Finta' }
+    const terms = { condition: 'TP02' as const, installments: [{ method: 'MP05', amount: 183000, dueDate: '2026-12-02', iban: own.iban }] }
+    const sale = { docType: 'TD01' as const, grossTotal: 183000, paymentTerms: terms, bank: own }
+    expect(invoicePaymentOf(sale)).toEqual({ method: 'MP05', bank: own, instalments: [{ dueDate: '2026-12-02', amountMinor: 183000 }] })
+    // The invoice names another account than the company's of today: that one, without the bank's name nobody knows here.
+    const other = { ...sale, paymentTerms: { ...terms, installments: [{ ...terms.installments[0]!, iban: 'IT99X0000000000000000000009' }] } }
+    expect(invoicePaymentOf(other)!.bank).toEqual({ iban: 'IT99X0000000000000000000009' })
+    // No terms at all: the company's account.
+    expect(invoicePaymentOf({ ...sale, paymentTerms: null })).toEqual({ method: null, bank: own, instalments: [] })
+    expect(invoicePaymentOf({ ...sale, docType: 'TD04' })).toBeNull()
+    expect(invoicePaymentOf({ ...sale, docType: 'TD02', paymentTerms: { condition: 'TP03', installments: terms.installments } })).toBeNull()
+    expect(invoicePaymentOf({ ...sale, grossTotal: 0 })).toBeNull()
+    expect(invoiceCopyOf(issued({ docType: 'TD01', bank: own, termsWords: 'Bonifico 30 gg', paperCausale: 'In the paper only' }), 'it')).toMatchObject({ paymentTerms: 'Bonifico 30 gg', payment: { bank: own }, notes: 'In the paper only' })
+  })
+
+  it('nothing the paper adds goes into the e-invoice', () => {
+    const plain = buildFatturaPa(fatturaPaInputOf(issued())).xml
+    expect(buildFatturaPa(fatturaPaInputOf(issued({ bank: { iban: 'IT00X0000000000000000000000' }, termsWords: 'Bonifico 30 gg', paperCausale: 'In the paper only' }))).xml).toBe(plain)
   })
 
   it('the company and the customer say what FatturaPA still needs', () => {

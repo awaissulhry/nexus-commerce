@@ -17,6 +17,9 @@ import { afterCursor, contextOf, cursorOf, officeRecord, type RecordRef } from '
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from './records'
 import { namedFilesOn, readableLinesOn } from './file-sight' // session 6 (N22)
+import { wordsWhere } from './designer-wall' // the designer's wall
+import { readsCustomerWords } from './records'
+import { customerNameFor, faceChannel, inOwnLanguage, writtenFor } from './reader-words'
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 // B-W2b-399: the field lines of a change.
 import { fieldLinesOf } from './timeline/field-lines'
@@ -81,12 +84,14 @@ export async function readTimeline(
     const { thread, scope } = await officeRecord(client, record)
     if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
     if (!(await orderWallHolds(client, context, record, scope))) throw new NotFoundError('Record not found.') // owb- po2.4 (R20)
+    const words = wordsWhere(actor, record.type, scope) // the designer's wall
+    const customer = await customerNameFor(client, actor, record.type, scope) // the name that stands for the customer's people
     const sources: Positioned<TimelineEntryView>[][] = []
 
     const messages =
       kinds.has('message') && thread
         ? await client.message.findMany({
-            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */, await readableLinesOn(client, { actor, office: true }, thread.id) /* session 6 (N22) */] },
+            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */, await readableLinesOn(client, { actor, office: true }, thread.id) /* session 6 (N22) */, words] },
             orderBy: newest('at') as Prisma.MessageOrderByWithRelationInput[],
             take,
             select: { id: true, at: true, direction: true, audience: true, channel: true, authorKind: true, authorId: true, authorName: true, bodyText: true, attachmentFileIds: true, /* owr-s1-2 */ eventKey: true },
@@ -133,11 +138,12 @@ export async function readTimeline(
     const goneByIds = readsText ? [...new Set([...gone.values()].map((mark) => mark.byId))] : []
     const goneBy = new Map((goneByIds.length > 0 ? await client.user.findMany({ where: { id: { in: goneByIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
     // The writers' Face keys (the profile route's; the office names everybody, a portal post by who posted it).
-    const faced = messages.length > 0 ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, messages.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId })), [], new Date()) : null
+    const told = (await inOwnLanguage(client, context.actorId, messages)).map((row) => writtenFor(row, customer)) // as this reader reads them (./reader-words.ts)
+    const faced = messages.length > 0 ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, told.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: faceChannel(row, customer), quiet: row.eventKey !== null, authorId: row.authorId })), [], new Date()) : null
     // ---- end owr-s1-2
     if (kinds.has('message') && thread) {
       sources.push(
-        messages.map((row) => {
+        told.map((row) => {
           const authorHidden = row.authorKind === 'WORKER' && !gates.at(scope.siteId).open
           return {
             at: row.at,
@@ -237,9 +243,9 @@ export async function readTimeline(
     let hiddenNew = 0
     if (thread && !cursor && (audience !== 'ALL' || !kinds.has('message'))) {
       const shown: Prisma.MessageWhereInput = kinds.has('message') ? feedAudienceWhere(audience) : { id: { in: [] } }
-      hiddenNew = await client.message.count({ where: { AND: [await newToReaderWhere(client, thread.id, { userId: context.actorId, office: true }), { NOT: shown }] } })
+      hiddenNew = await client.message.count({ where: { AND: [await newToReaderWhere(client, thread.id, { userId: context.actorId, office: true }), { NOT: shown }, words] } })
     }
-    const waitingMail = thread ? await waitingMailOf(client, actor, thread.id) : null
+    const waitingMail = thread && readsCustomerWords(actor, record.type, scope) ? await waitingMailOf(client, actor, thread.id) : null
     return { entries: items.map((item) => item.entry), nextCursor: more && last ? encodeCursor(last) : null, hiddenNew, waitingMail }
     // ---- end B-TH-079
   })

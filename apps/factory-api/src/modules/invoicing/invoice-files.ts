@@ -1,7 +1,8 @@
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
-import { isDocumentLanguage } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { fatturaPaInputOf, invoiceCopyOf, type BillTo, type IssuedInvoice, type StoredLine } from '@nexus/factory-domain/invoicing/document'
 // B-W2b-374: the options of the order lines billed, on the copy.
 import { orderLinesPrinted } from '../sales/configurator/printed'
@@ -24,11 +25,13 @@ import { printedDeclarationOf } from './intent/declarations'
 import { languageAndRateOf, printedCausale } from './language-currency/store'
 // B-W2b-401: the invoice a debit note adds to, the supplier's invoice a self-invoice integrates (DatiFattureCollegate).
 import { depthRelatedOf } from './self-invoices/hooks'
+import { lineKeysOf, paperFactsOf } from './paper-facts'
+import { dressAsIssued, keptPaperOf, paperSaid, seatOf, type KeptPaper } from './paper-kept'
 
 /**
  * The files of an issued invoice (B-W1-28 steps b and c; FIN-057: the XML is the invoice, the PDF a courtesy copy; DM
  * 17.6.2014 and c.c. art. 2220: kept ten years, FISCAL_ARCHIVE): built from the frozen invoice alone (its seller and
- * billTo snapshots, lines, number and date), so a retry makes the same XML. The bytes go to the store first
+ * billTo snapshots, lines, number and date), so a retry makes the same XML, and (paper-kept.ts) the same paper. The bytes go to the store first
  * (platform/files putGeneratedFile, outside any transaction), then ONE attach command records the StoredFile rows and
  * names them on the invoice (xmlFileId, pdfFileId: each named once, the …_money_guards trigger). Idempotent: an invoice
  * that names both does nothing; two runs at once queue on the invoice's row (B-W2b-GB02: its lock, not its version, so a
@@ -36,11 +39,18 @@ import { depthRelatedOf } from './self-invoices/hooks'
  * for any failed generated file).
  */
 
-/** The issued invoice as both documents print it, read from its rows. */
-export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ issued: IssuedInvoice; companyId: string; language: string; xmlFileId: string | null; pdfFileId: string | null } | null> {
+/** The number and the day a draft would be issued with: its paper before the issue (look.ts), never its XML. */
+export interface AsIssued {
+  readonly number: string
+  readonly issueDate: BusinessDate
+}
+
+/** The issued invoice as both documents print it, read from its rows. `shown`: for the designer, a draft as it would be issued, and its paper in another language. */
+export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { readonly draftAs?: AsIssued | undefined; readonly language?: DocumentLanguage | undefined } = {}): Promise<{ issued: IssuedInvoice; companyId: string; language: string; lookId: string | null; kept: KeptPaper | null; xmlFileId: string | null; pdfFileId: string | null } | null> {
   const invoice = await readInvoice(db, invoiceId)
   if (!invoice) return null
-  if (invoice.status === 'DRAFT' || invoice.number === null || invoice.issueDate === null || invoice.seller === null) throw new InvalidStateError('The invoice is a draft: its files are made when it is issued.')
+  const standIn = invoice.status === 'DRAFT' ? shown.draftAs : undefined
+  if (!standIn && (invoice.status === 'DRAFT' || invoice.number === null || invoice.issueDate === null || invoice.seller === null)) throw new InvalidStateError('The invoice is a draft: its files are made when it is issued.')
   const lines = await readLines(db, invoice.id)
   const ddtIds = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
   const ddts = ddtIds.length > 0 ? await db.ddt.findMany({ where: { id: { in: ddtIds } }, select: { id: true, number: true, documentDate: true }, orderBy: [{ documentDate: 'asc' }, { number: 'asc' }] }) : []
@@ -51,34 +61,50 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ 
   // B-W2b-396 (FIN-063): the invoice's language (its own; an older invoice's is its customer's), its rate kept at the issue.
   const printed = (await languageAndRateOf(db, invoice.id))!
   const day = (value: Date): string => value.toISOString().slice(0, 10)
+  const paperLanguage = shown.language ?? paperLanguageOf(printed.language)
   // B-W2b-374 (XF3:03): the options of the order lines billed, printed on the copy in its language (never in the XML).
-  const options = await orderLinesPrinted(db, lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])), printed.language === 'en' ? 'en' : 'it')
-  const storedLines: StoredLine[] = lines.map((line) => {
+  const options = await orderLinesPrinted(db, lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])), paperLanguage)
+  const billTo = invoice.billTo as unknown as BillTo
+  // A draft of a customer without tax details names no buyer yet.
+  if (!billTo.address) throw new InvalidStateError('The invoice names no buyer yet: its paper waits for the customer\'s tax details.')
+  const paper = await paperFactsOf(db, invoice.id, lines, seatOf(billTo))
+  const { documentLookId, paperKept } = (await db.invoice.findUnique({ where: { id: invoice.id }, select: { documentLookId: true, paperKept: true } }))!
+  const kept = keptPaperOf(paperKept)
+  const said = await paperSaid(db, invoice, kept, paperLanguage, { deliverTo: paper.deliverTo, sent: paper.sent })
+  const keys = lineKeysOf(lines)
+  const storedLines: StoredLine[] = lines.map((line, index) => {
+    // As the paper said it on its day (paper-kept.ts); a line written since, or an invoice from before that was kept, as it is now.
+    const was = kept?.lines.find((entry) => entry.key === keys[index])
     const ddt = ddts.find((entry) => entry.id === line.ddtId)
     const deposit = deposits.find((entry) => entry.id === line.depositInvoiceId)
     return {
       ...storedLineOf(line),
       ddtNumber: ddt?.number ?? null,
       deposit: deposit && deposit.number && deposit.issueDate ? { number: deposit.number, issueDate: day(deposit.issueDate) } : null,
-      options: line.salesOrderLineId ? (options.get(line.salesOrderLineId) ?? null) : null,
+      options: was ? was.options[paperLanguage] : line.salesOrderLineId ? (options.get(line.salesOrderLineId) ?? null) : null,
+      paper: { ...paper.lines[index]!, ...(was ? { colour: was.colour, hsCode: was.hsCode, ddtNumber: was.ddtNumber, orderNumber: was.orderNumber, counts: was.counts } : {}) },
     }
   })
+  const rate = printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null
   const issued: IssuedInvoice = {
     id: invoice.id,
     docType: invoice.docType,
-    number: invoice.number,
-    issueDate: day(invoice.issueDate),
+    number: standIn?.number ?? invoice.number!,
+    issueDate: standIn?.issueDate ?? day(invoice.issueDate!),
     currency: invoice.currency,
     priceBasis: invoice.priceBasis,
     seller: invoice.seller as unknown as FatturaPaSeller,
-    billTo: invoice.billTo as unknown as BillTo,
+    billTo,
     lines: storedLines,
     netTotal: invoice.netTotal,
     vatTotal: invoice.vatTotal,
     grossTotal: invoice.grossTotal,
     vatSummary: invoice.vatSummary as unknown as IssuedInvoice['vatSummary'],
     stampDutyAmount: invoice.stampDutyAmount,
-    causale: printedCausale(invoice.causale, invoice, printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null, printed.language),
+    causale: printedCausale(invoice.causale, invoice, rate, printed.language),
+    // The paper alone: its own language, the terms in words and the account they ask to pay to (the XML takes none of it).
+    paperCausale: printedCausale(invoice.causale, invoice, rate, paperLanguage),
+    ...said,
     purchaseOrders: purchaseOrdersOf(invoice.documentRefs),
     // B-OP-033 (order page N5): beside its lines' Nexus DDTs, the paper DDTs it cites (goods recorded as made elsewhere).
     ddts: citedDdts(ddts.map((ddt) => ({ number: ddt.number, date: day(ddt.documentDate) })), invoice.documentRefs),
@@ -88,7 +114,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string): Promise<{ 
     // B-W2b-392: the declaration of intent printed on its N3.5 lines.
     declarationOfIntent: await printedDeclarationOf(db, invoice.id),
   }
-  return { issued, companyId: invoice.companyId, language: printed.language, xmlFileId: invoice.xmlFileId, pdfFileId: invoice.pdfFileId }
+  return { issued, companyId: invoice.companyId, language: printed.language, lookId: documentLookId, kept, xmlFileId: invoice.xmlFileId, pdfFileId: invoice.pdfFileId }
 }
 
 /**
@@ -104,8 +130,9 @@ export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCal
   if (doc.totals.total.toFixed(2) !== fromMinorUnits(issued.grossTotal, issued.currency).toFixed(2)) {
     throw new ApiError('internal_error', `The XML of invoice ${issued.number} does not total what the invoice says; its files are not made.`)
   }
-  const language = isDocumentLanguage(found.language) ? found.language : 'it'
-  const company = await companyLegalOf(caller, companyId)
+  const language = paperLanguageOf(found.language)
+  // The look it was issued with and the company of that day, also when its files are made later (paper-kept.ts).
+  const company = await companyLegalOf(caller, companyId, dressAsIssued({ ...found, seller: issued.seller }))
   const composed = composeDocument({ ...invoiceCopyOf(issued, language), company, sample: false })
   const pdf = await renderDocumentPdf(composed)
   const base = { companyId, recordType: 'Invoice', recordId: issued.id, kind: 'FISCAL_ARCHIVE' as const, priced: true /* B-CP-015: the FatturaPA XML and the invoice copy show prices */ }

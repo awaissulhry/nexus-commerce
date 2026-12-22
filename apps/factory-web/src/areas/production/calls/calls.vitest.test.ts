@@ -6,7 +6,7 @@ import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { officeNavFor, OFFICE_PAGES } from '../../../shell/nav/office-nav'
@@ -14,9 +14,10 @@ import { permissionCheck } from '../../../lib/session/session'
 import { callCounts, cancelCall, comeToCall, listCalls, makeJob, nameOutcome, seeCall, solveCall, type Call, type CallsByHour } from './api'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { RowVerb } from '@nexus/ui/grid'
 import { designScreen } from './fixtures'
 import { CallDetailBody } from './view/CallDetail'
-import type { CallsModel } from './view/CallsView'
+import { mainVerbOf, type CallsModel } from './view/CallsView'
 import {
   ackHeld,
   ackTargets,
@@ -34,6 +35,7 @@ import {
   durationPhrase,
   jobDraftHeld,
   jobHeld,
+  mainStepOf,
   personPhrase,
   refusalCode,
   RESOLUTIONS,
@@ -273,6 +275,19 @@ describe('the page in the map', () => {
   })
 })
 
+describe('a person hurt, and the one open call', () => {
+  const file = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+  it('the page says "A person is hurt", never "New help call: Other"', () => {
+    expect(file('./CallsPage.tsx')).toContain("change.fields.code === SAFETY_CODE ? t('announce.hurt')")
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['help-calls']!['announce.hurt'], locale).toBeTruthy()
+  })
+
+  it('a scrollbar that lies over the page never covers the last row of a short list: its button stays whole', () => {
+    expect(file('../../../list-frame/list-frame.css')).toMatch(/\.fw-list-grid\.fit \.ag-root-wrapper:has\(\.ag-body-horizontal-scroll\.ag-scrollbar-invisible:not\(\.ag-hidden\)\) \.ag-grid-scrolling-rows \{\s*padding-block-end/)
+  })
+})
+
 const LEFT_KEY = /\b(?:common|live|page|tiles|tile|held|kind|status|chart|routing|col|list|view|bulk|keys|person|dur|open|waiting|detail|step|coming|resolution|outcome|solve|cancel|job|machine|announce|notice|refusal|problem)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
 const LEFT_PLACEHOLDER = /\{[a-zA-Z]+\}/
 const SAID = /\b(?:production\.[a-z.]+|plant\.[a-z.]+|people\.[a-z.]+)\b/g
@@ -281,6 +296,44 @@ function render(model: unknown, locale: (typeof LOCALES)[number]): string {
   const View = designScreen.view as ComponentType<{ model: unknown }>
   return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'lists', 'records', 'help-calls', 'ds-words']) }, createElement(View, { model })))
 }
+
+describe('the open calls stand first', () => {
+  const inbox = (locale: (typeof LOCALES)[number]) => render(designScreen.cases.find((item) => item.id === 'inbox')!.model, locale)
+  const at = (html: string, words: string) => {
+    const place = html.indexOf(words)
+    expect(place, words).toBeGreaterThan(-1)
+    return place
+  }
+
+  it('the calls before the numbers, the chart and who is called; no held button in the head', () => {
+    for (const [locale, list, numbers, chart, who] of [['en', 'aria-label="Help calls"', 'aria-label="Call tiles"', 'Calls by hour ·', 'Who is called'], ['it', 'aria-label="Chiamate di aiuto"', `aria-label="${createTranslator('it', messagesFor('it', ['help-calls'])['help-calls']!)('tiles.label')}"`, 'Chiamate per ora ·', 'Chi viene chiamato']] as const) {
+      const html = inbox(locale)
+      const order = [list, numbers, chart, who].map((words) => at(html.slice(html.indexOf('class="fw-cl"')), words))
+      expect(order, locale).toEqual([...order].sort((a, b) => a - b))
+    }
+    const main = inbox('en').slice(inbox('en').indexOf('class="fw-cl"'))
+    expect(main.slice(0, at(main, 'aria-label="Help calls"'))).not.toContain('Acknowledge')
+  })
+
+  it('every open call has one main button: On my way, then Done; a closed one has none', () => {
+    const model = (designScreen.cases.find((item) => item.id === 'all-calls')!.model as unknown as { model: CallsModel }).model
+    const steps = Object.fromEntries(CALL_STATUSES.map((status) => [status, mainStepOf({ status, open: status !== 'SOLVED' && status !== 'CANCELLED' })]))
+    expect(steps).toEqual({ SENT: 'coming', SEEN: 'coming', ON_THE_WAY: 'done', SOLVED: null, CANCELLED: null })
+    const pressed: string[] = []
+    const t = createTranslator('en', messagesFor('en', ['help-calls'])['help-calls']!)
+    const verbsOf = (call: Call, busy = false): readonly RowVerb<Call>[] => mainVerbOf(call, t, { coming: (id) => void pressed.push(`coming ${id}`), solve: (id) => void pressed.push(`solve ${id}`), busy: () => busy })
+    for (const call of model.rows.items!) {
+      const verbs = verbsOf(call)
+      expect(verbs, call.status).toHaveLength(call.open ? 1 : 0)
+      const [verb] = verbs
+      if (!verb) continue
+      expect(renderToString(createElement('span', null, verb.label))).toContain(call.status === 'ON_THE_WAY' ? 'Done' : 'On my way')
+      verb.onClick!(call)
+      expect(pressed.at(-1)).toBe(`${call.status === 'ON_THE_WAY' ? 'solve' : 'coming'} ${call.id}`)
+      expect([verb.disabled!(call), verbsOf(call, true)[0]!.disabled!(call)]).toEqual([null, 'Saving…'])
+    }
+  })
+})
 
 describe('every design case draws in both languages with no key left on screen', () => {
   it(`${designScreen.screen}: ${designScreen.cases.length} cases × it, en`, () => {

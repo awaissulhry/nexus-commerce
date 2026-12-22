@@ -7,6 +7,7 @@ import { addressBar } from '../../../../list-frame/filters/model' // N33
 import type { CustomerWork, OrderPhase } from './api' // F-CL-202
 import type { WorkDoorTerm } from './doors' // F-CL-202
 import { phasePhrase } from '../../orders/list/sheet/model' // F-CL-202: the Work tab's one word per phase (read only)
+import { isDesigner } from '../../../../lib/session/designer' // the designer's wall
 
 /**
  * Sales › Customers, the list's own rules (customers list plan §1, 10-design §3, 13-backend §8; F-CL-102…104), pure: what the
@@ -68,7 +69,7 @@ export interface CustomerRights {
 export function customerRightsOf(permissions: Iterable<string>): CustomerRights {
   const held = new Set(permissions)
   return {
-    threads: held.has('threads.read'),
+    threads: held.has('threads.read') && !isDesigner(held), // the designer's wall: a customer's general conversation is closed to a designer
     orders: held.has('orders.view'),
     tasks: held.has('tasks.manage') && held.has('threads.post'),
     supervisor: held.has('production.brand.manage') && held.has('partners.view'),

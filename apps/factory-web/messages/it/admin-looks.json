@@ -1,0 +1,529 @@
+{
+  "inUse": "In uso",
+  "use": "Usa questo",
+  "change": "Modifica…",
+  "cancel": "Annulla",
+  "save": "Salva",
+  "close": "Chiudi",
+  "everybody": "Tutti",
+  "wrong": {
+    "title": "Non è andata a buon fine"
+  },
+  "look": {
+    "CLEAR": "Chiaro",
+    "BAND": "Fascia",
+    "LETTER": "Lettera",
+    "own": "Aspetto proprio",
+    "before": "Come prima"
+  },
+  "says": {
+    "CLEAR": "Logo a sinistra",
+    "BAND": "Il tuo colore in alto",
+    "LETTER": "Sobrio, logo al centro"
+  },
+  "card": {
+    "picture": "Una fattura con l’aspetto “{look}”",
+    "all": "Usa su tutti i {count} documenti"
+  },
+  "shown": {
+    "madeUp": "Mostrato con una fattura inventata.",
+    "invoice": "Mostrato con la fattura {number} di {party}.",
+    "draft": "Mostrato con la bozza di fattura di {party}."
+  },
+  "who": {
+    "title": "Chi riceve quale aspetto",
+    "own": "Aspetto proprio per un cliente…",
+    "for": "Per",
+    "look": "Aspetto",
+    "papers": "Documenti",
+    "since": "Da",
+    "do": "Cosa puoi fare",
+    "version": "{look} · versione {revision}",
+    "asEverybody": "Come tutti",
+    "draft": "La versione {revision} non è ancora in uso.",
+    "goOn": "Continua",
+    "more": "Altro per {name}",
+    "versions": "Versioni, e cosa vuole la legge…",
+    "pdf": "Vedi il PDF",
+    "stopOne": "Torna all’aspetto di tutti",
+    "stopAll": "Torna al documento di prima",
+    "delete": "Butta la versione {revision}"
+  },
+  "papers": {
+    "all": "Tutti e {count} i documenti"
+  },
+  "paper": {
+    "INVOICE": "Fattura",
+    "CREDIT_NOTE": "Nota di credito",
+    "PROFORMA": "Proforma",
+    "QUOTE": "Preventivo",
+    "ORDER_CONFIRMATION": "Conferma d’ordine",
+    "DDT": "DDT",
+    "PACKING_LIST": "Packing list",
+    "COMMERCIAL_INVOICE": "Fattura doganale",
+    "PURCHASE_ORDER": "Ordine a fornitore"
+  },
+  "every": {
+    "title": "Su ogni documento",
+    "logo": "Il mio logo",
+    "logoOf": "Logo di {company}",
+    "logoChange": "Cambia…",
+    "logoBusy": "Invio dell’immagine…",
+    "logoDrop": "Trascina qui il tuo logo",
+    "logoHint": "oppure scegli un file · PNG, JPEG o SVG",
+    "logoNone": "Ancora nessun logo: al suo posto c’è il nome dell’azienda in grande.",
+    "colour": "Il mio colore",
+    "ownColour": "L’aspetto in uso ha un colore suo. Si cambia in “Modifica…”.",
+    "bank": "Conto per i pagamenti",
+    "bankLoading": "Lettura del conto…",
+    "bankFailed": "Non è stato possibile leggere il conto. Riapri la pagina.",
+    "bankAdd": "Aggiungi il tuo conto…",
+    "bankNone": "Ancora nessun conto",
+    "bankMissing": "Senza, la fattura non dice dove pagare.",
+    "foot": "Parole in fondo",
+    "footHint": "Scriveteci: ufficio@example.com",
+    "portal": "Per il portale clienti e le nostre e-mail: logo scuro e nomi",
+    "code": "Un nuovo logo o colore chiede un nuovo codice dalla tua app di autenticazione.",
+    "codeAll": "Un nuovo logo, colore o conto bancario chiede un nuovo codice dalla tua app di autenticazione.",
+    "codeBank": "Un nuovo conto bancario chiede un nuovo codice dalla tua app di autenticazione."
+  },
+  "missing": {
+    "title": "Manca qualcosa",
+    "what": "I dati dell’azienda non sono completi",
+    "why": "Un documento non si può stampare senza l’indirizzo e il numero fiscale della tua azienda.",
+    "add": "Aggiungili ora…"
+  },
+  "law": {
+    "always": "Sempre sul documento",
+    "alwaysWhat": "Azienda, cliente, numero, data, righe, imposta e totale. Puoi spostarli. Non puoi toglierli.",
+    "file": "La fattura elettronica per il fisco non cambia",
+    "fileWhat": "È un file a parte. Un aspetto cambia solo il documento stampato.",
+    "title": "Cosa vuole la legge",
+    "paper": "Documento",
+    "must": "Deve esserci",
+    "office": "File per il fisco",
+    "row": {
+      "italy": {
+        "paper": "Fattura, nota di credito: azienda in Italia",
+        "must": "Azienda, cliente, numero, data, articolo, pezzi, prezzo, imposta, totale, “copia di cortesia”",
+        "file": "Sì, lo fa l’app. L’aspetto non lo tocca mai."
+      },
+      "abroad": {
+        "paper": "Fattura, nota di credito: azienda in un altro paese",
+        "must": "Lo stesso, senza “copia di cortesia”. L’app non può ancora emettere una fattura così.",
+        "file": "No, oppure lo fa il commercialista."
+      },
+      "ddt": {
+        "paper": "DDT",
+        "must": "Le due parti, numero, data, merce, pezzi, colli, peso, chi trasporta, causale, 3 firme",
+        "file": "No"
+      },
+      "others": {
+        "paper": "Preventivo, ordine, packing list",
+        "must": "Azienda, cliente, numero, data, merce",
+        "file": "No"
+      }
+    }
+  },
+  "customer": {
+    "title": "Aspetto proprio per un cliente",
+    "who": "Quale cliente?",
+    "search": "Cerca un cliente",
+    "loading": "Lettura dei clienti…",
+    "none": "Ancora nessun cliente.",
+    "next": "Poi modifichi l’aspetto per loro. Gli altri clienti non ne vedono nulla."
+  },
+  "bank": {
+    "title": "Conto per i pagamenti",
+    "name": "Banca",
+    "holder": "Intestato a",
+    "bicHint": "Serve solo per i pagamenti da lontano.",
+    "where": "Sta in “Come pagare” sulla fattura, e nella fattura elettronica.",
+    "takesOff": "Salvato vuoto, il conto sparisce dai documenti.",
+    "invalid": "Questo conto non è ancora giusto. Controlla l’IBAN e il nome."
+  },
+  "versions": {
+    "title": "Versioni",
+    "of": "Versioni per {name}",
+    "one": "Versione {revision}",
+    "since": "dal {from}",
+    "fromTo": "dal {from} al {to}",
+    "made_one": "{count} fattura fatta con questa",
+    "made_other": "{count} fatture fatte con questa",
+    "again": "Usa di nuovo",
+    "none": "Nessuna versione è stata ancora in uso: i documenti si stampano come prima."
+  },
+  "done": {
+    "used": "“{look}” è in uso per i nuovi documenti. Quelli vecchi restano come sono.",
+    "again": "La versione {revision} è di nuovo in uso per i nuovi documenti.",
+    "stoppedOne": "I nuovi documenti per {name} hanno di nuovo l’aspetto di tutti.",
+    "stoppedAll": "I nuovi documenti sono di nuovo come prima.",
+    "deleted": "La versione {revision} non c’è più.",
+    "logo": "Il tuo logo è sui nuovi documenti e nel portale clienti.",
+    "colour": "Il tuo colore è sui nuovi documenti e nel portale clienti.",
+    "bank": "Il conto è sulle nuove fatture.",
+    "bankOff": "Il conto non è più sulle fatture.",
+    "foot": "Le parole sono in fondo ai nuovi documenti.",
+    "usedAll": "Il nuovo aspetto è in uso per tutti, su {count} documenti.",
+    "usedFor": "Il nuovo aspetto è in uso per {name}: {papers}.",
+    "usedOne": "Questa fattura per {name} ha un aspetto suo.",
+    "colourPortal": "Il tuo colore è nel portale clienti. I documenti lo prendono quando un aspetto è in uso.",
+    "colourOwn": "Il tuo colore è nel portale clienti. L’aspetto in uso ha un colore suo."
+  },
+  "picture": {
+    "type": "Questo file non è un’immagine stampabile. Scegli un PNG, un JPEG o un SVG.",
+    "size": "Questa immagine supera 1 MB. Riducila e sceglila di nuovo.",
+    "unreadable": "Questa immagine non si legge. Salvala di nuovo come PNG e sceglila.",
+    "upload": "L’immagine non è arrivata. Riprova.",
+    "refused": "Questa immagine non si apre, o ha più di 4000 punti su un lato. Salvala di nuovo come PNG e sceglila."
+  },
+  "colour": {
+    "one": "Colore: {colour}",
+    "other": "Un altro colore",
+    "name": {
+      "0": "blu",
+      "1": "scuro",
+      "2": "rosso",
+      "3": "verde",
+      "4": "viola",
+      "5": "marrone",
+      "-1": "il tuo"
+    }
+  },
+  "undo": "Annulla",
+  "redo": "Ripeti",
+  "designer": {
+    "back": "Documenti",
+    "loading": "Lettura dell’aspetto…",
+    "title": "Aspetto dei nostri documenti",
+    "titleFor": "Aspetto per {name}",
+    "titleOne": "Aspetto di una fattura per {name}",
+    "version": "Versione {revision}, non ancora in uso",
+    "versionUsed": "Versione {revision}, messa in uso",
+    "notYet": "Non ancora in uso",
+    "use": "Usalo…",
+    "stays": "Una versione messa in uso non cambia più: ci sono documenti fatti con questa.",
+    "newVersion": "Modifica in una nuova versione…",
+    "paying": "Queste parole parlano di pagamento. Il conto bancario dell’azienda sta sotto “Come pagare”.",
+    "other": "C’è anche un’altra versione iniziata. Non è in uso.",
+    "goOther": "Continua con quella"
+  },
+  "kept": {
+    "at": "Salvato {time}",
+    "going": "Salvataggio…",
+    "failed": "Non salvato: nessuna risposta",
+    "stale": "Non salvato: modificato in un’altra finestra",
+    "refused": "Non salvato: il documento non può essere così",
+    "words": "Le parole sulle righe non sono salvate",
+    "again": "Salva di nuovo",
+    "theirs": "Prendi quello",
+    "mine": "Tieni il mio",
+    "foot": "Non salvato: troppo a piè di pagina. Mettine una parte sotto le righe.",
+    "account": "Non salvato: le parole indicano un conto bancario che non è il vostro",
+    "pictures": "Non salvato: le immagini insieme sono troppo grandi. Togline una, o usane di più piccole.",
+    "picture": "Non salvato: un’immagine non c’è più"
+  },
+  "wait": {
+    "name": "Una colonna ha bisogno di un nome",
+    "words": "Controlla le parole tra parentesi",
+    "other": "Qualcosa sul documento non è ancora giusto"
+  },
+  "part": {
+    "top": "In alto · prima pagina",
+    "lines": "Le righe · crescono con l’ordine",
+    "after": "Dopo le righe",
+    "foot": "In fondo"
+  },
+  "pull": {
+    "here": "Lascialo qui",
+    "no": "Non qui"
+  },
+  "thing": {
+    "locked": "{name}, sempre sul documento",
+    "empty": "Niente da dire su questo documento"
+  },
+  "kind": {
+    "company": "La mia azienda",
+    "title": "Titolo, numero e data",
+    "party": "Cliente",
+    "places": "Dove va la merce",
+    "parties": "Cliente e luogo",
+    "facts": "Ordine, DDT, scadenza",
+    "pay": "Come pagare",
+    "totals": "Imposta e totale",
+    "notes": "Nota di questo documento",
+    "notices": "Quello che dice la legge",
+    "signatures": "Firme",
+    "intro": "Parole sopra le righe",
+    "terms": "Condizioni",
+    "legal": "Azienda in fondo",
+    "page": "Numero di pagina",
+    "logo": "Logo",
+    "picture": "Immagine",
+    "text": "Testo",
+    "line": "Linea",
+    "space": "Spazio vuoto",
+    "signature": "Firma"
+  },
+  "value": {
+    "document": {
+      "number": "numero",
+      "date": "data",
+      "paymentTerms": "condizioni di pagamento",
+      "deliveryTerms": "resa"
+    },
+    "party": {
+      "name": "cliente"
+    },
+    "company": {
+      "name": "il nostro nome",
+      "legalName": "il nostro nome completo"
+    },
+    "quote": {
+      "number": "numero del preventivo",
+      "date": "data del preventivo",
+      "validUntil": "valido fino al"
+    },
+    "order": {
+      "number": "numero dell’ordine",
+      "date": "data dell’ordine",
+      "promiseDate": "data promessa",
+      "deliveryDate": "data di consegna",
+      "yours": "ordine del cliente"
+    },
+    "ddt": {
+      "number": "numero del DDT",
+      "date": "data del DDT"
+    },
+    "invoice": {
+      "number": "numero della fattura",
+      "date": "data della fattura",
+      "dueDate": "data di scadenza"
+    },
+    "packingList": {
+      "number": "numero della packing list",
+      "date": "data della packing list",
+      "packages": "numero di colli"
+    },
+    "proforma": {
+      "number": "numero della proforma",
+      "date": "data della proforma",
+      "dueDate": "proforma: scadenza"
+    },
+    "commercialInvoice": {
+      "number": "numero della fattura doganale",
+      "date": "data della fattura doganale",
+      "destination": "paese di arrivo"
+    },
+    "shipping": {
+      "day": "data di spedizione",
+      "courier": "corriere",
+      "tracking": "numero di tracking"
+    }
+  },
+  "column": {
+    "no": "Numero",
+    "code": "Codice",
+    "description": "Articolo",
+    "size": "Taglia",
+    "quantity": "Pezzi",
+    "uom": "Unità",
+    "unitPrice": "Prezzo",
+    "discount": "Sconto",
+    "vat": "IVA",
+    "amount": "Importo",
+    "colour": "Colore",
+    "ddt": "DDT",
+    "hs": "Codice doganale",
+    "goods": "Merce",
+    "parcel": "Collo",
+    "delivery": "Consegna",
+    "letter": "Colonna {letter}: {name}",
+    "title": "Colonna {letter} · {name}",
+    "add": "Aggiungi una colonna",
+    "own": "Colonna propria…",
+    "unnamed": "Ancora senza nome",
+    "name": {
+      "en": "Nome, inglese",
+      "it": "Nome, italiano"
+    },
+    "asIs": "Come lo dice il documento",
+    "stands": "Le parole stanno"
+  },
+  "own": {
+    "cell": "Parole sulla riga {row}",
+    "here": "Parole tue, una per ogni riga. Scrivile sul documento: restano con questa fattura.",
+    "where": "Parole tue, una per ogni riga. Le scrivi su ogni bozza di fattura."
+  },
+  "sheet": {
+    "title": "Le righe",
+    "columns": "Colonne di: {paper}",
+    "columnLocked": "{name}: la vuole la legge",
+    "columnOn": "{name}: sul documento",
+    "rows": "Righe",
+    "stripes": "Strisce grigie",
+    "count": "Una riga con tutti i pezzi",
+    "sum": {
+      "ORDER": "Una somma per ogni ordine",
+      "DDT": "Una somma per ogni DDT"
+    },
+    "law": "La legge vuole le colonne con il lucchetto. Puoi spostarle e allargarle."
+  },
+  "panel": {
+    "label": "Quello che hai scelto",
+    "start": "Scegli qualcosa sul documento",
+    "press": "Premi una cosa per modificarla. Premi le righe per le colonne.",
+    "pull": "Trascinala in un altro posto. Le altre fanno spazio.",
+    "keys": "Senza mouse: Tab va da una cosa all’altra, Invio la sceglie, Alt con una freccia la sposta, Canc la toglie.",
+    "take": "Togli",
+    "height": "Altezza",
+    "width": "Larghezza",
+    "letters": "Lettere",
+    "smaller": "Più piccolo",
+    "bigger": "Più grande",
+    "narrower": "Più stretto",
+    "wider": "Più largo",
+    "stands": "Sta",
+    "move": "Spostalo"
+  },
+  "side": {
+    "LEFT": "Sinistra",
+    "CENTRE": "Centro",
+    "RIGHT": "Destra"
+  },
+  "move": {
+    "up": "Su",
+    "down": "Giù",
+    "left": "Sinistra",
+    "right": "Destra"
+  },
+  "lock": {
+    "law": "La legge lo vuole sul documento.",
+    "paper": "Questo documento ne ha bisogno.",
+    "how": "Puoi spostarlo, e rimpicciolirlo finché si legge. Non puoi toglierlo.",
+    "words": "Cambia le parole in Aziende"
+  },
+  "space": {
+    "fill": "Vuoto: prende il resto della pagina",
+    "mm": "Vuoto: {mm} mm",
+    "fillTick": "Prendi il resto della pagina"
+  },
+  "line": {
+    "thick": "Spessa",
+    "mine": "Nel mio colore"
+  },
+  "facts": {
+    "perRow": "Uno accanto all’altro"
+  },
+  "on": {
+    "label": "Sta su",
+    "one": "Solo {paper}",
+    "all": "Ogni documento",
+    "held": "Una parola tra parentesi non esiste su ogni documento."
+  },
+  "text": {
+    "write": "Scrivi qui",
+    "in": {
+      "it": "Parole, italiano",
+      "en": "Parole, inglese"
+    },
+    "none": {
+      "it": "Non ancora scritto: non appare sui documenti in italiano.",
+      "en": "Non ancora scritto: non appare sui documenti in inglese."
+    },
+    "bar": "Lettere del testo",
+    "bold": "Grassetto",
+    "italic": "Corsivo",
+    "smaller": "Lettere più piccole",
+    "bigger": "Lettere più grandi",
+    "put": "Inserisci…",
+    "ink": "Colore delle lettere",
+    "inks": {
+      "TEXT": "Scuro",
+      "MUTED": "Grigio",
+      "MINE": "Il mio colore",
+      "OWN": "Un altro colore…"
+    },
+    "paperOnly": "Queste parole stanno solo sul documento, non nella fattura elettronica."
+  },
+  "tools": {
+    "title": "Trascina sul documento",
+    "picture": "Immagine propria…"
+  },
+  "tool": {
+    "text": "Testo",
+    "line": "Linea",
+    "picture": "Logo",
+    "space": "Spazio vuoto",
+    "pay": "Come pagare",
+    "signature": "Firma",
+    "payThere": "“Come pagare” è già sul documento.",
+    "full": "Il documento è pieno: togli prima qualcosa."
+  },
+  "whole": {
+    "title": "Tutto il documento",
+    "letters": "Lettere",
+    "colour": "Colore",
+    "edge": "Margine"
+  },
+  "letters": {
+    "INTER": "Inter, chiaro",
+    "BOOK": "Libro, sobrio"
+  },
+  "edge": {
+    "NARROW": "Stretto, 1 cm",
+    "NORMAL": "Normale, 1,5 cm",
+    "WIDE": "Largo, 2 cm"
+  },
+  "again": {
+    "title": "Ricomincia da"
+  },
+  "bar": {
+    "paper": "Quale documento",
+    "language": "Lingua del documento",
+    "shown": "Mostrato con",
+    "madeUp": "Una fattura inventata",
+    "noPrices": "Una fattura inventata: non vedi i prezzi.",
+    "onlyMadeUp": "Mostrato con merce inventata.",
+    "notYet": "Questa bozza non si può ancora disegnare: qui c’è una fattura inventata.",
+    "draft": "Bozza · {name}"
+  },
+  "useIt": {
+    "title": "Usa questo aspetto",
+    "whom": "Per chi",
+    "everybodyIs": "Tutti i clienti di {company} senza un aspetto proprio",
+    "only": "Solo {name}",
+    "invoice": "Solo questa fattura",
+    "invoiceIs": "La bozza per {name}. La prossima fattura resta come prima.",
+    "papers": "La stessa parte alta, il fondo, le lettere e il colore anche su",
+    "now": "Per i documenti che fai da ora in poi.",
+    "nowOne": "Cambia solo il documento di questa fattura.",
+    "old_one": "La {count} fattura già fatta resta com’è.",
+    "old_other": "Le {count} fatture già fatte restano come sono.",
+    "back": "Puoi tornare alla versione {revision} più tardi.",
+    "backAny": "Puoi tornare indietro più tardi.",
+    "go": "Usalo",
+    "says": "Ha parole per {name}: “{words}”. Starebbero sui documenti di tutti.",
+    "pictures": "Ha un’immagine messa per {name}. Starebbe sui documenti di tutti.",
+    "backOne": "Puoi tornare indietro finché la fattura non è emessa.",
+    "unsaid": {
+      "it": "Alcune parole ci sono solo in inglese. I documenti in italiano escono senza.",
+      "en": "Alcune parole ci sono solo in italiano. I documenti in inglese escono senza."
+    },
+    "write": {
+      "it": "Scrivi le parole in italiano",
+      "en": "Scrivi le parole in inglese"
+    }
+  },
+  "invoice": {
+    "title": "Il documento",
+    "change": "Aspetto di questo documento…",
+    "drop": "Torna come gli altri",
+    "before": "Si stampa come prima: nessun aspetto è in uso.",
+    "own": "Questa fattura ha un aspetto suo. La prossima è come le altre.",
+    "look": "Aspetto: {look}, versione {revision}.",
+    "line": "Riga",
+    "words": "Si salva da solo. Queste parole stanno solo sul documento.",
+    "dropped": "Questa fattura è di nuovo come le altre."
+  }
+}

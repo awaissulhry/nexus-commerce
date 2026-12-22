@@ -5,6 +5,7 @@ import { AUTHOR_KINDS, MAX_ATTACHMENTS, MAX_BODY_LENGTH, MAX_MENTIONS, MESSAGE_A
 import { FOLLOW_REASONS } from '@nexus/factory-domain/threads/followers'
 import { TIMELINE_ASKABLE_KINDS, TIMELINE_KINDS } from '@nexus/factory-domain/threads/timeline'
 import { WAITING_SIDES } from '@nexus/factory-domain/threads/view-gates' // B-TH-047
+import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { SHOW_TO } from '@nexus/factory-domain/threads/chat/floor-bridge' // next round PR-11: mayHide
 // ---- B-TH-049: the typed amount (price grain). B-TH-050: messages that point at messages.
 import { currency } from '@nexus/factory-domain/core/contracts'
@@ -264,7 +265,8 @@ export const messageView = output({
   // ---- owr-s1-3 s3.5 (S1-contract § 4 "For the floor"): office only, an order's page read `withFloor` — a note of one of the order's work
   // orders for the floor (a floor note, or a basket's chat message: then `basketCode`, the design's "For the floor · B-<code>"). Absent:
   // a message of the order's own thread.
-  floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional(),
+  // `open`: the work order still takes a note for the floor (an answer to this message can go there).
+  floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean() }).nullable().optional(),
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
@@ -328,6 +330,11 @@ export const readThreadContract = defineContract({
       waitingMail: waitingMailView.nullable().optional(),
       // ---- B-TH-093: office only — marked done, when and by whom (null: open work). A portal or link reader is never told.
       done: output({ at: instant(), by: output({ id: id(), name: z.string().nullable() }) }).nullable().optional(),
+      /**
+       * The designer's wall: only for a factory designer — the contact the office gave them with this record's customer. Below WRITE the
+       * messages are the office's alone (never the customer's words), and what they send stays with the office.
+       */
+      contact: z.enum(CONTACT_STEPS).optional(),
     }),
   },
 })

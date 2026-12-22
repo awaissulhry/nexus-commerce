@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Letters } from '@nexus/factory-domain/documents/look/design'
 
 /**
  * The fonts every factory PDF prints with: Inter, regular and bold, the design system's text font (the screens print
@@ -16,7 +17,11 @@ import { fileURLToPath } from 'node:url'
  * embeds them through fontkit, its own dependency: no package is added). A character the fonts lack (CJK, emoji) still
  * prints "?", never an empty box.
  *
- *   useFonts(pdf)        registers the two fonts on a pdfkit document under FONT.regular and FONT.bold
+ * A company may pick the letters of its papers (factory-domain documents/look/design.ts LETTERS): Inter, or a book face, Liberation
+ * Serif 2 (the metrics of Times; SIL Open Font License 1.1, assets/fonts/LICENSE-LiberationSerif.txt), which only a paper with that
+ * look prints in: its files are read the first time one does.
+ *
+ *   useFonts(pdf)        registers the fonts on a pdfkit document under FONT.regular and FONT.bold
  *   printableText(text)  the text as the fonts print it: a line break becomes a space, a soft hyphen (invisible, and not
  *                        in Inter) is left out, a control character or a character the fonts lack becomes "?"
  */
@@ -24,7 +29,11 @@ import { fileURLToPath } from 'node:url'
 /** The names the fonts are registered under (plain strings, as pdfkit's font names are). */
 export const FONT: { readonly regular: string; readonly bold: string } = Object.freeze({ regular: 'Inter', bold: 'Inter-Bold' })
 
+/** The faces a look may print in, by its letters. */
+export const FACES: Readonly<Record<Letters, { readonly regular: string; readonly bold: string }>> = Object.freeze({ INTER: FONT, BOOK: Object.freeze({ regular: 'Book', bold: 'Book-Bold' }) })
+
 const FILES = { regular: 'Inter-Regular.ttf', bold: 'Inter-Bold.ttf' } as const
+const BOOK_FILES = { regular: 'LiberationSerif-Regular.ttf', bold: 'LiberationSerif-Bold.ttf' } as const
 
 /** U+00AD: a place a word may break, invisible elsewhere; Inter has no glyph for it. */
 const SOFT_HYPHEN = 0xad
@@ -52,13 +61,15 @@ interface Fonts {
   readonly covers: (codePoint: number) => boolean
 }
 
-let loaded: Fonts | null = null
+const loaded = new Map<Letters, Fonts>()
 
-function fonts(): Fonts {
-  if (loaded) return loaded
+function fonts(letters: Letters = 'INTER'): Fonts {
+  const kept = loaded.get(letters)
+  if (kept) return kept
   const folder = fontsFolder()
-  const regular = readFileSync(join(folder, FILES.regular))
-  const bold = readFileSync(join(folder, FILES.bold))
+  const files = letters === 'BOOK' ? BOOK_FILES : FILES
+  const regular = readFileSync(join(folder, files.regular))
+  const bold = readFileSync(join(folder, files.bold))
   // fontkit as pdfkit itself loads it (pdfkit's dependency): which characters the fonts can print.
   const fromPdfkit = createRequire(createRequire(import.meta.url).resolve('pdfkit'))
   const fontkit = fromPdfkit('fontkit') as { create(buffer: Buffer): GlyphFont }
@@ -72,24 +83,30 @@ function fonts(): Fonts {
     }
     return answer
   }
-  loaded = { regular, bold, covers }
-  return loaded
+  const made = { regular, bold, covers }
+  loaded.set(letters, made)
+  return made
 }
 
-/** Registers the embedded fonts on a pdfkit document (FONT.regular, FONT.bold) and starts it in the regular one. */
-export function useFonts(pdf: PDFKit.PDFDocument): void {
+/** Registers the embedded fonts on a pdfkit document (FONT.regular, FONT.bold; the look's face too) and starts it in the regular one. */
+export function useFonts(pdf: PDFKit.PDFDocument, letters: Letters = 'INTER'): void {
   const { regular, bold } = fonts()
   pdf.registerFont(FONT.regular, regular)
   pdf.registerFont(FONT.bold, bold)
-  pdf.font(FONT.regular)
+  if (letters !== 'INTER') {
+    const face = fonts(letters)
+    pdf.registerFont(FACES[letters].regular, face.regular)
+    pdf.registerFont(FACES[letters].bold, face.bold)
+  }
+  pdf.font(FACES[letters].regular)
 }
 
 /**
  * Text as the embedded fonts print it: a line break becomes a space; a soft hyphen is left out; a control character or one
  * the fonts lack, "?".
  */
-export function printableText(text: string): string {
-  const { covers } = fonts()
+export function printableText(text: string, letters: Letters = 'INTER'): string {
+  const { covers } = fonts(letters)
   let out = ''
   for (const char of text) {
     const code = char.codePointAt(0)!
@@ -107,8 +124,8 @@ export function printableText(text: string): string {
  * below and never cut off (pdfkit's `height` box drops what does not fit without a mark). For the fixed lines of labels
  * and forms, whose layout gives each line one row.
  */
-export function oneLine(pdf: PDFKit.PDFDocument, text: string, x: number, y: number, width: number, align: 'left' | 'center' | 'right' = 'left'): void {
-  const value = printableText(text)
+export function oneLine(pdf: PDFKit.PDFDocument, text: string, x: number, y: number, width: number, align: 'left' | 'center' | 'right' = 'left', letters: Letters = 'INTER'): void {
+  const value = printableText(text, letters)
   const natural = pdf.widthOfString(value)
   const scale = natural > width && natural > 0 ? (width / natural) * 100 : 100
   const shown = Math.min(natural, width)

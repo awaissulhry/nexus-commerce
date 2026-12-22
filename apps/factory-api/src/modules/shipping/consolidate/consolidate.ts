@@ -24,6 +24,7 @@ import { lockCells, tenantOf } from '../cells'
 import { carryHoldsOntoInCommand, lockShipmentRow, readHolds, releaseHoldInCommand } from '../holds/store'
 import { syncSystemHoldsInCommand } from '../holds/system'
 import { takeOverMarkValuesInCommand } from '../mark-values/store'
+import { chargeOnceOf } from '../packages/settle'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipments, ordersChanged, ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment, packingChanged, shipmentDetail, shipmentToPlan, unpackSerialsOf } from '../shipments/shipments'
 import { readSplitLines, type SplitLineFacts } from '../split/split'
@@ -131,7 +132,8 @@ export async function moveTargets(caller: CommandCaller, shipmentId: string) {
   const source = await officeShipment(caller, shipmentId)
   return caller.withClient(async (client) => {
     const rows = await client.shipment.findMany({
-      where: { partyId: source.partyId, companyId: source.companyId, siteId: source.siteId, status: 'DRAFT', id: { not: source.id } },
+      // A customer's package stays by itself: its garments go only onto another shipment of the same package, and nothing joins it.
+      where: { partyId: source.partyId, companyId: source.companyId, siteId: source.siteId, status: 'DRAFT', packageId: source.packageId, id: { not: source.id } },
       select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, shipTo: true },
       orderBy: { id: 'asc' },
       take: MAX_TARGETS * 2,
@@ -219,6 +221,10 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   const target = (await readShipment(tx, targetId))!
   for (const shipment of [source, target]) if (shipment.status !== 'DRAFT') refusedMove('NOT_DRAFT', { number: shipment.number, status: shipment.status })
   if (target.siteId !== source.siteId) refusedMove('OTHER_SITE', { number: source.number, target: target.number })
+  if (target.packageId !== source.packageId) {
+    const message = `${source.number} and ${target.number} are not of the same package a customer asked for: their garments stay apart.`
+    throw new DomainError('conflict', message, [{ path: 'refusal/OTHER_PACKAGE', message }])
+  }
   const lines = await readSplitLines(tx, source.id)
   const { merged, asks, reason, words } = await plan(lines, source, target)
   const byId = new Map(lines.map((line) => [line.id, line]))
@@ -312,6 +318,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   ordersChanged(tools, source, before.source, await ordersOfShipment(tx, source))
   ordersChanged(tools, target, before.target, await ordersOfShipment(tx, target))
   await syncSystemHoldsInCommand(tools, merged ? [target.id] : [source.id, target.id])
+  // A customer's package agreed one price for its transport: a shipment that is merged away leaves it to the others.
+  if (source.packageId) await chargeOnceOf(tools, source.packageId)
   return {
     shipment: await shipmentDetail(tx, (await readShipment(tx, target.id))!),
     from: await shipmentDetail(tx, (await readShipment(tx, source.id))!),

@@ -1,3 +1,4 @@
+import { FROM_DESIGNER_WORDS } from '@nexus/factory-domain/threads/designer/passes'
 import { isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23
 import type { FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import type { CardAction, CardFile, CardLink } from '../card/model'
@@ -67,7 +68,8 @@ export interface PortalThreadMessage {
   readonly id: string
   readonly side: PartnerSide
   readonly channel: PartnerChannel
-  readonly author: { readonly name: string | null; readonly mine: boolean }
+  /** `fromDesigner`: the factory wrote it for one of its designers — said beside the writer, never who. */
+  readonly author: { readonly name: string | null; readonly mine: boolean; readonly fromDesigner?: boolean | undefined }
   /** The text, plain, with its line breaks. */
   readonly body: string
   readonly attachments?: readonly PortalThreadFile[] | undefined
@@ -141,6 +143,9 @@ export function partnerWho(message: { readonly side: PartnerSide; readonly autho
   if (name) return name
   return message.side === 'company' ? (names.factory ?? names.company) : names.yourTeam
 }
+
+/** "Sales · Seed Factory A · from our designer" (the designer's wall: a message of the factory's designer comes from the office). */
+const withDesignerWords = (org: string | null, from: boolean, locale?: string): string | null => (from ? [...(org ? [org] : []), FROM_DESIGNER_WORDS[locale === 'it' ? 'it' : 'en']].join(' · ') : org)
 
 /** Sides by the reader: theirs on the right, everyone else — us and their own colleagues — on the left (the WhatsApp rule). */
 export const partnerSideOf = (message: { readonly author: { readonly mine: boolean } }): 'mine' | 'others' => (message.author.mine ? 'mine' : 'others')
@@ -276,7 +281,7 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
     face: hidden ? FACTORY_LETTER : who,
     // owr-s1-c2 (walk W3; prototype ui.js:97 msgFace `role + ' · Seed Factory A'`): a named factory writer's role before the company.
     // Session 5 N23: a person of the factory floor is their shown name alone ("Team leader · Molding"), never a company line.
-    org: !hidden && !isFloorFaceKey(source.authorFaceKey ?? '') && source.side === 'company' && !source.author.mine && who !== input.names.company ? orgOf(source.authorRole, input.names.company, input.locale) : null,
+    org: withDesignerWords(!hidden && !isFloorFaceKey(source.authorFaceKey ?? '') && source.side === 'company' && !source.author.mine && who !== input.names.company ? orgOf(source.authorRole, input.names.company, input.locale) : null, source.author.fromDesigner === true, input.locale),
     tone: hidden ? 'slate' : (input.tones?.get(message.senderKey) ?? senderTone(message.senderKey)),
     words: source.erased ? 'erased' : source.body.trim() === '' ? null : { text: source.body, quoted: null },
     replyTo: message.replyTo,

@@ -168,7 +168,8 @@ export function withdrawRefusal(error: unknown): string {
 }
 
 /** The notice after an ask: mailed, mail failed (the request stands: withdraw or pass the link), or the link given once. */
-export function askedNotice(answer: { delivery: 'SENT' | 'FAILED' | 'QUEUED' | null; url: string | null }): ApprovalsPanelModel['notice'] {
+export function askedNotice(answer: { delivery: 'SENT' | 'FAILED' | 'QUEUED' | null; url: string | null; request?: unknown }): ApprovalsPanelModel['notice'] {
+  if (answer.request === null) return { key: 'note.withOffice', tone: 'success' } // the designer's wall: the office has it and sends it
   if (answer.url) return { key: 'note.linkOnce', tone: 'info' }
   if (answer.delivery === 'FAILED') return { key: 'note.mailFailed', tone: 'warning' }
   if (answer.delivery === 'QUEUED') return { key: 'note.mailQueued', tone: 'info' }

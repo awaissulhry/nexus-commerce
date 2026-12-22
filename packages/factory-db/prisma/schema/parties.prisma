@@ -212,6 +212,9 @@ model Party {
   orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
   // N22 brand-privacy.prisma: as a brand, what it shares with the designers.
   designerShares       DesignerShare[]       @relation("DesignerShareParty")
+  // designer-contact.prisma: the contacts the office opened between its designers and this customer, and what goes through the office.
+  designerContacts     DesignerContact[]     @relation("DesignerContactParty")
+  designerPasses       DesignerPass[]        @relation("DesignerPassParty")
   /// @not-money the relation to its agreed prices (the rows carry the grain)
   agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
   /// @not-money the relation to its agreed price steps (quantities)
@@ -295,6 +298,9 @@ model Party {
   companyTerms         PartyCompanyTerms[]
   // W2b-6 packing.prisma (wave 46/57): the carton marks of its brand orders.
   shippingMarkTemplates ShippingMarkTemplate[]
+  // packages.prisma: the packages it asked for, and how its packages are sent.
+  packages              Package[]     @relation("PackageParty")
+  packageRules          PackageRule[] @relation("PackageRuleParty")
 
   // calendar.prisma: as a supplier or subcontractor, its calendar (its closed days).
   workCalendars       WorkCalendar[]
@@ -330,6 +336,8 @@ model Party {
   scheduleSlots           ScheduleSlot[]
   // TH-4 config.prisma (threads plan, schema wave 7/9, B-TH-055): as a customer, the custom fields made for it alone.
   customFields            CustomField[]
+  // config.prisma: the looks of the papers made for it.
+  documentLooks           DocumentLook[]
   // TH-5 projects.prisma (threads plan, schema wave 8/9, B-TH-065): the projects it is the outside company of.
   projects                Project[]
   // owb-b1 order-columns.prisma, parties.prisma (order workflow build, schema wave "order workflow 1/1"): as a customer, its

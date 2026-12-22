@@ -1,4 +1,5 @@
-import { lengthProblems, lengthsWiden, type SessionLengths } from '@nexus/factory-domain/auth/sessions/lengths'
+import { mayKeepSignedIn } from '@nexus/factory-domain/auth/portal/session'
+import { lengthProblems, lengthsWiden, SECURITY_BOUNDS, sessionLengthsMs, type SessionLengths } from '@nexus/factory-domain/auth/sessions/lengths'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { SecuritySettings } from './api'
@@ -23,6 +24,13 @@ export function lengthsOf(settings: SecuritySettings): LengthsDraft {
     portalLongestHours: settings.sessions.portal.longestHours,
   }
 }
+
+/** A customer's people may stay signed in for 30 days: only while both portal lengths stand at their longest (the API's own rule). */
+export const mayStay = (draft: LengthsDraft): boolean => mayKeepSignedIn(sessionLengthsMs(draft).portal)
+
+/** The tick "may stay signed in": off = a working day at the latest (so the sessions kept now fall back too), on = both at their longest. */
+export const stayPatch = (stay: boolean): Partial<LengthsDraft> =>
+  stay ? { portalIdleMinutes: SECURITY_BOUNDS.portalIdleMinutes[1], portalLongestHours: SECURITY_BOUNDS.portalLongestHours[1] } : { portalLongestHours: 10 }
 
 /** How many fields differ from what is in force. */
 export const lengthChanges = (settings: SecuritySettings, draft: LengthsDraft): number => {

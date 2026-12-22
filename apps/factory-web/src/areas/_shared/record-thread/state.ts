@@ -7,6 +7,7 @@ import type { ApiMessage } from '../../../record-panels/api'
 import type { Reading, ThreadHead } from './api'
 import type { OfficeMessage, WaitingMail } from './api' // B-TH-255
 import type { ThreadDone } from './api' // B-TH-288
+import type { ContactStep } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 
 /**
  * The office thread's state and its pure steps (B-TH-212): what the server said (the messages, page by page) and what the person
@@ -35,6 +36,8 @@ export interface ServerThread {
   done?: ThreadDone | null
   /** F-SA-244 (B-SA-048): the record whose conversation this is, when it is another record's (a change request's: its order's). */
   place?: { type: string; id: string } | null
+  /** The designer's wall: a factory designer's contact with this record's customer (undefined: no designer, or not read yet). */
+  contact?: ContactStep
 }
 
 export interface Work {
@@ -57,7 +60,7 @@ const byTime = (a: ApiMessage, b: ApiMessage) => (a.at === b.at ? a.id.localeCom
  * The newest page read again (on arrival, after a send, on a live hint): the newest messages are replaced, the older pages the
  * person already loaded stay; the work is not part of it.
  */
-export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null }): ServerThread {
+export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null }): ServerThread {
   const fresh = new Map(page.messages.map((message) => [message.id, message]))
   const oldestFresh = page.messages.length > 0 ? [...page.messages].sort(byTime)[0].at : null
   const kept = server.status === 'ready' && oldestFresh !== null ? server.messages.filter((message) => !fresh.has(message.id) && message.at < oldestFresh) : []
@@ -78,6 +81,7 @@ export function applyNewest(server: ServerThread, page: { thread: ServerThread['
     done: page.done === undefined ? server.done : page.done,
     // F-SA-244: every read says where the conversation is (none named: its own).
     place: page.place ?? null,
+    ...(page.contact ? { contact: page.contact } : {}),
   }
 }
 
@@ -317,4 +321,10 @@ export function pinRefusalKey(error: unknown): string {
 export function untouchedStart(work: Pick<Work, 'draft' | 'files'>): boolean {
   const { draft } = work
   return draft.mode === 'note' && draft.body === '' && !draft.forFloor && !draft.link && !draft.about && draft.amount === undefined && work.files.length === 0
+}
+
+/** A box with nothing in it, whoever it is for: it may turn to the floor when the chat is opened beside a worker's question. */
+export function emptyBox(work: Pick<Work, 'draft' | 'files'>): boolean {
+  const { draft } = work
+  return draft.body.trim() === '' && !draft.link && !draft.about && draft.amount === undefined && work.files.length === 0
 }

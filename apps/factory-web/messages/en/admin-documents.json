@@ -6,20 +6,17 @@
     "count_other": "{count} series",
     "keys": {
       "numbers": "Show the number series",
-      "documents": "Show the document templates",
       "mail": "Show the e-mail templates",
-      "branding": "Show the branding",
       "newSeries": "New series",
-      "required": "Show the required documents"
+      "required": "Show the required documents",
+      "looks": "Show how papers look"
     },
-    "preview": "Preview a document",
     "views": {
       "label": "Which list",
+      "looks": "How papers look",
       "numbers": "Numbers",
-      "documents": "Documents",
-      "mail": "E-mails",
-      "branding": "Branding",
-      "required": "Required documents"
+      "mail": "Mails",
+      "required": "Papers that must be there"
     },
     "company": {
       "label": "Company",

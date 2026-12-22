@@ -10,7 +10,8 @@ import { answerOfficeNotice, FILE_ASK_OFFICE_KEYS, fileAskNoticeParams, fileAskN
 import type { OfficeNotice } from '@nexus/factory-domain/production-brand/office-notices'
 import type { OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules'
 import { recordLabelOf } from '../../threads/labels'
-import { mayOnThread } from '../../threads/records'
+import { isContactRecord } from '@nexus/factory-domain/threads/designer/contact'
+import { mayOnThread, readsCustomerWords } from '../../threads/records'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
 import { openNoticesOn } from '../store' // next round PR-11b (D3 = A)
 import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, ownOrders, type AnsweredRequest, type ApprovalAbout, type Customer } from './brand-production'
@@ -32,7 +33,7 @@ import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, own
  *                                sentences, office rows, on the customer's own records; a notice made before (no ask named): as it is
  *
  * WHO: every active office person with orders.manage over the record's company and customer who reads the record, and the office
- * person who asked (an office designer who sent a design holds no orders.manage); "I paid": payments.record AND the price grain
+ * person who asked, when they read the customer's words there (a factory designer does not: the designer's wall); "I paid": payments.record AND the price grain
  * over them. Each person once per event; the answer's own line in the order's thread tells the followers not told here
  * (rules/threads.ts, `toldOfAnswer`), so one answer is one bell item.
  *
@@ -47,9 +48,12 @@ const orderingPayload = <T>(type: string, raw: unknown): T => orderingEvents.fin
 const PRICE = grainPermission('price')
 
 /** The office person `userId` when they read the record there now (who asked the customer), else nobody. */
-async function askerWhoReads(context: RuleContext, userId: string | null, recordType: string, companyId: string, partyId: string): Promise<string[]> {
+async function askerWhoReads(context: RuleContext, userId: string | null, record: { readonly type: string; readonly id: string }, companyId: string, partyId: string): Promise<string[]> {
   const reader = userId === null ? null : await context.reader(userId)
-  return reader && mayOnThread(reader.actor, THREADS_READ, recordType, { companyId, siteId: null, partyId }) ? [userId!] : []
+  // The designer's wall: a customer's answer goes to the office (a design asked by a designer before the wall too), never straight to them.
+  // One the office lets write on this very order reads it: the order is part of the question.
+  const at = { companyId, siteId: null, partyId, ...(isContactRecord(record.type) ? { wallOrderId: record.id } : {}) }
+  return reader && mayOnThread(reader.actor, THREADS_READ, record.type, at) && readsCustomerWords(reader.actor, record.type, at) ? [userId!] : []
 }
 
 function draftsFor(people: readonly string[], about: Pick<ApprovalAbout, 'record' | 'companyId'>, notice: OfficeNotice, customer: Customer, anchor: string | null = null): Draft[] {
@@ -114,7 +118,7 @@ export const CUSTOMER_ANSWER_RULES: readonly FanOutRule[] = Object.freeze([
       const customer = notice === null ? null : await customerOf(context, row.partyId)
       const about = customer ? await answerAbout(context, row) : null
       if (notice === null || !customer || !about) return []
-      return draftsFor([...(await orderManagersOf(context, about.record.type, about.companyId, customer.id)), ...(await askerWhoReads(context, row.createdById, about.record.type, about.companyId, customer.id))], about, notice, customer)
+      return draftsFor([...(await orderManagersOf(context, about.record.type, about.companyId, customer.id)), ...(await askerWhoReads(context, row.createdById, about.record, about.companyId, customer.id))], about, notice, customer)
     },
   },
   {
@@ -149,7 +153,7 @@ export const CUSTOMER_ANSWER_RULES: readonly FanOutRule[] = Object.freeze([
       const customer = await customerOf(context, task.partyId)
       const label = customer ? await recordLabelOf(context.tx, task.recordType, task.recordId) : null
       if (!customer || label === null) return []
-      const people = [...(await orderManagersOf(context, task.recordType, task.companyId, customer.id)), ...(await askerWhoReads(context, task.askedById, task.recordType, task.companyId, customer.id))]
+      const people = [...(await orderManagersOf(context, task.recordType, task.companyId, customer.id)), ...(await askerWhoReads(context, task.askedById, { type: task.recordType, id: task.recordId }, task.companyId, customer.id))]
       return draftsFor(people, { record: { type: task.recordType, id: task.recordId, label }, companyId: task.companyId }, taskDoneOfficeNotice(task.kind), customer)
     },
   },

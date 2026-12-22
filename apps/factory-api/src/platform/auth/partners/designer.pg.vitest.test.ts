@@ -35,8 +35,8 @@ let ownerSecret: string
 let limited: Browser
 let betaPartyId = ''
 let serial = 0
-const P = {} as Record<'giulia' | 'marta' | 'bruno' | 'nora' | 'sara', string>
-const NAMES = { giulia: 'Made-up Giulia Verdi', marta: 'Made-up Marta Bianchi', bruno: 'Made-up Bruno Neri', nora: 'Made-up Nora Gialli', sara: 'Made-up Sara Rosa' }
+const P = {} as Record<'giulia' | 'marta' | 'bruno' | 'nora' | 'sara' | 'dina', string>
+const NAMES = { giulia: 'Made-up Giulia Verdi', marta: 'Made-up Marta Bianchi', bruno: 'Made-up Bruno Neri', nora: 'Made-up Nora Gialli', sara: 'Made-up Sara Rosa', dina: 'Made-up Dina Blu' }
 let alphaBuyer = ''
 const ALPHA_BUYER = 'anna.buyer.cp078@brand-alpha.example'
 const BETA_BUYER = 'berta.buyer.cp078@brand-beta.example'
@@ -217,6 +217,44 @@ describe('B-CP-078: the factory designer slot', { timeout: SLOW_TEST_TIMEOUT_MS 
       expect(JSON.stringify(off.body)).not.toContain('Giulia')
     } finally {
       await h.db.admin.query('UPDATE "PortalSettings" SET "portalOn" = true WHERE id = $1', [world.partyId])
+    }
+  })
+
+  it('the customer reads no name of a person who no longer reaches it, though the slot keeps them: the backup who does, else none', async () => {
+    const alpha = await portalSignIn(ALPHA_BUYER)
+    const name = async () => (await alpha.get('/portal/factory-designer')).body
+    expect(await name()).toEqual({ name: NAMES.giulia })
+    const until = (userId: string, at: Date | null) => h.db.admin.query(`UPDATE "RoleAssignment" SET "validTo" = $2 WHERE "userId" = $1`, [userId, at])
+    // Giulia's role is for another customer now: the backup is named, and the office still reads Giulia in the slot.
+    await h.db.admin.query(`UPDATE "RoleAssignment" SET "partyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [P.giulia, betaPartyId])
+    try {
+      expect(await name()).toEqual({ name: NAMES.marta })
+      expect((await ok(owner, 'GET', url(world.partyId))).factoryDesigner.designer).toMatchObject({ id: P.giulia, state: 'NO_REACH' })
+      // Marta's role ended a second ago: nobody is named.
+      await until(P.marta, new Date(h.clock.now().getTime() - 1_000))
+      expect(await name()).toEqual({ name: null })
+    } finally {
+      await until(P.marta, null)
+      await h.db.admin.query(`UPDATE "RoleAssignment" SET "partyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [P.giulia, world.partyId])
+    }
+    expect(await name()).toEqual({ name: NAMES.giulia })
+  })
+
+  it('the designer\'s wall: a person with the rights of a factory designer (the orders they are on) is named by the office, and never to the customer', async () => {
+    const dina = await officePerson('dina', ['threads.read', 'threads.post', 'orders.view.own'], [])
+    const at = async (designerId: string | null, backupId: string | null) => {
+      const slot = (await ok(owner, 'GET', url(world.partyId))).factoryDesigner as Json
+      return ok(owner, 'PUT', url(world.partyId), { designerId, backupId, version: slot.version })
+    }
+    expect((await at(dina, null)).factoryDesigner.designer).toMatchObject({ id: dina, state: 'OK' })
+    try {
+      const alpha = await portalSignIn(ALPHA_BUYER)
+      expect((await alpha.get('/portal/factory-designer')).body).toEqual({ name: null })
+      // A person of the office who also sees every order is no designer: named as always.
+      await h.db.admin.query(`UPDATE "Role" SET permissions = array_append(permissions, 'orders.view') WHERE "tenantId" = $1 AND key = 't-cp078-dina'`, [tenant.id])
+      expect((await alpha.get('/portal/factory-designer')).body).toEqual({ name: NAMES.dina })
+    } finally {
+      await at(P.giulia, P.marta)
     }
   })
 

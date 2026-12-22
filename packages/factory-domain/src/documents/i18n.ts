@@ -10,6 +10,10 @@ import type { ExportReason } from '../shipping/customs/rules'
 
 export interface DocumentWords {
   readonly title: Readonly<Record<DocumentType, string>>
+  /** An invoice paper's own name by its kind (a credit note is never called an invoice), alone and as the copy of an e-invoice. */
+  readonly invoiceNames: { readonly invoice: string; readonly creditNote: string; readonly debitNote: string; readonly depositInvoice: string; readonly courtesyCopy: (name: string) => string }
+  /** The delivery note of a company outside Italy (the DDT is Italian law). */
+  readonly deliveryNoteAbroad: string
   readonly number: string
   readonly date: string
   /** The page label, with `{page}` and `{pages}`. */
@@ -34,7 +38,20 @@ export interface DocumentWords {
     readonly soleShareholder: string
     readonly inLiquidation: string
     readonly pec: string
+    /** A company outside Italy: its tax number at home, its register entry. */
+    readonly taxNumberAbroad: string
+    readonly registerAbroad: string
   }
+  /** "How to pay": the account, what to write on the transfer, the instalments. */
+  readonly pay: {
+    readonly heading: string
+    readonly holder: (name: string) => string
+    readonly reference: (number: string) => string
+    readonly instalment: (amount: string, date: string) => string
+    readonly method: (method: string) => string
+  }
+  /** Why no VAT applies, under the totals: "N3.2: …". */
+  readonly vatReason: (nature: string, reason: string) => string
   readonly party: { readonly vat: string; readonly fiscalCode: string; readonly sdiCode: string; readonly pec: string }
   readonly columns: {
     readonly code: string
@@ -48,6 +65,11 @@ export interface DocumentWords {
     readonly amount: string
     readonly delivery: string
     readonly parcel: string
+    readonly no: string
+    readonly size: string
+    readonly colour: string
+    readonly ddt: string
+    readonly hs: string
   }
   readonly facts: {
     readonly validUntil: string
@@ -87,6 +109,8 @@ export interface DocumentWords {
   readonly notes: string
   readonly notices: {
     readonly courtesyCopy: string
+    readonly proformaAbroad: string
+    readonly customsValuesAbroad: string
     readonly purchaseOrder: string
     readonly sample: string
   }
@@ -115,6 +139,8 @@ export interface DocumentWords {
 
 const IT: DocumentWords = {
   title: { QUOTE: 'Offerta', PURCHASE_ORDER: 'Ordine di acquisto', DDT: 'Documento di trasporto (DDT)', INVOICE_COPY: 'Fattura - copia di cortesia', PACKING_LIST: 'Distinta colli', ORDER_CONFIRMATION: "Conferma d'ordine" /* B-W2b-303 */, PROFORMA: 'Fattura proforma' /* B-W2b-391 */, COMMERCIAL_INVOICE: 'Fattura commerciale (uso doganale)' /* B-W2b-409 */ },
+  invoiceNames: { invoice: 'Fattura', creditNote: 'Nota di credito', debitNote: 'Nota di debito', depositInvoice: 'Fattura di acconto', courtesyCopy: (name) => `${name} - copia di cortesia` },
+  deliveryNoteAbroad: 'Bolla di consegna',
   number: 'Numero',
   date: 'Data',
   page: 'Pagina {page} di {pages}',
@@ -137,7 +163,17 @@ const IT: DocumentWords = {
     soleShareholder: 'Società con socio unico',
     inLiquidation: 'in liquidazione',
     pec: 'PEC',
+    taxNumberAbroad: 'Codice fiscale estero',
+    registerAbroad: 'Registro delle società',
   },
+  pay: {
+    heading: 'Come pagare',
+    holder: (name) => `Intestatario: ${name}`,
+    reference: (number) => `Causale: ${number}`,
+    instalment: (amount, date) => `${amount} entro il ${date}`,
+    method: (method) => `Pagamento: ${method}`,
+  },
+  vatReason: (nature, reason) => `${nature}: ${reason}`,
   party: { vat: 'P. IVA', fiscalCode: 'C.F.', sdiCode: 'Codice destinatario', pec: 'PEC' },
   columns: {
     code: 'Codice',
@@ -151,6 +187,11 @@ const IT: DocumentWords = {
     amount: 'Importo',
     delivery: 'Consegna',
     parcel: 'Collo',
+    no: 'N.',
+    size: 'Taglia',
+    colour: 'Colore',
+    ddt: 'DDT',
+    hs: 'Codice doganale',
   },
   facts: {
     validUntil: 'Valida fino al',
@@ -225,6 +266,8 @@ const IT: DocumentWords = {
     courtesyCopy:
       "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di " +
       "Interscambio (SdI), consultabile nell'area riservata del sito dell'Agenzia delle Entrate.",
+    proformaAbroad: 'Fattura proforma: questo documento non è una fattura. La fattura sarà emessa alla consegna o al pagamento.',
+    customsValuesAbroad: 'Valori dichiarati ai fini doganali.',
     purchaseOrder: "Indicare il numero di questo ordine sul documento di trasporto e sulla fattura.",
     sample: 'ESEMPIO - documento non valido',
   },
@@ -255,6 +298,8 @@ const IT: DocumentWords = {
 
 const EN: DocumentWords = {
   title: { QUOTE: 'Quotation', PURCHASE_ORDER: 'Purchase order', DDT: 'Transport document (DDT)', INVOICE_COPY: 'Invoice - courtesy copy', PACKING_LIST: 'Packing list', ORDER_CONFIRMATION: 'Order confirmation' /* B-W2b-303 */, PROFORMA: 'Proforma invoice' /* B-W2b-391 */, COMMERCIAL_INVOICE: 'Commercial invoice (for customs)' /* B-W2b-409 */ },
+  invoiceNames: { invoice: 'Invoice', creditNote: 'Credit note', debitNote: 'Debit note', depositInvoice: 'Deposit invoice', courtesyCopy: (name) => `${name} - courtesy copy` },
+  deliveryNoteAbroad: 'Delivery note',
   number: 'Number',
   date: 'Date',
   page: 'Page {page} of {pages}',
@@ -277,7 +322,17 @@ const EN: DocumentWords = {
     soleShareholder: 'Single-shareholder company',
     inLiquidation: 'in liquidation',
     pec: 'Certified email (PEC)',
+    taxNumberAbroad: 'Tax no.',
+    registerAbroad: 'Company register',
   },
+  pay: {
+    heading: 'How to pay',
+    holder: (name) => `Account holder: ${name}`,
+    reference: (number) => `Please write: ${number}`,
+    instalment: (amount, date) => `${amount} by ${date}`,
+    method: (method) => `Payment: ${method}`,
+  },
+  vatReason: (nature, reason) => `${nature}: ${reason}`,
   party: { vat: 'VAT no.', fiscalCode: 'Tax code', sdiCode: 'SDI recipient code', pec: 'PEC' },
   columns: {
     code: 'Code',
@@ -291,6 +346,11 @@ const EN: DocumentWords = {
     amount: 'Amount',
     delivery: 'Delivery',
     parcel: 'Parcel',
+    no: 'No.',
+    size: 'Size',
+    colour: 'Colour',
+    ddt: 'Delivery note',
+    hs: 'Customs code',
   },
   facts: {
     validUntil: 'Valid until',
@@ -365,6 +425,8 @@ const EN: DocumentWords = {
     courtesyCopy:
       'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange ' +
       'system (SdI), available in your reserved area of the Agenzia delle Entrate website.',
+    proformaAbroad: 'Proforma invoice: this document is not an invoice. The invoice is issued on delivery or on payment.',
+    customsValuesAbroad: 'Values declared for customs purposes.',
     purchaseOrder: 'Please quote this order number on your delivery note and invoice.',
     sample: 'SAMPLE - not a valid document',
   },

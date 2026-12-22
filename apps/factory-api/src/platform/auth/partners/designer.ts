@@ -15,6 +15,7 @@ import { portalOf } from '../portal/service'
 import { heldRoles } from '../roles/access'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { mayChange } from './office'
+import { designersAmong, writingWith } from '../../threads/chat/known-people' // the designer's wall
 import { lockParty, partyById, type PartnerParty } from './store'
 
 /**
@@ -36,9 +37,15 @@ import { lockParty, partyById, type PartnerParty } from './store'
  *                                                     no step-up; a person newly named is checked (refusals at the field: NOT_OFFICE
  *                                                     · NOT_ACTIVE · NO_REACH; the slot: BACKUP_ALONE · SAME_PERSON); the settings
  *                                                     row is made with the portal OFF when the customer has none; one audit row
- *   GET /portal/factory-designer                      {name}: the designer's display name while active, else the backup's, else
+ *   GET /portal/factory-designer                      {name}: the designer's display name while they are active and still reach the
+ *                                                     customer (as the office reads the slot: state OK), else the backup's, else
  *                                                     null — never an id, an e-mail, a role or whether two names exist; a party
- *                                                     whose portal is off: 404 (review C4)
+ *                                                     whose portal is off: 404 (review C4). The designer's wall: a person who is a
+ *                                                     factory designer is named only while the office lets them write to the
+ *                                                     customer; else null, and the portal offers no question to them
+ *
+ * What the slot is: who gets the customer's graphics FIRST (the office's own pick, "Give it to …"). It opens nothing: no order, no
+ * draft, no conversation of the customer (modules/sales/orders/on-the-order.ts).
  *
  * A customer out of the caller's reach is "Customer not found." — word for word an unknown id's (the brand-wall sweep). The slot
  * does not ask for the office role "Factory designer" (review F7: an offer, not a condition).
@@ -189,13 +196,20 @@ export async function setFactoryDesigner(auth: OfficeAuth, request: FastifyReque
 export async function portalFactoryDesigner(app: FastifyInstance, request: FastifyRequest): Promise<{ name: string | null }> {
   const session = portalSessionOf(request)
   // The partner role has no grant on PortalSettings: read in the tenant's scope as the person, its own party only.
-  return portalOf(app).auth.inTenant(session.tenantId, session.userId, async (db) => {
+  const { auth } = portalOf(app)
+  return auth.inTenant(session.tenantId, session.userId, async (db) => {
     const row = await db.portalSettings.findUnique({ where: { id: session.partyId }, select: { portalOn: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
     if (!row || !row.portalOn) throw new NotFoundError('Not found.')
+    const slot = [row.factoryDesignerId, row.factoryDesignerBackupId].filter((id): id is string => id !== null)
+    const now = auth.clock.now()
+    const designers = await designersAmong(db, slot, { partyId: session.partyId }, now)
+    const writes = await writingWith(db, [...designers], session.partyId, now)
+    // Who no longer reaches the customer (their role ended, it names other customers now) is named to it no more, though the slot keeps them.
+    const party = await partyById(db, session.partyId)
+    const scopes = party ? await scopesOf(db, party) : []
     const person = async (userId: string | null) => {
-      if (userId === null) return null
-      const user = await db.user.findUnique({ where: { id: userId }, select: { displayName: true, audience: true, status: true } })
-      return user ? { name: user.displayName, active: user.audience === 'OFFICE' && user.status === 'ACTIVE' } : null
+      const candidate = userId === null ? null : await candidateOf(db, session.tenantId, userId, scopes, now)
+      return candidate ? { name: candidate.name, active: designerState(candidate) === 'OK' && (!designers.has(candidate.id) || writes.has(candidate.id)) } : null
     }
     return { name: portalDesignerName({ designer: await person(row.factoryDesignerId), backup: await person(row.factoryDesignerBackupId) }) }
   })

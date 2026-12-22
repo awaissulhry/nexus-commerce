@@ -1,0 +1,402 @@
+/*
+ * Packages customers ask for, the office's cards (`fw-opk-`): layout only, DS tokens only (light and dark follow from them). A card has a
+ * coloured left edge for what it waits for; the words say the same. Under 760 px a card's parts stand under each other.
+ */
+
+.fw-opk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-opk h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-opk-n {
+  padding: 0 var(--nds-space-8);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  line-height: 20px;
+}
+.fw-opk-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+
+/* ── one card ── */
+.fw-opk-card {
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-left: 4px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.fw-opk-card.is-ready,
+.fw-opk-card.is-pack {
+  border-left-color: var(--nds-success);
+}
+.fw-opk-card.is-missing,
+.fw-opk-card.is-waits {
+  border-left-color: var(--nds-warning-strong);
+}
+.fw-opk-card.is-bench {
+  border-left-color: var(--nds-primary);
+}
+.fw-opk-card.is-stop {
+  border-left-color: var(--nds-danger);
+}
+.fw-opk-card.is-marked {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
+}
+.fw-opk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10) var(--nds-space-14);
+  padding: var(--nds-space-12) var(--nds-space-14);
+}
+.fw-opk-who {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.fw-opk-who h3 {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-opk-who p {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-opk-orders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--nds-space-10);
+}
+.fw-opk-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-opk-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6) var(--nds-space-16);
+  margin: 0;
+  padding: 0 var(--nds-space-14) var(--nds-space-12);
+  list-style: none;
+}
+.fw-opk-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-opk-facts svg,
+.fw-opk-foot svg {
+  flex: none;
+}
+.fw-opk-news {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0 var(--nds-space-14) var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-primary-soft);
+}
+
+/* ── the pictures ── */
+.fw-opk-pics {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-opk-pic {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-3);
+}
+.fw-opk-pic img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+}
+.fw-opk-pic-mark {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-warning-strong);
+  color: var(--nds-surface);
+}
+.fw-opk-pic-mark.is-ready {
+  background: var(--nds-success);
+}
+.fw-opk-pic-count {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  padding: 0 var(--nds-space-5);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-text-strong);
+  color: var(--nds-surface);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 18px;
+}
+.fw-opk-more {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── what is not ready ── */
+.fw-opk-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border-top: 1px solid var(--nds-border-subtle);
+  background: var(--nds-surface-sunken);
+}
+.fw-opk-ask h4 {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-md-minus);
+  font-weight: var(--nds-font-weight-regular);
+}
+.fw-opk-ask h4 svg {
+  flex: none;
+  margin-top: 2px;
+}
+.fw-opk-ask p,
+.fw-opk-bench {
+  margin: 0;
+}
+.fw-opk-bench {
+  padding-left: var(--nds-space-18);
+}
+.fw-opk-ways,
+.fw-opk-reasons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-opk-also,
+.fw-opk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-opk-also > span {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+
+/* ── the buttons ── */
+.fw-opk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-opk-foot p {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-opk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* ── the windows ── */
+.fw-opk-form,
+.fw-opk-part,
+.fw-opk-couriers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+.fw-opk-part,
+.fw-opk-couriers {
+  gap: var(--nds-space-8);
+}
+.fw-opk-form p,
+.fw-opk-part h3 {
+  margin: 0;
+}
+.fw-opk-part h3 {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-opk-only {
+  flex: 1 1 200px;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-opk-table {
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-opk-tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-12);
+}
+.fw-opk-tr + .fw-opk-tr {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-opk-tr.is-head {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-opk-tr.is-missing {
+  background: var(--nds-warning-soft);
+}
+.fw-opk-piece,
+.fw-opk-sends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-opk-piece {
+  flex-wrap: nowrap;
+}
+.fw-opk-piece > span:last-child,
+.fw-opk-list li > span:not(.fw-opk-pic),
+.fw-opk-to > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fw-opk-piece > span:last-child > span,
+.fw-opk-list li > span:not(.fw-opk-pic) > span,
+.fw-opk-to > span > span {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-opk-piece .is-struck {
+  text-decoration: line-through;
+}
+.fw-opk-two,
+.fw-opk-address {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--nds-space-12);
+}
+.fw-opk-to {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+.fw-opk-list {
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.fw-opk-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-6);
+}
+.fw-opk-list li + li {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-opk-list li > span:not(.fw-opk-pic) {
+  flex: 1 1 auto;
+}
+.fw-opk-hint {
+  display: flex;
+  gap: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── how packages are sent (Carriers & shipping) ── */
+.fw-opk-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--nds-space-14) var(--nds-space-24);
+  align-items: start;
+}
+.fw-opk-rules > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-opk-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+.fw-opk-switch > span {
+  display: flex;
+  flex-direction: column;
+}
+.fw-opk-switch > span > span {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-opk-list li > .nds-select-wrap,
+.fw-opk-list li > select {
+  flex: 0 1 220px;
+}
+
+@media (max-width: 760px) {
+  .fw-opk-acts,
+  .fw-opk-acts > .nds-btn {
+    flex: 1 1 auto;
+  }
+  .fw-opk-tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-opk-tr.is-head {
+    display: none;
+  }
+}

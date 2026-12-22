@@ -60,6 +60,18 @@ export interface Actor {
    */
   readonly userId?: string
   readonly grants: readonly Grant[]
+  /**
+   * The contacts the office opened for this person with customers: set ONLY for a factory designer (an office session, or a live actor built
+   * for one). Read ONLY by the designer's wall (threads/designer/contact) — NEVER in a grant decision, as `userId`. Absent: none.
+   */
+  readonly contacts?: readonly ActorContact[]
+}
+
+/** A contact in force: with this customer, on these records of it (an order and the sent order it came from; null: all of them). */
+export interface ActorContact {
+  readonly partyId: string
+  readonly records: readonly string[] | null
+  readonly step: 'NONE' | 'PASS' | 'WRITE'
 }
 
 /** The scope columns of one record. A null company means tenant-wide master data ("all companies of the tenant"). */

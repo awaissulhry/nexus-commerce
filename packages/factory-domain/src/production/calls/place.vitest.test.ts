@@ -1,67 +1,68 @@
 import { describe, expect, it } from 'vitest'
-import { placeAtStation, placeShown, plainWords, saidPlaceOf, TOLD_PLACES, toldPlaceOf, withPlace, wordsOfNote } from './place'
+import { USUAL_CALLS } from './usual'
+import { READY_DEPARTMENTS, readyNames } from '../departments/ready'
+import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeFor, placeLocaleOf, placeOfStation, placeShown, placeText, READER_LOCALES, readerLocaleOf, TOLD_PLACES, toldPlaceOf } from './place'
 
-describe('where a call for help comes from when its sender stands at no station', () => {
-  it('says that the place is not known, then the place the person named; their words stay', () => {
-    const sent = withPlace(null, { name: null, locale: 'en' }, 500)
-    expect(sent).toBe('Where: not said yet')
-    expect(saidPlaceOf(sent)).toEqual({ name: null, locale: 'en' })
-    expect(placeShown(saidPlaceOf(sent)!)).toEqual({ code: 'Place not known', name: 'Ask the person' })
-
-    const told = withPlace(wordsOfNote(sent), { name: 'Stitching', locale: 'en' }, 500)
-    expect(saidPlaceOf(told)).toEqual({ name: 'Stitching', locale: 'en' })
-    expect(placeShown(saidPlaceOf(told)!)).toEqual({ code: 'Stitching', name: 'Said by the person' })
-
-    const both = withPlace('My hand is caught', saidPlaceOf(told)!, 500)
-    expect(both).toBe('Where: Stitching\nMy hand is caught')
-    expect(wordsOfNote(both)).toBe('My hand is caught')
-  })
-
-  it('a call from its own station has no place line, whatever its words', () => {
-    expect(saidPlaceOf(null)).toBeNull()
-    expect(saidPlaceOf('The thread is finished')).toBeNull()
-    expect(wordsOfNote('The thread is finished')).toBe('The thread is finished')
-    // Only the first line counts.
-    expect(saidPlaceOf('Come now\nWhere: here')).toBeNull()
-  })
-
-  it('in Italian too; the place is never cut and never takes a second line', () => {
-    const it = withPlace('x'.repeat(600), { name: 'Cucitura\nsala 2', locale: 'it' }, 500)
-    expect(it.length).toBe(500)
-    expect(saidPlaceOf(it)).toEqual({ name: 'Cucitura sala 2', locale: 'it' })
-    expect(saidPlaceOf(withPlace(null, { name: null, locale: 'it' }, 500))).toEqual({ name: null, locale: 'it' })
-  })
-
-  it('a call that another station carries names the station its sender stands at', () => {
-    const place = placeAtStation({ code: 'SEW-01', name: 'Sewing 1' }, 'en')
-    const note = withPlace('My hand is caught', place, 500)
-    expect(note).toBe('Station: SEW-01 · Sewing 1\nMy hand is caught')
-    expect(saidPlaceOf(note)).toEqual({ name: 'SEW-01 · Sewing 1', locale: 'en', station: 'SEW-01' })
-    expect(placeShown(saidPlaceOf(note)!)).toEqual({ code: 'SEW-01', name: 'Sewing 1' })
-    expect(wordsOfNote(note)).toBe('My hand is caught')
-    expect(saidPlaceOf(withPlace(null, placeAtStation({ code: 'CUC-1', name: 'Cucito' }, 'it'), 500))).toMatchObject({ station: 'CUC-1', locale: 'it' })
+describe('where a call for help comes from when its sender does not stand at the station it hangs on', () => {
+  it('says that the place is not known, then the place the person said, in the language of the company', () => {
+    expect(placeShown(null, 'en')).toEqual({ code: 'Place not known', name: 'Ask the person' })
+    expect(placeShown(null, 'it')).toEqual({ code: 'Luogo non noto', name: 'Chiedi alla persona' })
+    expect(placeShown('Stitching', 'en')).toEqual({ code: 'Stitching', name: 'Said by the person' })
+    expect([placeLocaleOf('en'), placeLocaleOf('it'), placeLocaleOf('de'), placeLocaleOf(null)]).toEqual(['en', 'it', 'it', 'it'])
   })
 
   it('a basket says where to go while no place is known', () => {
-    expect(placeShown({ name: null, locale: 'en' }, 'B-0431')).toEqual({ code: 'B-0431', name: 'With the basket' })
-    expect(placeShown({ name: 'Cutting', locale: 'en' }, 'B-0431').code).toBe('Cutting')
+    expect(placeShown(null, 'en', 'B-0431')).toEqual({ code: 'B-0431', name: 'With the basket' })
+    expect(placeShown('Cutting', 'en', 'B-0431').code).toBe('Cutting')
   })
 
-  it('what a person at a station types never reads as a place line', () => {
-    expect(saidPlaceOf(plainWords('Where: at the back'))).toBeNull()
-    expect(saidPlaceOf(plainWords('Postazione: 4'))).toBeNull()
-    expect(plainWords('The belt is loose')).toBe('The belt is loose')
-    expect(plainWords(null)).toBeNull()
+  it('is read in the language of the reader, whatever language the company keeps it in', () => {
+    const departments = READY_DEPARTMENTS.map((entry) => ({ name: entry.name, shortName: entry.shortName, nameI18n: readyNames(entry) }))
+    expect([placeFor('Cucitura', departments, 'en'), placeFor('Stitching', departments, 'it'), placeFor('Cucitura', departments, 'ur'), placeFor('Cucitura', departments, 'it')]).toEqual(['Stitching', 'Cucitura', 'سلائی', 'Cucitura'])
+    // No department: a station, a person's own words. A department with no words in that language keeps its own name.
+    expect(placeFor('SEW-01 · Sewing 1', departments, 'en')).toBe('SEW-01 · Sewing 1')
+    expect(placeFor('lavaggio', [{ name: 'Lavaggio', shortName: 'Lav', nameI18n: null }], 'en')).toBe('Lavaggio')
+    // Two departments of one name with different words for the reader: nobody is sent to the wrong one.
+    const two = [{ name: 'Finishing', shortName: 'Fin', nameI18n: { it: 'Finitura' } }, { name: 'Trimming', shortName: 'Trim', nameI18n: { it: 'Finitura' } }]
+    expect(placeFor('Finitura', two, 'en')).toBe('Finitura')
+    expect([readerLocaleOf('en', 'it'), readerLocaleOf('en-GB', 'it'), readerLocaleOf('ur', 'it'), readerLocaleOf('ro', 'en'), readerLocaleOf(null, 'it')]).toEqual(['en', 'en', 'ur', 'en', 'it'])
+    for (const locale of READER_LOCALES) expect(Object.values({ ...placeShown(null, locale), ...placeShown(null, locale, 'B-0431') }).every((words) => words.length > 0), locale).toBe(true)
+  })
+
+  it('a place to keep is one line, never blank and never too long', () => {
+    expect(placeText('  Cucitura\nsala 2 ')).toBe('Cucitura sala 2')
+    expect([placeText(' \n '), placeText(null), placeText(undefined)]).toEqual([null, null, null])
+    expect(placeText('x'.repeat(600))).toHaveLength(PLACE_MAX)
+    expect(placeOfStation({ code: 'SEW-01', name: 'Sewing 1' })).toBe('SEW-01 · Sewing 1')
   })
 
   it('a notice names a station only for a call from it', () => {
-    const call = { note: null, stationCode: 'SEW-01', basket: null, team: null }
-    expect(toldPlaceOf(call)).toEqual({ told: 'STATION', label: 'SEW-01' })
-    expect(toldPlaceOf({ ...call, note: 'Station: CUT-02 · Cutting table' })).toEqual({ told: 'STATION', label: 'CUT-02' })
-    expect(toldPlaceOf({ ...call, note: 'Where: Cutting' })).toEqual({ told: 'NEAR', label: 'Cutting' })
-    expect(toldPlaceOf({ ...call, note: 'Where: not said yet' })).toEqual({ told: 'UNKNOWN', label: 'Place not known' })
-    expect(toldPlaceOf({ ...call, note: 'Where: not said yet', basket: 'B-0431' })).toEqual({ told: 'BASKET', label: 'B-0431' })
-    expect(toldPlaceOf({ ...call, team: 'Night team' })).toEqual({ told: 'TEAM', label: 'Night team' })
+    const call = { standsElsewhere: false, place: null, stationCode: 'SEW-01', basket: null, team: null }
+    const away = { ...call, standsElsewhere: true }
+    expect(toldPlaceOf(call, 'en')).toEqual({ told: 'STATION', label: 'SEW-01' })
+    expect(toldPlaceOf({ ...call, basket: 'B-0431' }, 'en')).toEqual({ told: 'STATION', label: 'SEW-01' })
+    expect(toldPlaceOf({ ...away, place: 'Cutting' }, 'en')).toEqual({ told: 'NEAR', label: 'Cutting' })
+    expect(toldPlaceOf(away, 'en')).toEqual({ told: 'UNKNOWN', label: 'Place not known' })
+    expect(toldPlaceOf({ ...away, basket: 'B-0431' }, 'en')).toEqual({ told: 'BASKET', label: 'B-0431' })
+    expect(toldPlaceOf({ ...away, team: 'Night team' }, 'en')).toEqual({ told: 'TEAM', label: 'Night team' })
     expect(TOLD_PLACES).toHaveLength(5)
+  })
+})
+
+describe('whose call it is', () => {
+  it('safety is one call for each person; every other kind one for each station', () => {
+    expect(PER_PERSON_CODES).toEqual(['SAFETY'])
+    expect(USUAL_CALLS.filter((call) => isPerPersonCode(call.code)).map((call) => call.code)).toEqual(['SAFETY'])
+    expect(isPerPersonCode('MACHINE')).toBe(false)
+  })
+
+  it('an open call answers the next press; a safety call that names nobody only a second tap of the same minute', () => {
+    const at = (seconds: number) => new Date(Date.parse('2026-11-17T10:00:00Z') + seconds * 1000)
+    const safety = { code: 'SAFETY', named: false, sentAt: at(0) }
+    expect([0, 5, 60, 61, 600].map((seconds) => answersNextPress(safety, at(seconds)))).toEqual([true, true, true, false, false])
+    // A press kept on the device that comes in after it, of long before.
+    expect(answersNextPress(safety, at(-300))).toBe(false)
+    expect(answersNextPress({ ...safety, named: true }, at(600))).toBe(true)
+    expect(answersNextPress({ ...safety, code: 'MACHINE' }, at(600))).toBe(true)
   })
 })

@@ -34,7 +34,7 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
   reasons: { MARGIN_FLOOR: 'margin under the floor', DISCOUNT_LIMIT: 'discount over the limit', AMOUNT_LIMIT: 'amount over the limit', SPECIAL_ITEM: 'a special item' },
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
-  privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
+  privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
   complianceChecks: { REVISION: 'no released revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
@@ -226,6 +226,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'WORK_ORDER_CHANGE.MAKE_MORE': 'Work order {number}: make more for order {order} ({cells}).',
   'WORK_ORDER_CHANGE.MAKE_MORE_NEW': 'Order {order}: make a new work order ({cells}).',
   'WORK_ORDER_CHANGE.blocks': 'The order was changed: its work order keeps the old figures until you apply the change or leave it as is.',
+  // The designer's wall: what waits for the office's press.
+  'DESIGNER_WAITS.MESSAGE': '{name} wrote something for {customer} ({number}): look and send it.',
+  'DESIGNER_WAITS.DESIGN': 'The design of {name} for {customer} is ready ({number}): look and send it.',
+  'DESIGNER_WAITS.ASK': '{name} asks to write to {customer} ({number}).',
+  'DESIGNER_WAITS.blocks': 'The customer gets nothing of it until you answer.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
@@ -275,6 +280,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.CHANGE_ORDER.product_changes_approve': 'You were asked to approve this change order, and someone else wrote it.',
   // B-SA-044
   'why.WORK_ORDER_CHANGE.workorders_manage': 'You manage this work order at its site, for its customer.',
+  'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
+  'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
@@ -534,6 +541,12 @@ export function customerRequestWords(facts: {
 /** B-W2b-F13b: a delivery address a customer added in the portal, waiting for our check (`address`: street and city). */
 export function deliveryAddressWords(facts: { readonly customer: string; readonly address: string }): RowWords {
   return { sentence: phrase('DELIVERY_ADDRESS.WAITING', { customer: facts.customer, address: facts.address }), blocks: phrase('DELIVERY_ADDRESS.blocks') }
+}
+
+/** What a factory designer handed over for a customer and waits for the office (`what`: words, a finished design, the wish to write). */
+export function designerWaitsWords(facts: { readonly what: 'MESSAGE' | 'DESIGN' | 'ASK'; readonly name: string; readonly customer: string; readonly number: string }): RowWords {
+  const { what, ...base } = facts
+  return { sentence: phrase(what === 'MESSAGE' ? 'DESIGNER_WAITS.MESSAGE' : what === 'DESIGN' ? 'DESIGNER_WAITS.DESIGN' : 'DESIGNER_WAITS.ASK', base), blocks: phrase('DESIGNER_WAITS.blocks') }
 }
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */

@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, UserAudience } from '@nexus/factory-db'
 import { deviceKindOf } from '@nexus/factory-domain/auth/sessions/device'
+import { portalLengthsOf } from '@nexus/factory-domain/auth/portal/session'
 import { isLiveAt, liveUntil, sessionLengthsMs, type SecurityRules } from '@nexus/factory-domain/auth/sessions/lengths'
 import { SESSION_REFUSALS, type SessionRefusal } from '@nexus/factory-domain/auth/sessions/refusals'
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -23,7 +24,7 @@ import { assertEveryCustomer } from '../every-customer'
  *               (ENDED_BY_ADMIN): never their own here (My profile), never anyone's address
  *
  * Live = not revoked and before its idle and absolute end under the tenant's lengths now (an office session; a portal
- * session or an office preview of a portal under the portal's). Each end is ONE command with its audit row; the ended
+ * session or an office preview of a portal under the portal's, a customer's kept one its 30 days). Each end is ONE command with its audit row; the ended
  * browser gets 401 at its next request.
  */
 
@@ -49,9 +50,10 @@ type Row = { id: string; audience: UserAudience; previewOfPartyId: string | null
 /** Where a session signs in: the office, a partner's portal, or an office person's preview of a portal. */
 const surfaceOf = (row: Pick<Row, 'audience' | 'previewOfPartyId'>): 'OFFICE' | 'PORTAL' | 'PREVIEW' => (row.audience === 'OFFICE' ? 'OFFICE' : row.previewOfPartyId !== null ? 'PREVIEW' : 'PORTAL')
 
+/** The ends as the authenticators read them: a customer's kept portal session has its 30 days, an office preview never. */
 function endsOf(row: Row, rules: SecurityRules) {
   const lengths = sessionLengthsMs(rules)
-  return liveUntil(row, row.audience === 'OFFICE' ? lengths.office : lengths.portal)
+  return liveUntil(row, row.audience === 'OFFICE' ? lengths.office : row.previewOfPartyId === null ? portalLengthsOf(row, lengths.portal) : lengths.portal)
 }
 
 /** The live sessions of a person, last used first (at most 50). */

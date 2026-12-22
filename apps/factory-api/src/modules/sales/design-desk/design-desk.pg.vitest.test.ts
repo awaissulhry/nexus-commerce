@@ -117,8 +117,10 @@ describe('DD-2 Sales sees all', () => {
   })
 })
 
-describe('DD-3 the Factory designer slot', () => {
-  it('P1\'s Factory designer: its confirmed open orders come as CONFIRMED; the mention stays HELP_ASKED; Sales now sees them asked', async () => {
+describe('DD-3 the Factory designer slot opens nothing (the designer\'s wall)', () => {
+  it('P1\'s Factory designer: the same desk as before — only the orders it is on; Sales now sees them asked', async () => {
+    const before = await desk('designer')
+
     await w.planted([
       {
         sql: `INSERT INTO "PortalSettings" (id, "tenantId", "partyId", "portalOn", "factoryDesignerId", "factoryDesignerSetAt", "createdAt", "updatedAt")
@@ -128,11 +130,28 @@ describe('DD-3 the Factory designer slot', () => {
       },
     ])
     const answer = await desk('designer')
-    expect(answer.asked.find((row) => row.id === w.ids.so1)?.why).toBe('HELP_ASKED')
-    for (const row of answer.asked.filter((entry) => entry.why === 'CONFIRMED')) expect(row.kind).toBe('ORDER')
-    expect(answer.approvals.map((row) => row.approvalId).sort()).toEqual([proof, artwork].sort())
+    expect(answer.asked.map((row) => [row.id, row.why])).toEqual(before.asked.map((row) => [row.id, row.why]))
+    expect(answer.approvals.map((row) => row.approvalId)).toEqual([proof]) // not the artwork of the customer's other order
+    expect(JSON.stringify(answer)).not.toContain('SEED-SO-0002')
+    // Its design goes to the office first; Sales' goes to the customer.
+    for (const row of [...answer.asked, ...answer.approvals]) expect(row.toOffice, JSON.stringify(row)).toBe(true)
     const sales = await desk('sales')
     expect(sales.asked.map((row) => row.id)).toEqual(expect.arrayContaining([w.ids.so1, w.ids.rq1]))
+    for (const row of [...sales.asked, ...sales.approvals]) expect(row.toOffice).toBe(false)
+  })
+})
+
+describe('DD-3b the customer\'s "change it" goes to the office, not to the designer', () => {
+  it('the proof of the order the designer is on is refused: a change card for Sales, nothing on the designer\'s desk', async () => {
+    await w.planted([{ sql: `UPDATE "ApprovalRequest" SET status = 'REFUSED', "answeredAt" = now(), answer = 'Made-up: move the logo up.' WHERE id = $1`, values: [proof] }])
+    try {
+      expect((await desk('sales')).approvals.find((row) => row.approvalId === proof)).toMatchObject({ state: 'REFUSED' })
+      const answer = await desk('designer')
+      expect(answer.approvals).toEqual([])
+      expect(JSON.stringify(answer)).not.toContain('move the logo up')
+    } finally {
+      await w.planted([{ sql: `UPDATE "ApprovalRequest" SET status = 'OPEN', "answeredAt" = NULL, answer = NULL WHERE id = $1`, values: [proof] }])
+    }
   })
 })
 

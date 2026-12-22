@@ -151,13 +151,15 @@ describe('owr-s1-3 s3.1 search across chats', { timeout: SLOW_TEST_TIMEOUT_MS },
 
   it('ORDER WALL: a designer with orders.view.own finds nothing of an order he is not on', async () => {
     const word = `Order-wall-${newId().slice(0, 8)}`
-    const onIt = await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: `${word} on SO-0001`, direction: 'OUTBOUND', channel: 'PORTAL' })
-    const offIt = await written(h, world, { type: 'SalesOrder', id: order3 }, { bodyText: `${word} on SO-0003`, direction: 'OUTBOUND', channel: 'PORTAL' })
+    const onIt = await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: `${word} on SO-0001` })
+    const shared = await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: `${word} said to the customer`, direction: 'OUTBOUND', channel: 'PORTAL' })
+    const offIt = await written(h, world, { type: 'SalesOrder', id: order3 }, { bodyText: `${word} on SO-0003` })
     await onOrder(h, world, 'SalesOrder', order, world.office.designer)
     const designer = officeAs(h, world, world.office.designer, everywhere(DESIGNER))
     const found = await searchChats(designer, { q: word, kind: 'ALL', limit: 50 })
     expect(ids(found)).toContain(onIt.messageId)
     expect(ids(found)).not.toContain(offIt.messageId)
+    expect(ids(found)).not.toContain(shared.messageId) // the designer's wall: the words the office and the customer share are not a designer's
     await expect(searchChats(designer, { q: word, kind: 'ALL', chat: `SalesOrder:${order3}`, limit: 50 })).rejects.toMatchObject({ code: 'not_found' })
     // Neither orders.view nor orders.view.own: no order chat at all.
     const nobody = officeAs(h, world, world.office.nobody, everywhere(['home.view', 'threads.read', 'files.read'] as Permission[]))

@@ -14,9 +14,8 @@ import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { useKeysHelp, useLatest, useSelection } from '../../../../kit/list'
 import { BulkButton, FrameState, ListSearch, PageHead } from '../../../../shared/view/parts'
-import { DOC_TEMPLATE_NAMESPACES } from '../../../doc-templates/view/DocTemplatesView'
-import { usePageViewKeyList, usePageViewKeys, ViewSwitch, type PageView } from '../../../doc-templates/view/ViewSwitch'
-import { useKindWords } from '../../../template-editor/view/DocTemplateEditorView'
+import { CompanySelect, DocumentsTabs, usePageViewKeyList, usePageViewKeys, type PageView } from '../../../view/DocumentsTabs'
+import { MAIL_LIST_NAMESPACES, useKindWords } from '../../../template-editor/view/shared'
 import { TemplateText } from '../../../template-editor/view/TemplateEditor'
 import { useTplWords } from '../../../template-editor/view/words'
 import { PartSwitch } from '../../view/PartSwitch'
@@ -74,7 +73,7 @@ export interface SavedRepliesActions {
 
 export function SavedRepliesView({ model, actions }: { model: SavedRepliesModel; actions?: SavedRepliesActions }) {
   return (
-    <WithMessages namespaces={DOC_TEMPLATE_NAMESPACES}>
+    <WithMessages namespaces={MAIL_LIST_NAMESPACES}>
       <SavedReplies model={model} actions={actions} />
     </WithMessages>
   )
@@ -192,6 +191,7 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
 
   return (
     <div className="fw-adm fw-adm-docs fw-tpl-list">
+      <DocumentsTabs view="mail" onView={actions?.onView} />
       <PageHead intro={t('tpl.replies.intro')} asOf={model.asOf ?? null} actions={newButton} />
       {model.notice && (
         <Banner
@@ -213,7 +213,7 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
         search={<ListSearch label={t('tpl.replies.search')} value={filter.q} onChange={(q) => setFilter({ ...filter, q })} />}
         tools={
           <>
-            <ViewSwitch view="mail" companies={model.companies} companyId={model.companyId} onView={actions?.onView} onCompany={actions?.onCompany} />
+            <CompanySelect companies={model.companies} companyId={model.companyId} onCompany={actions?.onCompany} />
             <PartSwitch part="replies" onPart={actions?.onPart} />
           </>
         }

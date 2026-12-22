@@ -146,6 +146,8 @@
       "rep_other": "{count} replies waiting on us",
       "late_one": "{count} late order",
       "late_other": "{count} late orders",
+      "others_one": "{count} more: to confirm, a yes, a price asked or a hold",
+      "others_other": "{count} more: to confirm, a yes, prices asked or holds",
       "group_one": "{count} customer has at least one order “{group}” · {orders}.",
       "group_other": "{count} customers have at least one order “{group}” · {orders}.",
       "press": "Press: show these customers. Again: show all.",

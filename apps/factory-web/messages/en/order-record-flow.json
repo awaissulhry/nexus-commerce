@@ -326,10 +326,15 @@
   },
   "design": {
     "send": "Send the design for approval",
+    "look": "Look and send…",
+    "sendOffice": "Send the design to the office",
+    "withOffice": "The office has the design. It sends it to the customer.",
     "busy": "Sending…",
     "noPicture": "Choose the order’s picture (the mockup) first: it is what the customer approves.",
     "waits": "The customer already has the design to approve.",
     "replaces": "The customer already has a design to approve: sending this one withdraws it, and they answer only the new one.",
+    "replacedBy": "A newer design takes its place.",
+    "sent": "The customer is asked to approve the design.",
     "failed": "The design could not be sent. Try again.",
     "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
@@ -345,7 +350,7 @@
     "count_one": "{count} person of the factory works for this customer",
     "count_other": "{count} people of the factory work for this customer",
     "door": "People by customer ›",
-    "info": "The office people given to this customer: they are put on its orders, and the customer reads their names.",
+    "info": "The office people given to this customer: they are put on its orders, and the customer reads their names (a designer’s name only when you allow the contact).",
     "none": "Nobody of the factory is given to this customer yet."
   },
   "lm": {
@@ -721,7 +726,10 @@
       "field": "What did the customer answer?",
       "placeholder": "For example: Use the logo of the 2026 file.",
       "note": "The worker sees the answer on the basket, and can hear it. The customer never sees who asked.",
-      "send": "Give the answer to the floor"
+      "send": "Give the answer to the floor",
+      "noDesigner": "No designer is on this order, so none sees it.",
+      "giveTo": "Give it to {name}",
+      "giving": "One moment: the last press is on its way."
     },
     "accept": {
       "ask": "Ask {customer} to accept",

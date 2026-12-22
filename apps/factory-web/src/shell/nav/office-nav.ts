@@ -461,7 +461,9 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W0-28 Admin: Documents & numbering, Languages & formats, Connections & API (and a connection), Import & export,
   // Audit log.
   '/admin/documents',
-  // B-W2b-432: a document template's and an e-mail template's version (the builder pages SCR-631, SCR-633).
+  // The designer of the papers' look; B-W2b-432: an e-mail template's version (SCR-633). An old address of a document template opens
+  // How papers look.
+  '/admin/documents/looks/[lookId]',
   '/admin/documents/templates/[templateId]',
   '/admin/documents/mail/[templateId]',
   '/admin/languages',
@@ -835,7 +837,18 @@ export function navPages(nav: AreaNav): Array<{ id: string; label: string; area:
   return pages
 }
 
-/** The palette's pages (SCR-004): every page of the person's navigation, then the frame's own pages. */
-export function palettePages(nav: AreaNav): Array<{ id: string; label: string; area: string; href: string }> {
-  return [...navPages(nav), ...FRAME_PAGES]
+type PaletteEntry = { id: string; label: string; area: string; href: string; /** Other words a person types for it (a message key); never shown. */ words?: string }
+
+/**
+ * What the palette starts besides the pages: an act that has a window of its own behind an address, each with the right its command
+ * needs. Few: the ones somebody looks for by name and would not know the page of.
+ */
+export const PALETTE_ACTS: ReadonlyArray<PaletteEntry & { permission: string }> = Object.freeze([
+  { id: 'act-new-brand', label: 'shell:nav.act.newBrand', area: 'shell:nav.sales.customers', href: '/sales/customers?new=1', words: 'shell:nav.act.newBrandWords', permission: 'parties.manage' },
+])
+export const paletteActsFor = (can: (permission: string) => boolean): PaletteEntry[] => PALETTE_ACTS.filter((act) => can(act.permission)).map(({ permission: _permission, ...act }) => act)
+
+/** The palette's pages (SCR-004): the acts the person may start, every page of the person's navigation, then the frame's own pages. */
+export function palettePages(nav: AreaNav, acts: readonly PaletteEntry[] = []): PaletteEntry[] {
+  return [...acts, ...navPages(nav), ...FRAME_PAGES]
 }

@@ -68,7 +68,7 @@ const station = (open: readonly HelpCall[] = [], extra: Partial<HelpStation> = {
   ...extra,
 })
 
-const model = (step: HelpStep, here: HelpStation | null = station(), extra: Partial<HelpViewModel> = {}): HelpViewModel => ({ frame: frame(extra.online === false ? { online: false, pending: 1 } : {}), online: true, step, station: here, asOf: null, queued: [], ...extra })
+const model = (step: HelpStep, here: HelpStation | null = station(), extra: Partial<HelpViewModel> = {}): HelpViewModel => ({ frame: frame(extra.online === false ? { online: false, pending: 1 } : {}), online: true, number: '112', step, station: here, asOf: null, queued: [], ...extra })
 const openCall = (entry: HelpCall, extra: Partial<Extract<HelpStep, { kind: 'call' }>> = {}) => model({ kind: 'call', callId: entry.id, ...extra }, station([entry]))
 
 export const designScreen = defineDesignScreen<HelpViewModel>({
@@ -78,7 +78,7 @@ export const designScreen = defineDesignScreen<HelpViewModel>({
   cases: [
     { id: 'tiles', label: 'Who do you need? One tap sends', model: model({ kind: 'tiles' }) },
     { id: 'tiles-open', label: 'A tile with an open call: a second tap shows it, never a duplicate', model: model({ kind: 'tiles' }, station([SEEN])) },
-    { id: 'tiles-saved', label: 'A call still on this tablet', model: model({ kind: 'tiles' }, station(), { queued: [{ clientEventId: 'queued-1', typeId: QUALITY.id, at: AT }] }) },
+    { id: 'tiles-saved', label: 'A call still on this tablet', model: model({ kind: 'tiles' }, station(), { queued: [{ clientEventId: 'queued-1', typeId: QUALITY.id, at: AT, workerId: 'worker-1' }] }) },
     { id: 'tiles-offline', label: 'Offline: honest, the call waits on this tablet', model: model({ kind: 'tiles' }, station(), { online: false, asOf: AT }), note: 'Design: "No network: the call waits on this tablet. Call out loud or use the line lamp."' },
     { id: 'tiles-no-station', label: 'An own phone, no department picked: every button works at once', model: model({ kind: 'tiles' }, station([], { station: null })) },
     { id: 'call-where', label: 'Sent from no station: where are you? Asked after the call', model: model({ kind: 'call', callId: 'call-safety' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS }) },

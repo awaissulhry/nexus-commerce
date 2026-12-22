@@ -95,22 +95,18 @@
     "failedTitle": "Couldn't load customers",
     "empty": {
       "title": "No customers yet",
-      "body": "Add the first one: start from its VAT number."
+      "body": "Make the first one: name, person, login, in one window."
     },
     "noAccess": {
       "title": "You don't have access to customers",
       "body": "Seeing customers needs the permission “See customers and suppliers”; ask an administrator."
     },
     "new": {
-      "action": "New customer",
-      "title": "New customer",
-      "subtitle": "A name and a code are enough. Tax details can come later.",
-      "noTaxNote": "No tax details yet: quotes and orders work without them, and VAT is added later. Add them before the first invoice.",
-      "go": "Create customer",
-      "after": "It opens on its Overview."
+      "action": "New brand…",
+      "noTaxNote": "No tax details yet: quotes and orders work without them, and VAT is added later. Add them before the first invoice."
     },
     "keys": {
-      "new": "New customer"
+      "new": "New brand"
     },
     "archive": {
       "titleOne": "Archive {name}?",
@@ -341,21 +337,21 @@
       "label": "Factory designer",
       "backup": "Backup",
       "none": "Not set",
-      "seen": "{customer} sees this name",
+      "seen": "Gets the graphics of {customer} first",
       "lostReach": "No longer reaches {customer}",
       "notActive": "No longer active",
-      "hint": "{customer} sees only this person's name when it asks for design help.",
-      "portalOff": "{customer} has no portal yet: the name shows once the portal is on.",
-      "backupNamed": "The portal now names the backup, {name}.",
-      "nobodyNamed": "The portal names nobody now: name another factory designer.",
+      "hint": "Who gets the graphics of {customer} first. {customer} sees a designer's name only when you allow the contact.",
+      "portalOff": "{customer} has no portal yet.",
+      "backupNamed": "The backup gets the graphics now: {name}.",
+      "nobodyNamed": "Nobody gets the graphics first now: name another factory designer.",
       "change": "Change…",
       "title": "Factory designer for {customer}",
-      "backupHint": "The backup stands in for them. The list names only office people who read and answer {customer}'s conversations.",
+      "backupHint": "The backup stands in for them. The list names the office people who work with {customer}.",
       "search": "Search a person",
       "me": "{name} (you)",
       "notListed": "{name} (not on the list now)",
       "partial": "The list shows the first 500 people of the office.",
-      "nobodyEligible": "Nobody of the office reads and answers {customer}'s conversations yet.",
+      "nobodyEligible": "Nobody of the office works with {customer} yet.",
       "apply": "Apply",
       "saving": "Saving…",
       "reading": "Reading the factory designer…",
@@ -371,7 +367,7 @@
       "refusal": {
         "NOT_OFFICE": "Only a person of the office can be the factory designer.",
         "NOT_ACTIVE": "This person is no longer active.",
-        "NO_REACH": "This person does not work with {customer}: they cannot read and answer its conversations.",
+        "NO_REACH": "This person does not work with {customer}.",
         "BACKUP_ALONE": "Name a factory designer first; the backup stands in for them.",
         "SAME_PERSON": "The backup is another person.",
         "other": "This person cannot be named here: pick from the list."

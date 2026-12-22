@@ -2,6 +2,7 @@ import { BUSINESS_TIME_ZONE } from '../../core/time'
 import { CUSTOMER_NUMBER_KINDS, customerNumberOf, type CustomerNumberKind } from '../../sales/customer-numbers'
 import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
+import { packageNoticeWords } from '../../shipping-packages/words'
 import type { PartnerEmailTopic } from './topics'
 
 /**
@@ -75,6 +76,20 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // ---- end B-PR-31
   // th3b follow-up 5 (§0.5): a delivery of the customer's own order ({yours}: "your order 12"), never the office's SH-… series.
   'portal.shipment.shipped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has shipped', it: 'È stata spedita una consegna per {yours}' },
+  // A package of the customer ({label}: "Package 7", its own number, in the reader's language). A package that left is told here instead
+  // of by its shipment. {leaves}, {carrier}, {comes}, {why}: factory-domain shipping-packages/words packageNoticeWords.
+  'portal.package.yes': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said yes to {label}{leaves}', it: 'Abbiamo detto sì a {label}{leaves}' },
+  'portal.package.yes_part': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said yes to {label}, but not everything goes: look at it{leaves}', it: 'Abbiamo detto sì a {label}, ma non parte tutto: guardatelo{leaves}' },
+  'portal.package.changed': { topic: 'SHIPPED', category: 'ASSIGNMENT', en: 'We changed {label}. It needs your yes', it: 'Abbiamo modificato {label}. Serve il vostro sì' },
+  'portal.package.told': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We changed something in {label}: look at it{leaves}', it: 'Abbiamo cambiato qualcosa in {label}: guardatelo{leaves}' },
+  'portal.package.as_agreed': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} goes as you agreed last. Our change is gone: nothing to answer{leaves}', it: '{label} parte come concordato l’ultima volta. La nostra modifica non c’è più: non serve una risposta{leaves}' },
+  'portal.package.reminded': { topic: 'REMINDERS', category: 'ASSIGNMENT', en: 'Reminder: we changed {label}. It needs your yes', it: 'Promemoria: abbiamo modificato {label}. Serve il vostro sì' },
+  'portal.package.no': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said no to {label}{why}', it: 'Abbiamo detto no a {label}{why}' },
+  'portal.package.looks_again': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We are looking at {label} again', it: 'Stiamo guardando di nuovo {label}' },
+  'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
+  'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
+  'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
+  'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
@@ -193,6 +208,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
   // notice made before step 7 named only yourSeq (REQUEST).
   const { yours, Yours } = yoursOf(notice, locale) // th-backend-g step 2: one rule, shared with the new-message mail's template
   const { inYours, more, gate } = productionWordsOf(notice.params, locale) // B-PR-31
+  const pack = packageNoticeWords(notice.params, locale)
   return PARTNER_MESSAGE_TEMPLATES[notice.messageKey][locale]
     .replace('{yours}', () => yours)
     .replace('{Yours}', () => Yours)
@@ -205,4 +221,8 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{inYours}', () => inYours)
     .replace('{more}', () => more)
     .replace('{gate}', () => gate)
+    .replace('{leaves}', () => pack.leaves)
+    .replace('{carrier}', () => pack.carrier)
+    .replace('{comes}', () => pack.comes)
+    .replace('{why}', () => pack.why)
 }

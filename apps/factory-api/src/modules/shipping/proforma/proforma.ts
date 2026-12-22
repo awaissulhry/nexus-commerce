@@ -115,7 +115,7 @@ export async function makeProforma(files: FilesRuntime, caller: CommandCaller, b
   const { context, facts } = await factsFor(caller, recordType, recordId, { unitValue: body.unitValue, currency: body.currency })
   const problems = [...facts.problems, ...proformaSourceProblems(facts.source)]
   if (problems.length > 0) throw refused(problems.join(' '))
-  const company = await companyLegalOf(caller, facts.companyId)
+  const company = await companyLegalOf(caller, facts.companyId, { partyId: facts.partyId })
   const letterhead = legalProblems(company)
   if (letterhead.length > 0) throw refused(letterhead.length === 1 ? letterhead[0]!.message : "The company's letterhead is not complete: the proforma cannot be printed.")
   const language = body.language ?? facts.source.language

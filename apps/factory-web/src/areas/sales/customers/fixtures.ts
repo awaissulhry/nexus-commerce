@@ -6,8 +6,8 @@ import type { TaskDraft } from '../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../record-panels/tasks/view/TaskNewDialog'
 import { memoryStore, memoryTransport, type MemoryToolsModel } from '../../_shared/list-tools/memory'
 import type { PartyRow } from '../../parties/_shared/api'
-import { at, CUSTOMERS, inShell, listModel, NOW, rowOf, SUPPLIERS, useDesignList } from '../../parties/_shared/fixtures'
-import { blankNewParty, failed, loaded, loading, SIDES, type PartiesListModel } from '../../parties/_shared/model'
+import { at, CUSTOMERS, inShell, listModel, NOW, rowOf, useDesignList } from '../../parties/_shared/fixtures'
+import { failed, loaded, loading, type PartiesListModel } from '../../parties/_shared/model'
 import { demoCustomersImport, importButton } from './_demo/fixtures'
 import type { CustomersImportModel } from './import/view/CustomersImportView'
 import { namesOtherCustomer, type CustomerRights } from './list/model'
@@ -122,17 +122,6 @@ const notSentCodes = BUSY_ROWS.filter((row) => (workModel().byParty?.get(row.id)
 
 const importCase = (importer: CustomersImportModel): CustomersCase => ({ ...list(), importer })
 
-const euDraft = () => {
-  const draft = blankNewParty(SIDES.customers)
-  return {
-    ...draft,
-    party: { ...draft.party, country: 'DE', language: 'de', legalName: 'Beispiel Neu GmbH', code: 'BEISPIEL-NEU' },
-    identity: { ...draft.identity, country: 'DE', taxMode: 'EU_B2B' as const, vatNumber: 'DE222222222' },
-    withTax: true,
-    codeTouched: false,
-  }
-}
-
 export const designScreen = defineDesignScreen<CustomersCase>({
   screen: 'SCR-032',
   title: 'Customers',
@@ -224,7 +213,7 @@ export const designScreen = defineDesignScreen<CustomersCase>({
       id: 'read-only',
       label: 'Read-only rights: no act without its right',
       model: list({ can: { view: true, manage: false, block: false, vies: false }, selected: pick('DE-BEISPIEL', 'MODA-DEMO') }),
-      note: 'No New customer, no Import, no identity act on a row or in ⋯ (each act reads its own right).',
+      note: 'No New brand, no Import, no identity act on a row or in ⋯ (each act reads its own right).',
     },
     {
       id: 'selection',
@@ -238,26 +227,6 @@ export const designScreen = defineDesignScreen<CustomersCase>({
     { id: 'more', label: 'More than one page (Show more)', model: list({ more: true, total: 132 }) },
     { id: 'notice', label: 'A receipt after blocking', model: list({ notice: { key: 'done.block', tone: 'success', params: { name: 'Bloccato Demo S.p.A.' } } }) },
     { id: 'keyboard', label: 'Keyboard: j / k on the rows, x selects, the keys in the footer icon', model: list({ focusRow: 2, selected: pick('FR-EXEMPLE') }) },
-    { id: 'new', label: 'New customer: a name and a code (tax details optional)', model: list({ dialog: { kind: 'new' } }), note: '⌘↵ creates; the code follows the name until it is typed.' },
-    { id: 'new-eu', label: 'New customer: an EU business (VIES asked on create)', model: list({ dialog: { kind: 'new' }, newDraft: euDraft() }) },
-    {
-      id: 'new-duplicate',
-      label: 'New customer: the VAT number already belongs to a party',
-      model: list({ dialog: { kind: 'new' }, dialogProblem: 'new.conflictNumber', duplicates: [rowOf(SUPPLIERS.find((item) => item.code === 'PELLETTERIA-DOPPIA')!)] }),
-      note: 'One record per business partner: open it and give it the Customer role.',
-    },
-    { id: 'new-refused', label: 'New customer: a value refused by the API', model: list({ dialog: { kind: 'new' }, newDraft: euDraft(), dialogProblem: 'problem.invalid', refused: ['vatNumber'] }) },
-    {
-      id: 'new-companies',
-      label: 'New customer: a person working in two companies chooses where it belongs',
-      model: list({
-        dialog: { kind: 'new' },
-        companies: [
-          { id: 'c1', name: 'Officina Demo S.r.l.' },
-          { id: 'c2', name: 'Pelletteria Esempio S.p.A.' },
-        ],
-      }),
-    },
     { id: 'block', label: 'Block a customer (reason required)', model: list({ dialog: { kind: 'block', partyIds: pick('MODA-DEMO') } }) },
     {
       id: 'block-many',

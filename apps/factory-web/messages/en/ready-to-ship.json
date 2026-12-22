@@ -1,5 +1,7 @@
 {
   "ready": {
+    "inPackage_one": "{count} piece is asked for in a package",
+    "inPackage_other": "{count} pieces are asked for in a package",
     "title": "Ready to ship",
     "info": "Every order with pieces that are ready and in no shipment yet, by customer. Click a box to select an order · the box beside a customer selects all its orders · the buttons show above the list.",
     "answer": "Tick orders of one customer. They go in one shipment.",

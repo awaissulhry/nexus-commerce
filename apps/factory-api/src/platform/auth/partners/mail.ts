@@ -19,8 +19,9 @@ import { systemContext } from '../../outbox/system'
  * the record is the person, `User`; no body) and deliverOutbound sends it through the gateway (SES; the FAKE account's
  * in-memory mailbox locally and in tests). Not retried by a job: the office sends an invitation again.
  *
- *   invitation      to an invited person: who invited them, to which portal, as which role, the portal's sign-in page
- *                   (`<web>/p/signin?tenant=<slug>&company=<code>`: no token: the person signs in with an e-mail code)
+ *   invitation      to an invited person: who invited them, to which portal, as which role, and the invitation's own link
+ *                   (`welcomeLink`, `<web>/p/welcome#token=…`: one person, one use, until it ends). Without one the portal's sign-in
+ *                   page (`<web>/p/signin?tenant=<slug>&company=<code>`: no token: the person signs in with an e-mail code)
  *   access_ending   to a person whose access ends within 7 days (PLT-022)
  * The sender is the portal company's ready default NOTIFICATION identity (else CONVERSATION, else the tenant's oldest).
  */
@@ -37,6 +38,8 @@ export type PartnerMessage =
       readonly roleName: string
       readonly expiresAt: Date
       readonly accessUntil: Date | null
+      /** The first visit's own link; left out: the portal's sign-in page. In memory only (no row keeps a mail's body). */
+      readonly welcomeLink?: string | undefined
     }
   | { readonly kind: 'access_ending'; readonly tenantId: string; readonly companyId: string; readonly userId: string; readonly to: string; readonly accessUntil: Date; readonly contact: string }
 
@@ -89,7 +92,8 @@ export function partnerMailer(options: { readonly database: FactoryDatabase; rea
                 organisation: message.organisation,
                 invitedBy: message.invitedBy,
                 roleName: message.roleName,
-                link: signInPage(runtime.webOrigin, slug?.slug ?? '', facts.company?.code ?? ''),
+                link: message.welcomeLink ?? signInPage(runtime.webOrigin, slug?.slug ?? '', facts.company?.code ?? ''),
+                opens: message.welcomeLink ? 'WELCOME' : 'SIGN_IN',
                 expiresAt: message.expiresAt,
                 accessUntil: message.accessUntil,
               },

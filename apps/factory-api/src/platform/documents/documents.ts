@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { FactoryClient } from '@nexus/factory-db'
 import { DOCUMENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -8,10 +9,12 @@ import { composeDocument, type ComposedDocument } from '@nexus/factory-domain/do
 import { attachDocumentLogo, type CompanyLegal, type DocumentInput, type DocumentLanguage, type DocumentType } from '@nexus/factory-domain/documents/model'
 import { pricedDocument } from '@nexus/factory-domain/documents/model' // B-CP-015
 import { sampleDocument } from '@nexus/factory-domain/documents/sample'
-import type { CommandCaller } from '../../core/command'
-import { documentLogoIn } from '../branding/logo'
+import type { CommandCaller, CommandTx } from '../../core/command'
+import { documentLogoIn, logoIn } from '../branding/logo'
 // B-W2b-422 (PLT-231): the company's document templates in use, read with its legal data.
 import { attachLayoutTemplates } from '@nexus/factory-domain/documents/layouts'
+import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
+import { looksIn, type Dress } from './looks/in-use'
 import { documentTemplatesIn } from '../templates/active'
 import { actorOf } from '../../core/context'
 import { ApiError } from '../../core/errors'
@@ -19,6 +22,7 @@ import type { FileView } from '../files/contract'
 import { storeGeneratedFile } from '../files/files'
 import type { FileAudience } from '../files/rules'
 import type { FilesRuntime } from '../files/service'
+import { systemContext } from '../outbox/system'
 import { renderDocumentPdf } from './pdf'
 
 /**
@@ -47,43 +51,75 @@ const addressSchema = z.object({
   country: z.string(),
 })
 
+/** What a paper wears: the company's logo, its look, and (B-W2b-422) its templates in use, which print while no look does. */
+const outfitIn = async (client: FactoryClient, caller: CommandCaller, companyId: string, dress: Dress | undefined) => ({
+  logo: dress && 'lookId' in dress && dress.asIssued?.branding ? await logoIn(client, caller, companyId, dress.asIssued.branding.logoFileId) : await documentLogoIn(client, caller, companyId),
+  templates: await documentTemplatesIn(client, caller, companyId),
+  looks: dress ? await looksIn(client, caller, companyId, dress) : {},
+})
+
+/**
+ * A paper printed at the packing bench looks as the office's does: the floor may not read what a paper wears (it has no right on
+ * these tables), so it is read in the tenant's system scope, and only the finished PDF reaches the bench. Null: not read, the
+ * paper prints without it.
+ */
+async function floorOutfit(caller: CommandCaller, companyId: string, dress: Dress): Promise<Awaited<ReturnType<typeof outfitIn>> | null> {
+  const context = caller.factoryContext
+  if (context?.audience !== 'floor') return null
+  const system = Object.create(caller) as { factoryContext: CommandCaller['factoryContext'] } & CommandCaller
+  system.factoryContext = systemContext(context.tenantId, context.requestId)
+  try {
+    return await system.withClient((client) => outfitIn(client, system, companyId, dress))
+  } catch {
+    return null
+  }
+}
+
 /**
  * The company's legal data for its documents (c.c. art. 2250: registered office, register office and number, paid-up
  * capital, single shareholder (c. 4), liquidation (c. 3)), read from its Company row in the caller's scope (row-level
- * security keeps it to the tenant).
+ * security keeps it to the tenant). `dress`: for one of the nine papers, the look it prints with (its customer's now, or the one
+ * an invoice was issued with); left out for a letter, a mail or a page, which have none.
  */
-export async function companyLegalOf(caller: CommandCaller, companyId: string): Promise<CompanyLegal> {
+export async function companyLegalOf(caller: CommandCaller, companyId: string, dress?: Dress): Promise<CompanyLegal> {
   if (!isUuid(companyId)) throw new NotFoundError('Company not found.')
   // B-W2b-161: and the logo of its branding (read only by an office or a system caller; the bytes when the PDF is painted).
-  const { row, logo, templates } = await caller.withClient(async (client) => ({
-    logo: await documentLogoIn(client, caller, companyId),
-    // B-W2b-422: and its document templates in use (an office or a system caller; the layout reads the one of its type and language).
-    templates: await documentTemplatesIn(client, caller, companyId),
-    row: await client.company.findUnique({
-      where: { id: companyId },
-      select: {
-        legalName: true,
-        tradeName: true,
-        address: true,
-        vatNumber: true,
-        fiscalCode: true,
-        reaOffice: true,
-        reaNumber: true,
-        shareCapital: true,
-        soleShareholder: true,
-        inLiquidation: true,
-        currency: true,
-        pec: true,
-        documentFooter: true,
-      },
-    }),
-  }))
-  if (!row) throw new NotFoundError('Company not found.')
+  const { today, logo, templates, looks } = await caller.withClient(async (client) => ({ ...(await outfitIn(client, caller, companyId, dress)), today: await companyLegalIn(client, companyId) }))
+  if (!today) throw new NotFoundError('Company not found.')
+  // Its own data: the caller's WeakMaps hang on this object alone.
+  const legal: CompanyLegal = dress && 'lookId' in dress && dress.asIssued ? { ...dress.asIssued.company(today) } : today
+  const outfit = (dress ? await floorOutfit(caller, companyId, dress) : null) ?? { logo, templates, looks }
+  return attachLooks(attachLayoutTemplates(attachDocumentLogo(legal, outfit.logo), outfit.templates), outfit.looks)
+}
+
+/** A company's legal data as its row says it now, plain: without the logo, the templates and the looks its papers wear; null: no such company. */
+export async function companyLegalIn(client: Pick<FactoryClient | CommandTx, 'company'>, companyId: string): Promise<CompanyLegal | null> {
+  const row = await client.company.findUnique({
+    where: { id: companyId },
+    select: {
+      legalName: true,
+      tradeName: true,
+      address: true,
+      country: true,
+      vatNumber: true,
+      fiscalCode: true,
+      reaOffice: true,
+      reaNumber: true,
+      shareCapital: true,
+      soleShareholder: true,
+      inLiquidation: true,
+      currency: true,
+      pec: true,
+      documentFooter: true,
+    },
+  })
+  if (!row) return null
   const address = addressSchema.safeParse(row.address)
-  const legal: CompanyLegal = {
+  return {
     legalName: row.legalName,
     tradeName: row.tradeName,
     address: address.success ? address.data : null,
+    country: row.country,
     vatNumber: row.vatNumber,
     fiscalCode: row.fiscalCode,
     reaOffice: row.reaOffice,
@@ -95,7 +131,6 @@ export async function companyLegalOf(caller: CommandCaller, companyId: string): 
     pec: row.pec,
     documentFooter: row.documentFooter,
   }
-  return attachLayoutTemplates(attachDocumentLogo(legal, logo), templates)
 }
 
 /** What an issuing module asks to print: its frozen document without the company, which comes from the Company row. */
@@ -109,6 +144,8 @@ export interface DocumentRequest {
   readonly visibility?: readonly FileAudience[]
   readonly floorSiteId?: string | null
   readonly partyId?: string | null
+  /** The customer whose look it prints with, and when it was issued (printed later, it looks as it did then); absent: everybody's, now. */
+  readonly lookOf?: { readonly partyId: string | null; readonly at?: Date }
   readonly idempotencyKey?: string
 }
 
@@ -122,7 +159,7 @@ export const documentFileName = (composed: ComposedDocument): string => `${compo
 
 /** Renders a module's document with the company's legal data and stores the PDF for its record (see the file's comment). */
 export async function storeDocumentPdf(runtime: FilesRuntime, caller: CommandCaller, request: DocumentRequest): Promise<StoredDocument> {
-  const company = await companyLegalOf(caller, request.companyId)
+  const company = await companyLegalOf(caller, request.companyId, request.lookOf ?? { partyId: request.partyId ?? null })
   const composed = composeDocument({ ...request.document, company, sample: false })
   const pdf = await renderDocumentPdf(composed)
   const file = await storeGeneratedFile(
@@ -155,7 +192,7 @@ export async function samplePdf(caller: CommandCaller, input: { companyId: strin
   const context = caller.factoryContext
   if (!context) throw new ApiError('unauthenticated')
   if (!can(actorOf(context), DOCUMENTS_VIEW, { companyId: input.companyId })) throw new ForbiddenError()
-  const company = await companyLegalOf(caller, input.companyId)
+  const company = await companyLegalOf(caller, input.companyId, { partyId: null })
   const composed = composeDocument(sampleDocument(input.type, input.language, company, businessDate(clock.now())))
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.title} - ${composed.banner}.pdf` }
 }

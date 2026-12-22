@@ -1,7 +1,5 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { COLUMN_KEYS } from '@nexus/factory-domain/documents/layouts'
-import { DOCUMENT_TEMPLATE_KINDS, MANDATORY_PARTS } from '@nexus/factory-domain/templates/documents'
 import { LANGUAGE_SOURCES, TEMPLATE_LANGUAGES } from '@nexus/factory-domain/templates/language'
 import { MAIL_EVENTS } from '@nexus/factory-domain/templates/mail'
 import { REPLY_AUDIENCES, REPLY_RECORD_TYPES } from '@nexus/factory-domain/templates/replies' // th-backend-g step 1: REPLY_AUDIENCES
@@ -13,9 +11,8 @@ const drafted = output({ readBy: z.string().nullable(), readOn: z.string().nulla
 // ---- end B-TH-098
 
 /**
- * The template routes' contracts (B-W2b-422; PLT-131, PLT-231, PLT-232, COL-016; the screens are B-W2b-432's). Office only.
- * Codes, never words for the screens to show (kinds, events, statuses, columns, the parts a document always prints, where a
- * language comes from); a template's own words are the person's text and come back as written.
+ * The template routes' contracts (B-W2b-422; PLT-131, PLT-232, COL-016; the screens are B-W2b-432's). Office only.
+ * Codes, never words for the screens to show (events, statuses, where a language comes from); a template's own words are the person's text and come back as written.
  */
 
 const version = z.number().int().min(1)
@@ -28,112 +25,8 @@ const replyParams = input({ replyId: id() })
 /** A template's text as sent: room for the spaces trimmed off; the rules check the length of what is kept. */
 const words = (max: number) => z.string().max(max + 2000)
 
-// ── Document templates ───────────────────────────────────────────────────────────────────────────────────────────────
-
-export const documentTemplateView = output({
-  id: id(),
-  companyId: id(),
-  kind: z.enum(DOCUMENT_TEMPLATE_KINDS),
-  /** As kept (two letters); the API writes Italian and English only. */
-  language: z.string(),
-  /** Its version number in the series of its company, kind and language. */
-  revision: z.number().int(),
-  status,
-  header: z.string().nullable(),
-  terms: z.string().nullable(),
-  /** null: the company's own footer text. */
-  footer: z.string().nullable(),
-  /** The optional columns it shows, in the layout's order. */
-  fieldsShown: z.array(z.string()),
-  /** The layout it prints with (`QUOTE/2+t3`). */
-  layout: z.string(),
-  publishedAt: instant().nullable(),
-  publishedBy: person.nullable(),
-  retiredAt: instant().nullable(),
-  createdAt: instant(),
-  createdBy: person.nullable(),
-  updatedAt: instant(),
-  version: z.number().int(),
-})
-export type DocumentTemplateView = z.infer<typeof documentTemplateView>
-
 const slotVersion = output({ id: id(), revision: z.number().int(), at: instant() })
-
-export const listDocumentTemplatesContract = defineContract({
-  querystring: input({ companyId: id(), kind: z.enum(DOCUMENT_TEMPLATE_KINDS).optional(), language: language.optional(), status: status.optional() }),
-  response: {
-    200: output({
-      /** Every version that matches, newest first (at most 500). */
-      templates: z.array(documentTemplateView),
-      /** One row per kind and language: the version in use (null: the code's fixed layout), the open draft, the versions kept. */
-      slots: z.array(output({ kind: z.enum(DOCUMENT_TEMPLATE_KINDS), language, layout: z.string(), active: slotVersion.nullable(), draft: slotVersion.nullable(), versions: z.number().int(), lastChangedAt: instant().nullable() })),
-      mayManage: z.boolean(),
-    }),
-  },
-})
-
-export const documentKindsContract = defineContract({
-  response: {
-    200: output({
-      kinds: z.array(
-        output({
-          kind: z.enum(DOCUMENT_TEMPLATE_KINDS),
-          /** The code's fixed layout (the fallback). */
-          layout: z.string(),
-          /** The columns a template may show or leave out (the code's layout shows them all), in the layout's order. */
-          optionalColumns: z.array(z.enum(COLUMN_KEYS)),
-          mandatoryColumns: z.array(z.enum(COLUMN_KEYS)),
-          mandatoryParts: z.array(z.enum(MANDATORY_PARTS)),
-          placeholders: z.array(z.string()),
-          limits: output({ header: z.number().int(), terms: z.number().int(), footer: z.number().int() }),
-        }),
-      ),
-      languages: z.array(language),
-    }),
-  },
-})
-
-export const getDocumentTemplateContract = defineContract({ params: templateParams, response: { 200: output({ template: documentTemplateView, mayManage: z.boolean() }) } })
-
-const documentWords = {
-  header: words(2000).nullish(),
-  terms: words(20000).nullish(),
-  footer: words(2000).nullish(),
-  fieldsShown: z.array(z.string().max(60)).max(60).optional(),
-}
-
-export const createDocumentTemplateContract = defineContract({
-  body: input({
-    companyId: id(),
-    kind: z.enum(DOCUMENT_TEMPLATE_KINDS),
-    language,
-    /** A version of the same company, kind and language to start from; default the one in use, else the code's layout. */
-    from: id().optional(),
-    ...documentWords,
-  }),
-  response: { 201: output({ template: documentTemplateView }) },
-})
-
-export const updateDocumentTemplateContract = defineContract({
-  params: templateParams,
-  body: input({ version, ...documentWords }),
-  response: { 200: output({ template: documentTemplateView }) },
-})
-
 const lifeBody = input({ version })
-
-export const publishDocumentTemplateContract = defineContract({
-  params: templateParams,
-  body: lifeBody,
-  response: { 200: output({ template: documentTemplateView, retired: output({ id: id(), revision: z.number().int() }).nullable() }) },
-})
-
-export const retireDocumentTemplateContract = defineContract({ params: templateParams, body: lifeBody, response: { 200: output({ template: documentTemplateView }) } })
-
-export const deleteDocumentTemplateContract = defineContract({ params: templateParams, querystring: versionQuery, response: { 200: output({ deleted: id() }) } })
-
-/** The PDF itself (a sample on the company's legal data with this version's words; stored nowhere). */
-export const previewDocumentTemplateContract = defineContract({ params: templateParams, response: {} })
 
 // ── E-mail templates ─────────────────────────────────────────────────────────────────────────────────────────────────
 

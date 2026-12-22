@@ -167,7 +167,12 @@
     "done": {
       "shorter": "Salvato: ogni sessione aperta segue le nuove durate alla sua prossima richiesta.",
       "wider": "Salvato: le nuove sessioni durano di più."
-    }
+    },
+    "stay": "Chi lavora per un cliente può restare collegato per 30 giorni sul proprio dispositivo",
+    "stayOn": "Lo scelgono quando entrano. Togli la spunta per vietarlo: vale subito, anche per chi è collegato ora.",
+    "stayOff": "Vietato: tutti accedono di nuovo dopo le durate qui sopra. Con la spunta tornano a 30 minuti e 12 ore.",
+    "stayRead": "Chi lavora per un cliente può restare collegato per 30 giorni sul proprio dispositivo.",
+    "stayReadOff": "Nessuno resta collegato più a lungo di così."
   },
   "fresh": {
     "title": "Azioni che chiedono un codice nuovo",

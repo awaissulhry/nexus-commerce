@@ -1,0 +1,242 @@
+{
+  "title": "Logins",
+  "newBrand": "New brand…",
+  "search": "Name or brand…",
+  "again": "Try again",
+  "more": "Show {count} more",
+  "never": "Never",
+  "yes": "Yes",
+  "no": "No",
+  "busy": "One moment…",
+  "noRole": "No role yet",
+  "withPrices": "{role}, with prices",
+  "noPrices": "{role}, no prices",
+  "invitedOn": "Invited {date}",
+  "tab": {
+    "customers": "Customers",
+    "logins": "Logins",
+    "aria": "Customers and their logins"
+  },
+  "col": {
+    "person": "Person",
+    "mayDo": "May do",
+    "prices": "Sees prices",
+    "since": "Login since",
+    "last": "Last time in",
+    "state": "State",
+    "login": "Login",
+    "next": "Next"
+  },
+  "filter": {
+    "label": "Show",
+    "ALL": "All {count}",
+    "SIGNS_IN": "Signs in {count}",
+    "NEVER_IN": "Never came in {count}",
+    "LINK_WAITS": "Link waits {count}",
+    "ASKS": "Asks for a link {count}",
+    "ENDS_SOON": "Ends soon {count}",
+    "PAUSED": "Paused {count}",
+    "NOBODY": "Nobody yet {count}",
+    "OTHERS": "Suppliers and workshops {count}",
+    "DOOR_CLOSED": "Door closed {count}"
+  },
+  "state": {
+    "ASKS": "Asks for a new link",
+    "LINK_WAITS": "Link waits",
+    "NO_LINK": "No link",
+    "ENDED": "Ended",
+    "ENDS_SOON": "Ends soon",
+    "SIGNS_IN": "Signs in",
+    "NEVER_IN": "Invited, never came in",
+    "PAUSED": "Paused",
+    "endsIn_one": "Ends in {count} day",
+    "endsIn_other": "Ends in {count} days",
+    "DOOR_CLOSED": "Door closed"
+  },
+  "when": {
+    "today": "Today {time}",
+    "yesterday": "Yesterday {time}"
+  },
+  "line": {
+    "asked": "{when} · cannot sign in",
+    "sentBy": "Sent {when} by {by} · ends {date}",
+    "sent": "Sent {when} · ends {date}",
+    "neverIn": "Never came in. The old link is dead.",
+    "oldLink": "The old link is dead.",
+    "pausedBy": "Since {date} by {by}",
+    "paused": "Since {date}",
+    "ended": "Since {date}",
+    "lastFrom": "{when} · {place}",
+    "doorOff": "The portal is off for all of them.",
+    "blocked": "The organisation is blocked or archived.",
+    "askedMail": "{when}. Mail works: tell them to press “I forgot my password”.",
+    "askedMailCode": "{when}. Mail works: tell them to ask for a code by e-mail."
+  },
+  "heldBy": {
+    "OFFICE": "This address belongs to a person of the office.",
+    "OTHER_ORGANISATION": "This address is a login of another organisation.",
+    "FREE": "The address is free now: make a new link."
+  },
+  "act": {
+    "newLink": "New link…",
+    "stopLink": "Stop the link",
+    "pause": "Pause",
+    "letIn": "Let in again",
+    "longer": "Longer…",
+    "change": "Change what they may do…",
+    "takeAway": "Take away the login…",
+    "takeAwayHint": "They leave the list. You can invite them again later.",
+    "passwordLink": "New password link…",
+    "passwordLinkHint": "Only while mail is not connected.",
+    "more": "More for {name}",
+    "invite": "Invite…",
+    "inviteName": "Invite {name}…",
+    "give": "Give a login…",
+    "giveName": "Give {name} a login…",
+    "add": "Add a person…",
+    "preview": "See their portal",
+    "openDoor": "Open the door"
+  },
+  "brand": {
+    "nobody": "nobody can sign in",
+    "blocked": "blocked: nobody can sign in",
+    "on_one": "portal is on · {count} person",
+    "on_other": "portal is on · {count} people",
+    "off_one": "portal is off · {count} person",
+    "off_other": "portal is off · {count} people"
+  },
+  "mailOff": {
+    "title": "Mail is not connected.",
+    "body": "The app cannot send a link. You copy it, or you send it with WhatsApp."
+  },
+  "empty": {
+    "title": "No brand yet",
+    "body": "Make the first one: name, person, login, in one window.",
+    "filter": "Nobody here"
+  },
+  "card": {
+    "title": "People who sign in",
+    "mayEnter": "{brand} may sign in",
+    "mayNotEnter": "{brand} may not sign in",
+    "nobody": "Nobody of {brand} can sign in yet",
+    "nobodyHint": "With a login they send orders and see their designs. The link goes by WhatsApp or copy.",
+    "shut": "The door of {brand} is closed: nobody can sign in.",
+    "blocked": "{brand} is blocked or archived: nobody can sign in."
+  },
+  "field": {
+    "name": "Name",
+    "email": "E-mail",
+    "mayDo": "May do",
+    "pickRole": "Pick one…",
+    "language": "Language",
+    "also": "They may also",
+    "until": "Last day"
+  },
+  "lang": {
+    "it": "Italian",
+    "en": "English"
+  },
+  "code": {
+    "title": "Your code",
+    "hint": "From the authenticator app.",
+    "first": "Type your code first.",
+    "again": "Type a new code: the last one is too old."
+  },
+  "problem": {
+    "name": "Write the name.",
+    "email": "Write the e-mail like name@company.com.",
+    "role": "Pick what they may do.",
+    "until": "Pick a day after today.",
+    "untilNeeded": "This login must end on a day."
+  },
+  "fact": {
+    "opens": "The portal of {brand} opens with it.",
+    "opensBack_one": "The door of {brand} is closed. It opens with this: {count} person comes back.",
+    "opensBack_other": "The door of {brand} is closed. It opens with this: {count} people come back."
+  },
+  "invite": {
+    "title": "A login for a person of {brand}",
+    "sub": "The link comes next. It works 7 days.",
+    "go": "Make the login",
+    "sees": "They see only {brand}.",
+    "mail": "They get the link by e-mail now. You get it too.",
+    "byHand": "They get nothing before you send the link."
+  },
+  "newLink": {
+    "title": "New link for {name}",
+    "sub": "{brand}",
+    "go": "Make a new link",
+    "old": "The old link stops now.",
+    "password": "{name} chooses a new password with it. The old one stops then.",
+    "signIn": "{name} signs in with it. It works for 15 minutes."
+  },
+  "stopLink": {
+    "title": "Stop the link of {name}?",
+    "sub": "Nobody gets in with it any more.",
+    "go": "Stop the link"
+  },
+  "pause": {
+    "title": "Pause {name}?",
+    "sub": "{name} is signed out now and cannot sign in.",
+    "go": "Pause {name}",
+    "stays": "Orders, messages and the name stay.",
+    "back": "“Let in again” brings {name} back, with the same rights.",
+    "admin": "{admin} can do this too, for the own colleagues."
+  },
+  "letIn": {
+    "title": "Let {name} in again?",
+    "sub": "With the same rights as before.",
+    "go": "Let in again"
+  },
+  "longer": {
+    "title": "Until when can {name} sign in?",
+    "sub": "{brand}",
+    "go": "Save",
+    "months3": "3 months",
+    "year": "1 year",
+    "never": "No end",
+    "stays": "{name} can sign in until you say stop.",
+    "after": "After that day {name} cannot sign in. Nothing is deleted."
+  },
+  "change": {
+    "title": "What may {name} do?",
+    "sub": "{brand}",
+    "go": "Save",
+    "now": "It counts at once, also where {name} is signed in."
+  },
+  "takeAway": {
+    "title": "Take away the login of {name}?",
+    "sub": "{name} is signed out now and leaves this list.",
+    "go": "Take away the login",
+    "again": "You can invite them again later.",
+    "better": "Only for a while? Then press Pause instead."
+  },
+  "closeDoor": {
+    "title": "Close the door for all of {brand}?",
+    "sub_one": "{count} person. Signed out now.",
+    "sub_other": "{count} people. Everybody is signed out now.",
+    "go": "Close the door",
+    "orders": "Their orders go on. Nothing is deleted.",
+    "papers": "Links for one paper (an invoice, a parcel) still work.",
+    "back": "Switch on again: everybody signs in again, with the same rights."
+  },
+  "openDoor": {
+    "title": "Open the door for {brand} again?",
+    "sub_one": "{count} person may sign in again, with the same rights.",
+    "sub_other": "{count} people may sign in again, with the same rights.",
+    "go": "Open the door"
+  },
+  "said": {
+    "linkStopped": "The link for {name} is stopped.",
+    "paused": "{name} of {brand} cannot sign in any more.",
+    "letIn": "{name} can sign in again.",
+    "until": "{name} can sign in until {date}.",
+    "noEnd": "{name} can sign in, without an end.",
+    "changed": "{name}: {role} now.",
+    "asBefore": "Undone: {name} as before.",
+    "takenAway": "{name} has no login any more. You can invite them again.",
+    "opened": "{brand} can sign in again.",
+    "closed": "Nobody of {brand} can sign in now.",
+    "pausedAsBefore": "{name} is paused: no way in, as before."
+  }
+}

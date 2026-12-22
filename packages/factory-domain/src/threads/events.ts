@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { defineEvent, /* B-SA-002 */ livePartyId } from '../events/define'
 import { MESSAGE_AUDIENCES, MESSAGE_DIRECTIONS } from './rules'
+import { CONTACT_STEPS } from './designer/contact'
+import { DESIGNER_PASS_KINDS, DESIGNER_PASS_STATES } from './designer/passes'
 
 /**
  * The record threads' events (plan A1 §3.4, §3.5; features COL-001, COL-006, COL-077). apps/factory-api's
@@ -55,6 +57,9 @@ export const events = [
       // owr-s3-asks (N14 item 8): the approval request this message is the partner's answer to (written by its settle): the followers'
       // bell leaves out whoever the answer's own notice told, so one answer is one bell item per person. Set by the API only.
       approvalRequestId: z.uuid().optional(),
+      // The designer's wall: the office's press "Send" on what a designer handed over has an Undo: the customer's bell and mail wait its seconds
+      // and tell nothing when the message was taken back (portal/notifications/undo-wait). Set by the API only.
+      undoable: z.literal(true).optional(),
     }),
     live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
   }),
@@ -75,6 +80,40 @@ export const events = [
   }),
   // B-W2a-20 (COL-011): someone followed, unfollowed or muted a record, or was added as its follower. The record's side
   // panel and the band's Follow toggle read its followers again. It names the record only.
+  // ---- the designer's wall (threads/designer/contact): what goes between a factory designer and a customer goes through the office. Ids and
+  // words of the kind only: never what the designer wrote, never the customer's name.
+  //   designer_waits     a designer handed something over (words, a design, the wish to write): it waits for one press of the office
+  //   designer_answered  the office sent it, did not, or passed the customer's words on; or the designer took it back
+  //   designer_contact   the office opened, changed or stopped a contact (recordId null: for all orders of the customer)
+  //   designer_wrote     a designer the office lets write wrote to the customer (the office reads along)
+  defineEvent({
+    type: 'thread.designer_waits',
+    context: 'threads',
+    description: 'Something of a factory designer waits for the office before it goes to the customer.',
+    payload: z.strictObject({ passId: z.uuid(), kind: z.enum(DESIGNER_PASS_KINDS), recordType: z.string(), recordId: z.uuid(), userId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'threads.read', fields: ['recordType', 'recordId'] },
+  }),
+  defineEvent({
+    type: 'thread.designer_answered',
+    context: 'threads',
+    description: "The office answered what a factory designer handed over, or passed the customer's words on to them.",
+    payload: z.strictObject({ passId: z.uuid(), kind: z.enum(DESIGNER_PASS_KINDS), state: z.enum(DESIGNER_PASS_STATES), recordType: z.string(), recordId: z.uuid(), userId: z.uuid(), byId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'threads.read', fields: ['recordType', 'recordId'] },
+  }),
+  defineEvent({
+    type: 'thread.designer_contact',
+    context: 'threads',
+    description: 'The office opened, changed or stopped the contact of a factory designer with a customer.',
+    payload: z.strictObject({ actId: z.uuid(), step: z.enum(CONTACT_STEPS), recordType: z.string().nullable(), recordId: z.uuid().nullable(), userId: z.uuid(), byId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { permission: 'threads.read', fields: ['recordType', 'recordId'] },
+  }),
+  defineEvent({
+    type: 'thread.designer_wrote',
+    context: 'threads',
+    description: 'A factory designer the office lets write wrote to the customer: the office is told.',
+    payload: z.strictObject({ messageId: z.uuid(), recordType: z.string(), recordId: z.uuid(), userId: z.uuid(), partyId: livePartyId() }),
+  }),
+  // ---- end the designer's wall
   defineEvent({
     type: 'thread.followers_changed',
     context: 'threads',

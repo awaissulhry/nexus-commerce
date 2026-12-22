@@ -1,0 +1,529 @@
+{
+  "inUse": "In use",
+  "use": "Use this",
+  "change": "Change it…",
+  "cancel": "Cancel",
+  "save": "Save",
+  "close": "Close",
+  "everybody": "Everybody",
+  "wrong": {
+    "title": "That did not work"
+  },
+  "look": {
+    "CLEAR": "Clear",
+    "BAND": "Band",
+    "LETTER": "Letter",
+    "own": "Own look",
+    "before": "As before"
+  },
+  "says": {
+    "CLEAR": "Logo on the left",
+    "BAND": "Your colour on top",
+    "LETTER": "Quiet, logo in the middle"
+  },
+  "card": {
+    "picture": "An invoice in the look “{look}”",
+    "all": "Use it on all {count} papers"
+  },
+  "shown": {
+    "madeUp": "Shown with a made-up invoice.",
+    "invoice": "Shown with invoice {number} of {party}.",
+    "draft": "Shown with the draft invoice of {party}."
+  },
+  "who": {
+    "title": "Who gets which look",
+    "own": "Own look for one customer…",
+    "for": "For",
+    "look": "Look",
+    "papers": "Papers",
+    "since": "Since",
+    "do": "What you can do",
+    "version": "{look} · version {revision}",
+    "asEverybody": "As everybody",
+    "draft": "Version {revision} is not in use yet.",
+    "goOn": "Go on with it",
+    "more": "More for {name}",
+    "versions": "Versions, and what the law wants…",
+    "pdf": "See the PDF",
+    "stopOne": "Look like everybody again",
+    "stopAll": "Back to the paper as before",
+    "delete": "Throw version {revision} away"
+  },
+  "papers": {
+    "all": "All {count} papers"
+  },
+  "paper": {
+    "INVOICE": "Invoice",
+    "CREDIT_NOTE": "Credit note",
+    "PROFORMA": "Pro forma",
+    "QUOTE": "Quote",
+    "ORDER_CONFIRMATION": "Order confirmation",
+    "DDT": "Delivery note",
+    "PACKING_LIST": "Packing list",
+    "COMMERCIAL_INVOICE": "Customs invoice",
+    "PURCHASE_ORDER": "Purchase order"
+  },
+  "every": {
+    "title": "On every paper",
+    "logo": "My logo",
+    "logoOf": "Logo of {company}",
+    "logoChange": "Change…",
+    "logoBusy": "Sending the picture…",
+    "logoDrop": "Drop your logo here",
+    "logoHint": "or pick a file · PNG, JPEG or SVG",
+    "logoNone": "No logo yet: the name of the company stands there in big letters.",
+    "colour": "My colour",
+    "ownColour": "The look in use has a colour of its own. Change it in “Change it…”.",
+    "bank": "Bank account for payments",
+    "bankLoading": "Reading the account…",
+    "bankFailed": "The account could not be read. Open the page again.",
+    "bankAdd": "Add your account…",
+    "bankNone": "No account yet",
+    "bankMissing": "Without it the invoice does not say where to pay.",
+    "foot": "Words at the foot",
+    "footHint": "Write to us: office@example.com",
+    "portal": "For the customer portal and our mails: dark logo and names",
+    "code": "A new logo or colour asks for a fresh code from your authenticator app.",
+    "codeAll": "A new logo, colour or bank account asks for a fresh code from your authenticator app.",
+    "codeBank": "A new bank account asks for a fresh code from your authenticator app."
+  },
+  "missing": {
+    "title": "Something is missing",
+    "what": "The company is not complete",
+    "why": "A paper can not be printed without the address and the tax number of your company.",
+    "add": "Add them now…"
+  },
+  "law": {
+    "always": "Always on the paper",
+    "alwaysWhat": "Company, customer, number, day, lines, tax and total. You can move them. You can not take them out.",
+    "file": "The e-invoice for the tax office does not change",
+    "fileWhat": "It is a file of its own. A look changes only the paper.",
+    "title": "What the law wants",
+    "paper": "Paper",
+    "must": "Must stand on it",
+    "office": "File for the tax office",
+    "row": {
+      "italy": {
+        "paper": "Invoice, credit note: company in Italy",
+        "must": "Company, customer, number, day, what, pieces, price, tax, total, “courtesy copy”",
+        "file": "Yes, made by the app. The look never touches it."
+      },
+      "abroad": {
+        "paper": "Invoice, credit note: company in another country",
+        "must": "The same without “courtesy copy”. The app can not issue such an invoice yet.",
+        "file": "No, or by your bookkeeper."
+      },
+      "ddt": {
+        "paper": "Delivery note",
+        "must": "Both sides, number, day, goods, pieces, boxes, weight, who carries, why, 3 signatures",
+        "file": "No"
+      },
+      "others": {
+        "paper": "Quote, order, packing list",
+        "must": "Company, customer, number, day, goods",
+        "file": "No"
+      }
+    }
+  },
+  "customer": {
+    "title": "Own look for one customer",
+    "who": "Which customer?",
+    "search": "Search a customer",
+    "loading": "Reading the customers…",
+    "none": "No customer yet.",
+    "next": "You then change the look for them. The other customers see nothing of it."
+  },
+  "bank": {
+    "title": "Bank account for payments",
+    "name": "Bank",
+    "holder": "In the name of",
+    "bicHint": "Only for payments from far away.",
+    "where": "It stands in “How to pay” on the invoice, and in the e-invoice.",
+    "takesOff": "Saved empty, the account goes off the papers.",
+    "invalid": "This account is not right yet. Look at the IBAN and the name again."
+  },
+  "versions": {
+    "title": "Versions",
+    "of": "Versions for {name}",
+    "one": "Version {revision}",
+    "since": "since {from}",
+    "fromTo": "{from} to {to}",
+    "made_one": "{count} invoice was made with it",
+    "made_other": "{count} invoices were made with it",
+    "again": "Use this again",
+    "none": "No version was in use yet: the papers print as before."
+  },
+  "done": {
+    "used": "“{look}” is in use for new papers. Old papers stay as they are.",
+    "again": "Version {revision} is in use again for new papers.",
+    "stoppedOne": "New papers for {name} look like everybody’s again.",
+    "stoppedAll": "New papers look as before again.",
+    "deleted": "Version {revision} is gone.",
+    "logo": "Your logo stands on new papers and in the customer portal.",
+    "colour": "Your colour is on new papers and in the customer portal.",
+    "bank": "The account stands on new invoices.",
+    "bankOff": "The account is off the invoices.",
+    "foot": "The words stand at the foot of new papers.",
+    "usedAll": "The new look is in use for everybody, on {count} papers.",
+    "usedFor": "The new look is in use for {name}: {papers}.",
+    "usedOne": "This invoice for {name} has a look of its own.",
+    "colourPortal": "Your colour is in the customer portal. The papers take it when a look is in use.",
+    "colourOwn": "Your colour is in the customer portal. The look in use has a colour of its own."
+  },
+  "picture": {
+    "type": "This file is no picture a paper can show. Pick a PNG, a JPEG or an SVG.",
+    "size": "This picture is larger than 1 MB. Make it smaller and pick it again.",
+    "unreadable": "This picture can not be read. Save it again as PNG and pick it.",
+    "upload": "The picture did not arrive. Try again.",
+    "refused": "This picture does not open, or it has more than 4000 points on a side. Save it again as PNG and pick it."
+  },
+  "colour": {
+    "one": "Colour: {colour}",
+    "other": "Another colour",
+    "name": {
+      "0": "blue",
+      "1": "dark",
+      "2": "red",
+      "3": "green",
+      "4": "violet",
+      "5": "brown",
+      "-1": "your own"
+    }
+  },
+  "undo": "Undo",
+  "redo": "Do it again",
+  "designer": {
+    "back": "Papers",
+    "loading": "Reading the look…",
+    "title": "Look of our papers",
+    "titleFor": "Look for {name}",
+    "titleOne": "Look of one invoice for {name}",
+    "version": "Version {revision}, not in use yet",
+    "versionUsed": "Version {revision}, was put into use",
+    "notYet": "Not in use yet",
+    "use": "Use it…",
+    "stays": "A version that was put into use never changes: papers were made with it.",
+    "newVersion": "Change it into a new version…",
+    "paying": "These words speak of paying. The bank account of the company stands under “How to pay”.",
+    "other": "Another version is begun too. It is not in use.",
+    "goOther": "Go on with that one"
+  },
+  "kept": {
+    "at": "Saved {time}",
+    "going": "Saving…",
+    "failed": "Not saved: no answer",
+    "stale": "Not saved: changed in another window",
+    "refused": "Not saved: the paper can not be like this",
+    "words": "The words on the lines are not saved",
+    "again": "Save again",
+    "theirs": "Take that one",
+    "mine": "Keep mine",
+    "foot": "Not saved: too much at the foot. Put some of it under the lines.",
+    "account": "Not saved: the words name a bank account that is not yours",
+    "pictures": "Not saved: the pictures are too large together. Take one off, or use smaller ones.",
+    "picture": "Not saved: a picture is not there any more"
+  },
+  "wait": {
+    "name": "A column needs a name",
+    "words": "Look at the words in brackets",
+    "other": "Something on the paper is not right yet"
+  },
+  "part": {
+    "top": "Top · first page",
+    "lines": "The lines · grow with the order",
+    "after": "After the lines",
+    "foot": "Foot"
+  },
+  "pull": {
+    "here": "Let it go here",
+    "no": "Not here"
+  },
+  "thing": {
+    "locked": "{name}, always on the paper",
+    "empty": "Nothing to say on this paper"
+  },
+  "kind": {
+    "company": "My company",
+    "title": "Title, number and day",
+    "party": "Customer",
+    "places": "Where the goods go",
+    "parties": "Customer and place",
+    "facts": "Order, delivery note, day to pay",
+    "pay": "How to pay",
+    "totals": "Tax and total",
+    "notes": "Note of this paper",
+    "notices": "What the law says",
+    "signatures": "Signatures",
+    "intro": "Words above the lines",
+    "terms": "Terms",
+    "legal": "Company at the foot",
+    "page": "Page number",
+    "logo": "Logo",
+    "picture": "Picture",
+    "text": "Text",
+    "line": "Line",
+    "space": "Empty space",
+    "signature": "Signature"
+  },
+  "value": {
+    "document": {
+      "number": "number",
+      "date": "day",
+      "paymentTerms": "terms of payment",
+      "deliveryTerms": "terms of delivery"
+    },
+    "party": {
+      "name": "customer"
+    },
+    "company": {
+      "name": "our name",
+      "legalName": "our full name"
+    },
+    "quote": {
+      "number": "number of the quote",
+      "date": "day of the quote",
+      "validUntil": "good until"
+    },
+    "order": {
+      "number": "number of the order",
+      "date": "day of the order",
+      "promiseDate": "promised day",
+      "deliveryDate": "day of delivery",
+      "yours": "customer’s order"
+    },
+    "ddt": {
+      "number": "number of the delivery note",
+      "date": "day of the delivery note"
+    },
+    "invoice": {
+      "number": "number of the invoice",
+      "date": "day of the invoice",
+      "dueDate": "day to pay"
+    },
+    "packingList": {
+      "number": "number of the packing list",
+      "date": "day of the packing list",
+      "packages": "number of boxes"
+    },
+    "proforma": {
+      "number": "number of the pro forma",
+      "date": "day of the pro forma",
+      "dueDate": "pro forma: day to pay"
+    },
+    "commercialInvoice": {
+      "number": "number of the customs invoice",
+      "date": "day of the customs invoice",
+      "destination": "country of arrival"
+    },
+    "shipping": {
+      "day": "day of sending",
+      "courier": "courier",
+      "tracking": "tracking number"
+    }
+  },
+  "column": {
+    "no": "Number",
+    "code": "Code",
+    "description": "What",
+    "size": "Size",
+    "quantity": "Pieces",
+    "uom": "Unit",
+    "unitPrice": "Price",
+    "discount": "Discount",
+    "vat": "VAT",
+    "amount": "Amount",
+    "colour": "Colour",
+    "ddt": "Delivery note",
+    "hs": "Customs code",
+    "goods": "Goods",
+    "parcel": "Box",
+    "delivery": "Delivery",
+    "letter": "Column {letter}: {name}",
+    "title": "Column {letter} · {name}",
+    "add": "Add a column",
+    "own": "Own column…",
+    "unnamed": "No name yet",
+    "name": {
+      "en": "Name, English",
+      "it": "Name, Italian"
+    },
+    "asIs": "As the paper says it",
+    "stands": "Words stand"
+  },
+  "own": {
+    "cell": "Words on line {row}",
+    "here": "Own words, one for each line. Type them on the paper: they stay with this invoice.",
+    "where": "Own words, one for each line. You type them on each draft invoice."
+  },
+  "sheet": {
+    "title": "The lines",
+    "columns": "Columns of: {paper}",
+    "columnLocked": "{name}: the law wants it",
+    "columnOn": "{name}: on the paper",
+    "rows": "Rows",
+    "stripes": "Grey stripes",
+    "count": "A row with all pieces",
+    "sum": {
+      "ORDER": "A sum for each order",
+      "DDT": "A sum for each delivery note"
+    },
+    "law": "The law wants the columns with a lock. You can move them and make them wider."
+  },
+  "panel": {
+    "label": "What is picked",
+    "start": "Pick something on the paper",
+    "press": "Press a thing to change it. Press the lines for their columns.",
+    "pull": "Pull it to another place. The others make room.",
+    "keys": "Without a mouse: Tab goes from thing to thing, Enter picks it, Alt with an arrow moves it, Delete takes it off.",
+    "take": "Take off",
+    "height": "Height",
+    "width": "Width",
+    "letters": "Letters",
+    "smaller": "Smaller",
+    "bigger": "Bigger",
+    "narrower": "Narrower",
+    "wider": "Wider",
+    "stands": "It stands",
+    "move": "Move it"
+  },
+  "side": {
+    "LEFT": "Left",
+    "CENTRE": "Middle",
+    "RIGHT": "Right"
+  },
+  "move": {
+    "up": "Move up",
+    "down": "Move down",
+    "left": "Move left",
+    "right": "Move right"
+  },
+  "lock": {
+    "law": "The law wants this on the paper.",
+    "paper": "This paper needs it.",
+    "how": "You can move it, and make it smaller while it can still be read. You can not take it off.",
+    "words": "Change the words in Companies"
+  },
+  "space": {
+    "fill": "Empty: takes the rest of the page",
+    "mm": "Empty: {mm} mm",
+    "fillTick": "Take the rest of the page"
+  },
+  "line": {
+    "thick": "Thick",
+    "mine": "In my colour"
+  },
+  "facts": {
+    "perRow": "Beside each other"
+  },
+  "on": {
+    "label": "Stands on",
+    "one": "{paper} only",
+    "all": "Every paper",
+    "held": "A word in brackets is not known on every paper."
+  },
+  "text": {
+    "write": "Write here",
+    "in": {
+      "it": "Words, Italian",
+      "en": "Words, English"
+    },
+    "none": {
+      "it": "Not written yet: it does not stand on Italian papers.",
+      "en": "Not written yet: it does not stand on English papers."
+    },
+    "bar": "Letters of the text",
+    "bold": "Bold",
+    "italic": "Slanted",
+    "smaller": "Smaller letters",
+    "bigger": "Bigger letters",
+    "put": "Put in…",
+    "ink": "Colour of the letters",
+    "inks": {
+      "TEXT": "Dark",
+      "MUTED": "Grey",
+      "MINE": "My colour",
+      "OWN": "Another colour…"
+    },
+    "paperOnly": "These words stand on the paper only, not in the e-invoice."
+  },
+  "tools": {
+    "title": "Pull onto the paper",
+    "picture": "Own picture…"
+  },
+  "tool": {
+    "text": "Text",
+    "line": "Line",
+    "picture": "Logo",
+    "space": "Empty space",
+    "pay": "How to pay",
+    "signature": "Signature",
+    "payThere": "“How to pay” stands on the paper already.",
+    "full": "The paper is full: take something off first."
+  },
+  "whole": {
+    "title": "Whole paper",
+    "letters": "Letters",
+    "colour": "Colour",
+    "edge": "Edge"
+  },
+  "letters": {
+    "INTER": "Inter, clear",
+    "BOOK": "Book, quiet"
+  },
+  "edge": {
+    "NARROW": "Narrow, 1 cm",
+    "NORMAL": "Normal, 1.5 cm",
+    "WIDE": "Wide, 2 cm"
+  },
+  "again": {
+    "title": "Start again from"
+  },
+  "bar": {
+    "paper": "Which paper",
+    "language": "Language of the paper",
+    "shown": "Shown with",
+    "madeUp": "A made-up invoice",
+    "noPrices": "A made-up invoice: you do not see prices.",
+    "onlyMadeUp": "Shown with made-up goods.",
+    "notYet": "This draft can not be drawn yet: a made-up invoice stands here.",
+    "draft": "Draft · {name}"
+  },
+  "useIt": {
+    "title": "Use this look",
+    "whom": "For whom",
+    "everybodyIs": "All customers of {company} without an own look",
+    "only": "Only {name}",
+    "invoice": "Only this invoice",
+    "invoiceIs": "The draft for {name}. The next invoice looks as before.",
+    "papers": "The same top, foot, letters and colour also on",
+    "now": "For papers you make from now on.",
+    "nowOne": "Only the paper of this invoice changes.",
+    "old_one": "The {count} invoice you made stays as it is.",
+    "old_other": "The {count} invoices you made stay as they are.",
+    "back": "You can go back to version {revision} later.",
+    "backAny": "You can go back later.",
+    "go": "Use it",
+    "says": "It has words for {name}: “{words}”. They would stand on everybody’s papers.",
+    "pictures": "It has a picture put in for {name}. It would stand on everybody’s papers.",
+    "backOne": "You can go back until the invoice is issued.",
+    "unsaid": {
+      "it": "Some words stand in English only. Papers in Italian go without them.",
+      "en": "Some words stand in Italian only. Papers in English go without them."
+    },
+    "write": {
+      "it": "Write the Italian words",
+      "en": "Write the English words"
+    }
+  },
+  "invoice": {
+    "title": "The paper",
+    "change": "Look of this paper…",
+    "drop": "Look like the others again",
+    "before": "It is printed as before: no look is in use.",
+    "own": "This invoice has a look of its own. The next one looks as the others.",
+    "look": "Look: {look}, version {revision}.",
+    "line": "Line",
+    "words": "Saved by itself. These words stand on the paper only.",
+    "dropped": "This invoice looks like the others again."
+  }
+}

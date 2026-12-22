@@ -44,6 +44,8 @@ export interface AccountActions {
   onRetryCompany?: () => void
   onEndOthers?: () => void
   onRetrySessions?: () => void
+  /** Choose or change the own password. */
+  onPassword?: () => void
   onHideReceipt?: () => void
 }
 
@@ -96,7 +98,7 @@ function AccountBody({ model, actions }: { model: AccountViewModel; actions?: Ac
           <AddressesSection model={model.addresses} slow={model.slow} actions={actions?.addresses} />
         </div>
         <CompanyCard model={model.company} slow={model.slow} onAsk={actions?.onAskCompany} onRetry={actions?.onRetryCompany} />
-        <SecurityCard model={model.security} slow={model.slow} onEndOthers={actions?.onEndOthers} onRetry={actions?.onRetrySessions} />
+        <SecurityCard model={model.security} slow={model.slow} onEndOthers={actions?.onEndOthers} onRetry={actions?.onRetrySessions} onPassword={actions?.onPassword} />
       </div>
       <AccountDialogs dialog={model.dialog} actions={actions?.dialogs} />
     </div>

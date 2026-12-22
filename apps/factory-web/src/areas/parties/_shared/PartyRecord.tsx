@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { isDesigner } from '../../../lib/session/designer' // the designer's wall
 import { WithMessages } from '../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-260: the party's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯"), its band's Projects (n) ----
@@ -130,7 +131,7 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
     purchaseOrders: held.has('purchasing.view'),
     price: held.has('money.price'),
     cost: held.has('money.cost'),
-    threads: held.has('threads.read'),
+    threads: held.has('threads.read') && !isDesigner(held), // the designer's wall: a customer's general conversation is closed to a designer
     partners: !!portal && held.has('partners.view'), // B-W2b-180
     questionnaire: !!questionnaire && held.has('purchasing.questionnaire.view'), // B-W2b-172
     depth: !!depth, // B-W2b-334

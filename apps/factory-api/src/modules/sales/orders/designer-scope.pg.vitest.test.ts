@@ -31,7 +31,7 @@ import { OWN_ORDER_PARTS, PRODUCTION_NEEDS_ALLOW } from './production-read'
  *   DS-4  the orders list lists only his orders (filtered in SQL: the page and the board count only them)
  *   DS-5  Incoming: orders.view.own alone → 403 (and no Incoming count in the shell's nav-counts); a command that writes stays orders.manage → 403
  *   DS-6  Sales (orders.view) unchanged: every order of its scope; someone with neither right is refused 403 as before
- *   DS-7  the customer's Factory designer slot opens every order of that customer to its designer
+ *   DS-7  the customer's Factory designer slot opens no order (the designer's wall): the office gives an order
  *   DS-8  owb-of-lm12: on the order, the Overview's parts asked by name are read with orders.view.own alone (people and the
  *         headline's office notes withheld, no work orders, no amount); any other part, or every part, still needs "Allow production"
  */
@@ -211,11 +211,11 @@ describe('DS-6: Sales unchanged; without either right refused as before', () => 
   })
 })
 
-describe('DS-7: the Factory designer slot', () => {
-  it('the customer\'s Factory designer reads every order of that customer, and lists them', async () => {
-    for (const orderId of [seeded.so1, seeded.so2, seeded.so3]) expect((await get('slot', `/sales/orders/${orderId}`)).statusCode).toBe(200)
-    const ids = ((await get('slot', '/sales/orders?limit=100')).json().orders as Json[]).map((row) => row.id)
-    expect(ids).toEqual(expect.arrayContaining([seeded.so1, seeded.so2, seeded.so3]))
+describe('DS-7: the Factory designer slot is no key', () => {
+  it('the customer\'s Factory designer opens no order of that customer and lists none, nor a sent one', async () => {
+    for (const orderId of [seeded.so1, seeded.so2, seeded.so3]) expect((await get('slot', `/sales/orders/${orderId}`)).statusCode).toBe(403)
+    expect((await get('slot', '/sales/orders?limit=100')).json().orders).toEqual([])
+    expect((await get('slot', `/sales/order-requests/${seeded.rq1}/log`)).statusCode).toBe(404)
   })
 })
 

@@ -308,6 +308,64 @@ model DocumentTemplate {
   @@index([tenantId, companyId, kind, language, status])
 }
 
+/// Whose papers a look dresses.
+enum DocumentLookScope {
+  /// Every customer of the company without a look of its own.
+  EVERYBODY
+  /// One customer (partyId).
+  CUSTOMER
+  /// One invoice: the one that names it (Invoice.documentLookId); partyId is its buyer.
+  PAPER
+}
+
+/// How a company's papers look (factory-domain documents/look/design.ts PaperDesign): one version of one design for the nine
+/// papers in both languages. Written as a draft (it saves by itself), then used: for everybody, for one customer or for one
+/// invoice, on the papers it names. The look a paper prints with is the newest one used, and not stopped, of its customer that
+/// names this paper, else everybody's; none: the paper as it was before there were looks. A used version never changes and is
+/// never removed (an invoice names the look it was made with); taken back before any invoice was made with it, it is a draft
+/// again. What the law wants on a paper is checked by the API when a design is saved and used, and put back by the printer.
+model DocumentLook {
+  id          String            @id @db.Uuid
+  tenantId    String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// Never changes.
+  companyId   String            @db.Uuid
+  /// Whose papers; fixed once it is used.
+  scope       DocumentLookScope @default(EVERYBODY)
+  /// The customer; null exactly for EVERYBODY.
+  partyId     String?           @db.Uuid
+  /// Its version number among the looks of the same people (1, 2, 3 …; one invoice's: 1).
+  revision    Int
+  /// `look:<companyId>:<everybody | partyId | paper-<id>>:<revision>`: each version once.
+  key         String
+  /// The design (PaperDesign, `v` 1).
+  design      Json
+  /// The papers it is used on (PAPERS: `INVOICE`, `CREDIT_NOTE` …), each once; empty while it is a draft.
+  papers      String[]          @default([])
+  /// When and by whom it was put into use; null: a draft.
+  usedAt      DateTime?         @db.Timestamptz(3)
+  usedById    String?           @db.Uuid
+  /// When and by whom it was stopped: the look before it is in use again. Cleared when the stop is taken back.
+  stoppedAt   DateTime?         @db.Timestamptz(3)
+  stoppedById String?           @db.Uuid
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById String?           @db.Uuid
+
+  company  Company   @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
+  party    Party?    @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // money.prisma: the invoices made with it, and the draft it was made for.
+  invoices Invoice[]
+
+  @@unique([tenantId, key])
+  // The target of the invoices' reference.
+  @@unique([tenantId, companyId, id])
+  // The looks of a company's papers, the newest used first.
+  @@index([tenantId, companyId, usedAt])
+  @@index([tenantId, partyId])
+}
+
 /// One version of an e-mail template (PLT-232; design admin.documents "E-mail templates"): the subject and body of the
 /// mail of one event (EmailOutbound.templateKey: `quote.sent`, `auth.invitation`) in one language, with placeholders
 /// `{{name}}` the event offers; a company's own wins over every company's (companyId null). Versions per event, company

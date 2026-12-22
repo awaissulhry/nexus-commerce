@@ -9,6 +9,7 @@ import { dayOf } from '../../record-thread/parts/time'
 import { FloorInside, useFloorInside } from '../bridge/containers' // session 5 N23
 import { isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { GroupDeleteWindow } from '../delete'
+import { ContactMenu } from '../../designer-contact/ContactMenu' // the designer's wall
 import { CHAT_PANEL_NS } from '../door'
 import { groupNameOf, nameOk } from '../groups/model'
 import type { ChatInfoAnswer, ChatPanelApi, ChatPeople, ChatSlotProps, GroupIcon, GroupTone, PersonAnswer } from '../index'
@@ -249,6 +250,18 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   const inside = useFloorInside(api, groupId, peopleAnswer?.floorChat ?? null)
   const listed = inside.bridge ? (peopleAnswer?.people ?? []).filter((person) => !isFloorFaceKey(person.key)) : (peopleAnswer?.people ?? [])
 
+  // The designer's wall: each factory designer of an order's chat with their contact (the read names it for the office alone).
+  const wall = api.designer
+  const customer = answer?.party ?? null
+  const orderOfChat = chat.recordType === 'SalesOrder' || chat.recordType === 'PortalOrderRequest' ? { type: chat.recordType, id: chat.recordId } : null
+  const contactOf = wall && customer && orderOfChat
+    ? (person: ChatPeople['people'][number]) => {
+        const { contact, userId, name } = person
+        if (!contact || !userId || !name) return null
+        return <ContactMenu api={wall} designer={{ id: userId, name }} party={{ id: customer.id, name: customer.name }} order={orderOfChat} step={contact} mayChange={host.mayMakeGroups} onChanged={() => void readPeople()} />
+      }
+    : null
+
   const model: ChatInfoModel = {
     door,
     state: info.state,
@@ -274,6 +287,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
       justAdded,
       problem: door === 'office' && answer?.problem === true,
       peopleByCustomerHref: door === 'office' ? host.peopleByCustomerHref : null,
+      ...(contactOf ? { contactOf } : {}),
     },
     ...(inside.bridge ? { floorPart: <FloorInside api={api} bridge={inside.bridge} mayChange={peopleAnswer?.may.addPeople ?? false} onChanged={inside.put} /> } : {}),
     media: {

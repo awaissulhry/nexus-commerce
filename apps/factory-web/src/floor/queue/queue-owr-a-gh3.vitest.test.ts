@@ -110,6 +110,59 @@ describe('A6 — another person\'s waiting actions never hold the signed-in pers
   })
 })
 
+describe('a call for help goes first, whoever pressed and whatever waits or fails before it', () => {
+  const call = (seq: number, workerId: string): QueueItem => ({ ...item(seq, workerId), kind: 'andon.call.send', payload: { typeId: 'safety' } })
+  const step = (seq: number, workerId: string): QueueItem => ({ ...item(seq, workerId), kind: 'andon.call.answer', payload: { callId: 'c', step: 'SOLVED' } })
+  const eventsOf = (one: Call) => (one.body as { events: { seq: number; kind: string }[] }).events
+  const sends = (calls: readonly Call[]) => calls.filter((one) => one.path === '/floor/sync' && one.method === 'POST').map(eventsOf)
+  async function run(items: QueueItem[], answer: (one: Call) => unknown) {
+    const made = newQueue(memoryStorage({ items, meta: { ...EMPTY_META, nextSeq: items.length + 1 } }), (one) => (one.path === '/floor/sync' && one.method === 'POST' ? answer(one) : mine))
+    await made.queue.start()
+    made.queue.setContext({ deviceId: DEVICE, workerId: BEA, numberKinds: [] })
+    made.queue.setOnline(true)
+    await made.queue.sync()
+    return { queue: made.queue, sent: sends(made.calls), stateOf: (seq: number) => made.queue.getSnapshot().items.find((entry) => entry.seq === seq)!.state }
+  }
+
+  it('60 actions of an absent person wait; the call they pressed after them is recorded at once, in a send of its own', async () => {
+    const { sent, stateOf } = await run([...Array.from({ length: 60 }, (_, index) => item(index + 1, ADA)), call(61, ADA)], (one) => {
+      const answer = syncAnswer(one, ADA)
+      return { ...answer, events: answer.events.map((event) => (event.kind === 'andon.call.send' ? { ...event, status: 'accepted', serverTime: answer.serverTime, result: { type: 'HelpCall', id: 'call-1' } } : event)) }
+    })
+    expect(sent[0]!.map((event) => event.seq)).toEqual([61])
+    expect(stateOf(61)).toBe('recorded')
+    expect([stateOf(1), stateOf(60)]).toEqual(['waiting', 'waiting'])
+  })
+
+  it('an older action that makes the office fail each time does not hold the call back', async () => {
+    const { queue, sent, stateOf } = await run([item(1, BEA), call(2, ADA)], (one) => (eventsOf(one).some((event) => event.seq === 1) ? new ApiError('internal', 500, 'internal', 'The office failed.') : syncAnswer(one)))
+    expect(sent[0]!.map((event) => event.seq)).toEqual([2])
+    expect([stateOf(1), stateOf(2)]).toEqual(['waiting', 'recorded'])
+    expect(queue.getSnapshot().problem).toBe('unavailable')
+  })
+
+  it('a call that fails is kept and holds nothing else back', async () => {
+    const { queue, stateOf } = await run([call(1, ADA), item(2, BEA)], (one) => (eventsOf(one).some((event) => event.kind === 'andon.call.send') ? new ApiError('internal', 500, 'internal', 'The office failed.') : syncAnswer(one)))
+    expect([stateOf(1), stateOf(2)]).toEqual(['waiting', 'recorded'])
+    expect(queue.getSnapshot().problem).toBe('unavailable')
+  })
+
+  it('of two calls sent together one fails: the other one is said to be out, and only the failing one stays', async () => {
+    const { sent, stateOf } = await run([step(1, ADA), call(2, ADA), call(3, BEA)], (one) => (eventsOf(one).some((event) => event.seq === 2) ? new ApiError('internal', 500, 'internal', 'The office failed.') : syncAnswer(one)))
+    expect(sent.slice(0, 4).map((events) => events.map((event) => event.seq))).toEqual([[1, 2, 3], [2], [3], [1]])
+    expect([stateOf(1), stateOf(2), stateOf(3)]).toEqual(['recorded', 'waiting', 'recorded'])
+  })
+
+  it('the steps of the calls before it go with it, as far as there is room; a step after it goes with the rest', () => {
+    const steps = Array.from({ length: 60 }, (_, index) => step(index + 1, ADA))
+    const send = nextSend([...steps, call(61, ADA), step(62, BEA)], DEVICE, 50, BEA)
+    expect(send).toHaveLength(50)
+    expect(send.at(-1)!.seq).toBe(61)
+    expect(nextSend([item(1, ADA), step(2, BEA), call(3, ADA), step(4, BEA)], DEVICE, 50, BEA).map((entry) => entry.seq)).toEqual([2, 3])
+    expect(nextSend([item(1, ADA), call(2, ADA)], DEVICE, 50, BEA, new Set([item(2, ADA).clientEventId])).map((entry) => entry.seq)).toEqual([1])
+  })
+})
+
 describe('A7 — two tabs of the floor app on one device', () => {
   const META = { ...EMPTY_META, numbers: { scanTag: '7K', blocks: [{ id: 'b1', kind: 'BUNDLE' as const, fromRef: 1, toRef: 200, highestUsedRef: null, status: 'ACTIVE' as const }], taken: {} } }
   const make = { workOrderId: 'wo', cells: [{ workOrderSizeId: 'c', quantities: [10] }] }

@@ -1,6 +1,8 @@
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { FactoryClient } from '@nexus/factory-db'
+import { mayKeepSignedIn } from '@nexus/factory-domain/auth/portal/session'
+import { sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import type { PortalSignInHead } from '@nexus/factory-domain/branding/contracts'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -9,6 +11,7 @@ import { legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
 import { portalCompany } from '../auth/portal/store'
+import { securityRulesIn } from '../auth/sessions/rules'
 import { systemContext } from '../outbox/system'
 import { asContext, publicBrandingOf } from './branding'
 
@@ -32,7 +35,7 @@ export interface PortalHeadQuery {
   readonly companyId?: string | undefined
 }
 
-type Reader = Pick<FactoryClient, 'company' | 'companyBranding' | 'storedFile' | 'emailIdentity'>
+type Reader = Pick<FactoryClient, 'company' | 'companyBranding' | 'storedFile' | 'emailIdentity' | 'securitySettings'>
 
 /** The registered office as the Company row keeps it (platform/documents reads it the same way). */
 const officeAddress = z.object({ line1: z.string(), line2: z.string().nullish(), postalCode: z.string(), city: z.string(), province: z.string().nullish(), country: z.string() })
@@ -55,7 +58,7 @@ const LEGAL_COLUMNS = {
 const missing = () => new NotFoundError('No portal is known at this address.')
 
 /** The head of one company of a tenant, read in that tenant's system scope; null when the company is not active. */
-async function headOf(client: Reader, tenantSlug: string, companyId: string): Promise<PortalSignInHead | null> {
+async function headOf(client: Reader, tenant: { readonly id: string; readonly slug: string }, companyId: string): Promise<PortalSignInHead | null> {
   const branding = await publicBrandingOf(client, companyId)
   if (!branding) return null
   const [company, identity, senders] = await Promise.all([
@@ -88,13 +91,14 @@ async function headOf(client: Reader, tenantSlug: string, companyId: string): Pr
   }
   const block = (language: 'it' | 'en') => ({ name: legalName(legal, language), lines: legalLines(legal, language) })
   return {
-    tenant: tenantSlug,
+    tenant: tenant.slug,
     company: { id: companyId, code: company.code, name: branding.companyName },
     branding,
     // Glitch hunt V13-P40#3: a no-reply address is nobody to ask — none then ("Ask your contact at <company>.").
     contact: { email: identity && !isNoReplyAddress(identity.fromAddress) ? identity.fromAddress : null },
     legal: { it: block('it'), en: block('en') },
     mailReady: senders.some((entry) => identityReady(entry)),
+    mayKeep: mayKeepSignedIn(sessionLengthsMs((await securityRulesIn(client, tenant.id)).rules).portal),
   }
 }
 
@@ -113,7 +117,7 @@ export async function portalSignInHead(request: FastifyRequest, query: PortalHea
     const head = await inTenant(tenant.id, async (client) => {
       const company = await portalCompany(client, query.company)
       if (!company || (query.companyId && company.id !== query.companyId)) return null
-      return headOf(client, tenant.slug, company.id)
+      return headOf(client, tenant, company.id)
     })
     if (!head) throw missing()
     return { head }
@@ -124,7 +128,7 @@ export async function portalSignInHead(request: FastifyRequest, query: PortalHea
   if (!isUuid(companyId)) throw missing()
   const tenants = await platform.withClient((client) => client.tenant.findMany({ where: { status: 'ACTIVE' }, select: { id: true, slug: true }, orderBy: { id: 'asc' } }))
   for (const tenant of tenants) {
-    const head = await inTenant(tenant.id, async (client) => ((await client.company.findFirst({ where: { id: companyId, status: 'ACTIVE' }, select: { id: true } })) ? headOf(client, tenant.slug, companyId) : null))
+    const head = await inTenant(tenant.id, async (client) => ((await client.company.findFirst({ where: { id: companyId, status: 'ACTIVE' }, select: { id: true } })) ? headOf(client, tenant, companyId) : null))
     if (head) return { head }
   }
   throw missing()

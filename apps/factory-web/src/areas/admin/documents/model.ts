@@ -12,17 +12,15 @@ import { reachOf, type BulkNotice, type Reach } from '../kit/bulk-model'
 import type { Allocation, NumberKind, NumberReset, Series, SeriesProof } from './api'
 
 /**
- * SCR-014 Documents & numbering (design 02 admin.documents; PLT-122, PLT-123, PLT-124): one page of lists — Numbers
+ * SCR-014 Documents & numbering (design 02 admin.documents; PLT-122, PLT-123, PLT-124): one page of four parts — Numbers
  * (every number series of the companies, the next number as it will print, the pattern as chips, the fiscal lock, and
- * the Fiscal check: proof that invoices and DDTs have no gaps); Documents and E-mails (the templates, B-W2b-432),
- * Branding and Required documents are their own sections. Label templates come later. Pure: the container maps the API's answers here, the view draws them, the tests hold every
+ * the Fiscal check: proof that invoices and DDTs have no gaps); How papers look (looks/),
+ * Mails (mail-templates/) and Papers that must be there (required/) are their own sections. Label templates come later. Pure: the container maps the API's answers here, the view draws them, the tests hold every
  * rule. Pattern words are this web's (the API's English refusal is never shown).
  */
 
-// B-W2b-161: Branding, the W2b section of the page (branding/).
-// B-W2b-177: Required documents (required/).
-// B-W2b-432: Documents is the document templates (doc-templates/), E-mails the e-mail templates (mail-templates/).
-export const DOCUMENT_VIEWS = ['numbers', 'documents', 'mail', 'branding', 'required'] as const
+/** The four parts of the page (view/DocumentsTabs.tsx), and what of the branding only the portal and our mails show (branding/). */
+export const DOCUMENT_VIEWS = ['looks', 'numbers', 'mail', 'required', 'branding'] as const
 export type DocumentsView = (typeof DOCUMENT_VIEWS)[number]
 
 export interface CompanyOption {

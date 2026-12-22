@@ -63,7 +63,9 @@ enum HelpCallKind {
 /// skipped forward), or CANCELLED. One open call per station, type and basket (owr-b-8 D5, …_owr_wave2_guards: two partial
 /// unique indexes — HelpCall_one_open_per_station_type for a call about no basket, one per station and type as before, and
 /// HelpCall_one_open_per_station_type_basket for a call about a basket): a second tap shows the open one; two baskets are two
-/// calls. What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
+/// calls. Two kinds of call never wait behind another person's (…_production_help_call_place_guards): one whose sender does not
+/// stand at the station (`standsElsewhere`), one open per device, type and person; and a SAFETY call (`perPerson`), one open per
+/// person (one that names nobody: only a second tap within the minute is the same call). A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
 model HelpCall {
   id                String         @id @db.Uuid
   tenantId          String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -72,6 +74,16 @@ model HelpCall {
   stationId         String         @db.Uuid
   /// The station's line (copied when it is sent; null: a station off any line).
   lineId            String?        @db.Uuid
+  /// The sender does NOT stand at `stationId`: they stand at no station (an own phone with no department picked, a tablet nobody
+  /// placed) and the call only hangs there, on a station of the people who answer it. So neither the station nor its line is
+  /// ever told as the place. Set when the call is sent, never changed (HelpCall_place).
+  standsElsewhere   Boolean        @default(false)
+  /// Where the sender is, as they or their phone said it (a department, a line, a station's code and name; one line); told
+  /// when it is sent or while the call is open. null: not said yet, or (standsElsewhere false) the station is the place.
+  place             String?
+  /// One open call per PERSON, also at one station: two people hurt at one station are two calls. True for the SAFETY type; the
+  /// database sets it (HelpCall_place), whoever writes the call.
+  perPerson         Boolean        @default(false)
   /// The caller, only where the site records workers, and their employee (Worker.employeeId).
   workerId          String?        @db.Uuid
   employeeId        String?        @db.Uuid
@@ -128,6 +140,7 @@ model HelpCall {
   deviceId          String?        @db.Uuid
   /// The device's id for the event (A1 §3.8), unique per device: a resent call is made once.
   clientEventId     String?
+  /// When it was pressed, as the device says; for one kept on the device, put right by how far its clock was off when it was sent.
   deviceTime        DateTime?      @db.Timestamptz(3)
   version           Int            @default(1)
   createdAt         DateTime       @default(now()) @db.Timestamptz(3)

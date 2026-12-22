@@ -11,10 +11,11 @@
 //
 // W2b schema wave 17/22 (B-W2b-152; PLT-006, PLT-021, PLT-022, PLT-050; Owner answer C3): portal users join this table.
 // A partner user is a User with audience PARTNER and ONE party (partyId, its partner kind, an optional end of access):
-// one person table, never a second one. A partner signs in by an e-mail code only (portal-auth.prisma PortalSignInCode),
-// so a partner user never has a password (the …_portal_identity_w2b_guards triggers). Sessions and invitations carry
-// the audience too: a partner session is bound to the party of its person (idle 30 minutes, absolute 12 hours, A1
-// §3.10), and an office person previewing a partner's portal holds a partner session of that party marked as a preview
+// one person table, never a second one. A partner signs in by an e-mail code (portal-auth.prisma PortalSignInCode); a
+// CUSTOMER's person may have a password of their own beside it, and may stay signed in for 30 days on their own device;
+// a supplier's, a workshop's and an adviser's person never (the …_portal_password_guards triggers). Sessions and
+// invitations carry the audience too: a partner session is bound to the party of its person (idle 30 minutes, absolute 12
+// hours, A1 §3.10; a kept one: 30 days), and an office person previewing a partner's portal holds a partner session of that party marked as a preview
 // (read-only, every preview audited by the API). factory_partner_runtime reads the User and Session rows of its own party
 // only, never a password, TOTP or recovery column (ownership/auth.json); everything else here stays the office's.
 
@@ -56,7 +57,7 @@ model User {
   /// HMAC-SHA-256 of each unused recovery code; a code leaves the list when it is used.
   recoveryCodeHashes   String[]   @default([])
   /// W2b (B-W2b-152): who the person signs in as. OFFICE: the Office (a password, roles of the OFFICE audience). PARTNER:
-  /// the portal of one party (an e-mail code only, never a password; roles of the PARTNER audience bound to that party).
+  /// the portal of one party (an e-mail code; a CUSTOMER's person also a password; roles of the PARTNER audience bound to that party).
   /// Never changes: a person of a partner and an office person are two accounts.
   audience             UserAudience @default(OFFICE)
   /// The partner organisation of a PARTNER user, set exactly then; never changes once set. Personal data (whose person
@@ -240,7 +241,8 @@ enum UserStatus {
 /// One signed-in browser (a `__Host-` cookie holds the token). Valid until revoked, 8 hours without use or 7 days
 /// after sign-in, whichever comes first; the user must still be ACTIVE. W2b (B-W2b-152): a PARTNER session is the portal
 /// session of one party: its person's party, or, for an office preview, the party previewed; 30 minutes without use and
-/// 12 hours after sign-in at most (A1 §3.10; the guards hold both). W2b (B-W2b-373; PLT-068): the tenant's
+/// 12 hours after sign-in at most (A1 §3.10; the guards hold both). A session that ends more than 12 hours after its start is
+/// KEPT ("keep me signed in"): 30 days at most, only of a CUSTOMER's own person, never a preview. W2b (B-W2b-373; PLT-068): the tenant's
 /// SecuritySettings (security.prisma) may set other lengths, a portal session's never beyond these.
 model Session {
   id                String            @id @db.Uuid
@@ -348,7 +350,9 @@ model Invitation {
   @@index([tenantId, partyId])
 }
 
-/// A single-use link to set a new password (PLT-070), asked for by the person or required by an administrator.
+/// A single-use link to set a new password (PLT-070), asked for by the person or required by an administrator. Of a portal person:
+/// REQUESTED is "asks for a new link" (its token is nobody's: the row only says so to the office), REQUIRED the link the office
+/// gave by hand to a CUSTOMER's person (7 days).
 model PasswordReset {
   id        String            @id @db.Uuid
   tenantId  String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid

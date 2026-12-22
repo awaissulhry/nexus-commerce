@@ -1,0 +1,177 @@
+/* Sales › Customers › New brand and the link's window: layout only, semantic tokens. */
+.fw-nb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+}
+
+.fw-nb-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--nds-space-12);
+  align-items: start;
+}
+
+.fw-nb-row.is-three {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+@media (min-width: 640px) {
+  .fw-nb-row.is-name {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+
+.fw-nb-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fw-nb-part > legend {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  width: 100%;
+  margin-block-end: var(--nds-space-8);
+  padding: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-nb-part > legend::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--nds-border);
+}
+
+.fw-nb-login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-nb-login > .nds-check {
+  flex: 1 1 260px;
+}
+
+.fw-nb-login.is-on {
+  border-color: var(--nds-primary);
+  background: var(--nds-info-soft);
+}
+
+.fw-nb-login-role {
+  flex: 1 1 100%;
+}
+
+.fw-nb-login-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-nb-login-words > span,
+.fw-nb-hint,
+.fw-nb-foot {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* What the press still needs, beside the button; on a phone the foot is a column with the button on top, and the words stand over it. */
+.fw-nb-missing {
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+@media (max-width: 719px) {
+  .fw-nb-missing {
+    order: 1;
+    text-align: center;
+  }
+}
+
+.fw-nb-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-nb-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-nb-fact svg {
+  flex: none;
+  margin-block-start: var(--nds-space-2);
+  color: var(--nds-text-2);
+}
+
+.fw-nb-fact.is-good svg {
+  color: var(--nds-success);
+}
+
+.fw-nb-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  padding-block-start: var(--nds-space-12);
+}
+
+.fw-nb-link input,
+input.fw-nb-link {
+  font-family: var(--nds-font-mono);
+}
+
+.fw-nb-send {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--nds-space-8);
+}
+
+/* The door on All settings and Users: one row, its buttons under the words on a phone. */
+.fw-nb-door {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10) var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+
+.fw-nb-door-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.fw-nb-door > .fw-nb-login-words {
+  flex: 1 1 16rem;
+}
+
+.fw-nb-door-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

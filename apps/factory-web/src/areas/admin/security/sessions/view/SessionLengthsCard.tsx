@@ -2,13 +2,13 @@
 
 import Link from 'next/link'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, NumberStepper, Skeleton } from '@nexus/ui/primitives'
+import { Button, Checkbox, NumberStepper, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { adminHref } from '../../../shared/model'
 import type { Read } from '../../model'
 import type { SecuritySettings } from '../api'
-import { durationWords, lengthChanges, lengthErrors, lengthsOf, lengthsWider, type LengthField, type LengthsDraft } from '../model'
+import { durationWords, lengthChanges, lengthErrors, lengthsOf, lengthsWider, mayStay, stayPatch, type LengthField, type LengthsDraft } from '../model'
 import type { CardState } from '../use-security-settings'
 import '../security-depth.css'
 
@@ -105,6 +105,15 @@ function Lengths({ settings, model, actions }: { settings: SecuritySettings; mod
           items={FIELDS.filter((item) => item.audience === audience).map(({ field }) => ({ label: t(`lengths.field.${field}`), value: durationWords(minutesOf(field, draft[field]), t) }))}
         />
       )}
+      {audience === 'portal' &&
+        (settings.canChange ? (
+          <>
+            <Checkbox checked={mayStay(draft)} onChange={(event) => actions?.onChange?.(stayPatch(event.currentTarget.checked))} label={t('lengths.stay')} />
+            <p className="fw-adm-hint">{t(mayStay(draft) ? 'lengths.stayOn' : 'lengths.stayOff')}</p>
+          </>
+        ) : (
+          <p className="fw-adm-hint">{t(mayStay(draft) ? 'lengths.stayRead' : 'lengths.stayReadOff')}</p>
+        ))}
     </div>
   )
   return (

@@ -217,7 +217,21 @@
         "releaseSecond": "Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo"
       },
       "mentioned": "{actor} ti ha menzionato su {record}",
-      "designerAsked": "{customer} chiede a te, designer della fabbrica, su {record}",
+      "designerAsked": "{customer} chiede aiuto con la grafica di {record}",
+      "designer": {
+        "waits": "{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia",
+        "asksToWrite": "{actor} chiede di scrivere a {customer} ({record})",
+        "wrote": "{actor} scrive a {customer} ({record}): puoi leggere anche tu",
+        "sent": "{actor} ha mandato le tue parole al cliente ({record})",
+        "declined": "{actor} non ha mandato le tue parole ({record})",
+        "designSent": "{actor} ha mandato la tua grafica al cliente ({record})",
+        "designDeclined": "{actor} non ha mandato la tua grafica ({record})",
+        "askDeclined": "{actor} non ha aperto il contatto con il cliente ({record})",
+        "shown": "{actor} ti ha passato un messaggio del cliente ({record})",
+        "contactPass": "{actor}: scrivi per il cliente, l’ufficio passa avanti ({record})",
+        "contactWrite": "{actor}: ora puoi scrivere al cliente ({record})",
+        "contactNone": "{actor} ha chiuso il contatto con il cliente ({record})"
+      },
       "mentionedOn": "{actor} ti ha menzionato su {records} ordini",
       "following": {
         "note": "{actor} ha scritto una nota su {record}, che segui",
@@ -267,9 +281,17 @@
         "raisedBasket": "Chiamata di aiuto per il cesto {record}: {title}",
         "raisedTeam": "{record} chiede aiuto all’ufficio: {title}",
         "raisedUnknown": "Chiamata di aiuto, luogo non noto. Chiedi alla persona: {title}",
+        "raisedLate": "Chiamata di aiuto dalla postazione {record}, premuta: {time}, arrivata in ritardo: {title}",
+        "raisedLateNear": "Chiamata di aiuto vicino a {record}, premuta: {time}, arrivata in ritardo: {title}",
+        "raisedLateBasket": "Chiamata di aiuto per il cesto {record}, premuta: {time}, arrivata in ritardo: {title}",
+        "raisedLateUnknown": "Chiamata di aiuto, luogo non noto, premuta: {time}, arrivata in ritardo. Chiedi alla persona: {title}",
+        "placeTold": "Chiamata di aiuto: la persona è vicino a {record}: {title}",
+        "notSent": "Una chiamata di aiuto su {record}, premuta: {time}, non è partita. Cerca la persona: {title}",
         "escalatedNear": "Chiamata di aiuto vicino a {record} ancora aperta: {title}",
         "escalatedBasket": "Chiamata di aiuto per il cesto {record} ancora aperta: {title}",
-        "escalatedUnknown": "Chiamata di aiuto ancora aperta, luogo non noto. Chiedi alla persona: {title}"
+        "escalatedUnknown": "Chiamata di aiuto ancora aperta, luogo non noto. Chiedi alla persona: {title}",
+        "askedDesigner": "Un operaio ti chiede dell’ordine {record}: {title}",
+        "askedNoDesigner": "Un operaio chiede al designer dell’ordine {record}, ma nessun designer ci lavora: {title}"
       },
       "planning": {
         "schedulePublished": "Nuovo programma {record} per la linea {title}: controlla la lista di lavoro",
@@ -286,6 +308,13 @@
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"
       },
+      "partners": {
+        "triesEnded": "Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono",
+        "linkAsked": "È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci",
+        "cameIn": "Primo ingresso nel portale: {title} di {record}",
+        "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",
+        "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
+      },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",
         "renewAskedNote": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo (\"{title}\")"
@@ -295,6 +324,15 @@
         "addressProblem": "Il vettore non riesce a consegnare la spedizione {record} all’indirizzo: verificalo con il cliente",
         "failedDelivery": "Il vettore non è riuscito a consegnare la spedizione {record}: organizza una nuova consegna",
         "noScan": "Nessuna notizia dal vettore sulla spedizione {record} da giorni: chiedi al vettore"
+      },
+      "packages": {
+        "asked": "{customer} chiede il pacco {record}: rispondi sì, modificalo o di’ di no",
+        "changed": "{customer} ha modificato il pacco {record}: rispondi di nuovo",
+        "agreed": "{customer} ha detto sì alla modifica del pacco {record}: preparalo",
+        "takenBack": "{customer} ha ritirato il pacco {record}: non c’è nulla da fare",
+        "stop": "{customer} chiede di fermare il pacco {record} mentre viene preparato: fermalo o di’ che è troppo tardi",
+        "unbilled": "Il prezzo del trasporto del pacco {record} di {customer}{figure} non è più su nessuna spedizione: fatturalo a mano",
+        "proposed": "Il banco di imballaggio propone altro per il pacco {record} di {customer}: rispondi"
       },
       "payments": {
         "received": "Pagamento ricevuto da {record}{figure}",

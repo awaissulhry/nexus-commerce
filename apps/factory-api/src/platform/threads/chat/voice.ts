@@ -5,6 +5,7 @@ import { chatDoorWords, type ChatDoor } from '@nexus/factory-domain/threads/chat
 import type { CommandCaller } from '../../../core/command'
 import { requestUpload } from '../../files/files'
 import { processFiles } from '../../files/service'
+import { assertTellsCustomer } from '../designer-wall'
 import { mayOnThread, mayShare } from '../records'
 import { keepVoiceLength } from '../floor/voice-length'
 import { chatKeyOf, chatReaderOf, openChat } from './chat-reader'
@@ -56,6 +57,7 @@ export async function announceVoice(request: CommandCaller, record: { readonly t
   if (shared && (!mayShare(key.type) || opened.partyId === null)) {
     throw new ValidationError('This chat has no customer to share a voice message with.', [{ path: 'body/audience', message: 'Send it as an office note.' }])
   }
+  if (shared) assertTellsCustomer(reader.context, key.type, opened.scope) // the designer's wall: a voice is a message
   // The duration is checked above; the file keeps it right after the announce (owr-s1-23).
   const answer = await requestUpload(
     processFiles(),

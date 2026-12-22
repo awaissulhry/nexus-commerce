@@ -8,7 +8,7 @@ import { barPicked, detailLines, eventsQuery, eventsState, looksLikeAddress, sum
 import { actionKey, fixedKey, stepUpChanges, stepUpOf, stepUpWider, switched } from '../step-up/model'
 import { STEP_UP_FIXED } from './api'
 import { DEMO_EVENTS, DEMO_SETTINGS } from './fixtures'
-import { durationWords, lengthChanges, lengthErrors, lengthsOf, lengthsWider, settingsRefusal } from './model'
+import { durationWords, lengthChanges, lengthErrors, lengthsOf, lengthsWider, mayStay, settingsRefusal, stayPatch } from './model'
 
 /** B-W2b-413: Session lengths, Actions that ask for a fresh code, Security events — the pure rules and their words. */
 
@@ -25,6 +25,17 @@ describe('session lengths', () => {
     expect(lengthChanges(DEMO_SETTINGS, { ...now, officeIdleMinutes: 240, portalLongestHours: 8 })).toBe(2)
     expect(lengthErrors({ ...now, portalIdleMinutes: 45 })).toEqual({ portalIdleMinutes: 'lengths.error.range' })
     expect(lengthErrors({ ...now, officeIdleMinutes: 1440, officeLongestHours: 12 })).toEqual({ officeIdleMinutes: 'lengths.error.idleLongest' })
+  })
+
+  it('the 30 days of a customer\'s people: said by the lengths, forbidden with one tick (stricter: no code), allowed again with it (wider)', () => {
+    const longest = { ...lengthsOf(DEMO_SETTINGS), portalIdleMinutes: 30, portalLongestHours: 12 }
+    expect(mayStay(longest)).toBe(true)
+    const forbidden = { ...longest, ...stayPatch(false) }
+    expect(mayStay(forbidden)).toBe(false)
+    expect(lengthErrors(forbidden)).toEqual({})
+    expect(mayStay({ ...longest, portalIdleMinutes: 25 })).toBe(false)
+    expect({ ...forbidden, ...stayPatch(true) }).toEqual(longest)
+    for (const locale of LOCALES) for (const key of ['stay', 'stayOn', 'stayOff', 'stayRead', 'stayReadOff']) expect(createTranslator(locale, CATALOGUE[locale]['admin-security-depth'] ?? {})(`lengths.${key}`), `${locale} ${key}`).not.toBe(`lengths.${key}`)
   })
 
   it('a length in words', () => {

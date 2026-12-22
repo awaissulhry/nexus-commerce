@@ -1,0 +1,141 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Ambulance, BellRing, Check, ChevronDown, ChevronUp, Footprints, MapPin, MapPinCheck, Package, X, type LucideIcon } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
+import { useDataLanguage } from '../../../lib/floor-words/data-words'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
+import { useT } from '../../../lib/i18n/provider'
+import { callWords } from '../../tasks/help/model'
+import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
+import type { CallForMe } from '../api'
+import { agoOf, buttonsOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
+import { NotSentYet } from './NotSentYet'
+import { NumberLine } from './NumberLine'
+import '../calls.css'
+
+/**
+ * Somebody calls me: the first thing on every page of the floor. Who, what, where, how long, and one button, "I am coming"; then "Solved"
+ * (a person hurt: "I am here", and "Solved" asks if the person is helped).
+ * A person hurt is red and stands first. More than one: the first one whole, the others behind one press.
+ */
+export interface CallsStripProps {
+  readonly calls: readonly CallForMe[]
+  readonly sent: SentAnswers
+  readonly cards: Cards
+  readonly onPress: (callId: string, word: CardWord) => void
+  /** The buttons of this card were drawn, or say something else now. */
+  readonly onDrawn: (callId: string) => void
+  readonly onBasket: (code: string) => void
+  /** The emergency number of the site. */
+  readonly number: string
+  /** This person's own call for a person hurt that the office has not yet: where it stands. Null: none (or its own page says it). */
+  readonly unsent?: TickState | null
+}
+
+export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, unsent = null }: CallsStripProps) {
+  const t = useT('floor-calls')
+  const fw = useFloorWords('floor-calls')
+  const [all, setAll] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const shown = shownCalls(calls, sent)
+  const any = shown.length > 0
+  useEffect(() => {
+    if (!any) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 20_000)
+    return () => window.clearInterval(timer)
+  }, [any, calls])
+  if (!any && unsent === null) return null
+  // Every person hurt is always on the screen, never behind the press.
+  const first = Math.max(1, shown.filter((call) => call.hurt).length)
+  const open = all ? shown : shown.slice(0, first)
+  const more = shown.length - first
+  return (
+    <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
+      {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
+      {open.map((call) => (
+        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} />
+      ))}
+      {more > 0 ? (
+        <FloorButton size="md" variant="secondary" block icon={all ? <ChevronUp /> : <ChevronDown />} aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? fw('less') : fw('more', { count: more })}
+        </FloorButton>
+      ) : null}
+    </section>
+  )
+}
+
+const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, solved: Check, helped: Check, answered: Check, notYet: X }
+
+function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }: { call: CallForMe; now: number; number: string; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
+  const t = useT('floor-calls')
+  const fw = useFloorWords('floor-calls')
+  const lang = useDataLanguage()
+  const comes = call.mine || (sent?.step === 'ON_THE_WAY' && sent.ticks !== 'refused')
+  const tone = toneOf(call, comes)
+  const minutes = minutesSince(call.sentAt, now)
+  const ago = agoOf(minutes)
+  const place = placeName(call)
+  const Icon = call.hurt ? Ambulance : BellRing
+  const waits = sent !== undefined && sent.ticks !== 'refused' && sent.ticks !== 'recorded'
+  const buttons = buttonsOf(call, sent, card?.stage ?? null)
+  const asking = buttons.some(({ word }) => word === 'helped')
+  const offered = buttons.map(({ word }) => word).join(' ')
+  const tellDrawn = useRef(onDrawn)
+  tellDrawn.current = onDrawn
+  useEffect(() => tellDrawn.current(call.id), [call.id, offered])
+  return (
+    <article className="fw-call" data-tone={tone} data-hurt={call.hurt ? 'true' : undefined}>
+      <Icon className="fw-call-icon" aria-hidden />
+      <div className="fw-call-text">
+        <h2 className="fw-call-who">
+          {call.hurt ? (call.by ? t('hurtBy', { name: call.by }) : fw('hurt')) : call.by ? t('needs', { name: call.by }) : fw('somebody')}
+        </h2>
+        <p className="fw-call-what">
+          {call.hurt ? null : <strong>{callWords(call.type, lang)}</strong>}
+          <span className="fw-call-where">
+            <MapPin aria-hidden />
+            {t(placeKey(call), { name: place })}
+          </span>
+          <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
+        </p>
+        {call.hurt ? <NumberLine number={number} /> : null}
+        {call.note ? <p className="fw-call-note">{call.note}</p> : null}
+        {asking ? (
+          <p className="fw-call-state" role="alert">
+            {fw('askHelped')}
+          </p>
+        ) : comes ? (
+          <p className="fw-call-state">{fw(waits && sent.step === 'ON_THE_WAY' ? 'notKnownYet' : call.group === 'ASK' ? 'youTook' : 'youCome')}</p>
+        ) : call.escalated ? (
+          <p className="fw-call-state">{fw('nobodyCame')}</p>
+        ) : null}
+        {sent?.ticks === 'refused' ? (
+          <p className="fw-call-state" role="alert">
+            {fw('failed')}
+          </p>
+        ) : waits ? (
+          <p className="fw-call-state">
+            <Ticks state={sent.ticks} />
+          </p>
+        ) : null}
+      </div>
+      <div className="fw-call-acts">
+        {buttons.map(({ word }) => {
+          const ButtonIcon = ICONS[word]
+          return (
+            <FloorButton key={word} size="lg" variant={word === 'coming' || word === 'here' ? (call.hurt ? 'danger' : 'primary') : 'secondary'} block icon={<ButtonIcon />} onClick={() => onPress(call.id, word)}>
+              {fw(`act.${word}`)}
+            </FloorButton>
+          )
+        })}
+        {call.basket ? (
+          <FloorButton size="lg" variant="secondary" block icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
+            {call.basket.name}
+          </FloorButton>
+        ) : null}
+      </div>
+    </article>
+  )
+}

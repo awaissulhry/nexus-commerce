@@ -259,6 +259,9 @@ export interface OrderFlowModel {
     readonly reads?: boolean
     /** gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it (no address on file, or no sending address yet). */
     readonly linkOnce?: string | null
+    /** The designer's wall: what this reader sends goes to the office, which sends it to the customer; `withOffice`: the office has it now. */
+    readonly toOffice?: boolean
+    readonly withOffice?: boolean
   }
   /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — a give running, its refusal in words (e.g. no factory designer). */
   readonly give?: { readonly busy: boolean; readonly problem: string | null }
@@ -285,6 +288,9 @@ export interface OrderFlowActions {
   /** owr-a-f8b (row 30): "Solved" — the basket's open problem answered (its help call), then the baskets read again. */
   onSolve?: (callId: string) => void
 }
+
+/** The designer's wall: what the press of "Send the design" says — to the office (a factory designer), or for the customer's approval. */
+export const designSendKey = (toOffice: boolean | undefined): 'design.sendOffice' | 'design.look' => (toOffice ? 'design.sendOffice' : 'design.look')
 
 /** owb-of7 step 2: the design's state from the order's approval requests — the latest ARTWORK or PROOF one (withdrawn, expired: none). */
 /**

@@ -1,4 +1,4 @@
-import { Archive, Banknote, Calculator, Factory, FileText, Home, IdCard, Package, Plus, RotateCcw, Shirt, ShoppingBag, Tag, Truck, UserCheck, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { Archive, Banknote, Box, Calculator, Factory, FileText, Home, IdCard, Package, Plus, RotateCcw, Shirt, ShoppingBag, Tag, Truck, UserCheck, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type AreaNavPlace, type AreaNavSection } from '@nexus/ui/patterns/shell/index'
 
 /**
@@ -78,6 +78,8 @@ export interface PortalAreaDef {
   /** The second key of its `g` chord (`g o` Orders). */
   key?: string
   built: boolean
+  /** Shown only where the company switched it on (`access.packages`): packages. */
+  needs?: 'packages'
   /** Two or more pages: the area's sub-sidebar (the band's toggle); each page's own permission and kinds. */
   pages?: readonly PortalPageDef[]
 }
@@ -140,6 +142,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       { id: 'returns', label: 'nav.returns', href: '/returns', icon: RotateCcw, permission: 'portal.returns.view', built: true },
     ],
   },
+  // Packages: everything that travels to this customer, its ready pieces first. Only where the company switched it on.
+  { id: 'packages', label: 'nav.packages', href: '/packages', icon: Box, permission: 'portal.salesOrders.view', kinds: ['CUSTOMER'], phone: 'tab', key: 'k', built: true, needs: 'packages' },
   // owb-po4.1 (plan § 6, R31 a): Your customers and Payments are a later session's: the area is hidden while both rows are.
   // owr-b-2: their route stubs (`/customers`, `/customers/payments`, and the record `/customers/[customerId]`) are placed and
   // portal.brandCustomers.view is declared; owr-s3-2 / owr-s3-3 built the pages and lead 68 flipped `built` at owr-s3-3's land.
@@ -236,6 +240,8 @@ export const RECORD_PAGES: readonly PortalRecordPage[] = [
   { kinds: ['SUPPLIER'], type: 'PurchaseOrder', href: (id) => `/orders/${id}`, built: true },
   // B-W2b-181: a workshop's job opens its own page.
   { kinds: ['SUBCONTRACTOR'], type: 'SubcontractOrder', href: (id) => `/jobs/${id}`, built: true },
+  // A package of the customer: a notice, a mail and Home open it here.
+  { kinds: ['CUSTOMER'], type: 'Package', href: (id) => `/packages/${encodeURIComponent(id)}`, built: true },
   // B-W2b-186: a supplier's ship notice.
   { kinds: ['SUPPLIER'], type: 'ShipNotice', href: (id) => `/deliveries/${id}`, built: true },
   // B-W2b-197: a customer's return and complaint open their own pages (Status first).
@@ -270,6 +276,8 @@ export interface PortalAccess {
   everyPage?: boolean
   /** owb-po4.1: the person sees prices (their role's price grain). Unknown or false: no money page (fails closed). */
   prices?: boolean
+  /** The company shows packages to its customers. Unknown or false: no Packages (fails closed). */
+  packages?: boolean
 }
 
 const toArea = (def: PortalAreaDef): AreaNavArea => {
@@ -311,6 +319,7 @@ export function portalNavFor(access: PortalAccess, defs: readonly PortalAreaDef[
   // owb-po4.1: a page a card opens has no row; a money page only for a person who sees prices (even in the design review).
   const inMenu = (page: PortalPageDef): boolean => page.menu !== false && (!page.money || access.prices === true)
   const built = defs.flatMap((def): PortalAreaDef[] => {
+    if (def.needs === 'packages' && access.packages !== true) return []
     const pages = def.pages?.filter((page) => inMenu(page) && (access.everyPage || page.built)).map(held)
     if (def.pages) return pages && pages.length > 0 ? [{ ...def, pages }] : []
     return access.everyPage || def.built ? [def] : []

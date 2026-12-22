@@ -3,12 +3,14 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type ActorContact, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { isChatRecordType, kindOfChat, type ChatKind, type ChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
 import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
+import { contactStepFor, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
+import { contactsOf } from '../designer/contacts'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -16,9 +18,10 @@ import { factoryPeopleOf } from '../../../modules/people/by-customer/given'
 import { kindsOfSession, partnerCallerOf, partnerReaderOf } from '../../search/partner/session'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
 import { orderWallHolds } from '../order-wall'
-import { mayOnThread, type WallScope } from '../records'
+import { designerStepOf, mayOnThread, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { facesOf, type FaceBook } from './faces'
+import { designersAmong, knownToCustomerOf } from './known-people' // the designer's wall
 import { floorPeopleOf, type FloorChatOrder } from './faces' // session 5 N23: the floor people of a chat with the floor
 
 /**
@@ -51,7 +54,8 @@ import { floorPeopleOf, type FloorChatOrder } from './faces' // session 5 N23: t
 
 type Reader = FactoryClient | CommandTx
 
-export type ChatPerson = Face & { madeIt: boolean; mentionable: boolean; mayTakeOut: boolean }
+/** `contact` (the office only, and only a factory designer): what they have with this chat's customer — at WRITE they read what the customer reads. */
+export type ChatPerson = Face & { madeIt: boolean; mentionable: boolean; mayTakeOut: boolean; contact?: ContactStep }
 export interface ChatPeopleAnswer {
   readonly kind: ChatKind
   readonly people: ChatPerson[]
@@ -128,6 +132,24 @@ function withFloorPeople(answer: ChatPeopleAnswer, floor: { readonly faces: read
   return { ...answer, people, may: { addPeople: portal ? false : answer.may.addPeople }, floorChat: { orderRef } }
 }
 
+/** The designer's wall, the office's read: each factory designer of the chat with the contact they have with its customer (a message the customer reads never names one who does not read it). */
+async function withContacts(client: Reader, answer: ChatPeopleAnswer, scope: WallScope, now: Date): Promise<ChatPeopleAnswer> {
+  const partyId = scope.partyId
+  const designers = await designersAmong(client, answer.people.flatMap((person) => (person.side === 'FACTORY' && person.userId ? [person.userId] : [])), scope, now)
+  if (designers.size === 0) return answer
+  // A step stands on an order (or its sent order) alone: in a group they stand at none.
+  const contacts = partyId && scope.wallOrderId ? await contactsOf(client, [...designers], now, partyId) : new Map<string, ActorContact[]>()
+  const stepOf = (userId: string): ContactStep => (scope.wallOrderId ? contactStepFor({ contacts: contacts.get(userId) ?? [] }, partyId, scope.wallOrderId) : 'NONE')
+  return {
+    ...answer,
+    people: answer.people.map((person): ChatPerson => {
+      if (!person.userId || !designers.has(person.userId)) return person
+      const contact = stepOf(person.userId)
+      return { ...person, contact, ...(contact === 'WRITE' ? {} : { mentionable: false }) }
+    }),
+  }
+}
+
 /** The office may add people here: the owner any group and order; sales the orders and a group it made; never a deleted group. */
 function officeMayAdd(actor: Actor, userId: string, kind: ChatKind, scope: ScopedRecord, group: { readonly createdById: string; readonly deleted: boolean } | null): boolean {
   if (kind === 'GENERAL') return false
@@ -160,14 +182,16 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
       if (!(await orderWallHolds(client, office, { type, id: key.id }, scope))) throw notFound()
       if (type === 'PortalOrderRequest' && (await client.portalOrderRequest.findUnique({ where: { id: key.id }, select: { status: true } }))?.status === 'DRAFT') throw notFound() // a draft has no office chat
       const pair = await orderPairOf(client, type, key.id)
-      const ids = [...(await officeFollowersOf(client, pair)), ...(await orderPortalPeopleOf(client, pair))]
-      return answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) })
+      // The designer's wall: a designer without a contact to write reads who of the office is here; the customer's people are the customer.
+      const step = designerStepOf(actor, type, scope)
+      const ids = [...(await officeFollowersOf(client, pair)), ...(step === null || step === 'WRITE' ? await orderPortalPeopleOf(client, pair) : [])]
+      return withContacts(client, answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) }), scope, now)
     }
     if (kind === 'GROUP') {
       const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
       if (!group) throw notFound()
       const ids = unique((await client.chatGroupMember.findMany({ where: { groupId: key.id, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
-      const answer = answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) })
+      const answer = await withContacts(client, answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) }), scope, now)
       const floor = await floorPeopleOf(client, key.id) // session 5 N23
       return floor.bridge ? withFloorPeople(answer, floor, false) : answer
     }
@@ -175,7 +199,9 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
     const party = await client.party.findFirst({ where: { id: key.id, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })
     if (!party || !can(actor, PARTIES_VIEW, scope)) throw notFound()
     const portalPeople = (await client.user.findMany({ where: { partyId: key.id, audience: 'PARTNER', status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true } })).map((row) => row.id)
-    const pool = (await factoryPeopleOf(client, key.id)).map((person) => person.userId)
+    const given = (await factoryPeopleOf(client, key.id)).map((person) => person.userId)
+    const designers = await designersAmong(client, given, scope, now) // the designer's wall: none in the general conversation
+    const pool = given.filter((userId) => !designers.has(userId))
     const ids = [...pool, ...portalPeople]
     return answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: false })
   })
@@ -225,7 +251,9 @@ export async function portalChatPeople(request: FastifyRequest, key: ChatKeyRef)
       const floor = await floorPeopleOf(db, key.id) // session 5 N23: in the tenant's scope (the partner role reads no bridge table)
       return floor.bridge ? withFloorPeople(answer, floor, true) : answer
     }
-    const ids = [...(await factoryPeopleOf(db, partyId)).map((person) => person.userId), ...opened.portalIds]
+    // The designer's wall: a factory designer is not in the general conversation, so not one of its people.
+    const known = await knownToCustomerOf(db, partyId, null, now)
+    const ids = [...(await factoryPeopleOf(db, partyId)).map((person) => person.userId).filter((userId) => known.has(userId)), ...opened.portalIds]
     return answerOf(kind, ids, await facesOf(db, facing, ids, now), { makerId: null, addPeople: false })
   })
 }

@@ -22,7 +22,7 @@ export function floorPickOf(error: unknown): WorkOrderChoice[] | null {
   return choices.length > 0 ? choices : null
 }
 
-const SEND_REFUSALS = ['NO_WORK_ORDER', 'FLOOR_PRICE', 'VOICE_TOO_LONG', 'TOO_MANY_VOICE', 'GROUP_DELETED'] as const
+const SEND_REFUSALS = ['SOLVED', 'CANCELLED', 'ANSWER_NOT_A_PICTURE', 'ANSWER_NOT_FOR_THE_FLOOR', 'ANSWER_NOT_YOURS', 'ANSWER_OTHER_SITE', 'NO_WORK_ORDER', 'WORK_ORDER_OVER', 'FLOOR_PRICE', 'VOICE_TOO_LONG', 'TOO_MANY_VOICE', 'GROUP_DELETED'] as const
 
 /** A refused send as its word key (`refusal.<CODE>`), else the plain "could not be sent". */
 export function sendRefusalKey(error: unknown): string {

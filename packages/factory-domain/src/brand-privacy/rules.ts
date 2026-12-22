@@ -16,6 +16,8 @@ import { PORTAL_PRIVATE_DETAILS_VIEW } from './permissions'
  *                 only that a share opens them to the brand's own designer, on that order's page (a factory designer: never, the office's
  *                 grain decides; a person who is no designer, such as a Viewer: never by a share)
  *   stays seen    the name and number printed on a garment (the Owner's answer 3 A: design work)
+ *   people        an e-mail address or a phone number of a person of the customer is never the FACTORY designer's, whatever is shared (the
+ *                 designer's wall, threads/designer/contact.ts): a shared address comes without who receives it and their phone
  *   not covered   words a person types into a chat, a note or an own column, and files without a mark: no rule can read them
  */
 
@@ -46,6 +48,8 @@ export interface DesignerSees {
   readonly priceShared: boolean
   readonly address: boolean
   readonly endCustomer: boolean
+  /** False (the factory's designer only): never who receives at an address, nor any e-mail or phone, even where the address is shared. */
+  readonly people?: false
 }
 
 /** Everyone who is no designer (a price needs the price grain, never this rule). */
@@ -86,9 +90,22 @@ export const HIDDEN_ADDRESS: HiddenAddress = Object.freeze({ hidden: true })
 export const isHiddenAddress = (value: unknown): value is HiddenAddress =>
   value !== null && typeof value === 'object' && !Array.isArray(value) && (value as { hidden?: unknown }).hidden === true && Object.keys(value).length === 1
 
-/** The address for a reader who sees addresses, the marker for one who does not; none stays none. */
-export function addressFor<T>(address: T, sees: Pick<DesignerSees, 'address'>): T | HiddenAddress {
-  return sees.address || address === null || address === undefined ? address : HIDDEN_ADDRESS
+/** What of an address names or reaches a person: who receives there, their phone and e-mail, the words for the driver. */
+const ADDRESS_PERSON = ['contactName', 'phone', 'email', 'contactPhone', 'contactEmail', 'deliveryNotes'] as const
+
+/** An address without its person (a field it does not have stays out). */
+export function withoutPerson<T>(address: T): T {
+  if (address === null || typeof address !== 'object' || Array.isArray(address)) return address
+  const out: Record<string, unknown> = { ...(address as Record<string, unknown>) }
+  for (const field of ADDRESS_PERSON) if (field in out) out[field] = null
+  return out as T
+}
+
+/** The address for a reader who sees addresses (without its person, where they may not know it), the marker for one who does not; none stays none. */
+export function addressFor<T>(address: T, sees: Pick<DesignerSees, 'address' | 'people'>): T | HiddenAddress {
+  if (address === null || address === undefined) return address
+  if (!sees.address) return HIDDEN_ADDRESS
+  return sees.people === false ? withoutPerson(address) : address
 }
 
 // ---- a shipment's papers ------------------------------------------------------------------------------------------------------
@@ -97,11 +114,11 @@ export function addressFor<T>(address: T, sees: Pick<DesignerSees, 'address'>): 
 export const CUSTOMER_DDT_SOURCES: readonly string[] = Object.freeze(['RepairOrder', 'ReturnAuthorisation'])
 
 /**
- * A file of the brand's papers (it prints where the goods go): a shipment's, a parcel's, and a DDT of a shipment or of a repair or a
+ * A file of the brand's papers (it prints where the goods go): a shipment's, a parcel's, a package's (the customer's own label), and a DDT of a shipment or of a repair or a
  * return. A DDT to a workshop or a supplier (a subcontract order, a supplier claim) is none; a DDT not found is none either.
  */
 export function isBrandPaper(recordType: string, ddt?: { readonly shipmentId: string | null; readonly sourceType: string | null } | null): boolean {
-  if (recordType === 'Shipment' || recordType === 'Parcel') return true
+  if (recordType === 'Shipment' || recordType === 'Parcel' || recordType === 'Package') return true
   if (recordType !== 'Ddt' || !ddt) return false
   return ddt.shipmentId !== null || CUSTOMER_DDT_SOURCES.includes(ddt.sourceType ?? '')
 }

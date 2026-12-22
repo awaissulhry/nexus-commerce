@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +9,7 @@ import { ApiError } from '../../lib/api/errors'
 import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { readHead, signInWithCode, startSignIn } from './api'
+import { continueLink, readHead, readSession, signInWithCode, startSignIn } from './api'
 import { designScreen } from './fixtures'
 import {
   accessOf,
@@ -22,17 +23,25 @@ import {
   emailProblem,
   endedOf,
   firstVisitProblems,
+  isPasswordLink,
+  isWrongPassword,
+  keepToKeep,
+  keptKeep,
   keptNext,
   linkTokenOf,
   NEXT_TTL_MS,
   nextToKeep,
+  passwordFaultOf,
   portalAddress,
   retryAfterMs,
   safeNext,
   waitParts,
   wantsChallenge,
+  unsubscribeTokenOf,
+  welcomeTokenOf,
 } from './model'
 import { hasLeadingZeroBits, solveChallenge } from './pow'
+import { shownFault } from './view/PasswordParts'
 
 /** SCR-026 (B-W2b-164): the sign-in's rules, its calls and every design case in Italian and English. */
 
@@ -42,6 +51,38 @@ const PERSON = '0190f0e2-1640-7000-8000-00000000000c'
 const SECRET = 'A'.repeat(43)
 const TOKEN = `pl1.${TENANT}.${COMPANY}.${PERSON}.${SECRET}`
 const issue = (path: string, message = '') => ({ path, message })
+
+describe('the invitation\u2019s own link', () => {
+  const WELCOME = TOKEN.replace('pl1.', 'pi1.')
+  it('is read from the fragment, is never taken for a sign-in link, and names the company the page heads with', () => {
+    expect(welcomeTokenOf(`#token=${WELCOME}`)).toBe(WELCOME)
+    expect(welcomeTokenOf(`#token=${TOKEN}`)).toBeNull()
+    expect(linkTokenOf(`#token=${WELCOME}`)).toBeNull()
+    expect(companyOfLinkToken(WELCOME)).toBe(COMPANY)
+    expect(welcomeTokenOf('')).toBeNull()
+  })
+})
+
+describe('the own password', () => {
+  it('its fault is said while typing, but "too short" only once the field was left or pressed; what the API refused is read from its path', () => {
+    const person = { email: 'paolo@seed-moto.example', displayName: 'Paolo Prova' }
+    expect(shownFault('three', person, false)).toBeNull()
+    expect(shownFault('three', person, true)).toBe('short')
+    expect(shownFault('password1234', person, false)).toBe('common')
+    expect(shownFault('my name is prova', person, false)).toBe('name')
+    expect(shownFault('three words are easy', person, true)).toBeNull()
+    const refused = (path: string) => passwordFaultOf(new ApiError('invalid', 400, 'validation_failed', 'x', null, [issue(path)]))
+    expect(refused('body/password/name')).toBe('name')
+    expect(refused('body/code')).toBeNull()
+    expect(isWrongPassword(new ApiError('signed_out', 401, 'unauthenticated', 'x', null, [issue('password')]))).toBe(true)
+  })
+  it('its link is known by its token, and never taken for an invitation', () => {
+    const link = TOKEN.replace('pl1.', 'pr1.')
+    expect(welcomeTokenOf(`#token=${link}`)).toBe(link)
+    expect(isPasswordLink(link)).toBe(true)
+    expect(isPasswordLink(TOKEN.replace('pl1.', 'pi1.'))).toBe(false)
+  })
+})
 
 describe('whose portal', () => {
   it('takes the invitation address as the API does: a slug, a code or none; the cookie keeps it', () => {
@@ -90,6 +131,9 @@ describe('where a signed-in person goes', () => {
     expect(nextToKeep('https://evil.example', 1_000)).toBeNull()
     expect(keptNext('{"next":"//evil","at":1000}', 1_000)).toBeNull()
     expect(keptNext('not json', 1_000)).toBeNull()
+    // The tick "keep me signed in" goes the same way, for the same 15 minutes.
+    expect(keepToKeep(false, 1_000)).toBeNull()
+    expect([keptKeep(keepToKeep(true, 1_000), 1_000 + NEXT_TTL_MS), keptKeep(keepToKeep(true, 1_000), 1_001 + NEXT_TTL_MS), keptKeep(null, 1_000), keptKeep('x', 1_000)]).toEqual([true, false, false, false])
     expect(endedOf('idle')).toBe('idle')
     expect(endedOf('x')).toBeNull()
   })
@@ -204,6 +248,23 @@ describe('the calls', () => {
     expect(seen.find((entry) => entry.url.startsWith('/api/abuse/challenge'))!.url).toBe('/api/abuse/challenge?policy=portal.signin.start')
   })
 
+  it('Continue sends the tick of the page that asked for the mail; the answer says whether a typed password was kept', async () => {
+    const signed = { status: 'signed_in', user: { id: COMPANY, email: 'tina@tannery.example', displayName: 'Tina', locale: 'it' }, party: { id: COMPANY, name: 'Tannery' }, company: { id: COMPANY, code: 'SCA', name: 'Seed A' }, termsDue: false, passwordSet: false }
+    const { api, seen } = fake((_, url) => ({ status: 200, body: url.startsWith('/api/auth/csrf') ? {} : signed }))
+    await continueLink(api, 'pl1.x', true)
+    await continueLink(api, 'pl1.x', false)
+    expect(seen.filter((entry) => entry.method === 'POST').map((entry) => entry.body)).toEqual([{ token: 'pl1.x', keep: true }, { token: 'pl1.x' }])
+    expect((await signInWithCode(api, { tenant: 'seed', company: 'SCA', email: 'tina@tannery.example', code: '123456', password: 'three words are easy' })).passwordSet).toBe(false)
+    const kept = fake((_, url) => ({ status: 200, body: url.startsWith('/api/auth/csrf') ? {} : { ...signed, passwordSet: true } }))
+    expect((await signInWithCode(kept.api, { tenant: 'seed', company: 'SCA', email: 'anna@brand.example', code: '123456', password: 'three words are easy' })).passwordSet).toBe(true)
+  })
+
+  it('an open session is read as the server says it: without a word on a password that was just set', async () => {
+    const me = { user: { id: COMPANY, email: 'anna@brand.example', displayName: 'Anna', locale: 'it', hasPassword: true }, party: { id: COMPANY, name: 'Seed Moto', code: 'SEED-MOTO' }, company: { id: COMPANY, code: 'SCA', name: 'Seed A' }, session: { kept: true }, termsDue: false }
+    const { api } = fake(() => ({ status: 200, body: me }))
+    expect(await readSession(api)).toMatchObject({ party: { code: 'SEED-MOTO' }, termsDue: false })
+  })
+
   it('a wrong code comes back as the API\'s error for the page to read', async () => {
     const { api } = fake((_, url) =>
       url.startsWith('/api/auth/csrf') ? { status: 200, body: {} } : { status: 401, body: { error: { code: 'unauthenticated', message: 'That code does not match. 3 tries left.', issues: [{ path: 'code', message: 'That code does not match. 3 tries left.' }] } } },
@@ -215,7 +276,7 @@ describe('the calls', () => {
 })
 
 describe('SCR-026 draws every case in both languages with no key left on screen', () => {
-  const LEFT_KEY = /\b(?:meta|head|email|wait|check|code|link|first|ended|paused|unknown|foot|privacy|language)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
+  const LEFT_KEY = /\b(?:meta|head|email|unsubscribe|password|ask|newPassword|welcome|wait|check|code|link|first|ended|paused|unknown|foot|privacy|language)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
   const View = designScreen.view as ComponentType<{ model: unknown }>
 
   it('the catalogue has the same keys in both languages', () => {
@@ -234,6 +295,74 @@ describe('SCR-026 draws every case in both languages with no key left on screen'
     })
   }
 
+  it('the next day: e-mail and password with the tick; a code by e-mail only while mail can go; without it one way to ask for a link', () => {
+    const drawn = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-signin', 'ds-words']) }, createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model })))
+    const page = drawn('email')
+    for (const words of ['autoComplete="username"', 'autoComplete="current-password"', 'Keep me signed in on this phone', 'Send me a code by e-mail', 'I forgot my password']) expect(page).toContain(words)
+    const off = drawn('email-mail-off')
+    expect(off).not.toContain('Send me a code by e-mail')
+    expect(off).toContain('I forgot my password, or I have none')
+    expect(drawn('no-keep')).not.toContain('Keep me signed in')
+    expect(drawn('password-wrong')).toContain('The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.')
+    expect(drawn('ask-sent')).toContain('If anna.demo@brand.example.com has a login, Officina Demo sees now that you need a new link and sends it to you.')
+    expect(drawn('welcome-dead')).toContain('Ask for a new link')
+  })
+
+  it('"Stop these e-mails": whose, what stops, what still comes, one press; then the way back', () => {
+    const drawn = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-signin', 'ds-words']) }, createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model })))
+    for (const words of ['For a••••••@brand.example.com.', 'Dates changed, Claims, Messages, Reminders', 'Orders, deliveries and invoices, and your sign-in mails', 'Stop these e-mails', 'Choose which ones I get']) expect(drawn('unsubscribe')).toContain(words)
+    expect(drawn('unsubscribe-done')).toContain('Switch them on again')
+    expect(drawn('unsubscribe-done')).toContain('href="/p/SEED-MOTO?dialog=email-settings"')
+    expect(unsubscribeTokenOf('#token=pu1.x')).toBe('pu1.x')
+    expect(unsubscribeTokenOf('')).toBeNull()
+  })
+
+  it('a new password is chosen where the person has one, and only there', () => {
+    const drawn = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-signin', 'ds-words']) }, createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model })))
+    expect(drawn('welcome')).toContain('autoComplete="new-password"')
+    expect(drawn('welcome-code')).not.toContain('autoComplete="new-password"')
+    expect(drawn('welcome-code')).not.toContain('Keep me signed in')
+    expect(drawn('new-password')).toContain('Sam Sales made this link for you')
+    expect(drawn('code-reset')).toContain('Type the 6-digit code from the e-mail and your new password.')
+    // A password manager keeps it under the address; who never has one hears that none was kept.
+    expect(drawn('code-reset')).toContain('autoComplete="username"')
+    for (const words of ['You have no password', 'The password you typed was not kept.', 'Go to the portal']) expect(drawn('no-password')).toContain(words)
+    expect(drawn('new-password-company')).toContain('Do not use the name of your company or of the factory in it.')
+  })
+
+  it('the factory has one name on the page; the registered name stands in the fold of the company details', () => {
+    const drawn = (id: string, locale: 'en' | 'it', brand = {}) => {
+      const { model } = designScreen.cases.find((item) => item.id === id)! as { model: { brand: object } }
+      return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['portal-signin', 'ds-words']) }, createElement(View, { model: { ...model, brand: { ...model.brand, ...brand } } })))
+    }
+    const page = drawn('email', 'en', { name: 'Seed Factory A', contactEmail: null })
+    expect(page).toContain('Sign in to Seed Factory A')
+    expect(page).toContain('The portal is by invitation. Ask Seed Factory A.')
+    expect(page).toContain('>Privacy notice</a>')
+    expect(page.slice(0, page.indexOf('<details'))).not.toContain('Officina Demo')
+    expect(page.slice(page.indexOf('<details'))).toMatch(/Company details[\s\S]*Officina Demo S\.r\.l\./)
+    // Without a logo the square with the first letter stands in its place.
+    expect(drawn('email', 'en', { name: 'Seed Factory A', logoUrl: null, logoDarkUrl: null })).toMatch(/fw-psi-mark[^>]*>S</)
+    expect(page).not.toContain('fw-psi-mark')
+    // Paused, and no mail address to write to: the factory itself is whom to ask.
+    expect(drawn('paused', 'en', { name: 'Seed Factory A', contactEmail: null })).toContain('Your access to the Seed Factory A portal is paused. Contact Seed Factory A.')
+    expect(drawn('welcome', 'it')).toContain('Buongiorno, Anna')
+  })
+
+  it('the pages wear the same teal as the portal behind them, light and dark', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    const teal = (css: string, selectors: string) => {
+      const at = css.indexOf(`${selectors} {`)
+      return at < 0 ? null : css.slice(css.indexOf('{', at), css.indexOf('}', at))
+    }
+    const shell = read('../shell/portal-shell.css')
+    const own = read('./signin.css')
+    for (const selectors of [(root: string) => `:root:has(${root})`, (root: string) => `:root:has(${root}) .dark,\n.dark:has(${root})`]) {
+      expect(teal(own, selectors('.fw-psi'))).toContain('--nds-primary:')
+      expect(teal(own, selectors('.fw-psi'))).toBe(teal(shell, selectors('.fw-portal')))
+    }
+  })
+
   it('the access words name the company and whom to ask, in the reader\'s language', () => {
     const paused = designScreen.cases.find((item) => item.id === 'paused')!
     const it = renderToString(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['portal-signin', 'ds-words']) }, createElement(View, { model: paused.model })))
@@ -247,7 +376,7 @@ describe('SCR-026 draws every case in both languages with no key left on screen'
     for (const id of ['unknown', 'unknown-not-found', 'code']) expect(drawn(id, 'en'), id).not.toContain('I work at the factory')
     const code = designScreen.cases.find((item) => item.id === 'code')!
     const en = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-signin', 'ds-words']) }, createElement(View, { model: code.model })))
-    expect(en).toContain('If anna.demo@brand.example.com is invited, we sent a link and a code. They work for 15 minutes.')
+    expect(en).toContain('If we know anna.demo@brand.example.com, a mail is on its way. Its link and its code work for 15 minutes. You can ask again in 1 minute.')
     expect(en).toContain('autoComplete="one-time-code"')
   })
 })

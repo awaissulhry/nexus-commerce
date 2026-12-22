@@ -16,11 +16,12 @@ import { liveAssignment } from '../roles/access'
 
 type Reader = FactoryClient | CommandTx
 
-export const PARTY_SELECT = { id: true, code: true, companyId: true, legalName: true, tradeName: true, roles: true, status: true } as const
+export const PARTY_SELECT = { id: true, code: true, country: true, companyId: true, legalName: true, tradeName: true, roles: true, status: true } as const
 
 export interface PartnerParty {
   readonly id: string
   readonly code: string
+  readonly country: string
   readonly companyId: string | null
   readonly name: string
   readonly roles: readonly string[]
@@ -29,9 +30,10 @@ export interface PartnerParty {
   readonly kinds: readonly PartnerKind[]
 }
 
-export const partyView = (row: { id: string; code: string; companyId: string | null; legalName: string; tradeName: string | null; roles: string[]; status: string }): PartnerParty => ({
+export const partyView = (row: { id: string; code: string; country: string; companyId: string | null; legalName: string; tradeName: string | null; roles: string[]; status: string }): PartnerParty => ({
   id: row.id,
   code: row.code,
+  country: row.country,
   companyId: row.companyId,
   name: row.tradeName ?? row.legalName,
   roles: row.roles,

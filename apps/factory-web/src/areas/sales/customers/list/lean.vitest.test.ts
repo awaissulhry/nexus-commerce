@@ -152,11 +152,12 @@ describe('owr-s2-32 step 1b (look S2-23a / C-O8; prototype rec.js:256-258 custLi
     expect(right).toContain("c(`sort.${sort.value}`)")
     expect(right).not.toMatch(/<Button|<Menu/)
   })
-  it('the ONE More actions menu names every working act the design has no place for: the ticked rows\' other acts, the extras\' toggle, New, the re-check', () => {
+  it('the ONE More actions menu names every working act the design has no place for: the ticked rows\' other acts, the extras\' toggle, the re-check; New is the button beside it', () => {
     const menu = view.slice(view.indexOf('const leanMenuItems: MenuItemDef[] = lean'), view.indexOf('const leanMenu = lean ? ('))
     expect(menu).toContain('...bar.more.map(')
     expect(menu).toContain("{ id: 'tools', label: c('lean.tools'), checked: leanMoreShown")
-    expect(menu).toContain("{ id: 'new', label: t(`${side}.new.action`)")
+    expect(menu).not.toContain("{ id: 'new'")
+    expect(view.slice(view.indexOf('const leanMenu = lean ? ('))).toMatch(/items=\{leanMenuItems\}[\s\S]{0,160}\{newButton\}/)
     expect(menu).toContain('...moreItems')
     // the extras' row lost New and the ⋯ (now menu lines); Import, the Needs us door and Updated stay in it
     const tools = view.slice(view.indexOf('<span className="fw-pty-lean-more" id="fw-pty-lean-more">'), view.indexOf('</span>', view.indexOf('<span className="fw-pty-lean-more"')))

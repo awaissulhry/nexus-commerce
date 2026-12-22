@@ -126,4 +126,19 @@ export const manifest = defineManifest({
   'GET /portal/chat/people/:personKey': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   'POST /chat/threads/SalesOrder/:recordId/floor-notes': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   // ---- end owr-s1-3
+  // ---- the designer's wall (./designer): the contact of a factory designer with a customer, opened and stopped by whoever may add people to its
+  // chats; and what goes between them through the office (a designer's own things with threads.post on the order; the rest: whoever may pass on).
+  'GET /designer-contacts': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'GET /designer-contacts/open': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'PUT /designer-contacts': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /designer-contacts/stop': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /designer-contacts/acts/:actId/undo': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'GET /threads/:recordType/:recordId/designer-passes': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'POST /threads/:recordType/:recordId/designer-passes': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /threads/:recordType/:recordId/designer-passes/show': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /designer-passes/:passId/send': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /designer-passes/:passId/decline': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /designer-passes/:passId/take-back': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /designer-passes/:passId/undo': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  // ---- end the designer's wall
 })

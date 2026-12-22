@@ -30,7 +30,8 @@ export function syncModel(
   const mine = (item: QueueItem) => shareAll || (input.workerId !== null && item.workerId === input.workerId)
   const ordered = [...snapshot.items].sort((a, b) => a.seq - b.seq)
   const own = ordered.filter(mine)
-  const local = new Set(snapshot.items.map((item) => item.refusal?.id).filter((id): id is string => Boolean(id)))
+  // Of the person signed in: one the office tells them that is another's here (a call for help that names nobody) is told too.
+  const local = new Set(own.map((item) => item.refusal?.id).filter((id): id is string => Boolean(id)))
   const refused: RefusedRowModel[] = [
     ...own
       .filter((item) => item.state === 'refused' && item.refusal)

@@ -25,7 +25,14 @@
       "body": "Le informative, la DPIA e il registro di questa pagina contengono testi di ESEMPIO finché il consulente privacy non scrive quelli veri. Non consegnarli a nessuno come definitivi.",
       "dialogBodyPublished": "L’informativa vera la scrive il consulente privacy; entra poi in vigore come nuova versione, e tutti la confermano di nuovo.",
       "dialogTitle": "Questo testo è un esempio",
-      "dialogBody": "Pubblicalo solo per una prova: l’informativa vera la scrive il consulente privacy. Una versione pubblicata non cambia mai; una nuova versione la sostituisce."
+      "dialogBody": "Pubblicalo solo per una prova: l’informativa vera la scrive il consulente privacy. Una versione pubblicata non cambia mai; una nuova versione la sostituisce.",
+      "lineTitle": "Esempio. Fallo leggere al tuo consulente.",
+      "lineBody": "Cambia quello che vuoi. La prima riga di ogni testo dice che è un esempio: toglila quando il tuo consulente ha letto il testo. Per una prova puoi pubblicarlo con la riga.",
+      "takeOut": "Il consulente l’ha letto: togli la riga",
+      "question": "Questo è un esempio. L’ha letto un consulente?",
+      "yes": "Sì, pubblica",
+      "anyway": "Pubblicalo lo stesso",
+      "mark": "Testo di esempio"
     },
     "duties": {
       "title": "I tuoi obblighi privacy"
@@ -56,6 +63,13 @@
         "law": "GDPR art. 13",
         "done": "La versione {label} è in vigore: ogni persona d’ufficio la vede una volta all’accesso.",
         "needs": "Nessuna informativa per il personale è pubblicata: chi lavora in ufficio non sa cosa il sistema conserva di sé."
+      },
+      "portalTerms": {
+        "name": "Regole del portale",
+        "law": "GDPR art. 13; il contratto con il cliente",
+        "done": "La versione {label} è in vigore: ogni persona di un cliente o di un fornitore la accetta alla prima visita.",
+        "needs": "Le regole del portale non sono pubblicate.",
+        "gates": "Nessuno da fuori può essere invitato nel portale prima che siano pubblicate."
       },
       "dpia": {
         "name": "Valutazione d’impatto (DPIA)",
@@ -125,9 +139,9 @@
         "means": "L’informativa che chiunque legge all’indirizzo pubblico della società, collegata da ogni pagina link ed e-mail."
       },
       "PORTAL_TERMS": {
-        "name": "Condizioni del portale",
-        "who": "Per gli utenti del portale di clienti e fornitori",
-        "means": "Le condizioni del portale e l’informativa per i partner. Ogni utente del portale accetta la versione in vigore una volta, alla prima visita."
+        "name": "Regole del portale",
+        "who": "Per le persone di clienti e fornitori",
+        "means": "Le regole del portale e quello che conserviamo delle sue persone. Ogni persona accetta la versione in vigore una volta, alla prima visita. Senza, nessuno da fuori può essere invitato."
       }
     },
     "status": {
@@ -143,14 +157,15 @@
       "emptyTitle": "Ancora nessuna informativa ai lavoratori",
       "empty": "Ancora nessuna informativa ai lavoratori: l’accesso in reparto la aspetta.",
       "writeFirst": "Scrivi la prima versione",
-      "otherTitle": "Informativa per il personale e informativa pubblica",
+      "otherTitle": "Le altre informative",
       "otherIntro": "Una di ciascuna per società; una nuova versione sostituisce quella in vigore.",
       "noneInForce": "Nessuna in vigore",
       "openDraft": "Bozza {label} · Apri",
       "newVersion": "Nuova versione",
       "noDraft": "Nessuna bozza",
       "copy": "Copia",
-      "staffWhere": "A ogni accesso in ufficio"
+      "staffWhere": "A ogni accesso in ufficio",
+      "portalWhere": "Nel portale, alla prima visita"
     },
     "col": {
       "version": "Versione",
@@ -210,6 +225,7 @@
       "notYet": "—",
       "notYetOne": "Non ancora",
       "public": "Letta da chiunque, senza conferma",
+      "portal": "Ogni persona, alla prima visita",
       "namesHere": "I nomi compaiono solo qui, dentro questa informativa, in ordine di nome: mai una classifica.",
       "countsOnly": "Solo conteggi: i nomi li vede chi gestisce la privacy.",
       "person": "Persona",
@@ -237,6 +253,7 @@
       "label": "Etichetta della versione",
       "labelHint": "Come le persone la vedono e la confermano, per esempio 2026-10.",
       "copy": "Parti dai testi in vigore",
+      "sample": "Parti da un testo di esempio",
       "after": "Nasce come bozza: nessuno la vede finché non la pubblichi.",
       "create": "Crea la bozza"
     },
@@ -263,6 +280,8 @@
       "newTitle": "Una nuova versione della DPIA",
       "newIntro": "Inizia una nuova versione quando il trattamento cambia (una nuova sede, un nuovo strumento di reparto) o alla revisione.",
       "start": "Inizia una nuova versione della DPIA",
+      "printSample": "Stampa un esempio da firmare",
+      "printHint": "Un testo semplice da cui partire. Completa le righe, fallo leggere al tuo consulente, firmalo e metti qui il documento firmato in PDF.",
       "noDraft": "Nessuna bozza. La inizia chi gestisce la privacy.",
       "step1": "1. Il PDF firmato",
       "step2": "2. Chi l’ha firmata e quando",
@@ -373,12 +392,15 @@
     "done": {
       "textSaved": "{language} salvata.",
       "textRemoved": "{language} tolta dalla bozza.",
+      "lineOut": "La riga è tolta. Leggi i testi ancora una volta, poi pubblica.",
       "pdfAdded": "Il PDF in {language} è nella bozza.",
       "published": {
         "WORKER_FLOOR": "La versione {label} è in vigore. Ogni lavoratore la legge e la conferma sul tablet al prossimo accesso.",
         "OFFICE_STAFF": "La versione {label} è in vigore. Ogni persona d’ufficio la vede una volta al prossimo accesso.",
-        "PRIVACY_PUBLIC": "La versione {label} è in vigore all’indirizzo pubblico della società."
+        "PRIVACY_PUBLIC": "La versione {label} è in vigore all’indirizzo pubblico della società.",
+        "PORTAL_TERMS": "La versione {label} è in vigore. Ora puoi invitare clienti e fornitori: ogni persona la accetta alla prima visita."
       },
+      "publishedLanguages": "La versione {label} è in vigore, e gli schermi di {sites} ora parlano anche {languages}. Ogni lavoratore la legge e la conferma sul tablet al prossimo accesso.",
       "draftDeleted": "Bozza {label} eliminata.",
       "paper": "La copia su carta firmata è registrata.",
       "paperAgain": "Quella copia su carta era già registrata.",

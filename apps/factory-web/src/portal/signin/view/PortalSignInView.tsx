@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Link2Off, MailQuestion } from 'lucide-react'
-import { Banner, Card, Field } from '@nexus/ui/components'
+import { Link2Off, Mail, MailQuestion } from 'lucide-react'
+import { Banner, Card, Disclosure, Field } from '@nexus/ui/components'
 import { CodeInput, codeFromText } from '@nexus/ui/components/CodeInput/index'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
@@ -11,9 +11,16 @@ import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tok
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
 import { useDsLabels } from '../../../lib/i18n/ds-labels'
+import { passwordFault, type PasswordFault } from '@nexus/factory-domain/auth/password/rules'
+import { PasswordInput } from '../../../lib/i18n/ds-parts'
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/locales'
+import type { Translate } from '../../../lib/i18n/messages'
 import { useLocale, useLocaleSwitch, useT } from '../../../lib/i18n/provider'
-import { emailProblem, firstVisitProblems, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
+import { emailProblem, firstVisitProblems, initialOf, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
+import { NewPasswordStep, type NewPasswordScreen } from './NewPasswordStep'
+import { KeepBox, NewPasswordField } from './PasswordParts'
+import { UnsubscribeStep, type UnsubscribeScreen } from './UnsubscribeStep'
+import { WelcomeStep, type WelcomeScreen } from './WelcomeStep'
 import '../signin.css'
 
 /**
@@ -34,21 +41,25 @@ export interface LegalBlock {
   lines: readonly string[]
 }
 
-/** Whose portal it is: the branding tokens (the portal's name in `name`), the company, whom to ask, the legal block. */
+/**
+ * Whose portal it is: the branding tokens, the company, whom to ask, the legal block. `name` (the portal's name) is the ONE name of the
+ * factory on these pages, in the head and in every sentence; the registered name stands only in the legal block.
+ */
 export interface SignInBrand extends BrandingTokens {
   companyId: string
-  companyName: string
   contactEmail: string | null
   legal: Readonly<Record<Locale, LegalBlock>> | null
   /** Glitch hunt C1: no sign-in code can go by mail now (an own server before its mail): the person asks the company for a link. */
   mailOff?: boolean
+  /** "Keep me signed in" is offered. */
+  mayKeep?: boolean
 }
 
 /** Glitch hunt C1: the line that says no code can come by mail now, and whom to ask for a sign-in link. */
 function MailOffLine({ brand }: { brand: SignInBrand | null }) {
   const t = useT('portal-signin')
   if (!brand?.mailOff) return null
-  return <Banner tone="warning">{brand.contactEmail ? t('mailOff.withContact', { company: brand.companyName, contact: brand.contactEmail }) : t('mailOff.line', { company: brand.companyName })}</Banner>
+  return <Banner tone="warning">{brand.contactEmail ? t('mailOff.withContact', { company: brand.name, contact: brand.contactEmail }) : t('mailOff.line', { company: brand.name })}</Banner>
 }
 
 export type SignInScreen =
@@ -56,13 +67,25 @@ export type SignInScreen =
   | { kind: 'loading' }
   /** The address names no portal (`none`), or one we do not know (`not-found`). */
   | { kind: 'unknown'; reason: 'none' | 'not-found' }
+  /** E-mail and own password, or a code by e-mail. */
   | { kind: 'email'; email: string }
   /** `resendAt`: when "Send a new code" opens (epoch ms). */
-  | { kind: 'code'; email: string; resendAt: number | null }
+  | { kind: 'code'; email: string; resendAt: number | null; /** "I forgot my password": the code comes with a new one. */ reset?: boolean }
+  /** Signed in with the code, and the new password typed with it was not kept: this person never has one (a supplier's, a workshop's). */
+  | { kind: 'no-password' }
+  /** Ask the factory for a new link (`sent`: asked, the same words for every address). */
+  | { kind: 'ask'; email: string; sent: boolean }
   | { kind: 'link-checking' }
   /** `email` null: the link could not be read first (Continue still works). */
   | { kind: 'link'; company: string | null; email: string | null }
   | { kind: 'link-dead' }
+  /** The first visit by the invitation's own link. `terms` null: still read, or none to say yes to (`problem` says why). */
+  | { kind: 'welcome'; name: string; organisation: string; company: string; email: string; terms: { noticeId: string; label: string; body: string; locale: string } | null; problem: AccessProblem | null; /** The person chooses a password here. */ password: boolean; mayKeep: boolean }
+  /** The link for a new password, given by hand by the factory. */
+  | { kind: 'new-password'; name: string; organisation: string; company: string; email: string; madeBy: string | null; mayKeep: boolean; problem: AccessProblem | null }
+  | { kind: 'welcome-dead'; company: string | null }
+  /** The link could not be read just now (our side, no network): it is not used, Try again reads it once more. */
+  | { kind: 'welcome-failed' }
   | {
       kind: 'first-visit'
       displayName: string
@@ -70,10 +93,22 @@ export type SignInScreen =
       asksSummaries: boolean
       terms: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; label: string; body: string; locale: string; languageReady: boolean }
     }
+  /** The mail link "Stop these e-mails": what it says (nothing changed yet), dead, or not read just now. */
+  | { kind: 'unsubscribe'; read: UnsubscribeRead | 'dead' | 'failed'; stopped: boolean }
   /** Signed in: the portal is opening. */
   | { kind: 'opening' }
   /** The privacy notice in its own tab. */
   | { kind: 'privacy'; notice: { state: 'loading' } | { state: 'failed' } | { state: 'missing' } | { state: 'ready'; label: string; body: string; locale: string; languageReady: boolean } }
+
+export interface UnsubscribeRead {
+  /** The address, partly hidden. */
+  email: string
+  /** The kinds of mail that stop, in the page's language. */
+  topics: readonly string[]
+  alreadyOff: boolean
+  /** The person's own e-mail settings in the portal. */
+  settingsHref: string
+}
 
 export type SignInBanner = { kind: 'ended'; reason: EndedReason } | { kind: 'paused'; problem: AccessProblem; endedOn: string | null }
 
@@ -103,18 +138,34 @@ export interface PortalSignInViewModel {
   resent?: boolean
   resending?: boolean
   /** What the form's own check found (the design cases show it; the live page finds it on submit). */
-  fieldErrors?: { email?: 'required' | 'format'; name?: 'required' | 'tooLong'; terms?: 'required' }
+  fieldErrors?: { email?: 'required' | 'format'; password?: 'required' | 'wrong'; name?: 'required' | 'tooLong'; terms?: 'required' }
+  /** What a new password lacks, as the API refused it. */
+  passwordRefused?: PasswordFault | null
   /** Focus the step's first field when it appears (the live page; not the design index's frames). */
   autoFocus?: boolean
 }
 
 export type SignInAction =
-  | { type: 'send'; email: string }
-  | { type: 'code'; code: string }
+  /** E-mail and own password. */
+  | { type: 'password'; email: string; password: string; keep: boolean }
+  /** A code by e-mail. */
+  | { type: 'send'; email: string; keep: boolean }
+  /** "I forgot my password": with mail a code comes at once; without, the page to ask for a link. */
+  | { type: 'forgot'; email: string }
+  | { type: 'ask'; email: string }
+  | { type: 'to-ask' }
+  | { type: 'code'; code: string; password?: string; keep?: boolean }
   | { type: 'resend' }
   | { type: 'other-email' }
+  /** Into the portal, after "No password was kept". */
+  | { type: 'go-on' }
   | { type: 'continue' }
   | { type: 'new-link' }
+  /** Start: the yes to the portal rules shown, and the press that uses the invitation's link. */
+  | { type: 'start'; password?: string; keep: boolean }
+  | { type: 'set-password'; password: string; keep: boolean }
+  /** Stop the notification mails of the person the link is for. */
+  | { type: 'unsubscribe' }
   | { type: 'first-visit'; displayName: string; locale: Locale; summaries: Summaries }
   | { type: 'retry' }
   | { type: 'hide-banner' }
@@ -174,7 +225,7 @@ export function PortalSignInView({ model, onAction }: PortalSignInViewProps) {
   const kind = model.screen.kind
   const wide = kind === 'first-visit' || kind === 'privacy'
   const showLanguage = kind !== 'first-visit' && kind !== 'opening'
-  const portalName = brand?.name || model.brand?.companyName || null
+  const portalName = brand?.name || null
 
   return (
     <PhoneTouchProvider value>
@@ -217,6 +268,11 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
   const split = Boolean(brand?.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl)
   return (
     <div className="fw-psi-brand">
+      {!brand?.logoUrl && name && (
+        <span className="fw-psi-mark" aria-hidden>
+          {initialOf(name)}
+        </span>
+      )}
       {/* The logo is decoration beside the name in text: the theme is the `.dark` class, the dark logo a second image. */}
       {brand?.logoUrl && (
         <>
@@ -229,9 +285,16 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
   )
 }
 
+/** Why a proved person may not come in, and whom to ask. */
+function accessWords(t: Translate, problem: AccessProblem, brand: SignInBrand | null, endedOn: string | null): string {
+  const company = brand?.name ?? t('head.portal')
+  // Nobody's own name is given to somebody who may not come in: the factory's mail address, else the factory.
+  const contact = brand ? (brand.contactEmail ?? brand.name) : t('paused.contactAnonymous')
+  return problem === 'ENDED' && !endedOn ? t('paused.ENDED_undated', { company, contact }) : t(`paused.${problem}`, { company, contact, date: endedOn ?? '' })
+}
+
 function SignInBannerView({ banner, brand, onAction }: { banner: SignInBanner; brand: SignInBrand | null; onAction?: (action: SignInAction) => void }) {
   const t = useT('portal-signin')
-  const company = brand?.companyName ?? t('head.portal')
   const hide = (
     <Button size="sm" variant="ghost" onClick={() => onAction?.({ type: 'hide-banner' })}>
       {t('ended.hide')}
@@ -253,11 +316,7 @@ function SignInBannerView({ banner, brand, onAction }: { banner: SignInBanner; b
       </div>
     )
   }
-  const contact = brand?.contactEmail ?? t('paused.contactPerson', { company })
-  const words =
-    banner.problem === 'ENDED' && !banner.endedOn
-      ? t('paused.ENDED_undated', { company, contact })
-      : t(`paused.${banner.problem}`, { company, contact, date: banner.endedOn ?? '' })
+  const words = accessWords(t, banner.problem, brand, banner.endedOn)
   const ended = banner.problem === 'ENDED' || banner.problem === 'INVITATION_ENDED'
   return (
     <div className="fw-psi-banner" onKeyDown={onKeyDown}>
@@ -310,6 +369,20 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
       return <EmailStep key="email" model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'code':
       return <CodeStep key="code" model={model} screen={screen} onAction={onAction} />
+    case 'no-password':
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="info"
+          icon={<MailQuestion aria-hidden />}
+          title={t('newPassword.noneTitle')}
+          body={t('newPassword.noneBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[{ label: t('newPassword.noneGoOn'), variant: 'primary', onClick: () => onAction?.({ type: 'go-on' }) }]}
+          labels={ds.endState}
+        />
+      )
     case 'link-checking':
       return (
         <Card padded className="fw-psi-card" aria-busy="true">
@@ -335,6 +408,45 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
           labels={ds.endState}
         />
       )
+    case 'welcome':
+      return <Welcome model={model} screen={screen} onAction={onAction} />
+    case 'welcome-dead':
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="warning"
+          icon={<Link2Off aria-hidden />}
+          title={t('welcome.deadTitle')}
+          body={t('welcome.deadBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[
+            { label: t('welcome.signIn'), variant: 'primary', onClick: () => onAction?.({ type: 'new-link' }) },
+            { label: t('ask.action'), onClick: () => onAction?.({ type: 'to-ask' }) },
+          ]}
+          labels={ds.endState}
+        />
+      )
+    case 'welcome-failed':
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="info"
+          icon={<MailQuestion aria-hidden />}
+          title={t('welcome.failedTitle')}
+          body={t('welcome.failedBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[{ label: t('welcome.again'), variant: 'primary', onClick: () => onAction?.({ type: 'retry' }) }]}
+          labels={ds.endState}
+        />
+      )
+    case 'new-password':
+      return <NewPassword model={model} screen={screen} onAction={onAction} />
+    case 'ask':
+      return <AskStep key="ask" model={model} screen={screen} portalName={portalName} onAction={onAction} />
+    case 'unsubscribe':
+      return <Unsubscribe model={model} screen={screen} onAction={onAction} />
     case 'first-visit':
       return <FirstVisit key="first" model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'opening':
@@ -350,6 +462,21 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
   }
 }
 
+/** The first visit by the invitation's link, with the words of a held step. */
+function Welcome({ model, screen, onAction }: { model: PortalSignInViewModel; screen: WelcomeScreen; onAction?: (action: SignInAction) => void }) {
+  const t = useT('portal-signin')
+  return <WelcomeStep model={model} screen={screen} held={useHeld(model)} problem={screen.problem ? accessWords(t, screen.problem, model.brand, null) : null} onAction={onAction} />
+}
+
+function NewPassword({ model, screen, onAction }: { model: PortalSignInViewModel; screen: NewPasswordScreen; onAction?: (action: SignInAction) => void }) {
+  const t = useT('portal-signin')
+  return <NewPasswordStep model={model} screen={screen} held={useHeld(model)} problem={screen.problem ? accessWords(t, screen.problem, model.brand, null) : null} onAction={onAction} />
+}
+
+function Unsubscribe({ model, screen, onAction }: { model: PortalSignInViewModel; screen: UnsubscribeScreen; onAction?: (action: SignInAction) => void }) {
+  return <UnsubscribeStep model={model} screen={screen} held={useHeld(model)} onAction={onAction} />
+}
+
 /** The words of a held step: no network, else a wait (counting down). */
 function useHeld(model: PortalSignInViewModel, until: number | null | undefined = model.waitUntil): string | null {
   const t = useT('portal-signin')
@@ -362,14 +489,24 @@ function useHeld(model: PortalSignInViewModel, until: number | null | undefined 
   return null
 }
 
+/** The next day: the e-mail and the own password; beside it a code by e-mail (only while mail can go), and the way out when it is lost. */
 function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignInViewModel; screen: Extract<SignInScreen, { kind: 'email' }>; portalName: string | null; onAction?: (action: SignInAction) => void }) {
   const t = useT('portal-signin')
   const [email, setEmail] = useState(screen.email)
+  const [password, setPassword] = useState('')
+  const [keep, setKeep] = useState(false)
   const [checked, setChecked] = useState<'required' | 'format' | null>(null)
+  const [noPassword, setNoPassword] = useState(false)
   const [touched, setTouched] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const passwordInput = useRef<HTMLInputElement>(null)
   const held = useHeld(model)
+  const busy = Boolean(model.busy || model.checking)
   const problem = checked ?? model.fieldErrors?.email ?? null
+  // The words of a refused password go with the next letter typed.
+  const [typedAgain, setTypedAgain] = useState(false)
+  const passwordProblem = noPassword ? 'required' : typedAgain ? null : (model.fieldErrors?.password ?? null)
+  const mailOff = model.brand?.mailOff === true
   useEffect(() => setEmail(screen.email), [screen.email])
   // A hidden banner gives the focus back to the field.
   const hadBanner = useRef(Boolean(model.banner))
@@ -377,14 +514,43 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
     if (hadBanner.current && !model.banner) input.current?.focus()
     hadBanner.current = Boolean(model.banner)
   }, [model.banner])
+  // A refused password: the field is empty again, and has the focus.
+  const refused = model.fieldErrors?.password === 'wrong'
+  useEffect(() => {
+    if (!refused) return
+    setPassword('')
+    setTypedAgain(false)
+    passwordInput.current?.focus()
+  }, [refused])
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
+  /** The address as typed, or null with its problem said and the focus on it. */
+  const typedEmail = (): string | null => {
     const found = emailProblem(email)
     setChecked(found)
-    if (found) return input.current?.focus()
-    if (held || model.busy || model.checking) return
-    onAction?.({ type: 'send', email: email.trim() })
+    if (!found) return email.trim()
+    input.current?.focus()
+    return null
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const address = typedEmail()
+    setNoPassword(password === '')
+    if (address === null) return
+    if (password === '') return passwordInput.current?.focus()
+    if (held || busy) return
+    onAction?.({ type: 'password', email: address, password, keep })
+  }
+  const byCode = () => {
+    setNoPassword(false)
+    const address = typedEmail()
+    if (address !== null && !held && !busy) onAction?.({ type: 'send', email: address, keep })
+  }
+  const forgot = () => {
+    setNoPassword(false)
+    // Without mail the next page asks for the address itself.
+    if (mailOff) return onAction?.({ type: 'forgot', email: email.trim() })
+    const address = typedEmail()
+    if (address !== null && !held && !busy) onAction?.({ type: 'forgot', email: address })
   }
 
   return (
@@ -392,23 +558,22 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
       <form className="fw-psi-form" onSubmit={submit} noValidate>
         <div className="fw-psi-title">
           <h1>{portalName ? t('email.title', { portal: portalName }) : t('email.titleAnonymous')}</h1>
-          <p>{t('email.lead')}</p>
         </div>
-        <MailOffLine brand={model.brand} />
         {model.problem === 'sendFailed' && <Banner tone="danger">{t('email.failed')}</Banner>}
+        {model.problem === 'signInFailed' && <Banner tone="danger">{t('code.failed')}</Banner>}
         {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
-        <Field label={t('email.label')} hint={t('email.hint')} error={problem ? t(`email.${problem}`) : undefined}>
+        <Field label={t('email.label')} error={problem ? t(`email.${problem}`) : undefined}>
           {/* ds-look-end 6.2: the DS touch field (44 px inside its edge) on every width, the tier's field beside its 48 px main button. */}
           <Input
             ref={input}
             touch
             type="email"
             name="email"
-            autoComplete="email"
+            autoComplete="username"
             inputMode="email"
             spellCheck={false}
             value={email}
-            autoFocus={model.autoFocus && !model.banner}
+            autoFocus={model.autoFocus && !model.banner && !refused}
             onChange={(event) => {
               setEmail(event.currentTarget.value)
               if (checked) setChecked(touched ? emailProblem(event.currentTarget.value) : null)
@@ -419,10 +584,25 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
             }}
           />
         </Field>
+        <Field label={t('password.label')} hint={t('password.fill')} error={passwordProblem ? t(`password.${passwordProblem}`) : undefined}>
+          <PasswordInput
+            ref={passwordInput}
+            touch
+            name="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.currentTarget.value)
+              setNoPassword(false)
+              setTypedAgain(true)
+            }}
+          />
+        </Field>
+        {model.brand?.mayKeep && <KeepBox checked={keep} onChange={setKeep} hint={t('password.keepHint')} />}
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (model.busy || model.checking ? t('email.sending') : null)}>
-            {model.busy || model.checking ? <Spinner size={14} /> : null}
-            {model.busy || model.checking ? t('email.sending') : t('email.submit')}
+          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (busy ? t('password.signingIn') : null)}>
+            {busy ? <Spinner size={14} /> : null}
+            {busy ? t('password.signingIn') : t('password.submit')}
           </Button>
           {held && <p className="fw-psi-held">{held}</p>}
           {model.checking && (
@@ -430,6 +610,94 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
               {t('check.running')}
             </p>
           )}
+        </div>
+        <div className="fw-psi-other">
+          {!mailOff && (
+            <>
+              <p className="fw-psi-or" aria-hidden>
+                <span>{t('password.or')}</span>
+              </p>
+              <Button size="lg" block onClick={byCode} heldReason={held ?? (busy ? t('password.signingIn') : null)}>
+                <Mail size={16} aria-hidden /> {t('email.submit')}
+              </Button>
+            </>
+          )}
+          <Button variant="link" onClick={forgot}>
+            {t(mailOff ? 'password.forgotOrNone' : 'password.forgot')}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+/** "Ask for a new link": who cannot sign in and gets no mail asks the factory; the answer is the same for every address. */
+function AskStep({ model, screen, portalName, onAction }: { model: PortalSignInViewModel; screen: Extract<SignInScreen, { kind: 'ask' }>; portalName: string | null; onAction?: (action: SignInAction) => void }) {
+  const t = useT('portal-signin')
+  const [email, setEmail] = useState(screen.email)
+  const [checked, setChecked] = useState<'required' | 'format' | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const held = useHeld(model)
+  const busy = Boolean(model.busy || model.checking)
+  const company = portalName ?? t('head.portal')
+  const back = (
+    <Button variant="link" onClick={() => onAction?.({ type: 'other-email' })}>
+      {t('ask.back')}
+    </Button>
+  )
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const found = emailProblem(email)
+    setChecked(found)
+    if (found) return input.current?.focus()
+    if (!held && !busy) onAction?.({ type: 'ask', email: email.trim() })
+  }
+  if (screen.sent) {
+    return (
+      <Card padded className="fw-psi-card">
+        <div className="fw-psi-form">
+          <div className="fw-psi-title" role="status">
+            <h1>{t('ask.sentTitle')}</h1>
+            <p>{t('ask.sentBody', { email: screen.email, company })}</p>
+          </div>
+          <div className="fw-psi-actions">{back}</div>
+        </div>
+      </Card>
+    )
+  }
+  return (
+    <Card padded className="fw-psi-card">
+      <form className="fw-psi-form" onSubmit={submit} noValidate>
+        <div className="fw-psi-title">
+          <h1>{t('ask.title', { company })}</h1>
+          <p>{t('ask.lead', { company })}</p>
+        </div>
+        {model.problem === 'sendFailed' && <Banner tone="danger">{t('ask.failed')}</Banner>}
+        {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
+        <Field label={t('email.label')} error={checked ? t(`email.${checked}`) : undefined}>
+          <Input
+            ref={input}
+            touch
+            type="email"
+            name="email"
+            autoComplete="email"
+            inputMode="email"
+            spellCheck={false}
+            value={email}
+            autoFocus={model.autoFocus}
+            onChange={(event) => {
+              setEmail(event.currentTarget.value)
+              setChecked(null)
+            }}
+          />
+        </Field>
+        <div className="fw-psi-actions">
+          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (busy ? t('ask.asking') : null)}>
+            {busy ? <Spinner size={14} /> : null}
+            {busy ? t('ask.asking') : t('ask.action')}
+          </Button>
+          {held && <p className="fw-psi-held">{held}</p>}
+          {back}
         </div>
       </form>
     </Card>
@@ -447,16 +715,28 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
   const problem = model.code ?? null
   const fieldHeld = model.offline ? t('code.offline') : problem?.kind === 'triedOut' ? t('code.triedOut') : problem?.kind === 'expired' ? t('code.expired') : held
   const busy = Boolean(model.busy || model.checking)
+  // "I forgot my password": the code and the new password go together, by the button.
+  const reset = screen.reset === true
+  const [password, setPassword] = useState('')
+  const [keep, setKeep] = useState(false)
+  const [tried, setTried] = useState(false)
+  const passwordInput = useRef<HTMLInputElement>(null)
+  const person = { email: screen.email, companies: model.brand ? [model.brand.name] : [] }
   const send = (value: string) => {
-    if (value.length === 6 && !fieldHeld && !busy) onAction?.({ type: 'code', code: value })
+    if (value.length !== 6 || fieldHeld || busy) return
+    if (reset) {
+      setTried(true)
+      if (passwordFault(password, person)) return passwordInput.current?.focus()
+    }
+    onAction?.({ type: 'code', code: value, ...(reset ? { password, keep } : {}) })
   }
   // A refused code empties the boxes for the next try (the words stay until a digit is typed).
   useEffect(() => {
     if (problem?.kind === 'wrong' || problem?.kind === 'format') setCode('')
   }, [problem])
   // Design: a 6-digit code pasted anywhere on this step fills it; Esc goes back to step 1 (the address kept).
-  const current = useRef({ send, onAction })
-  current.current = { send, onAction }
+  const current = useRef({ send, onAction, reset })
+  current.current = { send, onAction, reset }
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       const target = event.target as HTMLElement | null
@@ -465,7 +745,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
       if (found.length !== 6) return
       event.preventDefault()
       setCode(found)
-      current.current.send(found)
+      if (!current.current.reset) current.current.send(found)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !(event.target as HTMLElement | null)?.closest('.fw-psi-banner')) current.current.onAction?.({ type: 'other-email' })
@@ -491,11 +771,11 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
         }}
       >
         <div className="fw-psi-title">
-          <h1>{t('code.title')}</h1>
+          <h1>{t(reset ? 'newPassword.codeTitle' : 'code.title')}</h1>
           <p className="fw-psi-sent" role="status">
             {t('code.sent', { email: screen.email })}
           </p>
-          <p>{t('code.lead')}</p>
+          <p>{t(reset ? 'newPassword.codeLead' : 'code.lead')}</p>
         </div>
         <MailOffLine brand={model.brand} />
         {model.problem === 'signInFailed' && <Banner tone="danger">{t('code.failed')}</Banner>}
@@ -503,7 +783,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
         <CodeInput
           value={code}
           onChange={setCode}
-          onComplete={send}
+          onComplete={reset ? undefined : send}
           label={t('code.label')}
           hint={t('code.hint')}
           error={problem?.kind === 'wrong' ? t('code.wrong') : problem?.kind === 'format' ? t('code.format') : null}
@@ -515,9 +795,17 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
           labels={ds.codeInput}
           countdownLabels={ds.countdown}
         />
+        {reset && (
+          <>
+            {/* A password manager keeps the new one under this address. */}
+            <input type="email" name="email" autoComplete="username" value={screen.email} readOnly hidden />
+            <NewPasswordField inputRef={passwordInput} label={t('newPassword.label')} value={password} onChange={setPassword} person={person} tried={tried} refused={model.passwordRefused} />
+            {model.brand?.mayKeep && <KeepBox checked={keep} onChange={setKeep} />}
+          </>
+        )}
         <div className="fw-psi-actions">
           <Button type="submit" variant="primary" size="lg" block heldReason={signInHeld}>
-            {t('code.submit')}
+            {t(reset ? 'newPassword.submit' : 'code.submit')}
           </Button>
           {model.checking && (
             <p className="fw-psi-status" role="status">
@@ -598,7 +886,7 @@ function FirstVisit({
   const nameInput = useRef<HTMLInputElement>(null)
   const acceptBox = useRef<HTMLInputElement>(null)
   const held = useHeld(model)
-  const company = model.brand?.companyName ?? portalName ?? t('head.portal')
+  const company = portalName ?? t('head.portal')
   const problems = checked ?? (model.fieldErrors ? { name: model.fieldErrors.name, terms: model.fieldErrors.terms } : {})
   const terms = screen.terms
   // The terms shown changed (another language, a newer version): the yes was for the other text.
@@ -739,7 +1027,7 @@ function FirstVisit({
 
 function PrivacyNotice({ model, screen, onAction }: { model: PortalSignInViewModel; screen: Extract<SignInScreen, { kind: 'privacy' }>; onAction?: (action: SignInAction) => void }) {
   const t = useT('portal-signin')
-  const company = model.brand?.companyName ?? null
+  const company = model.brand?.name ?? null
   const { notice } = screen
   const slow = useSlow(notice.state === 'loading')
   return (
@@ -799,7 +1087,7 @@ function HelpFoot({ brand, help }: { brand: SignInBrand | null; help: boolean })
     <footer className="fw-psi-foot">
       {help && (
         <p className="fw-psi-invite">
-          {brand ? (brand.contactEmail ? t('foot.invite', { company: brand.companyName }) : t('foot.inviteNoContact', { company: brand.companyName })) : t('foot.inviteAnonymous')}
+          {brand ? (brand.contactEmail ? t('foot.invite', { company: brand.name }) : t('foot.inviteNoContact', { company: brand.name })) : t('foot.inviteAnonymous')}
           {brand?.contactEmail && (
             <>
               {' '}
@@ -811,18 +1099,18 @@ function HelpFoot({ brand, help }: { brand: SignInBrand | null; help: boolean })
       {brand && help && (
         <p>
           <a href={privacyHref(brand.companyId)} target="_blank" rel="noopener noreferrer">
-            {t('foot.privacy', { company: brand.companyName })}
+            {t('foot.privacy')}
           </a>{' '}
           <span className="fw-psi-hint">({t('foot.newTab')})</span>
         </p>
       )}
       {legal && (
-        <section className="fw-psi-legal" aria-label={t('foot.legal')}>
+        <Disclosure className="fw-psi-legal" summary={t('foot.legal')}>
           <p className="fw-psi-legal-name">{legal.name}</p>
           {legal.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
-        </section>
+        </Disclosure>
       )}
     </footer>
   )

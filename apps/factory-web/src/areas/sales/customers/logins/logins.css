@@ -1,0 +1,90 @@
+/* Customers' logins: the list of every brand, one organisation's card, the acts' window. Layout only, semantic tokens. */
+.fw-lg-tools,
+.fw-lg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10) var(--nds-space-12);
+  margin-block-end: var(--nds-space-12);
+}
+
+.fw-lg-tools-end,
+.fw-lg-switch,
+.fw-lg-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-lg-acts {
+  justify-content: flex-end;
+}
+
+/* A brand's row has no state and no dates: its buttons stay in one line and use that empty room to their left. */
+@media (min-width: 760px) {
+  .fw-lg-acts.is-brand {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+}
+
+.fw-lg-title {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: var(--nds-font-size-lg);
+}
+
+.fw-lg-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fw-lg-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-lg-reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.fw-lg-more {
+  display: flex;
+  justify-content: center;
+  margin: var(--nds-space-12) 0 0;
+}
+
+.fw-lg-also {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fw-lg-also > legend {
+  margin-block-end: var(--nds-space-8);
+  padding: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-lg-ends {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.fw-lg-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

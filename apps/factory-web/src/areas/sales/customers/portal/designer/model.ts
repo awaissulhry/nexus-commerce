@@ -4,7 +4,7 @@ import type { DesignerChoices, DesignerPerson, DesignerSlot } from './api'
 
 /**
  * F-CP-155 (customer page plan C7, D12; design 10 §7, picture 23; lead pick: no step-up; the API's B-CP-078) — the factory designer
- * and its backup on the customer's card "Who looks after {customer}", pure: the rows' tags ("{customer} sees this name", "No longer
+ * and its backup on the customer's card "Who looks after {customer}", pure: the rows' tags ("Gets the graphics of {customer} first", "No longer
  * reaches {customer}", "No longer active"), what the portal names now, why Change… is held (in words), the ONE Change… window's
  * choices (eligible office people only — never anyone of another customer), its own checks before Apply (the backup only beside a
  * designer, never the same person), the body with the stored version, and a refusal at its field in the card's words.
@@ -55,14 +55,14 @@ export interface DesignerActions {
   readonly onDismissNotice?: () => void
 }
 
-/** A named person's tag: the customer sees this name; or why the portal no longer names them (they stay named until changed). */
+/** A named person's tag: gets the customer's graphics first; or why they no longer do (they stay named until changed). */
 export function personTagOf(person: Pick<DesignerPerson, 'state'>): { readonly tone: 'info' | 'warning'; readonly words: Phrase } {
   if (person.state === 'NO_REACH') return { tone: 'warning', words: { key: 'customers.designer.lostReach' } }
   if (person.state === 'NOT_ACTIVE') return { tone: 'warning', words: { key: 'customers.designer.notActive' } }
   return { tone: 'info', words: { key: 'customers.designer.seen' } }
 }
 
-/** The line under the rows: the portal is off; else what the portal names now (the designer, the backup instead, or nobody). */
+/** The line under the rows: the portal is off; else who gets the graphics now (the designer, the backup instead, or nobody). */
 export function portalLineOf(slot: Pick<DesignerSlot, 'portalOn' | 'designer' | 'backup'>): Phrase {
   if (!slot.portalOn) return { key: 'customers.designer.portalOff' }
   if (slot.designer && slot.designer.state !== 'OK') {

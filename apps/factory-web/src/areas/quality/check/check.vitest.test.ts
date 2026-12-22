@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { passBaskets, sendBack } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
-import { allGood, allOf, backMoves, CHECK_NS, customersOf, draftFor, faulted, groupsOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, readsFor, sinceOf, splitOf, stillThere, toggled, type Draft } from './model'
+import { aheadGroups, aheadOf, allGood, allOf, backMoves, CHECK_NS, customersOf, draftFor, faulted, groupsOf, labelReasonOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
@@ -15,8 +15,10 @@ import { QualityCheckView } from './view/QualityCheckView'
  * person; the send back; and the page's three lists. Every record says only what a person ticked on the screen.
  */
 const L = waitingRow()
-const XL = waitingRow({ bundleId: 'bnd-2', code: 'B-000392', size: 'XL', serials: ['SA-000392'] })
+const XL = waitingRow({ bundleId: 'bnd-2', code: 'B-000392', size: 'XL', workOrderSizeId: 'cell-XL', serials: ['SA-000392'] })
 const RELEASE = waitingRow({ bundleId: 'bnd-3', code: 'B-000393', state: 'RELEASE' })
+const PAPER = { code: 'CERTIFICATE', message: '', fix: '', paper: true, people: [{ name: 'Seed Owner', where: 'OFFICE' as const }], toldAt: null, mine: true, styleId: 'style-1', papers: [] }
+const LABEL = { ...PAPER, code: 'LABELS', paper: false, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_TEMPLATE' }
 const PLAN = waitingRow({ bundleId: 'bnd-4', code: 'B-000394', way: { way: 'PAGE', why: 'PLAN', inspectionId: null } })
 const OTHER = waitingRow({ bundleId: 'bnd-5', code: 'B-000388', customer: { code: 'SEED-C2', name: 'Seed Riders' }, salesOrderId: 'so-2', orderNumber: 'SEED-SO-0107', workOrderId: 'wo-2', late: true })
 const POINTS = pointsOf([checkBasket()])
@@ -115,6 +117,49 @@ describe('the press', () => {
     expect(splitOf([{ ...L, secondName: true }], GOOD).now).toEqual([])
   })
 
+  it('a paper that is missing is known before the press: the button says what will really happen', () => {
+    const xl = checkBasket({ basket: { id: 'bnd-2', code: 'B-000392', workOrderId: 'wo-1' }, check: { rights: { mayPass: true, mayOverFault: true, statementNeeded: false, waits: [PAPER] }, standing: null } })
+    const ahead = aheadOf([L, XL], [checkBasket(), xl])
+    const words = (rows: readonly (typeof L)[], draft: Draft = GOOD) => pressWords(rows, splitOf(rows, draft, ahead))
+    expect(words([L])).toEqual({ key: 'press.release' })
+    expect(words([XL])).toEqual({ key: 'press.passed' })
+    expect(words([L, XL])).toEqual({ key: 'press.partly', params: { count: 2, now: 1 } })
+    expect(words([XL, { ...XL, secondName: true }])).toEqual({ key: 'press.passedMany', params: { count: 2 } })
+    // Said once, for the sizes that wait for it; for all of them without a size.
+    expect(aheadGroups([L, XL], ahead)).toEqual([{ wait: PAPER, sizes: 'XL' }])
+    expect(aheadGroups([XL], ahead)).toEqual([{ wait: PAPER, sizes: null }])
+  })
+
+  it('a label nobody can print: the reason makes the press release, and goes with it; a paper that is missing still holds', () => {
+    const bare = checkBasket({ check: { rights: { mayPass: true, mayOverFault: true, statementNeeded: false, waits: [LABEL] }, standing: null } })
+    const ahead = aheadOf([L], [bare])
+    const press = (reason: string, waits = ahead.get('bnd-1')!) => pressWords([L], splitOf([L], GOOD, new Map([['bnd-1', stillWaits(waits, reason)]]))).key
+    expect([press(''), press('no'), press('It is on it.')]).toEqual(['press.passed', 'press.passed', 'press.release'])
+    expect(press('It is on it.', [LABEL, PAPER])).toBe('press.passed')
+    expect(press('It is on it.', [{ ...LABEL, mine: false }])).toBe('press.passed')
+    expect(passBody(L, bare, GOOD, 'press-1', { reason: ' It is on it. ', waits: [LABEL] }).override).toEqual({ reason: 'It is on it.', codes: ['GARMENT_LABELS_OUTSIDE'] })
+    expect(passBody(L, bare, GOOD, 'press-1', { reason: '', waits: [LABEL] })).not.toHaveProperty('override')
+    expect(passBody(RELEASE, undefined, GOOD, 'press-1', { reason: 'It is on it.', waits: [LABEL] })).toEqual({ bundleId: 'bnd-3', clientEventId: 'press-1', override: { reason: 'It is on it.', codes: ['GARMENT_LABELS_OUTSIDE'] } })
+  })
+
+  it('checked baskets that wait for their label are released with the reason; said once for an order, it stands for its next pieces', () => {
+    const standing = { inspectionId: 'insp-1', passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [LABEL], secondPerson: null, mayRelease: true }
+    const read = checkBasket({ basket: { id: 'bnd-3', code: 'B-000393', workOrderId: 'wo-1' }, check: { rights: null, standing } })
+    expect(releaseHeldBy([RELEASE], [read], '')).toEqual({ key: 'held.labelReason' })
+    expect(releaseHeldBy([RELEASE], [read], 'It is on it.')).toBeNull()
+    expect(releaseHeldBy([RELEASE], [checkBasket({ ...read, check: { rights: null, standing: { ...standing, waits: [PAPER], mayRelease: false } } })], 'It is on it.')).toEqual({ key: 'held.waits' })
+    const said = new Map([['wo-1', 'It is on it.']])
+    expect([labelReasonOf([L, XL], said), labelReasonOf([L, OTHER], said), labelReasonOf([L], new Map())]).toEqual(['It is on it.', '', ''])
+  })
+
+  it('the way to add it: only for whoever may, at the place where it is done', () => {
+    expect(wayTo({ ...PAPER, mine: false }, '/w/SEED')).toBeNull()
+    expect(wayTo(PAPER, '/w/SEED')).toEqual({ key: 'CERTIFICATE', href: '/w/SEED/compliance/certificates?new=1' })
+    expect(wayTo({ ...PAPER, code: 'DOCUMENTS', papers: ['USER_INFORMATION'] }, '/w/SEED')).toEqual({ key: 'USER_INFORMATION', href: '/w/SEED/compliance/declarations?new=1&style=style-1&newKind=USER_INFORMATION' })
+    expect(wayTo({ ...PAPER, code: 'DOCUMENTS', papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] }, '/w/SEED')).toMatchObject({ key: 'DECLARATION' })
+    expect(wayTo({ ...PAPER, code: 'LABELS' }, '/w/SEED')).toBeNull()
+  })
+
   it('what came back: released, still waiting, refused', () => {
     const wait = { code: 'DOCUMENTS', message: '', fix: '', paper: true, people: [], toldAt: null }
     const answer = { bundleId: 'bnd-1', code: 'B-000391', released: true, release: { id: 'rel-1' }, waits: [], labels: { printed: 1, problem: null } }
@@ -151,7 +196,9 @@ describe('the press', () => {
     expect(backMoves([L, XL], [checkBasket()], null)).toEqual([{ toOperationId: 'op-sew', bundleIds: ['bnd-1', 'bnd-2'] }])
     expect(backMoves([L], [checkBasket()], 'op-cut')).toEqual([{ toOperationId: 'op-cut', bundleIds: ['bnd-1'] }])
     expect(backMoves([L, OTHER], [checkBasket(), second], null)).toHaveLength(2)
-    expect(readsFor([L, XL, OTHER])).toHaveLength(2)
+    // One read for each size and colour (its papers), and still one move for each work order.
+    expect(readsFor([L, { ...L, bundleId: 'bnd-7' }, XL, OTHER])).toEqual(['bnd-7', 'bnd-2', 'bnd-5'])
+    expect(backMoves([L, XL], [checkBasket(), checkBasket({ basket: { id: 'bnd-2', code: 'B-000392', workOrderId: 'wo-1' } })], null)).toHaveLength(1)
   })
 })
 
@@ -167,6 +214,7 @@ describe('the page', () => {
     chosen: [],
     baskets: { value: null, problem: null },
     draft: NEW_DRAFT,
+    labelReason: '',
     notGood: null,
     back: null,
     busy: false,
@@ -201,6 +249,39 @@ describe('the page', () => {
     expect(html).toContain('Who can: Seed Owner (in the office).')
     expect(html).not.toContain('Told at')
     expect(html).toContain('/w/SEED/quality/inspections/insp-1')
+  })
+
+  it('what is missing stands above the points before anybody signs, with the button for who may add it, and the press says "Passed"', () => {
+    const rights = { mayPass: true, mayOverFault: true, statementNeeded: false }
+    const withPaper = (mine: boolean) => page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...PAPER, mine }] }, standing: null } })], problem: null }, draft: GOOD })
+    const mine = withPaper(true)
+    expect(mine).toContain('The check can be done now. The release waits:')
+    expect(mine).toContain('The certificate is missing. You can solve this.')
+    expect(mine).toContain('href="/w/SEED/compliance/certificates?new=1"')
+    expect(mine).toContain('Add the certificate')
+    expect(mine).not.toContain('Who can:')
+    expect(mine).not.toContain('Passed and release')
+    const other = withPaper(false)
+    expect(other).toContain('Who can: Seed Owner (in the office).')
+    expect(other).not.toContain('Add the certificate')
+  })
+
+  it('no garment label can be printed: why, the reasons on the page, and the press that then releases', () => {
+    const rights = { mayPass: true, mayOverFault: true, statementNeeded: false, waits: [LABEL] }
+    const bare = { value: [checkBasket({ check: { rights, standing: null } })], problem: null }
+    const open = page({ chosen: ['bnd-1'], baskets: bare, draft: GOOD })
+    for (const words of ['This order was started without a garment label.', 'You can release it without the label, with a reason.', 'Without the label: why?', 'The label is on the garment already.', 'In your words']) expect(open).toContain(words)
+    expect(open).not.toContain('Passed and release')
+    expect(page({ chosen: ['bnd-1'], baskets: bare, draft: GOOD, labelReason: 'The label is on the garment already.' })).toContain('Passed and release')
+    // A number on each garment: no reason passes it; the label is made here, in one press.
+    const numbered = page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, pass: null, people: [] }] }, standing: null } })], problem: null }, draft: GOOD, labelAct: (styleId) => createElement('button', { type: 'button' }, `Make the standard label (${styleId})`) })
+    expect(numbered).toContain('Each garment of this product has its own number, and the label carries it.')
+    expect(numbered).toContain('Make the standard label (style-1)')
+    expect(numbered).not.toContain('Without the label: why?')
+    const standing = { inspectionId: 'insp-1', passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [LABEL], secondPerson: null, mayRelease: true }
+    const waits = page({ chosen: ['bnd-3'], baskets: { value: [checkBasket({ basket: { id: 'bnd-3', code: 'B-000393', workOrderId: 'wo-1' }, check: { rights: null, standing } })], problem: null } })
+    expect(waits).toContain('Without the label: why?')
+    expect(waits).toContain('Say first why it goes without the garment label.')
   })
 
   it('the other checks stay one press away; Released has Undo only while it is open, and "Take back…" for later', () => {

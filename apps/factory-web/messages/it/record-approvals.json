@@ -157,6 +157,7 @@
     "mailFailed": "Richiesta fatta, ma l'e-mail non è partita: ritiratela e chiedete di nuovo, oppure chiedete con il link.",
     "mailQueued": "Richiesta fatta. L'e-mail parte tra un momento.",
     "mailed": "Richiesta fatta. Il link è partito per e-mail.",
+    "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
     "withdrawn": "La richiesta ({kind}) è stata ritirata.",
     "copied": "Link copiato.",
     "copyFailed": "Non siamo riusciti a copiare il link: selezionatelo e copiatelo."

@@ -171,6 +171,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     const answers = officeAnswersOf({ kind: row.kind as OrderRequestKind, status: row.status as RequestStatus }, counterStateOfView(row, counters))
     return {
       ...changeRequestFor(requestView(row, cells.get(row.id) ?? [], facts), seen.get(row.orderId) ?? SEES_NOTHING),
+      ...(seen.get(row.orderId)?.people === false ? { note: null } : {}), // the designer's wall: what the customer wrote with its ask is for the office
       companyId: row.companyId,
       party: { id: row.partyId, code: party?.code ?? '', name: party?.legalName ?? '' },
       askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,

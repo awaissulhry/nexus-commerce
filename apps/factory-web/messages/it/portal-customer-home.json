@@ -29,7 +29,9 @@
     "noSubject": "Ancora nessun oggetto",
     "late": "In ritardo",
     "empty": "Nessun ordine in lavorazione.",
-    "failed": "Non è stato possibile leggere i vostri ordini."
+    "failed": "Non è stato possibile leggere i vostri ordini.",
+    "titleFirst": "I vostri ordini",
+    "emptyFirst": "Ancora nessun ordine. Il primo sta qui, con la sua foto e il suo posto in fabbrica."
   },
   "waiting": {
     "title": "Cosa vi aspetta",
@@ -226,6 +228,12 @@
     }
   },
   "start": {
-    "ask": "Fate una domanda"
+    "title": "Cominciate da qui",
+    "order": "Mandate il vostro primo ordine",
+    "orderHint": "Scrivetelo come una e-mail. Aggiungete foto o un PDF.",
+    "chat": "Salutate la fabbrica",
+    "chatHint": "La chat è aperta.",
+    "people": "Aggiungete un collega",
+    "peopleHint": "Scegliete voi che cosa vede."
   }
 }

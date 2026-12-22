@@ -105,7 +105,7 @@ export function usePartnersAudience({
   }
 
   return {
-    model: can.view ? { prefix, users, organisations, tile, f: address.f, query, pages, now, can, bulk, busy, dialogProblem, notice } : null,
+    model: can.view ? { prefix, users, organisations, tile, f: address.f, query, pages, now, can, mayMake: permissions.includes('parties.manage'), bulk, busy, dialogProblem, notice } : null,
     actions: {
       onTile: (next) => {
         onAddress(PARTNER_BAR.view(address, next ?? 'all'))

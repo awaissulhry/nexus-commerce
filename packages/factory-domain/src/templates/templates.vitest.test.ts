@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { SYSTEM_ROLE_TEMPLATES } from '../auth/roles/templates'
 import { composeDocument } from '../documents/compose'
+import { BILL_PLACEHOLDERS } from '../documents/look/design'
 import { attachLayoutTemplates, DOCUMENT_LAYOUTS, layoutFor, layoutTemplateOf, MANDATORY_COLUMNS, optionalColumnsOf, type LayoutTemplate } from '../documents/layouts'
 import { DOCUMENT_TYPES, type CompanyLegal } from '../documents/model'
 import { sampleDocument } from '../documents/sample'
@@ -9,7 +10,7 @@ import { EVENT_CATALOGUE } from '../events/catalogue'
 import { statusMailOf, statusMailValuesOf } from '../sales/service/mail'
 import { CASE_STATUSES, MOVE_TARGETS } from '../sales/service/rules'
 import { trackingLinkMail, trackingLinkMailValues } from '../shipping/tracking-link/mail'
-import { cleanDocumentWords, DOCUMENT_PLACEHOLDERS, DOCUMENT_TEMPLATE_KINDS, documentPlaceholderValues, documentTemplateProblems, mandatoryPartsOf } from './documents'
+import { DOCUMENT_PLACEHOLDERS, DOCUMENT_TEMPLATE_KINDS, documentPlaceholderValues } from './documents'
 import { recipientLanguageOf } from './language'
 import { companyValues, emailTemplateProblems, fillMail, MAIL_EVENT_DEFINITIONS, MAIL_EVENTS } from './mail'
 import { TEMPLATES_ADDS, TEMPLATES_PERMISSIONS } from './permissions'
@@ -83,26 +84,7 @@ describe('document templates (PLT-231)', () => {
       const keys = DOCUMENT_LAYOUTS[kind].columns.map((entry) => entry.key)
       for (const key of MANDATORY_COLUMNS[kind]) expect(keys, `${kind} ${key}`).toContain(key)
       expect(optionalColumnsOf(kind).some((key) => MANDATORY_COLUMNS[kind].includes(key))).toBe(false)
-      expect(mandatoryPartsOf(kind)).toContain('COMPANY_LEGAL')
     }
-    expect(mandatoryPartsOf('DDT')).toContain('SIGNATURES')
-    expect(mandatoryPartsOf('DDT')).not.toContain('TOTALS')
-    // B-W2b-F60: the kinds that always print fixed notices say so.
-    expect(DOCUMENT_TEMPLATE_KINDS.filter((kind) => mandatoryPartsOf(kind).includes('NOTICES'))).toEqual(['PURCHASE_ORDER', 'INVOICE_COPY', 'PROFORMA', 'COMMERCIAL_INVOICE'])
-    for (const kind of DOCUMENT_TEMPLATE_KINDS) {
-      const plain = composeDocument(sampleDocument(kind, 'it', COMPANY, '2026-11-14'))
-      expect(mandatoryPartsOf(kind).includes('NOTICES'), kind).toBe(plain.notices.length > 0)
-    }
-  })
-
-  it('refuses a mandatory column, a column the layout lacks, an unknown placeholder, too long words and another language', () => {
-    const problems = documentTemplateProblems('QUOTE', 'de', { header: '{{quote.number}} {{order.promiseDate}}', terms: 'x'.repeat(20001), footer: null, fieldsShown: ['amount', 'delivery', 'discount'] })
-    expect(problems.map((problem) => problem.path)).toEqual(['body/language', 'body/header', 'body/terms', 'body/fieldsShown/0', 'body/fieldsShown/1'])
-    expect(documentTemplateProblems('QUOTE', 'it', { header: '{{quote.number}}', terms: null, footer: null, fieldsShown: ['code', 'discount'] })).toEqual([])
-  })
-
-  it('cleans the words for storing: trimmed, empty is none, the columns in the layout order', () => {
-    expect(cleanDocumentWords('QUOTE', { header: '  ', terms: ' Terms \r\n', footer: null, fieldsShown: ['discount', 'code'] })).toEqual({ header: null, terms: 'Terms', footer: null, fieldsShown: ['code', 'discount'] })
   })
 
   it('reads the template in use first: its columns (mandatory ones kept, widths still 1000), and names its version', () => {
@@ -169,7 +151,8 @@ describe('document templates (PLT-231)', () => {
   it("offers each kind's placeholders, and fills every one of them from a sample document", () => {
     for (const kind of DOCUMENT_TEMPLATE_KINDS) {
       const values = documentPlaceholderValues(sampleDocument(kind, 'en', COMPANY, '2026-11-14'))
-      expect(Object.keys(values).sort(), kind).toEqual([...DOCUMENT_PLACEHOLDERS[kind]].sort())
+      // A bill also says how the goods were sent, for the words of its look; a template offers those to nobody.
+      expect(Object.keys(values).sort(), kind).toEqual([...DOCUMENT_PLACEHOLDERS[kind], ...(kind === 'INVOICE_COPY' ? BILL_PLACEHOLDERS : [])].sort())
     }
     // B-W2b-F60: a prepayment proforma's due day; the commercial invoice's destination in the document's language.
     const prepayment = { ...sampleDocument('PROFORMA', 'it', COMPANY, '2026-11-14'), proforma: { purpose: 'PREPAYMENT' as const, dueDate: '2026-11-30' } }
@@ -240,7 +223,7 @@ describe('the catalogues', () => {
       expect(role, key).toBeDefined()
       for (const permission of permissions) expect(role!.permissions, `${key} ${permission}`).toContain(permission)
     }
-    for (const type of ['document_template.changed', 'email_template.changed', 'saved_reply.changed']) expect(EVENT_CATALOGUE.find(type, 1), type).toBeDefined()
+    for (const type of ['document_look.changed', 'email_template.changed', 'saved_reply.changed']) expect(EVENT_CATALOGUE.find(type, 1), type).toBeDefined()
   })
 
   it("reads the database's template refusals", () => {

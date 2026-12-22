@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, FactoryDatabase, FactoryScope } from '@nexus/factory-db'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
-import type { Actor, Audience, Grant } from '@nexus/factory-domain/core/permissions'
+import type { Actor, ActorContact, Audience, Grant } from '@nexus/factory-domain/core/permissions'
 import { ApiError } from './errors'
 
 /**
@@ -37,6 +37,8 @@ export interface OfficeContext extends Base {
   readonly companyId?: string
   /** The site the screen works in, when the route needs one. */
   readonly siteId?: string
+  /** A factory designer's contacts with customers, in force now (platform/threads/designer/contacts.ts); absent: nobody else has any. */
+  readonly contacts?: readonly ActorContact[]
 }
 
 export interface FloorContext extends Base {
@@ -163,7 +165,8 @@ export function actorOf(context: RequestContext): Actor {
   const party = context.audience === 'partner' || context.audience === 'link' ? { partyId: context.partyId } : {}
   // owr-s1-1 (lead 68's yes): the person, only where the session has one (office, portal); for membership walls only, never a grant.
   const user = context.audience === 'office' || context.audience === 'partner' ? { userId: context.actorId } : {}
-  return { audience: context.audience, grants: context.grants, ...tenant, ...site, ...party, ...user }
+  const contacts = context.audience === 'office' && context.contacts ? { contacts: context.contacts } : {} // the designer's wall
+  return { audience: context.audience, grants: context.grants, ...tenant, ...site, ...party, ...user, ...contacts }
 }
 
 /**

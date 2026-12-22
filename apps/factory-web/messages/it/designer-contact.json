@@ -1,0 +1,208 @@
+{
+  "step": {
+    "NONE": {
+      "short": "Nessun contatto",
+      "title": "Nessun contatto",
+      "says": "{name} lavora per te. {customer} non vede {name}."
+    },
+    "PASS": {
+      "short": "Passi avanti tu",
+      "title": "Passi avanti tu",
+      "says": "{name} scrive. Aspetta te. Tu premi Invia."
+    },
+    "WRITE": {
+      "short": "Può scrivere",
+      "title": "Può scrivere, tu leggi",
+      "says": "Solo nella chat dell’ordine. Ricevi un avviso la prima volta ogni giorno."
+    }
+  },
+  "menu": {
+    "title": "{name} e {customer}",
+    "open": "{name} e {customer}: {step}. Cambia",
+    "for": "Per",
+    "until": "Fino a",
+    "never": "Mai: una chat senza di te, un’e-mail, un numero di telefono, un link.",
+    "failed": "Non ha funzionato. Riprova."
+  },
+  "scope": {
+    "order": "Questo ordine",
+    "all": "Tutti gli ordini di {customer}"
+  },
+  "until": {
+    "DESIGN_APPROVED": "La grafica è approvata",
+    "DAY": "Un giorno…",
+    "NO_END": "Senza fine",
+    "day": "Ultimo giorno",
+    "pick": "Scegli l’ultimo giorno: poi vale.",
+    "short": {
+      "DESIGN_APPROVED": "grafica approvata",
+      "DAY": "{day}",
+      "NO_END": "senza fine"
+    }
+  },
+  "said": {
+    "designBack": "La grafica è di nuovo da noi.",
+    "change": "Ora {name} può leggere cosa chiede di cambiare il cliente.",
+    "NONE": {
+      "order": "{name} non ha contatti con {customer} su questo ordine.",
+      "all": "{name} non ha contatti con {customer}."
+    },
+    "PASS": {
+      "order": {
+        "DESIGN_APPROVED": "{name} scrive, tu passi avanti. Questo ordine, fino all’approvazione della grafica.",
+        "DAY": "{name} scrive, tu passi avanti. Questo ordine, fino al {day}.",
+        "NO_END": "{name} scrive, tu passi avanti. Questo ordine, senza fine."
+      },
+      "all": {
+        "DAY": "{name} scrive, tu passi avanti. Tutti gli ordini di {customer}, fino al {day}.",
+        "NO_END": "{name} scrive, tu passi avanti. Tutti gli ordini di {customer}, senza fine."
+      }
+    },
+    "WRITE": {
+      "order": {
+        "DESIGN_APPROVED": "{name} può scrivere a {customer}, tu leggi. Questo ordine, fino all’approvazione della grafica.",
+        "DAY": "{name} può scrivere a {customer}, tu leggi. Questo ordine, fino al {day}.",
+        "NO_END": "{name} può scrivere a {customer}, tu leggi. Questo ordine, senza fine."
+      },
+      "all": {
+        "DAY": "{name} può scrivere a {customer}, tu leggi. Tutti gli ordini, fino al {day}.",
+        "NO_END": "{name} può scrivere a {customer}, tu leggi. Tutti gli ordini, senza fine."
+      }
+    },
+    "sent": "Inviato a {customer} a tuo nome.",
+    "no": "Non inviato. {name} lo legge.",
+    "shown": "Ora {name} può leggere questo messaggio.",
+    "asked": "L’ufficio legge la tua richiesta.",
+    "design": "{customer} deve approvare la grafica.",
+    "stopped_one": "{count} contatto fermato.",
+    "stopped_other": "{count} contatti fermati."
+  },
+  "cards": {
+    "label": "Cosa aspetta tra il designer e il cliente",
+    "words": "Le parole per il cliente"
+  },
+  "card": {
+    "CHANGE": "{customer} chiede di cambiare la grafica",
+    "MESSAGE": "{name} vuole mandare questo a {customer}",
+    "ASK": "{name} chiede di scrivere a {customer}",
+    "DESIGN": "La grafica di {name} è pronta per {customer}",
+    "SHOWN": "{customer} chiede una modifica"
+  },
+  "act": {
+    "undoSent": "Annulla",
+    "send": "Invia",
+    "sendAnyway": "Invia lo stesso",
+    "change": "Modifica…",
+    "asWas": "Com’era",
+    "no": "No",
+    "look": "Guarda…",
+    "ask": "Chiedi di scrivere",
+    "takeBack": "Riprendilo",
+    "passTo": "Passa a {name}",
+    "undoShown": "Riprendi"
+  },
+  "held": {
+    "busy": "Un momento…",
+    "offline": "Sei offline.",
+    "empty": "Prima scrivi qualcosa."
+  },
+  "theOffice": "L’ufficio",
+  "files": "File",
+  "openFile": "Apri {name}",
+  "pass": {
+    "waits": "Per {customer} · aspetta l’ufficio",
+    "sent": "Per {customer} · inviato da {by}",
+    "declined": "{by} non l’ha inviato.",
+    "stopped": "Non inviato. L’ufficio l’ha fermato.",
+    "takenBack": "Ripreso.",
+    "askWaits": "Hai chiesto di scrivere a {customer}. L’ufficio ti risponde.",
+    "askYes": "L’ufficio ha aperto il contatto.",
+    "askNo": "{by} non ha aperto il contatto con {customer}.",
+    "designWaits": "La tua grafica aspetta l’ufficio. La manda l’ufficio a {customer}.",
+    "change": "{customer} chiede di cambiare la grafica · passato da {by}",
+    "changeNoWords": "Il cliente non ha scritto parole.",
+    "why": "{by}: {words}"
+  },
+  "band": {
+    "NONE": "{customer} non legge questa chat.",
+    "PASS": "Quello che scrivi per {customer} va prima all’ufficio. Lo manda l’ufficio."
+  },
+  "mark": {
+    "note": {
+      "waits": "La grafica è pronta. Guardala e mandala al cliente.",
+      "went": "La grafica è pronta."
+    },
+    "design": {
+      "sent": "Mandata a {customer}, {at}",
+      "approved": "Approvata, {at}",
+      "approvedBy": "Approvata da {by}, {at}",
+      "approvedWithChanges": "Approvata con modifiche, {at}",
+      "approvedWithChangesBy": "Approvata con modifiche da {by}, {at}",
+      "change": "{customer} chiede una modifica, {at}",
+      "changeBy": "{by} chiede una modifica, {at}",
+      "no": "Non mandata, {at}"
+    },
+    "shown": {
+      "designer": "passato da {by}",
+      "office": "passato a {name} da {by}"
+    },
+    "sentFor": {
+      "designer": "inviato per te da {by}",
+      "office": "da {name}"
+    }
+  },
+  "composer": {
+    "aud": "A {customer}, lo manda l’ufficio",
+    "hint": "Prima lo legge l’ufficio, poi lo manda a {customer}.",
+    "send": "Dallo all’ufficio"
+  },
+  "refusal": {
+    "NAMES_OTHER_CUSTOMER": "Queste parole nominano un altro cliente. Cambiale, o inviale lo stesso.",
+    "NAMES_A_PRICE": "Queste parole sembrano un prezzo. Cambiale, o inviale lo stesso.",
+    "NO_PORTAL": "Nessuno di {customer} legge questo ordine nel portale: scrivi un’e-mail.",
+    "changed": "Nel frattempo è già stata data una risposta, o è stato ripreso.",
+    "other": "Non ha funzionato. Riprova."
+  },
+  "look": {
+    "title": "La grafica per {customer}",
+    "says": "{customer} riceve questa grafica e dice sì, o chiede una modifica.",
+    "send": "Invia a {customer}",
+    "sendInstead": "Invia al suo posto",
+    "replaces": "{customer} non ha ancora risposto all’ultima grafica. Questa prende il suo posto.",
+    "alt": "La grafica per {customer}",
+    "openFile": "Apri il file",
+    "openFirst": "Qui questo file non ha un’immagine. Aprilo prima, poi invialo.",
+    "opened": "Hai aperto il file.",
+    "page": "Pagina 1 di {pages}",
+    "reading": "Lettura della grafica…",
+    "none": "Non c’è ancora un’immagine della grafica.",
+    "failed": "La grafica non si legge. Chiudi e riprova.",
+    "link": "Nessuna e-mail è partita. Passa questo link a {customer}."
+  },
+  "people": {
+    "title": "Persone della fabbrica per {customer}",
+    "says": "{customer} vede il nome di un designer solo quando permetti il contatto.",
+    "until": "fino al {day}",
+    "untilDesign": "fino all’approvazione della grafica"
+  },
+  "open": {
+    "title": "Designer con un contatto",
+    "says": "Tutti gli altri designer e clienti: nessun contatto.",
+    "none": "Nessun designer ha un contatto con un cliente.",
+    "reading": "Lettura…",
+    "failed": "Non è stato possibile leggere i contatti.",
+    "retry": "Riprova",
+    "designer": "Designer",
+    "customer": "Cliente",
+    "for": "Per",
+    "until": "Fino a",
+    "contact": "Contatto",
+    "allOrders": "tutti gli ordini",
+    "stopAll": "Ferma tutti…",
+    "capped": "Si vedono solo i contatti più recenti.",
+    "window": "Fermare tutti i contatti?",
+    "windowSays": "Da ora questi designer non hanno più contatti con questi clienti. Quello che aspetta non viene inviato.",
+    "stop_one": "Ferma {count} contatto",
+    "stop_other": "Ferma tutti i {count} contatti"
+  }
+}

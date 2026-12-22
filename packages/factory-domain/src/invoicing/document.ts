@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
-import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentReference, PostalAddress } from '../documents/model'
+import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
@@ -88,6 +88,64 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Fattur
   }
   return { seller, issues }
 }
+
+/** A FatturaPA address as a paper prints it: its house number, when it stands apart, behind its street. */
+export const printedAddressOf = (address: Address): PostalAddress => ({
+  line1: [address.street, address.streetNumber].filter((part) => typeof part === 'string' && part.trim() !== '').join(' '),
+  postalCode: address.postcode ?? '',
+  city: address.city,
+  province: address.province ?? null,
+  country: address.country,
+})
+
+/**
+ * The company as an issued invoice's paper names it: `known`, but for what the invoice's own seller says differently. The e-invoice is
+ * made from that seller, also when a refused one is corrected; the two never tell the customer another seat or another tax number.
+ * What the seller does not say stays as `known` says it: a stored seller may have no register entry, and a paper without one is refused.
+ * An entry is said whole: one without a capital says there is none.
+ *
+ * `ofItsDay`: `known` is the company as it printed itself that day (Invoice.paperKept), and nothing of today is in the answer. Then a
+ * seller without a codice fiscale says it is the Partita IVA (sellerOf leaves it out only then). Else `known` is the company as it is
+ * now, and an unsaid codice fiscale is the company's, while its Partita IVA is still the seller's.
+ */
+export function companyAsIssued(known: CompanyLegal, seller: FatturaPaSeller, ofItsDay: boolean): CompanyLegal {
+  const said = sellerOf({
+    legalName: known.legalName,
+    vatNumber: known.vatNumber,
+    fiscalCode: known.fiscalCode,
+    regimeFiscale: seller.taxRegime,
+    reaOffice: known.reaOffice,
+    reaNumber: known.reaNumber,
+    shareCapital: known.shareCapital,
+    soleShareholder: known.soleShareholder === true,
+    inLiquidation: known.inLiquidation === true,
+    address: known.address,
+  }).seller
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b))
+  if (said && same(said, seller)) return known
+  const { rea } = seller
+  const sameVat = known.vatNumber !== null && ITALIAN_VAT.exec(known.vatNumber.replace(/\s+/g, '').toUpperCase())?.[1] === seller.vatNumber
+  return {
+    ...known,
+    legalName: seller.name,
+    vatNumber: `IT${seller.vatNumber}`,
+    fiscalCode: seller.fiscalCode ?? (!ofItsDay && sameVat && known.fiscalCode ? known.fiscalCode : seller.vatNumber),
+    address: printedAddressOf(seller.address),
+    ...(rea
+      ? {
+          reaOffice: rea.office,
+          reaNumber: rea.number,
+          shareCapital: rea.shareCapital === undefined ? null : String(rea.shareCapital),
+          soleShareholder: rea.shareholders === 'SU',
+          inLiquidation: rea.inLiquidation === true,
+        }
+      : {}),
+  }
+}
+
+/** The database keeps a stored object's keys in an order of its own. */
+const sortedKeys = (value: unknown): unknown =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => [key, sortedKeys(entry)])) : value
 
 /** A postal address (Company, PartyAddress) as FatturaPA's Sede: the province only in Italy. */
 export function addressOf(address: PostalAddress): Address {
@@ -192,6 +250,8 @@ export interface StoredLine extends StoredVat {
   readonly deposit?: { readonly number: string; readonly issueDate: BusinessDate } | null
   /** B-W2b-374 (XF3:03): the options of the order line it bills, printed on the copy only (the XML's Descrizione is the line's). */
   readonly options?: readonly PrintedOption[] | null
+  /** What a look's columns may show of it, on the copy only: size, colour, customs code, its order, a person's own words. */
+  readonly paper?: Pick<DocumentLine, 'size' | 'colour' | 'hsCode' | 'ddtNumber' | 'orderNumber' | 'own' | 'counts'> | null
 }
 
 /** An invoice as issued: what both documents print. */
@@ -208,7 +268,7 @@ export interface IssuedInvoice {
   readonly netTotal: MinorUnits
   readonly vatTotal: MinorUnits
   readonly grossTotal: MinorUnits
-  readonly vatSummary: readonly { readonly rate: string | null; readonly nature: string | null; readonly taxable: MinorUnits; readonly vat: MinorUnits }[]
+  readonly vatSummary: readonly { readonly rate: string | null; readonly nature: string | null; readonly legalRef?: string | null; readonly taxable: MinorUnits; readonly vat: MinorUnits }[]
   readonly stampDutyAmount: MinorUnits | null
   readonly causale: string | null
   /** The customer's purchase orders (DatiOrdineAcquisto). */
@@ -220,6 +280,15 @@ export interface IssuedInvoice {
   /** The sales order it bills, for the copy. */
   readonly salesOrder?: { readonly number: string; readonly date: BusinessDate | null } | null
   readonly paymentTerms?: { readonly condition: 'TP01' | 'TP02' | 'TP03'; readonly installments: readonly { readonly method: string; readonly amount: MinorUnits; readonly dueDate?: string | null; readonly iban?: string | null }[] } | null
+  /** The printed name of its payment terms in the paper's language ("Bank transfer 30 days end of month"); the paper only. */
+  readonly termsWords?: string | null
+  /** The company's bank account as stored now: the paper names the bank and the holder of the account the invoice asks to pay to. */
+  readonly bank?: PaperBank | null
+  /** Where the goods went when that is not the buyer's seat, and how they were sent; the paper only. */
+  readonly deliverTo?: DocumentInput['deliverTo']
+  readonly sent?: DocumentInput['sent']
+  /** The Causale in the paper's own language where it differs from the e-invoice's (its euro equivalent); absent: `causale`. */
+  readonly paperCausale?: string | null
   /** B-W2b-392 (FIN-100): the declaration of intent its N3.5 lines rest on, printed on each of them (AltriDatiGestionali INTENTO). */
   readonly declarationOfIntent?: { readonly protocolNumber: string; readonly protocolDate: BusinessDate } | null
 }
@@ -312,17 +381,31 @@ type FatturaPaLineInputMethod = NonNullable<FatturaPaInvoiceInput['payment']>['i
 /** The buyer's lines on the copy: name, address, tax ids, SDI code or PEC. */
 function copyParty(billTo: BillTo): DocumentInput['party'] {
   const name = 'name' in billTo && billTo.name ? billTo.name : [('firstName' in billTo && billTo.firstName) || '', ('lastName' in billTo && billTo.lastName) || ''].join(' ').trim()
-  const address: PostalAddress = {
-    line1: billTo.address.street,
-    postalCode: billTo.address.postcode ?? '',
-    city: billTo.address.city,
-    province: billTo.address.province ?? null,
-    country: billTo.address.country,
-  }
+  const address = printedAddressOf(billTo.address)
   if (billTo.kind === 'IT_BUSINESS') return { name, address, vatNumber: `IT${billTo.vatNumber}`, fiscalCode: billTo.fiscalCode ?? null, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
   if (billTo.kind === 'IT_CONSUMER') return { name, address, fiscalCode: billTo.fiscalCode, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
   return { name, address, vatNumber: `${billTo.country === 'GR' ? 'EL' : billTo.country}${billTo.taxId}` }
 }
+
+/**
+ * How an invoice is paid, as its paper says it: the way and the instalments of its own terms (frozen at its issue, as the
+ * e-invoice carries them), and for a bank transfer the account: the IBAN its terms name, else the company's; the bank's name and
+ * the holder are the company's when it is that account. Null when it asks for no money: a credit note, a self-invoice, a deposit
+ * already paid (TP03), a total of 0 or less.
+ */
+export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'grossTotal' | 'paymentTerms' | 'bank'>): DocumentPayment | null {
+  if (!ASKS_FOR_MONEY.includes(invoice.docType) || invoice.grossTotal <= 0) return null
+  const terms = invoice.paymentTerms ?? null
+  if (terms?.condition === 'TP03') return null
+  const parts = terms?.installments ?? []
+  const own = invoice.bank ?? null
+  const compact = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase()
+  const iban = parts.map((part) => part.iban).find((value): value is string => typeof value === 'string' && value.trim() !== '') ?? own?.iban ?? null
+  const bank: PaperBank | null = iban === null ? null : own && compact(own.iban) === compact(iban) ? own : { iban }
+  return { method: parts[0]?.method ?? null, bank, instalments: parts.map((part) => ({ dueDate: part.dueDate ?? null, amountMinor: part.amount })) }
+}
+
+const ASKS_FOR_MONEY: readonly InvoiceDocType[] = ['TD01', 'TD02', 'TD05', 'TD24']
 
 /** The INVOICE_COPY document of an issued invoice (the company's legal data is added by platform/documents). */
 export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage): Omit<DocumentInput, 'company' | 'sample'> {
@@ -338,6 +421,7 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     vatNature: line.vatNature,
     // B-W2b-374: printed after the description (layout INVOICE_COPY/2).
     options: line.options ?? null,
+    ...(line.paper ?? {}),
   }))
   const references: DocumentReference[] = [
     ...invoice.purchaseOrders.map((order) => ({ kind: 'CUSTOMER_ORDER' as const, number: order.number, date: order.date ?? null })),
@@ -359,11 +443,15 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     totals: {
       // The lines' amounts include a deposit deducted; the copy shows the goods, then the deposit, then what is due.
       netMinor: invoice.netTotal,
-      vat: invoice.vatSummary.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat })),
+      vat: invoice.vatSummary.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat, reason: entry.legalRef ?? null })),
       grossMinor: invoice.grossTotal,
       ...(deposit > 0 ? { depositMinor: deposit } : {}),
     },
     invoice: { kind: invoice.docType, dueDate: due },
-    notes: invoice.causale,
+    paymentTerms: invoice.termsWords ?? null,
+    payment: invoicePaymentOf(invoice),
+    deliverTo: invoice.deliverTo ?? null,
+    sent: invoice.sent ?? null,
+    notes: invoice.paperCausale ?? invoice.causale,
   }
 }

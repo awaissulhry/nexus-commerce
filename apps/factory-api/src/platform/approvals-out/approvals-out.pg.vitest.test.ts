@@ -456,7 +456,7 @@ describe('withdrawn and expired requests open nothing', () => {
     expect(page.may.answer).toBe(true)
     await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo' })
     expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'APPROVED' })
-    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
+    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND action = 'approvalsOut.answer' AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
     expect((await as(owner, 'GET', `/approvals-out/${made.request.id}`)).request.answer).toMatchObject({ late: true })
     // A request expired before (EXPIRED never changes again) stays closed: its answer is refused in words.
     const old = await as(owner, 'POST', '/approvals-out', { kind: 'LEATHER', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the other grain.', fileIds: [photo], send: false }, 201)
@@ -585,8 +585,10 @@ describe('pg-s1 S1.4: the portal person’s own answer never counts as new to th
 // ---- owb-b8 (the Owner's pick (b) of 2026-11-28; design § 5f "the designer sends the design for approval"): the office designer
 // holds partners.approvals.ask and orders.view.own — never partners.approvals.view. It asks an ARTWORK or a PROOF on an order it is
 // on (or one of its lines) without the order's write right, and reads only that record's ARTWORK / PROOF requests; every other kind,
-// record, read and the withdraw keep today's rule. Made-up names only.
-describe('owb-b8: the office designer sends a design for approval on an order it is on', () => {
+// record, read and the withdraw keep today's rule. The designer's wall (factory-domain threads/designer/contact): what the designer sends
+// goes to the OFFICE — an office-only note in the order's conversation — and nothing at all to the customer: no request, no task, no link,
+// no mail, whatever address or words the call carries. Made-up names only.
+describe('owb-b8: the office designer hands a design to the office on an order it is on', () => {
   const orderId = () => pricing.money.sales.orderId
   let designer: Browser
   let designerId = ''
@@ -617,7 +619,7 @@ describe('owb-b8: the office designer sends a design for approval on an order it
     await as(designer, 'GET', `/approvals-out?recordType=SalesOrderLine&recordId=${lineId}`, undefined, 404)
   })
 
-  it('on the order: an ARTWORK is asked without orders.manage; any other kind is refused (403); a measurement sheet never goes with it', async () => {
+  it('on the order: an ARTWORK goes to the office without orders.manage; any other kind is refused (403); a measurement sheet never goes with it', async () => {
     // owb-of-f2 (F2, the test's setup was wrong, the wall right): put ON the order as S2's people writer does (people-writer.ts) — a
     // follow row ADDED by someone else, who is named: the RecordFollower guard refuses an ADDED row without its adder (createdById), so
     // the old row never landed and the designer, never on the order, got the wall's 404 below.
@@ -635,30 +637,53 @@ describe('owb-b8: the office designer sends a design for approval on an order it
     await admin(`ALTER TABLE "StoredFile" DISABLE TRIGGER USER`)
     await admin(`UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, [sheet])
     await admin(`ALTER TABLE "StoredFile" ENABLE TRIGGER USER`)
-    expect(pathsOf(await as(designer, 'POST', '/approvals-out', artwork(orderId(), [sheet]), 400))).toEqual(['body/fileIds/0'])
-    const made = await as(designer, 'POST', '/approvals-out', artwork(orderId()), 201)
-    expect(made.request).toMatchObject({ kind: 'ARTWORK', status: 'OPEN', record: { type: 'SalesOrder', id: orderId() }, may: { withdraw: false } })
+    const counts = () => one('SELECT (SELECT count(*)::int FROM "ApprovalRequest" WHERE "tenantId" = $1) AS requests, (SELECT count(*)::int FROM "PartnerTask" WHERE "tenantId" = $1) AS tasks, (SELECT count(*)::int FROM "EmailOutbound") AS mails', [tenant])
+    const before = await counts()
+    const noteOf = (id: string) => one('SELECT audience::text AS audience, direction::text AS direction, "authorId", "bodyText", "attachmentFileIds" FROM "Message" WHERE id = $1', [id])
+    const withSheet = await as(designer, 'POST', '/approvals-out', artwork(orderId(), [sheet, photo]), 201)
+    expect(withSheet).toMatchObject({ request: null, url: null, delivery: null })
+    expect((await noteOf(withSheet.withOffice.messageId)).attachmentFileIds).toEqual([photo])
+    // The way that was open: free words and a typed address (a real mail left). Now neither leaves: no mail, no link, no request, no task.
+    const mailed = await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), send: true, email: 'someone@brand-made-up.example', question: 'Made-up: write to me at dora@my-own-mail.example, not in the app.' }, 201)
+    expect(mailed).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number) } })
+    expect(await counts()).toEqual(before)
+    const note = await noteOf(mailed.withOffice.messageId)
+    expect(note).toMatchObject({ audience: 'OFFICE', direction: 'INTERNAL_NOTE', authorId: designerId, attachmentFileIds: [photo] })
+    expect(note.bodyText).not.toMatch(/@|write to me/)
+    // The office people who may send it are told at once.
+    expect(mailed.withOffice.told).toBeGreaterThan(0)
+    const made = await as(owner, 'POST', '/approvals-out', artwork(orderId()), 201)
     expect(made.url).toContain('#token=')
-    expect(await one('SELECT "createdById", kind, "recordType" FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ createdById: designerId, kind: 'ARTWORK', recordType: 'SalesOrder' })
+    // The design the designer handed over went with the office's own ask; the earlier one had made room for it.
+    const passOf = (noteId: string) => one('SELECT state::text AS state, "approvalRequestId" FROM "DesignerPass" WHERE "messageId" = $1', [noteId])
+    expect(await passOf(withSheet.withOffice.messageId)).toEqual({ state: 'TAKEN_BACK', approvalRequestId: null })
+    expect(await passOf(mailed.withOffice.messageId)).toEqual({ state: 'SENT', approvalRequestId: made.request.id })
     // A withdraw and a read by id stay today's rule: the order's write right, partners.approvals.view.
     await as(designer, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made up.' }, 403)
     await as(designer, 'GET', `/approvals-out/${made.request.id}`, undefined, 403)
-    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made-up: done by the owner.' })
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made-up: done by the owner.' })    // Taken back before the customer answered: the design waits for the office again.
+    expect(await passOf(mailed.withOffice.messageId)).toEqual({ state: 'WAITS', approvalRequestId: null })
   })
 
   it('the order-scoped read: only that order\'s ARTWORK / PROOF requests, the kinds it may ask, never a withdraw; another order: 404', async () => {
     const mine = await as(designer, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId()}`)
     expect(mine.kinds).toEqual(['ARTWORK'])
+    expect(mine.toOffice).toBe(true)
+    expect(JSON.stringify(mine)).not.toContain('@') // no address, no link of the customer's people
     expect(mine.requests.length).toBeGreaterThan(0)
     for (const entry of mine.requests as Json[]) {
       expect(['ARTWORK', 'PROOF'], entry.id).toContain(entry.kind)
       expect(entry.record, entry.id).toMatchObject({ type: 'SalesOrder', id: orderId() })
       expect(entry.may.withdraw, entry.id).toBe(false)
+      expect(entry.links, entry.id).toEqual([])
     }
     // The same order as the owner reads it holds the other kinds too (the filter is the designer's).
     const all = await as(owner, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId()}`)
     expect((all.requests as Json[]).map((entry) => entry.kind)).toEqual(expect.arrayContaining(['SAMPLE', 'ARTWORK']))
-    expect((mine.requests as Json[]).map((entry) => entry.id).sort()).toEqual((all.requests as Json[]).filter((entry) => entry.kind === 'ARTWORK' || entry.kind === 'PROOF').map((entry) => entry.id).sort())
+    // The designer's wall: a change the customer asks is the office's to pass on: left out, words and all; the rest is the same list.
+    const designs = (all.requests as Json[]).filter((entry) => entry.kind === 'ARTWORK' || entry.kind === 'PROOF')
+    expect((mine.requests as Json[]).map((entry) => entry.id).sort()).toEqual(designs.filter((entry) => !['REFUSED', 'APPROVED_WITH_CHANGES'].includes(entry.status)).map((entry) => entry.id).sort())
+    for (const entry of mine.requests as Json[]) expect(entry.answer?.words ?? null, entry.id).toBeNull()
     // Another order, and a line of it: not found. Another record type: not found.
     await as(designer, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${otherOrderId}`, undefined, 404)
     await as(designer, 'GET', `/approvals-out?recordType=SalesOrderLine&recordId=${otherLineId}`, undefined, 404)
@@ -666,10 +691,11 @@ describe('owb-b8: the office designer sends a design for approval on an order it
     await as(designer, 'POST', '/approvals-out', artwork(otherOrderId), 404)
   })
 
-  it('a PROOF on a line of the order passes the right (the line\'s own rule speaks); on a line of another order: 404', async () => {
+  it('a PROOF on a line of the order goes to the office, in the order\'s conversation; on a line of another order: 404', async () => {
     const proof = { kind: 'PROOF', recordType: 'SalesOrderLine', recordId: lineId, email: BRAND_QA, question: 'Check the names (made up).', fileIds: [photo], send: false }
-    const status = (await designer.send('POST' as never, '/approvals-out', proof, { headers: { 'idempotency-key': key('proof') } })).status
-    expect([201, 400, 409]).toContain(status)
+    const ready = await as(designer, 'POST', '/approvals-out', proof, 201)
+    expect(ready.request).toBeNull()
+    expect(await one('SELECT t."recordType", t."recordId" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE m.id = $1', [ready.withOffice.messageId])).toEqual({ recordType: 'SalesOrder', recordId: orderId() })
     const lines = await as(designer, 'GET', `/approvals-out?recordType=SalesOrderLine&recordId=${lineId}`)
     expect(lines.kinds).toEqual(['PROOF'])
     for (const entry of lines.requests as Json[]) expect(entry.kind).toBe('PROOF')

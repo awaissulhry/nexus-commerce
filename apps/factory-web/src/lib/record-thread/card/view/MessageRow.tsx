@@ -99,6 +99,8 @@ export interface RowMenu {
   readonly answerHref?: string | null
   /** Session 5 N24 (the floor's reply): only the quick Reply button beside the bubble — no arrow menu, no right-click menu; absent: both. */
   readonly quickOnly?: boolean
+  /** The host's own small buttons at the bubble's corner, before Reply (the designer's wall: "Pass to Dina"). */
+  readonly extra?: ReactNode
 }
 
 /** tw- W1.3: the row lights up after a jump (FLASH_MS), then says it ended. */
@@ -320,6 +322,7 @@ export function MessageRow({
   const quick =
     menu && !message.deleted ? (
       <>
+        {menu.extra ?? null}
         {rows.includes('reply') ? (
           <button type="button" className="fw-rt-quick" aria-label={t('act.reply')} title={t('act.reply')} onClick={() => menu.onPick('reply')}>
             <Reply size={13} aria-hidden />

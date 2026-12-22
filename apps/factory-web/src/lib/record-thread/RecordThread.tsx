@@ -5,7 +5,7 @@ import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
 import { AttachmentLines, AttachmentTray, ClipMenu, FromRecordPicker } from './attachments/view/AttachmentTray'
 import { MAIL_MAX, mailBytes, trayHeld, type DraftFile, type RecordFile } from './attachments/model'
-import { composerModes, keyMode, switchMode, type ComposerContext, type ComposerDraft, type SwitchNote } from './composer/model'
+import { composerModes, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote } from './composer/model'
 import { Composer } from './composer/view/Composer'
 import { LeaveConfirm } from './popups/view/Confirms'
 import { DraftLine } from './helpers/view/SavedReplies'
@@ -129,6 +129,8 @@ export interface RecordThreadSlots {
   // ---- end F-OP-201
   /** The Head (lib/record-thread/head): one row of two lines; not drawn without threads.read (its title alone then, with the pick). */
   head?: ReactNode
+  /** The designer's wall: the band under the head (who does not read this chat) and the cards over the box (what waits for the office). */
+  wall?: { readonly band: ReactNode; readonly cards: ReactNode } | null
   /** Saved replies ▾ beside the @ button. */
   helpers?: ReactNode
   /** The pop-ups the bands open (file viewer, Files view, the doors' dialogs): drawn after the column. */
@@ -164,7 +166,8 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const { composer } = model
   const party = composer.context.party?.name ?? composer.context.prospect?.name ?? ''
   const mode = composer.draft.mode
-  const tray = trayHeld(composer.files, mode)
+  const trayMode = trayModeOf(composer.context, mode) // the designer's wall
+  const tray = trayHeld(composer.files, trayMode)
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
   const extraHeld = tray ? attach(tray.key, tray.params) : lines ? send(lines.key, lines.params) : null
   const focusBox = () => requestAnimationFrame(() => column.current?.querySelector<HTMLTextAreaElement>('.fw-rt-cx-text')?.focus())
@@ -225,6 +228,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
         {model.feed.state !== 'forbidden' && slots?.head ? slots.head : place ? <PanelHead tools={<PanelPickMenu />} /> : slots?.top ? <TitleOnly pick={slots.top} /> : null}
         {/* tw- W2.1 (W-080, Z14): the pinned bar — the second and last band above the first message (S7). */}
         {model.feed.state !== 'forbidden' && model.pinned && model.pinned.length > 0 ? <PinnedBar pins={model.pinned} onJump={actions.onJump} /> : null}
+        {model.feed.state !== 'forbidden' ? slots?.wall?.band : null}
         {model.notice && (
           <div className="fw-rt-notice" role={model.notice.tone === 'danger' ? 'alert' : 'status'}>
             <Banner tone={model.notice.tone} onDismiss={actions.onDismissNotice}>
@@ -254,6 +258,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             ...(onFace ? { onFace } : {}), // owr-s1-4
           }}
         />
+        {model.feed.state !== 'forbidden' ? slots?.wall?.cards : null}
         {model.feed.state !== 'forbidden' && (
           <Composer
             context={composer.context}
@@ -265,7 +270,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             now={model.feed.now}
             recipients={<Recipients to={composer.to} cc={composer.cc} subject={composer.subject} contacts={composer.contacts} partyName={party} onChange={actions.onLines} />}
             tray={<AttachmentTray files={composer.files} partyName={party} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
-            lines={<AttachmentLines files={composer.files} mode={mode} partyName={party} canShare={composer.canShare} overMailLimit={mailBytes(composer.files) > MAIL_MAX} onShare={actions.onShareFile} onRemove={actions.onRemoveFile} />}
+            lines={<AttachmentLines files={composer.files} mode={trayMode} partyName={party} canShare={composer.canShare} overMailLimit={mailBytes(composer.files) > MAIL_MAX} onShare={actions.onShareFile} onRemove={actions.onRemoveFile} />}
             // tw- W2.3: the "+" — the files' rows, then the composer's own (Saved replies · Amount · For the floor).
             plus={(more) => <ClipMenu canUpload={composer.canUpload} canPick={composer.canPick} onFiles={actions.onFilesNow ?? actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
             onDraft={actions.onDraft}
@@ -284,7 +289,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             followUp={composer.followUp ? <FollowUpTick model={composer.followUp} onChange={actions.onFollowUp} /> : null}
           />
         )}
-        <FromRecordPicker open={model.pickerOpen ?? false} files={composer.recordFiles} mode={mode} partyName={party} record={composer.context.recordLabel} onClose={() => actions.onPicker(false)} onAdd={actions.onAddRecordFiles} />
+        <FromRecordPicker open={model.pickerOpen ?? false} files={composer.recordFiles} mode={trayMode} partyName={party} record={composer.context.recordLabel} onClose={() => actions.onPicker(false)} onAdd={actions.onAddRecordFiles} />
         <SendCheckDialog
           model={{
             open: Boolean(model.check),

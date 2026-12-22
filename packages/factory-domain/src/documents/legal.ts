@@ -19,33 +19,58 @@ import type { CompanyLegal, DocumentLanguage, PostalAddress } from './model'
  * For a company the number in the Registro delle imprese is its codice fiscale; REA is the economic and administrative
  * index number of the same office. A document is refused (legalProblems) while any line of c. 1 is missing: an issued
  * document without them would breach the article on every copy.
+ *
+ * A company whose registered office is in another country is not in the Registro delle imprese: it is asked for its name, its
+ * address and one tax number (its VAT number, else its tax number at home); a register entry is printed when it gives one, and
+ * its paper never says that it is the copy of an Italian e-invoice (compose.ts).
  */
 
 const SEPARATOR = ' · '
+
+/** The country a company's papers are made in: its registered office's, else the company's, else Italy. */
+export const companyCountry = (company: Pick<CompanyLegal, 'address' | 'country'>): string => {
+  const code = [company.address?.country, company.country].map((value) => value?.trim().toUpperCase() ?? '').find((value) => value !== '')
+  return code ?? 'IT'
+}
+
+/** Whether Italian law makes the company's papers (c.c. art. 2250, the e-invoice through SdI). */
+export const inItaly = (company: Pick<CompanyLegal, 'address' | 'country'>): boolean => companyCountry(company) === 'IT'
+
+/** The country a site stands in: its own address's, else its company's. */
+export const siteCountry = (site: { readonly address: unknown }, company: { readonly address: unknown; readonly country?: string | null }): string =>
+  companyCountry({ address: site.address as PostalAddress | null, country: companyCountry({ address: company.address as PostalAddress | null, country: company.country ?? null }) })
+
+/** An address a paper can print: street, city and country; the postal code too in Italy (some countries have none). */
+export const addressComplete = (address: PostalAddress | null | undefined): address is PostalAddress =>
+  !!address && filled(address.line1) && filled(address.city) && filled(address.country) && (filled(address.postalCode) || address.country.trim().toUpperCase() !== 'IT')
 
 /** An address on one line: "Via Esempio 1, 20121 Milano (MI)", the country added when it is not Italy. */
 export function addressLine(address: PostalAddress, language: DocumentLanguage): string {
   const street = [address.line1, address.line2].filter((part): part is string => typeof part === 'string' && part.trim() !== '').map((part) => part.trim())
   const province = address.province?.trim() ? ` (${address.province.trim()})` : ''
-  const place = `${address.postalCode.trim()} ${address.city.trim()}${province}`
+  const place = `${address.postalCode?.trim() ?? ''} ${address.city.trim()}${province}`.trim()
   const country = address.country.toUpperCase() === 'IT' ? [] : [countryName(address.country, language)]
   return [...street, place, ...country].join(', ')
 }
 
-const filled = (value: string | null | undefined): value is string => typeof value === 'string' && value.trim() !== ''
+function filled(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.trim() !== ''
+}
 
-/** What the company's row lacks for an art. 2250 document, as issues for the person who keeps the company. */
+/** What the company's row lacks for a printed document (art. 2250 in Italy), as issues for the person who keeps the company. */
 export function legalProblems(company: CompanyLegal, at = 'company'): Issue[] {
   const problems: Issue[] = []
   if (!filled(company.legalName)) problems.push({ path: `${at}/legalName`, message: 'The company needs its legal name (ragione sociale).' })
-  const address = company.address
-  if (!address || !filled(address.line1) || !filled(address.postalCode) || !filled(address.city) || !filled(address.country)) {
-    problems.push({ path: `${at}/address`, message: 'The company needs its registered office: street, postal code, city and country (c.c. art. 2250).' })
-  }
-  if (!filled(company.vatNumber)) problems.push({ path: `${at}/vatNumber`, message: 'The company needs its VAT number (partita IVA).' })
-  if (!filled(company.fiscalCode)) problems.push({ path: `${at}/fiscalCode`, message: 'The company needs its codice fiscale: it is its number in the Registro delle imprese (c.c. art. 2250).' })
-  if (!filled(company.reaOffice) || !filled(company.reaNumber)) {
-    problems.push({ path: `${at}/rea`, message: 'The company needs its Registro delle imprese office and REA number (c.c. art. 2250).' })
+  if (inItaly(company)) {
+    if (!addressComplete(company.address)) problems.push({ path: `${at}/address`, message: 'The company needs its registered office: street, postal code, city and country (c.c. art. 2250).' })
+    if (!filled(company.vatNumber)) problems.push({ path: `${at}/vatNumber`, message: 'The company needs its VAT number (partita IVA).' })
+    if (!filled(company.fiscalCode)) problems.push({ path: `${at}/fiscalCode`, message: 'The company needs its codice fiscale: it is its number in the Registro delle imprese (c.c. art. 2250).' })
+    if (!filled(company.reaOffice) || !filled(company.reaNumber)) {
+      problems.push({ path: `${at}/rea`, message: 'The company needs its Registro delle imprese office and REA number (c.c. art. 2250).' })
+    }
+  } else {
+    if (!addressComplete(company.address)) problems.push({ path: `${at}/address`, message: 'The company needs its address: street, city and country.' })
+    if (!filled(company.vatNumber) && !filled(company.fiscalCode)) problems.push({ path: `${at}/vatNumber`, message: 'The company needs its tax number (its VAT number, or its tax number at home).' })
   }
   if (company.shareCapital !== null && company.shareCapital !== undefined) {
     const capital = parseDecimal(company.shareCapital)
@@ -66,15 +91,20 @@ export function legalLines(company: CompanyLegal, language: DocumentLanguage): s
   const words = DOCUMENT_WORDS[language].legal
   const lines: string[] = []
   if (company.address) lines.push(`${words.registeredOffice}: ${addressLine(company.address, language)}`)
+  const italian = inItaly(company)
   const tax = [
     filled(company.vatNumber) ? `${words.vat} ${company.vatNumber.trim()}` : null,
-    filled(company.fiscalCode) ? `${words.fiscalCode} ${company.fiscalCode.trim()}` : null,
+    filled(company.fiscalCode) ? `${italian ? words.fiscalCode : words.taxNumberAbroad} ${company.fiscalCode.trim()}` : null,
   ].filter((part): part is string => part !== null)
   if (tax.length > 0) lines.push(tax.join(SEPARATOR))
-  const register = [
-    filled(company.reaOffice) && filled(company.fiscalCode) ? words.register(company.reaOffice.trim(), company.fiscalCode.trim()) : null,
-    filled(company.reaOffice) && filled(company.reaNumber) ? words.rea(company.reaOffice.trim(), company.reaNumber.trim()) : null,
-  ].filter((part): part is string => part !== null)
+  const register = (
+    italian
+      ? [
+          filled(company.reaOffice) && filled(company.fiscalCode) ? words.register(company.reaOffice.trim(), company.fiscalCode.trim()) : null,
+          filled(company.reaOffice) && filled(company.reaNumber) ? words.rea(company.reaOffice.trim(), company.reaNumber.trim()) : null,
+        ]
+      : [registerAbroad(company, language)]
+  ).filter((part): part is string => part !== null)
   if (register.length > 0) lines.push(register.join(SEPARATOR))
   const corporate = [
     company.shareCapital !== null && company.shareCapital !== undefined ? `${words.shareCapital} ${formatMajorAmount(company.shareCapital, company.currency, language)}` : null,
@@ -85,14 +115,20 @@ export function legalLines(company: CompanyLegal, language: DocumentLanguage): s
   return lines
 }
 
+/** The register entry of a company outside Italy, as it wrote it (the office and the number, either may stand alone); null: none. */
+function registerAbroad(company: CompanyLegal, language: DocumentLanguage): string | null {
+  const entry = [company.reaOffice, company.reaNumber].filter(filled).map((part) => part.trim())
+  return entry.length > 0 ? `${DOCUMENT_WORDS[language].legal.registerAbroad} ${entry.join(' ')}` : null
+}
+
 /** The legal line of every page's footer: name, VAT, REA and capital on one line (art. 2250 "negli atti e nella corrispondenza"). */
 export function legalFooter(company: CompanyLegal, language: DocumentLanguage): string {
   const words = DOCUMENT_WORDS[language].legal
   return [
     legalName(company, language),
     company.address ? `${words.registeredOffice}: ${addressLine(company.address, language)}` : null,
-    filled(company.vatNumber) ? `${words.vat} ${company.vatNumber.trim()}` : null,
-    filled(company.reaOffice) && filled(company.reaNumber) ? words.rea(company.reaOffice.trim(), company.reaNumber.trim()) : null,
+    filled(company.vatNumber) ? `${words.vat} ${company.vatNumber.trim()}` : !inItaly(company) && filled(company.fiscalCode) ? `${words.taxNumberAbroad} ${company.fiscalCode.trim()}` : null,
+    !inItaly(company) ? registerAbroad(company, language) : filled(company.reaOffice) && filled(company.reaNumber) ? words.rea(company.reaOffice.trim(), company.reaNumber.trim()) : null,
     company.shareCapital !== null && company.shareCapital !== undefined ? `${words.shareCapital} ${formatMajorAmount(company.shareCapital, company.currency, language)}` : null,
     company.soleShareholder === true ? words.soleShareholder : null,
   ]

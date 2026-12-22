@@ -91,7 +91,7 @@ async function officeSource(caller: CommandCaller, source: SourceRef, permission
 
 async function previewFacts(caller: CommandCaller, source: SourceRef) {
   const header = await officeSource(caller, source, SHIPPING_VIEW)
-  const company = await companyLegalOf(caller, header.companyId)
+  const company = await companyLegalOf(caller, header.companyId, { partyId: header.partyId })
   const facts = await caller.withClient((client) => readSourceFacts(client, header, company, serverClock.now()))
   return { header, company, facts }
 }

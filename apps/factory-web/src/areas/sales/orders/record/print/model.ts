@@ -56,6 +56,7 @@ export function startStateOf(preview: Pick<PrintPreview, 'state' | 'refused' | '
 export const PROBLEM_WORD_CODES = [
   'REVISION',
   'LABEL_TEMPLATE',
+  'LABEL_NUMBER',
   'WORK_CENTRES',
   'BOM',
   'CELLS',
@@ -96,6 +97,8 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   WORK_ORDERS: ['style', 'cause'],
   MAKING_SITE_INACTIVE: ['style'], // FR-2
   REVISION_OBSOLETE: ['style', 'revision'],
+  NO_LABEL: ['style'],
+  LABEL_NUMBER: ['style'],
 }
 
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
@@ -109,6 +112,12 @@ export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>):
     return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }
   }
   return { key: `start.problem.${problem.code}`, params }
+}
+
+/** The product a problem's label is made for ("Make the standard label" beside it); null: another problem. */
+export const labelStyleOf = (problem: Pick<PrintProblem, 'code' | 'params'>): string | null => {
+  const styleId = problem.code === 'NO_LABEL' || problem.code === 'LABEL_NUMBER' ? problem.params?.styleId : undefined
+  return typeof styleId === 'string' ? styleId : null
 }
 
 /** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */
@@ -226,12 +235,16 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   return null
 }
 
-/** The start's body: the version read, the material reason and (owr-ov-b1) the kit's override, each only when it is asked for. */
-export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version'>, reason: string): StartBody {
-  if (!reasonShown(preview)) return { version: preview.version }
+/**
+ * The start's body: the version read, the material reason and (owr-ov-b1) the kit's override, each only when it is asked for; `leaveNoTeam`:
+ * the person said no to the one team the window names.
+ */
+export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version' | 'onlyTeam'>, reason: string, leaveNoTeam = false): StartBody {
+  const team = leaveNoTeam && preview.onlyTeam ? { noTeam: true as const } : {}
+  if (!reasonShown(preview)) return { version: preview.version, ...team }
   const words = reason.trim()
   const codes = codesOf(preview)
-  return { version: preview.version, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(codes.length > 0 ? { override: { reason: words, codes: [...codes] } } : {}) }
+  return { version: preview.version, ...team, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(codes.length > 0 ? { override: { reason: words, codes: [...codes] } } : {}) }
 }
 
 // ---- Print again ---------------------------------------------------------------------------------------------------------------

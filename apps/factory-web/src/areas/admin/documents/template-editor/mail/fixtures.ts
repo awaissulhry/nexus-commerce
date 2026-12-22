@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import { inShell } from '../../../shared/fixtures'
-import { DEMO } from '../../doc-templates/fixtures'
+import { DEMO } from '../../mail-templates/fixtures'
 import { EVENTS, mailPreviewOf, SERVICE_IT_V2, SERVICE_IT_V3, TRACKING_EN_ALL, TRACKING_EN_ALL_V2 } from '../../mail-templates/fixtures'
 import { mailDraftOf } from '../model'
 import { MailTemplateEditorView, type MailEditorModel } from '../view/MailTemplateEditorView'

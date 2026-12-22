@@ -14,7 +14,7 @@ import { floorVersionsOf, slotsOf } from '../../planning/schedule/store'
 import type { Reader } from '../../planning/store'
 import { legalGateFor } from '../../people/privacy/gate'
 import { minimumGroupSizeFor } from '../../people/privacy/groups'
-import { ofLines, sendersOf } from '../calls/store'
+import { ofLines } from '../calls/store'
 import { wipFor } from '../scans/progress'
 import { officeContextOf, readDaily, siteFor, sitesFor, type ReportSite } from './daily'
 import { everyPartySites } from '../work-orders/scope' // B-PR-07
@@ -66,12 +66,7 @@ async function linesOfSite(db: Reader, site: ReportSite, now: Date) {
 
   // As the line's own list of open calls (calls/reads.ts lineBoard): those sent from its stations, and those from no station that went to
   // its team leaders.
-  const calls = await db.helpCall.findMany({ where: { AND: [await ofLines(db, lineIds), { status: { in: [...OPEN_CALL_STATUSES] } }] }, select: { siteId: true, stationId: true, lineId: true, note: true } })
-  const senderOf = await sendersOf(db, calls)
-  const openCalls = calls.map((call) => {
-    const sender = senderOf(call)
-    return { lineId: sender.stationId === null ? call.lineId : sender.lineId }
-  })
+  const openCalls = await db.helpCall.findMany({ where: { ...ofLines(lineIds), status: { in: [...OPEN_CALL_STATUSES] } }, select: { lineId: true } })
   const absent = await absentByLine(db, site, lineIds, today)
 
   // The plan: the slots of the version the floor works to now that reach into today, on these lines.

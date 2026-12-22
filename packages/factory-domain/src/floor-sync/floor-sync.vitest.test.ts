@@ -6,7 +6,7 @@ import { isFloorPermission } from '../events/define'
 import { FLOOR_DOCUMENT_KINDS } from '../numbering/kinds'
 import { FLOOR_SYNC_KINDS, ONLINE_ONLY_ACTIONS, QUEUED_ACTIONS, offlineBehaviourOf } from './kinds'
 import { FLOOR_SYNC_DISCARD, FLOOR_SYNC_VIEW } from './permissions'
-import { CLIENT_EVENT_ID, errorRefusal, inDeviceOrder, isOwnRefusal, moduleRefusal, otherWorkerRefusal, summaryOf } from './rules'
+import { callsFirst, CLIENT_EVENT_ID, errorRefusal, inDeviceOrder, isOwnRefusal, moduleRefusal, otherWorkerRefusal, summaryOf } from './rules'
 
 describe('what queues offline and what waits for the network', () => {
   it('queues the scan, cut, bundle and machine problem actions, each under a floor permission the floor roles may hold', () => {
@@ -85,6 +85,17 @@ describe('refusals in words, one fix, final or not', () => {
   })
 })
 
+describe('a call for help never waits behind another action', () => {
+  it('goes first, with the steps of the calls saved before it, each part in its order', () => {
+    const event = (seq: number, kind: string) => ({ seq, kind })
+    const queue = [event(1, 'production.scan.report'), event(2, 'andon.call.answer'), event(3, 'production.scan.undo'), event(4, 'andon.call.send'), event(5, 'andon.call.answer')]
+    const { calls, rest } = callsFirst(queue)
+    expect(calls.map((one) => one.seq)).toEqual([2, 4])
+    expect(rest.map((one) => one.seq)).toEqual([1, 3, 5])
+    expect(callsFirst([event(1, 'andon.call.answer'), event(2, 'plant.report')]).calls).toEqual([])
+  })
+})
+
 describe('what an event was, for the lists', () => {
   it('keeps known facts only: no money, no person', () => {
     expect(summaryOf('production.scan.report', { code: 'BN-AB-000123-7', good: 18, scrap: [{ reason: 'STAIN', quantity: 2 }], rework: [], workerId: 'x', price: 9 })).toEqual({ code: 'BN-AB-000123-7', good: 18, scrap: 2, rework: 0 })
@@ -103,6 +114,13 @@ describe("whose refused action it is (Statuto dei Lavoratori art. 4: others' are
     expect(isOwnRefusal({ workerId: 'w1' }, viewer)).toBe(true)
     expect(isOwnRefusal({ workerId: 'w2' }, viewer)).toBe(false)
     expect(isOwnRefusal({ workerId: null }, viewer)).toBe(false)
+  })
+
+  it('a call for help that did not go out and names nobody is told to whoever is at the tablet, a named one only to its person', () => {
+    const viewer = { workerId: 'w1', subject: 'WORKER' as const }
+    expect(isOwnRefusal({ workerId: null, kind: 'andon.call.send' }, viewer)).toBe(true)
+    expect(isOwnRefusal({ workerId: 'w2', kind: 'andon.call.send' }, viewer)).toBe(false)
+    expect(isOwnRefusal({ workerId: null, kind: 'production.scan.report' }, viewer)).toBe(false)
   })
 
   it("at a station site: every refused action of the tablet", () => {

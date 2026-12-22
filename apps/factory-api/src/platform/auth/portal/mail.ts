@@ -23,7 +23,7 @@ import { systemContext } from '../../outbox/system'
  *   2. the text and HTML (factory-domain auth/portal/mail.ts) hold the 6-digit code and, for a sign-in, the link, in the
  *      person's language, with the company's footer;
  *   3. one command writes the EmailOutbound row (QUEUED; the record is the person, `User`; template auth.portal_sign_in or
- *      auth.portal_step_up; the subject never holds the code) with its audit row — NO body, NO code, NO link;
+ *      auth.portal_step_up, or auth.portal_tries_ended, which holds neither; the subject never holds the code) with its audit row — NO body, NO code, NO link;
  *   4. deliverOutbound claims and sends it through the gateway (SES; the FAKE account's in-memory mailbox locally and in
  *      tests), SENT or FAILED with why. Not retried by a job (the body was never stored): the person asks for a new code.
  * The code and the link exist in the sent mail only: never in a row, an audit entry, an event, a receipt or a log.
@@ -32,6 +32,7 @@ import { systemContext } from '../../outbox/system'
 export type PortalMessage =
   | { readonly kind: 'sign_in'; readonly tenantId: string; readonly companyId: string; readonly userId: string; readonly to: string; readonly code: string; readonly link: string; readonly expiresAt: Date }
   | { readonly kind: 'step_up'; readonly tenantId: string; readonly companyId: string; readonly userId: string; readonly to: string; readonly code: string; readonly expiresAt: Date }
+  | { readonly kind: 'tries_ended'; readonly tenantId: string; readonly companyId: string; readonly userId: string; readonly to: string; readonly tries: number }
 
 export interface PortalMailer {
   deliver(message: PortalMessage): Promise<void>
@@ -69,7 +70,9 @@ export function portalMailer(options: { readonly database: FactoryDatabase; read
       const mail =
         message.kind === 'sign_in'
           ? composePortalMail({ template: PORTAL_MAIL_TEMPLATES.sign_in, recipientName, portalName: facts.portalName, code: message.code, link: message.link, expiresAt: message.expiresAt }, context)
-          : composePortalMail({ template: PORTAL_MAIL_TEMPLATES.step_up, recipientName, portalName: facts.portalName, code: message.code, expiresAt: message.expiresAt }, context)
+          : message.kind === 'step_up'
+            ? composePortalMail({ template: PORTAL_MAIL_TEMPLATES.step_up, recipientName, portalName: facts.portalName, code: message.code, expiresAt: message.expiresAt }, context)
+            : composePortalMail({ template: PORTAL_MAIL_TEMPLATES.tries_ended, recipientName, portalName: facts.portalName, tries: message.tries }, context)
       const templateKey = PORTAL_MAIL_TEMPLATES[message.kind]
       const to = normalizeAddress(message.to)
       const from = fromLine(identity, null)

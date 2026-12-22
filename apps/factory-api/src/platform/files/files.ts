@@ -15,6 +15,9 @@ import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import { systemContext } from '../outbox/system'
 import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's record read: ./record-scope.ts)
+import { holdsFile, passedFile } from '../threads/designer-wall' // the designer's wall
+import { ownOrderHolds } from '../threads/order-wall'
+import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
 import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on a group's files for a portal reader too
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
@@ -55,10 +58,11 @@ import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
 import { fileRecordScope, reachesFileRecord } from './record-scope'
+import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
 import { fileRecordParty } from './record-scope' // B-OF-014 (c): a line's file is shared through its order's customer
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-OF-014 (c)
-import { MADE_WORDS, madePapersOf } from './made' // B-OF-012 (order files tab): papers Nexus made are never deleted, born-priced stay priced
+import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order files tab): papers Nexus made are never deleted, born-priced stay priced
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
@@ -128,12 +132,12 @@ const PRICED = { priced: true } as const satisfies Prisma.StoredFileSelect
 
 /** What each audience's role may read (its hidden columns left out: a forgotten one would fail loudly). */
 export const SELECT_FOR = {
-  office: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, floorSiteId: true, partyId: true, legalHold: true, scanEngine: true, scanFinding: true, seriesId: true, sourceFileId: true },
+  office: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, /* the designer's wall: whose file */ createdById: true, floorSiteId: true, partyId: true, legalHold: true, scanEngine: true, scanFinding: true, seriesId: true, sourceFileId: true },
   floor: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, floorSiteId: true },
   partner: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, partyId: true, seriesId: true },
 } as const satisfies Record<string, Prisma.StoredFileSelect>
 
-export type Row = Prisma.StoredFileGetPayload<{ select: typeof COMMON }> & { floorSiteId?: string | null; partyId?: string | null; legalHold?: boolean; scanEngine?: string | null; scanFinding?: string | null } & DepthColumns
+export type Row = Prisma.StoredFileGetPayload<{ select: typeof COMMON }> & { createdById?: string | null; floorSiteId?: string | null; partyId?: string | null; legalHold?: boolean; scanEngine?: string | null; scanFinding?: string | null } & DepthColumns
 /** B-W2b-160: the depth columns, read by the selects above (a module's own select may leave them out). */
 type DepthColumns = { versionNo?: number; supersededAt?: Date | null; thumbnailKey?: string | null; seriesId?: string | null; sourceFileId?: string | null; category?: FileCategory | null; /* B-CP-014 */ priced?: boolean }
 export type OfficeRow = Prisma.StoredFileGetPayload<{ select: (typeof SELECT_FOR)['office'] }>
@@ -295,11 +299,33 @@ export const seesPricesOf = (context: RequestContext): boolean => seesPrices(act
  * ./record-scope.ts — a line through its order or quote, a work order's record through its customer, any table naming its
  * party through that party; a customer-carrying record whose customer cannot be read opens only for every-customer readers.
  */
-async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null }): Promise<boolean> {
+// The designer's wall (platform/threads/designer-wall holdsFile): a file named with its `kind` and `visibility` that is the customer's
+// words (a voice note, a file of its general conversation) is as unknown to a factory designer as a wrong id.
+async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
-  return reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)
+  if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
+  // the factory reads files too).
+  if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false
+  // An order's files open to a factory designer only while they are on it (its thread, its page and its files are one thing).
+  if (found.kind === 'record' && designsSomewhere(actorOf(context)) && !(await caller.withClient(async (client) => ownOrderHolds(client, context, await orderOfFile(client, record), found.scope)))) return false
+  if (record.kind === undefined || record.visibility === undefined || found.kind !== 'record' || !holdsFile(actorOf(context), found.recordType, found.scope, { kind: record.kind, visibility: record.visibility, createdById: record.createdById ?? null })) return true
+  // A word of the customer the office passed on to this designer brings its own file.
+  const { id: fileId } = record
+  return fileId !== undefined && (await caller.withClient((client) => passedFile(client, context.actorId, fileId)))
+}
+/** The record a file stands on; a line's file is its order's. */
+async function orderOfFile(client: FactoryClient, record: { readonly recordType: string; readonly recordId: string }): Promise<{ readonly type: string; readonly id: string }> {
+  const line = record.recordType === 'SalesOrderLine' && isUuid(record.recordId) ? await client.salesOrderLine.findUnique({ where: { id: record.recordId }, select: { orderId: true } }) : null
+  return line ? { type: 'SalesOrder', id: line.orderId } : { type: record.recordType, id: record.recordId }
+}
+/** What the wall asks of a file. */
+interface WordsFile {
+  readonly kind: string
+  readonly visibility: readonly string[]
+  readonly createdById?: string | null
 }
 // ---- end B-TH-029
 
@@ -1004,7 +1030,9 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   )) as Row[]
   // fix-wall-1: outside the office a file whose content is another customer's is left out, uncounted (none for the office).
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
-  const open = listed.filter((row) => !walled.has(row.id))
+  // The designer's wall: a customer's voice notes (and the files of its general conversation) are its words: left out, unannounced.
+  const words = context.audience === 'office' && listed.some((row) => row.kind === 'AUDIO' || record.recordType === 'Party') ? await caller.withClient((client) => fileRecordScope(client, context.tenantId, record)) : null
+  const open = listed.filter((row) => !walled.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
   const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).
@@ -1046,6 +1074,8 @@ export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, f
   assertTransition(fileMachine, before.status, 'DELETED', { legalHold: before.legalHold, retainUntil: before.retainUntil, now: runtime.clock.now() })
   // B-OF-012: a paper Nexus made (a generated document, an invoice's file, a proof of delivery, a return label) is never removed.
   if ((await caller.withClient((client) => madePapersOf(client, [fileId]))).size > 0) throw new ConflictError(MADE_WORDS.delete)
+  // A picture papers were made with stays: a look is used again, a paper is made later.
+  if (await caller.withClient((client) => onPapers(client, before))) throw new ConflictError(MADE_WORDS.picture)
   const { result } = await command(
     caller,
     { name: 'files.delete', idempotencyKey, input: { fileId, ...input }, record: { type: 'StoredFile', id: fileId, expectedVersion: input.version } },

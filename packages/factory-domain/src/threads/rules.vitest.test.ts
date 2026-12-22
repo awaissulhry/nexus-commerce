@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askExcerpt, DESIGNER_ASK_EXCERPT, designerAskAuthor, designerAskNote, designerAskWords, isDesignerAskNote, mayAskOn } from './designer/rules' // B-CP-079
+import { designerAskAuthor, designerAskNote, designerAskWords, isDesignerAskNote, mayAskOn } from './designer/rules' // B-CP-079
 import { EVENT_DEFINITIONS } from '../events/catalogue' // B-CP-079
 import { InvalidStateError } from '../core/errors'
 import { assertTransition } from '../state/machine'
@@ -93,12 +93,8 @@ describe('thread status', () => {
 
 // ---- B-CP-079 (customer page plan C7, D12; lead pick B6) ------------------------------------------------------------------------
 describe('B-CP-079: asking the factory designer', () => {
-  it('quotes at most the first 80 characters of the message, on one line, cut with "…"', () => {
-    expect(askExcerpt('  Made-up:\n  a short question  ')).toBe('Made-up: a short question')
-    const long = `${'x'.repeat(DESIGNER_ASK_EXCERPT)}and a price of 410.00 after it`
-    expect(askExcerpt(long)).toBe(`${'x'.repeat(DESIGNER_ASK_EXCERPT)}…`)
-    expect([...askExcerpt('é'.repeat(100))]).toHaveLength(DESIGNER_ASK_EXCERPT + 1)
-    expect(designerAskNote('Brand Alpha', 'Made-up: the logo?')).toBe('Brand Alpha chiede al designer della fabbrica · asks the factory designer: «Made-up: the logo?»')
+  it('its note says who asks, never the customer\'s words (a designer on the order reads the office\'s notes)', () => {
+    expect(designerAskNote('Brand Alpha')).toBe('Brand Alpha chiede aiuto con la grafica · asks for help with the graphics')
   })
 
   it('knows its own note by its shape: a SYSTEM internal note by "<customer> (portal)"', () => {

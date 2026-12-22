@@ -58,6 +58,7 @@ export function LinesTab({ invoice, model, actions, depth }: { invoice: Invoice;
         <LinesCard invoice={invoice} model={model} actions={actions} />
         <TotalsCard invoice={invoice} model={model} actions={actions} />
       </div>
+      {depth?.paper}
     </div>
   )
 }
@@ -83,7 +84,7 @@ function ChecksCard({ invoice, model, actions, precheck }: { invoice: Invoice; m
     if (fix === 'series' && OFFICE_PAGES.has('/admin/documents') && model.can.viewNumbering)
       return (
         <Button size="sm" variant="link" asChild>
-          <Link href={`${model.prefix}/admin/documents`}>{t('checks.fix.series')}</Link>
+          <Link href={`${model.prefix}/admin/documents?view=numbers`}>{t('checks.fix.series')}</Link>
         </Button>
       )
     if (fix === 'lines' && model.can.manageInvoices)

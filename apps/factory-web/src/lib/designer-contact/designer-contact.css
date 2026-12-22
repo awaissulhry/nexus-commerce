@@ -1,0 +1,86 @@
+/* The designer's wall (lib/designer-contact): the small menu and its chip, the cards over the writing box, the band, the marks on a message.
+   Tokens only, so light and dark are theirs. */
+
+.fw-dc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--nds-border);
+  border-radius: 14px;
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+.fw-dc-chip.is-button { cursor: pointer; }
+.fw-dc-chip.is-button:hover { box-shadow: 0 0 0 1px currentColor; }
+.fw-dc-chip.is-button:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-dc-chip.is-pass { background: var(--nds-grid-tone-blue-bg); border-color: var(--nds-grid-tone-blue-rule); color: var(--nds-grid-tone-blue-fg); }
+.fw-dc-chip.is-write { background: var(--nds-grid-tone-emerald-bg); border-color: var(--nds-grid-tone-emerald-rule); color: var(--nds-grid-tone-emerald-fg); }
+
+.fw-dc-panel { max-inline-size: min(380px, calc(100vw - 24px)); }
+.fw-dc-menu { display: grid; gap: 10px; inline-size: 100%; }
+.fw-dc-title { margin: 0; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.fw-dc-steps { display: grid; gap: 8px; }
+.fw-dc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fw-dc-key { min-inline-size: 48px; color: var(--nds-text-2); font-size: 12.5px; }
+.fw-dc-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12.5px; color: var(--nds-text-2); }
+.fw-dc-note > svg { flex: none; margin-block-start: 2px; }
+.fw-dc-note.is-bad { color: var(--nds-danger-text); }
+
+/* ── the cards over the box ── */
+.fw-dc-cards { display: grid; gap: 8px; max-block-size: 44vh; overflow: auto; margin: 0; padding: 8px 12px; list-style: none; border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+.fw-dc-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--nds-grid-tone-violet-rule); border-radius: 10px; background: var(--nds-surface); }
+.fw-dc-card.is-change { border-color: var(--nds-grid-tone-orange-rule); }
+.fw-dc-card-h { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--nds-text); }
+.fw-dc-own { display: grid; gap: 6px; margin-inline-start: 15%; padding: 10px 12px; border: 1px dashed var(--nds-grid-tone-emerald-fg); border-radius: 10px; background: var(--nds-surface); }
+.fw-dc-own.is-no { border-color: var(--nds-border); }
+.fw-dc-own.is-shown { margin-inline: 0 15%; border-style: solid; border-color: var(--nds-grid-tone-orange-rule); }
+.fw-dc-own-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: var(--nds-font-weight-semibold); color: var(--nds-grid-tone-emerald-fg); }
+.fw-dc-own.is-no .fw-dc-own-h { color: var(--nds-text-2); }
+.fw-dc-own.is-shown .fw-dc-own-h { color: var(--nds-grid-tone-orange-fg); }
+.fw-dc-words { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nds-text); }
+.fw-dc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fw-dc-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fw-dc-pic,
+.fw-dc-file { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--nds-border-subtle); border-radius: 8px; background: var(--nds-surface-sunken); color: var(--nds-text-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fw-dc-pic { inline-size: 88px; block-size: 88px; padding: 0; overflow: hidden; }
+.fw-dc-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.fw-dc-file { min-block-size: 32px; padding: 0 10px; }
+.fw-dc-pic:focus-visible,
+.fw-dc-file:focus-visible,
+.fw-dc-link:focus-visible,
+.fw-dc-passto:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+
+/* ── the designer's band, under the chat's head ── */
+.fw-dc-band { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-block-end: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: 13px; }
+.fw-dc-band > span { flex: 1 1 auto; min-inline-size: 0; }
+
+/* ── on a message ── */
+.fw-dc-mark { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 8px; font-size: 12px; color: var(--nds-text-2); }
+.fw-dc-design { color: var(--nds-text); font-size: 13px; font-weight: var(--nds-font-weight-semibold); }
+.fw-dc-design[data-done] { color: var(--nds-success-text); }
+.fw-dc-link { padding: 0; border: 0; background: transparent; color: var(--nds-primary); font: inherit; text-decoration: underline; cursor: pointer; }
+.fw-dc-passto { display: inline-flex; align-items: center; gap: 5px; min-block-size: 24px; padding: 0 8px; border: 1px solid var(--nds-border); border-radius: 12px; background: var(--nds-surface); color: var(--nds-primary); font: inherit; font-size: 12px; font-weight: var(--nds-font-weight-semibold); white-space: nowrap; cursor: pointer; }
+.fw-dc-passto:hover { background: var(--nds-primary-soft); }
+
+/* ── the customer's page and the list of every open contact ── */
+.fw-dc-people { display: grid; margin: 0; padding: 0; list-style: none; }
+.fw-dc-person { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-block: 10px; border-block-start: 1px solid var(--nds-border-subtle); }
+.fw-dc-person > .fw-dc-who { display: grid; flex: 1 1 160px; min-inline-size: 0; }
+.fw-dc-who > small { color: var(--nds-text-2); }
+.fw-dc-table { inline-size: 100%; border-collapse: collapse; }
+.fw-dc-table th { padding: 8px 10px; text-align: start; font-size: 12.5px; font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }
+.fw-dc-table td { padding: 8px 10px; border-block-start: 1px solid var(--nds-border-subtle); }
+.fw-dc-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-block-start: 10px; color: var(--nds-text-2); }
+@media (max-width: 640px) {
+  .fw-dc-own { margin-inline-start: 0; }
+  .fw-dc-own.is-shown { margin-inline-end: 0; }
+  .fw-dc-table thead { display: none; }
+  .fw-dc-table tr { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-block: 8px; border-block-start: 1px solid var(--nds-border-subtle); }
+  .fw-dc-table td { padding: 0; border: 0; }
+}

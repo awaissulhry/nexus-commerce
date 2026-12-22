@@ -71,6 +71,13 @@ export const CALL_LIMITS = Object.freeze({
   /** A queued call keeps the tablet's time when it is at most 2 minutes ahead of the server and 12 hours behind. */
   aheadMs: 2 * 60_000,
   behindMs: 12 * 60 * 60_000,
+  /** A press that is at most a minute old when it arrives was made now; an older one was kept on the device and comes late. */
+  nowMs: 60_000,
+  /**
+   * Two presses of one kind on one device that names nobody, at most a minute apart, are one person pressing twice; further apart they
+   * may be two people, and each is a call. Short on purpose: one alarm too many costs a question, one too few hides a hurt person.
+   */
+  samePressMs: 60_000,
   types: 50,
 })
 
@@ -156,7 +163,8 @@ export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', wo
 
 export const CALL_REFUSALS = Object.freeze({
   NO_STATION: refusal('NO_STATION', 'This tablet stands at no station, so a call cannot say where help is needed.', 'An administrator places the tablet at a station (Admin › Devices); call out loud or use the line lamp meanwhile.'),
-  ALL_OPEN: refusal('ALL_OPEN', 'Your call did not go out: every station already carries an open call of this kind.', 'Call out loud now, or use the line lamp. Then try again, or tap another kind of help.'),
+  // The one call that cannot go out: a site where nothing is set up yet has nobody to send it to (the same code, so the screens know it).
+  SITE_WITHOUT_STATION: refusal('NO_STATION', 'Your call did not go out: this site has no station yet.', 'Call out loud now, or use the line lamp. Then tell the office.'),
   TYPE_INACTIVE: refusal('TYPE_INACTIVE', 'This kind of call is switched off at the site.', 'Pick another tile, or ask the office to switch it on again (Floor rules & codes).'),
   NOT_THIS_STATION: refusal('NOT_THIS_STATION', 'This call was sent from another station: only that station closes it here.', 'A team leader or the office answers it from the line view or Help calls.'),
   SOLVED: refusal('SOLVED', 'This call is solved already.', 'Send a new call if help is still needed.'),
@@ -279,6 +287,9 @@ export function sentAtOf(deviceTime: Date | null, now: Date): Date {
   if (ahead > CALL_LIMITS.aheadMs || -ahead > CALL_LIMITS.behindMs) return now
   return ahead > 0 ? now : deviceTime
 }
+
+/** Was it pressed now, not kept on the device and sent later? Null: nobody knows when, so it does not count as now. */
+export const isPressedNow = (pressedAt: Date | null, now: Date): boolean => pressedAt !== null && now.getTime() - pressedAt.getTime() <= CALL_LIMITS.nowMs
 
 // ---- the line view and the line TV --------------------------------------------------------------------------------------
 

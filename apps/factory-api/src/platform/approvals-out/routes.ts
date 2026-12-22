@@ -20,6 +20,7 @@ import {
   withdrawContract,
 } from './contract'
 import { manifest } from './manifest'
+import { designToOffice } from './design-to-office'
 import { askApproval, officeRequest, recordRequests, withdrawApproval } from './office'
 // B-PR-30a/30b: decide for the customer, and put its answer back.
 import { decideForParty, reverseAnswer } from './override'
@@ -32,6 +33,9 @@ import { decideForParty, reverseAnswer } from './override'
  */
 export default defineRoutes('approvals-out', manifest, async (app) => {
   app.post('/approvals-out', { schema: askContract }, async (request, reply) => {
+    // The designer's wall: a designer's finished design goes to the office, which sends it to the customer (./design-to-office.ts).
+    const withOffice = await designToOffice(request, request.body, idempotencyKeyFrom(request))
+    if (withOffice) return reply.code(201).send({ request: null, url: null, delivery: null, withOffice })
     const answer = await askApproval(request, request.body, idempotencyKeyFrom(request))
     return reply.code(201).send(answer)
   })

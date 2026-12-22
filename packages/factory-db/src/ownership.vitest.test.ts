@@ -148,6 +148,8 @@ describe('model ownership', () => {
       'Department', // owb-b1: a department of the factory (product.json)
       'DepositCancellationRule',
       'DepositRequest',
+      'DesignerContact', // a factory designer's contact with a customer (designer-contact.json)
+      'DesignerPass', // what goes between them through the office
       'DesignerShare', // N22: what the brand shares with the designers (brand-privacy.json)
       'Device',
       'DeviceEnrolment',
@@ -156,6 +158,7 @@ describe('model ownership', () => {
       'DispatchManifest',
       'DispositionCode',
       'DistributorNotice',
+      'DocumentLook', // how a company's papers look (config.json)
       'DocumentTemplate',
       'DueTimer',
       'EarningsEntry',
@@ -365,6 +368,11 @@ describe('model ownership', () => {
       'OvertimeAgreement',
       'OvertimeEntry',
       'OvertimeRequest',
+      'Package',
+      'PackageLine',
+      'PackageLineOffer',
+      'PackageRule',
+      'PackageStep',
       'PackagingDefault',
       'PackagingType',
       'Parcel',

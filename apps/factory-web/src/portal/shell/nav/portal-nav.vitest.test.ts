@@ -152,7 +152,7 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
     // B-TH-222: a customer's request opens its own page (its true state and its thread).
     // B-TH-253: a project opens its own page for every kind that has projects (customer, supplier, workshop); never a guest.
     // gh-c (glitch hunt C12): an approval opens Waiting for you on it; a declaration we ask opens Documents › We ask for.
-    expect(RECORD_PAGES.filter((page) => page.built).map((page) => page.type)).toEqual(['SalesOrder', 'Inquiry', 'PurchaseOrder', 'SubcontractOrder', 'ShipNotice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder', 'PartyAddress', 'Invoice', 'ApprovalRequest', 'SupplierDeclarationRequest', 'Project'])
+    expect(RECORD_PAGES.filter((page) => page.built).map((page) => page.type)).toEqual(['SalesOrder', 'Inquiry', 'PurchaseOrder', 'SubcontractOrder', 'Package', 'ShipNotice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder', 'PartyAddress', 'Invoice', 'ApprovalRequest', 'SupplierDeclarationRequest', 'Project'])
     for (const kind of ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'] as const) expect(recordPageOf([kind], 'ApprovalRequest', 'a1')).toBe('/waiting?decide=a1')
     expect(recordPageOf(['GUEST'], 'ApprovalRequest', 'a1')).toBeNull()
     expect(recordPageOf(['SUPPLIER'], 'SupplierDeclarationRequest', 'd1')).toBe('/documents#requested')

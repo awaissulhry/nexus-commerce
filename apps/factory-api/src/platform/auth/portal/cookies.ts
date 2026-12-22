@@ -24,10 +24,10 @@ export function portalCookieOf(request: FastifyRequest): string | null {
   return typeof value === 'string' && value !== '' ? value : null
 }
 
-/** Sets the portal cookie until the session's end, and the CSRF cookie with the office's lifetime (the same token). */
+/** Sets the portal cookie until the session's end, and the CSRF cookie (the same token) with the office's lifetime, or as long as a kept session. */
 export function setPortalCookies(reply: FastifyReply, token: string, csrfToken: string, maxAgeMs: number): void {
   void reply.setCookie(PORTAL_COOKIE, token, { ...base, httpOnly: true, maxAge: Math.max(0, Math.floor(maxAgeMs / 1000)) })
-  void reply.setCookie(CSRF_COOKIE, csrfToken, { ...base, httpOnly: false, maxAge: Math.floor(SESSION_LIFETIME.absoluteMs / 1000) })
+  void reply.setCookie(CSRF_COOKIE, csrfToken, { ...base, httpOnly: false, maxAge: Math.floor(Math.max(SESSION_LIFETIME.absoluteMs, maxAgeMs) / 1000) })
 }
 
 /** Clears the portal cookie only (an office session in the same browser keeps its CSRF token). */

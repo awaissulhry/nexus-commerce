@@ -23,7 +23,7 @@ describe('owr-s2-mounts (A47): the design window on the order page', () => {
   it('the state it reads: the warning in the flow words, the resend with the override, closed after a send', () => {
     const flow = read('./band/use-order-flow.ts')
     expect(flow).toContain("warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning")
-    expect(flow).toContain('onSend: (override: OverrideInput) => onSendDesign(override), onClose: () => setDesignWarnings(null)')
+    expect(flow).toContain('onSend: (override: OverrideInput) => sendDesignNow(override), onClose: () => setDesignWarnings(null)')
     expect(flow).toContain('...(override ? { override } : {})')
   })
   it('its words exist in both languages: the act and the warning', () => {

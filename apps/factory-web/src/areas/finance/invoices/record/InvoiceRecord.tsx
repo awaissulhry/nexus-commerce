@@ -49,6 +49,9 @@ import { StampDutyCheck } from '../stamp-duty/StampDutyCheck'
 import { DEPTH } from '../test-mode/depth'
 import { TestModeBanner } from '../test-mode/TestModeBanner'
 import { DepthWord } from '../test-mode/view/DepthWord'
+// A draft's paper: its look, and the words of the look's own columns.
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { InvoicePaperCard } from '../../../admin/documents/looks/invoice/InvoicePaperCard'
 // B-W2b-GB02 (G152): the declaration of intent a draft rests on.
 import { DeclarationPick } from '../intent/DeclarationPick'
 // ---- B-TH-268: the docked thread on the invoice (RecordFrame; Activity's tools in its "⋯") ----
@@ -252,6 +255,8 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         carry: <DepositCarry invoice={value} />,
         creditWarning: (reason) => <VatTimeLimit invoiceId={value.id} reason={reason} />,
         more: (value.docType === 'TD01' || value.docType === 'TD24') && value.status !== 'DRAFT' ? [{ id: 'debit', label: <DepthWord k="debit.menu" />, disabled: !!debitWait, description: debitWait ?? undefined, onSelect: () => setDebitOpen(true) }] : [],
+        // A self-invoice is no paper to a customer.
+        paper: value.status === 'DRAFT' && !isSelfInvoiceDocType(value.docType) ? <InvoicePaperCard invoiceId={value.id} version={value.version} prefix={prefix} onVersion={(version) => void (current.current && setValue({ ...current.current, version }))} /> : null,
         dialogs: debitOpen ? <DebitNote kind="debit" fixed={{ id: value.id, number: value.number, partyName: value.party.legalName }} onClose={() => setDebitOpen(false)} /> : null,
       }
     : undefined

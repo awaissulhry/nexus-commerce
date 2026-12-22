@@ -13,7 +13,7 @@ import { actorOf, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { ownerKey, workingCalendarsFor } from '../calendars/service'
 import { recordLabelOf } from './labels'
-import { mayOnThread, wallScopesOf } from './records'
+import { mayOnThread, readsCustomerWords, wallScopesOf } from './records'
 // owb- po2.4 (R20): the designer wall on an order's conversation.
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { ORDER_THREAD_TYPES, orderWallFilter } from './order-wall'
@@ -179,7 +179,8 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
     if (!waitsOnSide(row.recordType, query.side, roles.get(row.partyId) ?? [])) return false // session 5: + a floor bridge
     const scope = scopeOf(row)
     const gate = viewGateOf(row.recordType)
-    if (gate === null || !mayOnThread(actor, THREADS_READ, row.recordType, scope)) return false
+    // The designer's wall: what waits is the customer's words: a designer who does not read them has nothing that waits.
+    if (gate === null || !mayOnThread(actor, THREADS_READ, row.recordType, scope) || !readsCustomerWords(actor, row.recordType, scope)) return false
     return ORDER_THREAD_TYPES.has(row.recordType) ? wall({ type: row.recordType, id: row.recordId }, scope) : can(actor, gate, scope)
   })
   return { rows, complete }
@@ -329,7 +330,8 @@ export async function listFloorQuestions(caller: CommandCaller, query: FloorQues
     const rows = candidates.filter((row) => {
       const gate = viewGateOf(row.recordType)
       const scope = scopeOf(row)
-      return gate !== null && mayOnThread(actor, THREADS_READ, row.recordType, scope) && can(actor, gate, scope)
+      // The designer's wall: a question in a chat with the brand is the customer's conversation too.
+      return gate !== null && mayOnThread(actor, THREADS_READ, row.recordType, scope) && readsCustomerWords(actor, row.recordType, scope) && can(actor, gate, scope)
     })
     const page = rows.slice(0, limit)
     const labels = await Promise.all(page.map((row) => recordLabelOf(client, row.recordType, row.recordId)))

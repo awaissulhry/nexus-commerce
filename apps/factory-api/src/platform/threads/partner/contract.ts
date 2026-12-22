@@ -53,6 +53,8 @@ export const partnerMessageView = output({
     mine: z.boolean(),
     /** owr-s1-1: a factory writer the portal does not name ("The factory"). Optional for the web's typed demo data. */
     hidden: z.boolean().optional(),
+    /** The designer's wall: the office wrote it for one of its designers ("from our designer"); never who. */
+    fromDesigner: z.boolean().optional(),
   }),
   /**
    * owr-s1-2 (the S1 lead's contract change; look rows r19, r20): the writer's Face key — the key the profile route opens: `u:<userId>`
@@ -123,6 +125,8 @@ export const partnerThreadView = output({
   composer: composerView,
   /** B-TH-027: the person's own reading ("New since your last visit"); null: no message yet. Always sent; optional for the web's typed demo data. */
   reading: output({ lastReadMessageId: id().nullable(), newCount: z.number().int(), firstNewMessageId: id().nullable() }).nullable().optional(),
+  /** The designer's wall: who of the factory's designers writes with the customer on this order now (first names); absent: none. */
+  designers: z.array(z.string()).optional(),
 })
 
 // ---- B-TH-027: the person read the conversation up to a message (default the newest shared with them) ---------------------

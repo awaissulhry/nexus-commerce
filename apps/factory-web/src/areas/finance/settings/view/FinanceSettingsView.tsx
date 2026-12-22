@@ -373,7 +373,7 @@ function ArchiveCard({ company }: { company: CompanySettings }) {
 
 function SeriesCard({ company, model }: { company: CompanySettings; model: FinanceSettingsModel }) {
   const t = useT('finance')
-  const href = OFFICE_PAGES.has('/admin/documents') && model.can.viewNumbering ? `${model.prefix}/admin/documents` : null
+  const href = OFFICE_PAGES.has('/admin/documents') && model.can.viewNumbering ? `${model.prefix}/admin/documents?view=numbers` : null
   return (
     <Card padded className="fw-fin-card">
       <h2 className="fw-fin-h2">{t('settings.series.title')}</h2>

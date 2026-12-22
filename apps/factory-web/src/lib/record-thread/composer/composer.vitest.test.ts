@@ -6,9 +6,9 @@ import { scanText } from '../../testing/brand-scan'
 import { OFFICE_PEOPLE } from '../demo-data'
 import { everyCase, leftKeys, render, textOf } from '../parts/testing'
 import { designScreen } from './fixtures'
-import { boxState, composerModes, floorOffered, floorTooLong, heldReason, keyMode, mentionsOf, startDraft, switchMode, type ComposerContext, type ComposerDraft } from './model'
+import { boxState, composerModes, draftForAudience, floorOffered, floorTooLong, heldReason, keyMode, mentionsOf, startDraft, switchMode, type ComposerContext, type ComposerDraft } from './model'
 // B-TH-236 / B-TH-237
-import { floorLocked, sendKey, toCustomer } from './model'
+import { floorLocked, sendKey, toCustomer, trayModeOf } from './model'
 import { replyAudienceOf, swapNumbers, withSavedReply } from './model' // th-backend-g step 1
 import { aboutOf, aboutRefOf, aboutWords, bodyWithAbout, OFFICE_ONLY_ABOUT, withAbout, withoutAbout } from './model' // F-SA-265
 import { Composer } from './view/Composer'
@@ -852,6 +852,29 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
     expect(textOf(composer(ORDER, draft({ mode: 'reply' })))).toContain('The customer reads this.')
   })
 
+  it('an answer to a message of the floor goes to the floor: another reader lets the reply go, said; a finished work holds Send before the press', async () => {
+    const { answersFloor, draftForAudience, heldReason } = await import('./model')
+    const link = { kind: 'reply', messageId: 'm-1', who: 'Made-up Worker', at: '2026-12-01T08:00:00.000Z', audience: 'note', forFloor: true } as const
+    const answer = draft({ body: 'The black one', forFloor: true, link })
+    expect(answersFloor(answer)).toBe(true)
+    expect(heldReason(answer, ORDER)).toBeNull()
+    expect(heldReason({ ...answer, link: { ...link, floorOver: true } }, ORDER)).toEqual({ key: 'held.floorOver' })
+    for (const [audience, note] of [['office', 'switch.floorReply'], ['customer', 'switch.quote']] as const) {
+      const switched = draftForAudience(answer, audience, ['note', 'portal'], OFFICE_PEOPLE, true)
+      expect(switched.draft.link, audience).toBeUndefined()
+      expect(switched.notes, audience).toContainEqual({ key: note })
+      expect(switched.draft.body).toBe('The black one')
+    }
+    // The other way: an answer to the office's own note, turned to the floor (a work order's own chat is one conversation: the link stays).
+    const note = draft({ body: 'x', link: { ...link, forFloor: undefined } as never })
+    expect(draftForAudience(note, 'floor', ['note'], OFFICE_PEOPLE, true)).toMatchObject({ draft: { forFloor: true }, notes: [{ key: 'switch.replyFloor' }] })
+    expect(draftForAudience(note, 'floor', ['note'], OFFICE_PEOPLE).draft.link).toBeDefined()
+    for (const locale of ['en', 'it'] as const) {
+      const t = translatorFor(locale, wordsFor(locale, ['record-thread-composer'])['record-thread-composer']!)
+      for (const key of ['held.floorOver', 'switch.floorReply', 'switch.replyFloor', 'refusal.WORK_ORDER_OVER']) expect(t(key), key).not.toBe(key)
+    }
+  })
+
   it('For the floor on an order: Send says so; several work orders — "Which work order?" (the ONE bar) picks one', () => {
     const floor = render(createElement(Composer, { context: ORDER, draft: draft({ forFloor: true, body: 'Cut 40.' }), onDraft: () => undefined, onSend: () => undefined }))
     expect(floor).toContain('aria-label="Send to the floor"')
@@ -862,10 +885,27 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
     expect(textOf(pick)).toContain('WO-2026-0312')
   })
 
+  it("the answer to a worker's question: the box says whose, it goes to that basket, and another reader lets the question go", () => {
+    const ask = { callId: 'call-1', basket: 'B-0405', what: 'Logo missing' }
+    const start = startDraft({ ...ORDER, portal: true }, { chat: true, floor: true, ask })
+    expect(start).toEqual({ mode: 'note', body: '', forFloor: true, ask })
+    const box = textOf(render(createElement(Composer, { context: ORDER, draft: { ...start, body: 'On the left arm.' }, onDraft: () => undefined, onSend: () => undefined })))
+    expect(box).toContain('Answer to the worker')
+    expect(box).toContain('B-0405 · Logo missing')
+    expect(box).toContain('The worker reads this on the basket they asked about.')
+    // Words always, also with a picture; and no longer than the worker's page keeps.
+    expect(heldReason(start, ORDER, { hasFiles: true })).toEqual({ key: 'held.empty' })
+    expect(heldReason({ ...start, body: 'x'.repeat(503) }, ORDER)).toEqual({ key: 'held.tooLong', params: { count: 3 } })
+    expect(draftForAudience({ ...start, body: 'Hi.' }, 'floor', ['note', 'portal'], [], true).draft.ask).toEqual(ask)
+    for (const reader of ['office', 'customer'] as const) expect(draftForAudience({ ...start, body: 'Hi.' }, reader, ['note', 'portal'], [], true).draft.ask, reader).toBeUndefined()
+    const container = readFileSync(new URL('../../../areas/_shared/record-thread/use-record-thread.ts', import.meta.url), 'utf8')
+    expect(container).toContain('void sendAnswer(now, now.draft.ask)')
+  })
+
   it('the office container sends a floor note on an order to floor-notes, a voice note on the chat voice route', () => {
     const container = readFileSync(new URL('../../../areas/_shared/record-thread/use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain("if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {")
-    expect(container).toContain('await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}) }, newIdempotencyKey())')
+    expect(container).toContain('await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}), ...(answers ? { replyToMessageId: answers } : {}) }, newIdempotencyKey())')
     expect(container).toContain('const options = floorPickOf(error)')
     expect(container).toContain('const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience })')
     expect(container).toContain("if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())")
@@ -966,5 +1006,29 @@ describe('owr-s1-14 — the panel\'s field in focus and its reply bar, as the de
     expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \{\s*border-radius: 6px;\s*background: var\(--nds-surface-raised\);\s*color: var\(--nds-text\);\s*\}/)
     expect(css).toMatch(/\.fw-cp\.is-portal \.fw-rt-cx-bar\.is-link \{\s*font-size: 13\.5px;\s*\}/)
     expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \.fw-rt-cx-quote > b \{\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+  })
+})
+
+// ---- the designer's wall: words for the customer that the office passes on ----------------------------------------------------------------
+describe('the designer\'s wall — "You pass it on": the box for the customer says who sends it', () => {
+  const PASSES: ComposerContext = { ...ORDER, can: { post: true, email: false, manage: false }, portal: true, passOn: true }
+  it('the chip, the line under the box and Send say that the office sends it; no voice note there; an office note is as ever', () => {
+    expect(composerModes(PASSES)).toEqual(['note', 'portal'])
+    const html = render(createElement(Composer, { context: PASSES, draft: draft({ mode: 'portal', body: 'Is the logo 18 or 22 cm wide?' }), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }))
+    const text = textOf(html)
+    expect(text).toContain(`To ${BRAND_ALPHA.tradeName}, the office sends it`)
+    expect(text).toContain(`The office reads it first, then sends it to ${BRAND_ALPHA.tradeName}.`)
+    expect(text).not.toContain('The customer reads this.')
+    expect(html).toContain('aria-label="Give it to the office"')
+    const empty = (mode: 'note' | 'portal') => render(createElement(Composer, { context: PASSES, draft: draft({ mode }), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }))
+    expect(empty('portal')).not.toContain('Record a voice message')
+    expect(textOf(empty('note'))).toContain('Only the office reads this note.')
+  })
+  it('its files are the office\'s until the office sends them: the tray asks for no share', () => {
+    expect(trayModeOf(PASSES, 'portal')).toBe('note')
+    expect(trayModeOf(ORDER, 'portal')).toBe('portal')
+    // One who may write: the message itself shows their files.
+    expect(trayModeOf({ sharesOwn: true }, 'portal')).toBe('note')
+    expect(trayModeOf(PASSES, 'note')).toBe('note')
   })
 })

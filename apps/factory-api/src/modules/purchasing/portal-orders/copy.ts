@@ -66,7 +66,9 @@ export async function portalOrderCopy(request: FastifyRequest, orderId: string, 
   })
   const { order, lines, head, held } = own
   const tenantCaller = systemCallerOf(request)(session.tenantId)
-  const company = await companyLegalOf(tenantCaller, order.companyId)
+  // The look of the day it was sent: an old order keeps it, however often its copy is made.
+  const sent = await tenantCaller.withClient(async (tenant) => (held ? await tenant.purchaseOrderRevision.findFirst({ where: { purchaseOrderId: order.id, revision: order.revision - 1 }, select: { sentAt: true } }) : await tenant.purchaseOrder.findUnique({ where: { id: order.id }, select: { sentAt: true } })))
+  const company = await companyLegalOf(tenantCaller, order.companyId, { partyId: null, ...(sent?.sentAt ? { at: sent.sentAt } : {}) })
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', 'The copy of this order cannot be made right now: ask the buyer.', [...problems])
   const today = dayOf(order.orderDate)!

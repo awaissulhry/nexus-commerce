@@ -334,6 +334,10 @@
     },
     "keys": {
       "fold": "Fold or unfold the sites of the company on the row"
+    },
+    "zones": {
+      "usual": "Usual ones",
+      "others": "Every other time zone"
     }
   },
   "company": {
@@ -642,7 +646,9 @@
       "copy": "Copy link",
       "copied": "Copied",
       "copyFailed": "Could not copy: select the link and copy it.",
-      "linkFor": "Sign-in link for {email}"
+      "linkFor": "Sign-in link for {email}",
+      "customers": "Only people of our office. A person of a brand or a shop gets their login on Customers:",
+      "customersAction": "New brand…"
     },
     "held": {
       "noSite": "Add a site first: a floor worker belongs to one."
@@ -748,7 +754,11 @@
       "badgeHow": "Badge & PIN › Issue badge (shown once, printed at once).",
       "pinStep": "Give a first PIN",
       "pinHow": "Badge & PIN › Reset PIN: a temporary PIN; the worker chooses their own at the first sign-in.",
-      "next": "Open Badge & PIN"
+      "next": "Open Badge & PIN",
+      "languageOn": "{language} is switched on for {site}",
+      "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
+      "languageLetter": "Open the letter…",
+      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language."
     },
     "bulk": {
       "suspend_one": "Suspend {count}",
@@ -1090,7 +1100,7 @@
       },
       "designer": {
         "name": "Factory designer",
-        "description": "Works on logos, artwork and samples with customers; sees no money."
+        "description": "Works on logos, artwork and samples for the office; sees no money, reaches customers only through the office."
       },
       "operator": {
         "name": "Operator",
@@ -1603,7 +1613,7 @@
     "documents_view": "Preview a company's document layouts",
     "documents_branding_manage": "Change a company's branding: logo, accent colour, sender name for mail, portal name",
     "documents_required_manage": "Say which documents a record type must have before a status move, and whether a missing one blocks it",
-    "documents_templates_manage": "Write, publish and retire the document and e-mail templates",
+    "documents_templates_manage": "Change how the papers look, for everybody or one customer, and write, publish and retire the e-mail templates",
     "print_view": "See a site's printers and print jobs",
     "print_labels": "Print labels",
     "print_documents": "Print documents",
@@ -1713,6 +1723,8 @@
     "shipping_labels_void": "Void a carrier label",
     "shipping_freight_manage": "Set the freight charged to customers",
     "shipping_evidence_manage": "Keep the intra-EU transport evidence",
+    "shipping_packages_answer": "Answer the packages customers ask for, and make one for a customer who called",
+    "shipping_packages_propose": "At the packing bench: swap in the same piece of another order, propose anything else to the office",
     "shipping_packaging_manage": "Keep packaging types and carton marks",
     "shipping_holds_manage": "Put shipments on hold and release them",
     "shipping_holds_release": "Release money and system holds on shipments",
@@ -2114,7 +2126,6 @@
     "portal_salesOrders_view": "See your organisation's orders: status and dates, the promised date and why it moved, what is still to ship, shipments and tracking, production progress when shared",
     "portal_purchaseOrders_view": "See our purchase orders: lines, dates, versions and what changed, a copy without prices; answer them when you may approve",
     "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
-    "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
     "portal_payments_view": "See what your organisation has to pay: open invoices and deposits, due dates and the statement of account",
     "portal_payments_pay": "Pay an open invoice or deposit online, by card or SEPA Direct Debit",
     "portal_customerDocuments_view": "See your organisation's documents: delivery papers, order confirmations and quotes (with prices only for roles that show prices), other shared files; preview and download them, each download recorded",
@@ -2126,7 +2137,7 @@
     "portal_payments_notify": "Tell the factory you paid for an order (how much, when, how, with the receipt); the factory checks it",
     "production_baskets_takeBackOwn": "Take back the give this floor device just made (a basket given to a person who held none), within the Undo time and while nobody changed it",
     "threads_groups_manage": "Start, rename, re-picture and delete any chat group of the customers the person reaches, add or take out its people, and read every group",
-    "threads_groups_manageOwn": "Start a chat group with a customer's people; rename, re-picture and add or take out the people of a group the person started, never delete one; read every group of the customers the person reaches; in a chat with the factory floor, show a waiting file to the customer or to the floor",
+    "threads_groups_manageOwn": "Start a chat group with a customer's people; rename, re-picture and add or take out the people of a group the person started, never delete one; read every group of the customers the person reaches; in a chat with the factory floor, show a waiting file to the customer or to the floor; open and stop the contact of a factory designer with a customer, and pass on what goes between them",
     "threads_erased_read": "Read the old text of a message deleted for everyone; every reading is written down",
     "portal_chatGroups_manage": "Start, rename and re-picture the organisation's chat groups, add or take out people, delete a group one started before the factory wrote in it; read every group of the organisation",
     "portal_chatGroups_start": "Start a chat group of your organisation with only you in it (a Buyer adds people); read only the groups you are in",
@@ -2135,11 +2146,11 @@
     "portal_brandCustomers_manage": "Keep the organisation's own customers: add, change, archive or delete one, link orders, record payments (amounts only for roles that show prices), export the book or erase a customer",
     "portal_designerShares_manage": "Decide what the designers see: share prices, addresses or the contact details of the organisation's own customers with its designers and the factory's, always or on one order, and stop it at any time. The factory cannot switch it",
     "portal_privateDetails_view": "See the delivery and billing addresses of the organisation's orders and the contact details of its own customers. Without it (a Designer) a person sees them only when the customer's Admin shares them",
+    "portal_packages_send": "Ask for packages of the organisation's pieces, change them, take them back, and answer the factory's changes",
     "portal_boxes_receive": "Mark the boxes of the organisation's shipments as received, and undo it. With the last box the shipment is delivered",
     "portal_addresses_view": "See your organisation's delivery addresses",
     "portal_addresses_manage": "Add or archive your organisation's delivery addresses and choose the default one",
     "portal_salesOrders_ask": "Ask the factory to change or cancel your organisation's orders within the cut-off rules, and withdraw a request while it waits",
-    "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
     "portal_supplierDocuments_view": "See the documents we ask your organisation for, with why and by when, and your documents with our check and their expiry; send one when you may upload",
     "portal_supplierProfile_view": "See your organisation's company data, addresses and contacts, and the changes waiting for our check",
     "portal_supplierProfile_change": "Send changes of your organisation's addresses and contacts for our check; they apply once the buyer approves them",
@@ -2161,7 +2172,6 @@
     "portal_production_view": "See your organisation's orders in production: stage, expected date, health and who acts next; pieces, gates and dates and quality as far as the factory shares them",
     "portal_production_urgency": "Mark your organisation's orders in production urgent or regular within the urgent quota and before cutting, and order the urgent ones; beyond that it is an ask the factory answers",
     "portal_projects_view": "See the projects of your organisation the factory added you to: name, status and target date, your own records linked to them and the messages shared with you",
-    "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
     "sales_measurements_view": "See measurements sent by link and open the body photos (each opening recorded)",
     "sales_measurements_manage": "Send riders a measurement link and set when their body photos are deleted",
     "sales_samples_view": "See sample rounds, their sample work orders and shipments",

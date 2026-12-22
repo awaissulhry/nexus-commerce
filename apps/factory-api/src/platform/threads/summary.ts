@@ -13,7 +13,9 @@ import type { PartnerReader, PartnerRecord } from '../search/partner/view'
 import { partnerViewOf, viewFits } from '../search/partner/views'
 import { recordLabelOf } from './labels'
 import { mayOnThread, resolveRecord, THREAD_RECORDS } from './records'
-import { contextOf, officeRecord, type RecordRef } from './threads'
+import { openedRecord } from './office-record'
+import { orderWallHolds } from './order-wall'
+import { contextOf, type RecordRef } from './threads'
 
 /**
  * B-TH-076 (threads plan TH-6, X-G01; design PL5 "the summary row", O-REC-ANY.summary-F01, P-ANY.summary; walls W09, W34): one
@@ -327,8 +329,7 @@ export async function readRecordSummary(caller: CommandCaller, record: RecordRef
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   return caller.withClient(async (client) => {
-    const { scope, thread } = await officeRecord(client, record)
-    if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+    const { scope, thread } = await openedRecord(client, context, record)
     // ---- follow-up (th9-web-b): the party a reply reaches — the thread's when it exists, else the one it will be made with (the record's
     // own party; none for a record never shared: officeRecord already leaves a work order's, hold's or NCR's wall party out).
     const partyId = thread ? thread.partyId : scope.partyId
@@ -340,7 +341,7 @@ export async function readRecordSummary(caller: CommandCaller, record: RecordRef
     if (read?.parent && isUuid(read.parent.id)) {
       // The parent only when the person may open it too (its own scope; a work order's, hold's or NCR's through its wall party).
       const parentScope = await resolveRecord(client, read.parent.type, read.parent.id)
-      if (parentScope && mayOnThread(actor, THREADS_READ, read.parent.type, parentScope)) {
+      if (parentScope && mayOnThread(actor, THREADS_READ, read.parent.type, parentScope) && (await orderWallHolds(client, context, read.parent, parentScope))) {
         parent = { recordType: read.parent.type, recordId: read.parent.id, type: recordTypeWordsOf(read.parent.type), label: await recordLabelOf(client, read.parent.type, read.parent.id) }
       }
     }

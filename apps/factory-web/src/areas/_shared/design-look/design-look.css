@@ -1,0 +1,18 @@
+/* "Look and send…": the design as large as the window lets it, on the page's own ground (the tokens carry light and dark). */
+.fw-look-pic {
+  display: grid;
+  place-items: center;
+  min-block-size: 200px;
+  padding: 12px;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: 12px;
+  background: var(--nds-surface-sunken);
+}
+.fw-look-pic img { max-inline-size: 100%; max-block-size: min(56vh, 620px); object-fit: contain; display: block; border-radius: 6px; }
+.fw-look-none { display: grid; justify-items: center; gap: 12px; color: var(--nds-text-2); text-align: center; }
+.fw-look-none p,
+.fw-look-says { margin: 0; color: var(--nds-text-2); }
+.fw-look-file { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 10px 0 0; color: var(--nds-text-2); }
+.fw-look-file b { color: var(--nds-text); font-weight: 600; overflow-wrap: anywhere; }
+.fw-look-file > :last-child { margin-inline-start: auto; }
+.fw-look-says { margin-block-start: 12px; }

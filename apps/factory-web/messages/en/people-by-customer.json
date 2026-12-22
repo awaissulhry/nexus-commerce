@@ -1,7 +1,7 @@
 {
   "intro": {
     "title": "You decide which factory people work for which customer.",
-    "body": "The customer and sales then pick only from these people, for a group or for an order. A customer reads the name of a factory person only when you gave that person to that customer."
+    "body": "The customer and sales then pick only from these people, for a group or for an order. A customer reads the name of a factory person only when you gave that person to that customer; a designer’s name only when you also allowed a contact (the list below)."
   },
   "readOnly": "Only the owner and an admin change this page. You can read it.",
   "dismiss": "Dismiss",

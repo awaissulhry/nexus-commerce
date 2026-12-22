@@ -6,7 +6,8 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type RequestContext } from '../../core/context'
-import { mayOnThread, mayShare } from './records'
+import { mayOnThread, mayShare, readsCustomerWords } from './records'
+import { wordsWhere } from './designer-wall' // the designer's wall
 import { wallScopeOf, wallScopesOf } from './records' // B-PR-08a part 2
 import { contextOf, type RecordRef } from './threads' // B-PR-08a part 2: scopeOfThread → wallScopeOf
 // B-OP-061 (order page dock A2): whether the reader may read each record's thread — the thread page's own check.
@@ -92,6 +93,7 @@ function newWhere(threadId: string, who: Who, after: { at: Date; id: string } | 
       who.office ? { OR: [{ authorId: null }, { authorId: { not: who.userId } }] } : { audience: 'PARTNER' },
       { eventKey: null }, // owb- po2.3: a quiet line is never unread
       notHiddenFor(who.userId), // owr-s1-2 (R18): what the person deleted for themselves is never new to them
+      { erasures: { none: {} } }, // deleted for everyone: nothing new to read
       after ? { OR: [{ at: { gt: after.at } }, { at: after.at, id: { gt: after.id } }] } : {},
     ],
   }
@@ -105,10 +107,10 @@ export async function newToReaderWhere(client: Reader, threadId: string, who: Wh
 // ---- end B-TH-079
 
 /** The reader's reading of one thread (see the module's head). */
-export async function readingOf(client: Reader, threadId: string, who: Who): Promise<Reading> {
+export async function readingOf(client: Reader, threadId: string, who: Who, /* the designer's wall (./designer-wall wordsWhere) */ words: Prisma.MessageWhereInput = {}): Promise<Reading> {
   const mark = await markOf(client, threadId, who.userId)
   const after = mark?.lastReadMessage ? { at: mark.lastReadMessage.at, id: mark.lastReadMessageId } : null
-  const where = newWhere(threadId, who, after)
+  const where: Prisma.MessageWhereInput = { AND: [newWhere(threadId, who, after), words] }
   const [newCount, first] = await Promise.all([client.message.count({ where }), client.message.findFirst({ where, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { id: true } })])
   return { lastReadMessageId: mark?.lastReadMessageId ?? null, newCount, firstNewMessageId: first?.id ?? null }
 }
@@ -205,13 +207,15 @@ async function readableThread(client: Reader, context: RequestContext, record: R
   if (context.audience !== 'office' && !mayShare(record.type)) return null
   const thread = await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: THREAD_SCOPE })
   // B-PR-08a part 2: a work order's, hold's or NCR's thread (office only: refused above for anyone else) through its wall party.
-  if (!thread || !mayOnThread(actorOf(context), THREADS_READ, record.type, await wallScopeOf(client, thread))) return null
-  return thread
+  if (!thread) return null
+  const scope = await wallScopeOf(client, thread)
+  if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope) || !(await orderWallHolds(client, context, record, scope))) return null
+  return { ...thread, words: context.audience === 'office' ? wordsWhere(actorOf(context), record.type, scope) : {} } // the designer's wall
 }
 
 /** The message a mark moves to: the one named (of this thread, readable by the person), else the newest the person may read. */
-async function targetOf(client: Reader, threadId: string, who: Who, messageId: string | undefined): Promise<{ id: string; at: Date } | null> {
-  const where: Prisma.MessageWhereInput = { AND: [{ threadId }, who.office ? {} : { audience: 'PARTNER' }, messageId ? { id: messageId } : {}] }
+async function targetOf(client: Reader, threadId: string, who: Who, words: Prisma.MessageWhereInput, messageId: string | undefined): Promise<{ id: string; at: Date } | null> {
+  const where: Prisma.MessageWhereInput = { AND: [{ threadId }, who.office ? {} : { audience: 'PARTNER' }, words, messageId ? { id: messageId } : {}] }
   return client.message.findFirst({ where, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true, at: true } })
 }
 
@@ -226,7 +230,7 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
   const found = await caller.withClient(async (client) => {
     const thread = await readableThread(client, context, record)
     if (!thread) throw new NotFoundError('Record not found.')
-    const target = await targetOf(client, thread.id, who, body.messageId)
+    const target = await targetOf(client, thread.id, who, thread.words, body.messageId)
     if (body.messageId && !target) throw new ValidationError('Not a message of this conversation.', [{ path: 'body/messageId', message: 'Not a message of this conversation.' }])
     return { thread, target }
   })
@@ -236,7 +240,7 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
     const ahead = !mark?.lastReadMessage || mark.lastReadMessage.at < target.at || (mark.lastReadMessage.at.getTime() === target.at.getTime() && mark.lastReadMessageId < target.id)
     if (ahead) await command(caller, { name: 'threads.markRead', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: target.id } }, async (tools) => ({ moved: await moveMark(tools, found.thread, who, target, true) }))
   }
-  return { reading: await caller.withClient((client) => readingOf(client, found.thread.id, who)) }
+  return { reading: await caller.withClient((client) => readingOf(client, found.thread.id, who, found.thread.words)) }
 }
 
 /** POST /threads/<type>/<id>/unread (office): new again from `messageId` on — the mark moves to the message before it, or goes. */
@@ -250,9 +254,9 @@ export async function markThreadUnread(caller: CommandCaller, record: RecordRef,
     return found
   })
   await command(caller, { name: 'threads.markUnread', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: body.messageId } }, async (tools) => {
-    const from = await tools.tx.message.findFirst({ where: { id: body.messageId, threadId: thread.id }, select: { id: true, at: true } })
+    const from = await tools.tx.message.findFirst({ where: { AND: [{ id: body.messageId, threadId: thread.id }, thread.words] }, select: { id: true, at: true } })
     if (!from) throw new ValidationError('Not a message of this conversation.', [{ path: 'body/messageId', message: 'Not a message of this conversation.' }])
-    const before = await tools.tx.message.findFirst({ where: { threadId: thread.id, OR: [{ at: { lt: from.at } }, { at: from.at, id: { lt: from.id } }] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true, at: true } })
+    const before = await tools.tx.message.findFirst({ where: { AND: [{ threadId: thread.id, OR: [{ at: { lt: from.at } }, { at: from.at, id: { lt: from.id } }] }, thread.words] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true, at: true } })
     if (before) {
       if (!(await moveMark(tools, thread, who, before, false))) tools.audit({ action: 'threads.markUnread', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { moved: 'NONE' } })
       return { moved: true }
@@ -262,7 +266,7 @@ export async function markThreadUnread(caller: CommandCaller, record: RecordRef,
     tools.audit({ action: 'threads.markUnread', recordType: 'ThreadRead', recordId: mark?.id ?? thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { moved: 'UNREAD' } })
     return { moved: mark !== null }
   })
-  return { reading: await caller.withClient((client) => readingOf(client, thread.id, who)) }
+  return { reading: await caller.withClient((client) => readingOf(client, thread.id, who, thread.words)) }
 }
 
 export interface UnreadCount {
@@ -334,6 +338,8 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
     // ---- end B-OP-061
     if (readable.length === 0) return { counts: new Map<string, { newCount: number; lastAt: Date | null }>(), readableOf }
     const ids = readable.map((thread) => thread.id)
+    // The designer's wall: the threads of which this office reader reads the office's words alone (none but for a designer: no read).
+    const held = who.office ? readable.filter((thread) => !readsCustomerWords(actorOf(context), thread.recordType, scopeOf(thread))).map((thread) => thread.id) : []
     // Two statements, never one with both: the partner role holds no grant on a message's author (a column privilege is checked
     // whether or not the branch runs), and its row-level security keeps it to its party's shared messages.
     const rows = who.office
@@ -346,7 +352,9 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
              AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
              AND m."authorId" IS DISTINCT FROM ${who.userId}::uuid
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
+             AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall
              AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${who.userId}::uuid) -- owr-s1-2
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
            GROUP BY m."threadId"`
       : await client.$queryRaw<{ threadId: string; newCount: number; lastAt: Date | null }[]>`
           SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount", max(m."at") AS "lastAt"
@@ -358,6 +366,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
              AND m."audience" = 'PARTNER'
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
              AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${who.userId}::uuid) -- owr-s1-2
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
            GROUP BY m."threadId"`
     const byThread = new Map(rows.map((row) => [row.threadId, row]))
     return { counts: new Map(readable.map((thread) => [`${thread.recordType}:${thread.recordId}`, { newCount: byThread.get(thread.id)?.newCount ?? 0, lastAt: byThread.get(thread.id)?.lastAt ?? null }])), readableOf }

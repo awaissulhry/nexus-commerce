@@ -18,6 +18,8 @@ export interface PortalServices {
   readonly mailer: PortalMailer
   /** The HMAC key of the stored codes (derived from the cookie secret). */
   readonly codeKey: Buffer
+  /** The HMAC key of the marks of known browsers (known-browser.ts). */
+  readonly knownKey: Buffer
   readonly answerFloorMs: number
 }
 
@@ -36,10 +38,19 @@ export function portalOf(app: FastifyInstance): PortalServices {
   const guard = abuseGuardOf(app)
   let base = byAuth.get(auth)
   if (!base) {
-    base = { auth, guard, mailer: portalMailer({ database: auth.database, clock: auth.clock }), codeKey: abuseKey(auth.secrets, 'portal-code'), answerFloorMs: ANSWER_FLOOR_MS }
+    base = { auth, guard, mailer: portalMailer({ database: auth.database, clock: auth.clock }), codeKey: abuseKey(auth.secrets, 'portal-code'), knownKey: abuseKey(auth.secrets, 'portal-known-browser'), answerFloorMs: ANSWER_FLOOR_MS }
     byAuth.set(auth, base)
   }
   return { ...base, guard, mailer: options.mailer ?? base.mailer, answerFloorMs: options.answerFloorMs ?? base.answerFloorMs }
+}
+
+/**
+ * Waits until the whole answer took a whole number of steps, two at least: what was looked up before a check, and what was written after
+ * it, both vanish in the step. For an answer whose work is a slow hash (a password), where a fixed floor alone would be passed by it.
+ */
+export async function evenAnswer(startedAt: number, stepMs: number): Promise<void> {
+  if (stepMs <= 0) return
+  await answerFloor(startedAt, Math.max(2, Math.ceil((Date.now() - startedAt) / stepMs)) * stepMs)
 }
 
 /** Waits until `floorMs` passed since `startedAt` (wall clock: the answer's timing, not the business clock). */

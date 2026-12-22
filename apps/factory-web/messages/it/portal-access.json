@@ -110,6 +110,7 @@
     "blocked": "Questa organizzazione è bloccata o archiviata: sbloccala prima di dare accesso alle sue persone.",
     "officeAddress": "Questo indirizzo è di una persona dell'ufficio. Un account del portale vuole un altro indirizzo.",
     "otherOrganisation": "Questo indirizzo è di una persona di un'altra organizzazione: un indirizzo, un account.",
+    "otherOrganisationEnded": "Questo indirizzo era l'accesso di una persona di un'altra organizzazione. L'accesso è stato tolto, ma l'indirizzo resta legato. Usa un altro indirizzo.",
     "alreadyIn": "Questa persona ha già accesso (o è sospesa): cambia invece il suo ruolo.",
     "rolesNotReady": "I ruoli del portale non sono ancora impostati: un amministratore aggiorna i modelli di ruolo (Sistema › Ruoli e permessi).",
     "noKind": "Questa organizzazione non ha un portale: nei suoi ruoli non è né cliente, né marchio, né fornitore, né terzista, né consulente.",
@@ -121,7 +122,9 @@
     "accessUntil": "La fine dell'accesso deve essere un giorno dopo oggi (l'accesso di un consulente finisce sempre).",
     "capability": "Quel ruolo non permette ciò che hai spuntato.",
     "email": "Controlla l'indirizzo e-mail.",
-    "noTerms": "Le condizioni del portale di questa azienda non sono ancora pubblicate (Sistema › Privacy e informative): prima non si può invitare nessuno."
+    "noTerms": "Le condizioni del portale di questa azienda non sono ancora pubblicate (Sistema › Privacy e informative): prima non si può invitare nessuno.",
+    "portalOff": "Il portale di questa organizzazione è stato spento proprio ora. Riapri la finestra: dice chi torna con esso.",
+    "portalOffNoRight": "Il portale di questa organizzazione è spento e tu non puoi accenderlo. Chiedi a un amministratore."
   },
   "stepUp": {
     "title": "Conferma con un codice nuovo",
@@ -170,7 +173,7 @@
     "off": "Spento",
     "portalOn": "Portale attivo",
     "portalOnHint": "Le sue persone possono accedere, vedere ciò che è loro e ricevere le nostre e-mail.",
-    "portalOffHint": "Spento: nessuna sua persona accede e dal portale non arriva loro nulla; i link funzionano ancora.",
+    "portalOffHint": "Spento: tutte le sue persone vengono scollegate ora, nessuna accede e dal portale non arriva loro nulla; i link funzionano ancora.",
     "maxUsers": "Persone al massimo",
     "maxUsersHint": "Vuoto: nessun limite. Ora {taken} invitate o attive.",
     "noLimit": "Nessun limite",
@@ -257,7 +260,8 @@
     "revoke": "Revoca l'invito",
     "suspend": "Sospendi",
     "reactivate": "Riattiva",
-    "deactivate": "Disattiva"
+    "deactivate": "Disattiva",
+    "passwordLink": "Un link per una nuova password…"
   },
   "bulk": {
     "resend_one": "Rimanda a 1",
@@ -307,12 +311,12 @@
   "done": {
     "settings": "Il portale è salvato.",
     "invited": "Invito mandato a {name} ({email}).",
-    "invitedLink": "Invito creato per {name}. Da qui non può ancora partire nessuna e-mail: date questo link di accesso a mano. Funziona una volta, per 15 minuti. Potete crearne uno nuovo in qualsiasi momento.",
+    "invitedLink": "{name} è tra gli invitati. Dai a questa persona questo link: funziona una volta, per 7 giorni. Puoi crearne uno nuovo in qualsiasi momento.",
     "invitedNotSent": "Invito creato per {name}, ma l'e-mail di invito non è partita verso {email}. Rimanda l'invito più tardi.",
-    "linkGiven": "Il link di accesso per {name} è stato mostrato una volta e non si mostra di nuovo. Per uno nuovo: Rimanda l'invito, oppure Link di accesso… dopo il primo accesso.",
+    "linkGiven": "Il link per {name} si è visto una volta e non si vede più. Per uno nuovo: Invia di nuovo l’invito, o Link di accesso… quando è entrato.",
     "signInLink": "Da qui non può ancora partire nessuna e-mail: dai a {name} questo link di accesso. Funziona una volta, per 15 minuti. Puoi crearne uno nuovo in qualsiasi momento.",
-    "resendLinks_one": "Da qui non può ancora partire nessuna e-mail: dai a questa persona il link di accesso. Funziona una volta, per 15 minuti. Puoi crearne uno nuovo in qualsiasi momento.",
-    "resendLinks_other": "Da qui non può ancora partire nessuna e-mail: dai a ciascuna delle {count} persone il suo link di accesso. Ognuno funziona una volta, per 15 minuti. Puoi crearne di nuovi in qualsiasi momento.",
+    "resendLinks_one": "Dai a questa persona il nuovo link: funziona una volta, per 7 giorni. Il vecchio non vale più. Puoi crearne uno nuovo in qualsiasi momento.",
+    "resendLinks_other": "Dai a ognuna delle {count} persone il suo nuovo link: ognuno funziona una volta, per 7 giorni. I vecchi non valgono più. Puoi crearne di nuovi in qualsiasi momento.",
     "resendNotSent_one": "L'e-mail di invito non è partita verso 1 persona. Rimandala più tardi.",
     "resendNotSent_other": "L'e-mail di invito non è partita verso {count} persone. Rimandala più tardi.",
     "changed": "L'accesso di {name} è salvato.",
@@ -336,7 +340,9 @@
     "supervisor": "Il supervisore di {name} è salvato.",
     "freeze": "La regola di blocco di {name} è salvata.",
     "freezeReset": "{name} segue di nuovo i punti di blocco dell'azienda per questo campo.",
-    "previewProduction": "La mia produzione di {name} si è aperta in una nuova scheda, in sola lettura, per un'ora."
+    "previewProduction": "La mia produzione di {name} si è aperta in una nuova scheda, in sola lettura, per un'ora.",
+    "invitedSentLink": "{name} è tra gli invitati e l’e-mail è andata a {email}. Puoi dare lo stesso link anche tu: funziona una volta, per 7 giorni.",
+    "passwordLink": "Dai a {name} questo link a mano. Funziona una volta sola, per 7 giorni: con il link si sceglie una nuova password. La vecchia allora non vale più."
   },
   "notice": {
     "linkFor": "Link di accesso per {name}",
@@ -345,7 +351,7 @@
   },
   "invite": {
     "title": "Invita qualcuno di {name}",
-    "hint": "Riceve un'e-mail e accede con un codice; nessuna password.",
+    "hint": "Riceve un link per la prima visita; puoi darlo anche a mano.",
     "valid": "L'invito vale 7 giorni.",
     "go": "Manda l'invito",
     "name": "Nome",
@@ -367,7 +373,10 @@
     "language": "Lingua dell'invito e del portale",
     "exists": "Questo indirizzo ha già accesso a questo portale.",
     "roleNeeded": "Scegli un ruolo.",
-    "roleNotOffered": "Questo portale non offre quel ruolo."
+    "roleNotOffered": "Questo portale non offre quel ruolo.",
+    "opens": "Il portale di {name} è spento. Così si accende.",
+    "opensBack_one": "Il portale di {name} è spento. Così si accende per tutti: torna anche {count} persona.",
+    "opensBack_other": "Il portale di {name} è spento. Così si accende per tutti: tornano anche {count} persone."
   },
   "person": {
     "title": "Accesso di {name}",
@@ -455,9 +464,9 @@
     "clear": "Mostra tutti",
     "noMatch": "Nessuno corrisponde",
     "empty": "Nessun partner usa ancora un portale",
-    "emptyHint": "Invita clienti e fornitori dalla loro scheda Accesso al portale (Vendite › Clienti, Acquisti › Fornitori).",
+    "emptyHint": "Crea il primo cliente con Nuovo marchio… Fornitori e laboratori si invitano dalla loro pagina (Acquisti › Fornitori).",
     "failed": "Impossibile caricare le persone dei partner",
-    "inviteWhere": "Un partner si invita dalla scheda Accesso al portale della sua organizzazione: Vendite › Clienti o Acquisti › Fornitori."
+    "inviteWhere": "Le persone di un fornitore o di un laboratorio si invitano dalla sua pagina: Acquisti › Fornitori › Accesso al portale."
   },
   "org": {
     "title": "Organizzazione",

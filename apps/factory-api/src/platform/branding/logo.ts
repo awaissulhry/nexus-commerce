@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { BRANDING_RECORD_TYPE, LOGO_FILE_KIND, LOGO_MAX_BYTES, logoTypeOf, type LogoContentType } from '@nexus/factory-domain/branding/rules'
+import { LOOK_PICTURE_RECORD } from '@nexus/factory-domain/documents/look/contracts'
 import type { DocumentLogo } from '@nexus/factory-domain/documents/model'
 import type { CommandCaller } from '../../core/command'
 import { processFiles } from '../files/service'
@@ -81,6 +82,14 @@ export async function usableLogoFile(client: Pick<FactoryClient, 'storedFile'>, 
   return { id: row.id, storeAccountId: row.storeAccountId, storageKey: row.storageKey, sizeBytes: row.sizeBytes, contentType: row.contentType }
 }
 
+/** A picture a paper may show: a logo of the company, or a picture put into one of its looks. */
+export async function usablePicture(client: Pick<FactoryClient, 'storedFile'>, companyId: string, fileId: string): Promise<(LogoFile & { readonly recordType: string; readonly createdById: string | null }) | null> {
+  const row = await client.storedFile.findUnique({ where: { id: fileId }, select: { ...LOGO_FILE, createdById: true } })
+  const logo = row?.recordType === BRANDING_RECORD_TYPE && row.recordId === companyId
+  if (!row || row.status !== 'AVAILABLE' || row.kind !== LOGO_FILE_KIND || row.companyId !== companyId || !(logo || row.recordType === LOOK_PICTURE_RECORD)) return null
+  return { id: row.id, storeAccountId: row.storeAccountId, storageKey: row.storageKey, sizeBytes: row.sizeBytes, recordType: row.recordType, createdById: row.createdById }
+}
+
 /**
  * The company's logo for its documents (platform/documents companyLegalOf), read in the caller's own scope: only an office
  * or a system caller reads the branding (its table has no floor or partner grant, and a refused read would end the
@@ -89,8 +98,12 @@ export async function usableLogoFile(client: Pick<FactoryClient, 'storedFile'>, 
 export async function documentLogoIn(client: Pick<FactoryClient, 'companyBranding' | 'storedFile'>, caller: CommandCaller, companyId: string): Promise<DocumentLogo | null> {
   if (!storeTenantOf(caller)) return null
   const branding = await client.companyBranding.findUnique({ where: { id: companyId }, select: { companyId: true, logoFileId: true } })
-  if (!branding || branding.companyId !== companyId || !branding.logoFileId) return null
-  const file = await usableLogoFile(client, companyId, branding.logoFileId)
+  return branding && branding.companyId === companyId ? logoIn(client, caller, companyId, branding.logoFileId) : null
+}
+
+/** One of the company's logo files for a paper: today's, or the one a paper was issued with; null: none, or no file any more. */
+export async function logoIn(client: Pick<FactoryClient, 'storedFile'>, caller: CommandCaller, companyId: string, fileId: string | null): Promise<DocumentLogo | null> {
+  const file = fileId && storeTenantOf(caller) ? await usableLogoFile(client, companyId, fileId) : null
   if (!file) return null
   return { fileId: file.id, load: async () => (await logoBytes(caller, file))?.bytes ?? null }
 }

@@ -158,6 +158,8 @@ export const accountantsAnswer = output({
     // holds "Give access…" and a later end before the click with it. A yes/no of the reader's own right: no price, no amount.
     give: z.boolean(),
   }),
+  /** The company's portal terms are not published: nobody can be invited yet; who may publish them, or whom to ask. Null: they are there. */
+  rulesMissing: output({ mayPublish: z.boolean(), ask: output({ id: id(), name: z.string() }).nullable() }).nullable(),
   asOf: instant(),
 })
 export type AccountantsAnswer = z.infer<typeof accountantsAnswer>

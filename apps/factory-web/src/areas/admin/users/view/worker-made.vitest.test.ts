@@ -19,8 +19,8 @@ vi.mock('../../../../lib/i18n/ds-parts', async (original) => {
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const reEscaped = (text: string) => escaped(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-function draw(locale: 'en' | 'it'): string {
-  const made = designScreen.cases.find((item) => item.id === 'worker-made')!
+function draw(locale: 'en' | 'it', id = 'worker-made'): string {
+  const made = designScreen.cases.find((item) => item.id === id)!
   const View = designScreen.view as ComponentType<{ model: unknown }>
   return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin']) }, createElement(View, { model: made.model })))
 }
@@ -35,6 +35,15 @@ describe('FR-4 R3 #9 — the worker-made window\'s table is named by the sentenc
       expect(match![1]).toBe(escaped(intro))
     })
   }
+
+  it('the window says in one line what became of the language: nothing when it was there, on for the site, or waiting with the button of the letter', () => {
+    expect(draw('en')).not.toContain('is switched on for')
+    expect(draw('en', 'worker-made-language-on')).toContain('Urdu is switched on for Stabilimento Demo Nord')
+    expect(draw('it', 'worker-made-language-on')).toContain('Urdu: attivo a Stabilimento Demo Nord')
+    const waits = draw('en', 'worker-made-language-waits')
+    expect(waits).toContain('Urdu comes on at Stabilimento Demo Nord with the letter to the workers in Urdu')
+    expect(waits).toMatch(/<a[^>]*href="[^"]*\/admin\/privacy\?company=[^"]*write=WORKER_FLOOR"[^>]*>Open the letter…/)
+  })
 
   it('the unused key is gone in both languages', () => {
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].admin!['users.worker.nextSteps'], locale).toBeUndefined()

@@ -279,6 +279,8 @@ interface CaseInput {
   ordersState?: 'loading' | 'error' | 'ready'
   tasks?: TasksViewModel
   shell?: Partial<PortalShellViewModel>
+  /** No order ever: the first day's doors. */
+  firstDay?: boolean
   /** An office preview: no New order. */
   preview?: boolean
   approve?: ApproveDialogModel | null
@@ -296,6 +298,7 @@ function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
   const mayOrder = can('portal.orderRequests.manage') || can('portal.orderDrafts.edit')
   return {
     prefix: PREFIX,
+    start: input.firstDay ? { newOrderHref: mayOrder ? `${PREFIX}/orders/new` : null, peopleHref: `${PREFIX}/people` } : null,
     tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), waiting: waitingState === 'ready' ? count : null, ordersHref: `${PREFIX}/orders` }) } : null,
     work: seesOrders ? { state, items: workCardsOf(read, PREFIX, locale), newOrderHref: mayOrder && !input.preview ? `${PREFIX}/orders/new` : null } : null,
     waiting: { state: waitingState, items: rows, count },
@@ -329,6 +332,7 @@ export const designScreen = defineDesignScreen<HomeCaseBuilder>({
       note: 'owb-po-lm1, the prototype’s portalHome(): “Good morning, Anna”; In work 3 · Shipped 1 · Waiting for you 1 · Delivered 1 (each opens Orders on its chip); Your orders in work with New order — Your order 14 Confirmed, 13 In production and Late, 10 In production; Waiting for you — “Send the shipping label”; under “Can wait” (N14: not counted) “Race suit 3: tell us the leather”.',
     },
     { id: 'lm-order-waits', label: 'Orders with more that waits (a payment, a file to check)', model: homeCase(() => ({ orders: ORDER_WAITS })), note: 'N14: the label keeps its row; order 10 “2 things wait for you” and order 8 “1 more thing waits for you” open the order with its window; the pill and the tile say 4, as the orders’ buttons and the lists’ chips.' },
+    { id: 'first-day', label: 'The first day: what to do first', model: homeCase(() => ({ orders: NO_ORDERS, firstDay: true })), note: 'No order ever and nothing waits: three doors in place of four tiles that say 0; each only where it opens for the person.' },
     { id: 'lm-empty', label: 'Nothing yet: no order in work, nothing waits', model: homeCase(() => ({ orders: NO_ORDERS })), note: 'The tiles say 0; “No order in work.” (bag) and “Nothing waits for you.” (check); New order stays.' },
     {
       id: 'lm-tasks',

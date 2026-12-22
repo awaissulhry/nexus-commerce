@@ -4,7 +4,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { formatMoney } from '@nexus/factory-domain/documents/format'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
-import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf, type DocumentLanguage, type PostalAddress } from '@nexus/factory-domain/documents/model'
 // B-CP-015 (the money wall, Owner pick O1): the confirmation is born priced; it is made and mailed by someone who sees prices.
 import { pricedDocument } from '@nexus/factory-domain/documents/model'
 import { pricedDocumentHeld, seesPrices } from '@nexus/factory-domain/files/priced'
@@ -140,7 +140,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
   }
 }
 
-const languageOf = (order: Pick<OrderRow, 'language'>, asked?: DocumentLanguage): DocumentLanguage => asked ?? (order.language === 'en' ? 'en' : 'it')
+const languageOf = (order: Pick<OrderRow, 'language'>, asked?: DocumentLanguage): DocumentLanguage => asked ?? paperLanguageOf(order.language)
 
 interface Prepared {
   readonly fingerprint: string
@@ -155,7 +155,7 @@ const VERSION_COLUMNS = { id: true, version: true, fingerprint: true, language: 
 /** Prepares the order's confirmation OUTSIDE any transaction (the store put); refused in words while it may not have one. */
 async function prepare(files: FilesRuntime, caller: CommandCaller, order: OrderRow, asked: DocumentLanguage | undefined): Promise<Prepared> {
   if (NOT_NOW.has(order.status)) throw new InvalidStateError(order.status === 'PENDING_APPROVAL' ? `${order.number} waits for a yes: its confirmation is made once it goes on.` : `${order.number} is cancelled: it has no confirmation.`)
-  const company = await companyLegalOf(caller, order.companyId)
+  const company = await companyLegalOf(caller, order.companyId, { partyId: order.partyId })
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : "The company's letterhead is not complete: the confirmation cannot be printed.", problems)
   const language = languageOf(order, asked)

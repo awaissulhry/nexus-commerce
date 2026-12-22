@@ -501,7 +501,7 @@ describe('office paths answer a partner address in words (no 500)', { timeout: S
     const version = users.body.users.find((user: { id: string }) => user.id === activeId).version
     const required = await office.post(`/auth/users/${activeId}/require-password-reset`, { version })
     expect(required.status).toBe(409)
-    expect(required.body.error.message).toBe('A partner person has no password: they sign in to the portal with a code sent by e-mail.')
+    expect(required.body.error.message).toBe('A portal person has no password for the Office: they sign in to the portal, and change their own password there.')
     // B-W2b-GF1 (G011): the office lifecycle routes never change a partner person (their organisation's routes do), in words.
     for (const change of ['suspend', 'deactivate'] as const) {
       const refused = await office.post(`/auth/users/${activeId}/${change}`, { version, reason: 'Made-up reason' })
@@ -565,7 +565,7 @@ describe('codes, links and session tokens are never stored', { timeout: SLOW_TES
         for (const [label, secret] of Object.entries(secrets)) expect(all.filter((row) => (row.row as string).includes(secret)), `${label} in ${table}`).toEqual([])
       }
       const result = (scope: string) => receipts.find((row) => row.scope === scope)!.response.result
-      expect(Object.keys(result('portal.signIn')).sort()).toEqual(['absoluteExpiresAt', 'companyId', 'id', 'idleExpiresAt', 'partyId'])
+      expect(Object.keys(result('portal.signIn')).sort()).toEqual(['absoluteExpiresAt', 'companyId', 'id', 'idleExpiresAt', 'kept', 'partyId'])
       expect(Object.keys(result('portal.signInCodeSent')).sort()).toEqual(['expiresAt', 'id', 'replaced'])
     } finally {
       h.auth.command = original

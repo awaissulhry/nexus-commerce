@@ -7,8 +7,8 @@ import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/conte
 import { useLiveBus } from '../../../../../shell/live/use-live'
 import { useBarTerm } from '../../../kit/use-bar-term' // N33
 import { problemKey } from '../../../shared/model'
-import type { CompanyChoice, ListNotice } from '../../doc-templates/model'
-import type { PageView } from '../../doc-templates/view/ViewSwitch'
+import type { CompanyChoice, ListNotice } from '../shared'
+import type { PageView } from '../../view/DocumentsTabs'
 import { refusalOf, refusalReloads } from '../../template-editor/model'
 import { createSavedReply, deleteSavedReply, listSavedReplies, updateSavedReply, type SavedReply } from './api'
 import { draftBody, draftOf, newDraft, repliesHeld, saveHeld, type MailPart, type RepliesFilter, type SavedRepliesModel } from './model'

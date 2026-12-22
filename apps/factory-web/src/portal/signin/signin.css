@@ -5,6 +5,23 @@
  * comfortable tier's `--nds-density-*` sizes text and touch targets; the company's accent arrives as
  * `--nds-brand-accent` (DS branding tokens, only where it passed its contrast check).
  */
+/* The portal's own teal, the same as behind the sign-in (portal/shell/portal-shell.css; a test holds the two equal), on the whole
+   document while a sign-in page is shown. A company's own colour (the branding tokens on `.fw-psi`) still wins where it passed its check. */
+:root:has(.fw-psi) {
+  --nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));
+  --nds-primary-hover: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
+  --nds-primary-dark: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
+  --nds-primary-soft: color-mix(in srgb, var(--nds-grid-tone-emerald-bg), var(--nds-cyan-bg));
+}
+
+:root:has(.fw-psi) .dark,
+.dark:has(.fw-psi) {
+  --nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
+  --nds-primary-hover: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 75%, var(--nds-green-500));
+  --nds-primary-dark: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
+  --nds-primary-soft: var(--nds-grid-tone-emerald-bg);
+}
+
 .fw-psi {
   box-sizing: border-box;
   min-height: 100dvh;
@@ -31,6 +48,21 @@
   align-items: center;
   gap: var(--nds-space-12);
   min-width: 0;
+}
+
+/* Without a logo: the square with the first letter, as in the portal's top bar. */
+.fw-psi-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nds-space-32);
+  height: var(--nds-space-32);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  font-weight: var(--nds-font-weight-extrabold);
+  font-size: var(--nds-font-size-md);
 }
 
 .fw-psi-logo {
@@ -317,10 +349,14 @@
 }
 
 .fw-psi-legal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-2);
+  color: inherit;
   font-size: var(--nds-font-size-xs);
+}
+
+.fw-psi-legal > .nds-disclosure-summary {
+  justify-content: center;
+  min-height: var(--nds-density-target-min);
+  font-size: var(--nds-density-font-label);
 }
 
 .fw-psi-legal-name {
@@ -331,4 +367,58 @@
 .fw-psi-foot .fw-psi-invite a {
   display: inline;
   min-height: 0;
+}
+
+/* The first visit by the invitation's link. */
+.fw-psi-welcome-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+.fw-psi-welcome-error {
+  margin: 0;
+  color: var(--nds-danger);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The other ways in, under one line. */
+.fw-psi-other {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+
+.fw-psi-or {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  width: 100%;
+  margin: 0;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-density-font-label);
+}
+
+.fw-psi-or::before,
+.fw-psi-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--nds-border);
+}
+
+/* "Stop these e-mails": what stops, what still comes. */
+.fw-psi-mails {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+}
+
+.fw-psi-mails dt {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-density-font-label);
+}
+
+.fw-psi-mails dd {
+  margin: 0 0 var(--nds-space-8);
 }

@@ -1,4 +1,5 @@
-import { addressFor, HIDDEN_ADDRESS, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules'
+import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
+import { addressFor, HIDDEN_ADDRESS, withoutPerson, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules'
 
 /**
  * N22 (owner round 2026-12-17, session 6): an answer without its addresses, for a reader who does not see them (./facts.ts says who).
@@ -9,11 +10,18 @@ import { addressFor, HIDDEN_ADDRESS, type DesignerSees } from '@nexus/factory-do
  *                          not asked. A write that holds the marker is refused by its contract (grid-schemas lineShipToInput).
  */
 
-type Sees = Pick<DesignerSees, 'address'>
+type Sees = Pick<DesignerSees, 'address' | 'people'>
+/** Nothing to leave out: the addresses whole. */
+const whole = (sees: Sees): boolean => sees.address && sees.people !== false
+
+/** What somebody typed on a line. */
+const LINE_WORDS = ['description', 'note', 'customerNote'] as const
 
 /** A line (a draft's, an order's) with the marker in place of its own delivery address, and without the one asked for it. */
-export function lineAddressFor<T extends object>(line: T, sees: Sees): T {
-  if (sees.address) return line
+export function lineAddressFor<T extends object>(typed: T, sees: Sees): T {
+  if (whole(sees)) return typed
+  const line = sees.people === false ? wordsWithoutContacts(typed, LINE_WORDS) : typed // the designer's wall: no way to a person in what was typed
+  if (sees.address) return 'shipTo' in line ? { ...line, shipTo: withoutPerson((line as { shipTo?: unknown }).shipTo) } : line // the designer's wall
   const { shipTo, shipToAddressId, ...rest } = line as T & { shipTo?: unknown; shipToAddressId?: unknown; status?: unknown }
   // Its own address: a copy, or the address-book entry it came from. None (as the order) stays none; a field not read stays out.
   const own = (shipTo !== null && shipTo !== undefined) || (shipToAddressId !== null && shipToAddressId !== undefined)
@@ -29,15 +37,19 @@ function withoutAskedAddress(status: unknown): unknown {
 
 /** An order's delivery and billing addresses and its lines'. */
 export function orderAddressesFor<T extends { readonly billTo: unknown; readonly shipTo: unknown; readonly lines: readonly object[] }>(order: T, sees: Sees): T {
-  if (sees.address) return order
+  if (whole(sees)) return order
   return { ...order, billTo: addressFor(order.billTo, sees), shipTo: addressFor(order.shipTo, sees), lines: order.lines.map((line) => lineAddressFor(line, sees)) }
 }
 
 /** A new line asked after Confirm (line-asks/store.ts askView). */
-export const lineAskFor = <T extends { shipTo: unknown; shipToAddressId: string | null }>(ask: T, sees: Sees): T => (sees.address ? ask : { ...ask, shipTo: null, shipToAddressId: null })
+export const lineAskFor = <T extends { shipTo: unknown; shipToAddressId: string | null }>(ask: T, sees: Sees): T => (whole(sees) ? ask : sees.address ? { ...ask, shipTo: withoutPerson(ask.shipTo) } : { ...ask, shipTo: null, shipToAddressId: null })
 
 /** A change asked for an order (change-requests/store.ts requestView). */
 export const changeRequestFor = <T extends { shipTo: unknown; lineFields: readonly { shipTo: unknown }[] }>(row: T, sees: Sees): T =>
-  sees.address ? row : { ...row, shipTo: null, lineFields: row.lineFields.map((field) => ({ ...field, shipTo: null })) }
+  whole(sees)
+    ? row
+    : sees.address
+      ? { ...row, shipTo: withoutPerson(row.shipTo), lineFields: row.lineFields.map((field) => ({ ...field, shipTo: withoutPerson(field.shipTo) })) }
+      : { ...row, shipTo: null, lineFields: row.lineFields.map((field) => ({ ...field, shipTo: null })) }
 
 export { HIDDEN_ADDRESS }

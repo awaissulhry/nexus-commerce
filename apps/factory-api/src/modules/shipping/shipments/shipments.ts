@@ -5,7 +5,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { asMoney } from '@nexus/factory-domain/money/marked'
+import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
@@ -537,16 +537,11 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
   const { result } = await command(caller, { name: 'shipping.create', idempotencyKey, input: body }, async (tools) => {
     // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a running order of a held customer is planned and
     // ships; B-W2b-290's refusal of a new shipment under a hold is gone.
-    const id = newId()
-    const number = await allocateNumber(tools, { companyId: order.companyId, kind: 'SHIPMENT' }, { type: 'Shipment', id })
-    await tools.tx.shipment.create({
-      data: {
-        id,
-        companyId: order.companyId,
+    const { id } = await draftInCommand(
+      tools,
+      {
+        order,
         siteId,
-        partyId: order.partyId,
-        salesOrderId: order.id,
-        number: number.formatted,
         shipToAddressId: body.shipToAddressId ?? null,
         shipTo,
         transportBy,
@@ -555,29 +550,88 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
         serviceCode,
         integrationAccountId: transportBy === 'CARRIER' ? (settings?.integrationAccountId ?? null) : null,
         internalNote: blankToNull(body.internalNote),
-        createdById: context.actorId,
+        warehouseSiteId,
+        deliverDirectly,
+        severalOrders: others.length > 0,
       },
-      select: { id: true },
-    })
-    const scope = { id, number: number.formatted, companyId: order.companyId, siteId, partyId: order.partyId }
-    // owb- (S3 ss1): the leg through our warehouse, with its DRAFT (the leg's guard: a shipment of its customer and site).
-    if (warehouseSiteId) await planLegInCommand(tools, scope, warehouseSiteId)
-    const added = byCell.size > 0 ? await addGarments(tools, scope, byCell, cells, body.override) : []
-    const garments = added.reduce((sum, line) => sum + line.quantity, 0)
-    tools.audit({
-      recordType: 'Shipment',
-      recordId: id,
-      companyId: order.companyId,
-      siteId,
-      after: { number: number.formatted, status: 'DRAFT', salesOrderId: order.id, siteId, transportBy, carrierCode, carrierName, serviceCode, shipToAddressId: body.shipToAddressId ?? null, lines: added, /* owb- */ ...(warehouseSiteId ? { destination: { kind: 'OUR_WAREHOUSE', siteId: warehouseSiteId } } : {}), /* owr-s3-1 */ ...(deliverDirectly ? { deliverDirectly: true } : {}) },
-    })
-    tools.emit({ type: 'shipment.created', subject: id, companyId: order.companyId, siteId, payload: { shipmentId: id, number: number.formatted, salesOrderId: order.id, siteId, lines: added.length, garments, partyId: order.partyId /* B-SA-004: the order row's customer, the shipment's */ } })
-    changed(tools, scope, 'DRAFT', 'lines')
-    // B-OP-040: made with lines of other orders of the customer (only after the switch): their orders joined it.
-    if (others.length > 0) ordersChanged(tools, scope, [order.id], await ordersOfShipment(tools.tx, { id, salesOrderId: order.id }), { atCreation: true } /* B-CW-040 */)
+      byCell,
+      cells,
+      body.override,
+    )
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, id))!), leg: warehouseSiteId ? { warehouseSiteId } : null }
   })
   return result
+}
+
+/** A DRAFT shipment as it is made: every choice taken, nothing of it checked again (cellsFor and the caller did). */
+export interface DraftInput {
+  readonly order: { readonly id: string; readonly companyId: string; readonly partyId: string }
+  readonly siteId: string
+  readonly shipToAddressId: string | null
+  readonly shipTo: Prisma.InputJsonValue
+  readonly transportBy: TransportBy
+  readonly carrierCode: string | null
+  readonly carrierName: string | null
+  readonly serviceCode: string | null
+  readonly integrationAccountId: string | null
+  readonly internalNote: string | null
+  /** Our warehouse first: its leg is planned with the DRAFT. */
+  readonly warehouseSiteId?: string | null
+  readonly deliverDirectly?: boolean
+  /** It is made with lines of several orders of the customer. */
+  readonly severalOrders: boolean
+  /** The package a customer asked for that it carries (../packages), and what that package charges for the transport. */
+  readonly packageId?: string
+  readonly freightCharge?: number
+}
+
+/**
+ * Inside a command: a new DRAFT shipment with its number, its lines, its leg, its audit row and its events. POST /shipping/shipments and
+ * the yes to a customer's package (../packages) both write through here.
+ */
+export async function draftInCommand(tools: CommandTools, draft: DraftInput, byCell: ReadonlyMap<string, { quantity: number }>, cells: ReadonlyMap<string, ShippableCell>, override?: OverrideInput): Promise<{ id: string; number: string; companyId: string; siteId: string; partyId: string }> {
+  const { order, siteId, transportBy, carrierCode, carrierName, serviceCode } = draft
+  const id = newId()
+  const number = await allocateNumber(tools, { companyId: order.companyId, kind: 'SHIPMENT' }, { type: 'Shipment', id })
+  await tools.tx.shipment.create({
+    data: {
+      id,
+      companyId: order.companyId,
+      siteId,
+      partyId: order.partyId,
+      salesOrderId: order.id,
+      number: number.formatted,
+      shipToAddressId: draft.shipToAddressId,
+      shipTo: draft.shipTo,
+      transportBy,
+      carrierCode,
+      carrierName,
+      serviceCode,
+      integrationAccountId: draft.integrationAccountId,
+      internalNote: draft.internalNote,
+      createdById: actorIdOf(tools),
+      ...(draft.packageId ? { packageId: draft.packageId } : {}),
+      ...(draft.freightCharge === undefined ? {} : { freightCharge: draft.freightCharge, freightBasis: 'MANUAL' as const }),
+    },
+    select: { id: true },
+  })
+  const scope = { id, number: number.formatted, companyId: order.companyId, siteId, partyId: order.partyId }
+  // owb- (S3 ss1): the leg through our warehouse, with its DRAFT (the leg's guard: a shipment of its customer and site).
+  if (draft.warehouseSiteId) await planLegInCommand(tools, scope, draft.warehouseSiteId)
+  const added = byCell.size > 0 ? await addGarments(tools, scope, byCell, cells, override) : []
+  const garments = added.reduce((sum, line) => sum + line.quantity, 0)
+  tools.audit({
+    recordType: 'Shipment',
+    recordId: id,
+    companyId: order.companyId,
+    siteId,
+    after: { number: number.formatted, status: 'DRAFT', salesOrderId: order.id, siteId, transportBy, carrierCode, carrierName, serviceCode, shipToAddressId: draft.shipToAddressId, lines: added, /* owb- */ ...(draft.warehouseSiteId ? { destination: { kind: 'OUR_WAREHOUSE', siteId: draft.warehouseSiteId } } : {}), /* owr-s3-1 */ ...(draft.deliverDirectly ? { deliverDirectly: true } : {}), ...(draft.packageId ? { packageId: draft.packageId } : {}), ...(draft.freightCharge === undefined ? {} : { freightCharge: markMoney('price', draft.freightCharge) }) },
+  })
+  tools.emit({ type: 'shipment.created', subject: id, companyId: order.companyId, siteId, payload: { shipmentId: id, number: number.formatted, salesOrderId: order.id, siteId, lines: added.length, garments, partyId: order.partyId /* B-SA-004: the order row's customer, the shipment's */ } })
+  changed(tools, scope, 'DRAFT', 'lines')
+  // B-OP-040: made with lines of other orders of the customer (only after the switch): their orders joined it.
+  if (draft.severalOrders) ordersChanged(tools, scope, [order.id], await ordersOfShipment(tools.tx, { id, salesOrderId: order.id }), { atCreation: true } /* B-CW-040 */)
+  return scope
 }
 
 // ---- lines (only while a DRAFT) -------------------------------------------------------------------------------------
@@ -750,20 +804,29 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
 export async function cancelShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; reason: string }, idempotencyKey?: string) {
   const shipment = await shipmentToPlan(caller, shipmentId) // owb- (S3 ss1): plan OR manage
   return onShipment(caller, shipment, { name: 'shipping.cancel', idempotencyKey, input: { shipmentId, ...body }, version: body.version }, async (tools) => {
-    const current = await lockedStatus(tools, shipment.id, ['DRAFT', 'PACKED'], 'it is cancelled')
-    const facts = await shipmentFacts(tools.tx, current.id)
-    assertTransition(shipmentMachine, current.status, 'CANCELLED', facts)
-    const serials = await tools.tx.garmentSerial.findMany({ where: { shipmentLine: { shipmentId: current.id } }, select: { id: true, serial: true, shipmentLineId: true } })
-    if (serials.length > 0) {
-      if (current.status === 'PACKED') await tools.tx.shipment.update({ where: { id: current.id }, data: { status: 'DRAFT', packedAt: null }, select: { id: true } })
-      await unpackSerialsOf(tools, current, serials.map((serial) => ({ id: serial.id, serial: serial.serial, lineId: serial.shipmentLineId! })))
-    }
-    await tools.tx.shipment.update({ where: { id: current.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason }, select: { id: true } })
-    tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: 'CANCELLED', unpackedSerials: serials.map((serial) => serial.serial) }, reason: body.reason })
-    tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: 'CANCELLED', partyId: current.partyId /* B-SA-004 */ } })
-    changed(tools, current, 'CANCELLED', 'status')
+    const current = await cancelInCommand(tools, shipment.id, body.reason)
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }
   })
+}
+
+/**
+ * Inside a command that holds the shipment's row: it is cancelled as above. Taking back the yes to a customer's package (../packages)
+ * cancels its shipments through here too.
+ */
+export async function cancelInCommand(tools: CommandTools, shipmentId: string, reason: string): Promise<ShipmentHeader> {
+  const current = await lockedStatus(tools, shipmentId, ['DRAFT', 'PACKED'], 'it is cancelled')
+  const facts = await shipmentFacts(tools.tx, current.id)
+  assertTransition(shipmentMachine, current.status, 'CANCELLED', facts)
+  const serials = await tools.tx.garmentSerial.findMany({ where: { shipmentLine: { shipmentId: current.id } }, select: { id: true, serial: true, shipmentLineId: true } })
+  if (serials.length > 0) {
+    if (current.status === 'PACKED') await tools.tx.shipment.update({ where: { id: current.id }, data: { status: 'DRAFT', packedAt: null }, select: { id: true } })
+    await unpackSerialsOf(tools, current, serials.map((serial) => ({ id: serial.id, serial: serial.serial, lineId: serial.shipmentLineId! })))
+  }
+  await tools.tx.shipment.update({ where: { id: current.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason }, select: { id: true } })
+  tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: 'CANCELLED', unpackedSerials: serials.map((serial) => serial.serial) }, reason })
+  tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: 'CANCELLED', partyId: current.partyId /* B-SA-004 */ } })
+  changed(tools, current, 'CANCELLED', 'status')
+  return current
 }
 
 // ---- B-OP-032 (order page N5): "Record a shipment made elsewhere" (../elsewhere) plans its lines as a shipment made here does --

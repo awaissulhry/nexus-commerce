@@ -3,6 +3,7 @@
     "home": "Home",
     "waiting": "Waiting for you",
     "orders": "Orders",
+    "packages": "Packages",
     "prices": "Prices",
     "agreedPrices": "Agreed prices",
     "newOrder": "New order",
@@ -224,12 +225,13 @@
       "more": "The earlier messages could not be read."
     },
     "designer": {
+      "writesWithYou": "{name}, our designer, writes with you on this order.",
       "ask": "Ask {name}, factory designer",
       "hint": "{name} gets your message at once; the rest of the factory reads it as always.",
       "typeAt": "Type @ to ask {name}.",
       "asked": "We asked {name}.",
       "notHere": "The factory designer cannot be asked here: your message reaches our team.",
-      "noDesigner": "No factory designer is named for you yet: write here, our team answers.",
+      "toOffice": "Message sent. Our team reads it and asks our designer.",
       "capped": "Message sent. You asked the factory designer 20 times today already: this message reaches our team."
     },
     "reply": {
@@ -423,6 +425,7 @@
       "portal_designerShares_manage": "Decide what the designers see",
       "portal_privateDetails_view": "See addresses and your customers' contact details",
       "portal_boxes_receive": "Mark your boxes as received",
+      "portal_packages_send": "Ask for packages and answer the factory's changes",
       "portal_accounting_view": "See the periods finance handed over: exports, e-invoices and registers (files only)",
       "portal_jobs_view": "See our jobs for your workshop",
       "portal_shipNotices_view": "See and announce your deliveries",

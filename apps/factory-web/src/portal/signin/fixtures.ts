@@ -19,17 +19,17 @@ const LEGAL = {
 
 const BRAND: SignInBrand = {
   companyId: '0190f0e2-1640-7000-8000-000000000001',
-  name: 'Portale Officina Demo',
-  companyName: 'Officina Demo',
+  name: 'Officina Demo',
   logoUrl: logo('#1f5fa8', '#ffffff'),
   logoDarkUrl: logo('#dde6f2', '#10243d'),
   accent: '#1f5fa8',
   contactEmail: 'ordini@officina-demo.example.com',
   legal: LEGAL,
+  mayKeep: true,
 }
 
 /** A company without branding: its name in text and the design system's colours; no conversation address yet. */
-const PLAIN: SignInBrand = { companyId: '0190f0e2-1640-7000-8000-000000000002', name: 'Laboratorio Esempio', companyName: 'Laboratorio Esempio', logoUrl: null, logoDarkUrl: null, accent: null, contactEmail: null, legal: null }
+const PLAIN: SignInBrand = { companyId: '0190f0e2-1640-7000-8000-000000000002', name: 'Laboratorio Esempio', logoUrl: null, logoDarkUrl: null, accent: null, contactEmail: null, legal: null }
 
 const EMAIL = 'anna.demo@brand.example.com'
 const email = (value = ''): SignInScreen => ({ kind: 'email', email: value })
@@ -42,6 +42,9 @@ const TERMS = {
   body: 'Condizioni d’uso del portale (testo di esempio).\n\n1. Il portale è riservato alle persone invitate da Officina Demo.\n2. Ogni persona usa il proprio accesso e non lo condivide.\n3. I documenti del portale servono al lavoro tra le due aziende.\n4. Officina Demo può sospendere un accesso in qualsiasi momento.\n5. Le e-mail su ordini, consegne e fatture arrivano sempre.\n\nTesto di esempio: le condizioni vere le pubblica l’azienda in Sistema › Privacy.',
 }
 const first = (over: Partial<Extract<SignInScreen, { kind: 'first-visit' }>> = {}): SignInScreen => ({ kind: 'first-visit', displayName: 'Anna Demo', asksSummaries: true, terms: TERMS, ...over })
+const welcome = (over: Partial<Extract<SignInScreen, { kind: 'welcome' }>> = {}): SignInScreen => ({ kind: 'welcome', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, terms: { noticeId: 'n3', label: TERMS.label, body: TERMS.body, locale: TERMS.locale }, problem: null, password: true, mayKeep: true, ...over })
+const renew = (over: Partial<Extract<SignInScreen, { kind: 'new-password' }>> = {}): SignInScreen => ({ kind: 'new-password', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, madeBy: 'Sam Sales', mayKeep: true, problem: null, ...over })
+const mails = (over: Partial<Extract<SignInScreen, { kind: 'unsubscribe' }>> = {}): SignInScreen => ({ kind: 'unsubscribe', read: { email: 'a••••••@brand.example.com', topics: ['Dates changed', 'Claims', 'Messages', 'Reminders'], alreadyOff: false, settingsHref: '/p/SEED-MOTO?dialog=email-settings' }, stopped: false, ...over })
 const NOTICE = {
   state: 'ready' as const,
   label: 'Informativa privacy — versione 2',
@@ -66,9 +69,14 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
   title: 'Portal sign-in',
   view: PortalSignInView,
   cases: [
-    { id: 'email', label: 'Step 1 — work e-mail (branded)', model: base(email()), note: 'The company’s logo (the dark one in dark), the portal’s name, the accent where it passes 7:1; language; one field, one button; the foot: by invitation, whom to ask, the privacy notice in a new tab, the legal block.' },
+    { id: 'email', label: 'Step 1 — e-mail and password, or a code (branded)', model: base(email()), note: 'The company’s logo (the dark one in dark), the portal’s name, the accent where it passes 7:1; language; e-mail and password, the tick to stay signed in, a code by e-mail as the other way; the foot: by invitation, whom to ask, the privacy notice in a new tab, the legal block.' },
     // Glitch hunt C1: an own server before its mail — no code can come by mail; the page says whom to ask for a sign-in link.
-    { id: 'email-mail-off', label: 'Step 1 — no mail can go yet (ask for a sign-in link)', model: base(email(), { brand: { ...BRAND, mailOff: true } }), note: 'The tenant has no ready sending identity: a warning line under the lead names the company and its contact; the e-mail step stays (a link the office gave still works).' },
+    { id: 'email-mail-off', label: 'Step 1 — no mail can go yet (password, or ask for a link)', model: base(email(), { brand: { ...BRAND, mailOff: true } }), note: 'The tenant has no ready sending identity: no button for a code; the one link asks the company for a new link.' },
+    { id: 'password-wrong', label: 'Step 1 — wrong e-mail or password', model: base(email(EMAIL), { fieldErrors: { password: 'wrong' } }), note: 'One answer for an unknown address, no password, a wrong one and a waiting login.' },
+    { id: 'password-required', label: 'Step 1 — no password typed', model: base(email(EMAIL), { fieldErrors: { password: 'required' } }) },
+    { id: 'no-keep', label: 'Step 1 — the factory wants short sessions (no tick)', model: base(email(EMAIL), { brand: { ...BRAND, mayKeep: false } }) },
+    { id: 'ask', label: 'Ask for a new link', model: base({ kind: 'ask', email: EMAIL, sent: false }, { brand: { ...BRAND, mailOff: true } }) },
+    { id: 'ask-sent', label: 'Ask for a new link — passed on', model: base({ kind: 'ask', email: EMAIL, sent: true }, { brand: { ...BRAND, mailOff: true } }), note: 'The same words for every address.' },
     { id: 'email-unbranded', label: 'Step 1 — a company without branding', model: base(email(), { brand: PLAIN }), note: 'The name in text, the design system’s colours; no contact address yet: "ask your contact" without an e-mail.' },
     { id: 'loading', label: 'Reading whose portal', model: { brand: null, screen: { kind: 'loading' } }, note: 'Skeleton in the card’s shape; "Still loading…" after about a second.' },
     { id: 'brand-failed', label: 'Branding could not load', model: { brand: null, brandFailed: true, screen: email() }, note: 'The page still works with the address it was given: generic name, DS colours.' },
@@ -95,11 +103,31 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
     { id: 'code-resent', label: 'Step 2 — new code sent', model: base(code, { resent: true }) },
     { id: 'code-failed', label: 'Step 2 — our side failed', model: base(code, { problem: 'signInFailed' }) },
     { id: 'code-offline', label: 'Step 2 — offline', model: base(code, { offline: true }) },
+    { id: 'code-reset', label: 'I forgot my password — the code and a new password', model: base({ kind: 'code', email: EMAIL, resendAt: null, reset: true }) },
+    { id: 'code-reset-weak', label: 'I forgot my password — the new one is refused', model: base({ kind: 'code', email: EMAIL, resendAt: null, reset: true }, { passwordRefused: 'name' }) },
+    { id: 'no-password', label: 'I forgot my password — somebody who never has one', model: base({ kind: 'no-password' }), note: 'A supplier or a workshop typed a new password with the code: they are in, and hear that none was kept.' },
     { id: 'link-checking', label: 'Mailed link — opening', model: base({ kind: 'link-checking' }) },
     { id: 'link', label: 'Mailed link — Continue', model: base({ kind: 'link', company: 'Officina Demo', email: EMAIL }), note: 'Reading the link does not use it: a mail scanner that opened it first burns nothing. Enter presses Continue.' },
     { id: 'link-unread', label: 'Mailed link — could not be read first', model: base({ kind: 'link', company: null, email: null }, { problem: 'signInFailed' }), note: 'Continue still works: it is the press that uses the link.' },
     { id: 'link-busy', label: 'Mailed link — signing in', model: base({ kind: 'link', company: 'Officina Demo', email: EMAIL }, { busy: true }) },
     { id: 'link-dead', label: 'Mailed link — no longer works', model: base({ kind: 'link-dead' }), note: 'Used, expired or not ours: one answer, and Send a new link (step 1).' },
+    { id: 'welcome', label: 'The invitation\u2019s link: the first visit', model: base(welcome()), note: 'Reading the page uses nothing; Start is the one press that uses the link. The rules open in place.' },
+    { id: 'welcome-code', label: 'The invitation\u2019s link: a supplier or a workshop (no password: a code by e-mail later)', model: base(welcome({ password: false, mayKeep: false })) },
+    { id: 'welcome-check', label: 'The invitation\u2019s link: Start without the tick', model: base(welcome(), { fieldErrors: { terms: 'required' } }) },
+    { id: 'welcome-closed', label: 'The invitation\u2019s link: the portal is not open yet (the link stays good)', model: base(welcome({ problem: 'PORTAL_OFF' })) },
+    { id: 'welcome-changed', label: 'The invitation\u2019s link: the rules changed meanwhile', model: base(welcome(), { problem: 'termsChanged' }) },
+    { id: 'welcome-starting', label: 'The invitation\u2019s link: opening', model: base(welcome(), { busy: true }) },
+    { id: 'new-password', label: 'A link for a new password', model: base(renew()), note: 'The factory gave it by hand; the old password stops with the press.' },
+    { id: 'new-password-company', label: 'A link for a new password — with the company’s name in it', model: base(renew(), { passwordRefused: 'company' }) },
+    { id: 'new-password-weak', label: 'A link for a new password — refused', model: base(renew({ madeBy: null }), { passwordRefused: 'common' }) },
+    { id: 'new-password-closed', label: 'A link for a new password — the login is paused', model: base(renew({ problem: 'PAUSED' })) },
+    { id: 'welcome-dead', label: 'The invitation\u2019s link: used, stopped or ended', model: base({ kind: 'welcome-dead', company: 'Officina Demo' }) },
+    { id: 'welcome-failed', label: 'The invitation\u2019s link: could not be read just now', model: base({ kind: 'welcome-failed' }) },
+    { id: 'unsubscribe', label: 'A mail\u2019s link: stop these e-mails', model: base(mails()), note: 'Opening the page stops nothing; one press does.' },
+    { id: 'unsubscribe-done', label: 'A mail\u2019s link: stopped, and the way back', model: base(mails({ stopped: true })) },
+    { id: 'unsubscribe-failed-save', label: 'A mail\u2019s link: could not be stopped just now', model: base(mails(), { problem: 'saveFailed' }) },
+    { id: 'unsubscribe-dead', label: 'A mail\u2019s link: no longer works', model: base(mails({ read: 'dead' })) },
+    { id: 'unsubscribe-failed', label: 'A mail\u2019s link: could not be read just now', model: base(mails({ read: 'failed' })) },
     { id: 'first-visit', label: 'First visit', model: base(first()), note: 'Name (from the invitation), language, e-mail summaries, the portal terms once; saved in one step. Focus on the name.' },
     { id: 'first-visit-check', label: 'First visit — form check', model: base(first({ displayName: '' }), { fieldErrors: { name: 'required', terms: 'required' } }) },
     { id: 'first-visit-kept', label: 'First visit — summaries already chosen', model: base(first({ asksSummaries: false })), note: 'A newer version of the terms brings the first visit back; summaries set in E-mail settings are kept.' },

@@ -98,7 +98,7 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
           const changeHeld = !model.can.manage ? heldWords(t, 'right.manage') : data.status === 'DEACTIVATED' ? t('held.left') : null
           // Glitch hunt C1: while no mail can go, a person who joined gets a sign-in link by hand (a fresh code; the link once).
           const linkHeld = model.can.invite ? null : heldWords(t, 'right.invite')
-          const signInLink = { id: 'signInLink', label: t('row.signInLink'), disabled: linkHeld !== null, ...(linkHeld ? { description: linkHeld } : {}), onSelect: () => void actions?.onSignInLink?.(data) }
+          const signInLink = { id: 'signInLink', label: t(data.kind === 'CUSTOMER' ? 'row.passwordLink' : 'row.signInLink'), disabled: linkHeld !== null, ...(linkHeld ? { description: linkHeld } : {}), onSelect: () => void actions?.onSignInLink?.(data) }
           return [
             { id: 'change', label: t('row.change'), disabled: changeHeld !== null, ...(changeHeld ? { description: changeHeld } : {}), onSelect: () => actions?.onDialog?.({ kind: 'person', userId: data.id }) },
             ...(data.status === 'INVITED' ? [item('resend'), item('revoke', 'danger')] : []),

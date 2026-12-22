@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { answerOf, DEMO_TEMPLATES } from './doc-templates/fixtures'
-import { docRowsUnder, rowsOf } from './doc-templates/model'
 import { SERIES } from './fixtures'
 import { EVENTS, MAIL_TEMPLATES, mailAnswerOf } from './mail-templates/fixtures'
 import { mailRowsOf, mailRowsUnder } from './mail-templates/model'
@@ -10,7 +8,7 @@ import { seriesRows } from './model'
 import { designScreen as requiredScreen } from './required/fixtures'
 import { ofCompany, requiredQuery, rowsOf as rulesOf } from './required/model'
 
-/** N33: the five lists of Admin › Documents & numbering, each read whole: its filter bar tests the rows in the page. */
+/** N33: the four lists of Admin › Documents & numbering, each read whole: its filter bar tests the rows in the page. */
 
 describe('N33: Documents & numbering', () => {
   it('numbers: document, state, year (or none), fiscal, last issued', () => {
@@ -23,11 +21,7 @@ describe('N33: Documents & numbering', () => {
     expect(rows('state:CLOSED').every((row) => row.status === 'CLOSED')).toBe(true)
   })
 
-  it('document and mail templates: what is in use, a draft open, the language', () => {
-    const documents = rowsOf(answerOf(DEMO_TEMPLATES))
-    expect(docRowsUnder(documents, '')).toHaveLength(documents.length)
-    expect(docRowsUnder(documents, 'inUse:FIXED;draft:yes').every((row) => row.active === null && row.draft !== null)).toBe(true)
-    expect(docRowsUnder(documents, 'kind:QUOTE;language:it').map((row) => row.id)).toEqual(['QUOTE:it'])
+  it('mail templates: what is in use, a draft open, the language', () => {
     const mails = mailRowsOf({ list: mailAnswerOf(MAIL_TEMPLATES), events: EVENTS })
     expect(mailRowsUnder(mails, 'inUse:COMPANY').map((row) => row.slot.inUse)).not.toContain('CODE')
     expect(mailRowsUnder(mails, 'mail:shipping.tracking_link;language:en').map((row) => row.id)).toEqual(['shipping.tracking_link:en'])

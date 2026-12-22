@@ -31,6 +31,8 @@ import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds' // B-
 import { DOCUMENT_TEMPLATE_KINDS } from '@nexus/factory-domain/templates/documents'
 import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS, WORK_ORDER_CHANGE_STATUSES } from '@nexus/factory-domain/order-apply/rules' // B-SA-041
 import { FILE_ASK_ADDRESSEES, FILE_ASK_STATUSES, FILE_ASK_TARGETS } from '@nexus/factory-domain/files/asks' // B-OF-030
+// Packages a customer asks for.
+import { LINE_ANSWERS, PACKAGE_ADDRESS_FROM, PACKAGE_COURIERS, PACKAGE_MAKERS, PACKAGE_PAYERS, PACKAGE_PLACES, PACKAGE_SIDES, PACKAGE_STATES, STEP_KINDS, WHEN_NOT_READY } from '@nexus/factory-domain/shipping-packages/rules'
 import {
   ApprovalKind, // B-PR-24
   ApprovalTaskKind,
@@ -61,6 +63,16 @@ import {
   MonitoringBasis,
   OrderChangeRequestKind,
   OrderChangeRequestStatus,
+  PackageAddressFrom,
+  PackageAnswer,
+  PackageCourier,
+  PackageMadeBy,
+  PackagePayer,
+  PackagePlace,
+  PackageSide,
+  PackageState,
+  PackageStepKind,
+  PackageWhenNotReady,
   PartyRole,
   PeoplePurpose,
   PrivacyDpiaStatus,
@@ -198,4 +210,15 @@ export const MIRRORS: readonly Mirror[] = Object.freeze([
   mirror('FileAskTarget', FileAskTarget, 'files/asks FILE_ASK_TARGETS', FILE_ASK_TARGETS, true),
   mirror('FileAskAddressee', FileAskAddressee, 'files/asks FILE_ASK_ADDRESSEES', FILE_ASK_ADDRESSEES, true),
   mirror('FileAskStatus', FileAskStatus, 'files/asks FILE_ASK_STATUSES', FILE_ASK_STATUSES, true),
+  // Packages a customer asks for (packages.prisma).
+  mirror('PackageState', PackageState, 'shipping-packages/rules PACKAGE_STATES', PACKAGE_STATES, true),
+  mirror('PackageMadeBy', PackageMadeBy, 'shipping-packages/rules PACKAGE_MAKERS', PACKAGE_MAKERS, true),
+  mirror('PackageAddressFrom', PackageAddressFrom, 'shipping-packages/rules PACKAGE_ADDRESS_FROM', PACKAGE_ADDRESS_FROM, true),
+  mirror('PackageCourier', PackageCourier, 'shipping-packages/rules PACKAGE_COURIERS', PACKAGE_COURIERS, true),
+  mirror('PackagePayer', PackagePayer, 'shipping-packages/rules PACKAGE_PAYERS', PACKAGE_PAYERS, true),
+  mirror('PackageWhenNotReady', PackageWhenNotReady, 'shipping-packages/rules WHEN_NOT_READY', WHEN_NOT_READY, true),
+  mirror('PackagePlace', PackagePlace, 'shipping-packages/rules PACKAGE_PLACES', PACKAGE_PLACES, true),
+  mirror('PackageAnswer', PackageAnswer, 'shipping-packages/rules LINE_ANSWERS', LINE_ANSWERS, true),
+  mirror('PackageSide', PackageSide, 'shipping-packages/rules PACKAGE_SIDES', PACKAGE_SIDES, true),
+  mirror('PackageStepKind', PackageStepKind, 'shipping-packages/rules STEP_KINDS', STEP_KINDS, true),
 ])

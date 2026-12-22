@@ -1,5 +1,6 @@
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
 import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/threads/rules'
@@ -7,8 +8,11 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../core/context'
 import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
-import { mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
+import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
+import { assertTellsCustomer } from './designer-wall' // the designer's wall
+import { hideFiles, showFiles } from './designer/show-files'
+import { orderWallHolds } from './order-wall'
 import { attachmentProblems, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
 // B-TH-050: a reply names the shared message it answers, or corrects a portal reply of ours.
 import { messageLinkProblems, messageLinksOf } from './threads'
@@ -68,6 +72,12 @@ export interface ReplyInput {
   readonly pricesInWordsOk?: boolean | undefined
   // ---- owr-s1-3 s3.2: the people of the chat the reply names (each `mentionable` in its people read, else 400 MENTION_NOT_IN_CHAT).
   readonly mentions?: readonly string[] | undefined
+  /** What goes for a designer (./designer/passes.ts): the office person's own unsent words on this record stay. Set by the API only. */
+  readonly keepDraft?: boolean | undefined
+  /** The caller's press has an Undo (writeMessage). */
+  readonly undoable?: boolean | undefined
+  /** What the caller writes in the SAME step as the message: refused there, nothing was sent. Not run again for a repeated key. */
+  readonly within?: ((tools: CommandTools, messageId: string) => Promise<void>) | undefined
 }
 
 // ---- B-SA-073 ----------------------------------------------------------------------------------------------------------------
@@ -131,10 +141,14 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
   // B-SA-061: an about only on a sales order's reply, and never a work order (office only): refused in words before anything is read.
   const problems = [...noteProblems(draft), ...aboutShapeProblems(record.type, input.about, 'PARTNER')]
   if (problems.length > 0) throw new ValidationError('The reply is not valid.', problems)
-  const { thread: existing, scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { thread: existing, scope, on } = await caller.withClient(async (client) => {
+    const read = await officeRecord(client, record)
+    return { ...read, on: await orderWallHolds(client, context, record, read.scope) }
+  })
+  if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !on) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (!mayShare(record.type)) throw notShareableRefusal()
+  assertTellsCustomer(context, record.type, scope) // a factory designer writes to the office; the office writes to the customer
   if (scope.partyId === null) throw replyRefusal('NO_PARTY')
   if (existing && existing.status !== 'OPEN') throw replyRefusal('CLOSED')
   // ---- session 5 N23: floor people read a chat the office opened with the floor (a bridge) — words that look like a price are held
@@ -151,6 +165,21 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
   // ---- owr-s1-3 s3.2: whom it names — checked before anything is written (a mention never opens the chat to a person outside it).
   const mentions = await chatMentionProblems(caller, record, input.mentions)
   // ---- end owr-s1-3
+
+  // The designer's wall: a designer who may write shows their own pictures with the message (they hold no right over sharing); not sent, they are
+  // the office's again.
+  const own = designerStepOf(actor, record.type, scope) === 'WRITE' && draft.attachments.length > 0 && scope.partyId ? { shownFor: newId(), record, partyId: scope.partyId, fileIds: draft.attachments } : null
+  if (own) await showFiles(caller, context, own, (file) => file.createdById === context.actorId)
+  const notSent = async (error: unknown): Promise<never> => {
+    if (own) {
+      await command(caller, { name: 'threads.designerPass.hideAgain', input: { shownFor: own.shownFor } }, async (tools) => {
+        await hideFiles(tools, { ...own, companyId: scope.companyId ?? null })
+        tools.audit({ recordType: record.type, recordId: record.id, companyId: scope.companyId ?? null, after: { shownFor: own.shownFor, notSent: true } })
+        return null
+      })
+    }
+    throw error
+  }
 
   const { result } = await command(
     caller,
@@ -186,12 +215,16 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
         ...(input.batchId ? { batchId: input.batchId } : {}),
         ...links, // B-TH-050
         ...(input.about ? { about: input.about } : {}), // B-SA-061
+        ...(input.undoable ? { undoable: true } : {}),
       })
+      await input.within?.(tools, message.id)
       // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
       const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, record, wall, tools.now)
       await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)
       // ---- end owr-s1-3
-      await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
+      // The designer's wall: a designer the office lets write is never alone with the customer: the office is told.
+      if (designerStepOf(actor, record.type, wall) !== null) tools.emit({ type: 'thread.designer_wrote', subject: thread.recordId, companyId: thread.companyId, payload: { messageId: message.id, recordType: thread.recordType, recordId: thread.recordId, userId: context.actorId, partyId: thread.partyId } })
+      if (!input.keepDraft) await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
       const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
       const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)
       // tw-s S.1: the quote counts the files of what it answers through the writer's own file walls.
@@ -199,6 +232,6 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       const view = messageViewOf(message, attachments, true, linked)
       return { thread: threadViewOf(current), message: plan.written.length === 0 ? view : { ...view, mentions: plan.written } } // owr-s1-3: whom it named
     },
-  )
+  ).catch(notSent)
   return result
 }

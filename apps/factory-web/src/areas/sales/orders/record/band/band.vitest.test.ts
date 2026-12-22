@@ -258,7 +258,7 @@ describe(`owr-buildc-f5 row 11 (P office.js:62 officeNext): the designer's band 
     const view = read('../view/OrderRecordView.tsx')
     expect(view).toContain('const designerSends = designerSendsOf(model.can, design)')
     expect(view).toContain('if (designerSends) return actions?.flow?.onSendDesign?.()')
-    expect(view).toContain("<Send size={14} aria-hidden /> {f('design.send')}")
+    expect(view).toContain("<Send size={14} aria-hidden /> {f(designSendKey(model.flow?.design.toOffice))}")
   })
 })
 

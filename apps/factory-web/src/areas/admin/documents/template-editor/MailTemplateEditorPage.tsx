@@ -24,7 +24,7 @@ import {
 import { isMessageLanguage, type MessageLanguage } from '@nexus/factory-domain/templates/message-languages'
 const messageLanguageOf = (language: string): MessageLanguage => (isMessageLanguage(language) ? language : 'it')
 import { mailChanges, mailDraftOf, mailProblems, refusalOf, refusalReloads, type MailDraft } from './model'
-import type { EditorConfirm, EditorNotice, EditorRead } from './view/DocTemplateEditorView'
+import type { EditorConfirm, EditorNotice, EditorRead } from './view/shared'
 import { mailEditorHref, MailTemplateEditorView, type MailEditorModel } from './view/MailTemplateEditorView'
 
 const OWN_ECHO_MS = 8000

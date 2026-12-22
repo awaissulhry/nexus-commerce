@@ -1,0 +1,166 @@
+{
+  "action": "New brand…",
+  "title": "New brand",
+  "titleShop": "New shop or club",
+  "titleRider": "New rider",
+  "sub": "One window: the brand, the person, the login.",
+  "type": {
+    "aria": "What is it?",
+    "BRAND": "Brand",
+    "SHOP": "Shop or club",
+    "RIDER": "One rider"
+  },
+  "name": {
+    "BRAND": "Name of the brand",
+    "SHOP": "Name of the shop or club",
+    "RIDER": "Name of the rider"
+  },
+  "country": "Country",
+  "person": "The person who orders",
+  "personName": "Name",
+  "email": "E-mail",
+  "phone": "Phone, for WhatsApp",
+  "language": "Language",
+  "lang": {
+    "it": "Italian",
+    "en": "English"
+  },
+  "login": {
+    "tick": "Give {name} a login",
+    "tickNobody": "Give this person a login",
+    "admin": "{name} sees only {brand}, with its prices, and can add colleagues.",
+    "other": "{name} sees only {brand}. {line}",
+    "needs": "Write a name and an e-mail first: the e-mail is the sign-in name.",
+    "later": "Comes when the rules are there.",
+    "noRight": "You may make the brand. A login is given by a colleague who may give logins.",
+    "change": "Change…",
+    "mayDo": "What {name} may do"
+  },
+  "code": {
+    "title": "Your code",
+    "hint": "From the authenticator app on your phone. A login always needs it."
+  },
+  "more": "Tax number, address, payment",
+  "moreLater": "later is fine",
+  "belongs": "Belongs to",
+  "everyCompany": "Every company of the factory",
+  "paymentTerms": "Payment terms",
+  "paymentHint": "As agreed, in your own words.",
+  "address": {
+    "title": "Address",
+    "hint": "For invoices and deliveries. Leave it empty to add it later."
+  },
+  "foot": {
+    "byHand": "{name} gets nothing before you send the link.",
+    "byMail": "{name} gets the link by e-mail now. You get it too.",
+    "noLogin": "No login yet: it needs the name and the e-mail of the person."
+  },
+  "go": {
+    "both": "Make brand and login",
+    "BRAND": "Make the brand",
+    "SHOP": "Make the customer",
+    "RIDER": "Make the rider",
+    "bothOther": "Make customer and login"
+  },
+  "busy": "Making it…",
+  "missing": {
+    "name": {
+      "BRAND": "Type the name of the brand",
+      "SHOP": "Type the name of the shop or club",
+      "RIDER": "Type the name of the rider"
+    },
+    "personName": "Type the name of the person",
+    "email": "Type the whole e-mail",
+    "taken": "Type another e-mail: this one is a login already",
+    "phone": "Type the phone number with its country",
+    "fold": "Look at the red lines in the tax number, address, payment part",
+    "look": "Look at the red lines",
+    "code": "Type your code",
+    "rules": "First the portal rules"
+  },
+  "known": {
+    "one": "{name} is here already",
+    "open": "Open it",
+    "hint": "Is it the same one? Then open it. If not, go on."
+  },
+  "taken": {
+    "OTHER_CUSTOMER": "This address signs in for another customer",
+    "OFFICE": "This address belongs to a person of the office",
+    "hint": "One address is one login. Use another one.",
+    "quiet": "Only the office reads this. The brand never hears about another brand."
+  },
+  "rules": {
+    "title": "No login yet: the portal rules are not published.",
+    "titleAt": "No login yet: the portal rules of {company} are not published.",
+    "body": "They must be there first, for the privacy law. One time for the company.",
+    "ask": "Ask {name}",
+    "asking": "Asking…",
+    "asked": "{name} has a task now.",
+    "publish": "Read and publish…",
+    "comeBack": "They open in another tab, with a sample text ready. Then come back here.",
+    "nobody": "Only the Owner or an administrator can publish them.",
+    "canMake": "You can make the brand now, and orders for it.",
+    "owner": "The Owner sees the button “Read and publish…” here.",
+    "bell": "When the rules are there, the bell tells you: give {name} a login.",
+    "taskTitle": "Publish the portal rules",
+    "taskBody": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal rules. A new customer waits for it: {brand}.",
+    "taskBodyAny": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal rules. Without them nobody can be invited."
+  },
+  "done": {
+    "title": "{brand} is ready",
+    "sub": "Now send {name} the link.",
+    "subMail": "{name} got the link by e-mail. You can send it too.",
+    "linkTitle": "Link for {name}",
+    "linkLabel": "The link for {name}",
+    "whatsapp": "Send by WhatsApp",
+    "copy": "Copy the link",
+    "copied": "Copied",
+    "copyFailed": "The browser did not copy it. Select the link and copy it by hand.",
+    "until": "Works for 7 days, until {date}.",
+    "untilOnly": "Works until {date}.",
+    "once": "Works one time, for {name} only.",
+    "hear": "You hear it when {name} comes in.",
+    "mailOff": "Mail is not connected yet. With mail, the same link also goes to {email}.",
+    "mailSent": "The same link went to {email}.",
+    "mailFailed": "The mail to {email} did not go. Send the link yourself.",
+    "giveOnly": "Only give it to {name}. Who has the link gets in.",
+    "oldStopped": "The old link stopped now.",
+    "stop": "Stop the link",
+    "stopping": "Stopping…",
+    "close": "Done",
+    "gone": "The link was shown one time only. Make a new one on the page of {brand}.",
+    "minutes": "Works for 15 minutes.",
+    "againMail": "When mail is connected, they get a code by e-mail themselves.",
+    "oldPassword": "They choose a new password with it. The old one stops then."
+  },
+  "said": {
+    "bothAfter": "and the login are made.",
+    "brandAfter": "is made.",
+    "stopped": "The link for {name} is stopped.",
+    "undone": "Undone: {brand} is in Archived and the link is dead.",
+    "undoneBrand": "Undone: {brand} is in Archived."
+  },
+  "undoHeld": "This could not be undone: somebody changed the brand since.",
+  "undoCode": "Undo needs a fresh code: open the brand, press “Stop the link” there, then archive the brand.",
+  "problem": {
+    "name": "Write the name.",
+    "tooLong": "This is too long.",
+    "personName": "Write the name of the person.",
+    "email": "Write the e-mail like name@company.com.",
+    "phone": "Write the number with its country, like +39 333 555 0100.",
+    "taken": "This address is a login already. Use another one.",
+    "codeTaken": "This short code is taken.",
+    "code": "Type the 6 digits of your code.",
+    "country": "Pick a country.",
+    "forbidden": "You may not make a customer here. Ask an administrator.",
+    "rules": "The portal rules are not published yet: make the brand without a login.",
+    "taxTaken": "Another record has this tax number.",
+    "unavailable": "No answer came: we do not know if it was made. Press again without changing anything: it is never made twice.",
+    "other": "This could not be made. Look at what you typed and press again."
+  },
+  "door": {
+    "title": "Customers’ logins",
+    "body": "A new brand, the person who orders and their login: one window.",
+    "see": "See the logins"
+  }
+}

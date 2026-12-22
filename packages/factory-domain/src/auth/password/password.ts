@@ -1,8 +1,10 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Issue } from '../../core/errors'
+import { normalizePassword as normalize, PASSWORD_MAX_LENGTH, PASSWORD_WORDS, passwordFault, type PasswordContext } from './rules'
 
 /**
- * Office passwords (plan A1 §3.10; features PLT-047, PLT-070): what a new password must be, and how it is stored.
+ * Passwords of office people and of customers' portal people (plan A1 §3.10; features PLT-047, PLT-070): what a new password must be
+ * (`rules.ts`), and how it is stored.
  * Ported from Commerce (apps/api/src/lib/auth/password.ts): a length floor and ceiling checked before any hashing, a
  * check against the account's own name and well-known passwords, a self-describing hash that a later, stronger
  * setting can replace on the next sign-in (`needsRehash`), and a verify that answers in the same time whether or not
@@ -13,9 +15,7 @@ import type { Issue } from '../../core/errors'
  * or system give the same hash.
  */
 
-export const PASSWORD_MIN_LENGTH = 12
-/** Longer input is refused before hashing: scrypt over a huge string would cost CPU for nothing. */
-export const PASSWORD_MAX_LENGTH = 256
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type PasswordContext } from './rules'
 
 export interface ScryptParams {
   /** log2 of the CPU and memory cost N. */
@@ -34,71 +34,11 @@ const LIMITS = { logN: [10, 20], r: [1, 32], p: [1, 16] } as const
 const FORMAT = /^\$scrypt\$ln=(\d{1,2}),r=(\d{1,2}),p=(\d{1,2})\$([A-Za-z0-9_-]{16,64})\$([A-Za-z0-9_-]{32,128})$/
 
 /**
- * Well-known passwords of the allowed length, from public breach top lists (a stand-in for the breached-password
- * check until a k-anonymity lookup exists; compared without case).
- */
-const COMMON = new Set([
-  '123456789012',
-  '1234567890123',
-  '12345678901234',
-  '123456789abc',
-  'abc123456789',
-  'password1234',
-  'password12345',
-  'password123456',
-  'passwordpassword',
-  'qwertyuiop123',
-  'qwertyuiopasdf',
-  'qwerty123456',
-  'iloveyou1234',
-  'welcome12345',
-  'administrator',
-  'letmein12345',
-  'changeme1234',
-  'football1234',
-  'baseball1234',
-  'monkey123456',
-  'dragon123456',
-  'sunshine1234',
-  'princess1234',
-  'starwars1234',
-  'trustno11234',
-  '111111111111',
-  '000000000000',
-  'aaaaaaaaaaaa',
-  'abcdefghijkl',
-  'qazwsxedcrfv',
-  '1q2w3e4r5t6y',
-  'zaq12wsxcde3',
-])
-
-const normalize = (password: string): string => password.normalize('NFKC')
-
-export interface PasswordContext {
-  /** The account's email; a password that contains its name part is refused. */
-  readonly email?: string | undefined
-  readonly displayName?: string | undefined
-}
-
-/**
  * What is wrong with a new password, as issues at `password` (empty: it is accepted). The message is for the person.
  */
 export function passwordProblems(password: unknown, context: PasswordContext = {}): Issue[] {
-  const at = (message: string): Issue[] => [{ path: 'password', message }]
-  if (typeof password !== 'string') return at('Enter a password.')
-  const value = normalize(password)
-  const length = [...value].length
-  if (length < PASSWORD_MIN_LENGTH) return at(`Use at least ${PASSWORD_MIN_LENGTH} characters.`)
-  if (length > PASSWORD_MAX_LENGTH) return at(`Use at most ${PASSWORD_MAX_LENGTH} characters.`)
-  if (value.trim() === '') return at('A password cannot be only spaces.')
-  const lower = value.toLowerCase()
-  if (new Set(lower).size < 4) return at('Use more different characters.')
-  if (COMMON.has(lower)) return at('This password is too common; choose another.')
-  const parts = [context.email?.split('@')[0], context.email, ...(context.displayName?.split(/\s+/) ?? [])]
-    .map((part) => part?.trim().toLowerCase() ?? '')
-    .filter((part) => part.length >= 4)
-  if (parts.some((part) => lower.includes(part))) return at('Do not use your name or email in the password.')
-  return []
+  const fault = passwordFault(password, context)
+  return fault === null ? [] : [{ path: 'password', message: PASSWORD_WORDS[fault] }]
 }
 
 function derive(password: string, salt: Buffer, params: ScryptParams): Promise<Buffer> {

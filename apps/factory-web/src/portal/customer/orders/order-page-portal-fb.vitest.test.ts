@@ -113,14 +113,14 @@ describe('H7 — the Draft / Sent page draws the confirmed order’s Overview (P
     expect(rows.factory[1]!.door).toEqual({ kind: 'link', words: 'Open Files', href })
   })
 
-  it('"Need help with the graphics?" asks the factory designer at once (owr-s1-p2; the chat stays onAsk); "All changes" opens the window; the stage opens the mockup big', () => {
+  it('"Need help with the graphics?" asks the factory at once (owr-s1-p2; the chat stays onAsk); "All changes" opens the window; the stage opens the mockup big', () => {
     const record = draftOf({ lines: true })
     const onAsk = vi.fn()
     const onChanges = vi.fn()
-    // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" is the one-press act (onDesignerHelp); the chat stays onAsk.
+    // owr-s1-p2 (FINISH PORTAL H9): "Ask for help with the graphics" is the one-press act (onDesignerHelp); the chat stays onAsk.
     const actions: RequestTabActions = { onAsk, onDesignerHelp: vi.fn(), onChanges, onMockupBig: vi.fn(), onPicture: vi.fn() }
     const text = textOf(render(createElement(RequestOverview, { frame: frameOf(record), look: lookOf(record), href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, page: null, actions })))
-    for (const words of ['Need help with the graphics?', 'Ask the factory designer', 'All changes', 'Open big']) expect(text, words).toContain(words)
+    for (const words of ['Need help with the graphics?', 'Ask for help with the graphics', 'All changes', 'Open big']) expect(text, words).toContain(words)
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("onAsk: () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined),")
     expect(page).toContain('onMockupBig: mockupBig.open,')

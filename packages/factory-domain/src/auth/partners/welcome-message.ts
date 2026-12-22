@@ -1,0 +1,43 @@
+/**
+ * The few words an office person sends with the link of a first visit (WhatsApp, a message of their own): in the invited PERSON's
+ * language, not the office's. Pure. The link stands on its own line, so a phone makes it a link; the words say it works once, until
+ * when, and ask not to pass it on.
+ */
+
+export interface WelcomeMessage {
+  readonly locale: 'it' | 'en'
+  /** The invited person, as the message greets them (their first name). */
+  readonly name: string
+  /** Who sends it ("Sam Sales"), as the person knows them. */
+  readonly from: string
+  /** The factory, as partners know it. */
+  readonly factory: string
+  readonly link: string
+  readonly expiresAt: Date
+  /** They used the portal before: the link sets a new password, it is no first visit. */
+  readonly again?: boolean | undefined
+  /** With `again`: a person without a password; the link signs them in and lives 15 minutes. */
+  readonly signIn?: boolean | undefined
+}
+
+/** The first word of a name ("Paolo Prova" → "Paolo"); the name itself when it is one word. */
+export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? ''
+
+const dayOf = (at: Date, locale: 'it' | 'en'): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' }).format(at)
+
+export function welcomeMessage(input: WelcomeMessage): string {
+  const until = dayOf(input.expiresAt, input.locale)
+  const name = firstName(input.name)
+  const from = firstName(input.from)
+  if (input.signIn) {
+    return input.locale === 'it'
+      ? `Buongiorno ${name}, sono ${from} di ${input.factory}. Con questo link entrate nel portale:\n${input.link}\nFunziona una volta sola, per 15 minuti. Per favore non inoltratelo.`
+      : `Hello ${name}, this is ${from} from ${input.factory}. With this link you sign in to the portal:\n${input.link}\nIt works once, for 15 minutes. Please do not pass it on.`
+  }
+  if (input.locale === 'it') {
+    const why = input.again ? 'Con questo link scegliete una nuova password:' : 'Qui ci mandate gli ordini, vedete i vostri modelli e ci scrivete:'
+    return `Buongiorno ${name}, sono ${from} di ${input.factory}. ${why}\n${input.link}\nFunziona una volta sola, fino al ${until}. Per favore non inoltratelo.`
+  }
+  const why = input.again ? 'With this link you choose a new password:' : 'Here you send us orders, see your designs and write to us:'
+  return `Hello ${name}, this is ${from} from ${input.factory}. ${why}\n${input.link}\nIt works once, until ${until}. Please do not pass it on.`
+}

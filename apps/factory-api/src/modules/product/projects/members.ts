@@ -5,6 +5,7 @@ import { PROJECT_LIMITS } from '@nexus/factory-domain/projects/rules'
 import type { FollowReason } from '@nexus/factory-domain/threads/followers'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { followInCommand, personReads } from '../../../platform/threads/followers'
+import { designerStepOf } from '../../../platform/threads/records' // the designer's wall
 import { partyReaders } from '../../../platform/portal/tasks/people'
 import { addColleagueInCommand } from './projects'
 import { assertOpen, badBody, databaseRefusal, mayManage, mayPost, projectOr404, readableProject, refuse, scopeOf, tenantOf, type ProjectRow, type Reader } from './store'
@@ -79,8 +80,10 @@ export async function peopleOf(db: Reader, row: Pick<ProjectRow, 'id' | 'leadId'
 
 /** GET /projects/:projectId/people */
 export async function projectPeople(caller: CommandCaller, projectId: string) {
-  const { context, row } = await readableProject(caller, projectId)
-  return { people: await caller.withClient((db) => peopleOf(db, row, context.actorId, new Date())) }
+  const { context, actor, row } = await readableProject(caller, projectId)
+  const people = await caller.withClient((db) => peopleOf(db, row, context.actorId, new Date()))
+  // The designer's wall: the people invited by link are named by their address: counted only for a factory designer.
+  return { people: designerStepOf(actor, 'Project', scopeOf(row)) === null ? people : { ...people, invited: { count: people.invited.count, people: [] } } }
 }
 
 /** GET /projects/:projectId/people/choices: who may be added now. */

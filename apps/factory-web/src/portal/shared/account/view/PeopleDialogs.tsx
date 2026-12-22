@@ -6,6 +6,7 @@ import { ActionConfirm, Modal, StepUpModal } from '../../../../lib/i18n/ds-parts
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useT } from '../../../../lib/i18n/provider'
 import type { HandoverSummary, InviteDraft } from '../model'
+import { ChangePasswordDialog, PasswordStepUp, type PasswordDialogModel } from './PasswordDialogs'
 import { Listbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 
 /**
@@ -33,7 +34,10 @@ export type PeopleDialog =
   | { kind: 'raise'; person: { id: string; name: string }; busy: boolean; failed: string | null }
   | { kind: 'deactivate'; people: readonly { id: string; name: string }[]; state: 'loading' | 'error' | 'ready'; summary: HandoverSummary | null; choice: string; busy: boolean; failed: string | null }
   | { kind: 'endOthers'; count: number; busy: boolean; failed: string | null }
-  | { kind: 'stepUp'; to: string; busy: boolean; error: string | null }
+  /** "Confirm it's you": a code by e-mail, or (`by` password) the person's own password. */
+  | { kind: 'stepUp'; to: string; busy: boolean; error: string | null; by?: 'code' | 'password' }
+  /** The person's own new password. */
+  | ({ kind: 'password' } & PasswordDialogModel)
   // ---- F-CP-153 (customer page plan C6, D13): the invitation again or withdrawn, access paused or given back — one or many, those
   // left out said with why before anything is sent; and colleagues added to one of the admin's projects.
   | { kind: 'team'; act: TeamDialogAct; people: readonly { id: string; name: string }[]; skipped: readonly { name: string; why: string }[]; busy: boolean; failed: string | null }
@@ -43,7 +47,7 @@ export type PeopleDialog =
 /** F-CP-153: the acts asked in one confirm (Change role, Deactivate and Add to a project have their own dialogs). */
 export type TeamDialogAct = 'resend' | 'revoke' | 'pause' | 'giveBack'
 
-export const PEOPLE_DIALOGS: ReadonlySet<PeopleDialog['kind']> = new Set(['invite', 'role', 'raise', 'deactivate', 'endOthers', 'stepUp', 'team' /* F-CP-153 */, 'project' /* F-CP-153 */])
+export const PEOPLE_DIALOGS: ReadonlySet<PeopleDialog['kind']> = new Set(['invite', 'role', 'raise', 'deactivate', 'endOthers', 'stepUp', 'password', 'team' /* F-CP-153 */, 'project' /* F-CP-153 */])
 export const isPeopleDialog = (dialog: { kind: string } | null): dialog is PeopleDialog => dialog !== null && PEOPLE_DIALOGS.has(dialog.kind as PeopleDialog['kind'])
 
 export interface PeopleDialogActions {
@@ -58,6 +62,10 @@ export interface PeopleDialogActions {
   onHandoverRetry?: () => void
   onEndOthersConfirm?: () => void
   onStepUpCode?: (code: string) => void
+  onStepUpPassword?: (password: string) => void
+  /** "Send me a code instead". */
+  onStepUpByCode?: () => void
+  onPasswordSave?: (input: { current: string | null; password: string }) => void
   // ---- F-CP-153
   onTeamConfirm?: () => void
   onProjectChoice?: (projectId: string) => void
@@ -329,6 +337,9 @@ export function PeopleDialogs({ dialog, actions, prices = true }: { dialog: Peop
   }
   // ---- end F-CP-153
 
-  // The step-up: a 6-digit code by e-mail, 5 minutes for the admin's acts.
+  if (dialog.kind === 'password') return <ChangePasswordDialog model={dialog} onSave={(input) => actions?.onPasswordSave?.(input)} onClose={close} />
+
+  // The step-up: the own password, or a 6-digit code by e-mail; 5 minutes for the admin's acts.
+  if (dialog.by === 'password') return <PasswordStepUp busy={dialog.busy} error={dialog.error} onSubmit={(password) => actions?.onStepUpPassword?.(password)} onByCode={() => actions?.onStepUpByCode?.()} onClose={close} />
   return <StepUpModal open title={t('stepUp.title')} sentence={t('stepUp.sentence', { email: dialog.to })} busy={dialog.busy} error={dialog.error} confirmLabel={t('stepUp.confirm')} onSubmit={(code) => actions?.onStepUpCode?.(code)} onClose={close} />
 }

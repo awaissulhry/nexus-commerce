@@ -978,6 +978,10 @@ model SalesOrderLine {
   reservedRequirements MaterialRequirement[] @relation("MaterialRequirementReservedFor")
   // shipping.prisma: the shipment lines that ship it.
   shipmentLines      ShipmentLine[]
+  // packages.prisma: the packages that ask for its pieces, and those its pieces go into instead of others.
+  packageLines        PackageLine[]        @relation("PackageLineAsked")
+  insteadPackageLines PackageLine[]        @relation("PackageLineInstead")
+  packageLineOffers     PackageLineOffer[] @relation("PackageOfferInstead")
   // W2b-5 sales-orders-depth.prisma (wave 39/44): the materials its customer sends for it (SAL-306).
   customerMaterials  CustomerMaterial[]
   // W2b-5 mtm-office.prisma (wave 44/44): the fittings of its made-to-measure unit.

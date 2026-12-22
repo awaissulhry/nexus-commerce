@@ -61,8 +61,22 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mentioned': { en: '{actor} mentioned you on {record}', it: '{actor} ti ha menzionato su {record}' },
   // ---- B-CP-079 (customer page plan C7; lead pick B6): a customer asked its factory designer — who asks and on which record, never the
   // note's words ({customer}: the customer's name, told only to a slot person who reads the record's thread).
-  'notifications.designerAsked': { en: '{customer} asks you, the factory designer, on {record}', it: '{customer} chiede a te, designer della fabbrica, su {record}' },
+  'notifications.designerAsked': { en: '{customer} asks for help with the graphics of {record}', it: '{customer} chiede aiuto con la grafica di {record}' },
   // ---- end B-CP-079
+  // ---- the designer's wall (platform/notifications/rules/designer.ts): what waits for the office, and what the office answered the designer.
+  'notifications.designer.waits': { en: '{actor} wrote something for {customer} ({record}): look and send it', it: '{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia' },
+  'notifications.designer.asksToWrite': { en: '{actor} asks to write to {customer} ({record})', it: '{actor} chiede di scrivere a {customer} ({record})' },
+  'notifications.designer.wrote': { en: '{actor} writes to {customer} ({record}): you can read along', it: '{actor} scrive a {customer} ({record}): puoi leggere anche tu' },
+  'notifications.designer.sent': { en: '{actor} sent your words to the customer ({record})', it: '{actor} ha mandato le tue parole al cliente ({record})' },
+  'notifications.designer.declined': { en: '{actor} did not send your words ({record})', it: '{actor} non ha mandato le tue parole ({record})' },
+  'notifications.designer.designSent': { en: '{actor} sent your design to the customer ({record})', it: '{actor} ha mandato la tua grafica al cliente ({record})' },
+  'notifications.designer.designDeclined': { en: '{actor} did not send your design ({record})', it: '{actor} non ha mandato la tua grafica ({record})' },
+  'notifications.designer.askDeclined': { en: '{actor} did not open the contact with the customer ({record})', it: '{actor} non ha aperto il contatto con il cliente ({record})' },
+  'notifications.designer.shown': { en: '{actor} passed you a message of the customer ({record})', it: '{actor} ti ha passato un messaggio del cliente ({record})' },
+  'notifications.designer.contactPass': { en: '{actor}: write for the customer, the office passes it on ({record})', it: '{actor}: scrivi per il cliente, l’ufficio passa avanti ({record})' },
+  'notifications.designer.contactWrite': { en: '{actor}: you may write to the customer now ({record})', it: '{actor}: ora puoi scrivere al cliente ({record})' },
+  'notifications.designer.contactNone': { en: '{actor} closed the contact with the customer ({record})', it: '{actor} ha chiuso il contatto con il cliente ({record})' },
+  // ---- end the designer's wall
   'notifications.following.note': { en: '{actor} wrote a note on {record}, which you follow', it: '{actor} ha scritto una nota su {record}, che segui' },
   'notifications.following.mail_in': { en: 'A reply arrived on {record}, which you follow', it: 'È arrivata una risposta su {record}, che segui' },
   'notifications.following.mail_out': { en: '{actor} sent a message on {record}, which you follow', it: '{actor} ha inviato un messaggio su {record}, che segui' },
@@ -92,6 +106,19 @@ export const MESSAGE_TEMPLATES = {
   'notifications.calls.raisedBasket': { en: 'Help call about basket {record}: {title}', it: 'Chiamata di aiuto per il cesto {record}: {title}' },
   'notifications.calls.raisedTeam': { en: '{record} asks the office for help: {title}', it: '{record} chiede aiuto all’ufficio: {title}' },
   'notifications.calls.raisedUnknown': { en: 'Help call, place not known. Ask the person: {title}', it: 'Chiamata di aiuto, luogo non noto. Chiedi alla persona: {title}' },
+  // The same call kept on the device and sent later ({time}: when it was pressed, by the site's clock).
+  'notifications.calls.raisedLate': { en: 'Help call from station {record}, pressed at {time}, came in late: {title}', it: 'Chiamata di aiuto dalla postazione {record}, premuta: {time}, arrivata in ritardo: {title}' },
+  'notifications.calls.raisedLateNear': { en: 'Help call near {record}, pressed at {time}, came in late: {title}', it: 'Chiamata di aiuto vicino a {record}, premuta: {time}, arrivata in ritardo: {title}' },
+  'notifications.calls.raisedLateBasket': { en: 'Help call about basket {record}, pressed at {time}, came in late: {title}', it: 'Chiamata di aiuto per il cesto {record}, premuta: {time}, arrivata in ritardo: {title}' },
+  'notifications.calls.raisedLateUnknown': { en: 'Help call, place not known, pressed at {time}, came in late. Ask the person: {title}', it: 'Chiamata di aiuto, luogo non noto, premuta: {time}, arrivata in ritardo. Chiedi alla persona: {title}' },
+  // The place of a call told as not known became known ({record}), to who read that; a call kept on a device that was refused, so nobody
+  // heard it ({record}: the device; {title}: its kind, station and person).
+  'notifications.calls.placeTold': { en: 'Help call: the person is near {record}: {title}', it: 'Chiamata di aiuto: la persona è vicino a {record}: {title}' },
+  'notifications.calls.notSent': { en: 'A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}', it: 'Una chiamata di aiuto su {record}, premuta: {time}, non è partita. Cerca la persona: {title}' },
+  // A worker's question to the designer (modules/production/calls/designer-asks.ts): to the designers on the order; with nobody on it, to who
+  // may put a designer on it ({record}: the order; {title}: what is asked, the basket).
+  'notifications.calls.askedDesigner': { en: 'A worker asks you about order {record}: {title}', it: 'Un operaio ti chiede dell’ordine {record}: {title}' },
+  'notifications.calls.askedNoDesigner': { en: 'A worker asks the designer about order {record}, and no designer is on it: {title}', it: 'Un operaio chiede al designer dell’ordine {record}, ma nessun designer ci lavora: {title}' },
   // owb-fl3 (S5 floor, R53): a help call still open after its type's minutes, to the office ({record}: the station; {title}: the type, line and minutes).
   'notifications.calls.escalated': { en: 'Help call at station {record} still open: {title}', it: 'Chiamata di aiuto alla postazione {record} ancora aperta: {title}' },
   'notifications.calls.escalatedNear': { en: 'Help call near {record} still open: {title}', it: 'Chiamata di aiuto vicino a {record} ancora aperta: {title}' },
@@ -116,6 +143,13 @@ export const MESSAGE_TEMPLATES = {
   'notifications.files.expiryDue': { en: '{kind} on {record} expires on {title}', it: '{kind} su {record} scade il {title}' },
   // B-W2b-F17 (platform/links/notices.ts): the holder of a dead link with no renewer asked for a new one, told to the person
   // who made the link (SYSTEM), with the reader's note as {title} when they wrote one. No new link was made.
+  // The logins of customers, suppliers and workshops (platform/auth/partners/notices.ts), to the office person who made the link or the
+  // customer ({record}: the organisation; {title}: the person; {what}: the device and the place of the visit).
+  'notifications.partners.cameIn': { en: 'First visit: {title} of {record} is in the portal', it: 'Primo ingresso nel portale: {title} di {record}' },
+  'notifications.partners.cameInFrom': { en: 'First visit: {title} of {record} is in the portal ({what})', it: 'Primo ingresso nel portale: {title} di {record} ({what})' },
+  'notifications.partners.linkAsked': { en: 'Somebody asks for a new link for {title} of {record}: send it only to the number or address you know', it: 'È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci' },
+  'notifications.partners.triesEnded': { en: 'Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost', it: 'Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono' },
+  'notifications.partners.loginNowPossible': { en: 'The portal rules are published: give {title} of {record} a login', it: 'Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}' },
   'notifications.links.renewAsked': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo' },
   'notifications.links.renewAskedNote': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one ("{title}")', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo ("{title}")' },
   // B-W2b-226 (modules/product/changes/notices.ts): a new change request to who triages it and the style's owner ({title}: the
@@ -263,6 +297,14 @@ export const MESSAGE_TEMPLATES = {
   'notifications.shipping.addressProblem': { en: 'The carrier cannot deliver shipment {record} to its address: check it with the customer', it: 'Il vettore non riesce a consegnare la spedizione {record} all’indirizzo: verificalo con il cliente' },
   'notifications.shipping.failedDelivery': { en: 'The carrier failed to deliver shipment {record}: arrange a new delivery', it: 'Il vettore non è riuscito a consegnare la spedizione {record}: organizza una nuova consegna' },
   'notifications.shipping.noScan': { en: 'No carrier news on shipment {record} for days: ask the carrier', it: 'Nessuna notizia dal vettore sulla spedizione {record} da giorni: chiedi al vettore' },
+  // A customer's package ({record}: its number at that customer), told to who may answer it (apps/factory-api modules/shipping/packages).
+  'notifications.packages.asked': { en: '{customer} asks for package {record}: say yes, change it or say no', it: '{customer} chiede il pacco {record}: rispondi sì, modificalo o di’ di no' },
+  'notifications.packages.changed': { en: '{customer} changed package {record}: answer it again', it: '{customer} ha modificato il pacco {record}: rispondi di nuovo' },
+  'notifications.packages.agreed': { en: '{customer} said yes to the change of package {record}: pack it', it: '{customer} ha detto sì alla modifica del pacco {record}: preparalo' },
+  'notifications.packages.takenBack': { en: '{customer} took package {record} back: nothing to do', it: '{customer} ha ritirato il pacco {record}: non c’è nulla da fare' },
+  'notifications.packages.stop': { en: '{customer} asks to stop package {record} while it is packed: stop it, or say it is too late', it: '{customer} chiede di fermare il pacco {record} mentre viene preparato: fermalo o di’ che è troppo tardi' },
+  'notifications.packages.unbilled': { en: 'The price of the transport of package {record} of {customer}{figure} is on no shipment now: bill it by hand', it: 'Il prezzo del trasporto del pacco {record} di {customer}{figure} non è più su nessuna spedizione: fatturalo a mano' },
+  'notifications.packages.proposed': { en: 'The packing table proposes something else for package {record} of {customer}: answer it', it: 'Il banco di imballaggio propone altro per il pacco {record} di {customer}: rispondi' },
   // B-W2b-402 (FIN-128; modules/receivables/notices): a payment recorded, to who follows the customer and whose orders it pays
   // ({record}: the customer; {figure}: the amount, with the price grain); a deposit paid, to the order's maker and who releases
   // production at the company ({record}: the order). owr-s2-f15dep (the Owner's word 2026-12-03): production never waits for the deposit,
@@ -332,6 +374,8 @@ export function sentenceOf(
     // B-SA-051: what changed on a sales order, and the order's number on a work order's face.
     what: typeof params.what === 'string' ? params.what : '',
     number: typeof params.number === 'string' ? params.number : '',
+    // When a help call that came late was pressed.
+    time: typeof params.time === 'string' ? params.time : '',
   }
   return template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '')
 }

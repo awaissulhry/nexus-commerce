@@ -5,7 +5,8 @@ import { deliveryStateOf } from '@nexus/factory-domain/mail-depth/rules'
 import { undoUntilOf } from '@nexus/factory-domain/email/undo-send' // B-TH-048
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { mayOnThread } from '../../threads/records'
+import { mayOnConversation } from '../../threads/order-wall'
+import { designerStepOf } from '../../threads/records'
 import { contextOf, officeRecord, type RecordRef } from '../../threads/threads'
 import type { MessageDeliveryView } from './contract'
 import { bounceTaskIdOf } from './tasks'
@@ -27,8 +28,8 @@ export async function threadDeliveryStatus(caller: CommandCaller, record: Record
   if (context.audience !== 'office') throw new ForbiddenError()
   return caller.withClient(async (client) => {
     const { thread, scope } = await officeRecord(client, record)
-    if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
-    if (!thread) return { messages: [] }
+    if (!(await mayOnConversation(client, context, THREADS_READ, record, scope))) throw new NotFoundError('Record not found.')
+    if (!thread || designerStepOf(actorOf(context), record.type, scope) !== null) return { messages: [] } // the designer's wall: a mail is never theirs to follow
     const rows = await client.emailOutbound.findMany({
       where: { threadId: thread.id },
       orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],

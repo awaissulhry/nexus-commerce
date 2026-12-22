@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { CHAT_KINDS, CHAT_PAGE_MAX, CHAT_RECORD_TYPES, CHAT_TABS, GROUP_ICONS, GROUP_TONES, LAST_LINE_KINDS } from '@nexus/factory-domain/threads/chat/conversations'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
+import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-c4b
 import { DELETE_FOR } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2
 // ---- owr-s1-3 (server B): the routes of search, voice, small previews, profiles and "For the floor" (the block at the end).
@@ -118,6 +119,8 @@ export const chatPersonView = faceView.extend({
   mentionable: z.boolean(),
   /** The reader may take this person out (never the group's maker, never in General). */
   mayTakeOut: z.boolean(),
+  /** The office only, and only a factory designer: the contact they have with this chat's customer (they read what it reads only at WRITE). */
+  contact: z.enum(CONTACT_STEPS).optional(),
 })
 
 /** GET /chat/threads/:recordType/:recordId/people (office) · GET /portal/chat/threads/:recordType/:recordId/people (portal). */
@@ -336,7 +339,7 @@ export const floorNoteContract = defineContract({
     workOrderId: id().optional(),
     /** Files of THAT work order (uploaded with POST /files, recordType WorkOrder). */
     attachments: z.array(id()).max(MAX_ATTACHMENTS).optional(),
-    /** A floor note of that work order it answers. */
+    /** The floor note, or basket's message, of one of the order's work orders it answers: the answer goes to that work order (and basket). */
     replyToMessageId: id().optional(),
   }),
   response: { 201: output({ workOrderId: id(), message: messageView }) },

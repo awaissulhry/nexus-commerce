@@ -1,5 +1,6 @@
 import { issuePath, type ApiError } from '../../lib/api/errors'
 import { boxPath } from '../../lib/box-receipt/model'
+import { PASSWORD_FAULTS, type PasswordFault } from '@nexus/factory-domain/auth/password/rules'
 
 /**
  * The portal Sign in's rules without a screen (B-W2b-164, SCR-026; design portal.signin): which portal the address names,
@@ -53,6 +54,9 @@ export const addressOf = (given: PortalAddress | null, remembered: PortalAddress
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const LINK_TOKEN = new RegExp(`^pl1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
 
+/** The invitation's own link, and the link for a new password: two kinds, one page. */
+const WELCOME_TOKEN = new RegExp(`^p[ir]1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
+
 /** The sign-in link's token of a `#token=…` fragment (`pl1.<tenant>.<company>.<person>.<secret>`), or null. */
 export function linkTokenOf(hash: string | null | undefined): string | null {
   if (!hash) return null
@@ -62,12 +66,28 @@ export function linkTokenOf(hash: string | null | undefined): string | null {
 
 /** The company whose portal a link opens (the token names it): the page heads with its brand before anything is sent. */
 export function companyOfLinkToken(token: string): string | null {
-  return LINK_TOKEN.exec(token)?.[2]?.toLowerCase() ?? null
+  return (LINK_TOKEN.exec(token) ?? WELCOME_TOKEN.exec(token))?.[2]?.toLowerCase() ?? null
+}
+
+/** The token of a link the factory gave by hand (`/p/welcome#token=pi1.…` or `pr1.…`), or null for anything else. */
+export function welcomeTokenOf(hash: string | null | undefined): string | null {
+  if (!hash) return null
+  const token = new URLSearchParams(hash.replace(/^#/, '')).get('token')?.trim() ?? ''
+  return WELCOME_TOKEN.test(token) ? token : null
+}
+
+/** The link of a person who was here before: it asks for a new password. */
+export const isPasswordLink = (token: string): boolean => token.startsWith('pr1.')
+
+/** The token of a mail's unsubscribe link: any text of its length (the API checks its signature); null: none. */
+export function unsubscribeTokenOf(hash: string | null | undefined): string | null {
+  const token = new URLSearchParams((hash ?? '').replace(/^#/, '')).get('token')?.trim() ?? ''
+  return token !== '' && token.length <= 200 ? token : null
 }
 
 // ── where a signed-in person goes ─────────────────────────────────────────────────────────────────────────────────────────
 
-const RESERVED = new Set(['signin', 'unsubscribe'])
+const RESERVED = new Set(['signin', 'welcome', 'unsubscribe'])
 
 /**
  * The page the person was going to (the frame sends `/p/signin?next=<path + query + #anchor>`): only a portal address of
@@ -119,6 +139,14 @@ export function keptNext(stored: string | null | undefined, now: number): string
   }
 }
 
+/** "Keep me signed in", ticked before the e-mail with the link was asked: the link opens in another tab of this device, which reads it here. */
+export const KEEP_KEY = 'fw-portal-keep'
+export const keepToKeep = (keep: boolean, now: number): string | null => (keep ? String(now) : null)
+export const keptKeep = (stored: string | null | undefined, now: number): boolean => {
+  const at = Number(stored)
+  return !!stored && Number.isFinite(at) && now - at <= NEXT_TTL_MS && now >= at - 60_000
+}
+
 /** The work e-mail of this tab's last sign-in (sessionStorage): an ended session prefills step 1 with it. */
 export const EMAIL_KEY = 'fw-portal-email'
 
@@ -138,7 +166,7 @@ export function emailProblem(value: string): 'required' | 'format' | null {
 // ── what the API said ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The abuse guard's policy of each public call (GET /abuse/challenge?policy=…). */
-export const POLICIES = { start: 'portal.signin.start', code: 'portal.signin.code', link: 'portal.signin.link' } as const
+export const POLICIES = { start: 'portal.signin.start', code: 'portal.signin.code', link: 'portal.signin.link', invitation: 'portal.invitation', password: 'portal.signin.password', ask: 'portal.signin.ask' } as const
 export type SignInPolicy = (typeof POLICIES)[keyof typeof POLICIES]
 
 const pathsOf = (error: ApiError): string[] => error.issues.map(issuePath)
@@ -206,6 +234,23 @@ export function accessOf(error: ApiError): { problem: AccessProblem; endedOn: st
   return null
 }
 
+/**
+ * What a new password lacks, from the API's refusal (`body/password/<fault>`); null: the refusal is about something else. The page has
+ * checked the same rules before it sent it (factory-domain auth/password/rules), so this is the person's own name in it, or a page
+ * older than the rules.
+ */
+export function passwordFaultOf(error: ApiError): PasswordFault | null {
+  if (error.kind !== 'invalid') return null
+  for (const path of pathsOf(error)) {
+    const fault = /^(?:body\/)?password\/([a-z]+)$/.exec(path)?.[1]
+    if (fault && (PASSWORD_FAULTS as readonly string[]).includes(fault)) return fault as PasswordFault
+  }
+  return null
+}
+
+/** The one answer of a refused sign-in by password (unknown, no password, wrong, waiting: the API never says which). */
+export const isWrongPassword = (error: ApiError): boolean => error.kind === 'signed_out' && pathsOf(error).includes('password')
+
 // ── the first visit ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** "E-mail summaries" for non-essential mail (COL-063): order, delivery and invoice mail always arrive as they happen. */
@@ -246,3 +291,6 @@ export function problemsAfterTick(problems: FirstVisitProblems, accepted: boolea
 export function asksSummaries(topics: readonly { readonly locked: boolean; readonly stored: boolean }[]): boolean {
   return !topics.some((topic) => !topic.locked && topic.stored)
 }
+
+/** The first letter of the portal's name, for the square that stands where a logo would. */
+export const initialOf = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || '·'

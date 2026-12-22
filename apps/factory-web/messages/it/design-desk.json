@@ -1,7 +1,7 @@
 {
   "intro": {
     "lead": "Il tuo lavoro: render, grafica e il dialogo su di essi.",
-    "body": "Aiuti clienti, operai e capi squadra. I nuovi ordini arrivano prima alle vendite. Non vedi prezzi.",
+    "body": "Aiuti l’ufficio, gli operai e i capi squadra. Con i clienti parla l’ufficio. Non vedi prezzi.",
     "noProduction": "Non vedi e non gestisci la produzione. Il titolare può permetterlo.",
     "production": "Il titolare ti fa vedere e gestire la produzione."
   },
@@ -100,7 +100,14 @@
     "help": "Il designer aiuta",
     "change": "Il cliente chiede una modifica",
     "waiting": "Attende l’approvazione del cliente",
-    "send": "Invia la grafica per l’approvazione"
+    "send": "Invia la grafica per l’approvazione",
+    "look": "Guarda e invia…",
+    "sendOffice": "Manda la grafica all’ufficio",
+    "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
+    "waitsOffice": "Aspetta l’ufficio",
+    "takeBack": "Riprendila",
+    "takenBack": "Ripresa. L’ufficio non la manda.",
+    "changeWords": "“{words}”"
   },
   "chat": "Chat",
   "mockup": "Mockup"

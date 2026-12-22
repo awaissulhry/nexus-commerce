@@ -22,6 +22,7 @@ export interface PortalWorld {
   readonly partyId: string
   readonly roleId: string
   readonly noticeId: string
+  readonly supplier?: boolean
 }
 
 /** A fresh abuse guard (memory store, the harness clock) for the app's routes. */
@@ -37,14 +38,14 @@ const office =
     h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, work)
 
 /** The portal of a made-up customer of the tenant's first company: switched on, the terms published, a buyer role. */
-export async function portalWorld(h: Harness, tenant: TestTenant, options: { readonly terms?: boolean; readonly portalOn?: boolean } = {}): Promise<PortalWorld> {
+export async function portalWorld(h: Harness, tenant: TestTenant, options: { readonly terms?: boolean; readonly portalOn?: boolean; /** A supplier's portal in place of a customer's. */ readonly supplier?: boolean } = {}): Promise<PortalWorld> {
   const companyId = tenant.companies[0]!.id
   const partyId = newId()
   const roleId = newId()
   const noticeId = newId()
   const now = h.clock.now()
   await office(h, tenant)(async (client) => {
-    await client.party.create({ data: { id: partyId, code: `P${partyId.slice(-6)}`, kind: 'ORGANISATION', legalName: 'Brand Alpha S.p.A.', tradeName: 'Brand Alpha', roles: ['CUSTOMER'] }, select: { id: true } })
+    await client.party.create({ data: { id: partyId, code: `P${partyId.slice(-6)}`, kind: 'ORGANISATION', ...(options.supplier ? { legalName: 'Tannery Example S.r.l.', tradeName: 'Tannery Example', roles: ['SUPPLIER' as const] } : { legalName: 'Brand Alpha S.p.A.', tradeName: 'Brand Alpha', roles: ['CUSTOMER' as const] }) }, select: { id: true } })
     await client.portalSettings.create({ data: { id: partyId, partyId, portalOn: options.portalOn ?? true }, select: { id: true } })
     await client.role.create({ data: { id: roleId, key: `customer-buyer-${partyId.slice(-6)}`, name: 'Buyer', audience: 'PARTNER', permissions: ['portal.orders.view'], grains: ['price'] }, select: { id: true } })
     if (options.terms ?? true) {
@@ -59,7 +60,7 @@ export async function portalWorld(h: Harness, tenant: TestTenant, options: { rea
     }
   })
   const notice = await office(h, tenant)((client) => client.privacyNotice.findFirst({ where: { companyId, kind: 'PORTAL_TERMS', status: 'PUBLISHED' }, select: { id: true } }))
-  return { tenant, companyId, partyId, roleId, noticeId: notice?.id ?? noticeId }
+  return { tenant, companyId, partyId, roleId, noticeId: notice?.id ?? noticeId, ...(options.supplier ? { supplier: true } : {}) }
 }
 
 export interface PartnerOptions {
@@ -68,12 +69,12 @@ export interface PartnerOptions {
   readonly role?: boolean
 }
 
-/** A partner person of the world's party (no password: C3), with its buyer role unless `role: false`. */
+/** A partner person of the world's party (a customer's, without a password; or a supplier's), with its buyer role unless `role: false`. */
 export async function addPartner(h: Harness, world: PortalWorld, email: string, options: PartnerOptions = {}): Promise<string> {
   const id = newId()
   await office(h, world.tenant)(async (client) => {
     await client.user.create({
-      data: { id, email, displayName: email.split('@')[0]!, status: options.status ?? 'ACTIVE', audience: 'PARTNER', partyId: world.partyId, partnerKind: 'CUSTOMER', accessUntil: options.accessUntil ?? null },
+      data: { id, email, displayName: email.split('@')[0]!, status: options.status ?? 'ACTIVE', audience: 'PARTNER', partyId: world.partyId, partnerKind: world.supplier ? 'SUPPLIER' : 'CUSTOMER', accessUntil: options.accessUntil ?? null },
       select: { id: true },
     })
     if (options.role ?? true) {
@@ -143,6 +144,17 @@ export async function portalBrowser(h: Harness, remoteAddress?: string): Promise
   const browser = remoteAddress ? new NetworkBrowser(h.app, remoteAddress) : new Browser(h.app)
   await browser.get('/auth/csrf')
   return browser
+}
+
+/** A password of the portal tests (none of the people's names in it). */
+export const PORTAL_PASSWORD = 'three quiet lanterns'
+
+/** The first visit by an invitation's own link: the page read (nothing is used), its terms said yes to, a customer's person's password chosen, Start. A dead link: the read's answer. */
+export async function startByLink(browser: Browser, token: string, extra: Record<string, unknown> = {}): Promise<Answer> {
+  const page = await browser.post('/portal/invitation/preview', { token, locale: 'en' })
+  const { terms, password } = page.body as { terms?: { noticeId: string; locale: string; sha256: string } | null; password?: boolean }
+  if (page.status !== 200 || !terms) return page
+  return browser.post('/portal/invitation/accept', { token, terms: { noticeId: terms.noticeId, noticeLocale: terms.locale, sha256: terms.sha256 }, ...(password ? { password: PORTAL_PASSWORD } : {}), ...extra })
 }
 
 /** Asks for a sign-in e-mail and waits for the work after the answer. */

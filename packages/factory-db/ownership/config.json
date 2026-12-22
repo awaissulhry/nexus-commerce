@@ -41,6 +41,14 @@
         "factory_runtime": { "privileges": ["select", "insert", "update", "delete"] }
       }
     },
+    "DocumentLook": {
+      "about": "A version of how a company's papers look (letters, colour, places, columns, words of its own), for everybody, one customer or one invoice: the office designs it and puts it into use (Admin › Documents & numbering › How papers look); the document renderer reads the looks in use in the tenant's scope. A used version never changes and is never removed; only a draft is. Office only: a partner sees the finished PDF, never a design (it may name another customer's words).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update", "delete"] }
+      }
+    },
     "EmailTemplate": {
       "about": "A version of the subject and body of one event's mail in one language (PLT-232): the office drafts, previews and publishes it (Admin › Documents & numbering › E-mail templates); the mail worker reads the version in use. Only a draft is removed. Office only.",
       "kind": "tenant",

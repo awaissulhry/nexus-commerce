@@ -9,7 +9,9 @@ import { events as notificationEvents } from '@nexus/factory-domain/notification
 import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor, type MessageKey, type NotificationCategory } from '@nexus/factory-domain/notifications/rules'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
+import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { heldRoles } from '../auth/roles/access'
+import { contactsInForce } from '../threads/designer/contacts' // the designer's wall
 import { insertNotifications, latestOfGroup, settleNotifications, type NotificationInsert } from './store'
 import { FAN_OUT_RULES } from './rules'
 // B-W2b-385 (PLT-141): each person's matrix decides the bell, the instant mail and the push.
@@ -115,7 +117,9 @@ export function ruleContext(tx: CommandTx, tenantId: string, now: Date, event: E
       const user = await tx.user.findFirst({ where: { id: userId, status: 'ACTIVE' }, select: { id: true } })
       // owr-s1-2 (S1 THE CHAT, D2 a; approved by the S1 lead): the actor carries the person (`userId`) for the group wall's membership
       // only — a group's member without the D2 roles is told of its messages; never a grant decision.
-      const reader = user ? { personId: userId, actor: { audience: 'office' as const, tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }, today: businessDate(now), now } : null
+      const grants = user ? sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) : []
+      // The designer's wall: a factory designer's contacts, as their session holds them (no read for anybody else).
+      const reader = user ? { personId: userId, actor: { audience: 'office' as const, tenantId, userId, grants, ...(await contactsInForce(tx, userId, grants, now)) }, today: businessDate(now), now } : null
       readers.set(userId, reader)
       return reader
     },
@@ -203,6 +207,8 @@ export function notificationsHandler(): EventHandler {
   return defineHandler({
     name: FAN_OUT_HANDLER,
     events: fanOutEvents(),
+    // A customer's act on its package has an Undo of its own: the office hears of it only when that is over. Every other act at once.
+    delayMs: (event, now) => (event.type === 'package.moved' ? undoNoticeWaitMs(event, now) : 0),
     async handle(event, tools) {
       await fanOut(tools.caller, event)
     },

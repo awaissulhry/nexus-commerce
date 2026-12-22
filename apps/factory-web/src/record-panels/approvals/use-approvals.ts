@@ -109,7 +109,7 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
       })
       setAsk(null)
       setNotice(askedNotice(answer))
-      if (answer.url) setLink({ url: answer.url, label: answer.request.record.words[locale] || title })
+      if (answer.url) setLink({ url: answer.url, label: answer.request?.record.words[locale] || title })
       await load()
       reloadThread?.()
     } catch (error) {

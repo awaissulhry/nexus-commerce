@@ -424,13 +424,12 @@ describe('F-CP-156 — Ask the factory designer: the box, the one @ chip, held w
   })
 
   it('held words keep the text: a refusal before the post (nothing posted) says why in the portal’s words, the typed text stays', () => {
-    expect(designerRefusalKey(['refusal/DESIGNER_NO_DESIGNER'])).toBe('thread.designer.noDesigner')
     expect(designerRefusalKey(['refusal.DESIGNER_NOT_HERE'])).toBe('thread.designer.notHere')
     expect(designerRefusalKey(['body'])).toBeNull()
     expect(designerRefusalKey([])).toBeNull()
     for (const locale of ['it', 'en'] as const) {
       // The page's words are the domain's own (it "voi", en).
-      expect(tr(locale)('thread.designer.noDesigner')).toBe(DESIGNER_ASK_WORDS.NO_DESIGNER[locale])
+      expect(tr(locale)('thread.designer.toOffice')).toBe(DESIGNER_ASK_WORDS.TO_OFFICE[locale])
       expect(tr(locale)('thread.designer.notHere')).toBe(DESIGNER_ASK_WORDS.NOT_HERE[locale])
       expect(tr(locale)('thread.designer.asked', { name: NAME })).toBe(DESIGNER_ASK_WORDS.ASKED[locale].replace('{name}', NAME))
       const typed = 'Can the stripes follow our reference PDF?'
@@ -442,6 +441,7 @@ describe('F-CP-156 — Ask the factory designer: the box, the one @ chip, held w
 
   it('cap words: over the day’s asks the message goes without the ask and the page says so; asked: "We asked <name>."', () => {
     expect(designerAskedOf({ asked: true, name: NAME })).toEqual({ key: 'thread.designer.asked', name: NAME })
+    expect(designerAskedOf({ asked: true, name: null })).toEqual({ key: 'thread.designer.toOffice' }) // the designer's wall: the office has the ask
     expect(designerAskedOf({ asked: false, name: null })).toEqual({ key: 'thread.designer.capped' })
     expect(designerAskedOf(null)).toBeNull()
     expect(designerAskedOf(undefined)).toBeNull()

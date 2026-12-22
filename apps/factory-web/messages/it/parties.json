@@ -95,22 +95,18 @@
     "failedTitle": "Caricamento dei clienti non riuscito",
     "empty": {
       "title": "Ancora nessun cliente",
-      "body": "Aggiungi il primo: parti dalla partita IVA."
+      "body": "Crea il primo: nome, persona, accesso, in una finestra."
     },
     "noAccess": {
       "title": "Non hai accesso ai clienti",
       "body": "Per vedere i clienti serve il permesso «Vedere clienti e fornitori»; chiedi a un amministratore."
     },
     "new": {
-      "action": "Nuovo cliente",
-      "title": "Nuovo cliente",
-      "subtitle": "Bastano un nome e un codice. I dati fiscali possono arrivare dopo.",
-      "noTaxNote": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso e l’IVA sarà aggiunta in seguito. Aggiungilo prima della prima fattura.",
-      "go": "Crea cliente",
-      "after": "Si apre sulla Panoramica."
+      "action": "Nuovo marchio…",
+      "noTaxNote": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso e l’IVA sarà aggiunta in seguito. Aggiungilo prima della prima fattura."
     },
     "keys": {
-      "new": "Nuovo cliente"
+      "new": "Nuovo marchio"
     },
     "archive": {
       "titleOne": "Archiviare {name}?",
@@ -341,21 +337,21 @@
       "label": "Designer della fabbrica",
       "backup": "Sostituto",
       "none": "Non impostato",
-      "seen": "{customer} vede questo nome",
+      "seen": "Riceve per primo la grafica di {customer}",
       "lostReach": "Non raggiunge più {customer}",
       "notActive": "Non più attiva",
-      "hint": "{customer} vede solo il nome di questa persona quando chiede aiuto per il design.",
-      "portalOff": "{customer} non ha ancora il portale: il nome compare quando il portale è attivo.",
-      "backupNamed": "Ora il portale indica il sostituto, {name}.",
-      "nobodyNamed": "Ora il portale non indica nessuno: indica un altro designer della fabbrica.",
+      "hint": "Chi riceve per primo la grafica di {customer}. {customer} vede il nome di un designer solo quando permetti il contatto.",
+      "portalOff": "{customer} non ha ancora il portale.",
+      "backupNamed": "Ora la grafica va al sostituto: {name}.",
+      "nobodyNamed": "Ora nessuno riceve la grafica per primo: indica un altro designer della fabbrica.",
       "change": "Cambia…",
       "title": "Designer della fabbrica per {customer}",
-      "backupHint": "Il sostituto fa le sue veci. L'elenco indica solo le persone dell'ufficio che leggono e rispondono alle conversazioni di {customer}.",
+      "backupHint": "Il sostituto fa le sue veci. L'elenco indica le persone dell'ufficio che lavorano con {customer}.",
       "search": "Cerca una persona",
       "me": "{name} (tu)",
       "notListed": "{name} (non più nell'elenco)",
       "partial": "L'elenco mostra le prime 500 persone dell'ufficio.",
-      "nobodyEligible": "Nessuno dell'ufficio legge e risponde ancora alle conversazioni di {customer}.",
+      "nobodyEligible": "Nessuno dell'ufficio lavora ancora con {customer}.",
       "apply": "Applica",
       "saving": "Salvo…",
       "reading": "Leggo il designer della fabbrica…",
@@ -371,7 +367,7 @@
       "refusal": {
         "NOT_OFFICE": "Solo una persona dell'ufficio può essere il designer della fabbrica.",
         "NOT_ACTIVE": "Questa persona non è più attiva.",
-        "NO_REACH": "Questa persona non lavora con {customer}: non può leggere e rispondere nelle sue conversazioni.",
+        "NO_REACH": "Questa persona non lavora con {customer}.",
         "BACKUP_ALONE": "Indica prima il designer della fabbrica; il sostituto fa le sue veci.",
         "SAME_PERSON": "Il sostituto è un'altra persona.",
         "other": "Questa persona non si può indicare qui: scegli dall'elenco."

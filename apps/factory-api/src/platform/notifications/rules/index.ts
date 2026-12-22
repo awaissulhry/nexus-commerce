@@ -11,6 +11,7 @@ import { COMPLAINT_RULES } from './complaints'
 import { RESTORE_DRILL_RULES } from '../../timers/restore-drill'
 // B-W2b-35: a help call to the type's responder team (ALERT to its office members, or to the site's team leaders).
 import { CALL_RULES } from '../../../modules/production/calls/notices'
+import { DESIGNER_ASK_RULES } from '../../../modules/production/calls/designer-asks'
 // B-W2b-42: a working-time limit alert to the roles the limit names.
 import { LIMIT_RULES } from '../../../modules/people/limits/notices'
 // B-W2b-96: a machine request routed to a team or technician, and escalated to a person.
@@ -24,6 +25,8 @@ import { RELEASE_WAIT_RULES } from '../../../modules/quality/final/notices'
 import { EXPIRY_RULES } from '../../files/expiry/notices'
 // B-W2b-F17: the holder of a dead link with no renewer asked for a new one (SYSTEM to the person who made the link).
 import { LINK_RULES } from '../../links/notices'
+// The first visit by a link (to who made it); a login that is possible now (to who made the customer).
+import { PARTNER_NOTICE_RULES } from '../../auth/partners/notices'
 // B-W2b-226: change requests and change orders (PRD-175: who triages, the style's owner, approvers, the author, supervisors).
 import { CHANGE_RULES } from '../../../modules/product/changes/notices'
 // B-W2b-307: the approval engine's requests to their deciders and the decision to who asked; an SMV change to its approvers.
@@ -36,6 +39,8 @@ import { FOLLOW_UP_RULES } from './follow-ups'
 import { TEAM_INBOX_RULES } from '../../email-in/team-inbox/notify'
 // B-W2b-398: a tracking problem raised on a shipment on its way (ALERT to the dispatch desk of its site).
 import { TRACKING_PROBLEM_RULES } from '../../../modules/shipping/exceptions/notices'
+// A customer's package: asked, changed, agreed, taken back, to stop; a proposal of the packing bench.
+import { PACKAGE_NOTICE_RULES } from '../../../modules/shipping/packages/notices'
 // B-W2b-402: a payment received (to who follows the customer and whose orders it pays), a deposit paid (production may start).
 import { PAYMENT_NOTICE_RULES } from '../../../modules/receivables/notices/rules'
 // B-W2b-403: money notifications (an invoice rejected by SDI, invoices overdue, a reconciliation difference).
@@ -54,6 +59,8 @@ import { PRODUCTION_SUPERVISOR_RULES } from './production-supervisor'
 import { BRAND_PRODUCTION_RULES } from './brand-production'
 // owr-s3-asks: a customer's other answers, "I paid", a thing we asked by hand done, a file it asks us for (to who acts on its orders).
 import { CUSTOMER_ANSWER_RULES } from './customer-answers'
+// The designer's wall: what a factory designer hands over waits for the office; what the office answers them.
+import { DESIGNER_RULES } from './designer'
 // B-SA-041: a work-order change proposed (to who may apply it), applied or left as is (to its proposer).
 import { WORK_ORDER_CHANGE_RULES } from '../../../modules/production/work-order-changes/notices'
 // B-CP-021: the customer changed its own price in its portal (one alert to the order's maker and the Owner, price holders only).
@@ -73,6 +80,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...RESTORE_DRILL_RULES,
   // B-W2b-35: a station called for help (ALERT to the responder team's office members).
   ...CALL_RULES,
+  // A worker's question to the designer (ALERT to the designers on the order; nobody on it: to who may put one on it).
+  ...DESIGNER_ASK_RULES,
   // B-W2b-42: a working-time limit alert (ALERT to the roles the limit names).
   ...LIMIT_RULES,
   // B-W2b-96: a machine request routed (ASSIGNMENT to the team's or technician's office accounts), escalated (ALERT).
@@ -87,6 +96,9 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...EXPIRY_RULES,
   // B-W2b-F17: a dead link with no renewer asked for again (SYSTEM to who made the link, with the reader's note).
   ...LINK_RULES,
+  // partner_user.signed_in, the first visit (SYSTEM to who made the link); privacy.notice_published, the first portal terms (SYSTEM to who
+  // made a customer that has no login yet).
+  ...PARTNER_NOTICE_RULES,
   // B-W2b-226: a change request raised or decided; a change order's approval asked or decided, its release (SYSTEM / APPROVAL).
   ...CHANGE_RULES,
   // B-W2b-307: approval.requested (APPROVAL to its deciders), approval.decided (APPROVAL to who asked), an SMV change proposed (APPROVAL to its approvers).
@@ -100,6 +112,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...TEAM_INBOX_RULES,
   // B-W2b-398: shipment.tracking_problem_raised (ALERT to who manages shipments at its site).
   ...TRACKING_PROBLEM_RULES,
+  // package.moved of the customer (ASSIGNMENT, a stop ALERT) or a bench's proposal, to who may answer packages.
+  ...PACKAGE_NOTICE_RULES,
   // B-W2b-402: payment.recorded (SYSTEM to the customer's followers and the makers of the orders it pays), payment.deposit_paid (SYSTEM to the order's maker and who releases work orders).
   ...PAYMENT_NOTICE_RULES,
   // B-W2b-403: invoice.sdi_status_changed REJECTED (ALERT to its issuer and followers), payment_reminder.prepared by the ladder
@@ -123,6 +137,7 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // holders of orders.manage over the customer (and who asked); "I paid" to who records payments and sees prices. Next round PR-11b:
   // customer_file_ask.withdrawn settles that ask's notice (no line).
   ...CUSTOMER_ANSWER_RULES,
+  ...DESIGNER_RULES,
   // B-SA-041: work_order_change.proposed (ASSIGNMENT to the work order's supervisor and followers with workorders.manage),
   // work_order_change.applied / declined (SYSTEM to the proposer).
   ...WORK_ORDER_CHANGE_RULES,

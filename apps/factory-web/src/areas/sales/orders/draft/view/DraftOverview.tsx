@@ -28,6 +28,7 @@ import { useRecordFrame, type RecordFrameState } from '../../../../_shared/recor
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
 import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus' // owr-s2-42 item 3: the confirmed order's door — the order chat's info (S1's)
 import type { ChatKey } from '../../../../../lib/chat-panel/model'
+import { designSendKey } from '../../record/band/model' // the designer's wall: to the office, or for the customer's approval
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
@@ -104,7 +105,7 @@ export interface DraftOverviewProps {
    * owr-s1-r5-3 (no-stops row 5; P rec.js:505-506, :510): the design rows' doors — "Send the design for approval" (held in words: no
    * picture, a send running; null: not this reader's) and the open request a design waits on ("Decide for <customer>…"); absent: none.
    */
-  readonly designDoors?: { readonly send: { readonly held: string | null; readonly onSend: () => void } | null; readonly waitingId: string | null }
+  readonly designDoors?: { readonly send: { readonly held: string | null; readonly onSend: () => void; readonly toOffice?: boolean } | null; readonly waitingId: string | null }
   /**
    * owr-buildc-f6 (row 20; prototype rec.js:112 `money ? … 'Agreed prices ' + S.priceYear`): this reader reads prices (money.price AND
    * pricelists.view — the confirmed page's rule, LinkedCard): Linked records' "Agreed prices <year> ›" (Finance's Agreed prices page).
@@ -461,7 +462,7 @@ function WaitLine({ row, hrefs, design, customer }: { row: RequestWaitRow; hrefs
       {yours ? <Tag tone="info">{f('lm.draft.yourTurn')}</Tag> : null}
       {send ? (
         <Button size="sm" variant="secondary" heldReason={send.held} onClick={send.onSend}>
-          <Send size={14} aria-hidden /> {f('design.send')}
+          <Send size={14} aria-hidden /> {f(designSendKey(send.toOffice))}
         </Button>
       ) : null}
       {decide ? <CustomerOverrideSlot source={{ requestId: decide }} customer={customer} layout="row" /> : null}

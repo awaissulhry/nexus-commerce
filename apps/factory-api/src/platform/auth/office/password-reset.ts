@@ -54,7 +54,7 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
     const user = await auth.inTenant(tenant.id, PRE_SESSION_ACTOR_ID, (client) =>
       client.user.findUnique({ where: { tenantId_email: { tenantId: tenant.id, email } }, select: { id: true, status: true, audience: true } }),
     )
-    // B-W2b-159: a partner person has no password (the portal's e-mail code): no reset link, the same answer.
+    // B-W2b-159: a portal person's password is the portal's (portal/password.ts): no reset link of the Office, the same answer.
     if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return
     // Minted outside the command, only its hash goes in: the token reaches the mail and nothing else.
     const token = mintToken(tenant.id, user.id)
@@ -85,8 +85,8 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
 }
 
 const INVALID = 'This reset link is not valid or has expired. Ask for a new one.'
-/** B-W2b-159: a partner person's account has no password. */
-export const PARTNER_NO_PASSWORD = 'A partner person has no password: they sign in to the portal with a code sent by e-mail.'
+/** B-W2b-159: a portal person signs in to the portal, never here; a customer's own password is changed there. */
+export const PARTNER_NO_PASSWORD = 'A portal person has no password for the Office: they sign in to the portal, and change their own password there.'
 /** B-W2b-GF1 (G011): a partner person's access is changed through their organisation (seats, admins and the end of access live there). */
 export const PARTNER_STATUS_ELSEWHERE = "A partner person is suspended, reactivated or removed through their organisation (User › Partner organisation, or the organisation's Portal access tab): its seats, admins and end of access are kept there."
 
@@ -109,7 +109,7 @@ export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyReq
   if (!reset || reset.userId !== token.userId || reset.usedAt !== null || reset.expiresAt.getTime() <= now.getTime() || reset.user.status !== 'ACTIVE' || reset.user.tenant.status !== 'ACTIVE') {
     throw new NotFoundError(INVALID)
   }
-  // B-W2b-159: a partner person never sets a password (Owner answer C3); they sign in to the portal with an e-mail code.
+  // B-W2b-159: a portal person never sets a password here (the Office's own links; the portal's: portal/password-link.ts).
   if (reset.user.audience !== 'OFFICE') throw new ConflictError(PARTNER_NO_PASSWORD)
   const problems = passwordProblems(body.password, { email: reset.user.email, displayName: reset.user.displayName })
   if (problems.length > 0) throw new ValidationError('Choose another password.', problems)

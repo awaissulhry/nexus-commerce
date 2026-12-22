@@ -96,6 +96,9 @@ export interface OrderCounts {
  * The tiles' numbers from the ONE read the cards come from: each row counted by its life. When the customer has more orders than one
  * read holds (more than 200), the server's chips count them (over every row; they never count a draft: the read's drafts are added).
  */
+/** The person's organisation never had an order: nothing sent, nothing in work, no draft. */
+export const isFirstDay = (read: HomeOrdersRead | null): boolean => read !== null && read.count === 0 && read.items.length === 0
+
 export function orderCountsOf(read: HomeOrdersRead | null): OrderCounts {
   if (!read) return { work: null, shipped: null, delivered: null }
   const lives = read.items.map(lifeOfRow)

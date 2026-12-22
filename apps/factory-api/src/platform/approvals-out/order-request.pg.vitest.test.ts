@@ -6,7 +6,7 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
 import { freshGuard } from '../auth/portal/testing/portal'
-import { addUser, Browser, enrolTotp, START, startHarness, stepUp, type Harness } from '../auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, START, startHarness, stepUp, type Harness } from '../auth/sessions/testing/harness'
 import { storeGeneratedFile } from '../files/files'
 import { systemContext } from '../outbox/system'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../search/partner/testing/world'
@@ -22,7 +22,7 @@ import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '
  *   R5-1a  Sales asks on the Sent order: one OPEN request of its own customer, the request's file copied onto it (shared with that
  *          customer), the customer's task; only an artwork, only the request's own files
  *   R5-1b  a draft too (named "Draft order" until it is sent); a confirmed or refused order is held in words
- *   R5-1c  walls: Sales of customer B only and a designer not on the order never reach it (404); the designer on it asks and reads
+ *   R5-1c  walls: Sales of customer B only and a designer not on the order never reach it (404); the designer on it hands the design to the office and reads
  *          the design approvals only
  *   R5-1d  customer A reads its own number (never the office's series), customer B never reads it; A's yes lands on the order's thread
  *   R5-1e  four eyes: the person who asked never records the yes by mail for the customer (OWN_ASK); a second person does
@@ -134,6 +134,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   freshGuard(h)
+  // The office asks on the system's clock, the customer answers on the harness's: a slow set-up must not put the yes before the ask.
+  notBehindSystemClock(h.clock)
 })
 
 afterAll(async () => {
@@ -179,7 +181,7 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     }
   })
 
-  it('R5-1c walls: Sales of customer B and a designer not on the order never reach it; the designer on it asks, design approvals only', async () => {
+  it('R5-1c walls: Sales of customer B and a designer not on the order never reach it; the designer on it hands it to the office (nothing to the customer), and reads design approvals only', async () => {
     const photo = await photoOf('PortalOrderRequest', raceKit, 'Made-up race kit design.png')
     // Another customer's Sales: the words of an unknown record, nothing of A's.
     const walled = await as(salesB.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 404)
@@ -190,10 +192,21 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     await as(designer.browser, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${sent}`, undefined, 404)
     // Put on the race kit and on the Sent order by Sales (a follow row of each: the ONE "on the order" rule).
     for (const id of [raceKit, sent]) await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'ADDED', $5)`, [newId(), world.tenantId, id, designer.id, owner.id])
-    const made = await as(designer.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 201)
-    expect(made.request).toMatchObject({ kind: 'ARTWORK', record: { type: 'PortalOrderRequest', id: raceKit }, party: { id: world.p1 }, may: { withdraw: false } })
+    // The designer's wall: the design goes to the office, in one office-only note that names who may send it; the customer has nothing.
+    const ready = await as(designer.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 201)
+    expect(ready).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number) } })
+    expect(await one('SELECT count(*)::int AS n FROM "ApprovalRequest" WHERE "recordId" = $1', [raceKit])).toEqual({ n: 0 })
+    const note = await one<{ audience: string; authorId: string; attachmentFileIds: string[]; mentionedUserIds: string[] }>('SELECT audience::text AS audience, "authorId", "attachmentFileIds", "mentionedUserIds" FROM "Message" WHERE id = $1', [ready.withOffice.messageId])
+    expect(note).toMatchObject({ audience: 'OFFICE', authorId: designer.id, attachmentFileIds: [photo] })
+    expect(note.mentionedUserIds).toContain(owner.id)
+    expect(note.mentionedUserIds).not.toContain(salesB.id)
+    expect((await as(buyerA, 'GET', `/portal/order-requests/${raceKit}`)).request.designApproval).toBeNull()
+    // One press of the office sends it.
+    const made = await as(owner.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 201)
+    expect(made.request).toMatchObject({ kind: 'ARTWORK', record: { type: 'PortalOrderRequest', id: raceKit }, party: { id: world.p1 } })
     const list = await as(designer.browser, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${sent}`)
     expect(list.kinds).toEqual(['ARTWORK'])
+    expect(list.toOffice).toBe(true)
     expect(list.requests.map((request: Json) => request.id)).toEqual([sentAsk.id])
     // Never a single request's read on the designer's path (it holds no partners.approvals.view: 403 at the route).
     await as(designer.browser, 'GET', `/approvals-out/${made.request.id}`, undefined, 403)
@@ -305,7 +318,7 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
 
 describe('owr-s1-r5-3 the office doors of a Draft order’s design', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('R5-3 the designer’s desk: the Draft order’s help card sends (its own picture, its language) and its waiting design is a card of the request', async () => {
-    // raceKit: the designer is on it (R5-1c's follow) and its artwork waits (asked by the designer in R5-1c); no picture yet.
+    // raceKit: the designer is on it (R5-1c's follow) and its artwork waits (sent by the office in R5-1c); no picture yet.
     const before = await as(designer.browser, 'GET', '/design-desk')
     expect(before.asked.find((row: Json) => row.id === raceKit)).toMatchObject({ kind: 'REQUEST', send: null })
     expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/band`)).send).toBeNull()

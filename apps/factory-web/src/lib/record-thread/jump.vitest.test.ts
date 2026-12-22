@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../i18n/locales'
 import { createTranslator, messagesFor } from '../i18n/messages'
-import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, pageBack, pageBackOrNow } from './jump'
+import { cursorInBox, JUMP_LIMIT, JUMP_PAGE, jumpRefusal, OPEN_BOX, pageBack, pageBackOrNow } from './jump'
 
 /** pt-w1 W1.4 (lane pt-, S5; ONE SHARED THREAD): the jump both doors run — pages of 200 until the message is there, at most 1,000. */
 
@@ -105,5 +105,68 @@ describe('pt-w1 W1.4 — the jump both doors run', () => {
     expect(source).not.toMatch(/from '[^']*(areas|portal|shell|record-panels|lib\/api|lib\/session)\//)
     expect(source).not.toMatch(/\bfetch\(|scrollIntoView\(/)
     expect(source).toContain('centreInList(target) // tw- fx2 (G-3): the list scrolls, never the page')
+  })
+})
+
+describe('the cursor of "Answer in its thread" and "Discuss": in the box, whenever the message comes', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  /** A page with a box, a lit row and another field; frames run when the test says so. */
+  const page = () => {
+    const body = { name: 'body' }
+    const at: { now: unknown } = { now: body }
+    const thing = (name: string) => ({ name, focus: () => void (at.now = found[name]) })
+    const found: Record<string, { name: string; focus: () => void }> = {}
+    for (const name of ['box', 'row', 'search']) found[name] = thing(name)
+    const frames: Array<() => void> = []
+    const asked: string[] = []
+    vi.stubGlobal('document', { body, get activeElement() { return at.now }, querySelector: (rule: string) => (asked.push(rule), found.box) })
+    vi.stubGlobal('requestAnimationFrame', (work: () => void) => frames.push(work))
+    return { ...found, asked, cursor: () => (at.now as { name: string }).name, frame: () => frames.splice(0).forEach((work) => work()) } as Record<'box' | 'row' | 'search', { focus: () => void }> & { asked: string[]; cursor: () => string; frame: () => void }
+  }
+
+  it('a loaded message: its row is lit in the same turn, the box comes after it', async () => {
+    const { row, cursor, frame } = page()
+    requestAnimationFrame(() => row.focus())
+    cursorInBox(Promise.resolve(true))
+    await Promise.resolve()
+    frame()
+    expect(cursor()).toBe('box')
+  })
+
+  it('a message that is read first is lit later: the box takes the cursor back', async () => {
+    const { row, cursor, frame } = page()
+    let read: (there: boolean) => void = () => undefined
+    // The host's own jump: it lights the row in the frame after the read.
+    const reached = new Promise<boolean>((resolve) => (read = resolve)).then((there) => (requestAnimationFrame(() => row.focus()), there))
+    cursorInBox(reached)
+    frame()
+    expect(cursor(), 'at once').toBe('box')
+    read(true)
+    await reached
+    await Promise.resolve()
+    frame()
+    expect(cursor(), 'after the row was lit').toBe('box')
+  })
+
+  it('the person went to another field meanwhile: the box does not pull them back', async () => {
+    const { search, cursor, frame } = page()
+    let read: (there: boolean) => void = () => undefined
+    const reached = new Promise<boolean>((resolve) => (read = resolve))
+    cursorInBox(reached)
+    frame()
+    search.focus()
+    read(true)
+    await reached
+    await Promise.resolve()
+    frame()
+    expect(cursor()).toBe('search')
+  })
+
+  it('the box is looked for where the conversation stands now: in the chat panel, or in a page\'s own dock', () => {
+    const { asked, frame } = page()
+    cursorInBox()
+    frame()
+    expect(asked).toEqual([OPEN_BOX])
+    for (const place of ['.fw-cp-record', '.fw-rcf-dock']) expect(OPEN_BOX).toContain(place)
   })
 })

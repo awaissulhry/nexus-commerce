@@ -238,7 +238,7 @@ export function personMenu(row: PersonRow, context: PersonMenuContext): PersonIt
         if (person.invitation !== null) portal.push({ id: 'revoke', label: said('portal-access:row.revoke'), act: 'revoke', danger: true })
       }
       // Glitch hunt C1: while no mail can go, a person who joined gets a sign-in link by hand (a fresh code; the link once).
-      if (person.status === 'ACTIVE' && can.invite && access.mailReady === false) portal.push({ id: 'signInLink', label: said('portal-access:row.signInLink'), act: 'signInLink' })
+      if (person.status === 'ACTIVE' && can.invite && access.mailReady === false) portal.push({ id: 'signInLink', label: said(person.kind === 'CUSTOMER' ? 'portal-access:row.passwordLink' : 'portal-access:row.signInLink'), act: 'signInLink' })
       if (can.portalManage) {
         if (person.status === 'ACTIVE') portal.push({ id: 'suspend', label: said('portal-access:row.suspend'), act: 'suspend' })
         if (person.status === 'SUSPENDED') portal.push({ id: 'reactivate', label: said('portal-access:row.reactivate'), act: 'reactivate' })

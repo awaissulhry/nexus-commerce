@@ -602,23 +602,8 @@ export function partyPatch(before: PartyDraft, after: PartyDraft): Record<string
   return out
 }
 
-/** A code from a name: its words in capitals joined by dashes, at most 24 characters (the person may change it). */
-export function suggestCode(name: string): string {
-  const words = name
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toUpperCase()
-    .replace(/\b(S\.?R\.?L\.?S?|S\.?P\.?A\.?|S\.?N\.?C\.?|S\.?A\.?S\.?|GMBH|LTD|SARL|SAS|SL|BV|AG|INC)\b/g, ' ')
-    .split(/[^A-Z0-9]+/)
-    .filter((word) => word !== '')
-  let code = ''
-  for (const word of words) {
-    const next = code ? `${code}-${word}` : word
-    if (next.length > 24) break
-    code = next
-  }
-  return code.slice(0, 24).replace(/-+$/, '')
-}
+/** The short code a name suggests (the server uses the same rule for a customer made without one). */
+export { suggestPartyCode as suggestCode } from '@nexus/factory-domain/parties/new-customer'
 
 /**
  * B-W2b-427 (PLT-178): a party the new one looks like — a list row found by its number after a refused create, or a

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { twoLanguages } from '@nexus/factory-domain/threads/two-languages'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useReader } from '../../../../lib/i18n/provider'
@@ -22,6 +23,12 @@ export function flowWordsFor(locale: Locale, reader: Reader): Translate {
   }
   return words
 }
+
+/**
+ * The question of a design that asks for approval, in both languages of the app: who reads it reads their own one, whatever the customer's language is
+ * (the customer's page and the mail take it apart with `inLanguage`, as the office's pages do).
+ */
+export const designQuestion = (number: string): string => twoLanguages({ it: flowWordsFor('it', 'outside')('design.question', { number }), en: flowWordsFor('en', 'outside')('design.question', { number }) })
 
 /** The flow's words in the page's language. */
 export function useFlowWords(): Translate {

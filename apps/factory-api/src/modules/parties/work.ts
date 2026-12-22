@@ -22,8 +22,13 @@ import type { KeyPart } from './cursor'
 export interface PartyWork {
   /** The orders in each of the seven phases (0 as 0): the orders' own phase rule (production-brand/stages, phaseCountsByParty). */
   readonly phases: Readonly<Record<OrderPhase, number>>
-  /** What waits on us: requests to answer (OPEN), conversations whose customer wrote last, late orders. */
-  readonly waiting: { readonly requests: number; readonly replies: number; readonly late: number }
+  /**
+   * What waits on us: requests to answer (OPEN), conversations whose customer wrote last, late orders, orders and requests to confirm
+   * before there is an order, agreed prices asked for (0 for a reader without prices).
+   */
+  readonly waiting: { readonly requests: number; readonly replies: number; readonly late: number; readonly toAnswer: number; readonly priceAsks: number }
+  /** A hold the reader may read is in force: new orders wait until somebody here releases it. */
+  readonly onHold: boolean
   /** The oldest request to answer (the review window's door); null: none. */
   readonly firstRequestId: string | null
   /** Orders waiting for a yes (PENDING_APPROVAL). */
@@ -64,8 +69,15 @@ export const PARTY_WORK_REFUSAL: Readonly<{ en: string; it: string }> = Object.f
   it: 'Per vedere a che punto è il lavoro dei clienti serve il permesso di vedere gli ordini.',
 })
 
-/** Something waits on us: a request to answer, a reply waiting or a late order (the Work strip's group "us"). */
-const waitsOnUs = (work: PartyWork): boolean => work.waiting.requests + work.waiting.replies + work.waiting.late > 0
+/** What else of the row's "Needs us" waits on us, beside requests, replies and late orders: to confirm, a yes, a price asked, a hold to release. */
+const othersOf = (work: PartyWork): number => work.waiting.toAnswer + work.waitsForYes + work.waiting.priceAsks + (work.onHold ? 1 : 0)
+
+/**
+ * Something waits on us: everything the row shows under "Needs us" that somebody here must answer, say yes to or release, so the number
+ * over the list and its door name the same customers as the rows. The marks on an order (urgent for the customer, our level) and a deposit
+ * the customer owes are no act of ours.
+ */
+const waitsOnUs = (work: PartyWork): boolean => work.waiting.requests + work.waiting.replies + work.waiting.late + othersOf(work) > 0
 
 /** The customer is in this group of the band: NEEDS_US when something waits on us, a phase when it has an order in it. */
 export function inWorkGroup(work: PartyWork | undefined, group: PartyWorkGroup): boolean {
@@ -140,7 +152,7 @@ export function workBandOf(ids: readonly string[], facts: PartyWorkFacts): Party
       customers: works.filter((work) => inWorkGroup(work, group)).length,
       orders: group === 'NEEDS_US' ? null : sum((work) => work.phases[group]),
     })),
-    needsUs: { requests: sum((work) => work.waiting.requests), replies: sum((work) => work.waiting.replies), late: sum((work) => work.waiting.late), repliesComplete: facts.repliesComplete },
+    needsUs: { requests: sum((work) => work.waiting.requests), replies: sum((work) => work.waiting.replies), late: sum((work) => work.waiting.late), others: sum(othersOf), repliesComplete: facts.repliesComplete },
     notSent: { waitsForYes: sum((work) => work.waitsForYes) },
     limited: facts.limited,
   }

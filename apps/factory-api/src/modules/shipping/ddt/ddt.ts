@@ -43,6 +43,8 @@ import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-d2 (BLOCKS D43): the customer's collection is a leaving warning too.
 import { collectionChecksOf } from '../collection/collection'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
+import { changeWaitsCheck, goesAsAgreed } from '../packages/leaving'
+import { PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/words'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
@@ -128,7 +130,7 @@ async function madeElsewhereWords(db: Pick<CommandTx, 'shipment'>, shipmentId: s
 
 async function previewFacts(caller: CommandCaller, shipmentId: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_VIEW)
-  const company = await companyLegalOf(caller, shipment.companyId)
+  const company = await companyLegalOf(caller, shipment.companyId, { partyId: shipment.partyId })
   const facts = await caller.withClient((client) => readDdtFacts(client, shipment, company))
   return { shipment, company, facts }
 }
@@ -202,6 +204,8 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  */
 async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
   const blockers = await shipmentDocumentBlockers(tools.tx, shipment.id)
+  // A change of the customer's package that it has not answered: "Send as last agreed", one press.
+  const waits = await changeWaitsCheck(tools, shipment)
   // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
   // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
   const checks = [
@@ -209,8 +213,10 @@ async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHead
     ...(await collectionChecksOf(tools, shipment)),
     // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
     ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),
+    ...(waits ? [waits] : []),
   ]
-  await passChecks(tools, checks, papers.override)
+  const passed = await passChecks(tools, checks, papers.override)
+  if (shipment.packageId && passed.some((check) => check.code === PACKAGE_CHANGE_WAITS)) await goesAsAgreed(tools, shipment.packageId)
   // B-W2b-254: then the requirements that block the shipment (a refusal is a 409 in words; withGateRecords writes its GateEvent).
   await shipmentGate(tools, shipment.id)
 }
@@ -351,6 +357,7 @@ async function ensurePdf(files: FilesRuntime, caller: CommandCaller, ddtId: stri
       document,
       visibility: ['FLOOR'],
       floorSiteId: ddt.siteId,
+      lookOf: { partyId: ddt.partyId, at: ddt.issuedAt },
       idempotencyKey: `ddt-pdf.${ddt.id}`,
     })
     return { file, created: true }

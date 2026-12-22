@@ -48,7 +48,7 @@ export function draftToSave(parts: DraftParts): DraftSave | null {
     if (parts.to.length > 0) fields.to = parts.to.map((item) => item.address)
     if (parts.cc.length > 0) fields.cc = parts.cc.map((item) => item.address)
   }
-  if (parts.draft.link) fields.link = { kind: parts.draft.link.kind, messageId: parts.draft.link.messageId, who: parts.draft.link.who, at: parts.draft.link.at, ...(parts.draft.link.way ? { way: parts.draft.link.way } : {}) }
+  if (parts.draft.link) fields.link = { kind: parts.draft.link.kind, messageId: parts.draft.link.messageId, who: parts.draft.link.who, at: parts.draft.link.at, ...(parts.draft.link.way ? { way: parts.draft.link.way } : {}), ...(parts.draft.link.forFloor ? { forFloor: true } : {}) }
   if (files.length > 0) fields.fileAudiences = Object.fromEntries(files.map((file) => [file.fileId as string, file.audience]))
   // th-backend-g step 1 (§0.5): the office numbers a saved reply put in a note go with the draft, so a later switch to the customer
   // still swaps them for the customer's own (a restored draft never sends an office number to a customer).
@@ -85,7 +85,7 @@ function linkOf(value: unknown): DraftLink | undefined {
   const link = value as Record<string, unknown>
   if ((link.kind !== 'reply' && link.kind !== 'correct') || typeof link.messageId !== 'string' || typeof link.at !== 'string') return undefined
   const way = link.way === 'note' || link.way === 'reply' || link.way === 'portal' ? (link.way as ComposerMode) : undefined
-  return { kind: link.kind, messageId: link.messageId, who: typeof link.who === 'string' ? link.who : null, at: link.at, ...(way ? { way } : {}) }
+  return { kind: link.kind, messageId: link.messageId, who: typeof link.who === 'string' ? link.who : null, at: link.at, ...(way ? { way } : {}), ...(link.forFloor === true ? { forFloor: true } : {}) }
 }
 
 /**

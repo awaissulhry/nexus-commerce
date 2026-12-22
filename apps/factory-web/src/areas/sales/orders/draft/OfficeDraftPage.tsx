@@ -58,6 +58,7 @@ import type { OwnColumn } from '../../../../lib/order-lines/schema'
 import { backToAgreed, setOurPrice } from '../../../finance/prices-by-customer/api'
 import { useRequestDesign } from './use-request-design' // owr-s1-r5-3: the design of a Draft / Sent order (state, send, Decide for <customer>…)
 import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride' // owr-s1-r5-3: the confirmed order's ONE part
+import { DesignLook } from '../../../_shared/design-look/DesignLook' // one way for a design to the customer: the look, then the send
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s1-r5-3: a design already waits (REPLACES_WAITING)
 
 /**
@@ -1060,6 +1061,7 @@ function OfficeDraftContainer() {
         {view}
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
+      <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} replaces={design.look.replaces} onSend={design.look.onSend} onClose={design.look.onClose} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {ownWin && record ? (
         <OwnColumnsWindow

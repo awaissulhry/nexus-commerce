@@ -268,7 +268,8 @@ export const recordContract = defineContract({
          * designer", of1) and no design waits for the person (WAITING_YOU wins) and the newest design approval is not approved — the
          * office sheet's "With the designer" rule. Never the designer's name.
          */
-        design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional(),
+        /** ASKED: the customer asked for help with the graphics; the office has it and gives it to a designer. */
+        design: z.enum(['WAITING_YOU', 'HELP', 'ASKED']).nullable().optional(),
         /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
         remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
         /**

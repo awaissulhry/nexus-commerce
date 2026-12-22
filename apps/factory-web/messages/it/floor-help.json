@@ -1,4 +1,5 @@
 {
+  "hurt": "C’è un ferito: chiama aiuto",
   "title": "Chiama aiuto",
   "loading": "Lettura delle chiamate della postazione…",
   "asOf": "Da questo tablet, alle {time}: la rete non c'è.",
@@ -8,7 +9,9 @@
     "none": "Questo stabilimento non ha ancora chiamate di aiuto. Chiama a voce e avvisa l'ufficio.",
     "oneTap": "Un tocco chiama",
     "waiting": "Salvata su questo tablet",
-    "placeAfter": "Un tocco chiama subito. Dopo la chiamata ti chiediamo dove sei."
+    "placeAfter": "Un tocco chiama subito. Dopo la chiamata ti chiediamo dove sei.",
+    "stillOpen": "Chiamate ancora aperte",
+    "sentAt": "{type}, inviata {time}"
   },
   "status": {
     "SENT": "Inviata",
@@ -48,7 +51,8 @@
     "sending": "La stiamo inviando. Appena l'ufficio la riceve vedi chi arriva.",
     "refused": "L'ufficio ha rifiutato questa chiamata",
     "refusedFix": "Apri In attesa di invio per sapere perché.",
-    "recorded": "L'ufficio ha la tua chiamata."
+    "recorded": "L'ufficio ha la tua chiamata.",
+    "offline": "La tua chiamata non è ancora partita: nessuna rete. Aspetta su questo tablet e parte quando torna la rete. Chiama subito a voce, o usa la lampada di linea."
   },
   "details": {
     "title": "Aggiungi dettagli (facoltativo)",
@@ -109,8 +113,8 @@
   },
   "refusal": {
     "NO_STATION": {
-      "message": "Questo stabilimento non ha ancora una postazione, quindi la chiamata non può partire.",
-      "fix": "Chiama subito a voce. Poi avvisa l'ufficio."
+      "message": "La tua chiamata non è partita: questo stabilimento non ha ancora una postazione.",
+      "fix": "Chiama subito a voce, o usa la lampada di linea. Poi avvisa l'ufficio."
     },
     "OTHER_STATION": {
       "message": "Solo un capo squadra chiama per un'altra postazione.",
@@ -139,17 +143,13 @@
     "REQUEST_WORDS": {
       "message": "Di' in poche parole che cosa ti serve.",
       "fix": "Aggiungi le parole, poi invia di nuovo."
-    },
-    "ALL_OPEN": {
-      "message": "La tua chiamata non è partita: ci sono troppe chiamate di questo tipo aperte.",
-      "fix": "Chiama subito a voce, o usa la lampada di linea. Poi riprova, o tocca un altro tipo di aiuto."
     }
   },
   "place": {
     "title": "Dove sei?",
     "lead": "La chiamata è partita. Tocca il tuo posto, così ti trovano.",
     "notSaid": "Non ancora detto",
-    "done": "Sanno dove sei.",
+    "done": "Il tuo posto è sulla chiamata.",
     "offline": "Nessuna rete: dillo quando torna la rete.",
     "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
     "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei."

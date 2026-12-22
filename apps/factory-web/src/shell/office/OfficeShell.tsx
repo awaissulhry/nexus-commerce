@@ -23,7 +23,7 @@ import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 // gh-b-23 (VS10): the whole manifest names a page the person's menu does not show; an area's address that opened none of its pages.
-import { OFFICE_NAV, OFFICE_PAGES, REFUSED_AREA_PARAM } from '../nav/office-nav'
+import { OFFICE_NAV, OFFICE_PAGES, paletteActsFor, REFUSED_AREA_PARAM } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
@@ -160,6 +160,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   const frame: OfficeFrame = isWindowPage(path) ? 'window' : 'office'
   // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
   const phoneMenu = usePhoneWidth()
+  const paletteActs = useMemo(() => paletteActsFor(permissionCheck(session.permissions)), [session.permissions])
   // N18 (pick 1A): any money grain gets the eye; its choice is kept per person on this device.
   const moneyEye = useMemo(() => officeMoneyEye(session.permissions), [session.permissions])
 
@@ -186,6 +187,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           phoneMenu, // owr-b-3
           menuPages, // owr-b-9
           places, // owr-b-9
+          paletteActs,
           paletteRecords: recordSearch.records,
           bell,
           counts, // F-SA-210

@@ -1,10 +1,12 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
+import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
@@ -12,7 +14,10 @@ import { checkAnswers, checkedBasketOf, NOT_ON_IT, pointsTicked, type CheckAnswe
 import {
   changedMeanwhileRefusal,
   garmentsAtCheck,
+  goesWithoutLabel,
   isPaperWait,
+  labelsMissing,
+  labelWaitOf,
   notAtTheCheckRefusal,
   nothingToCheckRefusal,
   onItsPageRefusal,
@@ -21,6 +26,8 @@ import {
   releasedBasketRefusal,
   releaseWaits,
   statementRefusal,
+  waitPassedBy,
+  type LabelWait,
   type ReleaseWait,
 } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
@@ -42,10 +49,12 @@ import { basketStepsAt, ticksThatCount, type BasketStep } from '../checklists/ti
 import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
+import { labelHeldBy } from '../serials/held'
 import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
 import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
 import { readCells, type LabelPrinterRow } from '../serials/store'
-import type { PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
+import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
+import { clearsIt, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 
@@ -76,6 +85,8 @@ export const PASS_COMMAND = 'production.baskets.passAndRelease'
 type Sign = () => void | Promise<void>
 
 const NOTHING_PASSED: ReleaseMay = () => ({ papers: false, labelsOutside: false, unpassed: false, overCell: false })
+/** The press says why its garments go without a label printed here: that check, and no other, is passed with its reason. */
+const WITHOUT_LABEL: ReleaseMay = (tracking) => ({ papers: false, labelsOutside: tracking === 'BATCH', unpassed: false, overCell: false })
 
 const keyOf = (context: Inspector, clientEventId: string): string => (context.audience === 'floor' ? `${context.deviceId}.${clientEventId}` : `office.${clientEventId}`)
 
@@ -113,6 +124,8 @@ interface Looked {
   readonly printer: { readonly printer: LabelPrinterRow | null; readonly refusal: Awaited<ReturnType<typeof pressPrinter>>['refusal'] }
   readonly languages: Awaited<ReturnType<typeof languagesOf>>
   readonly labels: LabelGate
+  /** A certificate or a rule holds these garments (serials/held): they are not released without a label, with any reason. */
+  readonly held: LabelRefusal | null
   /** A compliance requirement that refuses the release today (asked beside the release's own checks), and what is recorded of it. */
   readonly compliance: { readonly wait: ReleaseWait | null; readonly pending: readonly PendingRefusal[] }
 }
@@ -190,6 +203,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const printer = await pressPrinter(caller, header, body.printerId)
   const languages = await languagesOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
+  const held = await labelHeldBy(caller, header, bundle.workOrderSizeId, labels)
   const gate = await caller.withClient(async (db: Reader) =>
     cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
   )
@@ -202,8 +216,13 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     if (open.length > 0 || compliance.refusal) await recordRefusals(caller, pending, keyOf(context, body.clientEventId))
     if (open.length > 0) throw new ReleaseRefusedError(gate.checks.filter((check) => open.some((entry) => entry.code === check.code)))
     if (compliance.refusal) throw compliance.refusal
+    const label = labelsMissing(gate.facts, garments) ? (held ?? printer.refusal) : null
+    if (label && (held !== null || !goesWithoutLabel(gate.facts.tracking, body.override))) {
+      const pass = waitPassedBy('LABELS', gate.facts.tracking, held !== null)
+      throw pass ? new OverrideNeededError([{ code: pass, words: label.message, overridable: true }]) : new ReleaseRefusedError([{ code: 'LABELS', state: 'OPEN', message: label.message, fix: label.fix }])
+    }
   }
-  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, compliance: { wait, pending } }
+  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, held, compliance: { wait, pending } }
 }
 
 interface Passed {
@@ -214,7 +233,7 @@ interface Passed {
   readonly resumed: boolean
   readonly inspection: { readonly id: string; readonly number: string | null }
   readonly release: { readonly id: string; readonly number: string | null; readonly releasedAt: string } | null
-  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string }[]
+  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly pass?: string | null; readonly label?: LabelWait | null }[]
   readonly scanId: string | null
   readonly printerId: string | null
   readonly printed: PrintedLine[]
@@ -301,7 +320,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     today: businessDate(now),
     makers,
   })
-  let waits: ReleaseWait[] = [...releaseWaits(gate.checks), ...(seen.compliance.wait ? [seen.compliance.wait] : [])]
+  let waits: (ReleaseWait & { readonly label?: LabelWait; readonly held?: boolean })[] = [...releaseWaits(gate.checks), ...(seen.compliance.wait ? [seen.compliance.wait] : [])]
   let printed: PrintedLine[] = []
   let release: Passed['release'] = null
   if (waits.length === 0) {
@@ -316,9 +335,13 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
       compliance: seen.labels,
     })
     printed = labelled.printed
-    if (labelled.refusal) waits = [{ code: 'LABELS', message: labelled.refusal.message, fix: labelled.refusal.fix }]
+    // What holds the garment itself is said before the printer, and no reason passes it.
+    const held = labelled.refusal ? (seen.held ?? (labelled.refusal.code === 'CERTIFICATE' ? labelled.refusal : null)) : null
+    const refusal = held ?? labelled.refusal
+    const without = refusal !== null && held === null && goesWithoutLabel(gate.facts.tracking, body.override)
+    if (refusal && !without) waits = [{ code: 'LABELS', message: refusal.message, fix: refusal.fix, label: held ? 'NOT_PRINTABLE' : labelWaitOf(refusal.code, header.labelTemplateId !== null), held: held !== null }]
     else {
-      const made = await releaseInCommand(partOf(tools, 'quality.garments.release'), { context, header, pre, may: NOTHING_PASSED, makers }, { inspectionId, workOrderSizeId: bundle.workOrderSizeId, quantity: garments, ...(labelled.serialIds.length > 0 ? { serialIds: labelled.serialIds } : {}) })
+      const made = await releaseInCommand(partOf(tools, 'quality.garments.release'), { context, header, pre, may: without ? WITHOUT_LABEL : NOTHING_PASSED, makers }, { ...(without ? { override: body.override } : {}), inspectionId, workOrderSizeId: bundle.workOrderSizeId, quantity: garments, ...(labelled.serialIds.length > 0 ? { serialIds: labelled.serialIds } : {}) })
       release = { id: made.id, number: made.number, releasedAt: toUtcIso(now) }
     }
   }
@@ -347,7 +370,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     resumed: stage.kind === 'RELEASE',
     inspection: { id: inspectionId, number: inspection.number },
     release,
-    waits: waits.map(({ code, message, fix }) => ({ code, message, fix })),
+    waits: waits.map(({ code, message, fix, label, held }) => ({ code, message, fix, papers: papersOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, held), label: label ?? null })),
     scanId,
     printerId: seen.printer.printer?.id ?? null,
     printed,
@@ -384,7 +407,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null }
+      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], pass: wait.pass ?? null, label: wait.label ?? null }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem },
     replayed,

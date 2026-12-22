@@ -38,6 +38,17 @@ export const ABUSE_POLICIES = Object.freeze({
   'portal.signin.code': { windowMs: 15 * MINUTE, perSubject: 12, perNetwork: 60, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
   /** POST /portal/signin/link[/preview]: the e-mailed link (a 256-bit token: no guessing, only noise to slow down). */
   'portal.signin.link': { windowMs: 15 * MINUTE, perSubject: 10, perNetwork: 60, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
+  /**
+   * POST /portal/invitation/{preview,accept} and /portal/password/{preview,set}: a link by hand (a 256-bit token: no guessing). The page asks once more for
+   * each language and each refused first try, so the subject may knock a little more often than an e-mailed link.
+   */
+  'portal.invitation': { windowMs: 15 * MINUTE, perSubject: 30, perNetwork: 60, challengeAfter: { hits: 40, failures: 6 }, bits: 15 },
+  /** POST /portal/signin/password: an e-mail and a password (the account's own lock comes after 5 wrong ones, auth/lockout). */
+  'portal.signin.password': { windowMs: 15 * MINUTE, perSubject: 20, perNetwork: 60, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
+  /** POST /portal/signin/ask: "I need a new link" (the same answer for every address). */
+  'portal.signin.ask': { windowMs: 60 * MINUTE, perSubject: 3, perNetwork: 20, challengeAfter: { hits: 6, failures: 1_000 }, bits: 15 },
+  /** POST /portal/step-up/password: the own password typed again. */
+  'portal.stepup.password': { windowMs: 15 * MINUTE, perSubject: 20, perNetwork: 60, challengeAfter: { hits: 40, failures: 10 }, bits: 15 },
   /** POST /portal/step-up/start: a step-up code e-mailed to the signed-in person. */
   'portal.stepup.start': { windowMs: 10 * MINUTE, perSubject: 3, perNetwork: 30, challengeAfter: { hits: 10, failures: 1_000 }, bits: 15 },
   /** POST /portal/step-up: the step-up code typed. */

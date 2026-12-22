@@ -23,7 +23,10 @@ import { databaseNow, securityEventRow } from './record'
  *   floor.signInFailed               SIGN_IN_FAILED WRONG_PIN (the worker) and LOCKOUT PIN when the row set the lock
  *   portal.signIn                    SIGN_IN (portal; the person's party)
  *   portal.signInFailed              SIGN_IN_FAILED WRONG_CODE and LOCKOUT CODE at the last try
- *   portal.signInCodeChecked         SIGN_IN_FAILED with the access problem, when the right code was refused
+ *   portal.signInCodeChecked         SIGN_IN_FAILED with the access problem, when the right code (or password) was refused
+ *   portal.passwordFailed            SIGN_IN_FAILED WRONG_PASSWORD (portal) and LOCKOUT ACCOUNT when the row set the lock
+ *                                    (a wrong one of the person's own browser is kept too; it never sets the lock)
+ *   portal.passwordCheckFailed       LOCKOUT ACCOUNT (portal) at the last try of the session's own count
  *   roles.* (not roles.twoFactorSince, a bookkeeping fill), workers.setRoles, security.setRoleTwoFactor, and any row of a
  *   RoleAssignment or WorkerRole     ROLE_CHANGED (the record: the role, the assignment, the worker)
  *   exports.request, accounting.export, people.exportPayroll (EXPORTED)   EXPORT + ReadLog EXPORT (office)
@@ -118,6 +121,10 @@ export function eventsOfRow(row: AuditRow): Made[] {
         ...(tries !== undefined && tries >= PORTAL_CODE.maxTries ? [{ kind: 'LOCKOUT' as const, surface: 'PORTAL' as const, details: { what: 'CODE', tries } }] : []),
       ]
     }
+    case 'portal.passwordFailed':
+      return [{ kind: 'SIGN_IN_FAILED', surface: 'PORTAL', partyId: uuidOf(after.partyId) ?? null, details: { reason: 'WRONG_PASSWORD', failedAttempts: numberOf(after.failedAttempts) } }, ...lockout(after, 'ACCOUNT', { surface: 'PORTAL', partyId: uuidOf(after.partyId) ?? null })]
+    case 'portal.passwordCheckFailed':
+      return lockout(after, 'ACCOUNT', { surface: 'PORTAL', partyId: uuidOf(after.partyId) ?? null, details: { what: 'ACCOUNT', lockedUntil: after.lockedUntil as string, after: row.action } })
     case 'portal.signInCodeChecked':
       return typeof after.refused === 'string' ? [{ kind: 'SIGN_IN_FAILED', surface: 'PORTAL', details: { reason: after.refused } }] : []
     default:

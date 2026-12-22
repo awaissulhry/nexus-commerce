@@ -52,6 +52,16 @@ export async function readSettings(db: CommandTx, siteId: string): Promise<Setti
   return row ? view(row) : null
 }
 
+type KnownAddress = Partial<Record<'line1' | 'line2' | 'postalCode' | 'city' | 'province' | 'country', string | null>>
+
+/** The sender a site without settings starts with: its own address, else its company's, under the company's name. Nobody types it again. */
+function startOf(site: { readonly address: unknown; readonly company: { readonly legalName: string; readonly tradeName: string | null; readonly address: unknown } }) {
+  const address = (site.address ?? site.company.address) as KnownAddress | null
+  if (!address) return null
+  const { line1, line2, postalCode, city, province, country } = address
+  return { name: site.company.tradeName ?? site.company.legalName, line1: line1 ?? '', line2: line2 ?? null, postalCode: postalCode ?? '', city: city ?? '', province: province ?? null, country: country ?? '' }
+}
+
 /** shipping.settings.view: every site the caller's grants reach, with its settings or null. */
 export async function listSettings(caller: CommandCaller, query: { companyId?: string | undefined }) {
   const context = officeContextOf(caller)
@@ -59,10 +69,16 @@ export async function listSettings(caller: CommandCaller, query: { companyId?: s
     AND: [scopeWhere(actorOf(context), SHIPPING_SETTINGS_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, query.companyId ? { companyId: query.companyId } : {}],
   }
   return caller.withClient(async (client) => {
-    const sites = await client.site.findMany({ where, select: SITE_SELECT, orderBy: [{ companyId: 'asc' }, { code: 'asc' }] })
+    const found = await client.site.findMany({ where, select: { ...SITE_SELECT, address: true, company: { select: { legalName: true, tradeName: true, address: true } } }, orderBy: [{ companyId: 'asc' }, { code: 'asc' }] })
+    const sites = found.map(({ id, companyId, code, name }) => ({ id, companyId, code, name }))
     const rows = await client.shippingSettings.findMany({ where: { id: { in: sites.map((site) => site.id) } }, select: SETTINGS_SELECT })
     const byId = new Map(rows.map((row) => [row.id, view(row)]))
-    return { sites: sites.map((site) => ({ site, settings: byId.get(site.id) ?? null })) }
+    return {
+      sites: sites.map((site, index) => {
+        const settings = byId.get(site.id) ?? null
+        return { site, settings, start: settings ? null : startOf(found[index]!) }
+      }),
+    }
   })
 }
 

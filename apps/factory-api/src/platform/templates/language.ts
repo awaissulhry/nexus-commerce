@@ -3,6 +3,8 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
 import { recipientLanguageOf, TEMPLATE_LANGUAGES } from '@nexus/factory-domain/templates/language'
 // B-TH-098: what is written to them (saved replies, the fixed mail texts) may also be German, French or Spanish.
 import { messageLanguageOf } from '@nexus/factory-domain/templates/message-languages'
@@ -55,7 +57,15 @@ function decode(value: string | undefined): { name: string; id: string } | null 
 }
 
 /** N33: the parties whose contacts the list shows. */
-export const contactParties = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { status: { in: ['PROSPECT', 'ACTIVE'] } }] })
+// The designer's wall: a customer's contacts and their addresses are listed to nobody who is its factory designer (orders.view.own without
+// orders.view over it).
+export const contactParties = (actor: Actor): Prisma.PartyWhereInput => ({
+  AND: [
+    scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput,
+    { status: { in: ['PROSPECT', 'ACTIVE'] } },
+    ...(designsSomewhere(actor) ? [{ OR: [scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { NOT: { roles: { hasSome: ['CUSTOMER', 'BRAND'] as ('CUSTOMER' | 'BRAND')[] } } }] }] : []),
+  ],
+})
 
 /** N33: the filter bar. The language they read is their own, else their party's (a party always has one), so the company's never decides here. */
 function barWhere(actor: Actor, f: string | undefined): Prisma.PartyContactWhereInput {

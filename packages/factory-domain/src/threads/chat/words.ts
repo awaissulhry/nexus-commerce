@@ -111,6 +111,10 @@ export const CHAT_DOOR_WORDS = Object.freeze({
     office: { en: 'This order has no work order yet: the floor reads nothing of it.', it: 'Questo ordine non ha ancora un ordine di lavoro: il reparto non ne legge nulla.' },
     portal: { en: 'This order has no work order yet: the floor reads nothing of it.', it: 'Questo ordine non ha ancora un ordine di lavoro: il reparto non ne legge nulla.' },
   },
+  WORK_ORDER_OVER: {
+    office: { en: 'This work is finished: the floor reads no new note about it.', it: 'Questo lavoro è finito: il reparto non legge più note nuove.' },
+    portal: { en: 'This work is finished: the floor reads no new note about it.', it: 'Questo lavoro è finito: il reparto non legge più note nuove.' },
+  },
   PICK_WORK_ORDER: {
     office: { en: 'This order has several work orders: pick the one for the floor.', it: 'Questo ordine ha più ordini di lavoro: scegli quello per il reparto.' },
     portal: { en: 'This order has several work orders: pick the one for the floor.', it: 'Questo ordine ha più ordini di lavoro: scegli quello per il reparto.' },

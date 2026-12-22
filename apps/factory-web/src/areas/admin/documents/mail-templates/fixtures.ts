@@ -3,11 +3,10 @@ import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, MAIL_EVENTS } from '@n
 import { missingValues } from '@nexus/factory-domain/templates/placeholders'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { at, COMPANIES, inShell } from '../../shared/fixtures'
-import type { TemplateLanguage } from '../doc-templates/api'
-import { DEMO } from '../doc-templates/fixtures'
 import type { EmailTemplate, EmailTemplatesAnswer, MailEventsAnswer, MailPreview } from './api'
 import { MailTemplatesView } from './view/MailTemplatesView'
 import { mailRowId, mailRowsOf, type MailTemplatesModel } from './model'
+import type { TemplateLanguage } from './shared'
 
 /**
  * Made-up e-mail templates of the Demo company and of every company (B-W2b-432), for the design cases of the list (SCR-632)
@@ -15,6 +14,7 @@ import { mailRowId, mailRowsOf, type MailTemplatesModel } from './model'
  * as the API fills them (its made-up sample values and the company's names).
  */
 
+export const [DEMO] = COMPANIES as [(typeof COMPANIES)[number]]
 export const mid = (n: number) => `0190f0e2-7c20-7000-8000-${String(n).padStart(12, '0')}`
 const LUCIA = { id: '0190f0e2-1111-7000-8000-000000000031', name: 'Lucia Esempio' }
 

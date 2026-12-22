@@ -1754,7 +1754,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
   // ── B-CP-016 (customer page plan C7; design customer-page 12 §5; review F7) ──
   // The office role "Factory designer" (key `designer`: no clash with the portal's `customer-designer`), an OFFER — the customer's
   // "Factory designer" slot takes any office person who reads and writes the customer's threads (review F7). It works on logos,
-  // artwork and samples with customers and sees NO money: no grain, so the API drops every price field and a priced file is locked
+  // artwork and samples for the office, reaches a customer only through it (threads/designer/contact) and sees NO money: no grain, so the API drops every price field and a priced file is locked
   // for it (the priced-file lock, B-CP-014/015/023, which this role lands after: orders.view + files.read would open priced PDFs
   // otherwise); a measurement sheet stays locked (no sales.measurements.view). No two-factor (no price, cost or margin).
   // owb- order workflow (plan.md § 5 D, the Owner's yes 2026-11-28; S2 asks 22:41, S4 22:27): R20 "the designer sees only his
@@ -1770,7 +1770,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
   // read's existence answer for an order it is not on is S2's (owr-s2-1 O16).
   template('designer', {
     name: 'Factory designer',
-    description: 'Works on logos, artwork and samples with customers; sees no money.',
+    description: 'Works on logos, artwork and samples for the office; sees no money, reaches customers only through the office.',
     requireMfa: false,
     permissions: ['home.view', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view', 'views.save', 'production.calls.answer'],
     grains: [],

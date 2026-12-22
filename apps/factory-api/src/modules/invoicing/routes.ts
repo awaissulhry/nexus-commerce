@@ -58,6 +58,9 @@ import { listQuarters, payQuarter, recountQuarter } from './stamp-duty/quarters'
 // B-W2b-396: invoicing in depth.
 import { languageCurrencyContract, putLanguageContract, putRateContract } from './language-currency/contract'
 import { languageCurrency, putLanguage, putRate } from './language-currency/language-currency'
+import { inlineDisposition } from '../inventory/receipts/report'
+import { draftInvoiceLookContract, dropInvoiceLookContract, invoicePaperContract, invoicePaperPdfContract, papersContract, putPaperWordsContract, useInvoiceLookContract } from './look-contract'
+import { draftInvoiceLook, dropInvoiceLook, invoicePaper, invoicePaperPdf, papersToShow, putPaperWords, useInvoiceLook } from './look'
 import { createRunContract, deleteRunContract, getRunContract, issueRunContract, listRunsContract, pickRunContract, runCandidatesContract } from './runs/contract'
 import { createRun, deleteRun, getRun, issueRun, listRuns, pickRun, runCandidates } from './runs/runs'
 import { archiveRuleContract, createRuleContract, decideOrderContract, listRulesContract, orderOutcomeContract, updateRuleContract } from './cancellation/contract'
@@ -179,6 +182,17 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   // B-W2b-396: invoicing in depth (handlers in ./language-currency, ./runs, ./cancellation, ./from-shipment/fees.ts): an
   // invoice's language and currency, the monthly invoice run, the deposit rules and a cancelled order's credit notes, fees
   // and a sample round's charge invoiced once, a fee credited against the bulk order.
+  // An invoice's paper and its look (./look.ts).
+  app.get('/invoicing/papers', { schema: papersContract }, async (request) => papersToShow(request, request.query))
+  app.get('/invoicing/invoices/:invoiceId/paper', { schema: invoicePaperContract }, async (request) => invoicePaper(request, request.params.invoiceId, request.query))
+  app.get('/invoicing/invoices/:invoiceId/paper-preview', { schema: invoicePaperPdfContract }, async (request, reply) => {
+    const { pdf, fileName } = await invoicePaperPdf(request, request.params.invoiceId, request.query)
+    return reply.type('application/pdf').header('content-disposition', inlineDisposition(fileName)).header('cache-control', 'no-store').send(pdf)
+  })
+  app.put('/invoicing/invoices/:invoiceId/paper-words', { schema: putPaperWordsContract }, async (request) => putPaperWords(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  app.post('/invoicing/invoices/:invoiceId/look', { schema: draftInvoiceLookContract }, async (request, reply) => reply.code(201).send(await draftInvoiceLook(request, request.params.invoiceId, idempotencyKeyFrom(request))))
+  app.put('/invoicing/invoices/:invoiceId/look', { schema: useInvoiceLookContract }, async (request) => useInvoiceLook(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  app.delete('/invoicing/invoices/:invoiceId/look', { schema: dropInvoiceLookContract }, async (request) => dropInvoiceLook(request, request.params.invoiceId, request.query, idempotencyKeyFrom(request)))
   app.get('/invoicing/invoices/:invoiceId/language-currency', { schema: languageCurrencyContract }, async (request) => languageCurrency(request, request.params.invoiceId))
   app.put('/invoicing/invoices/:invoiceId/language', { schema: putLanguageContract }, async (request) => putLanguage(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.put('/invoicing/invoices/:invoiceId/rate', { schema: putRateContract }, async (request) => putRate(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))

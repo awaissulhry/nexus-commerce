@@ -291,6 +291,10 @@
     },
     "frame": {
       "topBar": "Top bar"
+    },
+    "act": {
+      "newBrand": "New brand…",
+      "newBrandWords": "new customer, add a customer, create a customer, register a brand, new shop, new club, customer login, create a login, give a login, invite a customer, invite people of a brand, portal access"
     }
   },
   "topbar": {

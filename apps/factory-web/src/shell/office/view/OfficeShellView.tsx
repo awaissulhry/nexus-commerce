@@ -127,6 +127,8 @@ export interface OfficeShellViewModel {
   places?: AreaNav
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
+  /** What the palette may start besides the pages (office-nav `paletteActsFor`: "New brand…"); labels are message keys. Absent: none. */
+  paletteActs?: readonly { id: string; label: string; area: string; href: string; words?: string }[]
   /** Open the palette at once (design fixtures). */
   paletteOpen?: boolean
   /** Open the area's navigation at once (design fixtures). */
@@ -230,7 +232,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const headArea = head?.area ?? null
   const alone = head !== null && headArea === null
   const count = (key: string) => model.counts?.[key]
-  const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
+  const pages = useMemo(() => palettePages(model.nav, model.paletteActs).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, model.paletteActs, prefix])
   const frame = model.frame ?? 'office'
   // owr-b-3 (R2 B): the phone's four fixed page tabs (the ones the person may open) and the areas they leave to the person menu.
   const phone = useMemo(() => phoneBarOf(nav, named), [nav, named])

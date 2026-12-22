@@ -123,24 +123,24 @@ describe('P11 — the mockup viewer: file name + "A4 page · front and back on o
   })
 })
 
-// ── P4 (coverage 2026-11-30; look C-P4): "The factory designer helps you with the graphics…" when the read sends design HELP ─────────
-describe('P4 — design HELP: "The factory designer helps you with the graphics. Write in the chat of this order." + Chat, never a name', () => {
+// ── P4 (coverage 2026-11-30; look C-P4): "The factory works on your design…" when the read sends design HELP ─────────
+describe('P4 — design HELP: "The factory works on your design. … Write in the chat of this order." + Chat, never a name', () => {
   it('drawn with HELP (owr-s2-1); "Need help with the graphics?" then goes (the design: only while no designer helps)', () => {
     let chats = 0
     const help = textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => void (chats += 1) }))
-    expect(help).toContain('The factory designer helps you with the graphics.')
+    expect(help).toContain('The factory works on your design.')
     expect(help).toContain('Write in the chat of this order.')
     expect(help).toContain('Chat')
     expect(help).not.toContain('Need help with the graphics?')
-    expect(textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined }, {}, 'it'))).toContain('Il designer della fabbrica vi aiuta con la grafica.')
-    // owr-s1-p2 (FINISH PORTAL H9): the card's button is the one-press "Ask the factory designer" (onDesignerHelp), not the chat alone.
+    expect(textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined }, {}, 'it'))).toContain('La fabbrica lavora al vostro disegno.')
+    // owr-s1-p2 (FINISH PORTAL H9): the card's button is the one-press "Ask for help with the graphics" (onDesignerHelp), not the chat alone.
     const none = textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: null }), { onAsk: () => undefined, onDesignerHelp: () => undefined }))
-    expect(none).not.toContain('The factory designer helps you')
+    expect(none).not.toContain('The factory works on your design')
     expect(none).toContain('Need help with the graphics?')
     expect(chats).toBe(0) // drawing presses nothing
   })
 
-  it('wall: never a designer’s name or an office person — the note names "the factory designer" only', () => {
+  it('wall: never a designer’s name or an office person — the note names "the factory" only', () => {
     const html = drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined })
     expect(textOf(html)).not.toMatch(/Sara|Dina|Diana|supervisor|backup/i)
     expect(scanText(html, BRAND_BETA)).toEqual([])

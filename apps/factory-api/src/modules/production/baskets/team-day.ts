@@ -1,18 +1,17 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, businessDate } from '@nexus/factory-domain/core/time'
-import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
 import { TEAM_ASK_CODE, TEAM_ASK_CODES, TEAM_DAY_REFUSALS, teamAskKindOf, type TeamAskKind } from '@nexus/factory-domain/production/baskets/team-day'
 import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
-import { withPlace } from '@nexus/factory-domain/production/calls/place'
-import { CALL_LIMITS, CALL_REFUSALS, OPEN_CALL_STATUSES, sentAtOf, type CallKind } from '@nexus/factory-domain/production/calls/rules'
+import { placeText } from '@nexus/factory-domain/production/calls/place'
+import { OPEN_CALL_STATUSES, sentAtOf, type CallKind } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { may, officeOf, refuse } from '../calls/access'
-import { knownPlaceOf, namedWorker } from '../calls/station'
+import { namedWorker } from '../calls/station'
 import { callByClientEvent, callPlaceOf, peopleOf, stationOf, type CallRow } from '../calls/store'
-import { carryingStations } from '../calls/routed-station' // owr-s5-ov-c1 (C51)
+import { routedStationOf } from '../calls/routed-station' // owr-s5-ov-c1 (C51)
 import { floorOf, systemView } from '../scans/access'
 import { scanSubjectFor } from '../settings/subject'
 import { leaderTeam } from './team'
@@ -100,23 +99,16 @@ const askOf = (call: Pick<CallRow, 'id' | 'sentAt'> & { readonly type: { readonl
 /**
  * The station a team's ask goes to: the phone's (department pick, else the device's), else the first active one of the team's line.
  * owr-s5-ov-c1 (BLOCKS.md C51): none of those → routed as any call with no station (calls/routed-station routedStationOf); the ask
- * names its team and tells the office whatever station carries it. A station that carries the open ask of another team is passed over:
- * two teams that ask the same are two asks. `own`: the leader stands there; else the ask says its team in the place of a station.
+ * names its team and tells the office whatever station carries it. `own`: the leader stands there; else the ask says its team in the
+ * place of a station.
  */
-async function askStationOf(caller: CommandCaller, context: FloorContext, lineId: string | null, typeId: string) {
-  const found = await caller.withClient(async (db) => {
-    const place = await callPlaceOf(db, context)
-    const carrying = await db.helpCall.findMany({ where: { siteId: context.siteId, typeId, bundleId: null, status: { in: [...OPEN_CALL_STATUSES] } }, select: { stationId: true } })
-    return { place, taken: new Set(carrying.map((call) => call.stationId)) }
-  })
-  const others = await carryingStations(caller, context, { bundleId: null, lineId })
-  const own = found.place.stationId
-  const stationId = [...(own ? [own] : []), ...others].find((id) => !found.taken.has(id)) ?? own ?? others[0] ?? null
-  if (!stationId) refuse(noStationRefusal(found.place, CALL_REFUSALS.NO_STATION))
+async function askStationOf(caller: CommandCaller, context: FloorContext, lineId: string | null) {
+  const place = await caller.withClient((db) => callPlaceOf(db, context))
+  const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId: null, lineId }))
   return caller.withClient(async (db) => {
-    const station = await stationOf(db, stationId!)
+    const station = await stationOf(db, stationId)
     if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
-    return { station, own: station.id === own }
+    return { station, own: place.stationId !== null }
   })
 }
 
@@ -138,8 +130,7 @@ export async function askOffice(caller: CommandCaller, body: AskBody, key?: stri
   const code = TEAM_ASK_CODE[body.kind]
   const type = await caller.withClient((db) => db.helpCallType.findFirst({ where: { siteId: context.siteId, code }, select: { id: true, code: true, kind: true, active: true, responderTeamId: true } }))
   if (!type || !type.active) refuse(TEAM_DAY_REFUSALS.ASK_TYPE_MISSING)
-  const { station, own } = await askStationOf(caller, context, team.lineId, type!.id)
-  const { locale } = await knownPlaceOf(caller, station.companyId, { departmentId: null, lineId: null })
+  const { station, own } = await askStationOf(caller, context, team.lineId)
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
 
   try {
@@ -163,7 +154,8 @@ export async function askOffice(caller: CommandCaller, body: AskBody, key?: stri
             stationId: station.id,
             lineId: station.lineId,
             teamId: team.id,
-            note: own ? null : withPlace(null, { name: team.name, locale }, CALL_LIMITS.note),
+            standsElsewhere: !own,
+            place: own ? null : placeText(team.name),
             workerId: named?.workerId ?? null,
             employeeId: named?.employeeId ?? null,
             status: 'SENT',

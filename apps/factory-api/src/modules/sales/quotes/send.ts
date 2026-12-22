@@ -315,7 +315,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       refused = passable ? new OverrideNeededError(blocking.map((check) => ({ code: check.code, words: check.message, overridable: true }))) : refusal(facts.checks.checks)
     } else {
       const customer = facts.customer
-      const composed = composeDocument({ ...quoteDocument(customer), company: await companyLegalOf(caller, quote.companyId), sample: false })
+      const composed = composeDocument({ ...quoteDocument(customer), company: await companyLegalOf(caller, quote.companyId, { partyId: quote.partyId }), sample: false })
       const pdf = await renderDocumentPdf(composed)
       const fileName = documentFileName(composed)
       const file = await putGeneratedFile(processFiles(), caller, {

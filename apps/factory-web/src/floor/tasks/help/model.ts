@@ -1,3 +1,4 @@
+import { answersNextPress, isPerPersonCode, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_LIMITS, MATERIAL_REASON_TILES, MAX_REQUESTED_QUANTITY, type MaterialReason } from '@nexus/factory-domain/production/calls/rules'
 import type { FloorTone } from '@nexus/ui/floor'
 import { reasonWords } from '../../../lib/line-board/model'
@@ -30,26 +31,77 @@ export const callTone = (type: Pick<CallType, 'colour'>): FloorTone => (type.col
 /** A call waiting in this tablet's queue (no answer from the office yet). */
 export interface QueuedCall {
   readonly clientEventId: string
+  /** The kind it names: the site's type, or the code of a person hurt (`SAFETY`). */
   readonly typeId: string
   readonly at: string
+  /** Who pressed (signed in then). */
+  readonly workerId: string
 }
 
+/** The kind a saved call names: the type's id, or a person hurt by the code. */
+const namedKind = (payload: Readonly<Record<string, unknown>>): string | null => (typeof payload.typeId === 'string' ? payload.typeId : payload.code === SAFETY_CODE ? SAFETY_CODE : null)
+
 /** The calls saved on this tablet and not yet recorded (a second tap shows it, never a second call: MES-143). */
-export function queuedCalls(items: readonly Pick<QueueItem, 'kind' | 'state' | 'clientEventId' | 'payload' | 'occurredAt'>[]): QueuedCall[] {
-  return items.flatMap((item) => (item.kind === CALL_SEND && item.state === 'waiting' && typeof item.payload.typeId === 'string' ? [{ clientEventId: item.clientEventId, typeId: item.payload.typeId, at: item.occurredAt }] : []))
+export function queuedCalls(items: readonly Pick<QueueItem, 'kind' | 'state' | 'clientEventId' | 'payload' | 'occurredAt' | 'workerId'>[]): QueuedCall[] {
+  return items.flatMap((item) => (item.kind === CALL_SEND && item.state === 'waiting' && namedKind(item.payload) !== null ? [{ clientEventId: item.clientEventId, typeId: namedKind(item.payload)!, at: item.occurredAt, workerId: item.workerId }] : []))
+}
+
+/**
+ * The saved calls this person sees as already sent, as the office decides it (apps/factory-api calls/own.ts): at a station one call for each
+ * kind, whoever pressed; SAFETY, and every call from no station, only their own. Another person's never holds their tile.
+ */
+export function ownQueued(queued: readonly QueuedCall[], station: Pick<HelpStation, 'station' | 'tiles'> | null, workerId: string | null): QueuedCall[] {
+  const shared = (typeId: string) => Boolean(station?.station) && !isPerPersonCode(station!.tiles.find((tile) => tile.type.id === typeId)?.type.code ?? typeId)
+  return queued.filter((call) => call.workerId === workerId || shared(call.typeId))
 }
 
 export type TilePress = { readonly kind: 'open'; readonly callId: string } | { readonly kind: 'queued'; readonly clientEventId: string } | { readonly kind: 'send'; readonly type: CallType }
 
+/**
+ * The open call that holds a tile now. A SAFETY call that names nobody holds it only for a moment (a second tap): later whoever presses may
+ * be another person, and is never told that their call is out already.
+ */
+export function heldBy(tile: HelpStation['tiles'][number], now: Date): HelpCall | null {
+  return tile.open && answersNextPress({ code: tile.type.code, named: tile.open.caller !== null, sentAt: new Date(tile.open.sentAt) }, now) ? tile.open : null
+}
+
+/** The open calls no tile holds: each has its own way to its card. */
+export const looseCalls = (station: Pick<HelpStation, 'tiles' | 'open'>, now: Date): HelpCall[] => {
+  const held = new Set(station.tiles.map((tile) => heldBy(tile, now)?.id))
+  return station.open.filter((call) => isPerPersonCode(call.type.code) && !held.has(call.id))
+}
+
+/** In how many milliseconds a tile that is held only for the moment is free again; null: none is. */
+export function freeIn(station: Pick<HelpStation, 'tiles'>, now: Date): number | null {
+  const waits = station.tiles.flatMap((tile) => {
+    const open = isPerPersonCode(tile.type.code) ? heldBy(tile, now) : null
+    return open && open.caller === null ? [Date.parse(open.sentAt) + CALL_LIMITS.samePressMs - now.getTime()] : []
+  })
+  return waits.length === 0 ? null : Math.max(0, ...waits) + 1
+}
+
+/** The call a saved press became, when it is open: never another one of its kind, which may be another person's. */
+export function callOfPress(open: readonly HelpCall[], result: QueueItem['result'], typeId: string): HelpCall | null {
+  return open.find((call) => (result?.type === 'HelpCall' ? call.id === result.id : isOf(typeId, call.type))) ?? null
+}
+
 /** What one tap on a tile does: shows the open call, shows the one still on this tablet, or sends. */
-export function tilePress(tile: HelpStation['tiles'][number], queued: readonly QueuedCall[]): TilePress {
-  if (tile.open) return { kind: 'open', callId: tile.open.id }
-  const waiting = queued.find((call) => call.typeId === tile.type.id)
+export function tilePress(tile: HelpStation['tiles'][number], queued: readonly QueuedCall[], now: Date): TilePress {
+  const open = heldBy(tile, now)
+  if (open) return { kind: 'open', callId: open.id }
+  const waiting = queued.find((call) => isOf(call.typeId, tile.type))
   return waiting ? { kind: 'queued', clientEventId: waiting.clientEventId } : { kind: 'send', type: tile.type }
 }
 
-/** The payload of a queued call: the type alone (station and person are the tablet's). */
-export const sendPayload = (type: Pick<CallType, 'id'>): Record<string, unknown> => ({ typeId: type.id })
+/** Does a saved press name this kind: by its type, or a person hurt by the code? */
+export const isOf = (named: string, type: Pick<CallType, 'id' | 'code'>): boolean => named === type.id || (isPerPersonCode(type.code) && named === type.code)
+
+/**
+ * The payload of a queued call: the type alone (station and person are the tablet's). A person hurt goes by the code: the office makes the
+ * kind at a site that lacks it, so nothing this device has read or not read can stop the call.
+ */
+export const sendPayload = (type: Pick<CallType, 'id' | 'code'>): Record<string, unknown> => (isPerPersonCode(type.code) ? { code: type.code } : { typeId: type.id })
+
 
 /** The payload of a queued close (the station's "It's solved" or "Cancel call"). */
 export const closePayload = (call: Pick<HelpCall, 'id'>, step: 'SOLVED' | 'CANCELLED'): Record<string, unknown> => ({ callId: call.id, step })
@@ -146,5 +198,5 @@ export function detailsHeld(words: string, online: boolean, ask?: AskDraft | nul
 }
 
 /** The refusals this screen has its own words for; any other shows the API's. */
-export const KNOWN_REFUSALS = ['NO_STATION', 'ALL_OPEN', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
+export const KNOWN_REFUSALS = ['NO_STATION', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
 export const isKnownRefusal = (code: string): boolean => (KNOWN_REFUSALS as readonly string[]).includes(code)

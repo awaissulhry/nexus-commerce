@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { portalEmailSettingsUrl } from '@nexus/factory-domain/portal/home/links'
 import { readUnsubscribeToken } from '@nexus/factory-domain/portal/notifications/mail'
 import {
   allNonEssentialOff,
@@ -118,13 +119,16 @@ async function personOfToken(app: FastifyInstance, token: unknown) {
   const tenant = reference ? await auth.inPlatform((client) => client.tenant.findUnique({ where: { id: reference.tenantId }, select: { status: true } })) : null
   const person = reference && tenant?.status === 'ACTIVE' ? await auth.inTenant(reference.tenantId, reference.userId, (client) => client.user.findUnique({ where: { id: reference.userId }, select: { id: true, email: true, audience: true, partyId: true } })) : null
   if (!reference || !person || person.audience !== 'PARTNER' || person.partyId === null) throw new NotFoundError('This unsubscribe link no longer works. Manage your e-mails in the portal.')
-  return { tenantId: reference.tenantId, userId: person.id, partyId: person.partyId, email: person.email }
+  const partyId = person.partyId
+  const party = await auth.inTenant(reference.tenantId, reference.userId, (client) => client.party.findUnique({ where: { id: partyId }, select: { code: true } }))
+  // The path the mail's own "Manage e-mails" opens (portal/home/links): the person signs in there and switches on what they want again.
+  return { tenantId: reference.tenantId, userId: person.id, partyId, email: person.email, settingsPath: portalEmailSettingsUrl('', party?.code ?? partyId) }
 }
 
 export async function unsubscribePreview(app: FastifyInstance, token: string) {
   const person = await personOfToken(app, token)
   const stored = await officeAuthOf(app).inTenant(person.tenantId, person.userId, (client) => preferencesOf(client, person.userId))
-  return { email: mask(person.email), topics: NON_ESSENTIAL_TOPICS.map((topic) => ({ topic, words: TOPIC_WORDS[topic] })), alreadyOff: allNonEssentialOff(stored), keeps: LOCKED_REASON }
+  return { email: mask(person.email), topics: NON_ESSENTIAL_TOPICS.map((topic) => ({ topic, words: TOPIC_WORDS[topic] })), alreadyOff: allNonEssentialOff(stored), keeps: LOCKED_REASON, settingsPath: person.settingsPath }
 }
 
 export async function unsubscribe(app: FastifyInstance, request: FastifyRequest, token: string) {
@@ -135,5 +139,5 @@ export async function unsubscribe(app: FastifyInstance, request: FastifyRequest,
   await auth.command(auth.contextFor(request, person.tenantId, person.userId), { name: 'portalEmail.unsubscribe', idempotencyKey: `portal-unsubscribe:${person.userId}:${auth.clock.now().toISOString().slice(0, 16)}`, input: { userId: person.userId } }, (tools) =>
     writeInCommand(tools, { userId: person.userId, partyId: person.partyId }, { nonEssential: 'OFF' }, true),
   )
-  return { email: mask(person.email), unsubscribed: true, keeps: LOCKED_REASON }
+  return { email: mask(person.email), unsubscribed: true, keeps: LOCKED_REASON, settingsPath: person.settingsPath }
 }

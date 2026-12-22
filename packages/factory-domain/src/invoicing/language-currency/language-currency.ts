@@ -15,7 +15,8 @@ import { normalRate } from '../../money/currency/rates'
  *              takes the language of the customer's invoices contact (the first active contact with the INVOICES role
  *              that reads its own language, by name), else the customer's own; the office may change it while DRAFT, and
  *              clearing it decides it again. A stored null (an invoice made before this step) reads as the customer's
- *              language, which is what its copy was printed in. The XML is the same in every language.
+ *              language, which is what its copy was printed in. The copy is printed in Italian or English: every language
+ *              but Italian gets the English one (documents/model paperLanguageOf). The XML is the same in every language.
  *   currency   an invoice bills in the currency of the order(s) it bills (a draft of DDTs of orders in USD is in USD; one
  *              invoice never mixes currencies), else in the company's. In another currency than the euro it keeps, from
  *              the issue on, its rate (units of its currency per euro, as the ECB quotes them), the rate's day and its total
@@ -58,7 +59,10 @@ export function draftLanguageOf(contacts: readonly ContactLanguage[], partyLangu
 export const invoiceLanguageOf = (stored: string | null, partyLanguage: string): { readonly language: string; readonly source: LanguageSource } =>
   stored !== null ? { language: stored, source: 'INVOICE' } : { language: partyLanguage, source: 'CUSTOMER' }
 
-/** The language a document is printed in (the copy knows Italian and English; any other prints in Italian, as W1's copy). */
+/**
+ * The language of the euro words in the e-invoice's Causale: Italian and English; any other in Italian, as every XML issued so
+ * far, so a file built again is the same file. The paper beside it follows documents/model paperLanguageOf (any other: English).
+ */
 export const printLanguageOf = (language: string): DocumentLanguage => (language === 'en' ? 'en' : 'it')
 
 /** The currency an invoice of these orders bills in: their one currency, else the company's; several → a problem in words. */

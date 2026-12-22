@@ -101,7 +101,7 @@ import { useRememberPlace } from '../../../../../lib/record-frame/place-names'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
 import { isBandAct, type BandActKind } from '../../model'
 import type { RecordTab } from '../../model' // owr-s2-27: the toned tab counts
-import { bandTagsOf, designerSendsOf, lifeOfOrder, openNoticesOf, openProblemsOf } from '../band/model'
+import { bandTagsOf, designSendKey, designerSendsOf, lifeOfOrder, openNoticesOf, openProblemsOf } from '../band/model'
 import { NeedTabLabel, type TabNeedTone } from '../../../customers/record/view/CustomerBandParts' // owr-s2-27: the customer tabs' toned count, one way
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files tab's tone
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
@@ -271,6 +271,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const waitActs: WaitActs = {
     onAct: (act) => (act === 'printAgain' ? setAgainOpen(true) : setActOpen(act)),
     onFloorDone: (callId) => actions?.floorAsks?.onDoneOpen?.(callId),
+    onGiveDesigner: (person) => actions?.floorAsks?.onGiveDesigner?.(person),
   }
   const f = useFlowWords()
   // owr-buildc-f5 (row 11; P office.js:62 officeNext): the designer's main act while the design is with them or the customer asked a
@@ -399,7 +400,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // F-OP-102: one primary by state, every one in place (no page change).
   const primary = designerSends ? (
     <Button size="sm" variant="primary" heldReason={sendHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
-      <Send size={14} aria-hidden /> {f('design.send')}
+      <Send size={14} aria-hidden /> {f(designSendKey(model.flow?.design.toOffice))}
     </Button>
   ) :
     step.kind === 'createShipment' && createDoor?.kind === 'warehouse' ? (

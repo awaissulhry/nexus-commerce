@@ -349,7 +349,7 @@ describe('Sales › Incoming (B-TH-216)', () => {
     const list = { rows: ROWS.map(incomingRowOf), complete: false }
     const notices = pageNotices(list, new Set(), { numberingMissing: ['Demo Factory'], mailToSort: { count: 4, more: false } })
     expect(notices.map((notice) => notice.key)).toEqual(['notice.numbering', 'notice.partial', 'notice.prospects', 'notice.mail'])
-    expect(noticeLink(notices[0]!, '/w/DEMO')).toEqual({ href: '/w/DEMO/admin/documents', label: { key: 'notice.numberingOpen' } })
+    expect(noticeLink(notices[0]!, '/w/DEMO')).toEqual({ href: '/w/DEMO/admin/documents?view=numbers', label: { key: 'notice.numberingOpen' } })
     expect(noticeLink(notices[3]!, '/w/DEMO')?.href).toBe('/w/DEMO/home/mail-to-sort')
     expect(pageNotices(list, new Set([noticeKey(notices[0]!)]), { numberingMissing: ['Demo Factory'] })[0]!.key).toBe('notice.partial')
     expect(pageNotices({ rows: [], complete: true }, new Set(), { mailToSort: { count: 50, more: true } })).toEqual([{ key: 'notice.mailMore', params: { count: 50 }, tone: 'info', value: 'mail:50+' }])

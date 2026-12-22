@@ -1,5 +1,6 @@
 'use client'
 
+import { hrefOf as packagesHrefOf, readsPackages } from '../packages/model'
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -1487,6 +1488,7 @@ function OrderContainer({ id }: { id: string }) {
         record,
         tab,
         prefix: frame.prefix,
+        packagesHref: readsPackages(frame) && can('portal.salesOrders.ask') && record?.seesPrices === true && !frame.me.preview ? packagesHrefOf(frame.prefix, { order: id }) : null,
         // B-W2b-194: a line's ⋯ "Reorder this line" opens New order's reorder of this order.
         offlineSince: offline ? loadedAt : null,
         notice,

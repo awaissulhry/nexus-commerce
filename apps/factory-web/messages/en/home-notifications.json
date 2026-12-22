@@ -217,7 +217,21 @@
         "releaseSecond": "Basket {record} passed its check. A second person must release it"
       },
       "mentioned": "{actor} mentioned you on {record}",
-      "designerAsked": "{customer} asks you, the factory designer, on {record}",
+      "designerAsked": "{customer} asks for help with the graphics of {record}",
+      "designer": {
+        "waits": "{actor} wrote something for {customer} ({record}): look and send it",
+        "asksToWrite": "{actor} asks to write to {customer} ({record})",
+        "wrote": "{actor} writes to {customer} ({record}): you can read along",
+        "sent": "{actor} sent your words to the customer ({record})",
+        "declined": "{actor} did not send your words ({record})",
+        "designSent": "{actor} sent your design to the customer ({record})",
+        "designDeclined": "{actor} did not send your design ({record})",
+        "askDeclined": "{actor} did not open the contact with the customer ({record})",
+        "shown": "{actor} passed you a message of the customer ({record})",
+        "contactPass": "{actor}: write for the customer, the office passes it on ({record})",
+        "contactWrite": "{actor}: you may write to the customer now ({record})",
+        "contactNone": "{actor} closed the contact with the customer ({record})"
+      },
       "mentionedOn": "{actor} mentioned you on {records} orders",
       "following": {
         "note": "{actor} wrote a note on {record}, which you follow",
@@ -267,9 +281,17 @@
         "raisedBasket": "Help call about basket {record}: {title}",
         "raisedTeam": "{record} asks the office for help: {title}",
         "raisedUnknown": "Help call, place not known. Ask the person: {title}",
+        "raisedLate": "Help call from station {record}, pressed at {time}, came in late: {title}",
+        "raisedLateNear": "Help call near {record}, pressed at {time}, came in late: {title}",
+        "raisedLateBasket": "Help call about basket {record}, pressed at {time}, came in late: {title}",
+        "raisedLateUnknown": "Help call, place not known, pressed at {time}, came in late. Ask the person: {title}",
+        "placeTold": "Help call: the person is near {record}: {title}",
+        "notSent": "A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}",
         "escalatedNear": "Help call near {record} still open: {title}",
         "escalatedBasket": "Help call about basket {record} still open: {title}",
-        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}"
+        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}",
+        "askedDesigner": "A worker asks you about order {record}: {title}",
+        "askedNoDesigner": "A worker asks the designer about order {record}, and no designer is on it: {title}"
       },
       "planning": {
         "schedulePublished": "New schedule {record} for line {title}: check the dispatch list",
@@ -286,6 +308,13 @@
       "files": {
         "expiryDue": "{kind} on {record} expires on {title}"
       },
+      "partners": {
+        "triesEnded": "Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost",
+        "linkAsked": "Somebody asks for a new link for {title} of {record}: send it only to the number or address you know",
+        "cameIn": "First visit: {title} of {record} is in the portal",
+        "cameInFrom": "First visit: {title} of {record} is in the portal ({what})",
+        "loginNowPossible": "The portal rules are published: give {title} of {record} a login"
+      },
       "links": {
         "renewAsked": "The link you sent for {record} no longer opens: its holder asks for a new one",
         "renewAskedNote": "The link you sent for {record} no longer opens: its holder asks for a new one (\"{title}\")"
@@ -295,6 +324,15 @@
         "addressProblem": "The carrier cannot deliver shipment {record} to its address: check it with the customer",
         "failedDelivery": "The carrier failed to deliver shipment {record}: arrange a new delivery",
         "noScan": "No carrier news on shipment {record} for days: ask the carrier"
+      },
+      "packages": {
+        "asked": "{customer} asks for package {record}: say yes, change it or say no",
+        "changed": "{customer} changed package {record}: answer it again",
+        "agreed": "{customer} said yes to the change of package {record}: pack it",
+        "takenBack": "{customer} took package {record} back: nothing to do",
+        "stop": "{customer} asks to stop package {record} while it is packed: stop it, or say it is too late",
+        "unbilled": "The price of the transport of package {record} of {customer}{figure} is on no shipment now: bill it by hand",
+        "proposed": "The packing table proposes something else for package {record} of {customer}: answer it"
       },
       "payments": {
         "received": "Payment received from {record}{figure}",

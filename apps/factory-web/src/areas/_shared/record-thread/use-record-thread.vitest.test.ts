@@ -661,7 +661,7 @@ describe('F-OP-202 / tw- W2.1 — the pick in the head’s title: ONE label per 
     // The office thread hands it to its head (RecordThread's slots.top: the title, kept alone when the thread is forbidden).
     const docked = readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8')
     expect(docked).toContain('const pickBand = useDockTop()')
-    expect(docked).toContain('slots={{ top: pickBand /* F-OP-202; tw- W2.1: the head\'s title */, head: headSlot, helpers, overlays }}')
+    expect(docked).toContain('slots={{ top: pickBand /* F-OP-202; tw- W2.1: the head\'s title */, head: headSlot, helpers, overlays, wall: wall ?? null }}')
     // A record page's design case draws it inside its card too (as on the page).
     const design = readFileSync(new URL('../record-frame/fixtures.ts', import.meta.url), 'utf8')
     expect(design).toContain('const top = useDockTop()')
@@ -817,7 +817,7 @@ describe('B-CP-014 — a draft keeps a priced file locked for this reader, and t
 
 // ---- tw- W1.4 (THE THREAD REBUILD; 13-backend §1.3, §1.4; Z8, Z10, Z12, B10; R3, R4) --------------------------------------------------
 import { THREAD_PAGE } from './api'
-import { JUMP_LIMIT, JUMP_PAGE } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
+import { JUMP_LIMIT, JUMP_PAGE, OPEN_BOX } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
 import { withCorrections } from './state'
 import { viewHides, viewKeeps } from '../../../lib/record-thread/model'
 
@@ -857,10 +857,14 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(loop).not.toMatch(/=\s*await pageBack\(/)
     // The door: the jump first (it lights and focuses the row), the box's focus after it — the box ends with the focus.
     const door = docked.slice(docked.indexOf('const composeAsk = frame?.composeAsk ?? null'), docked.indexOf('// ---- end F-OP-212'))
-    const jumped = door.indexOf('const reached = jumpTo(messageId)')
-    const boxFocus = door.indexOf("requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.fw-rcf-dock .fw-rt-composer textarea')?.focus())")
+    const jumped = door.indexOf('const reached = messageId ? jumpTo(messageId) : null')
+    const boxFocus = door.indexOf('cursorInBox(reached)') // lib/record-thread/jump.ts, its own test
     expect(jumped).toBeGreaterThan(-1)
     expect(boxFocus).toBeGreaterThan(jumped)
+    // The rule names the place the chat panel really draws: one that names another place finds no box, and nobody notices.
+    expect(readFileSync(new URL('../chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')).toMatch(/className="fw-cp-record"/)
+    expect(OPEN_BOX).toContain('.fw-cp-record')
+    expect(docked, 'both doors (Answer, Discuss) use the one rule').not.toMatch(/querySelector<HTMLTextAreaElement>/)
   })
 
   it('the found message is lit (the flash, seq again on the next jump), centred at once and focused — no anchor ring', () => {
@@ -893,11 +897,28 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(container).toContain('onJump: (messageId) => void jumpTo(messageId),')
   })
 
+  it('a message for the floor is answered to the floor: the box is set to the floor, the answer names the message, a finished work says so', async () => {
+    const { sendRefusalKey } = await import('./chat-sends')
+    expect(container).toContain('draft: { ...switched.draft, forFloor: toFloor, link },')
+    expect(container).toContain('undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)')
+    expect(container).toContain("message.floor?.open === false ? { floorOver: true } : {}")
+    expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/WORK_ORDER_OVER' }]))).toBe('refusal.WORK_ORDER_OVER')
+  })
+
+  it("the designer's wall: a factory designer's box offers no way to the customer until the read says they may write", () => {
+    expect(container).toContain("const tellsCustomer = !isDesigner(session.permissions) || server.contact === 'WRITE'")
+    expect(container).toContain('&& !portalRefused && (tellsCustomer || passesOn),')
+    // "The office passes it on": the same box, and what is written for the customer waits for the office — never the customer's own route.
+    expect(container).toContain("const passesOn = isDesigner(session.permissions) && server.contact === 'PASS'")
+    expect(container.indexOf("if (now.draft.mode === 'portal' && passesOn) {")).toBeGreaterThan(0)
+    expect(container.indexOf("if (now.draft.mode === 'portal' && passesOn) {")).toBeLessThan(container.indexOf('void sendPortal(item)'))
+  })
+
   it('D4 / Z12 / R4: Reply on every message keeps its audience (replyWay); Reply privately is an office note; the link says who reads the quoted one', () => {
     expect(container).toContain("const way: ComposerMode | null = privately ? (can.post ? 'note' : null) : replyWay(card, feed.context)")
     expect(container).toContain("audience: card.kind === 'note' || card.kind === 'floor' ? 'note' : 'shared',")
     expect(container).toContain('onReplyPrivately: (messageId) => answer(messageId, true),')
-    expect(container).toContain('replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true },')
+    expect(container).toContain('replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },')
     // A message on its way is the reader's own: on the right, in their run.
     expect(container.match(/\.\.\.mineOf(?: \}|, \.\.\.\(room)/g)?.length).toBe(3) // session 5 N24: a room's post carries `room` too
   })
@@ -950,11 +971,11 @@ describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in w
   })
   it('the read keeps a floor note’s tag and the deleted fields (optional: an older API never breaks it)', () => {
     const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
-    expect(api).toContain('floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined)')
+    expect(api).toContain('floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean().optional() /* it still takes a note for the floor */ }).nullable().optional().catch(undefined)')
     expect(api).toContain('deletedText: z.string().nullable().optional().catch(undefined)')
     const thread = readFileSync(new URL('./OfficeRecordThread.tsx', import.meta.url), 'utf8')
     expect(thread).toContain('<ThreadMediaContext.Provider value={port}>')
-    expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }')
+    expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ')
   })
 })
 

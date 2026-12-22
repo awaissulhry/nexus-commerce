@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-126: a store address through the browser's path
 import type { ApiClient } from '../../../lib/api/client'
 import { messageSchema, presignedSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
@@ -43,7 +44,7 @@ export const officeMessageSchema = messageSchema.extend({
   // note of the order's work order (`withFloor=true`), the writer's profile key. Optional: an older API never breaks the read.
   deleted: z.object({ at: z.string(), byName: z.string().nullable().optional() }).nullable().optional().catch(undefined),
   deletedText: z.string().nullable().optional().catch(undefined),
-  floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined),
+  floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean().optional() /* it still takes a note for the floor */ }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
   floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional().catch(undefined), // session 5 N24: what a floor post is
   skippedAttachments: z.array(skippedSchema).optional(),
@@ -83,6 +84,9 @@ const page = z.object({
   head: headSchema.optional(),
   waitingMail: waitingMailSchema.nullable().optional() /* B-TH-255 */,
   done: doneSchema.nullable().optional() /* B-TH-288 */,
+  // The designer's wall: a factory designer's contact with this record's customer (absent: no designer). Below WRITE the page holds the
+  // office's words alone, and the box writes to the office.
+  contact: z.enum(CONTACT_STEPS).optional().catch(undefined),
   // F-SA-244 (B-SA-048): a record whose conversation is another record's (a customer's change request: its order's) answers that
   // thread and names it — the docked thread shows a door to it.
   place: z.object({ type: z.string(), id: z.string() }).optional(),
@@ -128,6 +132,10 @@ export async function postFloorNote(api: ApiClient, orderId: string, input: Floo
     idempotencyKey,
   })
   return { workOrderId: answer.workOrderId, messageId: answer.message.id }
+}
+/** A worker's question answered from the order's chat: the words and the pictures stand on the basket that was asked for. */
+export async function answerFloorAsk(api: ApiClient, orderId: string, callId: string, body: { readonly answer: string; readonly fileIds: readonly string[] }, idempotencyKey: string): Promise<void> {
+  await api.post(`/sales/orders/${enc(orderId)}/floor-asks/${enc(callId)}/answer`, { body: { answer: body.answer, fileIds: [...body.fileIds] }, idempotencyKey })
 }
 /** The chat's small previews of photos (S1-contract § 4: ≤ 60 ids; `url` null = locked, not a picture, or not yours). */
 export async function chatThumbnails(api: ApiClient, fileIds: readonly string[]): Promise<{ items: Array<{ fileId: string; url: string | null; expiresAt: string | null }> }> {

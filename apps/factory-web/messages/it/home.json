@@ -114,7 +114,8 @@
       "INQUIRY_WAITING": "Richieste in attesa da più di un giorno lavorativo",
       "SHIPMENT_AT_RISK": "Spedizioni a rischio di mancare la data promessa",
       "REMINDER": "Promemoria tornati",
-      "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare"
+      "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
+      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -554,6 +555,7 @@
           "register": "il registro dei trattamenti",
           "publicNotice": "l'informativa privacy pubblica",
           "staffNotice": "l'informativa al personale",
+          "portalTerms": "le regole del portale",
           "workerNotice": "l'informativa ai lavoratori",
           "dpia": "la DPIA firmata"
         },
@@ -668,7 +670,13 @@
       "WORK_ORDER_CHANGE.MAKE_MORE": "Ordine di lavoro {number}: fanne di più per l'ordine {order} ({cells}).",
       "WORK_ORDER_CHANGE.MAKE_MORE_NEW": "Ordine {order}: fai un nuovo ordine di lavoro ({cells}).",
       "WORK_ORDER_CHANGE.blocks": "L'ordine è cambiato: il suo ordine di lavoro tiene le quantità vecchie finché non applichi la modifica o la lasci com'è.",
-      "why.WORK_ORDER_CHANGE.workorders_manage": "Gestisci questo ordine di lavoro nel suo stabilimento, per il suo cliente."
+      "why.WORK_ORDER_CHANGE.workorders_manage": "Gestisci questo ordine di lavoro nel suo stabilimento, per il suo cliente.",
+      "DESIGNER_WAITS.MESSAGE": "{name} ha scritto qualcosa per {customer} ({number}): guarda e invia.",
+      "DESIGNER_WAITS.DESIGN": "La grafica di {name} per {customer} è pronta ({number}): guarda e invia.",
+      "DESIGNER_WAITS.ASK": "{name} chiede di scrivere a {customer} ({number}).",
+      "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
+      "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
+      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente."
     },
     "actions": {
       "menu": "Azioni su {record}",

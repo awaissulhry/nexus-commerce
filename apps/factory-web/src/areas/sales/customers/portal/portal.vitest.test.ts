@@ -265,7 +265,7 @@ describe('F-CP-155: the factory designer rows and the made-to-measure drafts swi
   }
   const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 
-  it('the rows: each name with "<customer> sees this name", or why the portal no longer names them (they stay named until changed)', async () => {
+  it('the rows: each name with "Gets the graphics of <customer> first", or why they no longer do (they stay named until changed)', async () => {
     const { personTagOf, portalLineOf } = await import('./designer/model')
     const { designerSlot, DESIGNERS } = await import('./demo')
     expect(personTagOf({ state: 'OK' })).toEqual({ tone: 'info', words: { key: 'customers.designer.seen' } })
@@ -280,13 +280,13 @@ describe('F-CP-155: the factory designer rows and the made-to-measure drafts swi
     expect(html).toContain('Factory designer')
     expect(html).toContain('Giulia Verdi')
     expect(html).toContain('Elena Rossi')
-    expect(html).toContain(`${customer} sees this name`)
-    expect(html).toContain(`${customer} sees only this person's name when it asks for design help.`)
+    expect(html).toContain(`Gets the graphics of ${customer} first`)
+    expect(html).toContain(`Who gets the graphics of ${customer} first. ${customer} sees a designer's name only when you allow the contact.`)
     // The supervisor keeps "Office only": the one difference a reader must see.
     expect(html).toContain('Office only')
     expect(plain(drawCase('overview-designer-lost'))).toContain(`No longer reaches ${customer}`)
-    expect(plain(drawCase('overview-designer-lost'))).toContain('The portal now names the backup, Elena Rossi.')
-    expect(plain(drawCase('overview-designer-portal-off'))).toContain(`${customer} has no portal yet: the name shows once the portal is on.`)
+    expect(plain(drawCase('overview-designer-lost'))).toContain('The backup gets the graphics now: Elena Rossi.')
+    expect(plain(drawCase('overview-designer-portal-off'))).toContain(`${customer} has no portal yet.`)
     expect(plain(drawCase('overview-designer-empty'))).toContain('Not set')
   })
 
@@ -361,7 +361,7 @@ describe('F-CP-155: the factory designer rows and the made-to-measure drafts swi
         expect(words[`customers.designer.${key}`], `${locale} ${key}`).toBeTruthy()
       expect(plain(drawCase('overview-designer', locale)), locale).not.toMatch(/customers\.designer\./)
     }
-    expect(messagesFor('it', ['parties']).parties!['customers.designer.seen']).toBe('{customer} vede questo nome')
+    expect(messagesFor('it', ['parties']).parties!['customers.designer.seen']).toBe('Riceve per primo la grafica di {customer}')
   })
 })
 // ---- end F-CP-155

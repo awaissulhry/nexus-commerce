@@ -15,6 +15,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { erasedAmong, feedAudienceWhere, skippedPartsOf } from '../../../platform/threads/feed-depth'
 import { recordLabelOf } from '../../../platform/threads/labels'
+import { conversationFilter } from '../../../platform/threads/order-wall'
 import { mayOnThread, wallScopesOf } from '../../../platform/threads/records'
 import { afterCursor, cursorOf, messageViewOf, NO_LINKS, visibleAttachments } from '../../../platform/threads/threads'
 import { officeContextOf } from '../orders/access'
@@ -32,7 +33,7 @@ import type { CustomerFeedAnswer, CustomerFeedEntry } from './contract'
  * work order's, a hold's or an NCR's notes (office only, and a mixed work order's wall is every customer's: they stay in the order
  * dock's picker), no `include=work`, never a supplier record, never a change request's own thread (its talk is its order's
  * conversation, B-SA-048). Each thread is checked as its own read checks it (platform/threads/records.ts mayOnThread over its own
- * scope, with its gate); a thread the reader may not open is counted in `threadsNotShown`, never shown.
+ * scope, with its gate, and the order wall for an order's or a request's); a thread the reader may not open is counted in `threadsNotShown`, never shown.
  *
  * THE WALL. The customer first: it must exist, be a customer (CUSTOMER or BRAND) and its own conversation must be one the reader may
  * read (mayOnThread on the Party record), else 404 "Customer not found." — the words an unknown customer gets, so a person limited to
@@ -222,7 +223,10 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
     const merged = recent.slice(0, CUSTOMER_FEED_THREADS) as MergedThread[]
     const scopes = await wallScopesOf(client, merged)
     // Each conversation as its own read checks it (its scope, its gate: a rider's measurements need sales.measurements.view).
-    const readable = merged.filter((thread) => customerFeedKindOf(thread.recordType) !== null && mayOnThread(actor, THREADS_READ, thread.recordType, scopes(thread)))
+    // An order's conversation asks the right to see that order too, as everywhere else (platform/threads/order-wall): who sees no orders reads
+    // none of their words here either.
+    const reads = await conversationFilter(client, context, THREADS_READ)
+    const readable = merged.filter((thread) => customerFeedKindOf(thread.recordType) !== null && reads({ type: thread.recordType, id: thread.recordId }, scopes(thread)))
     const byId = new Map(readable.map((thread) => [thread.id, thread] as const))
 
     const viewWhere = feedAudienceWhere(audience)

@@ -118,6 +118,7 @@ export const manifest = defineManifest({
   'GET /sales/orders/:orderId/floor-asks': ORDER_READ,
   'POST /sales/orders/:orderId/floor-asks/:callId/ask-customer': ORDER_READ,
   'POST /sales/orders/:orderId/floor-asks/:callId/customer-answer': ORDER_READ,
+  'POST /sales/orders/:orderId/floor-asks/:callId/answer': ORDER_READ,
   // owr-s2-1 O5b (Today › "Last changes"): the newest order-log lines across the orders the reader may see (orders.view, or
   // orders.view.own while on the order: ids in SQL); the office's faces, a floor worker never by name; no price in any value.
   'GET /sales/orders/latest-changes': ORDER_READ,

@@ -3,7 +3,7 @@ import { fillPlaceholders, type PlaceholderValues } from '@nexus/factory-domain/
 import { SAVED_REPLY_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { valuesIn } from '../../../../../list-frame/filters/model'
 import { barDay, barTest } from '../../../kit/bar'
-import type { CompanyChoice, ListNotice, ListRead } from '../../doc-templates/model'
+import type { CompanyChoice, ListNotice, ListRead } from '../shared'
 import { wordProblems, type Said } from '../../template-editor/model'
 import type { SavedRepliesAnswer, SavedReply, SavedReplyBody } from './api'
 import { isMessageLanguage, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/factory-domain/templates/message-languages' // th-backend-g step 3

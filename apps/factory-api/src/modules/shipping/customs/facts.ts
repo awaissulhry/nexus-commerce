@@ -1,4 +1,5 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentLanguage, DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import type { CustomsLineInput } from '@nexus/factory-domain/shipping/customs/commercial-invoice'
@@ -122,7 +123,7 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader): P
   )
   const parcelRows = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, grossWeightKg: true }, orderBy: { seq: 'asc' } })
   const live = await db.ddt.findFirst({ where: { shipmentId: shipment.id, cancellations: { none: {} } }, select: { id: true, number: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
-  const language: DocumentLanguage = order?.language === 'en' ? 'en' : 'it'
+  const language = paperLanguageOf(order?.language)
 
   // The commercial invoice: one line per order line and price; the CN forms: per parcel, per order line and price.
   type Group = { seq: number; code: string; goods: string; sizes: Map<string, number>; quantity: number; unitPrice: string | null; hsCode: string | null; originCountry: string | null; netKg: Decimal | null }

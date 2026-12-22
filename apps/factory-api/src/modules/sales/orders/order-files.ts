@@ -19,7 +19,8 @@ import { actorOf } from '../../../core/context'
 import { MAX_COPY_HOPS } from '../../../platform/files/content-wall'
 import { fileRecordParty, fileRecordScope, reachesFileRecord, type FileRecordScope } from '../../../platform/files/record-scope'
 import { recordLabelOf } from '../../../platform/threads/labels'
-import { mayOnThread, PAPER_THREAD_GATES } from '../../../platform/threads/records'
+import { mayOnThread, PAPER_THREAD_GATES, wallScopeOf } from '../../../platform/threads/records'
+import { holdsFile, wordsWhere } from '../../../platform/threads/designer-wall' // the designer's wall
 import { BODY_DATA_CATEGORIES } from '../../production/order-files/read'
 import { seesEveryCustomer } from '../../quality/wall'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
@@ -461,6 +462,8 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
       group.leftOut += 1
       continue
     }
+    // The designer's wall: a voice note of the customer (or to it) is a word of theirs: left out, unannounced.
+    if (found.kind === 'record' && holdsFile(actor, found.recordType, found.scope, file)) continue
     // ---- B-CP-023: a priced document without the price grain: counted, never named, never openable.
     if (file.priced && !sees) {
       group.pricedLeftOut += 1
@@ -553,9 +556,10 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
 
   // ---- a thread attachment: the message of the order's thread it came with ----------------------------------------------
   const orderFiles = shown.filter((entry) => entry.file.recordType === 'SalesOrder').map((entry) => entry.file.id)
-  if (orderFiles.length > 0 && mayOnThread(actor, THREADS_READ, 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId })) {
+  const place = await wallScopeOf(db, { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, siteId: null, partyId: order.partyId })
+  if (orderFiles.length > 0 && mayOnThread(actor, THREADS_READ, 'SalesOrder', place)) {
     const thread = await db.thread.findFirst({ where: { recordType: 'SalesOrder', recordId: order.id }, select: { id: true } })
-    const messages = thread ? await db.message.findMany({ where: { threadId: thread.id, attachmentFileIds: { hasSome: orderFiles } }, select: { id: true, attachmentFileIds: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }) : []
+    const messages = thread ? await db.message.findMany({ where: { AND: [{ threadId: thread.id, attachmentFileIds: { hasSome: orderFiles } }, wordsWhere(actor, 'SalesOrder', place) /* the designer's wall */] }, select: { id: true, attachmentFileIds: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }) : []
     const messageOf = new Map<string, string>()
     for (const message of messages) for (const fileId of message.attachmentFileIds) if (!messageOf.has(fileId)) messageOf.set(fileId, message.id)
     for (const entry of shown) {

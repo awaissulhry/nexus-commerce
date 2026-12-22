@@ -16,9 +16,8 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { leftCounts } from '../../../kit/bulk-model'
 import { useKeysHelp, useLatest, useSelection } from '../../../kit/list'
 import { BulkButton, FrameState, PageHead } from '../../../shared/view/parts'
-import { DOC_TEMPLATE_NAMESPACES } from '../../doc-templates/view/DocTemplatesView'
-import { usePageViewKeyList, usePageViewKeys, ViewSwitch, type PageView } from '../../doc-templates/view/ViewSwitch'
-import { useKindWords } from '../../template-editor/view/DocTemplateEditorView'
+import { CompanySelect, DocumentsTabs, usePageViewKeyList, usePageViewKeys, type PageView } from '../../view/DocumentsTabs'
+import { MAIL_LIST_NAMESPACES, useKindWords } from '../../template-editor/view/shared'
 import { mailEditorHref } from '../../template-editor/view/MailTemplateEditorView'
 import { draftsOf, mailBulkReach, mailOpenTarget, mailRowHeld, mailRowsOf, mailRowsUnder, mailStarts, type MailBulk, type MailRow, type MailTemplatesModel } from '../model'
 import '../../documents.css'
@@ -56,7 +55,7 @@ export interface MailTemplatesActions {
 
 export function MailTemplatesView({ model, actions }: { model: MailTemplatesModel; actions?: MailTemplatesActions }) {
   return (
-    <WithMessages namespaces={DOC_TEMPLATE_NAMESPACES}>
+    <WithMessages namespaces={MAIL_LIST_NAMESPACES}>
       <MailTemplates model={model} actions={actions} />
     </WithMessages>
   )
@@ -195,6 +194,7 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
 
   return (
     <div className="fw-adm fw-adm-docs fw-tpl-list">
+      <DocumentsTabs view="mail" onView={actions?.onView} />
       <PageHead intro={t('tpl.mailList.intro')} asOf={model.asOf ?? null} />
       {model.notice && (
         <Banner
@@ -225,7 +225,7 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
         count={answer ? t('tpl.mailList.count', { count: rows.length, inUse }) : '—'}
         tools={
           <>
-            <ViewSwitch view="mail" companies={model.companies} companyId={model.companyId} onView={actions?.onView} onCompany={actions?.onCompany} />
+            <CompanySelect companies={model.companies} companyId={model.companyId} onCompany={actions?.onCompany} />
             {/* B-TH-279 */}
             <PartSwitch part="templates" onPart={actions?.onPart} />
           </>

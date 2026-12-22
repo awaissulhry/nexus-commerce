@@ -1,7 +1,7 @@
 {
   "intro": {
     "title": "Decidi tu quali persone della fabbrica lavorano per quale cliente.",
-    "body": "Il cliente e le vendite poi scelgono solo tra queste persone, per un gruppo o per un ordine. Un cliente legge il nome di una persona della fabbrica solo quando hai dato quella persona a quel cliente."
+    "body": "Il cliente e le vendite poi scelgono solo tra queste persone, per un gruppo o per un ordine. Un cliente legge il nome di una persona della fabbrica solo quando hai dato quella persona a quel cliente; quello di un designer solo quando hai permesso anche un contatto (l’elenco qui sotto)."
   },
   "readOnly": "Solo il titolare e un amministratore cambiano questa pagina. Tu puoi leggerla.",
   "dismiss": "Chiudi",

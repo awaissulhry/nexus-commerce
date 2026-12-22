@@ -18,7 +18,9 @@ import type { CommandCaller, CommandTx } from '../../core/command'
  *                         with the values filled; null when neither is in use (the caller sends the code's own words).
  *   mailTemplateOf        the same version's words as written, for a mail whose values come after its command (a link).
  *
- * A printed document is stored with its words: a later template never changes a document already issued.
+ * A printed document is stored with its words: a later template never changes a document already issued. A company's document
+ * templates are no longer written (its looks took their place: platform/documents/looks): the ones in use print on, on every paper
+ * no look dresses, and their words come along into the first look.
  */
 
 /** An office or a system context reads templates (the tables' only grants); any other reads none and gets the code's words. */

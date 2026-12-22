@@ -3,7 +3,6 @@
     "dismiss": "Dismiss",
     "retry": "Try again",
     "busy": "Working…",
-    "newTab": "(opens in a new tab)",
     "language": {
       "it": "Italiano",
       "en": "English",
@@ -15,57 +14,6 @@
       "DRAFT": "Draft",
       "ACTIVE": "In use",
       "RETIRED": "Retired"
-    },
-    "kind": {
-      "QUOTE": "Quote",
-      "ORDER_CONFIRMATION": "Order confirmation",
-      "PURCHASE_ORDER": "Purchase order",
-      "DDT": "DDT (transport document)",
-      "INVOICE_COPY": "Invoice (courtesy copy)",
-      "PACKING_LIST": "Packing list",
-      "PROFORMA": "Proforma invoice",
-      "COMMERCIAL_INVOICE": "Commercial invoice (for customs)"
-    },
-    "column": {
-      "code": "Code",
-      "description": "Description",
-      "goods": "Goods",
-      "quantity": "Quantity",
-      "uom": "Unit",
-      "unitPrice": "Unit price",
-      "discount": "Discount",
-      "vat": "VAT rate",
-      "delivery": "Delivery",
-      "amount": "Amount",
-      "parcel": "Parcel"
-    },
-    "part": {
-      "COMPANY_LEGAL": "The company's legal data",
-      "NUMBER_AND_DATE": "Number and date",
-      "PARTY": "Customer or supplier",
-      "FACTS": "The document's facts",
-      "TOTALS": "Totals and VAT",
-      "NOTICES": "Fixed notices",
-      "SIGNATURES": "Signature boxes"
-    },
-    "partWhy": {
-      "COMPANY_LEGAL": "On the letterhead and in the legal line of every page (c.c. art. 2250).",
-      "NUMBER_AND_DATE": "As the number series issued them.",
-      "PARTY": "Name, address and tax identity as kept on the record.",
-      "FACTS": "What the document records, such as a DDT's transport (DPR 472/1996).",
-      "TOTALS": "Computed from the lines; no template changes them.",
-      "NOTICES": "Words the law or the document needs, such as the courtesy copy's notice.",
-      "SIGNATURES": "The driver's, the carrier's and the recipient's boxes."
-    },
-    "partWhyOf": {
-      "PROFORMA": {
-        "FACTS": "Why it is made (customs, samples or a payment request), the payment and delivery terms, parcels, weights and origin.",
-        "NOTICES": "That it is not a tax document, and its purpose's notice: values for customs, no commercial value, or a payment request."
-      },
-      "COMMERCIAL_INVOICE": {
-        "FACTS": "The exporter's EORI, the reason for the export, the destination country, parcels, weights and origin.",
-        "NOTICES": "That its values are for customs; an export outside the EU also says it is non-taxable (art. 8 DPR 633/1972)."
-      }
     },
     "event": {
       "service": {
@@ -144,21 +92,17 @@
       "saved": "Draft version {revision} saved.",
       "published": "Version {revision} is in use from now on.",
       "publishedRetired": "Version {revision} is in use from now on; version {retired} is retired.",
-      "retired": "Version {revision} is retired: the fixed layout prints again.",
       "mailRetired": "Version {revision} is retired: the next version in line is used again."
     },
     "editor": {
       "sections": "Sections",
       "loading": "Reading the template…",
-      "back": "Document templates",
       "backMail": "E-mail templates",
-      "title": "Template: {kind} ({language})",
       "version": "Version {revision}",
       "publish": "Publish template",
       "newVersion": "New version",
       "more": "More",
       "delete": "Delete draft",
-      "retire": "Back to the fixed layout",
       "save": "Save draft",
       "unsaved_one": "1 unsaved change",
       "unsaved_other": "{count} unsaved changes",
@@ -166,7 +110,6 @@
       "insertInto": "Insert a placeholder into {field}",
       "changedElsewhere": "Someone else changed this template while you were editing it. Reload to see it (your unsaved words are lost).",
       "reload": "Reload",
-      "inUseNote": "Version {revision} is in use: every document of this kind and language prints with it. It never changes; a new version starts from it.",
       "retiredNote": "Version {revision} is retired: it is kept as it was printed.",
       "openDraft": "Open draft version {revision}"
     },
@@ -176,11 +119,6 @@
       "inUseNote": "Version {revision} is in use: every mail of this event and language goes out with it. It never changes; a new version starts from it."
     },
     "section": {
-      "header": "Header",
-      "lines": "Lines",
-      "totals": "Totals and what it always prints",
-      "terms": "Terms",
-      "footer": "Footer",
       "versions": "Versions",
       "use": "Used for",
       "subject": "Subject",
@@ -188,29 +126,10 @@
       "code": "The standard words"
     },
     "field": {
-      "header": "Words above the lines",
-      "headerHint": "Printed under the customer or supplier, before the lines. Empty: nothing printed.",
-      "terms": "Terms",
-      "termsHint": "Printed after the totals, line by line as you write them. Legal texts are the company's words: have them checked.",
-      "footer": "Footer text",
-      "footerHint": "One line at the foot of each page, above the legal line. Empty: the company's own footer text.",
       "subject": "Subject",
       "subjectHint": "One line; placeholders are filled when the mail goes out.",
       "body": "Message",
       "bodyHint": "As you write it, line by line; placeholders are filled when the mail goes out."
-    },
-    "lines": {
-      "intro": "Tick the columns this document shows. The locked ones always print.",
-      "label": "Columns of the lines",
-      "always": "Always printed",
-      "shown": "Shown",
-      "left": "Left out",
-      "width": "A column left out gives its width to the description.",
-      "dropped": "{columns}: not a column of this document, so it is left out. Save the draft to keep the list right.",
-      "droppedSaved": "{columns}: not a column of this document; it does not print."
-    },
-    "parts": {
-      "intro": "Every document of this kind prints these, whatever its template says."
     },
     "versions": {
       "label": "Versions of this template",
@@ -225,13 +144,9 @@
     },
     "use": {
       "company": "Company",
-      "kind": "Document",
       "language": "Language",
-      "layout": "Prints with",
       "event": "Event",
       "sentWhen": "Sent",
-      "fixed": "A template belongs to one company, one document and one language. Without a version in use the fixed layout prints.",
-      "printsNow": "What prints now",
       "companyWins": "This company's version in use wins over every company's.",
       "allWins": "Used by every company that has no version of its own."
     },
@@ -241,17 +156,12 @@
       "start": "Start from these words"
     },
     "preview": {
-      "label": "The document as it prints",
       "mailLabel": "The mail as it goes out",
       "loading": "Making the preview…",
       "failedTitle": "The preview cannot be made",
-      "legalMissing": "The company's legal data is incomplete, so its documents cannot print yet.",
-      "fixLegal": "Complete the legal data",
       "saved": "The saved words, on the company's own data.",
       "unsaved_one": "1 change is not in the preview yet: save it (⌘S).",
       "unsaved_other": "{count} changes are not in the preview yet: save them (⌘S).",
-      "newTab": "Open in a new tab",
-      "sample": "A sample with made-up lines and the company's real legal data; marked as a sample and stored nowhere.",
       "mailSample": "Filled with made-up values. Nothing is sent from here.",
       "missing_one": "1 placeholder has no value in the sample:",
       "missing_other": "{count} placeholders have no value in the sample:",
@@ -259,31 +169,14 @@
       "testHeld": "Sending a test is not possible yet: read the filled words here."
     },
     "list": {
-      "intro": "The layout of each document, per company and language. A version in use prints on every new document; without one the fixed layout prints.",
-      "label": "Document templates",
-      "count": "In use {inUse} · Drafts {drafts} · Fixed layout {fixed}",
       "col": {
-        "document": "Document",
         "language": "Language",
-        "inUse": "In use",
-        "draft": "Draft",
-        "versions": "Versions",
-        "layout": "Prints with",
-        "changed": "Last changed",
-        "actions": "Actions"
+        "changed": "Last changed"
       },
-      "since": "since {date}",
-      "fixed": "Fixed layout",
-      "draftOf": "Version {revision} (draft)",
       "never": "Never",
-      "preview": "Preview",
-      "start": "Write a template",
       "nothingToDo": "Nothing to publish or retire: it prints the fixed layout.",
       "noCompanyTitle": "No company to show",
-      "noCompany": "Templates belong to a company: pick one.",
-      "notReady_one": "{name} cannot print documents yet: 1 legal fact is missing.",
-      "notReady_other": "{name} cannot print documents yet: {count} legal facts are missing.",
-      "fallback": "A document printed earlier keeps the layout it was printed with; a new version changes only what prints from now on."
+      "noCompany": "Templates belong to a company: pick one."
     },
     "mail": {
       "allCompanies": "Every company",
@@ -315,25 +208,16 @@
     "bulk": {
       "publish_one": "Publish 1 draft",
       "publish_other": "Publish {count} drafts",
-      "retire_one": "Back to the fixed layout (1)",
-      "retire_other": "Back to the fixed layout ({count})",
       "delete_one": "Delete 1 draft",
       "delete_other": "Delete {count} drafts",
       "none": "None of the selected rows has this to do.",
       "publishTitle_one": "Publish 1 draft?",
       "publishTitle_other": "Publish {count} drafts?",
-      "publishOne": "{name}: version {revision} is used from now on",
-      "retireTitle_one": "Put 1 document back to the fixed layout?",
-      "retireTitle_other": "Put {count} documents back to the fixed layout?",
-      "retireOne": "{name}: version {revision} is retired",
       "deleteTitle_one": "Delete 1 draft?",
       "deleteTitle_other": "Delete {count} drafts?",
-      "deleteOne": "{name}: draft version {revision} is deleted",
       "left": {
         "noDraft_one": "1 selected row has no draft: left out.",
         "noDraft_other": "{count} selected rows have no draft: left out.",
-        "fixed_one": "1 selected row prints the fixed layout already: left out.",
-        "fixed_other": "{count} selected rows print the fixed layout already: left out.",
         "noOwn_one": "1 selected row has no version of this company in use: left out.",
         "noOwn_other": "{count} selected rows have no version of this company in use: left out."
       },
@@ -352,15 +236,12 @@
     },
     "confirm": {
       "publishTitle": "Publish version {revision} of {title}?",
-      "publishUse": "Every {kind} printed from now on uses it.",
       "publishRetires": "Version {revision}, in use now, is retired in the same step.",
-      "publishFirst": "It is the first version in use: the fixed layout stops printing.",
       "publishFrozen": "A published version never changes; changes start a new version.",
       "publishBack": "Publish an earlier version again as a new one, or retire this one",
       "mailUse": "Every mail of this event and language goes out with it ({whose}).",
       "mailFirst": "It is the first version in use for this scope.",
       "retireTitle": "Retire version {revision} of {title}?",
-      "retireFixed": "Every {kind} printed from now on uses the fixed layout.",
       "retireKept": "Documents and mails already sent keep their words; the version is kept.",
       "retireBack": "Start a new version from it and publish it",
       "mailRetireCompany": "This company's mails go out with every company's version, else the standard words.",

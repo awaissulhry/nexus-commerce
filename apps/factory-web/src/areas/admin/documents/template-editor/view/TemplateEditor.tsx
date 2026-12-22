@@ -11,11 +11,11 @@ import '../templates.css'
 import { useTplWords } from './words'
 
 /**
- * TemplateEditor — the one-area builder of Admin › Documents (B-W2b-432; design admin.documents pop:template-editor, a
- * "TemplateEditor (new)" that is NOT a DS part): the record's band (‹ back, "Template: Quote (Italiano)", its version and
+ * TemplateEditor — the mail editor's one-area builder (B-W2b-432; design admin.documents pop:template-editor, a
+ * "TemplateEditor (new)" that is NOT a DS part): the record's band (‹ back, the mail and its language, its version and
  * company, its status, at most two actions), then the DS Builder in page mode — the sections on the left (a sticky strip
- * marks the one on screen), the live column on the right from 1200 px (the PDF or the mail as it goes out), and the
- * EditModeBar at the end (⌘S saves the draft). The document and the e-mail editors both draw through it.
+ * marks the one on screen), the live column on the right from 1200 px (the mail as it goes out), and the
+ * EditModeBar at the end (⌘S saves the draft).
  */
 export function TemplateEditor({
   back,

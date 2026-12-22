@@ -1,5 +1,5 @@
 import { CLIENT_SCAN_ID } from '../production/scans/rules'
-import type { FloorSyncKind } from './kinds'
+import { CALL_ANSWER_KIND, CALL_SEND_KIND, type FloorSyncKind } from './kinds'
 
 /**
  * The floor sync's rules (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-189; A1 §3.8; design floor.sync): pure, so the tests
@@ -163,6 +163,16 @@ export function inDeviceOrder<Event extends SentEvent>(events: readonly Event[])
   return { ok: true, events: [...events].sort((a, b) => a.seq - b.seq) }
 }
 
+/**
+ * A call for help never waits behind another action, whoever pressed: the calls of a queue in their order, then the rest in theirs. The
+ * steps of calls saved before a call go with it: a call closed and pressed again would else be answered with the one it had closed.
+ */
+export function callsFirst<Event extends { readonly kind: string; readonly seq: number }>(events: readonly Event[]): { readonly calls: Event[]; readonly rest: Event[] } {
+  const last = Math.max(-1, ...events.filter((event) => event.kind === CALL_SEND_KIND).map((event) => event.seq))
+  const goes = (event: Event) => event.kind === CALL_SEND_KIND || (event.kind === CALL_ANSWER_KIND && event.seq < last)
+  return { calls: events.filter(goes), rest: events.filter((event) => !goes(event)) }
+}
+
 // ---- what an event was, for the lists ------------------------------------------------------------------------------------------
 
 /** The facts the lists show of an event ("Report BN-… · 20 good"): never money, never a person. */
@@ -210,9 +220,9 @@ export function summaryOf(kind: FloorSyncKind, payload: unknown): EventSummary {
       return { code: text(p.codeId, 40) }
     case 'production.offStandard.end':
       return {}
-    // B-W2b-35: the call type's id (the tablet shows its own tile words), the call a step is about.
+    // B-W2b-35: the call type's id (the tablet shows its own tile words; a person hurt: the code), the call a step is about.
     case 'andon.call.send':
-      return { code: text(p.typeId, 40) }
+      return { code: text(p.typeId, 40) ?? text(p.code, 40) }
     case 'andon.call.answer':
       return { target: text(p.callId, 40) }
     // B-W2b-33: which clock action (IN, OUT, BREAK_OUT, BREAK_IN); never who or when (the ledger keeps the tablet time).
@@ -337,13 +347,15 @@ export function summaryOf(kind: FloorSyncKind, payload: unknown): EventSummary {
 
 export interface RefusedOwner {
   readonly workerId: string | null
+  /** What was refused (an event's kind). */
+  readonly kind?: string | undefined
 }
 
 /**
  * Whose a refused action is, seen from the person signed in on the tablet: at a site that names workers, theirs when it
  * names them (a refusal of a worker who had not acknowledged the notice names nobody, so it counts as another
- * person's); at a site that records the station only, every refused action of the tablet is the tablet's.
+ * person's); a call for help that did not go out and names nobody is told to whoever is at the tablet; at a site that records the station only, every refused action of the tablet is the tablet's.
  */
 export function isOwnRefusal(row: RefusedOwner, viewer: { readonly workerId: string; readonly subject: 'WORKER' | 'STATION' }): boolean {
-  return viewer.subject === 'WORKER' ? row.workerId === viewer.workerId : true
+  return viewer.subject === 'WORKER' ? row.workerId === viewer.workerId || (row.workerId === null && row.kind === CALL_SEND_KIND) : true
 }

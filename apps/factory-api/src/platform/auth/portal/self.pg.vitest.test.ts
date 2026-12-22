@@ -94,7 +94,7 @@ describe('my profile: the person’s own name and language', { timeout: SLOW_TES
     expect((await preview.post('/portal/me/profile', { displayName: 'Not me' })).status).toBe(403)
     expect((await preview.post('/portal/sessions/end-others')).status).toBe(403)
     // A preview is an office person's: it lists no portal sessions of its own.
-    expect((await preview.get('/portal/sessions')).body).toEqual({ sessions: [] })
+    expect((await preview.get('/portal/sessions')).body).toEqual({ password: null, sessions: [] })
   })
 })
 
@@ -111,7 +111,7 @@ describe('sign-in and sessions (SAL-066)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(listed.body.sessions).toHaveLength(2)
     expect(listed.body.sessions.filter((row: { current: boolean }) => row.current)).toHaveLength(1)
     expect(listed.body.sessions.map((row: { userAgent: string }) => row.userAgent)).toEqual(expect.arrayContaining([expect.stringContaining('iPhone'), expect.stringContaining('Macintosh')]))
-    expect(Object.keys(listed.body.sessions[0]).sort()).toEqual(['absoluteExpiresAt', 'createdAt', 'current', 'id', 'idleExpiresAt', 'lastSeenAt', 'userAgent'])
+    expect(Object.keys(listed.body.sessions[0]).sort()).toEqual(['absoluteExpiresAt', 'createdAt', 'current', 'id', 'idleExpiresAt', 'kept', 'lastSeenAt', 'userAgent'])
 
     const ended = await laptop.post('/portal/sessions/end-others')
     expect(ended.status, JSON.stringify(ended.body)).toBe(200)

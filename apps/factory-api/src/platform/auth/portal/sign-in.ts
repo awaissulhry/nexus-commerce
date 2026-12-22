@@ -11,9 +11,9 @@ import {
   portalTriesLeft,
   type PortalCodeState,
 } from '@nexus/factory-domain/auth/portal/codes'
+import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { matchesPortalToken, mintPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { newId } from '@nexus/factory-domain/core/ids'
+import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isAddress } from '@nexus/factory-domain/email/rules'
 import { sessionPlaceOf } from '../sessions/place'
@@ -23,6 +23,9 @@ import { normalizeEmail } from '../users/email'
 import { userStatus } from '../users/status'
 import type { ProofInput } from '../../abuse/guard'
 import { clearPortalCookie, portalCookieOf, setPortalCookies } from './cookies'
+import { acceptInvitationInCommand } from './accept'
+import { markKnownBrowser } from './known-browser'
+import { mayHavePassword, passwordContext, refuseWeakPassword, setPasswordInCommand } from './password-set'
 import { answerFloor, portalOf, type PortalServices } from './service'
 import { portalTermsInForce } from './terms'
 import { portalSignInRefused } from '../../audit/security-events/sign-in'
@@ -49,8 +52,9 @@ import {
 import { clientAddressOf } from '../../../core/client-address'
 
 /**
- * Portal sign-in (B-W2b-159; PLT-050, PLT-066; Owner answer C3: e-mail codes only, no password, no SMS; A1 §3.10: invite
- * only, a 6-digit code, 12 h sessions; design portal.signin):
+ * Portal sign-in by a code or a link in an e-mail (B-W2b-159; PLT-050, PLT-066; no SMS; A1 §3.10: invite only, a 6-digit code, 12 h
+ * sessions; design portal.signin). A customer's people may have a password beside it (password.ts), set here too with a code: "I forgot
+ * my password". `keep`: a customer's person stays signed in for 30 days (store.ts createPortalSession):
  *
  *   start      POST /portal/signin/start {tenant, company?, email}: ALWAYS the same answer, at once ("If … is invited, we
  *              sent a link and a code. They work for 15 minutes."); the work runs after the answer, so neither its
@@ -65,9 +69,10 @@ import { clientAddressOf } from '../../../core/client-address'
  *   link       POST /portal/signin/link/preview {token}: what the landing page shows ("Continue to the <Company> portal
  *              as anna@…"), WITHOUT using the link — so a mail scanner that opens the link (Outlook Safe Links …) never
  *              burns it; POST /portal/signin/link {token}: Continue, the one press that uses it;
- *   then       the code is used (once); refused in words only now, after the address was proved (auth/portal/access.ts:
- *              paused, ended, invitation no longer valid, portal not switched on, portal terms not published — GATE-PRIVACY);
- *              else ONE command opens the PARTNER session (30 minutes idle, 12 hours; bound to the person's party and the
+ *   then       refused in words only now, after the address was proved (auth/portal/access.ts: paused, ended, invitation no
+ *              longer valid, portal not switched on, portal terms not published — GATE-PRIVACY): a refusal does NOT use the code
+ *              up, so the same mail works as soon as the office put it right (within its 15 minutes);
+ *              else the code is used (once) and ONE command opens the PARTNER session (30 minutes idle, 12 hours; bound to the person's party and the
  *              company) — and, for an invited person, accepts the invitation (ACTIVE, its end of access, the partner roles
  *              it names that exist and the person does not hold yet);
  *   sign-out   POST /portal/sign-out: ends the cookie's session, clears the portal cookie.
@@ -85,25 +90,29 @@ export interface StartBody {
 
 export interface CodeBody extends StartBody {
   readonly code: string
+  /** "I forgot my password": the new one, set with this code (a customer's people only; anybody else just signs in). */
+  readonly password?: string | undefined
+  readonly keep?: boolean | undefined
 }
 
 export interface LinkBody {
   readonly token: string
+  readonly keep?: boolean | undefined
   readonly proof?: ProofInput | undefined
 }
 
 export const START_ANSWER = { status: 'sent' as const, expiresInSeconds: PORTAL_CODE.ttlMs / 1000, resendAfterSeconds: PORTAL_CODE.resendAfterMs / 1000 }
 
 /** One subject per typed address and tenant: the abuse guard's limits count it the same, known or not. */
-const subjectOf = (tenant: string, email: string): string => `${tenant.trim().toLowerCase()}|${email}`
+export const subjectOf = (tenant: string, email: string): string => `${tenant.trim().toLowerCase()}|${email}`
 
-function emailOf(value: string): string {
+export function emailOf(value: string): string {
   const email = normalizeEmail(value)
   if (!isAddress(email)) throw new ValidationError('Type an e-mail like name@company.com.', [{ path: 'body/email', message: 'Type an e-mail like name@company.com.' }])
   return email
 }
 
-interface Target {
+export interface Target {
   readonly tenantId: string
   readonly company: PortalCompany
   readonly person: PartnerPerson
@@ -111,7 +120,7 @@ interface Target {
 }
 
 /** The partner person an address names in a tenant's portal, or null (read in the tenant's office scope, no session). */
-async function targetOf(p: PortalServices, slug: string, companyCode: string | undefined, email: string, now: Date): Promise<Target | null> {
+export async function targetOf(p: PortalServices, slug: string, companyCode: string | undefined, email: string, now: Date): Promise<Target | null> {
   const tenant = await p.auth.inPlatform((client) => client.tenant.findUnique({ where: { slug: slug.toLowerCase() }, select: { id: true, status: true } }))
   if (tenant?.status !== 'ACTIVE') return null
   return p.auth.inTenant(tenant.id, PRE_SESSION_ACTOR_ID, async (client) => {
@@ -177,12 +186,13 @@ type Proved =
   | { readonly kind: 'proved'; readonly invited: boolean }
 
 /**
- * Checks a live SIGN_IN code under its row lock and, when it is right, uses it and reads (in the same transaction) whether
- * the person may open a session: ONE command, `portal.signInCodeChecked`. A wrong code counts a try (the fifth kills it).
+ * Checks a live SIGN_IN code under its row lock and, when it is right, reads (in the same transaction) whether the person may
+ * open a session, and only then uses it: ONE command, `portal.signInCodeChecked`. A wrong code counts a try (the fifth kills
+ * it); a right one that is refused stays live until its own end, so nobody loses their link to a switch of the office.
  */
 type CodeRow = NonNullable<Awaited<ReturnType<typeof lockedCode>>>
 
-async function proveCode(p: PortalServices, request: FastifyRequest, target: Target, codeId: string, right: (row: CodeRow) => boolean, method: 'CODE' | 'LINK'): Promise<Proved> {
+async function proveCode(p: PortalServices, request: FastifyRequest, target: Target, codeId: string, right: (row: CodeRow) => boolean, method: 'CODE' | 'LINK', password?: string): Promise<Proved> {
   const companyId = target.company.id
   try {
     const { result } = await p.auth.command(
@@ -199,7 +209,6 @@ async function proveCode(p: PortalServices, request: FastifyRequest, target: Tar
           audit({ action: 'portal.signInFailed', recordType: 'PortalSignInCode', recordId: row.id, companyId, after: { tries, method } })
           return { kind: 'wrong', tries }
         }
-        await tx.portalSignInCode.update({ where: { id: row.id }, data: { usedAt: now }, select: { id: true } })
         const person = await partnerById(tx, target.person.id)
         const party = person ? await partyOf(tx, person.partyId) : null
         const invitation = person?.status === 'INVITED' ? await openInvitation(tx, person.id, now) : null
@@ -210,8 +219,15 @@ async function proveCode(p: PortalServices, request: FastifyRequest, target: Tar
                 { user: person, party, portalOn: await portalOn(tx, party.id), termsInForce: (await portalTermsInForce(tx, companyId)) !== null, invitationOpen: invitation !== null },
                 now,
               )
-        audit({ recordType: 'PortalSignInCode', recordId: row.id, companyId, after: { usedAt: toUtcIso(now), method, refused: problem } })
-        return problem ? { kind: 'refused', problem } : { kind: 'proved', invited: person!.status === 'INVITED' }
+        if (problem) {
+          audit({ recordType: 'PortalSignInCode', recordId: row.id, companyId, after: { method, refused: problem } })
+          return { kind: 'refused', problem }
+        }
+        // A new password that is not good enough is said now, to the one who holds the code: rolled back, the code stays theirs.
+        if (password !== undefined && mayHavePassword(person!)) refuseWeakPassword(password, passwordContext(person!, party!, target.company))
+        await tx.portalSignInCode.update({ where: { id: row.id }, data: { usedAt: now }, select: { id: true } })
+        audit({ recordType: 'PortalSignInCode', recordId: row.id, companyId, after: { usedAt: toUtcIso(now), method, refused: null } })
+        return { kind: 'proved', invited: person!.status === 'INVITED' }
       },
     )
     return result
@@ -224,7 +240,7 @@ async function proveCode(p: PortalServices, request: FastifyRequest, target: Tar
 const codeError = (path: string, message: string) => new DomainError('unauthenticated', message, [{ path, message }])
 
 /** The words of a refused sign-in, with whom to contact (read in the tenant's office scope). */
-async function refusal(p: PortalServices, target: Target, problem: PortalAccessProblem): Promise<DomainError> {
+export async function refusal(p: PortalServices, target: Target, problem: PortalAccessProblem): Promise<DomainError> {
   const words = await p.auth.inTenant(target.tenantId, target.person.id, async (client) => {
     const person = await partnerById(client, target.person.id)
     return portalAccessWords(problem, {
@@ -245,6 +261,8 @@ export interface SignedInAnswer {
   readonly session: { readonly idleExpiresAt: string; readonly absoluteExpiresAt: string }
   /** The first visit asks for the portal terms in force (once per version): until then the session holds no permission. */
   readonly termsDue: boolean
+  /** This sign-in set the person's new password. */
+  readonly passwordSet: boolean
 }
 
 /**
@@ -252,11 +270,12 @@ export interface SignedInAnswer {
  * the invitation (status machine INVITED → ACTIVE; the invitation's end of access; the partner roles it names that exist
  * and the person does not hold yet). The session token is minted before the command; only its hash goes in.
  */
-async function openSession(p: PortalServices, request: FastifyRequest, reply: FastifyReply, target: Target, invited: boolean, method: 'CODE' | 'LINK'): Promise<SignedInAnswer> {
+async function openSession(p: PortalServices, request: FastifyRequest, reply: FastifyReply, target: Target, invited: boolean, method: 'CODE' | 'LINK', more: { readonly keep: boolean; readonly password?: string | undefined }): Promise<SignedInAnswer> {
   const { tenantId, company, person } = target
   const token = mintPortalToken('session', { tenantId, scopeId: person.partyId, userId: person.id })
   const csrfToken = csrfCookieOf(request) ?? newCsrfToken()
   const tokenHash = portalTokenHash(token.value)
+  const passwordHash = more.password !== undefined && mayHavePassword(person) ? await hashPassword(more.password) : null
   const { result } = await p.auth.command(
     p.auth.contextFor(request, tenantId, person.id),
     {
@@ -264,48 +283,46 @@ async function openSession(p: PortalServices, request: FastifyRequest, reply: Fa
       input: { companyId: company.id, method },
       ...(invited ? { record: { type: 'User' as const, id: person.id, transition: { machine: userStatus, to: 'ACTIVE' as const } } } : {}),
     },
-    async ({ tx, now, audit, emit }) => {
-      let accepted: { readonly invitationId: string; readonly roleKeysGiven: string[]; readonly roleKeysMissing: string[] } | null = null
-      if (invited) {
-        const invitation = await openInvitation(tx, person.id, now)
-        if (!invitation) throw new ForbiddenError('Your invitation is no longer valid. Ask for a new one.')
-        const { count } = await tx.invitation.updateMany({ where: { id: invitation.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }, data: { acceptedAt: now } })
-        if (count !== 1) throw new ForbiddenError('Your invitation is no longer valid. Ask for a new one.')
-        if (invitation.accessUntil) await tx.user.update({ where: { id: person.id }, data: { accessUntil: invitation.accessUntil }, select: { id: true } })
-        const roles = await tx.role.findMany({ where: { key: { in: invitation.partnerRoleKeys }, audience: 'PARTNER' }, select: { id: true, key: true } })
-        const held = await tx.roleAssignment.findMany({ where: { userId: person.id, endedAt: null, roleId: { in: roles.map((role) => role.id) } }, select: { roleId: true } })
-        const given: string[] = []
-        for (const role of roles) {
-          if (held.some((entry) => entry.roleId === role.id)) continue
-          await tx.roleAssignment.create({
-            data: { id: newId(), userId: person.id, roleId: role.id, allCompanies: true, companyIds: [], siteIds: [], partyIds: [person.partyId], validFrom: now, grantedById: null, createdAt: now, updatedAt: now },
-            select: { id: true },
-          })
-          given.push(role.key)
-        }
-        accepted = { invitationId: invitation.id, roleKeysGiven: given, roleKeysMissing: invitation.partnerRoleKeys.filter((key) => !roles.some((role) => role.key === key)) }
-        audit({ recordType: 'Invitation', recordId: invitation.id, companyId: company.id, after: { acceptedAt: toUtcIso(now), ...accepted } })
-        audit({ recordType: 'User', recordId: person.id, companyId: company.id, before: { status: 'INVITED' }, after: { status: 'ACTIVE', accessUntil: invitation.accessUntil ? toUtcIso(invitation.accessUntil) : null } })
-      }
+    async (tools) => {
+      const { tx, now, audit, emit } = tools
+      const accepted = invited ? await acceptInvitationInCommand(tools, { userId: person.id, partyId: person.partyId, companyId: company.id }) : null
+      if (passwordHash !== null) await setPasswordInCommand(tools, { userId: person.id, companyId: company.id, passwordHash, by: 'CODE' })
       await tx.user.update({ where: { id: person.id }, data: { lastSignInAt: now }, select: { id: true } })
-      const session = await createPortalSession(tx, { tenantId, userId: person.id, partyId: person.partyId, companyId: company.id, tokenHash, now, ipHash: p.auth.secrets.ipHash(clientAddressOf(request)), userAgent: request.headers['user-agent'], place: sessionPlaceOf(request) })
-      audit({ action: 'portal.signIn', recordType: 'Session', recordId: session.id, companyId: company.id, after: { userId: person.id, partyId: person.partyId, method, invitationAccepted: accepted !== null } })
+      const session = await createPortalSession(tx, { tenantId, userId: person.id, partyId: person.partyId, companyId: company.id, tokenHash, now, ipHash: p.auth.secrets.ipHash(clientAddressOf(request)), userAgent: request.headers['user-agent'], place: sessionPlaceOf(request), keep: more.keep })
+      audit({ action: 'portal.signIn', recordType: 'Session', recordId: session.id, companyId: company.id, after: { userId: person.id, partyId: person.partyId, method, kept: session.kept, invitationAccepted: accepted !== null } })
       // B-W2b-180: the office's Portal access tab says "… signed in" live (and the person turns Active there).
       emit({ type: 'partner_user.signed_in', subject: person.id, companyId: company.id, payload: { userId: person.id, partyId: person.partyId, firstSignIn: accepted !== null } })
       return session
     },
   )
+  return signedInAnswer(p, reply, target, token.value, csrfToken, result, passwordHash !== null)
+}
+
+/** The answer of an opened portal session: its cookies are set here, and the person and the terms are read as they are now. */
+export async function signedInAnswer(
+  p: PortalServices,
+  reply: FastifyReply,
+  target: Pick<Target, 'tenantId' | 'company' | 'person' | 'party'>,
+  token: string,
+  csrfToken: string,
+  session: { readonly idleExpiresAt: string; readonly absoluteExpiresAt: string },
+  passwordSet = false,
+): Promise<SignedInAnswer> {
+  const { tenantId, company, person, party } = target
   // B-W2b-404: the cookies live as long as the session may (the tenant's longest portal session).
-  setPortalCookies(reply, token.value, csrfToken, new Date(result.absoluteExpiresAt).getTime() - p.auth.clock.now().getTime())
+  setPortalCookies(reply, token, csrfToken, new Date(session.absoluteExpiresAt).getTime() - p.auth.clock.now().getTime())
+  // A right sign-in: from now on a stranger's wrong tries do not lock this person out of this browser (known-browser.ts).
+  if (mayHavePassword(person)) markKnownBrowser(p.knownKey, reply, { tenantId, userId: person.id, email: person.email }, p.auth.clock.now())
   const facts = await p.auth.inTenant(tenantId, person.id, async (client) => ({ person: await partnerById(client, person.id), terms: await termsState(client, company.id, person.id) }))
   return {
     status: 'signed_in',
     csrfToken,
     user: { id: person.id, email: person.email, displayName: facts.person?.displayName ?? person.displayName, locale: facts.person?.locale ?? person.locale },
-    party: { id: target.party.id, name: target.party.name },
+    party: { id: party.id, name: party.name },
     company: { id: company.id, code: company.code, name: company.name },
-    session: { idleExpiresAt: result.idleExpiresAt, absoluteExpiresAt: result.absoluteExpiresAt },
+    session: { idleExpiresAt: session.idleExpiresAt, absoluteExpiresAt: session.absoluteExpiresAt },
     termsDue: facts.terms !== null && !facts.terms.acknowledged,
+    passwordSet,
   }
 }
 
@@ -320,6 +337,9 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
   await p.guard.check(request, reply, 'portal.signin.code', { subject, proof: body.proof })
   const code = normalizePortalCode(body.code)
   if (code === null) throw new ValidationError('Type the 6 digits of the code from the e-mail.', [{ path: 'body/code', message: 'Type the 6 digits of the code from the e-mail.' }])
+  // What a new password lacks by itself is said before anything is looked up (it tells nothing of the address); the person's own name in
+  // it only after the code was right (proveCode).
+  if (body.password !== undefined) refuseWeakPassword(body.password, { email })
   const now = p.auth.clock.now()
 
   const target = await targetOf(p, body.tenant, body.company, email, now)
@@ -354,7 +374,7 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
   const state = portalCodeState(row, now)
   if (state !== 'live') return dead(state, right(row))
 
-  const proved = await proveCode(p, request, target, row.id, right, 'CODE')
+  const proved = await proveCode(p, request, target, row.id, right, 'CODE', body.password)
   if (proved.kind === 'dead') return dead(proved.state, right(row))
   if (proved.kind === 'wrong') {
     await p.guard.failed(request, 'portal.signin.code')
@@ -363,7 +383,7 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
     throw left === 0 ? codeError('code/TRIED_OUT', PORTAL_CODE_WORDS.triedOut) : codeError('code', PORTAL_CODE_WORDS.wrong(left))
   }
   if (proved.kind === 'refused') throw await refusal(p, target, proved.problem)
-  return openSession(p, request, reply, target, proved.invited, 'CODE')
+  return openSession(p, request, reply, target, proved.invited, 'CODE', { keep: body.keep === true, password: body.password })
 }
 
 // --- the link -----------------------------------------------------------------------------------------------------------------
@@ -412,7 +432,7 @@ export async function continueLink(app: FastifyInstance, request: FastifyRequest
   const proved = await proveCode(p, request, found.target, found.codeId, (row) => matchesPortalToken(token, row.linkTokenHash), 'LINK')
   if (proved.kind === 'dead' || proved.kind === 'wrong') throw linkDead()
   if (proved.kind === 'refused') throw await refusal(p, found.target, proved.problem)
-  return openSession(p, request, reply, found.target, proved.invited, 'LINK')
+  return openSession(p, request, reply, found.target, proved.invited, 'LINK', { keep: body.keep === true })
 }
 
 // --- sign-out -------------------------------------------------------------------------------------------------------------------

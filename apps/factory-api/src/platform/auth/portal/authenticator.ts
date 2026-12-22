@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { partnerGrants, portalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
-import { PORTAL_SESSION, portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
+import { isKept, PORTAL_SESSION, portalIdleExpiryAt, portalLengthsOf } from '@nexus/factory-domain/auth/portal/session'
 import { isLiveAt, liveUntil, sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import { matchesPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
 import { ForbiddenError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
@@ -24,7 +24,7 @@ import { companyById, partnerById, partnerRoles, partyOf, portalOn, termsState, 
  *      hash in THAT party's partner scope (factory_partner_runtime, the party's row-level-security wall): a cookie that
  *      names another party or tenant finds nothing; the stored hash is compared in constant time;
  *   2. it must be a live PARTNER session of that party and person: not revoked, before its idle end (30 minutes) and its
- *      absolute end (12 hours);
+ *      absolute end (12 hours; a customer's kept session: 30 days for both);
  *   3. in the tenant's office scope: the person is still a partner person of that party who may use the portal now —
  *      ACTIVE, before their end of access, the organisation neither blocked nor archived, its portal switched on, the
  *      company's portal terms in force (auth/portal/access.ts); an office preview (B-W2b-162's rows: previewOfPartyId)
@@ -50,8 +50,10 @@ export interface PortalSession {
   readonly createdAt: Date
   readonly idleExpiresAt: Date
   readonly absoluteExpiresAt: Date
-  /** B-W2b-404 (PLT-068): the tenant's portal idle time now (SecuritySettings; 30 minutes at most). */
+  /** B-W2b-404 (PLT-068): the tenant's portal idle time now (SecuritySettings; 30 minutes at most); a kept session's 30 days. */
   readonly idleMs: number
+  /** "Keep me signed in" on this device. */
+  readonly kept: boolean
   readonly stepUpAt: Date | null
   /** An office person previewing the party's portal (read-only; B-W2b-162). */
   readonly preview: boolean
@@ -61,6 +63,8 @@ export interface PortalSession {
     readonly locale: string
     readonly partnerKind: string | null
     readonly accessUntil: Date | null
+    /** When their password was set; null: none (they sign in with a code or a link). */
+    readonly passwordChangedAt: Date | null
   }
   readonly party: { readonly id: string; readonly name: string }
   /** The company's portal terms in force and whether the person acknowledged them; null: none in force (preview: null). */
@@ -129,7 +133,8 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
     const office = { audience: 'office', tenantId: token.tenantId, actorId: token.userId } as const
     const found = await core.database.withScope(office, async (client) => {
       // B-W2b-404 (PLT-068): the tenant's portal lengths now; a shorter one ends an open session at its next request.
-      const lengths = sessionLengthsMs((await securityRulesIn(client, token.tenantId)).rules).portal
+      // A kept session ("keep me signed in") has 30 days of its own while the tenant did not shorten its portal sessions.
+      const lengths = portalLengthsOf(row, sessionLengthsMs((await securityRulesIn(client, token.tenantId)).rules).portal)
       const ends = liveUntil(row, lengths)
       if (!isLiveAt(ends, now)) return null
       const company = await companyById(client, companyId)
@@ -138,7 +143,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
       if (preview) {
         const viewer = await client.user.findUnique({ where: { id: token.userId }, select: { email: true, displayName: true, locale: true, status: true, audience: true } })
         if (!viewer || viewer.audience !== 'OFFICE' || viewer.status !== 'ACTIVE' || row.previewById !== token.userId) return null
-        return { company, party, person: { ...viewer, partnerKind: null, accessUntil: null }, terms: null, roles: [], previewGrants: await previewGrants(client, { companyId, partyId: party.id }), ends, lengths }
+        return { company, party, person: { ...viewer, partnerKind: null, accessUntil: null, passwordChangedAt: null }, terms: null, roles: [], previewGrants: await previewGrants(client, { companyId, partyId: party.id }), ends, lengths }
       }
       const person = await partnerById(client, token.userId)
       if (!person || person.partyId !== token.scopeId) return null
@@ -170,6 +175,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
       idleExpiresAt,
       absoluteExpiresAt: found.ends.absoluteExpiresAt,
       idleMs: found.lengths.idleMs,
+      kept: isKept(row),
       stepUpAt: row.stepUpAt,
       preview,
       person: {
@@ -178,6 +184,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
         locale: found.person.locale,
         partnerKind: found.person.partnerKind,
         accessUntil: found.person.accessUntil,
+        passwordChangedAt: found.person.passwordChangedAt,
       },
       party: { id: found.party.id, name: found.party.name },
       terms: found.terms,

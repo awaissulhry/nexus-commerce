@@ -2,7 +2,7 @@ import type { FactoryClient, PortalSignInCodePurpose } from '@nexus/factory-db'
 import type { PartnerRole } from '@nexus/factory-domain/auth/portal/access'
 import { shownNames } from '@nexus/factory-domain/branding/rules'
 import { PORTAL_CODE } from '@nexus/factory-domain/auth/portal/codes'
-import { portalAbsoluteExpiryAt, portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
+import { mayKeepSignedIn, PORTAL_KEPT_MS, portalAbsoluteExpiryAt, portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
 import { deviceOf, type SessionPlace } from '@nexus/factory-domain/auth/sessions/device'
 import { sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -79,6 +79,8 @@ export const PARTNER_USER = {
   partyId: true,
   partnerKind: true,
   accessUntil: true,
+  /** Set exactly while the person has a password (the database holds the two together); the hash itself is read only where it is checked. */
+  passwordChangedAt: true,
 } as const
 
 export interface PartnerPerson {
@@ -90,6 +92,7 @@ export interface PartnerPerson {
   readonly partyId: string
   readonly partnerKind: string | null
   readonly accessUntil: Date | null
+  readonly passwordChangedAt: Date | null
 }
 
 /** A partner person of the tenant by address (office scope), or null (unknown, an office person, or no party). */
@@ -194,6 +197,9 @@ export async function issueCode(
   return { id, expiresAt: toUtcIso(expiresAt), replaced }
 }
 
+/** The audit action of a session that ended after wrong passwords in a row (password.ts; read back by the Account page, self.ts). */
+export const TRIES_ENDED = 'portal.triesEnded'
+
 // --- sessions ---------------------------------------------------------------------------------------------------------------
 
 export interface StoredPortalSession {
@@ -202,12 +208,14 @@ export interface StoredPortalSession {
   readonly partyId: string
   readonly idleExpiresAt: string
   readonly absoluteExpiresAt: string
+  readonly kept: boolean
 }
 
 /**
  * A new PARTNER session from its token's hash (a command's work, office scope): the tenant's portal lengths (B-W2b-404:
  * SecuritySettings; 30 minutes idle and 12 hours at most by default and by the database's rule), and where it runs
- * (device, browser and place, set once).
+ * (device, browser and place, set once). `keep`: 30 days instead, used or not, when the person is a customer's and the tenant did not
+ * shorten its portal sessions; else the word is not heard (nobody is told why: the page offers it only where it holds).
  */
 export async function createPortalSession(
   tx: CommandTx,
@@ -221,12 +229,14 @@ export async function createPortalSession(
     readonly ipHash: string | null
     readonly userAgent: string | undefined
     readonly place: SessionPlace
+    readonly keep?: boolean | undefined
   },
 ): Promise<StoredPortalSession> {
   const id = newId()
   const { portal } = sessionLengthsMs((await securityRulesIn(tx, input.tenantId)).rules)
-  const absoluteExpiresAt = portalAbsoluteExpiryAt(input.now, portal.longestMs)
-  const idleExpiresAt = portalIdleExpiryAt(input.now, absoluteExpiresAt, portal.idleMs)
+  const kept = input.keep === true && mayKeepSignedIn(portal) && (await tx.user.count({ where: { id: input.userId, audience: 'PARTNER', partnerKind: 'CUSTOMER' } })) === 1
+  const absoluteExpiresAt = portalAbsoluteExpiryAt(input.now, kept ? PORTAL_KEPT_MS : portal.longestMs)
+  const idleExpiresAt = portalIdleExpiryAt(input.now, absoluteExpiresAt, kept ? PORTAL_KEPT_MS : portal.idleMs)
   const device = deviceOf(input.userAgent)
   await tx.session.create({
     data: {
@@ -249,5 +259,5 @@ export async function createPortalSession(
     },
     select: { id: true },
   })
-  return { id, companyId: input.companyId, partyId: input.partyId, idleExpiresAt: toUtcIso(idleExpiresAt), absoluteExpiresAt: toUtcIso(absoluteExpiresAt) }
+  return { id, companyId: input.companyId, partyId: input.partyId, idleExpiresAt: toUtcIso(idleExpiresAt), absoluteExpiresAt: toUtcIso(absoluteExpiresAt), kept }
 }

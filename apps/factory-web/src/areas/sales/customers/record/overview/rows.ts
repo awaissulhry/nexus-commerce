@@ -111,7 +111,7 @@ export function bandStateOf(input: Pick<OverviewInput, 'can' | 'reads'>): BandSt
 
 /**
  * People, both sides (10-design §4; lead settle S10): who looks after the customer here — the production supervisor ("Office only"),
- * its backup, the factory designer and its backup ("<customer> sees this name") — then the customer's own contacts for orders and for
+ * its backup, the factory designer and its backup ("Gets the graphics of <customer> first") — then the customer's own contacts for orders and for
  * invoices (each person ONCE; nobody: "Nobody yet" with Add contact, parties.manage), whether its portal is on, a rider's team.
  * "Who looks after" is read with partners.view only (`looksAfter` null without: its rows and the Portal row are left out). Its two
  * Change… open ONE window each, each under its OWN right (production.brand.manage, partners.manage: without it, no button); held with

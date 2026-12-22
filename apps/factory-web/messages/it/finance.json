@@ -61,6 +61,7 @@
     "LINE": "Una riga non è completa (descrizione, quantità, prezzo o IVA).",
     "NO_LINES": "La fattura non ha righe.",
     "NO_VIES_PROOF": "Una vendita UE senza IVA richiede una verifica VIES valida della partita IVA del cliente.",
+    "PAYMENT_ACCOUNT": "Il conto bancario sulla bozza non è della società.",
     "OTHER": "Un controllo non è superato.",
     "PARTY_ARCHIVED": "Il cliente è archiviato.",
     "PARTY_BLOCKED": "Il cliente è bloccato: non gli si può emettere fattura.",

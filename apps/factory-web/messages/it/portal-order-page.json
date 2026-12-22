@@ -340,6 +340,7 @@
     "about": "Informazioni: {section}"
   },
   "ship": {
+    "sendPackage": "Spedisci un pacco con quello che è pronto",
     "answer": {
       "cancelled": "**L'ordine è annullato.** Non parte niente.",
       "delivered_one": "**Consegnato.** {count} pezzo è da voi.",

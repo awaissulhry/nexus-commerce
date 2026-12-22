@@ -335,6 +335,14 @@ model Shipment {
   /// id (ShippingMarkTemplate.rows) → text of 1 to 120 characters; null: none typed. Fixed once it left. The office's only: the
   /// floor and portal sessions read the printed label, never this column.
   markValues                 Json?
+  /// The package a customer asked for that this shipment carries (packages.prisma), of the same customer (the reference): set when the yes
+  /// makes it, or taken over by a shipment split from it; null: nobody asked, the office planned it.
+  packageId                  String?        @db.Uuid
+  /// Who opened it to pack it, and when: a user of the office or a worker of the floor (never both; all null: nobody has it). One person
+  /// packs one box: the next one reads who has it, and takes it over with one press (written in the history). Said while it is DRAFT.
+  packerUserId               String?        @db.Uuid
+  packerWorkerId             String?        @db.Uuid
+  packerSince                DateTime?      @db.Timestamptz(3)
   version              Int            @default(1)
   createdAt            DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
@@ -366,11 +374,19 @@ model Shipment {
   customsDeclarations CustomsDeclaration[]
   // owb-b1 (order workflow build, schema wave "order workflow 1/1"): its leg through our warehouse, if any.
   warehouseLeg        ShipmentWarehouseLeg?
+  // packages.prisma: the package it carries (Restrict, not Prisma's SetNull default: that would also clear tenantId and partyId), and the
+  // package lines that ask for it while it lies in our warehouse.
+  package             Package?         @relation(fields: [tenantId, partyId, packageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  askedPackageLines   PackageLine[]    @relation("PackageLineWarehouse")
 
   @@unique([tenantId, companyId, number])
   // The target of the references from its lines, parcels, DDTs and tracking events: the same site and party.
   @@unique([tenantId, siteId, partyId, id])
+  // The target of a package line's reference: a shipment of the same customer.
+  @@unique([tenantId, partyId, id])
   @@index([tenantId, salesOrderId])
+  // A package's shipments.
+  @@index([tenantId, packageId])
   @@index([tenantId, status])
   // W2b-6: the shipments split from one.
   @@index([tenantId, splitFromId])

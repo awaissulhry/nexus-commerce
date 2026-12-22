@@ -9,6 +9,8 @@ import { useThreadReminder } from './use-thread-reminder'
 import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { officeMediaPort, useMessageDelete } from './use-message-delete'
+import { isDesigner } from '../../../lib/session/designer'
+import { useDesignerWall } from './use-designer-wall'
 
 /**
  * RecordThread in the office: `<OfficeRecordThread record={{ type, id, companyId, siteId }} title recordLabel party />`.
@@ -36,18 +38,42 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
   const session = useOfficeSession()
   const removal = useMessageDelete(api, base, session.user.id)
   const port = useMemo(() => officeMediaPort(api), [api])
-  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }
+  // ---- the designer's wall: what goes through the office on an order's conversation (./use-designer-wall.tsx; nothing on any other record).
+  const wall = useDesignerWall({
+    api,
+    record: base.key,
+    recordLabel: host.recordLabel,
+    permissions: session.permissions,
+    contact: base.server.contact,
+    designer: isDesigner(session.permissions),
+    offline: base.offline !== null,
+    onOpenFile: actions.onOpenFile,
+    onThread: () => void base.loadThread(),
+  })
+  const told = useMemo(() => withWords(shown, wall.wordsOf), [shown, wall.wordsOf])
+  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(wall.quickOf ? { quickOf: wall.quickOf } : {}), ...(wall.noteOf ? { noteOf: wall.noteOf } : {}) }
   const overlays = (
     <>
       {reminder.dialog}
       {removal.dialog}
+      {wall.windows}
     </>
   )
   return (
     <ThreadMediaContext.Provider value={port}>
-      {host.docked ? <DockedOfficeThread host={host} model={shown} actions={withDelete} base={base} reminder={{ ...reminder, dialog: overlays }} /> : <RecordThread model={shown} actions={withDelete} slots={{ overlays }} />}
+      {host.docked ? <DockedOfficeThread host={host} model={told} actions={withDelete} base={base} reminder={{ ...reminder, dialog: overlays }} wall={wall} /> : <RecordThread model={told} actions={withDelete} slots={{ overlays, wall }} />}
     </ThreadMediaContext.Provider>
   )
+}
+
+/** The designer's wall: the note of a design says what is to do with it now, in the reader's language (./use-designer-wall.tsx `wordsOf`). */
+function withWords(model: RecordThreadModel, wordsOf: ((messageId: string) => string | null) | undefined): RecordThreadModel {
+  if (!wordsOf || model.feed.state !== 'ready') return model
+  const messages = model.feed.messages.map((message) => {
+    const words = message.deleted ? null : wordsOf(message.id)
+    return words === null ? message : { ...message, body: words }
+  })
+  return { ...model, feed: { ...model.feed, messages } }
 }
 
 /** tw- W2.2: the reader's own follow-up on their message — the bell in its foot (reminders are personal: only its sender has one). */

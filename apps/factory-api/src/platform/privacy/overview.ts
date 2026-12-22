@@ -19,6 +19,7 @@ const DUTY_WORDS = {
     done ? `${count} processing ${count === 1 ? 'activity is' : 'activities are'} in the record (GDPR art. 30), with the processors (art. 28).` : 'The record of processing activities is empty (GDPR art. 30): add what the company processes, and its processors (art. 28).',
   publicNotice: (label: string | null) => (label ? `Public privacy notice ${label} is published at /privacy/<company> (GDPR arts. 13, 14).` : 'No public privacy notice is published (GDPR arts. 13, 14): link pages and e-mails point to an empty page.'),
   staffNotice: (label: string | null) => (label ? `Staff notice ${label} is in force: each office person sees it once at sign-in.` : 'No staff notice is published (GDPR art. 13): office staff are not told what the system keeps about them.'),
+  portalTerms: (label: string | null) => (label ? `Portal terms ${label} are in force: each partner user acknowledges them at their first visit.` : 'No portal terms are published (GDPR art. 13): nobody outside can be invited to the portal before they are.'),
   workerNotice: (label: string | null) =>
     label ? `Worker notice ${label} is in force: each worker acknowledges it on the tablet before their first scan.` : 'No worker notice is published (L. 300/1970 art. 4 c.3; GDPR art. 13): floor work that records workers stays off.',
   dpia: (version: number | null) => (version ? `DPIA version ${version} is stored (GDPR art. 35).` : 'No signed DPIA is stored (GDPR art. 35): badge sign-ins and scans that record workers stay off.'),
@@ -54,6 +55,7 @@ export async function privacyOverview(caller: CommandCaller, query: { companyId?
           { key: 'register' as const, done: activities > 0, words: DUTY_WORDS.register(activities > 0, activities) },
           { key: 'publicNotice' as const, done: notices.PRIVACY_PUBLIC !== null, words: DUTY_WORDS.publicNotice(notices.PRIVACY_PUBLIC?.label ?? null) },
           { key: 'staffNotice' as const, done: notices.OFFICE_STAFF !== null, words: DUTY_WORDS.staffNotice(notices.OFFICE_STAFF?.label ?? null) },
+          { key: 'portalTerms' as const, done: notices.PORTAL_TERMS !== null, words: DUTY_WORDS.portalTerms(notices.PORTAL_TERMS?.label ?? null) },
           { key: 'workerNotice' as const, done: notices.WORKER_FLOOR !== null, words: DUTY_WORDS.workerNotice(notices.WORKER_FLOOR?.label ?? null) },
           { key: 'dpia' as const, done: dpia !== null, words: DUTY_WORDS.dpia(dpia?.versionNo ?? null) },
         ],

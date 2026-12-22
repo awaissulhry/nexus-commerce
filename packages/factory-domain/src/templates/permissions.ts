@@ -5,20 +5,20 @@ import { definePermissions } from '../auth/permissions/registry'
  * Templates (apps/factory-api platform/templates; B-W2b-422; PLT-231, PLT-232, COL-016; design admin.documents "Document
  * templates", "E-mail templates", the builder page "Template: …"; the send panel's message template).
  *
- *   documents.templates.manage   write, publish and retire a company's document templates (header, terms, footer, the optional
- *                                columns) and its e-mail templates (subject and body per event), or every company's e-mail
- *                                templates (then over every active company); delete a draft. Checked with can() against the
- *                                company.
+ *   documents.templates.manage   how a company's papers look (documents/look: design it, put it into use for everybody or one
+ *                                customer, stop it, take it back) and its e-mail templates (subject and body per event), or every
+ *                                company's e-mail templates (then over every active company); delete a draft. Checked with can()
+ *                                against the company (a look for one customer: also the customer).
  *   email.replies.share          keep the saved replies shared with the office (write, change, delete them). Checked with can()
  *                                against the reply's company (every active company for one of every company).
  *
- * Reading the templates is documents.view (the documents' look, beside the letterhead preview and the branding); a person's
+ * Reading the looks and the templates is documents.view (beside the letterhead preview and the branding); a person's
  * own saved replies are email.send (whoever writes mail keeps their own and uses the shared ones).
  */
 export const DOCUMENT_TEMPLATES_DEFINITIONS = definePermissions('documents', {
   'templates.manage': {
     risk: 'write',
-    description: "Write, publish and retire a company's document templates (header, terms, footer, columns shown) and e-mail templates (subject and body per event and language).",
+    description: "Change how a company's papers look (their places, columns and words; for everybody or one customer), and write, publish and retire its e-mail templates (subject and body per event and language).",
   },
 })
 

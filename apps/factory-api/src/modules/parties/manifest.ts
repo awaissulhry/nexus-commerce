@@ -12,6 +12,11 @@ export const manifest = defineManifest({
   'GET /parties': { audiences: ['office'], permission: 'parties.view', scope: 'record' },
   'GET /parties/:partyId': { audiences: ['office'], permission: 'parties.view', scope: 'record' },
   'POST /parties': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
+  // A new customer from one window; its login also needs partners.invite + partners.manage over it and a fresh code (inside).
+  'GET /parties/new-customer/ready': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
+  'POST /parties/new-customer/look': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
+  'POST /parties/new-customer': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
+  'POST /parties/:partyId/new-customer/undo': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
   'PATCH /parties/:partyId': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
   'POST /parties/:partyId/activate': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
   'POST /parties/:partyId/archive': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },

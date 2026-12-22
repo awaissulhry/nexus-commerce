@@ -334,6 +334,10 @@
     },
     "keys": {
       "fold": "Chiudi o apri gli stabilimenti della società sulla riga"
+    },
+    "zones": {
+      "usual": "I più usati",
+      "others": "Tutti gli altri fusi orari"
     }
   },
   "company": {
@@ -642,7 +646,9 @@
       "copy": "Copia link",
       "copied": "Copiato",
       "copyFailed": "Copia non riuscita: seleziona il link e copialo.",
-      "linkFor": "Link di accesso per {email}"
+      "linkFor": "Link di accesso per {email}",
+      "customers": "Solo persone del nostro ufficio. Una persona di un marchio o di un negozio riceve il suo accesso da Clienti:",
+      "customersAction": "Nuovo marchio…"
     },
     "held": {
       "noSite": "Prima aggiungi uno stabilimento: un operatore ne fa parte."
@@ -748,7 +754,11 @@
       "badgeHow": "Badge e PIN › Emetti badge (mostrato una volta, stampato subito).",
       "pinStep": "Dai un primo PIN",
       "pinHow": "Badge e PIN › Azzera PIN: un PIN temporaneo; l'operatore sceglie il proprio al primo accesso.",
-      "next": "Apri Badge e PIN"
+      "next": "Apri Badge e PIN",
+      "languageOn": "{language}: attivo a {site}",
+      "languageWaits": "{language}: si attiva a {site} con la lettera ai lavoratori in questa lingua",
+      "languageLetter": "Apri la lettera…",
+      "languageAsk": "Chiedi a chi gestisce “Privacy e informative” di pubblicarla in questa lingua."
     },
     "bulk": {
       "suspend_one": "Sospendi {count}",
@@ -1090,7 +1100,7 @@
       },
       "designer": {
         "name": "Designer della fabbrica",
-        "description": "Lavora su loghi, grafiche e campioni con i clienti; non vede soldi."
+        "description": "Lavora su loghi, grafiche e campioni per l’ufficio; non vede soldi, arriva ai clienti solo tramite l’ufficio."
       },
       "operator": {
         "name": "Operatore",
@@ -1603,7 +1613,7 @@
     "documents_view": "Vedere in anteprima i modelli dei documenti di una società",
     "documents_branding_manage": "Cambiare l'immagine di una società: logo, colore di accento, nome mittente delle e-mail, nome del portale",
     "documents_required_manage": "Indicare quali documenti un tipo di record deve avere prima di un cambio di stato e se la loro mancanza lo blocca",
-    "documents_templates_manage": "Scrivere, pubblicare e ritirare i modelli dei documenti e delle e-mail",
+    "documents_templates_manage": "Cambiare l’aspetto dei documenti, per tutti o per un cliente, e scrivere, pubblicare e ritirare i modelli delle e-mail",
     "print_view": "Vedere stampanti e lavori di stampa di uno stabilimento",
     "print_labels": "Stampare etichette",
     "print_documents": "Stampare documenti",
@@ -1713,6 +1723,8 @@
     "shipping_labels_void": "Annullare un'etichetta del corriere",
     "shipping_freight_manage": "Impostare il trasporto addebitato ai clienti",
     "shipping_evidence_manage": "Gestire le prove di trasporto intra-UE",
+    "shipping_packages_answer": "Rispondere ai pacchi chiesti dai clienti, e farne uno per un cliente che ha telefonato",
+    "shipping_packages_propose": "Al banco di imballaggio: mettere lo stesso capo di un altro ordine, proporre il resto all'ufficio",
     "shipping_packaging_manage": "Gestire imballi e marcature dei colli",
     "shipping_holds_manage": "Bloccare le spedizioni e sbloccarle",
     "shipping_holds_release": "Sbloccare le spedizioni bloccate per denaro o dal sistema",
@@ -2114,7 +2126,6 @@
     "portal_salesOrders_view": "Vedere gli ordini della propria organizzazione: stato e date, data promessa e perché è cambiata, cosa resta da spedire, spedizioni e tracciamento, avanzamento della produzione se condiviso",
     "portal_purchaseOrders_view": "Vedere i nostri ordini di acquisto: righe, date, versioni e cosa è cambiato, una copia senza prezzi; rispondere se si può approvare",
     "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
-    "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
     "portal_payments_view": "Vedere cosa deve pagare la propria organizzazione: fatture e acconti aperti, scadenze ed estratto conto",
     "portal_payments_pay": "Pagare online una fattura o un acconto aperto, con carta o addebito diretto SEPA",
     "portal_customerDocuments_view": "Vedere i documenti della propria organizzazione: documenti di consegna, conferme d'ordine e preventivi (prezzi solo per i ruoli che li vedono), altri file condivisi; aprirli e scaricarli, ogni scaricamento registrato",
@@ -2126,7 +2137,7 @@
     "portal_payments_notify": "Comunicare alla fabbrica che avete pagato un ordine (quanto, quando, come, con la ricevuta); la fabbrica lo verifica",
     "production_baskets_takeBackOwn": "Annullare l'assegnazione appena fatta da questo dispositivo di reparto (un cesto dato a una persona che non ne aveva), entro il tempo per annullare e finché nessuno l'ha cambiata",
     "threads_groups_manage": "Creare, rinominare, cambiare l'immagine ed eliminare qualsiasi gruppo di chat dei clienti che la persona raggiunge, aggiungere o togliere persone e leggere ogni gruppo",
-    "threads_groups_manageOwn": "Creare un gruppo di chat con le persone di un cliente; rinominare, cambiare l'immagine e aggiungere o togliere persone in un gruppo creato dalla persona, mai eliminarlo; leggere ogni gruppo dei clienti che raggiunge; in una chat con il reparto, mostrare un file in attesa al cliente o al reparto",
+    "threads_groups_manageOwn": "Creare un gruppo di chat con le persone di un cliente; rinominare, cambiare l'immagine e aggiungere o togliere persone in un gruppo creato dalla persona, mai eliminarlo; leggere ogni gruppo dei clienti che raggiunge; in una chat con il reparto, mostrare un file in attesa al cliente o al reparto; aprire e fermare il contatto di un designer della fabbrica con un cliente, e passare avanti quello che va tra loro",
     "threads_erased_read": "Leggere il vecchio testo di un messaggio eliminato per tutti; ogni lettura viene registrata",
     "portal_chatGroups_manage": "Creare, rinominare e cambiare l'immagine dei gruppi di chat della propria organizzazione, aggiungere o togliere persone, eliminare un gruppo creato da sé prima che la fabbrica vi scriva; leggere ogni gruppo della propria organizzazione",
     "portal_chatGroups_start": "Creare un gruppo di chat della propria organizzazione con dentro solo sé stessi (un Buyer aggiunge le persone); leggere solo i gruppi di cui si fa parte",
@@ -2135,11 +2146,11 @@
     "portal_brandCustomers_manage": "Gestire i clienti della propria organizzazione: aggiungere, modificare, archiviare o eliminare un cliente, collegare ordini, registrare pagamenti (importi solo per i ruoli che vedono i prezzi), esportare l'elenco o cancellare un cliente",
     "portal_designerShares_manage": "Decidere che cosa vedono i designer: condividere prezzi, indirizzi o i contatti dei clienti della propria organizzazione con i suoi designer e con quelli della fabbrica, sempre o su un solo ordine, e smettere in qualsiasi momento. La fabbrica non può farlo",
     "portal_privateDetails_view": "Vedere gli indirizzi di consegna e di fatturazione degli ordini della propria organizzazione e i contatti dei suoi clienti. Chi non ha questo permesso (un Designer) li vede solo quando l'Admin del cliente li condivide",
+    "portal_packages_send": "Chiedere pacchi con i capi della propria organizzazione, cambiarli, ritirarli e rispondere alle modifiche della fabbrica",
     "portal_boxes_receive": "Segnare come ricevuti i colli delle spedizioni della propria organizzazione, e annullarlo. Con l'ultimo collo la spedizione è consegnata",
     "portal_addresses_view": "Vedere gli indirizzi di consegna della vostra organizzazione",
     "portal_addresses_manage": "Aggiungere o archiviare gli indirizzi di consegna della vostra organizzazione e scegliere quello predefinito",
     "portal_salesOrders_ask": "Chiedere alla fabbrica di modificare o annullare gli ordini della propria organizzazione entro i limiti previsti, e ritirare una richiesta finché attende",
-    "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
     "portal_supplierDocuments_view": "Vedere i documenti che chiediamo alla propria organizzazione, con il motivo e la scadenza, e i propri documenti con la nostra verifica e la loro validità; inviarne uno se si può caricare",
     "portal_supplierProfile_view": "Vedere i dati aziendali, gli indirizzi e i contatti della propria organizzazione e le modifiche in attesa della nostra verifica",
     "portal_supplierProfile_change": "Inviare modifiche a indirizzi e contatti della propria organizzazione per la nostra verifica; valgono quando il buyer le approva",
@@ -2161,7 +2172,6 @@
     "portal_production_view": "Vedere gli ordini in produzione dell'organizzazione: fase, data prevista, stato e a chi tocca; pezzi, tappe e date e qualità per quanto la fabbrica li condivide",
     "portal_production_urgency": "Segnare urgenti o normali gli ordini in produzione dell'organizzazione entro il numero di urgenze concesso e prima del taglio, e mettere in ordine quelli urgenti; oltre, è una richiesta a cui risponde la fabbrica",
     "portal_projects_view": "Vedere i progetti della tua organizzazione a cui la fabbrica ti ha aggiunto: nome, stato e data obiettivo, i tuoi record collegati e i messaggi condivisi con te",
-    "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
     "sales_measurements_view": "Vedere le misure inviate tramite link e aprire le foto del corpo (ogni apertura registrata)",
     "sales_measurements_manage": "Inviare ai piloti il link per le misure e decidere quando cancellare le foto del corpo",
     "sales_samples_view": "Vedere le campionature, i loro ordini di lavoro campione e le spedizioni",

@@ -89,6 +89,8 @@ export interface OrderRecordViewModel {
   record: OrderRecord | null
   tab: RecordTab
   prefix: string
+  /** "Send a package" with this order's ready pieces ticked; null or absent: packages are not open here, or not this person's. */
+  packagesHref?: string | null
   offlineSince: string | null
   /** A sent request, a signed re-confirmation, a payment: one line at the top (a message key + its words). */
   notice: { tone: 'success' | 'info' | 'warning' | 'danger'; key: string; params?: Readonly<Record<string, string | number>> } | null

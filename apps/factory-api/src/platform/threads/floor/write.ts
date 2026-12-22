@@ -2,8 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
-import { CALL_LIMITS, CALL_REFUSALS } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { NO_FACES_REMINDER } from '@nexus/factory-domain/production/floornotes/rules'
 import { subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -12,7 +11,6 @@ import type { FloorContext } from '../../../core/context'
 import { asTenantSystem } from '../../../modules/production/bundles/codes'
 // The floor's refusals (409 refusal/<CODE> + the fix), as the help calls give them.
 import { refuse } from '../../../modules/production/calls/access'
-import type { SaidPlace } from '@nexus/factory-domain/production/calls/place'
 import { isOpenCallClash, knownPlaceOf, openOrRaiseCallInCommand } from '../../../modules/production/calls/station'
 import { callPlaceOf, siteOf, stationOf, typesOfSite, type SiteRow, type StationRow, type TypeRow } from '../../../modules/production/calls/store'
 import { routedStationOf } from '../../../modules/production/calls/routed-station' // owr-s5-ov-c1 (C51)
@@ -109,8 +107,8 @@ interface AskPlace {
   readonly station: StationRow
   readonly type: TypeRow
   readonly deviceStationId: string | null
-  /** The place the ask says when its sender stands at no station; null: at `station`. */
-  readonly place: SaidPlace | null
+  /** Its sender stands at no station: the place their phone knew (null: none). Null: they stand at `station`. */
+  readonly elsewhere: { readonly place: string | null } | null
   readonly note: string | null
 }
 
@@ -121,13 +119,12 @@ interface AskPlace {
 async function askPlaceOf(caller: CommandCaller, context: FloorContext, mention: FloorMention, text: string, bundleId: string): Promise<AskPlace> {
   const place = await caller.withClient((db: Reader) => callPlaceOf(db, context))
   const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId }))
-  if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
-  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId!), types: await typesOfSite(db, context.siteId, { active: true }) }))
+  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId), types: await typesOfSite(db, context.siteId, { active: true }) }))
   if (!found.site) throw new NotFoundError('Site not found.')
   if (!found.station || found.station.siteId !== context.siteId || found.station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   const type = found.types.find((entry) => entry.code === CHAT_ASK_CODE[mention])
   if (!type) refuse(FLOOR_CHAT_REFUSALS.NO_ASK_TILE)
-  return { site: found.site, station: found.station, type: type!, deviceStationId: place.deviceStationId, place: place.stationId ? null : await knownPlaceOf(caller, found.station.companyId, place), note: text ? excerptOf(text, CALL_LIMITS.note) : null }
+  return { site: found.site, station: found.station, type: type!, deviceStationId: place.deviceStationId, elsewhere: place.stationId ? null : { place: await knownPlaceOf(caller, found.station.companyId, place) }, note: text ? excerptOf(text, CALL_LIMITS.note) : null }
 }
 
 /** Who writes from this device (the floor notes' rule), or the refusal of a site that names workers before the notice is read. */
@@ -256,7 +253,7 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
             })
         const call =
           basket && ask
-            ? await openOrRaiseCallInCommand(tools, { context, site: ask.site, station: ask.station, type: ask.type, deviceStationId: ask.deviceStationId, place: ask.place, body: { clientEventId: input.clientEventId, workOrderId: basket.workOrderId, bundleId: basket.id, ...(ask.note ? { note: ask.note } : {}) }, occurredAt: null })
+            ? await openOrRaiseCallInCommand(tools, { context, site: ask.site, station: ask.station, type: ask.type, deviceStationId: ask.deviceStationId, ...(ask.elsewhere ? { elsewhere: ask.elsewhere } : {}), body: { clientEventId: input.clientEventId, workOrderId: basket.workOrderId, bundleId: basket.id, ...(ask.note ? { note: ask.note } : {}) }, occurredAt: null })
             : null
         tools.audit({
           action: 'threads.postFloorChat',

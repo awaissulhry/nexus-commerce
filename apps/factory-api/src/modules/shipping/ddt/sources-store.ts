@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { isDocumentLanguage, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
 import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { DdtDestination, DdtPartySnapshot } from '@nexus/factory-domain/shipping/ddt'
@@ -134,14 +134,14 @@ async function partyOf(db: CommandTx, type: DdtSourceType, partyId: string, toda
     fiscalCode: identity?.vatNumber ? null : (identity?.fiscalCode ?? null),
   }
   const destination: DdtDestination | null = going ? { ...(going.name ? { name: going.name } : {}), ...postal(going) } : null
-  const language: DocumentLanguage = isDocumentLanguage(party?.language) ? party.language : 'it'
+  const language: DocumentLanguage = paperLanguageOf(party?.language)
   return { recipient, destination, language }
 }
 
 /** The language of a source DDT's documents: its party's (it or en, else it); the DDT keeps it (B-W2b-19: Ddt.language). */
 export async function sourceLanguageOf(db: CommandTx, partyId: string): Promise<DocumentLanguage> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { language: true } })
-  return isDocumentLanguage(party?.language) ? party.language : 'it'
+  return paperLanguageOf(party?.language)
 }
 
 // ---- the goods ------------------------------------------------------------------------------------------------------

@@ -3,12 +3,14 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
+import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { artworkOf } from '../../sales/configurator/artwork'
+import { lineDesigns } from '../../sales/configurator/artwork'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
+import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
@@ -76,13 +78,7 @@ export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLi
 
 /** Each line's design page: its newest AVAILABLE artwork file (a PDF or a picture), or none. */
 export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
-  const out = new Map<string, { fileId: string; contentType: string }>()
-  for (const line of lines) {
-    const files = await artworkOf(db, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })
-    const file = files.find((entry) => entry.status === 'AVAILABLE' && (entry.contentType === 'application/pdf' || entry.contentType.startsWith('image/')))
-    if (file) out.set(line.id, { fileId: file.fileId, contentType: file.contentType })
-  }
-  return out
+  return new Map([...(await lineDesigns(db, lines))].map(([lineId, file]) => [lineId, { fileId: file.fileId, contentType: file.contentType }]))
 }
 
 /**
@@ -91,7 +87,7 @@ export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Pr
  * the caller reads it only for a person who holds sales.measurements.view over the order (the files route checks and records each
  * opening again). A made-to-measure worksheet is a generated document of its own route, not a page here.
  */
-export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function measurementFilesOf(db: Reader, lines: readonly Pick<PrintLine, 'id'>[]): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (lines.length === 0) return out
   const rows = await db.storedFile.findMany({
@@ -106,10 +102,22 @@ export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]
 /**
  * owr-s3-25 (25A, the Owner's yes of 2026-12-02 02:59; prototype ui.js:220 qrLayer `${officeNo(o)}-${i + 1}`): the number under a page's
  * scan code. The paper prints the line's WORK ORDER number (the page's code is that number, ../prints/sheet). Before the print it is
- * known for sure only when that work order is made already (`workOrderNumber`); else the design's form — the order's number and the
- * line's place among its goods lines ("SO-2026-0004-1") — which the print replaces with the work order's number.
+ * known for sure only when that work order is made already; else the design's form — the order's number and the
+ * line's place among its goods lines ("SO-2026-0004-1") — which the print replaces with the page's own code. `codeWords`: codeWordsOf.
  */
-export const codeNumberOf = (orderNumber: string, place: number, workOrderNumber: string | null): string => workOrderNumber ?? `${orderNumber}-${place}`
+export const codeNumberOf = (orderNumber: string, place: number, codeWords: string | null): string => codeWords ?? `${orderNumber}-${place}`
+
+/**
+ * What stands under each line's page code (factory-domain print-start/page-code), as far as it is known: once its baskets are made at the
+ * print, theirs; a work order still a DRAFT where the site makes its baskets at the print names nothing yet (its baskets' codes come then).
+ */
+export async function codeWordsOf(db: Reader, lines: readonly PrintLine[], workOrders: readonly OrderWorkOrder[]): Promise<Map<string, string>> {
+  if (workOrders.length === 0) return new Map()
+  const baskets = await db.bundle.findMany({ where: { workOrderId: { in: workOrders.map((workOrder) => workOrder.id) }, madeAtPrint: true }, select: { code: true, workOrderSizeId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const atPrint = await basketsAtPrintBySite(db, workOrders.map((workOrder) => workOrder.siteId))
+  const known = workOrders.filter((workOrder) => workOrder.status !== 'DRAFT' || !atPrint.get(workOrder.siteId))
+  return new Map([...pageCodesOf({ lines, workOrders: known, baskets, nameOf: basketNameOfCode })].map(([lineId, code]) => [lineId, code.words]))
+}
 
 /** A garment whose picture is asked: its style, revision and colour version, and the company and tenant it is made for. */
 export interface GarmentAsk {

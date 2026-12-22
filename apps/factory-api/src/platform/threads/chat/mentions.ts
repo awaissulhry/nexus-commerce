@@ -14,8 +14,9 @@ import { uniqueIds } from '@nexus/factory-domain/threads/rules'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { heldRoles } from '../../auth/roles/access'
+import { contactsInForce } from '../designer/contacts' // the designer's wall
 import { ORDER_THREAD_TYPES, orderWallHolds } from '../order-wall'
-import { mayOnThread, wallScopeOf, type WallScope } from '../records'
+import { mayOnThread, readsCustomerWords, wallScopeOf, type WallScope } from '../records'
 import { chatReaderOf, facesFor, factoryFace, localeOf, type ChatReader } from './chat-reader'
 import { officeChatPeople, portalChatPeople } from './people'
 
@@ -89,10 +90,13 @@ export async function mentionPlanIn(client: FactoryClient | CommandTx, tenantId:
     }
     // Their grants as a signed-in session would hold them (two-factor taken as proved), with their id (A's group wall).
     const grants = sessionGrants({ requireMfa: false }, await heldRoles(client, userId, now), true)
-    const actor: Actor = { audience: 'office', tenantId, userId, grants }
+    const contacts = await contactsInForce(client, userId, grants, now) // the designer's wall
+    const actor: Actor = { audience: 'office', tenantId, userId, grants, ...contacts }
     const reads = mayOnThread(actor, THREADS_READ, record.type, scope)
+    // The designer's wall: a shared message is the customer's conversation; a designer who does not read it gets neither row nor bell.
+    if (!readsCustomerWords(actor, record.type, scope)) continue
     // #2209 per person: the order wall as their own session would meet it (orders.view, or orders.view.own while on the order).
-    const person: OfficeContext = { audience: 'office', tenantId, actorId: userId, grants, requestId: `mention:${userId}` }
+    const person: OfficeContext = { audience: 'office', tenantId, actorId: userId, grants, requestId: `mention:${userId}`, ...contacts }
     const wall = !order || (await orderWallHolds(client, person, record, scope))
     if (order && !(reads && wall)) continue // the order wall decides: neither the row nor the bell
     written.push(userId)

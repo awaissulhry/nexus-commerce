@@ -25,6 +25,7 @@ import { groupFactsOf, mayOnThread, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { conversationRowOf, officeRowReader, portalRowReader, unreadOf, type ChatRowReader, type ConversationRow } from './conversations'
 import { facesOf } from './faces'
+import { designersAmong } from './known-people' // the designer's wall
 import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
 import { isFloorBridge } from './bridge-walls' // session 5 N23: a chat with the floor is the office's to shape
 
@@ -137,11 +138,13 @@ export async function officeCustomerOf(client: Reader, actor: Actor, partyId: st
  * The people who may be put in a chat of this customer (core.js pickList): its ACTIVE portal people and the owner's pool for it (open
  * PartyOfficePerson rows of ACTIVE office people). Read in the TENANT's scope (the partner role reads no pool and no office person):
  * the portal calls it only after its own check that the party is its own.
+ * The designer's wall: `door` PORTAL — the customer never picks a factory designer (the office adds one; they come in with no contact).
  */
-export async function pickListIds(db: Reader, partyId: string): Promise<string[]> {
+export async function pickListIds(db: Reader, partyId: string, door: RefusedDoor['door']): Promise<string[]> {
   const portal = await db.user.findMany({ where: { partyId, audience: 'PARTNER', status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true } })
-  const pool = await factoryPeopleOf(db, partyId)
-  return unique([...pool.map((person) => person.userId), ...portal.map((person) => person.id)])
+  const pool = (await factoryPeopleOf(db, partyId)).map((person) => person.userId)
+  const designers = door === 'PORTAL' ? await designersAmong(db, pool, { partyId }, serverClock.now()) : new Set<string>()
+  return unique([...pool.filter((userId) => !designers.has(userId)), ...portal.map((person) => person.id)])
 }
 
 /** The office reader of faces. */
@@ -170,7 +173,7 @@ export async function officePickList(caller: CommandCaller, partyId: string): Pr
   const actor = actorOf(context)
   return caller.withClient(async (client) => {
     const party = await officeCustomerOf(client, actor, partyId)
-    const ids = await pickListIds(client, party.id)
+    const ids = await pickListIds(client, party.id, 'OFFICE')
     const book = await facesOf(client, officeFaceReader(context), ids, serverClock.now())
     return { people: ids.flatMap((userId) => book.of(userId) ?? []) }
   })
@@ -181,7 +184,7 @@ export async function portalPickList(request: FastifyRequest): Promise<{ people:
   const caller = partnerCallerOf(request)
   const reader = partnerReaderOf(request, caller)
   return reader.inTenant(async (db) => {
-    const ids = await pickListIds(db, caller.context.partyId)
+    const ids = await pickListIds(db, caller.context.partyId, 'PORTAL')
     const book = await facesOf(db, portalFaceReader(caller), ids, serverClock.now())
     return { people: ids.flatMap((userId) => book.of(userId) ?? []).filter((face) => !face.hidden) }
   })
@@ -200,7 +203,7 @@ export async function groupRow(client: Reader, rowReader: ChatRowReader, groupId
   const last = thread
     ? await client.message.findFirst({ where: { threadId: thread.id, ...(office ? {} : { audience: 'PARTNER' as const }), hides: { none: { userId: rowReader.userId } } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true } })
     : null
-  const counts = thread ? await unreadOf(client, { userId: rowReader.userId, office }, [thread.id]) : new Map()
+  const counts = thread ? await unreadOf(client, office ? { userId: rowReader.userId, office, actor: rowReader.actor } : { userId: rowReader.userId, office }, [thread.id]) : new Map()
   return conversationRowOf(client, rowReader, { recordType: CHAT_GROUP_RECORD, recordId: groupId, threadId: thread?.id ?? null, lastMessageId: last?.id ?? null }, counts)
 }
 
@@ -234,7 +237,7 @@ export async function createOfficeGroup(caller: CommandCaller, body: GroupInput 
   if (name === null) throw chatRefusal('GROUP_NAME', OFFICE_DOOR)
   const { party, picks } = await caller.withClient(async (client) => {
     const found = await officeCustomerOf(client, actor, body.partyId)
-    return { party: found, picks: new Set(await pickListIds(client, found.id)) }
+    return { party: found, picks: new Set(await pickListIds(client, found.id, 'OFFICE')) }
   })
   const people = startingPeople(context.actorId, body.people, picks, OFFICE_DOOR)
   // owr-b-42 (plan row 14; the Owner's end list 12, his yes 2026-12-02): a customer of EVERY company (no company of its own) gives its
@@ -265,7 +268,7 @@ export async function createPortalGroup(request: FastifyRequest, body: GroupInpu
   if (name === null) throw chatRefusal('GROUP_NAME', door)
   const party = await request.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } }))
   if (!party) throw notFound()
-  const picks = new Set(buyer ? await reader.inTenant((db) => pickListIds(db, partyId)) : [])
+  const picks = new Set(buyer ? await reader.inTenant((db) => pickListIds(db, partyId, 'PORTAL')) : [])
   const people = startingPeople(caller.context.actorId, body.people, picks, door)
   const groupId = await makeGroup(request as unknown as CommandCaller, { partyId, companyId: party.companyId, name, tone: body.tone ?? 'blue', icon: body.icon ?? 'users', people, makerId: caller.context.actorId }, idempotencyKey)
   return answerOf(groupId, 1, await request.withClient((client) => groupRow(client, portalRowReader(request, caller, reader), groupId)))

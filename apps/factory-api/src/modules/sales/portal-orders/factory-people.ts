@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { knownToCustomerOf } from '../../../platform/threads/chat/known-people'
 import { portalReader } from './access'
 
 /**
@@ -7,7 +8,8 @@ import { portalReader } from './access'
  * the party: the partner read, row-level security), each with their name, their role in words and a picture of letters (no photo
  * yet: plan.md § 5 K). Never a worker or a team (the pool holds office users only), never a phone or an e-mail (the pool row has
  * no "shown" flag yet: so never), never an office note. The names and roles are read in the tenant's scope after the partner read
- * found the pool rows (the partner role reads no role assignment).
+ * found the pool rows (the partner role reads no role assignment). The designer's wall: a factory designer is not named here, unless
+ * the office lets them write to this customer (platform/threads/chat/known-people.ts).
  */
 
 type Words = { readonly en: string; readonly it: string }
@@ -39,7 +41,8 @@ export async function factoryPeople(app: FastifyInstance, request: FastifyReques
   const userIds = [...new Set(pool.map((row) => row.userId))]
   if (userIds.length === 0) return { people: [] }
   const tenant = await reader.inTenant(async (client) => {
-    const users = await client.user.findMany({ where: { id: { in: userIds }, audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true, displayName: true } })
+    const known = await knownToCustomerOf(client, partyId, userIds)
+    const users = await client.user.findMany({ where: { id: { in: [...known] }, audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true, displayName: true } })
     const now = new Date()
     const roles = await client.roleAssignment.findMany({ where: { userId: { in: users.map((user) => user.id) }, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] }, select: { userId: true, role: { select: { key: true, name: true, audience: true } } }, orderBy: [{ validFrom: 'asc' }, { id: 'asc' }] })
     return { users: new Map(users.map((user) => [user.id, user.displayName])), roles }

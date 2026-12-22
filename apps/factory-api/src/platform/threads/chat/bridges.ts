@@ -254,7 +254,7 @@ export async function openBridge(caller: CommandCaller, body: BridgeInput, idemp
     if (orderId !== null && (!isUuid(orderId) || !(await client.salesOrder.findFirst({ where: { id: orderId, partyId: party.id, companyId }, select: { id: true } })))) {
       throw new ValidationError('The order is not valid.', [{ path: 'body/salesOrderId', message: "Pick an order of this customer and of this company, or none." }])
     }
-    return { party, companyId, orderId, picks: new Set(await pickListIds(client, party.id)), floor: await floorPicksOf(client, companyId, now, context.actorId) }
+    return { party, companyId, orderId, picks: new Set(await pickListIds(client, party.id, 'OFFICE')), floor: await floorPicksOf(client, companyId, now, context.actorId) }
   })
   const people = startingPeople(context.actorId, body.people, read.picks, OFFICE_DOOR)
   const floorPeople = checkedFloorPeople(body.floorPeople, read.floor, 'body/floorPeople')

@@ -157,6 +157,7 @@
     "mailFailed": "Asked, but the e-mail did not go out: withdraw it and ask again, or ask again by link.",
     "mailQueued": "Asked. The e-mail goes out in a moment.",
     "mailed": "Asked. The link went out by e-mail.",
+    "withOffice": "The office has the design. It sends it to the customer.",
     "withdrawn": "The {kind} request was withdrawn.",
     "copied": "The link is copied.",
     "copyFailed": "The link could not be copied: select it and copy it."

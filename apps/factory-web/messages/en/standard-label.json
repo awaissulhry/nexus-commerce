@@ -1,0 +1,18 @@
+{
+  "act": "Make the standard label",
+  "busy": "Wait: the label is being made.",
+  "who": "Who keeps the labels makes it, in Compliance › Labels & marking.",
+  "open": "Open Labels & marking",
+  "problem": {
+    "intro": "The label cannot be made yet.",
+    "makerName": "The maker's name and address are missing: write them in the company, or in the customer whose brand it is.",
+    "makerAddress": "The maker's address is missing: write it in the company, or in the customer whose brand it is.",
+    "ppeStandard": "The product names no safety standard.",
+    "ppeClass": "The product names no safety class.",
+    "notifiedBodyNumber": "A product of category III needs the number of its notified body on the label.",
+    "other": "Something on the label is not complete.",
+    "started": "A label of this product is started already: finish it.",
+    "forbidden": "Your role does not make a label for this product.",
+    "failed": "No answer came. Try again."
+  }
+}

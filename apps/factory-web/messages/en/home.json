@@ -114,7 +114,8 @@
       "INQUIRY_WAITING": "Inquiries waiting over a working day",
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
-      "WORK_ORDER_CHANGE": "Work order changes to apply"
+      "WORK_ORDER_CHANGE": "Work order changes to apply",
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -554,6 +555,7 @@
           "register": "the record of processing activities",
           "publicNotice": "the public privacy notice",
           "staffNotice": "the staff notice",
+          "portalTerms": "the portal rules",
           "workerNotice": "the worker notice",
           "dpia": "the signed DPIA"
         },
@@ -668,7 +670,13 @@
       "WORK_ORDER_CHANGE.MAKE_MORE": "Work order {number}: make more for order {order} ({cells}).",
       "WORK_ORDER_CHANGE.MAKE_MORE_NEW": "Order {order}: make a new work order ({cells}).",
       "WORK_ORDER_CHANGE.blocks": "The order was changed: its work order keeps the old figures until you apply the change or leave it as is.",
-      "why.WORK_ORDER_CHANGE.workorders_manage": "You manage this work order at its site, for its customer."
+      "why.WORK_ORDER_CHANGE.workorders_manage": "You manage this work order at its site, for its customer.",
+      "DESIGNER_WAITS.MESSAGE": "{name} wrote something for {customer} ({number}): look and send it.",
+      "DESIGNER_WAITS.DESIGN": "The design of {name} for {customer} is ready ({number}): look and send it.",
+      "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
+      "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
+      "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
     },
     "actions": {
       "menu": "Actions on {record}",

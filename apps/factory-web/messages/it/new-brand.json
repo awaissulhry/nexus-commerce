@@ -1,0 +1,166 @@
+{
+  "action": "Nuovo marchio…",
+  "title": "Nuovo marchio",
+  "titleShop": "Nuovo negozio o club",
+  "titleRider": "Nuovo pilota",
+  "sub": "Una finestra: il marchio, la persona, l’accesso.",
+  "type": {
+    "aria": "Che cos’è?",
+    "BRAND": "Marchio",
+    "SHOP": "Negozio o club",
+    "RIDER": "Un pilota"
+  },
+  "name": {
+    "BRAND": "Nome del marchio",
+    "SHOP": "Nome del negozio o del club",
+    "RIDER": "Nome del pilota"
+  },
+  "country": "Paese",
+  "person": "La persona che ordina",
+  "personName": "Nome",
+  "email": "E-mail",
+  "phone": "Telefono, per WhatsApp",
+  "language": "Lingua",
+  "lang": {
+    "it": "Italiano",
+    "en": "Inglese"
+  },
+  "login": {
+    "tick": "Dai un accesso a {name}",
+    "tickNobody": "Dai un accesso a questa persona",
+    "admin": "{name} vede solo {brand}, con i suoi prezzi, e può aggiungere colleghi.",
+    "other": "{name} vede solo {brand}. {line}",
+    "needs": "Prima scrivi un nome e un’e-mail: l’e-mail è il nome per entrare.",
+    "later": "Arriva quando ci sono le regole.",
+    "noRight": "Puoi creare il marchio. L’accesso lo dà un collega che può dare accessi.",
+    "change": "Cambia…",
+    "mayDo": "Che cosa può fare {name}"
+  },
+  "code": {
+    "title": "Il tuo codice",
+    "hint": "Dall’app di autenticazione sul telefono. Un accesso lo chiede sempre."
+  },
+  "more": "Partita IVA, indirizzo, pagamento",
+  "moreLater": "va bene anche dopo",
+  "belongs": "Appartiene a",
+  "everyCompany": "Tutte le aziende della fabbrica",
+  "paymentTerms": "Condizioni di pagamento",
+  "paymentHint": "Come d’accordo, con le tue parole.",
+  "address": {
+    "title": "Indirizzo",
+    "hint": "Per fatture e consegne. Lascialo vuoto per aggiungerlo dopo."
+  },
+  "foot": {
+    "byHand": "{name} non riceve nulla finché non mandi il link.",
+    "byMail": "{name} riceve subito il link per e-mail. Lo ricevi anche tu.",
+    "noLogin": "Ancora nessun accesso: servono il nome e l’e-mail della persona."
+  },
+  "go": {
+    "both": "Crea marchio e accesso",
+    "BRAND": "Crea il marchio",
+    "SHOP": "Crea il cliente",
+    "RIDER": "Crea il pilota",
+    "bothOther": "Crea cliente e accesso"
+  },
+  "busy": "Creazione in corso…",
+  "missing": {
+    "name": {
+      "BRAND": "Scrivi il nome del marchio",
+      "SHOP": "Scrivi il nome del negozio o del club",
+      "RIDER": "Scrivi il nome del pilota"
+    },
+    "personName": "Scrivi il nome della persona",
+    "email": "Scrivi l’e-mail intera",
+    "taken": "Scrivi un’altra e-mail: questa è già un accesso",
+    "phone": "Scrivi il numero di telefono con il prefisso del paese",
+    "fold": "Guarda le righe rosse in partita IVA, indirizzo, pagamento",
+    "look": "Guarda le righe rosse",
+    "code": "Scrivi il tuo codice",
+    "rules": "Prima le regole del portale"
+  },
+  "known": {
+    "one": "{name} c’è già",
+    "open": "Apri",
+    "hint": "È lo stesso? Allora aprilo. Se no, vai avanti."
+  },
+  "taken": {
+    "OTHER_CUSTOMER": "Questo indirizzo entra per un altro cliente",
+    "OFFICE": "Questo indirizzo è di una persona dell’ufficio",
+    "hint": "Un indirizzo è un accesso. Usane un altro.",
+    "quiet": "Lo legge solo l’ufficio. Il marchio non sa nulla di un altro marchio."
+  },
+  "rules": {
+    "title": "Ancora nessun accesso: le regole del portale non sono pubblicate.",
+    "titleAt": "Ancora nessun accesso: le regole del portale di {company} non sono pubblicate.",
+    "body": "Devono esserci prima, per la legge sulla privacy. Una volta sola per l’azienda.",
+    "ask": "Chiedi a {name}",
+    "asking": "Richiesta in corso…",
+    "asked": "{name} ora ha un’attività.",
+    "publish": "Leggi e pubblica…",
+    "comeBack": "Si aprono in un’altra scheda, con un testo di esempio pronto. Poi torna qui.",
+    "nobody": "Possono pubblicarle solo il titolare o un amministratore.",
+    "canMake": "Puoi creare subito il marchio e i suoi ordini.",
+    "owner": "Il titolare vede qui il pulsante “Leggi e pubblica…”.",
+    "bell": "Quando le regole ci sono, la campanella ti dice: dai un accesso a {name}.",
+    "taskTitle": "Pubblica le regole del portale",
+    "taskBody": "Prima che un cliente possa entrare, le regole del portale vanno pubblicate: Sistema › Privacy e informative › Regole del portale. Un nuovo cliente le aspetta: {brand}.",
+    "taskBodyAny": "Prima che un cliente possa entrare, le regole del portale vanno pubblicate: Sistema › Privacy e informative › Regole del portale. Senza di esse nessuno può essere invitato."
+  },
+  "done": {
+    "title": "{brand} è pronto",
+    "sub": "Ora manda il link a {name}.",
+    "subMail": "{name} ha ricevuto il link per e-mail. Puoi mandarlo anche tu.",
+    "linkTitle": "Link per {name}",
+    "linkLabel": "Il link per {name}",
+    "whatsapp": "Manda con WhatsApp",
+    "copy": "Copia il link",
+    "copied": "Copiato",
+    "copyFailed": "Il browser non l’ha copiato. Seleziona il link e copialo a mano.",
+    "until": "Vale 7 giorni, fino al {date}.",
+    "untilOnly": "Vale fino al {date}.",
+    "once": "Vale una volta sola, solo per {name}.",
+    "hear": "Lo saprai quando {name} entra.",
+    "mailOff": "L’e-mail non è ancora collegata. Con l’e-mail lo stesso link va anche a {email}.",
+    "mailSent": "Lo stesso link è andato a {email}.",
+    "mailFailed": "L’e-mail a {email} non è partita. Manda tu il link.",
+    "giveOnly": "Dallo solo a {name}. Chi ha il link entra.",
+    "oldStopped": "Il vecchio link non vale più.",
+    "stop": "Ferma il link",
+    "stopping": "Un attimo…",
+    "close": "Fatto",
+    "gone": "Il link si vede una volta sola. Fanne uno nuovo dalla pagina di {brand}.",
+    "minutes": "Vale per 15 minuti.",
+    "againMail": "Quando l’e-mail è collegata, la persona riceve un codice da sola.",
+    "oldPassword": "Con il link si sceglie una nuova password. La vecchia allora non vale più."
+  },
+  "said": {
+    "bothAfter": "e l’accesso sono pronti.",
+    "brandAfter": "è pronto.",
+    "stopped": "Il link per {name} è fermo.",
+    "undone": "Annullato: {brand} è in Archiviati e il link non vale più.",
+    "undoneBrand": "Annullato: {brand} è in Archiviati."
+  },
+  "undoHeld": "Non si può annullare: qualcuno ha cambiato il marchio nel frattempo.",
+  "undoCode": "Per annullare serve un nuovo codice: apri il marchio, premi “Ferma il link”, poi archivialo.",
+  "problem": {
+    "name": "Scrivi il nome.",
+    "tooLong": "È troppo lungo.",
+    "personName": "Scrivi il nome della persona.",
+    "email": "Scrivi l’e-mail come nome@azienda.com.",
+    "phone": "Scrivi il numero con il prefisso del paese, come +39 333 555 0100.",
+    "taken": "Questo indirizzo è già un accesso. Usane un altro.",
+    "codeTaken": "Questo codice breve è già preso.",
+    "code": "Scrivi le 6 cifre del codice.",
+    "country": "Scegli un paese.",
+    "forbidden": "Qui non puoi creare clienti. Chiedi a un amministratore.",
+    "rules": "Le regole del portale non sono ancora pubblicate: crea il marchio senza accesso.",
+    "taxTaken": "Un’altra scheda ha questo numero fiscale.",
+    "unavailable": "Non è arrivata risposta: non sappiamo se è stato creato. Premi di nuovo senza cambiare nulla: non viene mai creato due volte.",
+    "other": "Non è stato possibile. Guarda quello che hai scritto e premi di nuovo."
+  },
+  "door": {
+    "title": "Accessi dei clienti",
+    "body": "Un nuovo marchio, la persona che ordina e il suo accesso: una finestra.",
+    "see": "Vedi gli accessi"
+  }
+}

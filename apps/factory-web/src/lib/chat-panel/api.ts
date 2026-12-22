@@ -1,5 +1,6 @@
 import { browserAddress } from '../api/browser-address'
 import type { ApiClient } from '../api/client'
+import { designerContactApiOf } from '../designer-contact/api'
 import { bridgeSchema, floorPickListSchema, floorQuestionsSchema, floorRoomsSchema, openBridgeSchema, openRoomSchema } from './bridge/schemas'
 import type { ChatFloorApi, ChatPanelApi } from './index'
 import type { ChatKey } from './model'
@@ -57,6 +58,7 @@ export function chatPanelApiOf(client: ApiClient, door: 'office' | 'portal'): Ch
             return answer.parties.map((party) => ({ id: party.id, name: party.tradeName ?? party.legalName }))
           },
           floor: chatFloorApiOf(client), // session 5 N23 N24
+          designer: designerContactApiOf(client), // the designer's wall
         }
       : {}),
   }

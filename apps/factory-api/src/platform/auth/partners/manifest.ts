@@ -7,6 +7,8 @@ import { defineManifest, SIGNED_IN } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /partners': { audiences: ['office'], permission: 'partners.view', scope: 'record' },
+  // Who can sign in, for every organisation the reader may see (logins.ts filters each with can()).
+  'GET /partners/logins': { audiences: ['office'], permission: 'partners.view', scope: 'record' },
   'GET /partners/:partyId': { audiences: ['office'], permission: 'partners.view', scope: 'record' },
   'POST /partners/:partyId/settings': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },
   // B-PR-14: the customer's production limits (read with partners.view; written with partners.production.manage + step-up).
@@ -17,6 +19,9 @@ export const manifest = defineManifest({
   'POST /partners/:partyId/people/:userId/invitation/revoke': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
   // Glitch hunt C1 (hand-link.ts): a portal sign-in link by hand while no mail can go (a fresh code in the handler).
   'POST /partners/:partyId/people/:userId/sign-in-link': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
+  // A link for a NEW password, by hand while no mail can go: a customer's person who was here before (password-link.ts).
+  'POST /partners/:partyId/people/:userId/password-link': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
+  'POST /partners/:partyId/people/:userId/password-link/stop': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
   'PATCH /partners/:partyId/people/:userId': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },
   'POST /partners/:partyId/people/:userId/suspend': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },
   'POST /partners/:partyId/people/:userId/reactivate': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },

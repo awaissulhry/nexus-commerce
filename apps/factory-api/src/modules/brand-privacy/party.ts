@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { withoutPerson } from '@nexus/factory-domain/brand-privacy/rules'
 import type { PartyRow, PartyView } from '@nexus/factory-domain/parties/contracts'
 import type { PartyRole } from '@nexus/factory-domain/parties/rules'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
@@ -8,9 +9,11 @@ import { designersSeeAlways } from './facts'
 
 /**
  * N22 (owner round 2026-12-17, session 6): a customer's record for a factory person who reads its orders only while on them (the Factory
- * designer). The customer's addresses and its people's e-mail and phone are its own: hidden, until its Admin shares the addresses with
- * designers always. A rider or a team member under a brand (Party.teamPartyId) is that brand's end customer: hidden until the brand's
- * Admin shares its customers' contact details. Names stay. A supplier's record is the factory's own: unchanged.
+ * designer). The customer's addresses are its own: hidden, until its Admin shares the addresses with designers always. A rider or a team
+ * member under a brand (Party.teamPartyId) is that brand's end customer: hidden until the brand's Admin shares its customers' contact
+ * details. Names stay. A supplier's record is the factory's own: unchanged.
+ * The designer's wall (factory-domain threads/designer/contact): a way to reach a person of the customer — an e-mail address, a phone
+ * number, the certified mail of its tax identity, its web address — is never the factory designer's, whatever is shared.
  *
  *   partyFor    the record (GET /parties/:partyId)
  *   partyRowFor a row of the list: never the city for such a reader (the record says what is shared)
@@ -33,13 +36,14 @@ export async function partyFor(client: FactoryClient, context: RequestContext, p
   if (!readsAsDesignerOf(context, party)) return party
   const { teamPartyId } = await client.party.findUniqueOrThrow({ where: { id: party.id }, select: { teamPartyId: true } })
   const sees = await designersSeeAlways(client, teamPartyId ?? party.id)
-  if (teamPartyId === null ? sees.address : sees.endCustomer) return party
-  return {
+  const addresses = teamPartyId === null ? sees.address : sees.endCustomer
+  const reached = {
     ...party,
-    city: null,
-    addresses: [],
+    website: null,
     contacts: party.contacts.map((contact) => ({ ...contact, email: null, phone: null })),
-    viesChecks: party.viesChecks.map((check) => ({ ...check, traderAddress: null })),
+    addresses: party.addresses.map(withoutPerson),
+    taxIdentities: party.taxIdentities.map((identity) => ({ ...identity, pec: null })),
     detailsHidden: true,
   }
+  return addresses ? reached : { ...reached, city: null, addresses: [], viesChecks: party.viesChecks.map((check) => ({ ...check, traderAddress: null })) }
 }

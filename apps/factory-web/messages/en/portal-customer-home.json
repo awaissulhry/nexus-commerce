@@ -29,7 +29,9 @@
     "noSubject": "No subject yet",
     "late": "Late",
     "empty": "No order in work.",
-    "failed": "Your orders could not be read."
+    "failed": "Your orders could not be read.",
+    "titleFirst": "Your orders",
+    "emptyFirst": "No order yet. Your first one stands here, with its picture and its place in the factory."
   },
   "waiting": {
     "title": "Waiting for you",
@@ -226,6 +228,12 @@
     }
   },
   "start": {
-    "ask": "Ask a question"
+    "title": "Start here",
+    "order": "Send your first order",
+    "orderHint": "Write it like a mail. Add photos or a PDF.",
+    "chat": "Say hello to the factory",
+    "chatHint": "The chat is open.",
+    "people": "Add a colleague",
+    "peopleHint": "You choose what they see."
   }
 }

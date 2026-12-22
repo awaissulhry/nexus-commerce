@@ -40,6 +40,8 @@ import { getRiders, setTeam } from './riders/riders'
 // F-CA-S5 (ca-s S.5; Owner decision D3): the usage read of the People & addresses tab.
 import { getPartyUsageContract } from './contract'
 import { getPartyUsage } from './usage'
+import { newCustomerContract, newCustomerLookContract, newCustomerReadyContract, undoNewCustomerContract } from './new-customer/contract'
+import { createNewCustomer, lookAtNewCustomer, newCustomerReady, undoNewCustomer } from './new-customer/new-customer'
 
 /**
  * Customers and suppliers (parties module, B-W1-07; A2 SCR-032 "Customers", SCR-033 "Customer record", SCR-056
@@ -54,6 +56,12 @@ export default defineRoutes('parties', manifest, async (app) => {
   app.get('/parties/:partyId', { schema: getPartyContract }, async (request) => ({ party: await getParty(request, request.params.partyId) }))
 
   app.post('/parties', { schema: createPartyContract }, async (request, reply) => reply.code(201).send({ party: await createParty(request, request.body, idempotencyKeyFrom(request)) }))
+
+  // A new customer from one window: the brand, the person who orders, their login (new-customer/new-customer.ts).
+  app.get('/parties/new-customer/ready', { schema: newCustomerReadyContract }, async (request) => newCustomerReady(app, request, request.query.companyId))
+  app.post('/parties/new-customer/look', { schema: newCustomerLookContract }, async (request) => lookAtNewCustomer(request, request.body))
+  app.post('/parties/new-customer', { schema: newCustomerContract }, async (request, reply) => reply.code(201).send(await createNewCustomer(app, request, request.body, idempotencyKeyFrom(request))))
+  app.post('/parties/:partyId/new-customer/undo', { schema: undoNewCustomerContract }, async (request) => undoNewCustomer(app, request, request.params.partyId, request.body, idempotencyKeyFrom(request)))
 
   app.patch('/parties/:partyId', { schema: updatePartyContract }, async (request) => ({ party: await updateParty(request, request.params.partyId, request.body, idempotencyKeyFrom(request)) }))
 

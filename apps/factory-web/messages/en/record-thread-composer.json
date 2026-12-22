@@ -27,6 +27,7 @@
     "amount": "Fix the amount first: a number, at most two decimals",
     "amountFloor": "An amount stays in the office: untick “For the floor” or take the amount off",
     "floorPrice": "Held: “{found}” looks like a price, and the floor never sees money. Take it out, or write it as an office note’s amount",
+    "floorOver": "This work is finished: the floor reads no new note about it. Take the reply off to write to the work that still runs",
     "namesOther": "The text names another customer: change it, or tick “This text names no other customer”."
   },
   "box": {
@@ -47,7 +48,9 @@
     "correction": "A correction goes the way its message went: this is a new message now, not a correction.",
     "numbers": "The customer reads its own numbers, never the office’s: changed in this message: {numbers}.",
     "about": "The reference stays in office notes: taken off this message.",
-    "quote": "An office note's quote never goes to the customer: taken off."
+    "quote": "An office note's quote never goes to the customer: taken off.",
+    "floorReply": "You answer a message of the floor there, not here: the reply is taken off.",
+    "replyFloor": "The floor reads only its own messages: the reply is taken off."
   },
   "floor": {
     "label": "For the floor",
@@ -126,13 +129,28 @@
   },
   "refusal": {
     "NO_WORK_ORDER": "This order has no work order yet: nothing went to the floor.",
+    "WORK_ORDER_OVER": "This work is finished: the floor reads no new note about it.",
     "FLOOR_PRICE": "The floor never reads a price. Take the amount out of the words.",
     "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
     "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
-    "other": "It could not be sent. Try again."
+    "other": "It could not be sent. Try again.",
+    "SOLVED": "Somebody answered this question already.",
+    "CANCELLED": "The worker took this question back.",
+    "ANSWER_NOT_A_PICTURE": "Only a picture goes to the worker’s phone. Take the other file off.",
+    "ANSWER_NOT_FOR_THE_FLOOR": "This file never goes to the floor: it holds prices or a person’s measures. Take it off.",
+    "ANSWER_NOT_YOURS": "Send a picture you added yourself.",
+    "ANSWER_OTHER_SITE": "This picture is with another site’s floor already. Add it again."
   },
   "placeholderBridge": "Write to the customer and the floor…",
   "placeholderFloor": "Write to the floor…",
-  "placeholderBridgePortal": "Write…"
+  "placeholderBridgePortal": "Write…",
+  "ask": {
+    "label": "The question you answer",
+    "who": "Answer to the worker",
+    "drop": "Do not answer this question here",
+    "hint": "The worker reads this on the basket they asked about. You may add a picture. The customer does not see it.",
+    "sent": "The worker reads your answer on basket {basket}.",
+    "sentPlain": "The worker reads your answer on their basket."
+  }
 }

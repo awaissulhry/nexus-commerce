@@ -49,7 +49,7 @@ export function PeopleLine({ faces, byCustomerHref }: { readonly faces: readonly
  * owr-s2-18 (prototype rec.js:233 `answer: people.length ? '' : 'No person yet.'`): the counts left for the tab's answer line on top
  * (PeopleLine); the section has no line of its own while it has faces.
  */
-export function PeopleFaces({ faces, customer }: { readonly faces: readonly PersonFace[]; readonly customer: string }) {
+export function PeopleFaces({ faces, customer, onAdd }: { readonly faces: readonly PersonFace[]; readonly customer: string; /** Adds the first person (absent: not for this reader). */ readonly onAdd?: (() => void) | undefined }) {
   const t = useT('customer-people')
   const subOf = (face: PersonFace) => (face.side === 'factory' ? t('faces.factory') : `${face.role ?? t('faces.contact')} · ${customer}`)
   const openDetails = () => {
@@ -63,7 +63,14 @@ export function PeopleFaces({ faces, customer }: { readonly faces: readonly Pers
   return (
     <Section id="people-faces" icon={<Users aria-hidden />} tone="blue" count={faces.length} title={t('faces.title')} info={<p>{t('faces.info')}</p>}>
       {faces.length === 0 ? (
-        <p className="fw-ca-faces-none">{t('faces.none')}</p>
+        <p className="fw-ca-faces-none">
+          {t('faces.none')}{' '}
+          {onAdd && (
+            <Button size="sm" onClick={onAdd}>
+              {t('faces.add')}
+            </Button>
+          )}
+        </p>
       ) : (
         <ul className="fw-ca-faces">
           {faces.map((face) => (

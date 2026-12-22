@@ -1,7 +1,9 @@
 {
   "meta": {
     "title": "Sign in",
-    "privacyTitle": "Privacy notice"
+    "welcomeTitle": "Welcome",
+    "privacyTitle": "Privacy notice",
+    "unsubscribeTitle": "Your e-mails"
   },
   "head": {
     "language": "Language",
@@ -15,10 +17,8 @@
   "email": {
     "title": "Sign in to {portal}",
     "titleAnonymous": "Sign in to the portal",
-    "lead": "We send you one e-mail with a sign-in link and a code. No password.",
     "label": "Work e-mail",
-    "hint": "The address you were invited with.",
-    "submit": "Send me a sign-in link",
+    "submit": "Send me a code by e-mail",
     "sending": "Sending the e-mail…",
     "required": "Type your work e-mail.",
     "format": "Type an e-mail like name@company.com",
@@ -37,7 +37,7 @@
   },
   "code": {
     "title": "Check your e-mail",
-    "sent": "If {email} is invited, we sent a link and a code. They work for 15 minutes.",
+    "sent": "If we know {email}, a mail is on its way. Its link and its code work for 15 minutes. You can ask again in 1 minute.",
     "lead": "Open the link in the e-mail, or type the 6-digit code here: on this device, or on the one you read mail on.",
     "label": "Code from the e-mail",
     "hint": "6 digits. You can paste the whole code.",
@@ -111,7 +111,7 @@
     "INVITATION_ENDED": "Your invitation to the {company} portal is no longer valid. Ask {contact} for a new one.",
     "PORTAL_OFF": "The {company} portal is not switched on for your organisation yet. Contact {contact}.",
     "TERMS_NOT_PUBLISHED": "The {company} portal is not open yet: its portal terms are not published. Contact {contact}.",
-    "contactPerson": "your contact at {company}",
+    "contactAnonymous": "the factory",
     "write": "Write an e-mail"
   },
   "office": "I work at the factory",
@@ -121,10 +121,10 @@
     "notFound": "We do not know this portal address. Check the address in your invitation e-mail, or ask the company that invited you."
   },
   "foot": {
-    "invite": "The portal is by invitation. Ask your contact at {company}:",
-    "inviteNoContact": "The portal is by invitation. Ask your contact at {company}.",
+    "invite": "The portal is by invitation. Ask {company}:",
+    "inviteNoContact": "The portal is by invitation. Ask {company}.",
     "inviteAnonymous": "The portal is by invitation. Ask your contact at the company that invited you.",
-    "privacy": "Privacy notice of {company}",
+    "privacy": "Privacy notice",
     "newTab": "opens in a new tab",
     "legal": "Company details"
   },
@@ -141,5 +141,93 @@
   "language": {
     "it": "Italian",
     "en": "English"
+  },
+  "welcome": {
+    "title": "Welcome, {name}",
+    "lead": "Your login for {organisation} at {company}. One time, one minute.",
+    "with": "You sign in with",
+    "agree": "I have read the portal rules of {company} and say yes to them.",
+    "agreeFirst": "Read the portal rules and tick this first.",
+    "read": "Read the portal rules ({label})",
+    "changed": "The portal rules changed just now. Read them again, then press Start.",
+    "start": "Start",
+    "starting": "Opening the portal…",
+    "notYet": "The portal is not open yet",
+    "notYou": "Not {name}? Close this page and tell {company}.",
+    "deadTitle": "This link does not work any more",
+    "deadBody": "A link works once, for 7 days. Were you here before? Then sign in with your password.",
+    "signIn": "Sign in",
+    "failedTitle": "Your link could not be read just now",
+    "failedBody": "It is not used up. Try again in a moment.",
+    "again": "Try again"
+  },
+  "password": {
+    "label": "Password",
+    "fill": "Your phone or computer can fill it in for you.",
+    "required": "Type your password.",
+    "wrong": "The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.",
+    "submit": "Sign in",
+    "signingIn": "Signing in…",
+    "or": "or",
+    "forgot": "I forgot my password",
+    "forgotOrNone": "I forgot my password, or I have none",
+    "keepPhone": "Keep me signed in on this phone",
+    "keepDesk": "Keep me signed in on this computer",
+    "keepHint": "For 30 days. Only for the people of a brand or a shop.",
+    "choose": "Choose a password",
+    "newHint": "At least {min} letters. Three words are good. The factory never sees it.",
+    "good": "Good password",
+    "missing": "Choose a password.",
+    "short": "Use at least {min} letters.",
+    "long": "This password is too long.",
+    "spaces": "A password cannot be only spaces.",
+    "simple": "Use more different letters.",
+    "common": "Too many people use this password. Choose another.",
+    "name": "Do not use your name or e-mail in it.",
+    "company": "Do not use the name of your company or of the factory in it."
+  },
+  "ask": {
+    "action": "Ask for a new link",
+    "title": "Ask {company} for a new link",
+    "lead": "With the link you choose a new password. {company} sends it to you, for example by WhatsApp.",
+    "asking": "Asking…",
+    "failed": "We could not ask right now. Try again in a minute.",
+    "sentTitle": "We passed it on",
+    "sentBody": "If {email} has a login, {company} sees now that you need a new link and sends it to you.",
+    "back": "Back to sign in"
+  },
+  "newPassword": {
+    "title": "A new password, {name}",
+    "leadBy": "{person} made this link for you: your login for {organisation} at {company}.",
+    "lead": "{company} made this link for you: your login for {organisation}.",
+    "label": "Choose a new password",
+    "submit": "Save and sign in",
+    "saving": "Saving the password…",
+    "note": "Your old password stops working, and your other devices are signed out.",
+    "codeTitle": "Choose a new password",
+    "codeLead": "Type the 6-digit code from the e-mail and your new password.",
+    "noneTitle": "You have no password",
+    "noneBody": "You always sign in with a code by e-mail. The password you typed was not kept.",
+    "noneGoOn": "Go to the portal"
+  },
+  "unsubscribe": {
+    "title": "Stop these e-mails?",
+    "lead": "For {email}. Nothing changes before you press.",
+    "stops": "These stop",
+    "stopped": "Stopped",
+    "stay": "These still come",
+    "stayWhat": "Orders, deliveries and invoices, and your sign-in mails: you need them to work with us.",
+    "action": "Stop these e-mails",
+    "stopping": "Stopping…",
+    "some": "Choose which ones I get",
+    "doneTitle": "These e-mails are stopped",
+    "doneLead": "{email} gets no more of them. Everything stays readable in the portal.",
+    "backHow": "You can switch them on again whenever you like, in your own settings.",
+    "back": "Switch them on again",
+    "saveFailed": "We could not stop them right now. Try again.",
+    "deadTitle": "This link does not work any more",
+    "deadBody": "Sign in to the portal and choose your e-mails under your own settings.",
+    "failedTitle": "The link could not be read just now",
+    "failedBody": "Nothing changed. Try again in a moment."
   }
 }

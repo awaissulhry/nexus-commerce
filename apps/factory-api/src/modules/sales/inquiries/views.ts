@@ -43,6 +43,7 @@ import {
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
+import { SEES_ALL } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
 import { dayOrNull, factsOf, LINE_COLUMNS, may, type InquiryData, type LineData, type Reader } from './store'
 // B-TH-216 (Sales › Incoming): the Picture and Files cells.
 import { inquiryRowExtras, type InquiryRowExtras } from './row-extras'
@@ -307,7 +308,8 @@ export async function inquiryViewOf(db: Reader, context: OfficeContext, row: Inq
   const facts = factsOf(row)
   const manage = may(context, SALES_INQUIRIES_MANAGE, row)
   // N22 (session 6): a reader of their own orders only (the factory's designer) reads no address or e-mail of the customer, unless its Admin shares them.
-  const seesAddress = row.partyId === null || (await officeSees(db, context, { companyId: row.companyId, partyId: row.partyId })).address
+  const sees = row.partyId === null ? SEES_ALL : await officeSees(db, context, { companyId: row.companyId, partyId: row.partyId })
+  const seesAddress = sees.address
   const hasProspect = row.partyId === null || row.prospectName !== null || row.prospectCompany !== null || row.prospectEmail !== null || row.prospectErasedAt !== null
   return {
     ...view!,
@@ -317,7 +319,7 @@ export async function inquiryViewOf(db: Reader, context: OfficeContext, row: Inq
     shipTo: shipTo && seesAddress ? { id: shipTo.id, name: shipTo.name, line1: shipTo.line1, postalCode: shipTo.postalCode, city: shipTo.city, country: shipTo.country, waiting: shipTo.approvalStatus === 'WAITING' } : null,
     note: row.note,
     closeNote: row.closeNote,
-    contact: contact ? { id: contact.id, name: contact.erasedAt ? 'Erased contact' : contact.name, email: seesAddress ? contact.email : null } : null,
+    contact: contact ? { id: contact.id, name: contact.erasedAt ? 'Erased contact' : contact.name, email: seesAddress && sees.people !== false ? contact.email : null } : null,
     // B-TH-016 (PR-30): a prospect's e-mail and phone only for a reader who keeps inquiries.
     prospectDetails: hasProspect
       ? { name: row.prospectName, company: row.prospectCompany, email: manage ? row.prospectEmail : null, phone: manage ? row.prospectPhone : null, lawfulBasis: (row.prospectLawfulBasis as LawfulBasis | null) ?? null, erased: row.prospectErasedAt !== null }

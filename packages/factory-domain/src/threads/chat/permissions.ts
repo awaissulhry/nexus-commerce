@@ -53,7 +53,7 @@ export const THREADS_CHAT_DEFINITIONS = definePermissions('threads', {
   'groups.manageOwn': {
     risk: 'write',
     description:
-      'Start a chat group with a customer’s people; rename, re-picture and add or take out the people of a group you started (never delete one); read every group of the customers you reach; in a chat with the factory floor, show a waiting file to the customer or to the floor.',
+      'Start a chat group with a customer’s people; rename, re-picture and add or take out the people of a group you started (never delete one); read every group of the customers you reach; in a chat with the factory floor, show a waiting file to the customer or to the floor; open and stop the contact of a factory designer with a customer, and pass on what goes between them.',
   },
   'erased.read': {
     risk: 'write',

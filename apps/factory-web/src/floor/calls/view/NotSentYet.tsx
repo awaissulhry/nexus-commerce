@@ -1,0 +1,28 @@
+'use client'
+
+import { Megaphone } from 'lucide-react'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
+import { useT } from '../../../lib/i18n/provider'
+import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
+import '../calls.css'
+
+/**
+ * The call for a person hurt is kept on this device and the office has it not yet: nobody knows of it. It says so in the same words on every
+ * page, with what helps at once: the number of the site, and calling out loud. "Help is called" is never said before the office has the call.
+ */
+export function NotSentYet({ number, ticks }: { readonly number: string; readonly ticks: TickState }) {
+  const t = useT('floor-calls')
+  const fw = useFloorWords('floor-calls')
+  return (
+    <div className="fw-call-unsent" role="alert">
+      <Megaphone aria-hidden />
+      <div>
+        <p className="fw-call-who">{fw('notSent.title')}</p>
+        <p>{t('notSent.do', { number })}</p>
+        <p className="fw-call-unsent-goes">
+          {fw('notSent.goes')} <Ticks state={ticks} />
+        </p>
+      </div>
+    </div>
+  )
+}

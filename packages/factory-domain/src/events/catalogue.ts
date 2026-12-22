@@ -273,6 +273,8 @@ import { events as mtmPhotos } from '../mtm-photos/events'
 import { events as shippingCartons } from '../shipping-cartons/events'
 // B-W2b-386: the shipment queue in depth (shipment.hold_placed, .hold_released, shipment.split, shipping.cut_offs_saved).
 import { events as shippingQueue } from '../shipping-queue/events'
+// Packages a customer asks for (package.moved, package_rule.saved).
+import { events as shippingPackages } from '../shipping-packages/events'
 // B-W2b-389: currencies and exchange rates (currency.changed, currency.rates_changed).
 import { events as currencyEvents } from '../currency/events'
 // B-W2b-390: carriers in depth (shipping.test_mode_changed).
@@ -312,7 +314,7 @@ import { events as costDepth } from '../cost-depth/events'
 import { events as payablesDepth } from '../payables-depth/events'
 // B-W2b-421: custom fields and picklists (custom_field.changed, picklist.changed, custom_value.changed).
 import { events as fields } from '../fields/events'
-// B-W2b-422: templates (document_template.changed, email_template.changed, saved_reply.changed).
+// B-W2b-422: templates (document_look.changed, email_template.changed, saved_reply.changed).
 import { events as templates } from '../templates/events'
 // B-W2b-388: reminders (reminder.set, reminder.came_back, reminder.changed).
 import { events as reminders } from '../reminders/events'
@@ -674,6 +676,7 @@ export const EVENT_DEFINITIONS = [...integration, ...files, ...links, ...threads
   ...shippingCartons,
   // B-W2b-386
   ...shippingQueue,
+  ...shippingPackages,
   // B-W2b-389
   ...currencyEvents,
   // B-W2b-390

@@ -13,6 +13,7 @@ import { databaseNow } from '../../../platform/audit/security-events/record'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { notHiddenFor } from '../../../platform/threads/chat/deleted'
 import { mayOnThread } from '../../../platform/threads/records'
+import { heldThreadIds } from '../../../platform/threads/designer-wall' // the designer's wall
 import { ownersOf } from '../file-acts/acts'
 import { isDraftKeeper, portalReader, type PortalReader } from '../portal-orders/access'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
@@ -167,11 +168,14 @@ async function otherSidesMessages(db: Reader, reader: SeenReader, partyOf: Reado
     const rowId = rowOf.get(`${thread.recordType}:${thread.recordId}`)
     return rowId !== undefined && partyOf.get(rowId) === thread.partyId && (office ? mayOnThread(reader.actor, THREADS_READ, thread.recordType, thread) : can(reader.actor, THREADS_READ, { companyId: thread.companyId, partyId: thread.partyId }))
   })
-  if (threads.length === 0) return out
+  // The designer's wall: a factory designer does not read what the customer writes, so it is no news of theirs.
+  const held = new Set(office ? await heldThreadIds(db, reader.actor, threads.map((thread) => thread.id)) : [])
+  const read = threads.filter((thread) => !held.has(thread.id))
+  if (read.length === 0) return out
   const newest = await db.message.groupBy({
     by: ['threadId'],
     // A quiet line (eventKey) is never news, as it is never unread (platform/threads/reads); a floor message the office shows to the customer is.
-    where: { threadId: { in: threads.map((thread) => thread.id) }, audience: 'PARTNER', authorKind: office ? 'PARTY' : { in: ['USER', 'WORKER'] }, eventKey: null, at: { gt: after }, ...notHiddenFor(reader.personId) },
+    where: { threadId: { in: read.map((thread) => thread.id) }, audience: 'PARTNER', authorKind: office ? 'PARTY' : { in: ['USER', 'WORKER'] }, eventKey: null, at: { gt: after }, ...notHiddenFor(reader.personId) },
     _max: { at: true },
   })
   const rowOfThread = new Map(threads.map((thread) => [thread.id, rowOf.get(`${thread.recordType}:${thread.recordId}`)!]))

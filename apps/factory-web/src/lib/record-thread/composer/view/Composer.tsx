@@ -34,7 +34,7 @@ import {
 // F-SA-282a (B-SA-073): the portal's hold of a text that names another customer, and the writer's tick.
 import { draftAfter, namesOtherAsked, withoutLink } from '../model'
 // F-SA-265 (Discuss): the chip "About: …" in the box's audience words, removable.
-import { aboutWords, withoutAbout } from '../model'
+import { aboutWords, withAsk, withoutAbout } from '../model'
 // F-CP-147 (B-CP-020): the API held words that look like a price — the box warns (no amount repeated) and Send becomes "Send anyway".
 import { namesPriceAsked } from '../model'
 import { NAMES_PRICE_SEND, namesPriceWords } from '../../send-check/model'
@@ -142,7 +142,10 @@ export function Composer(props: ComposerProps) {
   const [announce, setAnnounce] = useState('')
   const lastMode = useRef(draft.mode)
   // owr-s1-5 (5.2): the chat's recording (the app's ONE recorder; 120 s); the note goes to the chip's audience.
-  const voiceTo = voiceAudienceOf(draft)
+  // The designer's wall: a voice note for the customer cannot wait for the office's look, so there is no mic there.
+  const passOn = context.passOn === true && draft.mode === 'portal'
+  const wall = useT('designer-contact')
+  const voiceTo = passOn ? null : voiceAudienceOf(draft)
   const voice = useComposerVoice(props.onVoice && voiceTo ? (take) => props.onVoice?.(take, voiceTo) : undefined)
 
   const state = boxState(context)
@@ -173,7 +176,7 @@ export function Composer(props: ComposerProps) {
     if (lastMode.current === draft.mode && lastAudience.current === audience) return
     lastMode.current = draft.mode
     lastAudience.current = audience
-    setAnnounce(t(hintKey(audience)))
+    setAnnounce(passOn ? wall('composer.hint', { customer: party }) : t(hintKey(audience)))
   }, [draft.mode, audience, t])
 
   if (state === 'closed') {
@@ -274,7 +277,7 @@ export function Composer(props: ComposerProps) {
   const lockedFloor = floorLocked(draft)
 
   const modeWords = (mode: ComposerMode) => (mode === 'note' ? t('mode.note') : mode === 'portal' ? t('mode.portal', { party }) : t(prospect ? 'mode.replyProspect' : 'mode.reply', { party }))
-  const sendLabel = namesPriceAsked(draft) ? sendWords(NAMES_PRICE_SEND) /* F-CP-147 */ : t(sendKey(draft.mode), { party })
+  const sendLabel = passOn ? wall('composer.send') : namesPriceAsked(draft) ? sendWords(NAMES_PRICE_SEND) /* F-CP-147 */ : t(sendKey(draft.mode), { party })
   // ── the "+" rows after the files' (10-design §10): Saved replies · Amount (price grain) · For the floor (work orders) ──
   const more: MenuItemDef[] = [
     ...(props.helpers ? [{ id: 'replies', label: helperWords('replies.label'), onSelect: () => void openReplies() }] : []),
@@ -315,6 +318,11 @@ export function Composer(props: ComposerProps) {
       <Euro size={14} aria-hidden />
       <span>{sendWords(namesPriceWords(draft.mode).key)}</span>
     </p>
+  ) : draft.ask ? (
+    // The worker's question these words answer: its basket, never "Which work order?".
+    <LinkBar label={t('ask.label')} drop={{ label: t('ask.drop'), onDrop: () => props.onDraft(withAsk(draft, null), []) }}>
+      <ReplyLine who={t('ask.who')} line={[draft.ask.basket, draft.ask.what].filter(Boolean).join(' · ')} />
+    </LinkBar>
   ) : link ? (
     <LinkBar
       tone={quote?.tone}
@@ -352,7 +360,7 @@ export function Composer(props: ComposerProps) {
   const audiences = audiencesOf(context, modes)
   const pick = (next: Audience) => {
     if (lockedFloor && next !== 'floor') return
-    const made = draftForAudience(draft, next, modes, context.people)
+    const made = draftForAudience(draft, next, modes, context.people, context.recordType === 'SalesOrder')
     props.onDraft(made.draft, made.notes)
     mention.current?.focus()
   }
@@ -397,7 +405,7 @@ export function Composer(props: ComposerProps) {
     return (
       <button key={one} type="button" className={cls} aria-pressed={pressed} title={title} disabled={lockedFloor && one !== 'floor'} onClick={() => pick(one)}>
         <Icon size={12} aria-hidden />
-        <span>{t(`aud.${one}`)}</span>
+        <span>{one === 'customer' && context.passOn ? wall('composer.aud', { customer: party }) : t(`aud.${one}`)}</span>
         {/* The floor's rule for a screen reader too (a title alone is hover-only). */}
         {title ? <span className="nds-vh">{` ${title}`}</span> : null}
       </button>
@@ -408,7 +416,7 @@ export function Composer(props: ComposerProps) {
   const hint = audiences.length > 0 ? (
     <p className={`fw-rt-cx-hint is-${AUDIENCE_TONE[audience]}`}>
       <HintIcon size={12} aria-hidden />
-      {t(bridge && audience === 'customer' ? 'hint.bridge' : hintKey(audience))}
+      {passOn ? wall('composer.hint', { customer: party }) : draft.ask ? t('ask.hint') : t(bridge && audience === 'customer' ? 'hint.bridge' : hintKey(audience))}
     </p>
   ) : null
 

@@ -50,7 +50,7 @@ describe('BA-1 the band of a Sent order', () => {
     // owr-s1-r5-3: + send (what "Send the design for approval" sends: the request's own picture and its customer's language).
     expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'send', 'subject', 'version', 'withDesigner'])
     expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
-    expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1 }, may: { confirm: true, picture: true } })
+    expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1, name: 'Seed Racing' }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE')`, values: [newId(), w.tenant, w.ids.rq1, w.people.designer] }])
     const designer = await band('designer')
@@ -152,11 +152,12 @@ describe('BA-6 owr-s2-f1 — Customer on hold, "The designer helps", Give the gr
   ]
   const partyOf = async (orderId: string) => (await w.admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.partyId
 
-  it('the order read says withDesigner while the customer\'s Factory designer follows it (BA-4 put the designer on SEED-SO-0001)', async () => {
+  it('the order read says withDesigner while the customer\'s Factory designer, or who the office gave it to, follows it (BA-4 put the designer on SEED-SO-0001)', async () => {
     await w.planted(designerOf(await partyOf(w.ids.so1), w.people.designer))
     expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(true)
+    // The office gave it by hand (BA-4): with the designer whether or not they are the customer's own (designer-helps.ts `given`).
     await w.planted(designerOf(await partyOf(w.ids.so1), null))
-    expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(false)
+    expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(true)
   })
 
   it('ONE press (no person): the order goes to its customer\'s Factory designer; a customer with none refuses in words, nothing written', async () => {

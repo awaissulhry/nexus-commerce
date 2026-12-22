@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { partnerTemplateOf } from '../auth/roles/templates'
-import { addressFor, designerSees, HIDDEN_ADDRESS, isBrandPaper, isDesignerShareWhat, isHiddenAddress, PRIVACY_WORDS, readsAsDesigner, SEES_ALL, SEES_NOTHING, type DesignerShareFact } from './rules'
+import { addressFor, designerSees, HIDDEN_ADDRESS, isBrandPaper, isDesignerShareWhat, isHiddenAddress, PRIVACY_WORDS, readsAsDesigner, SEES_ALL, SEES_NOTHING, withoutPerson, type DesignerShareFact } from './rules'
 
 /** N22 (owner round 2026-12-17, session 6): what a designer sees, in every case. */
 const ORDER = { recordType: 'SalesOrder', recordId: 'order-1' } as const
@@ -62,6 +62,15 @@ describe('the marker of a hidden address', () => {
     expect(addressFor(null, SEES_NOTHING)).toBeNull()
   })
 
+  it('a shared address read without its person (the factory\'s designer, whatever is shared): never who receives, a phone, an e-mail, the driver\'s words', () => {
+    const address = { name: 'Seed Racing', contactName: 'Made-up Rita', phone: '+39 000 0000', email: 'rita@brand.example', deliveryNotes: 'Ring Rita', line1: 'Via Esempio 1', city: 'Modena' }
+    const bare = { name: 'Seed Racing', contactName: null, phone: null, email: null, deliveryNotes: null, line1: 'Via Esempio 1', city: 'Modena' }
+    expect(addressFor(address, { address: true, people: false })).toEqual(bare)
+    expect(withoutPerson({ city: 'Modena' })).toEqual({ city: 'Modena' }) // a field it does not have stays out
+    expect(withoutPerson(null)).toBeNull()
+    expect(addressFor(address, { address: false, people: false })).toBe(HIDDEN_ADDRESS)
+  })
+
   it('is known only by its whole shape: a real address with a field of that name is an address', () => {
     expect(isHiddenAddress(HIDDEN_ADDRESS)).toBe(true)
     expect(isHiddenAddress(JSON.parse(JSON.stringify(HIDDEN_ADDRESS)))).toBe(true)
@@ -78,6 +87,7 @@ describe('a shipment\u2019s papers', () => {
   it('a shipment, a parcel and a DDT of a shipment, a repair or a return are the brand\u2019s; a workshop\u2019s or a supplier\u2019s DDT is not', () => {
     expect(isBrandPaper('Shipment')).toBe(true)
     expect(isBrandPaper('Parcel')).toBe(true)
+    expect(isBrandPaper('Package')).toBe(true)
     expect(isBrandPaper('Ddt', { shipmentId: 'shipment', sourceType: null })).toBe(true)
     expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'RepairOrder' })).toBe(true)
     expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'ReturnAuthorisation' })).toBe(true)

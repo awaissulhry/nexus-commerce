@@ -91,6 +91,8 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   // B-W2b-GF1 (G274): a person's data package deleted on its date (an early run deletes nothing the next tick would not).
   job('privacy.purgePackages', '41 * * * *', 'check'),
   job('shipping.closeDays', '50 * * * *', 'check'),
+  // A change of a package that its customer has not answered for two days: one reminder to them (at its hour only).
+  job('shipping.packageReminder', '27 * * * *', 'schedule'),
   // B-W2b-435: the owner's morning e-mail and the report e-mails people asked for (they mail people at their time).
   job('insights.ownerDigest', '*/15 * * * *', 'schedule'),
   job('insights.reportMail', '*/15 * * * *', 'schedule'),

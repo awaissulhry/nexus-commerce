@@ -4,7 +4,8 @@ import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { followersOf } from '../../threads/followers'
 import { recordLabelOf } from '../../threads/labels'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
-import { mayOnThread } from '../../threads/records'
+import { mayOnConversation, officeReaderOf } from '../../threads/order-wall'
+import { readsMessage } from '../../threads/designer-wall' // the designer's wall
 import { wallScopeOf } from '../../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's thread is told through its customer
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
 // ---- B-SA-051: a change note's face and batch.
@@ -99,12 +100,14 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       const payload = payloadOf('thread.user_mentioned').parse(raw) as unknown as { threadId: string; messageId: string; userId: string; authorId: string | null; batchId?: string }
       const thread = await threadOf(context, payload.threadId)
       const reader = thread ? await context.reader(payload.userId) : null
-      if (!thread || !reader || !mayOnThread(reader.actor, THREADS_READ, thread.recordType, await wallScopeOf(context.tx, thread))) return []
+      if (!thread || !reader || !(await mayOnConversation(context.tx, officeReaderOf(reader.actor, payload.userId), THREADS_READ, { type: thread.recordType, id: thread.recordId }, await wallScopeOf(context.tx, thread)))) return []
       const label = await recordLabelOf(context.tx, thread.recordType, thread.recordId)
       if (label === null) return []
       // ---- B-CP-079 (lead pick B6): the note of a customer's ask (its own shape) reads "<customer> asks you, the factory designer, on
       // <record>" — the customer by its name (the reader reads its record), never the note's excerpt.
-      const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { direction: true, authorKind: true, authorName: true } })
+      const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { direction: true, authorKind: true, authorName: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true } })
+      // The designer's wall: a mention in words this designer does not read rings nothing.
+      if (message && !readsMessage(reader.actor, thread.recordType, await wallScopeOf(context.tx, thread), message)) return []
       const party = message?.authorKind === 'SYSTEM' && thread.partyId !== null ? await context.tx.party.findUnique({ where: { id: thread.partyId }, select: { legalName: true, tradeName: true } }) : null
       const customer = party ? (party.tradeName ?? party.legalName) : null
       const asked = message !== null && customer !== null && isDesignerAskNote(message, customer) ? { customer } : null
@@ -134,7 +137,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       if (!thread) return []
       const followers = await followersOf(context.tx, { type: thread.recordType, id: thread.recordId })
       if (followers.length === 0) return []
-      const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { authorKind: true, authorId: true, mentionedUserIds: true, /* B-SA-051 */ bodyText: true } })
+      const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { authorKind: true, authorId: true, mentionedUserIds: true, /* B-SA-051 */ bodyText: true, /* the designer's wall */ audience: true, eventKey: true } })
       if (!message) return []
       const authorId = message.authorKind === 'USER' ? message.authorId : null
       const label = await recordLabelOf(context.tx, thread.recordType, thread.recordId)
@@ -148,10 +151,11 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       const told = payload.approvalRequestId ? await toldOfAnswer(context, payload.approvalRequestId) : payload.direction === 'INBOUND' && thread.recordType === 'SalesOrder' ? await toldOfAsk(context, payload.messageId) : null
       for (const userId of followers) {
         if (userId === actorId || message.mentionedUserIds.includes(userId)) continue
-        if (change && payload.alreadyTold?.includes(userId)) continue // B-SA-052: one act, one bell item per person
+        if (payload.alreadyTold?.includes(userId)) continue // B-SA-052: one act, one bell item per person
         if (told?.has(userId)) continue // owr-s3-asks
         const reader = await context.reader(userId)
-        if (!reader || !mayOnThread(reader.actor, THREADS_READ, thread.recordType, scope)) continue
+        if (!reader || !(await mayOnConversation(context.tx, officeReaderOf(reader.actor, userId), THREADS_READ, { type: thread.recordType, id: thread.recordId }, scope))) continue
+        if (!readsMessage(reader.actor, thread.recordType, scope, message)) continue // the designer's wall: the customer's words are not told
         drafts.push({
           userId,
           category: 'FOLLOWING',

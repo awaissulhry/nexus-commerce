@@ -1,7 +1,9 @@
 {
   "meta": {
     "title": "Accesso",
-    "privacyTitle": "Informativa privacy"
+    "welcomeTitle": "Il vostro accesso",
+    "privacyTitle": "Informativa privacy",
+    "unsubscribeTitle": "Le vostre e-mail"
   },
   "head": {
     "language": "Lingua",
@@ -15,10 +17,8 @@
   "email": {
     "title": "Accedi a {portal}",
     "titleAnonymous": "Accedi al portale",
-    "lead": "Vi mandiamo una e-mail con un link di accesso e un codice. Nessuna password.",
     "label": "E-mail di lavoro",
-    "hint": "L'indirizzo con cui siete stati invitati.",
-    "submit": "Mandami il link di accesso",
+    "submit": "Mandatemi un codice per e-mail",
     "sending": "Invio dell'e-mail…",
     "required": "Scrivete la vostra e-mail di lavoro.",
     "format": "Scrivete un'e-mail come nome@azienda.it",
@@ -37,7 +37,7 @@
   },
   "code": {
     "title": "Controllate la vostra e-mail",
-    "sent": "Se {email} ha un invito, abbiamo mandato un link e un codice. Valgono 15 minuti.",
+    "sent": "Se conosciamo {email}, una e-mail è in arrivo. Il link e il codice valgono 15 minuti. Potete chiedere di nuovo tra 1 minuto.",
     "lead": "Aprite il link nell'e-mail, oppure scrivete qui il codice di 6 cifre: su questo dispositivo o su quello dove leggete la posta.",
     "label": "Codice dall'e-mail",
     "hint": "6 cifre. Potete incollare il codice intero.",
@@ -64,7 +64,7 @@
     "failed": "L'accesso non è riuscito per un problema nostro. Riprovate."
   },
   "first": {
-    "title": "Benvenuti in {portal}",
+    "title": "Buongiorno da {portal}",
     "lead": "Due brevi conferme, solo questa prima volta. Potete cambiarle in seguito.",
     "name": "Il vostro nome",
     "nameHint": "Come lo vedono in {company}.",
@@ -111,7 +111,7 @@
     "INVITATION_ENDED": "Il vostro invito al portale {company} non è più valido. Chiedetene uno nuovo a {contact}.",
     "PORTAL_OFF": "Il portale {company} non è ancora attivo per la vostra organizzazione. Contattate {contact}.",
     "TERMS_NOT_PUBLISHED": "Il portale {company} non è ancora aperto: le sue condizioni non sono pubblicate. Contattate {contact}.",
-    "contactPerson": "il vostro referente in {company}",
+    "contactAnonymous": "chi vi ha dato l’accesso",
     "write": "Scrivi un'e-mail"
   },
   "office": "Lavoro in fabbrica",
@@ -121,10 +121,10 @@
     "notFound": "Non conosciamo questo indirizzo del portale. Controllate l'indirizzo nell'e-mail di invito, o chiedete all'azienda che vi ha invitati."
   },
   "foot": {
-    "invite": "Il portale è su invito. Chiedete al vostro referente in {company}:",
-    "inviteNoContact": "Il portale è su invito. Chiedete al vostro referente in {company}.",
+    "invite": "Il portale è su invito. Chiedete a {company}:",
+    "inviteNoContact": "Il portale è su invito. Chiedete a {company}.",
     "inviteAnonymous": "Il portale è su invito. Chiedete al vostro referente nell'azienda che vi ha invitati.",
-    "privacy": "Informativa privacy di {company}",
+    "privacy": "Informativa privacy",
     "newTab": "si apre in una nuova scheda",
     "legal": "Dati dell'azienda"
   },
@@ -141,5 +141,93 @@
   "language": {
     "it": "italiano",
     "en": "inglese"
+  },
+  "welcome": {
+    "title": "Buongiorno, {name}",
+    "lead": "Il vostro accesso per {organisation} da {company}. Una volta sola, un minuto.",
+    "with": "Entrate con",
+    "agree": "Ho letto le regole del portale di {company} e le accetto.",
+    "agreeFirst": "Leggete le regole del portale e mettete la spunta.",
+    "read": "Leggete le regole del portale ({label})",
+    "changed": "Le regole del portale sono appena cambiate. Leggetele di nuovo, poi premete Iniziate.",
+    "start": "Iniziate",
+    "starting": "Apertura del portale…",
+    "notYet": "Il portale non è ancora aperto",
+    "notYou": "Non siete {name}? Chiudete questa pagina e avvisate {company}.",
+    "deadTitle": "Questo link non funziona più",
+    "deadBody": "Un link vale una volta sola, per 7 giorni. Siete già stati qui? Allora entrate con la vostra password.",
+    "signIn": "Entrate",
+    "failedTitle": "Il vostro link non si è potuto leggere adesso",
+    "failedBody": "Non è stato usato. Riprovate tra un momento.",
+    "again": "Riprovate"
+  },
+  "password": {
+    "label": "Password",
+    "fill": "Il telefono o il computer può scriverla per voi.",
+    "required": "Scrivete la vostra password.",
+    "wrong": "L’e-mail o la password è sbagliata. Dopo 5 tentativi sbagliati l’accesso aspetta un minuto o più.",
+    "submit": "Entrate",
+    "signingIn": "Accesso in corso…",
+    "or": "oppure",
+    "forgot": "Ho dimenticato la password",
+    "forgotOrNone": "Ho dimenticato la password, o non ne ho una",
+    "keepPhone": "Restate collegati su questo telefono",
+    "keepDesk": "Restate collegati su questo computer",
+    "keepHint": "Per 30 giorni. Solo per le persone di un marchio o di un negozio.",
+    "choose": "Scegliete una password",
+    "newHint": "Almeno {min} lettere. Tre parole vanno bene. La fabbrica non la vede mai.",
+    "good": "Password buona",
+    "missing": "Scegliete una password.",
+    "short": "Usate almeno {min} lettere.",
+    "long": "Questa password è troppo lunga.",
+    "spaces": "Una password non può essere fatta di soli spazi.",
+    "simple": "Usate più lettere diverse.",
+    "common": "Troppe persone usano questa password. Sceglietene un’altra.",
+    "name": "Non usate il vostro nome o la vostra e-mail.",
+    "company": "Non usate il nome della vostra azienda o della fabbrica."
+  },
+  "ask": {
+    "action": "Chiedete un nuovo link",
+    "title": "Chiedete a {company} un nuovo link",
+    "lead": "Con il link scegliete una nuova password. {company} ve lo manda, per esempio con WhatsApp.",
+    "asking": "Richiesta in corso…",
+    "failed": "Non riusciamo a chiederlo adesso. Riprovate tra un minuto.",
+    "sentTitle": "L’abbiamo segnalato",
+    "sentBody": "Se {email} ha un accesso, {company} ora vede che vi serve un nuovo link e ve lo manda.",
+    "back": "Torna all’accesso"
+  },
+  "newPassword": {
+    "title": "Una nuova password, {name}",
+    "leadBy": "{person} ha preparato questo link per voi: il vostro accesso per {organisation} da {company}.",
+    "lead": "{company} ha preparato questo link per voi: il vostro accesso per {organisation}.",
+    "label": "Scegliete una nuova password",
+    "submit": "Salvate ed entrate",
+    "saving": "Salvataggio della password…",
+    "note": "La vecchia password non vale più e gli altri vostri dispositivi vengono scollegati.",
+    "codeTitle": "Scegliete una nuova password",
+    "codeLead": "Scrivete il codice di 6 cifre dell’e-mail e la vostra nuova password.",
+    "noneTitle": "Non avete una password",
+    "noneBody": "Accedete sempre con un codice via e-mail. La password che avete scritto non è stata salvata.",
+    "noneGoOn": "Vai al portale"
+  },
+  "unsubscribe": {
+    "title": "Fermare queste e-mail?",
+    "lead": "Per {email}. Non cambia nulla prima che premiate.",
+    "stops": "Queste si fermano",
+    "stopped": "Fermate",
+    "stay": "Queste arrivano ancora",
+    "stayWhat": "Ordini, consegne e fatture, e le e-mail di accesso: vi servono per lavorare con noi.",
+    "action": "Fermate queste e-mail",
+    "stopping": "Un momento…",
+    "some": "Scelgo io quali ricevere",
+    "doneTitle": "Queste e-mail sono fermate",
+    "doneLead": "{email} non le riceve più. Tutto resta leggibile nel portale.",
+    "backHow": "Potete riattivarle quando volete, nelle vostre impostazioni.",
+    "back": "Riattivatele",
+    "saveFailed": "Non riusciamo a fermarle adesso. Riprovate.",
+    "deadTitle": "Questo link non funziona più",
+    "deadBody": "Entrate nel portale e scegliete le vostre e-mail nelle vostre impostazioni.",
+    "failedTitle": "Il link non si è potuto leggere adesso",
+    "failedBody": "Non è cambiato nulla. Riprovate tra un momento."
   }
 }

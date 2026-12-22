@@ -50,6 +50,8 @@ export interface PeopleListModel {
   readonly problem: boolean
   /** The office owner's link to People by customer; null: no link. */
   readonly peopleByCustomerHref: string | null
+  /** The designer's wall (office): a factory designer's contact with this chat's customer, with its small menu; null or absent: nothing on that row. */
+  readonly contactOf?: (person: PersonRow) => ReactNode
 }
 
 export interface PeopleListActions {
@@ -73,11 +75,12 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
     if (model.addOpen && Array.isArray(model.candidates)) firstAdd.current?.focus()
   }, [model.addOpen, model.candidates])
 
-  const row = (face: Face, end: ReactNode, isNew: boolean, extraName: ReactNode = null) => {
+  /** `contact`: a designer's contact with the customer stands in the flag's place (the line under the name says already whose person it is). */
+  const row = (face: Face, end: ReactNode, isNew: boolean, extraName: ReactNode = null, contact: ReactNode = null) => {
     const name = faceName(face, factory)
     const flag = sideFlag(face, door)
     return (
-      <li key={face.key} className={`fw-cpp-p${isNew ? ' is-new' : ''}`}>
+      <li key={face.key} className={`fw-cpp-p${isNew ? ' is-new' : ''}${contact ? ' has-contact' : ''}`}>
         {isFloorFaceKey(face.key) ? (
           // Session 5 N23: a floor person has no profile (the server answers 404): the face alone, no button.
           <FaceTile face={face} px={38} />
@@ -95,7 +98,7 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
           <span className="fw-cpp-p-sub">{faceSub(face, door, lang, office)}</span>
         </span>
         {/* As the prototype's row (flex, wrapping): the flag, then the end — a candidate's "+ Add" falls under the row at 400 px. */}
-        <span className={`fw-cpp-flag fw-cpp-t-${flag.tone}`}>{t(flag.key)}</span>
+        {contact ?? <span className={`fw-cpp-flag fw-cpp-t-${flag.tone}`}>{t(flag.key)}</span>}
         {end}
       </li>
     )
@@ -214,6 +217,7 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
               ) : null,
               isNew,
               isNew ? <span className="fw-cpp-added">{t('info.added')}</span> : null,
+              model.contactOf?.(person) ?? null,
             )
           })}
         </ul>

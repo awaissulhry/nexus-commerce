@@ -3,6 +3,7 @@ import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import type { HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../../tasks/shared/task-api'
@@ -41,6 +42,8 @@ export interface CallFlag {
   readonly spot?: number | null
   /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked, else by its code; absent or null: by the code. */
   readonly to?: 'DESIGNER' | 'TEAM_LEADER' | null
+  /** Who has it on a screen now (floor/calls/heard.ts); absent: an older server. */
+  readonly heard?: HeardWords | null
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed it to the customer; absent: no. */
   readonly withCustomer?: boolean
 }
@@ -55,7 +58,7 @@ export interface HelpRead {
     readonly problem: CallFlag | null
     readonly ask: CallFlag | null
     /** owr-s5-14: `callId` — the ask it answers (absent: an older server). */
-    readonly answer: { readonly callId?: string; readonly words: string; readonly at: string } | null
+    readonly answer: { readonly callId?: string; readonly words: string; readonly at: string; readonly pictures?: readonly { readonly fileId: string; readonly src: string }[] } | null
   }
   readonly notes: readonly { readonly at: string; readonly words: string; readonly fileIds: readonly string[] }[]
 }
@@ -96,7 +99,8 @@ export function raisePayload(typeId: string, read: Pick<HelpRead, 'basket'>, ask
 }
 
 /**
- * One tap tells it: the office's answer at once, or the same action kept on the phone under the same id. owr-s5-24 step 7 (look F6 (2)):
+ * One tap tells it: the office's answer at once, or the same action kept on the phone under the same id, also when the office is busy or
+ * fails: a call for help is never lost to an error. owr-s5-24 step 7 (look F6 (2)):
  * `note` — the basket's code and the call type's code, kept on this device for My record when it went at once (never sent).
  */
 export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, payload: Readonly<Record<string, unknown>>, note?: SentNote): Promise<OnlineFirst<TaskOutcome<Raised>>> {
@@ -104,6 +108,7 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
     online,
     kind: CALL_SEND,
     payload,
+    keepsWhenBusy: true,
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/calls/station', { body: { ...payload, clientEventId }, schema: raisedSchema, idempotencyKey: clientEventId }),
     ...(note ? { note } : {}),
   })

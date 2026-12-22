@@ -1,5 +1,4 @@
 import type { ComposedDocument } from '../../documents/compose'
-import type { ColumnKey } from '../../documents/layouts'
 import type { DocumentLanguage } from '../../documents/model'
 
 /**
@@ -12,7 +11,7 @@ import type { DocumentLanguage } from '../../documents/model'
  * and this step strips the zero columns so none is printed either.
  */
 
-const PRICED: readonly ColumnKey[] = ['unitPrice', 'discount', 'vat', 'amount']
+const PRICED: readonly string[] = ['unitPrice', 'discount', 'vat', 'amount']
 
 /** The layout id the copy names in its metadata (the PURCHASE_ORDER layout without its priced columns). */
 export const PRICE_FREE_LAYOUT = 'PURCHASE_ORDER/1-NO-PRICES'

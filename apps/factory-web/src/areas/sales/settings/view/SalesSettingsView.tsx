@@ -579,7 +579,7 @@ function NumberingCard({ model }: { model: SalesSettingsModel }) {
           </ReadFirst>
         )}
         <p>
-          <Link className="fw-q-link fw-ss-link" href={`${model.prefix}/admin/documents`}>
+          <Link className="fw-q-link fw-ss-link" href={`${model.prefix}/admin/documents?view=numbers`}>
             {t('numbering.link')} <ExternalLink size={12} aria-hidden />
           </Link>
         </p>

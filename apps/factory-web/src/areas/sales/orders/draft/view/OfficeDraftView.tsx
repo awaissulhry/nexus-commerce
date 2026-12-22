@@ -56,7 +56,7 @@ import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
 import { bandTagsOf } from '../../record/band/model'
-import { designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
+import { designSendKey, designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
 import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
@@ -413,6 +413,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           {textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null}
           {/* owr-s1-r5-3: the design send's refusal in words, and its link once when no e-mail carried it (the confirmed order's SendDesignDoor). */}
           {model.design?.problem ? <Banner tone="danger" title={model.design.problem} /> : null}
+          {model.design?.withOffice ? <Banner tone="success" title={f('design.withOffice')} /> : null}
           {model.design?.linkOnce ? (
             <Banner tone="warning" title={f('design.linkOnce')}>
               <LinkOnce url={model.design.linkOnce} />
@@ -491,7 +492,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
         primary: designerSends && model.design?.send ? (
           <Button size="sm" variant="primary" heldReason={model.design.send.held} onClick={model.design.send.onSend}>
-            <Send size={14} aria-hidden /> {f('design.send')}
+            <Send size={14} aria-hidden /> {f(designSendKey(model.design.send.toOffice))}
           </Button>
         ) : confirmable ? (
           <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">

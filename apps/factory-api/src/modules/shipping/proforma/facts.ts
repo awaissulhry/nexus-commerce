@@ -2,12 +2,14 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import type { DocumentLanguage, DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
+import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { customsDescription, prepaymentLineText, prepaymentNames, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
 import { Dec, parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { companyBankDetails } from '../../sales/deposits/deposits'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
 
@@ -38,7 +40,6 @@ export interface ProformaFacts extends ProformaRecord {
 
 const str = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 const dayOf = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
-const languageOf = (value: unknown): DocumentLanguage => (value === 'en' ? 'en' : 'it')
 
 function postalOf(value: unknown): (PostalAddress & { name?: string | null }) | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
@@ -99,7 +100,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   )
   const parcels = await db.parcel.findMany({ where: { shipmentId }, select: { grossWeightKg: true } })
   const live = await db.ddt.findFirst({ where: { shipmentId, cancellations: { none: {} } }, select: { number: true } })
-  const language = languageOf(order?.language)
+  const language = paperLanguageOf(order?.language)
   const problems: string[] = []
   if (shipment.status === 'CANCELLED') problems.push(`${shipment.number} is cancelled: it has no proforma.`)
 
@@ -201,7 +202,7 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
   const cells = Array.isArray(round.cells) ? (round.cells as { colourwayId?: unknown; size?: unknown; quantity?: unknown }[]) : []
   const colourIds = [...new Set(cells.flatMap((cell) => (typeof cell.colourwayId === 'string' ? [cell.colourwayId] : [])))]
   const colours = new Map((colourIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
-  const language = languageOf(party?.language)
+  const language = paperLanguageOf(party?.language)
   const problems: string[] = []
   if (shipment.direction !== 'OUTBOUND') problems.push('This sample shipment comes back to us: a proforma goes with samples we send.')
   const pieces = cells.reduce((sum, cell) => sum + (typeof cell.quantity === 'number' ? cell.quantity : 0), 0)
@@ -262,7 +263,9 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       ? await db.quoteLine.findFirst({ where: { versionId: request.quoteVersionId }, select: { vatRatePct: true, vatNature: true }, orderBy: { seq: 'asc' } })
       : null
   const party = await db.party.findUnique({ where: { id: request.partyId }, select: { legalName: true } })
-  const language = languageOf(order?.language ?? version?.language)
+  const language = paperLanguageOf(order?.language ?? version?.language)
+  // A paper that asks for a payment says where to pay it.
+  const bank = await companyBankDetails(db, request.companyId)
   const problems: string[] = []
   if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? 'This deposit is paid: its invoice is the document now.' : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
   // Undecided VAT (no tax details yet): the amount asked, and that VAT is added later.
@@ -297,6 +300,7 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: order?.paymentTerms ?? null,
       facts: { dueDate: dayOf(request.dueDate) },
+      payment: bank ? { method: 'MP05', bank } : null,
     },
   }
 }

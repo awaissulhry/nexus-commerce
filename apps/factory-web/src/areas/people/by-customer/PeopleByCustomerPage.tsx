@@ -34,6 +34,7 @@ import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { ListFilterBar, NoRowsWithFilters } from '../../../list-frame/filters/ListFilterBar'
 import { listFilter, rowChoices, termOfAddress } from '../../../list-frame/filters/model'
+import { OpenContacts } from '../../../lib/designer-contact/OpenContacts'
 import { PageRefused } from '../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
 import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, shownUnder, withEvery, withExtra, withTick, workRightOf } from './model'
@@ -332,6 +333,9 @@ function Page() {
       )}
 
       {value && value.people.length > 0 && <ExtraRights read={value} write={write} busy={busy} t={t} onExtra={(userId, right, on) => void onExtra(userId, right, on)} />}
+
+      {/* The designer's wall: every designer who has a contact with a customer now, with "Stop all…". */}
+      {value && <OpenContacts api={api} />}
 
       {asking && value && (
         // owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/app.js:65` poolout

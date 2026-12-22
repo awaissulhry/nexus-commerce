@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { id } from '@nexus/factory-domain/core/contracts'
+import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { badEventRefusal, errorRefusal, moduleRefusal, type ModuleRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
 import type { CommandCaller } from '../../core/command'
+import { serverClock } from '../../core/time'
 import { BundleRefusedError, makeBundles } from '../../modules/production/bundles/bundles'
 import { makeBundlesContract } from '../../modules/production/bundles/contract'
 import { CutRefusedError, logCut } from '../../modules/production/cutting/cut'
@@ -25,6 +27,7 @@ import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/
 import { actorOf } from '../../core/context'
 import { CallRefusedError } from '../../modules/production/calls/access'
 import { answerCall } from '../../modules/production/calls/answer'
+import { answersThisAsFirstAider } from '../../modules/production/calls/heard'
 import { queuedAnswerBody, sendContract } from '../../modules/production/calls/contract'
 import { closeAtStation, sendCall } from '../../modules/production/calls/station'
 import { applyBasketSignal } from '../../modules/production/baskets/queued'
@@ -309,20 +312,27 @@ async function applyOffStandard(caller: CommandCaller, event: QueuedEvent, key: 
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'OffStandardEntry', id: result.block.id } }
 }
 
+/** When it happened by the server's clock: the device's time, put right by how far its clock is off at the send. Null: the event has no time. */
+export function pressedAt(occurredAt: string | undefined, sentAt: string | undefined): Date | null {
+  const at = occurredAt ? parseInstant(occurredAt) : null
+  const sent = sentAt ? parseInstant(sentAt) : null
+  return at && sent ? new Date(at.getTime() + serverClock.now().getTime() - sent.getTime()) : at
+}
+
 /** B-W2b-35: a queued call or a step of one, through the calls' own commands (the key: `<device>.<client event id>`). */
-async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string, sentAt: string | undefined): Promise<Applied> {
   const occurredAt = event.occurredAt ? { occurredAt: event.occurredAt } : {}
   if (event.kind === 'andon.call.send') {
     const body = parsed(sendContract.body, { ...event.payload, clientEventId: event.clientEventId, ...occurredAt })
     if (!body.ok) return refusedBy(body.refusal)
-    const result = await sendCall(caller, body.value, key)
+    const result = await sendCall(caller, body.value, key, { workerId: event.workerId ?? null, at: pressedAt(event.occurredAt, sentAt) })
     return { status: result.replayed || result.existing ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
   }
   const body = parsed(queuedAnswerBody, { ...event.payload, ...occurredAt })
   if (!body.ok) return refusedBy(body.refusal)
   const { callId, step, ...rest } = body.value
   const context = caller.factoryContext
-  const responder = context !== null && holds(actorOf(context), PRODUCTION_CALLS_ANSWER)
+  const responder = context !== null && (holds(actorOf(context), PRODUCTION_CALLS_ANSWER) || (await answersThisAsFirstAider(caller, callId, step)))
   const result = !responder && (step === 'SOLVED' || step === 'CANCELLED') ? await closeAtStation(caller, callId, step, rest, key) : await answerCall(caller, callId, step, rest, key)
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
 }
@@ -612,7 +622,7 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
         return await applyOffStandard(caller, event, context.key)
       case 'andon.call.send':
       case 'andon.call.answer':
-        return await applyCall(caller, event, context.key)
+        return await applyCall(caller, event, context.key, context.sentAt)
       case 'people.clock.record':
         return await applyClock(caller, event, context.key, context.sentAt)
       case 'production.scan.start':

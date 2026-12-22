@@ -1,19 +1,22 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
+import { bringIntoView } from '../../frame/into-view'
 import { TASK_ROUTES } from '../routes'
-import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
-import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
-import { askOf, CALL_ANSWER, CALL_SEND, callWords, closePayload, detailsHeld, detailsOf, newlyOnTheWay, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
-import { keepHelp, keptHelp } from './kept'
+import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type HelpStation } from './api'
+import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { hurtWaiting } from './hurt'
+import { callToFollow, followTaken, SEEN_CALLS } from './follow'
+import { keepHelp, keptHelp, numberHere } from './kept'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
 /**
@@ -24,10 +27,10 @@ import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
  * A call goes out on every device at once, also from an own phone where no department is picked; where the person is, is asked on the
  * call's card after it went. "It's solved" and "Cancel call" queue too (`andon.call.answer`); details on a call need the network: words, and on a
  * material call why and how much (B-W2b-81; MES-137). What the tablet read stays for this visit with its time (offline: "as of");
- * who can be called stays on the device (kept.ts), so the buttons are there with no network too.
+ * who can be called stays on the device (kept.ts), so the buttons are there with no network too. "Follow the call" of the red button opens
+ * it on that call (follow.ts), and Back leads to where the red button is.
  */
 
-const KEPT = new AsOfMemory<HelpStation>(1)
 const REREAD_MS = 20_000
 const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call_type.changed'])
 
@@ -39,8 +42,15 @@ export function FloorHelp() {
   const { api, me, online, sessionEnded, queue, queueSnapshot } = store
   const deviceId = store.device?.device.id ?? null
   const { departments } = useDepartments(api, { locale: store.floorLocale })
-  const [station, setStation] = useState<{ readonly value: HelpStation; readonly asOf: string | null } | null>(null)
-  const [step, setStep] = useState<HelpStep>({ kind: 'loading' })
+  const [follow] = useState(callToFollow)
+  useEffect(followTaken, [])
+  /** The screen's first page once something is known: the call to follow, else whom to call. */
+  const first = useCallback((value: HelpStation, now: boolean): HelpStep => (follow && (now || value.open.some((call) => call.id === follow)) ? { kind: 'call', callId: follow } : { kind: 'tiles' }), [follow])
+  const [station, setStation] = useState<{ readonly value: HelpStation; readonly asOf: string | null } | null>(() => {
+    const seen = follow ? SEEN_CALLS.get('station') : null
+    return seen?.value.open.some((call) => call.id === follow) ? { value: seen.value, asOf: online ? null : seen.asOf } : null
+  })
+  const [step, setStep] = useState<HelpStep>(() => (station ? first(station.value, false) : { kind: 'loading' }))
   const current = useRef(step)
   current.current = step
   const open = useRef<readonly HelpCall[]>([])
@@ -55,25 +65,26 @@ export function FloorHelp() {
         void sessionEnded()
         return null
       }
-      const kept = KEPT.get('station') ?? keptHelp(deviceId)
+      const memory = SEEN_CALLS.get('station') ?? keptHelp(deviceId)
+      const kept = memory ? { ...memory, value: hurtFirst(memory.value) } : null
       const waits = answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable'
       if (kept && waits) {
         setStation({ value: kept.value, asOf: kept.asOf })
-        setStep((now) => (now.kind === 'loading' ? { kind: 'tiles' } : now))
+        setStep((now) => (now.kind === 'loading' ? first(kept.value, false) : now))
         return kept.value
       }
       const problem: TaskProblem = answer.problem
       setStep((now) => (now.kind === 'loading' || now.kind === 'tiles' ? { kind: 'problem', problem } : now))
       return null
     }
-    KEPT.keep('station', answer.value)
+    SEEN_CALLS.keep('station', answer.value)
     keepHelp(deviceId, answer.value, new Date())
     if (newlyOnTheWay(open.current, answer.value.open)) feedback('success')
     open.current = answer.value.open
     setStation({ value: answer.value, asOf: null })
-    setStep((now) => (now.kind === 'loading' ? { kind: 'tiles' } : now))
+    setStep((now) => (now.kind === 'loading' ? first(answer.value, true) : now))
     return answer.value
-  }, [api, deviceId, feedback, sessionEnded])
+  }, [api, deviceId, feedback, first, sessionEnded])
 
   // On opening, and when the network is back.
   useEffect(() => {
@@ -118,18 +129,37 @@ export function FloorHelp() {
     void read().then((value) => {
       const now = current.current
       if (now.kind !== 'queued' || now.clientEventId !== shown.clientEventId) return
-      const call = value?.open.find((entry) => entry.type.id === shown.typeId)
+      const call = callOfPress(value?.open ?? [], view.item?.result ?? null, shown.typeId)
       if (call) setStep({ kind: 'call', callId: call.id })
     })
   }, [queueSnapshot, read])
 
   const callOf = useCallback((id: string) => station?.value.open.find((call) => call.id === id) ?? null, [station])
-  const queued = useMemo(() => queuedCalls(queueSnapshot.items), [queueSnapshot.items])
+  const workerId = me?.worker.id ?? null
+  const queued = useMemo(() => ownQueued(queuedCalls(queueSnapshot.items), station?.value ?? null, workerId), [queueSnapshot.items, station, workerId])
+
+  // A person hurt, called from here, and the office has it not yet: said over everything until it has.
+  const waits = hurtWaiting(queued, workerId, station?.value ?? null)
+  const unsent = waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? ('saved' as const)) : null
+
+  // A tile that a call with no name holds is free again after the moment (model.ts heldBy): drawn again then.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const at = new Date()
+    setNow(at)
+    const wait = station ? freeIn(station.value, at) : null
+    if (wait === null) return
+    const timer = setTimeout(() => setNow(new Date()), wait)
+    return () => clearTimeout(timer)
+  }, [station])
+  const shownStation = useMemo(() => (station ? { ...station.value, tiles: station.value.tiles.map((tile) => ({ ...tile, open: heldBy(tile, now) })) } : null), [station, now])
+  const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
 
   const press = async (typeId: string) => {
-    const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)
+    // A person hurt can call also while nothing could be read here.
+    const tile = station?.value.tiles.find((entry) => entry.type.id === typeId) ?? (typeId === HURT_TILE.type.id ? HURT_TILE : undefined)
     if (!tile) return
-    const what = tilePress(tile, queued)
+    const what = tilePress(tile, queued, new Date())
     feedback('success')
     if (what.kind === 'open') return setStep({ kind: 'call', callId: what.callId })
     if (what.kind === 'queued') return setStep({ kind: 'queued', clientEventId: what.clientEventId, typeId, ticks: 'saved', refusal: null })
@@ -190,6 +220,8 @@ export function FloorHelp() {
     feedback('success')
     await read()
     setStep({ kind: 'call', callId: call.id, done: 'place' })
+    // Who comes stands at the top; the places were under it.
+    bringIntoView()
   }
 
   const back = () => {
@@ -205,6 +237,8 @@ export function FloorHelp() {
         return setStep({ kind: 'call', callId: shown.callId })
       }
       default:
+        // The red button's own call: back to the red button.
+        if (follow && shown.kind === 'call' && shown.callId === follow && callOf(follow)) return router.push(TASK_ROUTES.incident)
         setStep({ kind: 'tiles' })
         return void read()
     }
@@ -215,17 +249,21 @@ export function FloorHelp() {
     switch (action.type) {
       case 'tile':
         return void press(action.typeId)
+      case 'call':
+        return setStep({ kind: 'call', callId: action.callId })
       case 'back':
         return back()
       case 'home':
         return router.push('/floor')
       case 'solved':
+        // A person hurt: asked once if they are helped, before nobody comes any more.
+        if (shown.kind === 'call' && !shown.solving && callOf(shown.callId)?.type.code === SAFETY_CODE) return setStep({ ...shown, solving: true })
         return void close('SOLVED')
       case 'askCancel':
         if (shown.kind === 'call') setStep({ ...shown, cancelling: true })
         return
       case 'keep':
-        if (shown.kind === 'call') setStep({ ...shown, cancelling: false })
+        if (shown.kind === 'call') setStep({ ...shown, cancelling: false, solving: false })
         return
       case 'cancel':
         return void close('CANCELLED')
@@ -265,5 +303,5 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, step, station: station?.value ?? null, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, number: station?.value.emergency ?? numberHere(deviceId), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
 }

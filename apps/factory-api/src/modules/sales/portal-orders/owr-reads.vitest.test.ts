@@ -251,6 +251,15 @@ describe('P15 designerHelpsOf: "Designer helps" (the office sheet\'s rule)', () 
     { id: REQUEST_SALES, partyId: P1, orderId: null, requestIds: [REQUEST_SALES] },
   ]
 
+  it('a person the office gave the graphics to helps while they follow the order, also when the customer has no such slot', async () => {
+    const tables = (userId: string) => ({
+      recordFollower: [{ recordType: 'PortalOrderRequest', recordId: REQUEST_SALES, userId }],
+      auditLog: [{ action: 'orders.designer.give', recordType: 'PortalOrderRequest', recordId: REQUEST_SALES, after: { userId: SALES } }],
+    })
+    expect([...(await designerHelpsOf(fakeClient(tables(SALES)), records))]).toEqual([REQUEST_SALES])
+    expect([...(await designerHelpsOf(fakeClient(tables(DESIGNER)), records))]).toEqual([]) // given to someone who no longer follows it
+  })
+
   it('the designer (or backup) following the order, or the request it came from, helps; an approved design ends it', async () => {
     const helps = await designerHelpsOf(client(), records)
     expect([...helps].sort()).toEqual([ORDER, REQUEST].sort())

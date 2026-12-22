@@ -1,0 +1,208 @@
+{
+  "step": {
+    "NONE": {
+      "short": "No contact",
+      "title": "No contact",
+      "says": "{name} works for you. {customer} does not see {name}."
+    },
+    "PASS": {
+      "short": "You pass it on",
+      "title": "You pass it on",
+      "says": "{name} writes. It waits for you. You press Send."
+    },
+    "WRITE": {
+      "short": "May write",
+      "title": "May write, you read along",
+      "says": "Only in the chat of the order. You are told the first time each day."
+    }
+  },
+  "menu": {
+    "title": "{name} and {customer}",
+    "open": "{name} and {customer}: {step}. Change",
+    "for": "For",
+    "until": "Until",
+    "never": "Never: a chat without you, an e-mail, a phone number, a link.",
+    "failed": "This did not work. Try again."
+  },
+  "scope": {
+    "order": "This order",
+    "all": "All orders of {customer}"
+  },
+  "until": {
+    "DESIGN_APPROVED": "The design is approved",
+    "DAY": "A day…",
+    "NO_END": "No end",
+    "day": "Last day",
+    "pick": "Pick the last day: then it counts.",
+    "short": {
+      "DESIGN_APPROVED": "design approved",
+      "DAY": "{day}",
+      "NO_END": "no end"
+    }
+  },
+  "said": {
+    "designBack": "The design is with us again.",
+    "change": "{name} can read what the customer asks to change.",
+    "NONE": {
+      "order": "{name} has no contact with {customer} on this order.",
+      "all": "{name} has no contact with {customer}."
+    },
+    "PASS": {
+      "order": {
+        "DESIGN_APPROVED": "{name} writes, you pass it on. This order, until the design is approved.",
+        "DAY": "{name} writes, you pass it on. This order, until {day}.",
+        "NO_END": "{name} writes, you pass it on. This order, no end."
+      },
+      "all": {
+        "DAY": "{name} writes, you pass it on. All orders of {customer}, until {day}.",
+        "NO_END": "{name} writes, you pass it on. All orders of {customer}, no end."
+      }
+    },
+    "WRITE": {
+      "order": {
+        "DESIGN_APPROVED": "{name} may write to {customer}, you read along. This order, until the design is approved.",
+        "DAY": "{name} may write to {customer}, you read along. This order, until {day}.",
+        "NO_END": "{name} may write to {customer}, you read along. This order, no end."
+      },
+      "all": {
+        "DAY": "{name} may write to {customer}, you read along. All orders, until {day}.",
+        "NO_END": "{name} may write to {customer}, you read along. All orders, no end."
+      }
+    },
+    "sent": "Sent to {customer} in your name.",
+    "no": "Not sent. {name} reads it.",
+    "shown": "{name} can read this message now.",
+    "asked": "The office reads that you ask.",
+    "design": "{customer} is asked to approve the design.",
+    "stopped_one": "{count} contact is stopped.",
+    "stopped_other": "{count} contacts are stopped."
+  },
+  "cards": {
+    "label": "What waits between the designer and the customer",
+    "words": "The words for the customer"
+  },
+  "card": {
+    "CHANGE": "{customer} asks to change the design",
+    "MESSAGE": "{name} wants to send this to {customer}",
+    "ASK": "{name} asks to write to {customer}",
+    "DESIGN": "{name}’s design is ready for {customer}",
+    "SHOWN": "{customer} asks a change"
+  },
+  "act": {
+    "undoSent": "Undo",
+    "send": "Send",
+    "sendAnyway": "Send anyway",
+    "change": "Change…",
+    "asWas": "As it was",
+    "no": "No",
+    "look": "Look…",
+    "ask": "Ask to write",
+    "takeBack": "Take it back",
+    "passTo": "Pass to {name}",
+    "undoShown": "Take back"
+  },
+  "held": {
+    "busy": "One moment…",
+    "offline": "You are offline.",
+    "empty": "Write something first."
+  },
+  "theOffice": "The office",
+  "files": "Files",
+  "openFile": "Open {name}",
+  "pass": {
+    "waits": "For {customer} · waits for the office",
+    "sent": "For {customer} · {by} sent it",
+    "declined": "{by} did not send it.",
+    "stopped": "Not sent. The office stopped it.",
+    "takenBack": "Taken back.",
+    "askWaits": "You asked to write to {customer}. The office answers you.",
+    "askYes": "The office opened the contact.",
+    "askNo": "{by} did not open the contact with {customer}.",
+    "designWaits": "Your design waits for the office. It sends it to {customer}.",
+    "change": "{customer} asks to change the design · passed on by {by}",
+    "changeNoWords": "The customer wrote no words.",
+    "why": "{by}: {words}"
+  },
+  "band": {
+    "NONE": "{customer} does not read this chat.",
+    "PASS": "What you write for {customer} goes to the office first. The office sends it."
+  },
+  "mark": {
+    "note": {
+      "waits": "The design is ready. Look at it and send it to the customer.",
+      "went": "The design is ready."
+    },
+    "design": {
+      "sent": "Sent to {customer}, {at}",
+      "approved": "Approved, {at}",
+      "approvedBy": "Approved by {by}, {at}",
+      "approvedWithChanges": "Approved with changes, {at}",
+      "approvedWithChangesBy": "Approved with changes by {by}, {at}",
+      "change": "{customer} asks for a change, {at}",
+      "changeBy": "{by} asks for a change, {at}",
+      "no": "Not sent, {at}"
+    },
+    "shown": {
+      "designer": "passed on by {by}",
+      "office": "passed to {name} by {by}"
+    },
+    "sentFor": {
+      "designer": "{by} sent it for you",
+      "office": "from {name}"
+    }
+  },
+  "composer": {
+    "aud": "To {customer}, the office sends it",
+    "hint": "The office reads it first, then sends it to {customer}.",
+    "send": "Give it to the office"
+  },
+  "refusal": {
+    "NAMES_OTHER_CUSTOMER": "These words name another customer. Change them, or send them anyway.",
+    "NAMES_A_PRICE": "These words look like a price. Change them, or send them anyway.",
+    "NO_PORTAL": "Nobody of {customer} reads this order in the portal: write an e-mail.",
+    "changed": "This was answered or taken back in the meantime.",
+    "other": "This did not work. Try again."
+  },
+  "look": {
+    "title": "The design for {customer}",
+    "says": "{customer} gets this design and says yes, or asks a change.",
+    "send": "Send to {customer}",
+    "sendInstead": "Send in its place",
+    "replaces": "{customer} did not answer the last design yet. This one takes its place.",
+    "alt": "The design for {customer}",
+    "openFile": "Open the file",
+    "openFirst": "This file has no picture here. Open it first, then send it.",
+    "opened": "You opened the file.",
+    "page": "Page 1 of {pages}",
+    "reading": "The design is read…",
+    "none": "There is no picture of the design yet.",
+    "failed": "The design could not be read. Close this and try again.",
+    "link": "No e-mail went. Pass this link on to {customer}."
+  },
+  "people": {
+    "title": "Factory people for {customer}",
+    "says": "{customer} sees a designer’s name only when you allow the contact.",
+    "until": "until {day}",
+    "untilDesign": "until the design is approved"
+  },
+  "open": {
+    "title": "Designers with a contact",
+    "says": "All other designers and customers: no contact.",
+    "none": "No designer has a contact with a customer.",
+    "reading": "Reading…",
+    "failed": "The contacts could not be read.",
+    "retry": "Try again",
+    "designer": "Designer",
+    "customer": "Customer",
+    "for": "For",
+    "until": "Until",
+    "contact": "Contact",
+    "allOrders": "all orders",
+    "stopAll": "Stop all…",
+    "capped": "Only the newest contacts are shown.",
+    "window": "Stop every contact?",
+    "windowSays": "These designers have no contact with these customers from now on. What waits is not sent.",
+    "stop_one": "Stop {count} contact",
+    "stop_other": "Stop all {count} contacts"
+  }
+}

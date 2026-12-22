@@ -5,6 +5,8 @@ import { DEPOSIT_PAYMENT_CONDITION, instalmentsOf } from '@nexus/factory-domain/
 // B-W2b-396 (FIN-076): the Italian due-date conventions agreed with the customer (end of month, skipped months).
 import { conventionsOf, invoiceDueUnder } from '@nexus/factory-domain/money/terms/due-dates'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { companyAccountsOf } from '../../platform/documents/accounts'
 import type { PaymentInput } from './drafts'
 import { paymentTermsOf } from './facts'
 import type { Reader } from './store'
@@ -15,7 +17,7 @@ import type { Reader } from './store'
  * issue (the invoice's own date) make them again the same way:
  *
  *   MANUAL    the office's own (the W1 `payment` input): one instalment of the whole amount (TP02), its method, due date
- *             and IBAN as typed. A stored W1 row without a source reads as this.
+ *             and IBAN as typed (one of the company's own accounts). A stored W1 row without a source reads as this.
  *   TERMS     a payment terms entry of the library: the order's (SalesOrder.paymentTermsId, kept as sold) when the
  *             invoice bills one order, else the customer's (Party.paymentTermsId): factory-domain sales/terms
  *             invoiceDueOf — the instalments counted from the invoice's date (B-W2b-396: under the terms' conventions,
@@ -35,7 +37,7 @@ export type TermsSource =
 const METHOD = /^MP(0[1-9]|1[0-9]|2[0-3])$/
 
 /** The office's payment input as a source (null: no terms). */
-export const sourceOfPayment = (payment: PaymentInput | null): TermsSource | null =>
+const sourceOfPayment = (payment: PaymentInput | null): TermsSource | null =>
   payment === null ? null : { kind: 'MANUAL', method: payment.method ?? 'MP05', dueDate: payment.dueDate ?? null, iban: payment.iban ? payment.iban.replace(/\s+/g, '').toUpperCase() : null }
 
 /** Where a stored invoice's terms came from: its `source`, else (a W1 row) the office's own from its first instalment. */
@@ -51,6 +53,21 @@ export function storedSourceOf(stored: unknown): TermsSource | null {
   }
   const first = paymentTermsOf(stored)?.installments[0]
   return first ? { kind: 'MANUAL', method: first.method, dueDate: first.dueDate ?? null, iban: first.iban ?? null } : null
+}
+
+export const STRANGE_ACCOUNT = "This is no account of the company: an invoice asks to pay to the company's own. Who may change that account changes it with the company."
+
+/** Whether an account is one of the company's own: what an invoice asks its customer to pay to. */
+export const ownAccount = async (db: Reader, companyId: string, iban: string): Promise<boolean> => (await companyAccountsOf(db, companyId)).includes(iban.replace(/\s+/g, '').toUpperCase())
+
+/**
+ * The office's payment input as a source, its account checked: an invoice asks to pay to an account of the company. Another one is not
+ * typed on an invoice, by nobody; who may change the company's account changes it there (companies.bank.manage, with a fresh code).
+ */
+export async function sourceTyped(db: Reader, companyId: string, payment: PaymentInput | null): Promise<TermsSource | null> {
+  const source = sourceOfPayment(payment)
+  if (source?.kind === 'MANUAL' && source.iban && !(await ownAccount(db, companyId, source.iban))) throw new ValidationError(STRANGE_ACCOUNT, [{ path: 'body/payment/iban', message: STRANGE_ACCOUNT }])
+  return source
 }
 
 /** The library terms an invoice takes: the order's (when it bills one order that names them), else the customer's. */

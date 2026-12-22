@@ -92,12 +92,21 @@ export const askContract = defineContract({
     /** owr-ov-a7 (BLOCKS A47): REPLACES_WAITING passed with the reason — the waiting request of the same kind is withdrawn. */
     override: overrideField().optional(),
   }),
-  response: { 201: output({ request: officeRequestView, url: z.string().nullable(), delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable() }) },
+  response: {
+    201: output({
+      /** Null: a factory designer's design went to the office instead (`withOffice`), nothing to the customer. */
+      request: officeRequestView.nullable(),
+      url: z.string().nullable(),
+      delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable(),
+      /** The designer's wall: the office note that carries the finished design, and how many office people are told. */
+      withOffice: output({ messageId: id(), told: z.number().int() }).optional(),
+    }),
+  },
 })
 
 export const recordRequestsContract = defineContract({
   querystring: input({ recordType: z.string().min(1).max(64), recordId: id() }),
-  response: { 200: output({ record: output({ type: z.string(), id: id(), words }), kinds: z.array(kind), held: z.string().nullable(), requests: z.array(officeRequestView) }) },
+  response: { 200: output({ record: output({ type: z.string(), id: id(), words }), kinds: z.array(kind), held: z.string().nullable(), requests: z.array(officeRequestView), /** The designer's wall, a factory designer's read only: what they send goes to the office, which sends it to the customer (false: the office lets them write to it). */ toOffice: z.boolean().optional() }) },
 })
 
 const requestParams = input({ requestId: id() })

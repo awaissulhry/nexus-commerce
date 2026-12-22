@@ -261,6 +261,7 @@ export function AccountPage() {
         },
         onEndOthers: people.onEndOthers,
         onRetrySessions: people.onRetrySessions,
+        onPassword: people.onPassword,
         onHideReceipt: () => setReceipt(null),
       }}
     />

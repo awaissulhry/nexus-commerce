@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { isDocumentLanguage, type DocumentLanguage, type PostalAddress } from '@nexus/factory-domain/documents/model'
+import { isDocumentLanguage, paperLanguageOf, type DocumentLanguage, type PostalAddress } from '@nexus/factory-domain/documents/model'
 import { packingListDocument } from '@nexus/factory-domain/shipping/packing-list'
 import { contentsKey, currentPackingList, nextPackingList, packingListNumber, packingListProblems, type PackingListVersion } from '@nexus/factory-domain/shipping/packing/versions'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
@@ -131,7 +131,7 @@ export async function packingList(
   const unpacked = contents.lines.filter((line) => line.parcelId === null).reduce((garments, line) => garments + line.quantity, 0)
   const problems = packingListProblems(shipment.status, contents.lines.length, unpacked)
   if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
-  const language: DocumentLanguage = body.language ?? (isDocumentLanguage(order?.language) ? order.language : 'it')
+  const language: DocumentLanguage = body.language ?? paperLanguageOf(order?.language)
   const fingerprint = fingerprintOf(contents)
   const next = nextPackingList(versions, fingerprint, language)
   if (next.again) {
@@ -151,6 +151,7 @@ export async function packingList(
         document: packingDocumentOf(shipment, contents, { number, language, currency: company?.currency ?? 'EUR', partyName: party?.legalName ?? '', orders }),
         visibility: ['FLOOR'],
         floorSiteId: shipment.siteId,
+        lookOf: { partyId: shipment.partyId },
         ...(idempotencyKey ? { idempotencyKey } : {}),
       })
   const garments = contents.lines.reduce((sum, line) => sum + line.quantity, 0)

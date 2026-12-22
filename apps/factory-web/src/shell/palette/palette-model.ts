@@ -1,4 +1,4 @@
-import { parseScanId, SCAN_TYPES, type ScanIdProblem, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
+import { parseScanId, SCAN_TYPES, splitAsPrinted, type ScanIdProblem, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
 
 /**
@@ -25,6 +25,8 @@ export interface PalettePage {
   area: string
   /** The full address (with `/w/<company>`). */
   href: string
+  /** Other words a person types for it; matched last, never shown. */
+  words?: string | undefined
 }
 
 /** A record the search found, ready to open (its full address). Type and status are codes; the view says them. */
@@ -114,22 +116,23 @@ const compactOf = (query: string) => query.toUpperCase().replace(/[\s-]+/g, '')
 
 /**
  * Whether the query is shaped like a label code: two letters that name a label type, then 9 to 11 Crockford symbols
- * (tag 2 + reference 6–8 + check 1). Only then is it read as one; anything else is a page search or a number.
+ * (tag 2 + reference 6–8 + check 1), its hyphens where a label prints them. Only then is it read as one; anything else is a page
+ * search or a number (`WO-2026-03942` holds as many signs, and its record opens).
  */
 export function looksLikeLabel(query: string): boolean {
   const compact = compactOf(query)
-  return /^[A-Z]{2}[0-9A-Z]{9,11}$/.test(compact) && TYPE_BY_CODE.has(compact.slice(0, 2))
+  return splitAsPrinted(query.toUpperCase().replace(/\s+/g, '')) && /^[A-Z]{2}[0-9A-Z]{9,11}$/.test(compact) && TYPE_BY_CODE.has(compact.slice(0, 2))
 }
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-/** Pages whose name or area matches every word of the query; names that start with it first. Empty query: all pages. */
+/** Pages whose name, area or other words match every word of the query; names that start with it first. Empty query: all pages. */
 export function matchPages(pages: readonly PalettePage[], query: string): PalettePage[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return [...pages]
   const scored = pages.flatMap((page) => {
     const label = fold(page.label)
-    const haystack = `${label} ${fold(page.area)}`
+    const haystack = `${label} ${fold(page.area)} ${fold(page.words ?? '')}`
     if (!words.every((word) => haystack.includes(word))) return []
     const score = label.startsWith(words.join(' ')) ? 0 : words.every((word) => label.includes(word)) ? 1 : 2
     return [{ page, score }]

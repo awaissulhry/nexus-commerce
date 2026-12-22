@@ -62,7 +62,7 @@ export type PortalSettings = z.infer<typeof settings>
 const seats = z.object({ taken: z.number(), max: z.number().nullable() })
 export type Seats = z.infer<typeof seats>
 
-const partnerParty = z.object({ id: z.string(), code: z.string(), name: z.string(), roles: z.array(z.string()), status: z.string(), companyId: z.string().nullable() })
+const partnerParty = z.object({ id: z.string(), code: z.string(), name: z.string(), /** Absent from an older answer: Italy. */ country: z.string().optional(), roles: z.array(z.string()), status: z.string(), companyId: z.string().nullable() })
 export type PartnerParty = z.infer<typeof partnerParty>
 
 export const portalAccessSchema = z.object({
@@ -125,20 +125,25 @@ export interface InviteBody {
   roleKey: string
   capabilities?: Capability[]
   accessUntil?: string | null
+  /** The portal is off and had people: this invitation switches it on for all of them (said in the window). */
+  openPortal?: boolean
 }
 const invited = z.object({
-  invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string(), roleKeys: z.array(z.string()), accessUntil: z.string().nullable() }),
-  /** Glitch hunt C1–C2: `not_sent` (no mail went); `link` (no mail can go: the sign-in link, once) / `link_given` (a repeat). */
+  invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string(), roleKeys: z.array(z.string()), accessUntil: z.string().nullable(), version: z.number().optional() }),
+  /** `not_sent` (no mail went); `link` (no mail can go) / `link_given` (a repeat). `link`: the first visit's own link, answered once. */
   delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
   link: z.string().optional(),
 })
 export type Invited = z.infer<typeof invited>
 export const invitePartner = (api: ApiClient, partyId: string, body: InviteBody, idempotencyKey: string) => api.post(`${party(partyId)}/people`, { body, idempotencyKey, schema: invited })
-export const resendInvitation = (api: ApiClient, partyId: string, userId: string) => api.post(`${person(partyId, userId)}/invitation`, { body: {}, schema: invited })
+export const resendInvitation = (api: ApiClient, partyId: string, userId: string, openPortal = false) => api.post(`${person(partyId, userId)}/invitation`, { body: openPortal ? { openPortal } : {}, schema: invited })
 /** Glitch hunt C1: POST …/sign-in-link — a portal sign-in link by hand while no mail can go (once; 15 minutes, one use). */
 const handLink = z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['link', 'link_given']), link: z.string().optional() })
 export type HandLink = z.infer<typeof handLink>
 export const portalSignInLink = (api: ApiClient, partyId: string, userId: string, idempotencyKey: string) => api.post(`${person(partyId, userId)}/sign-in-link`, { body: {}, idempotencyKey, schema: handLink })
+/** POST …/password-link — a link for a NEW password for a customer's person who was here before, while no mail can go (once; 7 days, one use). */
+export const portalPasswordLink = (api: ApiClient, partyId: string, userId: string, idempotencyKey: string) => api.post(`${person(partyId, userId)}/password-link`, { body: {}, idempotencyKey, schema: handLink })
+export const stopPasswordLink = (api: ApiClient, partyId: string, userId: string) => api.post(`${person(partyId, userId)}/password-link/stop`, { body: {}, schema: z.object({ stopped: z.number() }) })
 const changed = z.object({ id: z.string(), status: z.enum(PARTNER_STATUSES), version: z.number() })
 export const revokeInvitation = (api: ApiClient, partyId: string, userId: string, version: number) => api.post(`${person(partyId, userId)}/invitation/revoke`, { body: { version }, schema: changed })
 

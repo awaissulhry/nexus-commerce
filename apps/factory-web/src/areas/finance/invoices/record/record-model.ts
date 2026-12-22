@@ -121,4 +121,6 @@ export interface InvoiceDepthSlots {
   creditWarning?: (reason: CreditReason | null) => ReactNode
   more?: MenuItemDef[]
   dialogs?: ReactNode
+  /** A draft's paper: its look, and the words of the look's own columns (areas/admin/documents/looks). */
+  paper?: ReactNode
 }

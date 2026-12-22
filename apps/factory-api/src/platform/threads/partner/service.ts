@@ -43,6 +43,7 @@ import { readOwnMessage } from '../reads' // pg-s1 S1.4: the one helper every po
 // ---- end B-TH-027
 // ---- B-TH-079: a message erased after a privacy request is told apart from one that only carries files.
 import { erasedForOutside } from '../feed-depth'
+import { sentForDesigner } from '../designer/passes' // the designer's wall
 // ---- B-TH-092: the person's draft of the record goes with their post.
 import { clearDraftInCommand } from '../draft-keys'
 // ---- B-TH-093: their post makes a conversation marked done open work again (the same bookkeeping as its last activity).
@@ -77,6 +78,7 @@ import { chatReaderOf } from '../chat/chat-reader'
 // Session 5 (Owner round 2026-12-17, N23): in a chat the office opened with the floor, a customer's price words never reach the floor.
 import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
 import { floorKindsOf, isFloorBridge, messagesWithWaitingPaper } from '../chat/bridge-walls'
+import { writersOn } from '../chat/known-people'
 import { chatRefusal } from '../chat/refusals'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
@@ -383,6 +385,16 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   for (const fileId of walled) read.attachments.delete(fileId)
   const last = read.rows.slice(0, page.limit).at(-1)
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, [...read.shown, ...quoted]) // B-TH-079
+  // The designer's wall: which of our messages the office sent for one of its designers (one tenant read; an order's conversation alone).
+  // And who of them writes with the customer here, by the office's yes: said once, by first name.
+  const { type: refType } = ref
+  const { forDesigner, designers } =
+    refType === 'SalesOrder' || refType === 'PortalOrderRequest'
+      ? await systemCallerOf(request)(caller.context.tenantId).withClient(async (db) => ({
+          forDesigner: await sentForDesigner(db, ref, read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id)),
+          designers: await writersOn(db, { type: refType, id: ref.id }, caller.context.partyId, serverClock.now()),
+        }))
+      : { forDesigner: new Set<string>(), designers: [] }
   // owr-s1-1 step 4: the face rule over the page's factory messages and the factory messages it quotes (one tenant read).
   const shownNames = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, [...read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id), ...quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id)])
   // owr-s1-2: ONE face book of the answer, in the tenant's scope after the read — the writers' keys (the quotes' too) and the people the
@@ -414,12 +426,16 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
+    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
+    ...(designers.length > 0 ? { designers } : {}),
   }
 }
+
+/** The designer's wall: "from our designer" beside who sent it. */
+const fromDesignerView = <T extends { readonly author: object }>(view: T, from: boolean): T => (from ? { ...view, author: { ...view.author, fromDesigner: true } } : view)
 
 // ---- B-TH-027: POST /portal/threads/<type>/<id>/read — the record as the partner may open it, then the person's own mark.
 export async function markPartnerThreadRead(request: FastifyRequest, ref: RecordRef, body: { readonly messageId?: string | undefined }, idempotencyKey?: string) {
@@ -708,7 +724,7 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   // ---- owr-s1-3 s3.2: the answer names whom it named, as the portal's faces of that chat (a hidden face never carries an id).
   const message: PartnerMessageView = plan.written.length === 0 ? quoted : { ...quoted, mentions: (await portalMentionFacesOf(chatReaderOf(request), new Map([[quoted.id, plan.written]]))).get(quoted.id) ?? [] }
   // ---- B-CP-079: the note that asks the factory designer (over the day's cap: posted without it, and the answer says so).
-  const designerAsk: DesignerAskAnswer | null = askPlan === null ? null : askPlan.capped ? cappedAnswer(caller) : await askDesignerAfterPost(request, caller, ref, result, draft.bodyText, askPlan, idempotencyKey)
+  const designerAsk: DesignerAskAnswer | null = askPlan === null ? null : askPlan.capped ? cappedAnswer(caller) : await askDesignerAfterPost(request, caller, ref, result, askPlan, idempotencyKey)
   return { ...result, message, designerAsk }
   // ---- end B-CP-079
 }

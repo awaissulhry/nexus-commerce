@@ -145,7 +145,7 @@ describe('S2-7 / M-7 — Waiting: the design’s rows per thing, never ONE gener
     const design = rowsOf(modelOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, design: 'WAITING_YOU' }), { production: { state: 'hidden', read: null } }))
     expect(design.you[0]).toMatchObject({ text: 'The design waits for your approval', door: { kind: 'link', words: 'Look at the design', href: waitingHrefOf(PREFIX) } })
     const help = rowsOf(modelOf(orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED, design: 'HELP' }), { production: { state: 'hidden', read: null } }))
-    expect(help.factory.map((row) => row.text)).toEqual(['The factory reads your order and confirms it', 'The factory designer works on your graphics'])
+    expect(help.factory.map((row) => row.text)).toEqual(['The factory reads your order and confirms it', 'The factory works on your graphics'])
     expect(help.you).toEqual([])
   })
 

@@ -123,6 +123,10 @@ export const FLOOR_SYNC_KINDS = [
 ] as const
 export type FloorSyncKind = (typeof FLOOR_SYNC_KINDS)[number]
 
+/** A call for help, and a step of one (its sender's "It's solved" or "Cancel", a responder's answer). */
+export const CALL_SEND_KIND = 'andon.call.send' satisfies FloorSyncKind
+export const CALL_ANSWER_KIND = 'andon.call.answer' satisfies FloorSyncKind
+
 export function isFloorSyncKind(value: unknown): value is FloorSyncKind {
   return typeof value === 'string' && (FLOOR_SYNC_KINDS as readonly string[]).includes(value)
 }

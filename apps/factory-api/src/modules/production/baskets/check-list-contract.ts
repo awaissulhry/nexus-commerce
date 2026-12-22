@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { checkWay } from './check-state-contract'
+import { basketPictureView } from './pictures-contract'
 
 /** GET /production/baskets/checks: the office's Quality check, its three lists (./check-list.ts). */
 
@@ -8,10 +9,11 @@ const row = output({
   bundleId: id(),
   code: z.string(),
   size: z.string(),
+  toMeasure: z.boolean(),
   /** Garments of the basket. */
   garments: z.number().int(),
   label: z.string().nullable(),
-  picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+  picture: basketPictureView.nullable(),
   /** The serial numbers of its garments, when they have them already. */
   serials: z.array(z.string()),
   customer: output({ code: z.string().nullable(), name: z.string().nullable() }),
@@ -21,6 +23,8 @@ const row = output({
   promised: z.string().nullable(),
   workOrderId: id(),
   workOrderNumber: z.string(),
+  /** Its size and colour of the work order: baskets of the same one wait for the same papers. */
+  workOrderSizeId: id(),
   late: z.boolean(),
   onHold: z.boolean(),
   /** Who worked on it, where the site lets the office see names; else no name, and the team's. */

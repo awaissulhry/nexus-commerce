@@ -63,6 +63,8 @@ export interface RequestLook {
   readonly remake: { readonly href: string; readonly name: string } | null
   /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps (the read's `designerHelps`). */
   readonly designerHelps?: boolean
+  /** The customer asked for help with the graphics and the office has not given it to a designer yet (the read's `designerAsked`). */
+  readonly designerAsked?: boolean
   /** owr-s1-r5-4 (no-stops row 5): the design waits for you — its open artwork (the read's `designApproval`), the design window opens it. */
   readonly designWaits?: boolean
   /** owr-s1-p4 (FINISH PORTAL H6): the lines that wait for a mockup or the sizes (requestWaitingLinesOf). */
@@ -197,8 +199,8 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
         </div>
       </Flow>
       {/* P/rec.js:121: "Need help with the graphics?" on a draft, sent or confirmed order with no design state. owr-s1-p2 (FINISH PORTAL
-          H9; P core.js designHelp): one press asks; then the request reads "The factory designer helps you…" (P/rec.js:131). */}
-      {closed ? null : look.designerHelps ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}
+          H9; P core.js designHelp): one press asks the office; then the request reads that the factory has it, and that it works on it. */}
+      {closed ? null : look.designerHelps || look.designerAsked ? <DesignHelpLook asked={!look.designerHelps} {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}
     </div>
   )
 }

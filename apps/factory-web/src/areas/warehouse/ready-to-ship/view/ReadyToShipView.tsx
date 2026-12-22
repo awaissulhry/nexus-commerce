@@ -33,6 +33,10 @@ import '../ready-to-ship.css'
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
 
 export interface ReadyToShipViewModel {
+  /** What stands on top of the page: the packages customers ask for (areas/warehouse/packages, mounted by the page). */
+  readonly top?: ReactNode
+  /** How many pieces of an order a customer asked for in a package: they are promised already. */
+  readonly inPackages?: Readonly<Record<string, number>>
   readonly prefix: string
   readonly plan: boolean
   /** owb-ss-lm1a: pack and send too (shipping.manage): the order's act says Ship…, else Plan a shipment…. */
@@ -81,6 +85,7 @@ export function ReadyToShipView({ model, actions = {} }: { model: ReadyToShipVie
   const filter = listFilter(READY_FILTERS, { term: model.term ?? '', onTerm: (term) => actions.onFilter?.(term), words: {}, labels: { shipBy: t('filter.promised') }, ...(model.oneSite ? { hide: ['site'] } : {}) })
   return (
     <div className="fw-pt fw-rts">
+      {model.top}
       <ListFilterBar filter={filter} />
       <ReadySection model={model} actions={actions} filter={filter} />
       <ShipmentsSection model={model} actions={actions} filter={filter} />
@@ -183,6 +188,7 @@ function OrderLine({ row, group, model, actions }: { row: ReadyRow; group: Custo
               {promised}
             </span>
           </Link>
+          {(model.inPackages?.[row.salesOrderId] ?? 0) > 0 ? <Tag>{t('ready.inPackage', { count: model.inPackages![row.salesOrderId]! })}</Tag> : null}
           {act ? (
             // owr-gh-s2-visual (V12-P15): at 390 px "Ship the ready pieces…" was wider than the card and stuck out of it; the label may wrap.
             <Button size="sm" wrap onClick={() => actions.onShip?.(row.salesOrderId)}>

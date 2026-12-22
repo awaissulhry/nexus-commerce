@@ -6,6 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
+import { withPdfPages } from '../../../lib/record-picture/pdf-pages'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
 import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, movesDesk, seesPrices, type DeskMockup } from './model'
@@ -17,13 +18,12 @@ import { writeProblem } from '../../sales/orders/model'
 import { DESK_NS, DesignDeskView, type DesignDeskModel, type DeskSendCard } from './view/DesignDeskView'
 // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): "Send the design for approval" at once — the order page's ONE send body and window.
 import { useToast } from '@nexus/ui/components'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { askApproval } from '../../../record-panels/approvals/api'
 import { designAskBodyOf, flowProblemOf, maySendDesign } from '../../sales/orders/record/band/model'
-import { flowWordsFor, useFlowWords } from '../../sales/orders/record/flow-words'
+import { designQuestion, useFlowWords } from '../../sales/orders/record/flow-words'
 import { romeToday } from '../../sales/orders/model'
-import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
-import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
+import { useDesignSend } from '../../_shared/design-look/use-design-send' // the look, then the send
+import { designerContactApiOf } from '../../../lib/designer-contact/api'
 
 /**
  * Home › Design desk (owb-of7 step 1; replaces the base's stub page) — the container: the desk read (`GET /design-desk`, owb-of2), the
@@ -60,27 +60,32 @@ function DeskContainer() {
   const office = useFlowWords()
   const { toast } = useToast()
   const [sending, setSending] = useState<string | null>(null)
-  const [designWait, setDesignWait] = useState<{ readonly card: DeskSendCard; readonly warnings: readonly OverrideWarning[] } | null>(null)
-  const sendDesign = (card: DeskSendCard, override?: OverrideInput) => {
+  // The designer's wall: a designer's own press gives the design to the office at once; the office looks first, then sends (one way to the customer).
+  const designSend = useDesignSend({
+    api,
+    today: romeToday,
+    onSent: ({ url, withOffice }) => {
+      toast(t(withOffice ? 'design.withOffice' : 'design.sent'), 'success') // P app.js:224 designAsk
+      // gh-s1-ask-links (E1): no recipient here — the portal task, and the link once for the office to pass on.
+      setLinkOnce(url)
+      load()
+    },
+    onMoved: () => load(),
+  })
+  const sendDesign = (card: DeskSendCard) => {
     if (sending) return
-    setSending(card.orderId)
     setProblem(null)
     setLinkOnce(null)
-    const say = flowWordsFor(card.send.language, 'outside')
     // owr-s1-r5-3: a Draft / Sent order's card asks on its request (a draft has no number yet: the words name the order without one).
-    const recordType = card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const)
-    askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, recordType, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
+    const record = { type: card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.orderId }
+    if (!card.toOffice) return designSend.look({ record, number: card.number, fileId: card.send.pictureFileId, language: card.send.language, customer: card.customer, partyId: null, order: card.number })
+    setSending(card.orderId)
+    askApproval(api, designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: designQuestion }))
       .then((answer) => {
-        setDesignWait(null)
-        toast(t('design.sent'), 'success') // P app.js:224 designAsk: "The customer is asked to approve the design."
-        // gh-s1-ask-links (E1): no recipient here — the portal task, and the link once for the office to pass on.
-        setLinkOnce(answer.url)
+        toast(t(answer.request === null ? 'design.withOffice' : 'design.sent'), 'success')
         load()
       })
       .catch((error: unknown) => {
-        const warnings = overrideWarningsOf(error)
-        // A design already waits (409 override/REPLACES_WAITING): the order page's ONE window, with the order page's words.
-        if (warnings && !override) return setDesignWait({ card, warnings: warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)) })
         // gh-s1-words-2 (glitch hunt 12-07, E8): the order page's words by kind, never the API's English; the desk reads itself again when
         // the order moved on or ended.
         const said = flowProblemOf(error, 'design.failed')
@@ -88,6 +93,20 @@ function DeskContainer() {
         if (said.reread) load()
       })
       .finally(() => setSending(null))
+  }
+  /** "Take it back": the design waits no more; the office reads that it was taken back. */
+  const takeBack = (waits: { readonly passId: string; readonly version: number }) => {
+    if (sending) return
+    setSending(waits.passId)
+    setProblem(null)
+    designerContactApiOf(api)
+      .takeBack({ id: waits.passId, version: waits.version })
+      .then(() => toast(t('design.takenBack'), 'success'))
+      .catch((error: unknown) => setProblem(words(error)))
+      .finally(() => {
+        setSending(null)
+        load()
+      })
   }
   // ---- end owr-s1-f12b
 
@@ -123,12 +142,12 @@ function DeskContainer() {
     if (soon.current) clearTimeout(soon.current)
   }, [])
   useLiveChanges({ onChange: (change) => (movesDesk(change.type) ? again() : undefined), onReconnect: again })
-  const pictures = useMemo(() => pictureReader(api), [api])
+  const pictures = useMemo(() => withPdfPages(api, pictureReader(api)), [api]) // a design is often a PDF: its first page
 
   return (
     <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending: sending ?? designSend.busy }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -206,10 +225,10 @@ function DeskContainer() {
         },
         onGiveClose: () => setRelayAnswer((now) => (now?.sending ? now : null)),
         onSendDesign: (card) => sendDesign(card), // owr-s1-f12b
+        onTakeBack: (waits) => takeBack(waits),
       }}
     />
-    {/* owr-s1-f12b: the order page's ONE "Do it anyway…" window when a design already waits (the reason sends it again, the waiting one withdrawn). */}
-    <DoItAnywayWindow open={designWait !== null} onClose={() => setDesignWait(null)} warnings={designWait?.warnings ?? []} act={{ words: office('design.send'), run: (override: OverrideInput) => designWait && sendDesign(designWait.card, override), busy: sending !== null }} problem={designWait ? problem : null /* gh-s1-desk (E9) */} />
+    {designSend.windows}
     </>
   )
 }

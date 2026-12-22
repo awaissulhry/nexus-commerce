@@ -1,3 +1,4 @@
+import type { DesignerContactApi } from '../designer-contact/api'
 import type { z } from 'zod'
 import type { OpenBridgeBody } from './bridge/model'
 import type { Bridge, FloorPick, FloorQuestion, FloorRoom, OpenBridgeAnswer } from './bridge/schemas'
@@ -66,6 +67,8 @@ export interface ChatPanelApi {
   customers?(q: string, signal?: AbortSignal): Promise<{ id: string; name: string }[]>
   /** Office only (session 5, N23 N24): the chats with the floor, the rooms the floor reads and its questions. Absent on the portal. */
   readonly floor?: ChatFloorApi
+  /** Office only (the designer's wall): the contact of a factory designer with the chat's customer. Absent on the portal. */
+  readonly designer?: DesignerContactApi
 }
 
 /** Session 5 of the Owner round 2026-12-17: the office's routes about the floor (fa platform/threads/chat/bridges.ts, floor-rooms.ts). */

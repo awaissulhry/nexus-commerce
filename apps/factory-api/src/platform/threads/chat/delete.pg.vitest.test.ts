@@ -125,7 +125,7 @@ describe('Delete for everyone / for me (owr-s1-2 step 3)', { timeout: SLOW_TEST_
     expect(JSON.stringify(audits)).not.toContain('secret words')
   })
 
-  it('after it, the buyer, sales and a designer read body \'\' and `deleted` (thread office + portal, the quote, the pins, the timeline, the lists); the owner alone reads deletedText', async () => {
+  it('after it, the buyer and sales read body \'\' and `deleted` (thread office + portal, the quote, the pins, the timeline, the lists); the owner alone reads deletedText', async () => {
     // The portal: the thread, the quote of the reply, the pins, the old list and the chat list.
     const page = await buyer.get(`/portal/threads/SalesOrder/${seeded.so1}?limit=200`)
     expect(page.status, JSON.stringify(page.body)).toBe(200)
@@ -141,8 +141,12 @@ describe('Delete for everyone / for me (owr-s1-2 step 3)', { timeout: SLOW_TEST_
     expect((list.body.conversations as Json[]).find((row) => row.record.id === seeded.so1)!.last).toMatchObject({ id: seeded.last, deleted: true, excerpt: '' })
     const chats = await buyer.get('/portal/chat/conversations?tab=ORDERS&limit=50')
     expect((chats.body.rows as Json[]).find((row) => row.key.recordId === seeded.so1)!.last).toMatchObject({ messageId: seeded.last, kind: 'DELETED', excerpt: null })
-    // The office: sales and the designer on the order read the blank; the owner also reads who and the old text.
-    for (const caller of [asSales(), asDesigner()]) {
+    // The designer on the order never read the customer's words: not the blank either (the designer's wall).
+    const designerRead = await readThread(asDesigner(), { type: 'SalesOrder', id: seeded.so1 }, { limit: 200 })
+    expect(designerRead.messages.map((message) => message.id)).not.toContain(seeded.secret)
+    expect(JSON.stringify(designerRead)).not.toContain('secret words')
+    // The office: sales reads the blank; the owner also reads who and the old text.
+    for (const caller of [asSales()]) {
       const read = await readThread(caller, { type: 'SalesOrder', id: seeded.so1 }, { limit: 200 })
       const gone = read.messages.find((message) => message.id === seeded.secret)!
       expect(gone).toMatchObject({ body: '', bodyHtml: null, attachments: [], mentions: [], deleted: { at: expect.any(String) } })
@@ -164,7 +168,7 @@ describe('Delete for everyone / for me (owr-s1-2 step 3)', { timeout: SLOW_TEST_
   it('no mail quote names it (officeQuotes / partnerQuotes)', async () => {
     const notice = newId()
     const quotes = await h.database.withScope({ audience: 'office', tenantId: world.tenantId, actorId: world.officeId }, async (client) => ({
-      office: await officeQuotes(client, { audience: 'office', tenantId: world.tenantId, grants: [grant([...READER, 'orders.view'])] }, [{ id: notice, params: { messageId: seeded.secret } }]),
+      office: await officeQuotes(client, { audience: 'office', tenantId: world.tenantId, grants: [grant([...READER, 'orders.view'])] }, world.officeId, [{ id: notice, params: { messageId: seeded.secret } }]),
       partner: await partnerQuotes(client, world.p1, [{ id: notice, anchor: `message:${seeded.secret}` }]),
     }))
     expect(quotes.office.has(notice)).toBe(false)

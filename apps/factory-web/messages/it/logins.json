@@ -1,0 +1,242 @@
+{
+  "title": "Accessi",
+  "newBrand": "Nuovo marchio…",
+  "search": "Nome o marchio…",
+  "again": "Riprova",
+  "more": "Mostra altri {count}",
+  "never": "Mai",
+  "yes": "Sì",
+  "no": "No",
+  "busy": "Un momento…",
+  "noRole": "Ancora nessun ruolo",
+  "withPrices": "{role}, con i prezzi",
+  "noPrices": "{role}, senza prezzi",
+  "invitedOn": "Invito del {date}",
+  "tab": {
+    "customers": "Clienti",
+    "logins": "Accessi",
+    "aria": "I clienti e i loro accessi"
+  },
+  "col": {
+    "person": "Persona",
+    "mayDo": "Può fare",
+    "prices": "Vede i prezzi",
+    "since": "Accesso dal",
+    "last": "Ultima volta",
+    "state": "Stato",
+    "login": "Accesso",
+    "next": "Adesso"
+  },
+  "filter": {
+    "label": "Mostra",
+    "ALL": "Tutti {count}",
+    "SIGNS_IN": "Entra {count}",
+    "NEVER_IN": "Nessun ingresso {count}",
+    "LINK_WAITS": "Link in attesa {count}",
+    "ASKS": "Chiede un link {count}",
+    "ENDS_SOON": "Finisce presto {count}",
+    "PAUSED": "In pausa {count}",
+    "NOBODY": "Ancora nessuno {count}",
+    "OTHERS": "Fornitori e laboratori {count}",
+    "DOOR_CLOSED": "Porta chiusa {count}"
+  },
+  "state": {
+    "ASKS": "Chiede un nuovo link",
+    "LINK_WAITS": "Link in attesa",
+    "NO_LINK": "Nessun link",
+    "ENDED": "Finito",
+    "ENDS_SOON": "Finisce presto",
+    "SIGNS_IN": "Entra",
+    "NEVER_IN": "Con invito, nessun ingresso",
+    "PAUSED": "In pausa",
+    "endsIn_one": "Finisce tra {count} giorno",
+    "endsIn_other": "Finisce tra {count} giorni",
+    "DOOR_CLOSED": "Porta chiusa"
+  },
+  "when": {
+    "today": "Oggi {time}",
+    "yesterday": "Ieri {time}"
+  },
+  "line": {
+    "asked": "{when} · non riesce a entrare",
+    "sentBy": "Mandato {when} da {by} · finisce {date}",
+    "sent": "Mandato {when} · finisce {date}",
+    "neverIn": "Nessun ingresso finora. Il vecchio link non vale più.",
+    "oldLink": "Il vecchio link non vale più.",
+    "pausedBy": "Dal {date}, da {by}",
+    "paused": "Dal {date}",
+    "ended": "Dal {date}",
+    "lastFrom": "{when} · {place}",
+    "doorOff": "Il portale è spento per tutti.",
+    "blocked": "Il cliente è bloccato o archiviato.",
+    "askedMail": "{when}. La posta funziona: basta premere «Ho dimenticato la password» nella pagina di accesso.",
+    "askedMailCode": "{when}. La posta funziona: basta chiedere un codice via e-mail nella pagina di accesso."
+  },
+  "heldBy": {
+    "OFFICE": "Questo indirizzo è di una persona dell’ufficio.",
+    "OTHER_ORGANISATION": "Questo indirizzo è un accesso di un’altra organizzazione.",
+    "FREE": "L’indirizzo ora è libero: crea un nuovo link."
+  },
+  "act": {
+    "newLink": "Nuovo link…",
+    "stopLink": "Ferma il link",
+    "pause": "Metti in pausa",
+    "letIn": "Fai rientrare",
+    "longer": "Più a lungo…",
+    "change": "Cambia che cosa può fare…",
+    "takeAway": "Togli l’accesso…",
+    "takeAwayHint": "Esce dall’elenco. Puoi invitare di nuovo questa persona più avanti.",
+    "passwordLink": "Link per una nuova password…",
+    "passwordLinkHint": "Solo finché l’e-mail non è collegata.",
+    "more": "Altro per {name}",
+    "invite": "Invita…",
+    "inviteName": "Invita {name}…",
+    "give": "Dai un accesso…",
+    "giveName": "Dai un accesso a {name}…",
+    "add": "Aggiungi una persona…",
+    "preview": "Vedi il loro portale",
+    "openDoor": "Apri la porta"
+  },
+  "brand": {
+    "nobody": "nessuno può entrare",
+    "blocked": "bloccato: nessuno può entrare",
+    "on_one": "portale acceso · {count} persona",
+    "on_other": "portale acceso · {count} persone",
+    "off_one": "portale spento · {count} persona",
+    "off_other": "portale spento · {count} persone"
+  },
+  "mailOff": {
+    "title": "L’e-mail non è collegata.",
+    "body": "L’app non può mandare un link. Lo copi, o lo mandi con WhatsApp."
+  },
+  "empty": {
+    "title": "Ancora nessun marchio",
+    "body": "Crea il primo: nome, persona, accesso, in una sola finestra.",
+    "filter": "Qui non c’è nessuno"
+  },
+  "card": {
+    "title": "Persone che entrano",
+    "mayEnter": "{brand} può entrare",
+    "mayNotEnter": "{brand} non può entrare",
+    "nobody": "Nessuno di {brand} può ancora entrare",
+    "nobodyHint": "Con un accesso mandano ordini e vedono i loro modelli. Il link va con WhatsApp o si copia.",
+    "shut": "La porta di {brand} è chiusa: nessuno può entrare.",
+    "blocked": "{brand} è bloccato o archiviato: nessuno può entrare."
+  },
+  "field": {
+    "name": "Nome",
+    "email": "E-mail",
+    "mayDo": "Può fare",
+    "pickRole": "Scegli…",
+    "language": "Lingua",
+    "also": "Può anche",
+    "until": "Ultimo giorno"
+  },
+  "lang": {
+    "it": "Italiano",
+    "en": "Inglese"
+  },
+  "code": {
+    "title": "Il tuo codice",
+    "hint": "Dalla app di autenticazione.",
+    "first": "Prima scrivi il codice.",
+    "again": "Scrivi un codice nuovo: l’ultimo è troppo vecchio."
+  },
+  "problem": {
+    "name": "Scrivi il nome.",
+    "email": "Scrivi l’e-mail come nome@azienda.it.",
+    "role": "Scegli che cosa può fare.",
+    "until": "Scegli un giorno dopo oggi.",
+    "untilNeeded": "Questo accesso deve finire in un giorno."
+  },
+  "fact": {
+    "opens": "Con questo si apre il portale di {brand}.",
+    "opensBack_one": "La porta di {brand} è chiusa. Con questo si apre: rientra {count} persona.",
+    "opensBack_other": "La porta di {brand} è chiusa. Con questo si apre: rientrano {count} persone."
+  },
+  "invite": {
+    "title": "Un accesso per una persona di {brand}",
+    "sub": "Poi arriva il link. Vale 7 giorni.",
+    "go": "Crea l’accesso",
+    "sees": "Vede solo {brand}.",
+    "mail": "Riceve subito il link per e-mail. Lo ricevi anche tu.",
+    "byHand": "Non riceve nulla prima che tu mandi il link."
+  },
+  "newLink": {
+    "title": "Nuovo link per {name}",
+    "sub": "{brand}",
+    "go": "Crea un nuovo link",
+    "old": "Il vecchio link si ferma ora.",
+    "password": "Con il link {name} sceglie una nuova password. La vecchia allora non vale più.",
+    "signIn": "Con il link {name} entra. Vale 15 minuti."
+  },
+  "stopLink": {
+    "title": "Fermare il link di {name}?",
+    "sub": "Nessuno entra più con quel link.",
+    "go": "Ferma il link"
+  },
+  "pause": {
+    "title": "Mettere in pausa {name}?",
+    "sub": "Per {name} ogni sessione finisce ora e l’accesso si chiude.",
+    "go": "Metti in pausa {name}",
+    "stays": "Ordini, messaggi e nome restano.",
+    "back": "«Fai rientrare» riporta {name}, con gli stessi diritti.",
+    "admin": "Può farlo anche {admin}, per i propri colleghi."
+  },
+  "letIn": {
+    "title": "Far rientrare {name}?",
+    "sub": "Con gli stessi diritti di prima.",
+    "go": "Fai rientrare"
+  },
+  "longer": {
+    "title": "Fino a quando può entrare {name}?",
+    "sub": "{brand}",
+    "go": "Salva",
+    "months3": "3 mesi",
+    "year": "1 anno",
+    "never": "Senza fine",
+    "stays": "{name} può entrare finché non dici basta.",
+    "after": "Dopo quel giorno {name} non può entrare. Non si cancella nulla."
+  },
+  "change": {
+    "title": "Che cosa può fare {name}?",
+    "sub": "{brand}",
+    "go": "Salva",
+    "now": "Vale subito, anche nelle sessioni già aperte di {name}."
+  },
+  "takeAway": {
+    "title": "Togliere l’accesso di {name}?",
+    "sub": "Per {name} ogni sessione finisce ora e la riga esce da questo elenco.",
+    "go": "Togli l’accesso",
+    "again": "Puoi invitare di nuovo questa persona più avanti.",
+    "better": "Solo per un po’? Allora premi Metti in pausa."
+  },
+  "closeDoor": {
+    "title": "Chiudere la porta a tutti di {brand}?",
+    "sub_one": "{count} persona. Viene scollegata ora.",
+    "sub_other": "{count} persone. Vengono scollegate tutte ora.",
+    "go": "Chiudi la porta",
+    "orders": "I loro ordini vanno avanti. Non si cancella nulla.",
+    "papers": "I link per un solo documento (una fattura, un pacco) valgono ancora.",
+    "back": "Riaccendi: tutti accedono di nuovo, con gli stessi diritti."
+  },
+  "openDoor": {
+    "title": "Riaprire la porta a {brand}?",
+    "sub_one": "{count} persona può accedere di nuovo, con gli stessi diritti.",
+    "sub_other": "{count} persone possono accedere di nuovo, con gli stessi diritti.",
+    "go": "Apri la porta"
+  },
+  "said": {
+    "linkStopped": "Il link per {name} è fermo.",
+    "paused": "{name} di {brand} non può più entrare.",
+    "letIn": "{name} può entrare di nuovo.",
+    "until": "{name} può entrare fino al {date}.",
+    "noEnd": "{name} può entrare, senza fine.",
+    "changed": "{name}: ora {role}.",
+    "asBefore": "Annullato: {name} come prima.",
+    "takenAway": "{name} non ha più un accesso. Puoi invitare di nuovo questa persona.",
+    "opened": "{brand} può entrare di nuovo.",
+    "closed": "Ora nessuno di {brand} può entrare.",
+    "pausedAsBefore": "{name} è in pausa: non può accedere, come prima."
+  }
+}

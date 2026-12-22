@@ -17,6 +17,7 @@ import { changeParty, newParty, partyMachine, reasonProblems, type PartyField, t
 import { checkTaxIdentity, compactTaxNumber, identityAt, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import { viesStanding } from '@nexus/factory-domain/parties/vies'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { endPartySessions } from '../../platform/auth/sessions/session-store'
 import { assertRequiredDocuments } from '../../platform/files/required/check'
 import { approveOnActivation, assertSupplierRoleKept } from '../purchasing/suppliers-depth/parties-hooks'
 import { actorOf } from '../../core/context'
@@ -451,7 +452,9 @@ export async function moveParty(caller: CommandCaller, partyId: string, move: Pa
       const documents = spec.to === 'ACTIVE' ? await assertRequiredDocuments(tools, { recordType: 'Party', recordId: partyId, toStatus: 'ACTIVE' }) : null
       // B-W2b-311 (SCM-008): activating a prospect approves it as a supplier too (its supplier status was PROSPECT).
       if (move === 'activate') await approveOnActivation(tools, partyId)
-      tools.audit({ recordType: 'Party', recordId: partyId, companyId: seen.companyId, before: { status: from }, after: { status: spec.to, ...(documents && documents.sentences.length > 0 ? { documentWarnings: documents.sentences } : {}) }, ...(reason ? { reason } : {}) })
+      // Its people's portal sessions end with it (30 days on their own device too): active again, they sign in again.
+      const sessionsEnded = spec.to === 'BLOCKED' || spec.to === 'ARCHIVED' ? await endPartySessions(tx, { partyId, now: tools.now }) : 0
+      tools.audit({ recordType: 'Party', recordId: partyId, companyId: seen.companyId, before: { status: from }, after: { status: spec.to, ...(sessionsEnded > 0 ? { sessionsEnded } : {}), ...(documents && documents.sentences.length > 0 ? { documentWarnings: documents.sentences } : {}) }, ...(reason ? { reason } : {}) })
       tools.emit({ type: 'party.status_changed', subject: partyId, companyId: seen.companyId, payload: { partyId, code: seen.code, from, status: spec.to } })
       const view = await viewInTx(tx, partyId, tools.now)
       // The block's own audit row is written after this work: the answer names it from here.

@@ -114,6 +114,8 @@ export const readyContract = defineContract({
               serialTracked: z.boolean(),
               /** B-W2b-386: the current promise of its line and size (null: none known). */
               shipBy: businessDateSchema().nullable(),
+              /** Pieces of this line and size a customer asked for as a package and that lie on no shipment yet (`seq`: "Package 7"). */
+              promised: z.array(output({ packageId: id(), seq: z.number().int().nullable(), quantity: z.number().int() })),
             }),
           ),
         }),

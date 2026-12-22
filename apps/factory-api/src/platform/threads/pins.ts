@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -10,6 +10,9 @@ import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { erasedAmong, erasedForOutside } from './feed-depth'
 import { mayOnThread, mayShare, wallScopeOf } from './records'
+import { wordsWhere } from './designer-wall' // the designer's wall
+import { customerNameFor, inOwnLanguage, writtenFor } from './reader-words'
+import { orderWallHolds } from './order-wall'
 import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } from './threads'
 import { walledForOutside } from '../files/content-wall' // fix-wall-1
 import { workerGatesFor } from '../../modules/people/privacy/worker-gate' // tw-s S.2: a pinned floor note behind the site's gate
@@ -89,11 +92,11 @@ export interface PinView {
 type Reader = FactoryClient | CommandTx
 
 /** The pins of a thread as the reader's client reads them (a portal client: its own customer's only), with their messages. */
-async function pinsOf(client: Reader, threadId: string, office: boolean): Promise<{ pins: Omit<PinView, 'message'>[]; messages: Map<string, { id: string; authorKind: AuthorKind; authorName: string | null; bodyText: string; at: Date; audience: 'OFFICE' | 'PARTNER'; attachmentFileIds: string[] }> }> {
+async function pinsOf(client: Reader, threadId: string, office: boolean, /* the designer's wall */ words: Prisma.MessageWhereInput = {}): Promise<{ pins: Omit<PinView, 'message'>[]; messages: Map<string, { id: string; authorKind: AuthorKind; authorName: string | null; bodyText: string; at: Date; audience: 'OFFICE' | 'PARTNER'; attachmentFileIds: string[] }> }> {
   const rows: { messageId: string; pinnedAt: Date; pinnedById: string | null }[] = office
     ? await client.threadPin.findMany({ where: { threadId }, orderBy: [{ pinnedAt: 'asc' }, { id: 'asc' }], take: PINS_MAX, select: { messageId: true, pinnedAt: true, pinnedById: true } })
     : (await client.threadPin.findMany({ where: { threadId, partyId: { not: null } }, orderBy: [{ pinnedAt: 'asc' }, { id: 'asc' }], take: PINS_MAX, select: { messageId: true, pinnedAt: true } })).map((row) => ({ ...row, pinnedById: null as string | null }))
-  const messageRows = rows.length === 0 ? [] : await client.message.findMany({ where: { threadId, id: { in: rows.map((row) => row.messageId) }, ...(office ? {} : { audience: 'PARTNER' as const }) }, select: { id: true, /* tw-s S.2 */ authorKind: true, authorName: true, bodyText: true, at: true, audience: true, attachmentFileIds: true } })
+  const messageRows = rows.length === 0 ? [] : await client.message.findMany({ where: { AND: [{ threadId, id: { in: rows.map((row) => row.messageId) }, ...(office ? {} : { audience: 'PARTNER' as const }) }, words] }, select: { id: true, /* tw-s S.2 */ authorKind: true, authorName: true, bodyText: true, at: true, audience: true, attachmentFileIds: true } })
   const messages = new Map(messageRows.map((row) => [row.id, row]))
   const names = office ? new Map((await client.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.pinnedById ? [row.pinnedById] : [])))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName])) : new Map<string, string>()
   return {
@@ -128,13 +131,16 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
   const read = await caller.withClient(async (client) => {
     if (office) {
       const found = await officeRecord(client, record)
-      if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
+      if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError('Record not found.')
       if (!found.thread) return null
-      const pins = await pinsOf(client, found.thread.id, true)
+      const pins = await pinsOf(client, found.thread.id, true, wordsWhere(actor, record.type, found.scope))
       // tw-s S.2 (B3, worker privacy): a pinned floor note names its writer only through the thread's site's gate, as its card does —
       // the gate read once, and only when a pinned message is a floor worker's.
       const gates = await workerGatesFor(client, [...pins.messages.values()].some((message) => message.authorKind === 'WORKER') ? [found.thread.siteId] : [])
-      return { pins, removed: await erasedAmong(client, [...pins.messages.values()]), workerShown: gates.at(found.thread.siteId).open, /* owr-s1-2 */ gone: new Set((await deletionsOf(client, { userId: null }, [...pins.messages.keys()])).erased.keys()) }
+      const removed = await erasedAmong(client, [...pins.messages.values()])
+      const customer = await customerNameFor(client, actor, record.type, found.scope) // the designer's wall: the customer, never its person
+      for (const message of await inOwnLanguage(client, context.actorId, [...pins.messages.values()])) pins.messages.set(message.id, writtenFor(message, customer))
+      return { pins, removed, workerShown: gates.at(found.thread.siteId).open, /* owr-s1-2 */ gone: new Set((await deletionsOf(client, { userId: null }, [...pins.messages.keys()])).erased.keys()) }
     }
     // Row-level security shows a partner only its own party's thread and pins; "none" and "not yours" look the same.
     const partyId = context.audience === 'partner' ? context.partyId : null
@@ -159,18 +165,21 @@ async function writableThread(caller: CommandCaller, record: RecordRef) {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const found = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
+  const found = await caller.withClient(async (client) => {
+    const read = await officeRecord(client, record)
+    return { ...read, on: await orderWallHolds(client, context, record, read.scope) }
+  })
+  if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !found.on) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, found.scope)) throw new ForbiddenError('Pinning needs the right to write on this conversation.')
-  return { context, actor, thread: found.thread }
+  return { context, actor, thread: found.thread, words: wordsWhere(actor, record.type, found.scope) }
 }
 
 /** PUT /threads/<type>/<id>/pins/<messageId>: pin a message for everyone on the record. */
 export async function pinMessage(caller: CommandCaller, record: RecordRef, messageId: string, idempotencyKey?: string): Promise<{ pins: PinView[] }> {
-  const { context, thread } = await writableThread(caller, record)
+  const { context, thread, words } = await writableThread(caller, record)
   if (!thread || !isUuid(messageId)) throw new NotFoundError('Not a message of this conversation.')
   await command(caller, { name: 'threads.pin', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId } }, async (tools) => {
-    const message = await tools.tx.message.findFirst({ where: { id: messageId, threadId: thread.id }, select: { id: true, held: true } })
+    const message = await tools.tx.message.findFirst({ where: { AND: [{ id: messageId, threadId: thread.id }, words] }, select: { id: true, held: true } })
     if (!message) throw new NotFoundError('Not a message of this conversation.')
     if (message.held) throw refusal('HELD')
     // ---- fix-pg-1: a second pin changes nothing — and says so in the audit (command() audits every write; without a row the
@@ -193,10 +202,11 @@ export async function pinMessage(caller: CommandCaller, record: RecordRef, messa
 
 /** DELETE /threads/<type>/<id>/pins/<messageId>: unpin (a message not pinned: nothing changes). */
 export async function unpinMessage(caller: CommandCaller, record: RecordRef, messageId: string, idempotencyKey?: string): Promise<{ pins: PinView[] }> {
-  const { thread } = await writableThread(caller, record)
+  const { thread, words } = await writableThread(caller, record)
   if (!thread || !isUuid(messageId)) throw new NotFoundError('Not a message of this conversation.')
   await command(caller, { name: 'threads.unpin', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId } }, async (tools) => {
-    const pin = await tools.tx.threadPin.findFirst({ where: { threadId: thread.id, messageId }, select: { id: true } })
+    // The designer's wall: a pin on the customer's words is not a designer's to take off (it reads as not pinned).
+    const pin = await tools.tx.threadPin.findFirst({ where: { threadId: thread.id, messageId, message: { is: words } }, select: { id: true } })
     // ---- fix-pg-1: a message not pinned changes nothing, audited as such (see pinMessage).
     if (!pin) {
       tools.audit({ action: 'threads.unpinUnchanged', recordType: 'Message', recordId: messageId, companyId: thread.companyId, siteId: thread.siteId, after: { threadId: thread.id, messageId, pinned: false } })

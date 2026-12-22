@@ -121,7 +121,7 @@ describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (protot
     // the order of a card's buttons: Chat, then Mockup, then its act (the asked card: Send the design for approval)
     const card = talking.slice(talking.indexOf('id="desk-asked"'))
     expect(card.indexOf('aria-controls="chat-panel"')).toBeLessThan(card.indexOf('Mockup'))
-    expect(card.indexOf('Mockup')).toBeLessThan(card.indexOf('Send the design for approval'))
+    expect(card.indexOf('Mockup')).toBeLessThan(card.indexOf('Look and send…'))
   })
 
   it('the floor card words each ask with its icon (never the code), its basket in mono, its order and time; "Design not clear" comes after the asks with "It is clear now"', () => {
@@ -177,7 +177,7 @@ describe('owr-s2-18 — look round 2 (M-19, S2-22 dark + phone): the desk as the
     expect(note).toContain('<span class="fw-note-lead">Your work: renderings, graphics, and the talk about them.</span>')
     // the lead and the body share ONE paragraph (the body follows the lead inside fw-note-body, no second block)
     const body = note.slice(note.indexOf('class="fw-note-body"'))
-    expect(body.indexOf('fw-note-lead')).toBeLessThan(body.indexOf('You help customers, workers and team leaders.'))
+    expect(body.indexOf('fw-note-lead')).toBeLessThan(body.indexOf('You help the office, workers and team leaders.'))
     expect(body).toContain('You do not see or manage production. The owner can allow it.')
     expect(drawn).not.toContain('nds-banner')
     const view = read('./view/DesignDeskView.tsx')

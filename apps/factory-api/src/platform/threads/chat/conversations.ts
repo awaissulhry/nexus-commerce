@@ -56,6 +56,9 @@ import { LINE_QUIET_KEYS, PERSON_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, ty
 import { deletionsOf, notHiddenFor } from './deleted' // owr-s1-2 (R18); session 6 (N22): notHiddenFor
 import { quietFileOf } from '@nexus/factory-domain/threads/quiet-lines' // session 6 (N22)
 import { quietLinesHeld, readableLinesOn } from '../file-sight' // session 6 (N22)
+import { CUSTOMER_WORDS_LINES, designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
+import { heldThreadIds, isOfficeWords, officeWordsWhere, passedOnSql } from '../designer-wall'
+import { inOwnLanguage, writtenFor } from '../reader-words'
 // ---- end owr-s1-1 step 3
 
 /**
@@ -82,6 +85,8 @@ import { quietLinesHeld, readableLinesOn } from '../file-sight' // session 6 (N2
  * it), the reader's unread count (never quiet lines, own messages, messages hidden for the reader) and whether an unread message
  * names the reader (the @ badge). An office row also names its company and customer; a portal row never does. No amount anywhere.
  * Server B's search, profiles and "chats with this person" import `readableChatThreads` and `conversationRowsOf`.
+ * The designer's wall (../designer-wall): a factory designer's list holds no General (mayOnThread), and an order's or a group's place,
+ * last line and unread count are read from the messages a designer reads (the office's words), never from the customer's.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -310,7 +315,11 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
  */
 export async function readableChatThreads(client: Reader, context: RequestContext, options: { readonly max: number; readonly since?: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
   if (context.audience !== 'office') return { threads: [], capped: false }
-  const found = await officeCandidates(client, context.actorId, options.max, options.since ?? null)
+  // The designer's wall: a designer's newest message is the newest they READ — the walled statement says it (the plain one names the
+  // newest of all). Everybody else: as before.
+  const found = designsSomewhere(actorOf(context))
+    ? await officeReadableCandidates(client, context, await ownOrdersOf(client, context), options.max, options.since ?? null)
+    : await officeCandidates(client, context.actorId, options.max, options.since ?? null)
   const capped = found.length > options.max
   const threads = found.slice(0, options.max).flatMap((row) => toThread(row) ?? [])
   return { threads: await officeWalled(client, context, threads), capped }
@@ -375,11 +384,21 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
   const ownSql = own === null ? 'FALSE' : `(${canSql(actor, ORDERS_VIEW_OWN, order, values)} AND t."recordId"::text = ANY(${values.ids(mine)}))`
   const orderWall = `(t."companyId" IS NOT NULL AND t."partyId" IS NOT NULL AND (${canSql(actor, ORDERS_VIEW, order, values)} OR ${ownSql}))`
   const gate = (type: string) => (Object.hasOwn(THREAD_GATES, type) ? ` AND ${canSql(actor, THREAD_GATES[type]!, thread, values)}` : '')
+  // The designer's wall in SQL (factory-domain threads/designer/contact): a designer here holds orders.view.own and not orders.view over
+  // the conversation; then the General is closed, and of an order's or a group's the messages are the office's, the quiet lines and their own.
+  const noDesigner = designsSomewhere(actor) ? `(${canSql(actor, ORDERS_VIEW, order, values)} OR NOT ${canSql(actor, ORDERS_VIEW_OWN, order, values)})` : 'TRUE'
+  // … unless the office lets them write there: that order, or every order of that customer but one that has a step of its own.
+  const contacts = actor.contacts ?? []
+  const writes = contacts.filter((contact) => contact.step === 'WRITE')
+  const recordsOf = (list: typeof contacts): string[] => list.flatMap((contact) => contact.records ?? [])
+  const mayWrite = writes.length === 0
+    ? 'FALSE'
+    : `(t."recordId"::text = ANY(${values.ids(recordsOf(writes))}) OR (t."recordType" IN ('SalesOrder', 'PortalOrderRequest') AND t."partyId"::text = ANY(${values.ids(writes.filter((contact) => contact.records === null).map((contact) => contact.partyId))}) AND NOT (t."recordId"::text = ANY(${values.ids(recordsOf(contacts))}))))`
   const member = `EXISTS (SELECT 1 FROM "ChatGroupMember" gm WHERE gm."groupId" = t."recordId" AND gm."userId" = ${values.add(context.actorId)}::uuid AND gm."endedAt" IS NULL)`
   const walls = `${canSql(actor, THREADS_READ, thread, values)} AND CASE t."recordType"
       WHEN 'SalesOrder' THEN ${orderWall}${gate('SalesOrder')}
       WHEN 'PortalOrderRequest' THEN EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."id" = t."recordId" AND r."status"::text = 'SENT' AND r."salesOrderId" IS NULL) AND ${orderWall}${gate('PortalOrderRequest')}
-      WHEN 'Party' THEN EXISTS (SELECT 1 FROM "Party" p WHERE p."id" = t."recordId" AND p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND']) AND ${canSql(actor, PARTIES_VIEW, thread, values)}${gate('Party')}
+      WHEN 'Party' THEN EXISTS (SELECT 1 FROM "Party" p WHERE p."id" = t."recordId" AND p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND']) AND ${canSql(actor, PARTIES_VIEW, thread, values)} AND ${noDesigner}${gate('Party')}
       WHEN 'ChatGroup' THEN EXISTS (SELECT 1 FROM "ChatGroup" g WHERE g."id" = t."recordId" AND g."deletedAt" IS NULL)
         AND (${canSql(actor, THREADS_GROUPS_MANAGE_OWN, thread, values)} OR ${canSql(actor, THREADS_GROUPS_MANAGE, thread, values)} OR ${member})${gate('ChatGroup')}
       ELSE FALSE END`
@@ -397,6 +416,7 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
           WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id"
             -- owr-s1-c4b: a quiet line may be a chat's last line (never unread)
             AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
+            AND (${noDesigner} OR ${mayWrite} OR ${passedOnSql('m', `${userId}::uuid`)} OR m."audience" = 'OFFICE' OR (m."eventKey" IS NOT NULL AND m."eventKey" NOT IN (${CUSTOMER_WORDS_LINES.map((line) => `'${line}'`).join(', ')})) OR m."authorId" = ${userId}::uuid)
           ORDER BY m."at" DESC, m."id" DESC
           LIMIT 1
        ) last
@@ -420,10 +440,11 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
  * the reader: an office note's mention (MessageMention, the office only) or a chat mention (ChatMention). Two statements, never one
  * with both: the partner role holds no grant on a message's author or on MessageMention.
  */
-export async function unreadOf(client: Reader, who: { readonly userId: string; readonly office: boolean }, threadIds: readonly string[]): Promise<Map<string, ChatCounts>> {
+export async function unreadOf(client: Reader, who: { readonly userId: string; readonly office: false } | { readonly userId: string; readonly office: true; /* the designer's wall: whose rights */ readonly actor: Actor }, threadIds: readonly string[]): Promise<Map<string, ChatCounts>> {
   const ids = unique(threadIds)
   if (ids.length === 0) return new Map()
   const me = who.userId
+  const held = who.office ? await heldThreadIds(client, who.actor, ids) : [] // the threads whose shared words this designer does not read
   const rows = who.office
     ? await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
         SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
@@ -436,7 +457,9 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
            AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
            AND m."authorId" IS DISTINCT FROM ${me}::uuid
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
+           AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall
            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${me}::uuid)
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
          GROUP BY m."threadId"`
     : await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
         SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
@@ -449,6 +472,7 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
            AND m."audience" = 'PARTNER'
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${me}::uuid)
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
          GROUP BY m."threadId"`
   return new Map(rows.map((row) => [row.threadId, { newCount: row.newCount, mentions: row.mentions }] as const))
 }
@@ -462,6 +486,17 @@ async function officeRecordsWithMessage(client: Reader): Promise<Map<string, Set
   const rows = await client.thread.findMany({ where: { recordType: { in: [...CHAT_TYPES] }, lastMessageAt: { not: null } }, select: { recordType: true, recordId: true } })
   const out = new Map<string, Set<string>>(CHAT_TYPES.map((type) => [type, new Set<string>()] as const))
   for (const row of rows) out.get(row.recordType)?.add(row.recordId)
+  return out
+}
+
+/**
+ * The chats part 2 leaves out. The designer's wall: for a designer, the ones part 1 brought — a chat that holds only the customer's words
+ * is, to them, a chat with no message yet (never missing: they work on the order).
+ */
+async function recordsWithMessage(client: Reader, actor: Actor, threads: readonly ChatThread[]): Promise<Map<string, Set<string>>> {
+  if (!designsSomewhere(actor)) return officeRecordsWithMessage(client)
+  const out = new Map<string, Set<string>>(CHAT_TYPES.map((type) => [type, new Set<string>()] as const))
+  for (const thread of threads) out.get(thread.recordType)?.add(thread.recordId)
   return out
 }
 
@@ -515,9 +550,12 @@ const GENERAL_MAX = 2000
 
 /** Part 3 for the office: the General of every ACTIVE customer or brand it may view with no message yet, by the customer's name. */
 async function officeQuietGenerals(client: Reader, actor: Actor, withMessage: Map<string, Set<string>>): Promise<{ id: string; name: string }[]> {
+  // The designer's wall: only the customers over which the reader is no designer (mayOnThread closes the General for one).
+  const open = designsSomewhere(actor) ? (scopeWhere(actor, ORDERS_VIEW, PARTY_COLUMNS) as Prisma.PartyWhereInput) : {}
   const parties = await client.party.findMany({
     where: {
       AND: [
+        open,
         scopeWhere(actor, PARTIES_VIEW, PARTY_COLUMNS) as Prisma.PartyWhereInput,
         scopeWhere(actor, THREADS_READ, PARTY_COLUMNS) as Prisma.PartyWhereInput,
         { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: 'ACTIVE' },
@@ -532,7 +570,7 @@ async function officeQuietGenerals(client: Reader, actor: Actor, withMessage: Ma
 
 // ---- the rows ------------------------------------------------------------------------------------------------------------------
 
-const LAST_COMMON = { id: true, threadId: true, direction: true, channel: true, authorKind: true, authorName: true, bodyText: true, attachmentFileIds: true, at: true, /* owr-s1-c4b */ eventKey: true, eventArgs: true } as const satisfies Prisma.MessageSelect
+const LAST_COMMON = { id: true, threadId: true, direction: true, channel: true, authorKind: true, authorName: true, bodyText: true, attachmentFileIds: true, at: true, /* owr-s1-c4b */ eventKey: true, eventArgs: true, /* the designer's wall */ audience: true } as const satisfies Prisma.MessageSelect
 /** THE TRAP: the office's read alone names the author id (the partner role has no grant on it: a portal read would fail). */
 const LAST_OFFICE = { ...LAST_COMMON, authorId: true } as const satisfies Prisma.MessageSelect
 type LastRow = Prisma.MessageGetPayload<{ select: typeof LAST_COMMON }> & { authorId?: string | null }
@@ -540,20 +578,23 @@ type LastRow = Prisma.MessageGetPayload<{ select: typeof LAST_COMMON }> & { auth
 /**
  * Session 6 (N22): each chat's last line as its reader reads it, by the id of the chat's newest message. A quiet line about a file the
  * reader may not open gives its place to the newest message of that chat the reader does read; a chat without one has no entry.
+ * The designer's wall: so does a customer's word, where the reader is a designer who does not read them.
  */
 async function withoutHeldLines(client: Reader, reader: ChatRowReader, newest: readonly LastRow[]): Promise<Map<string, LastRow>> {
   const office = reader.door === 'OFFICE'
   const lines = newest.filter((row) => quietFileOf(row) !== null)
   const held = lines.length === 0 ? new Set<string>() : office ? await quietLinesHeld(client, { actor: reader.actor, office: true }, lines) : await reader.quietHeld(lines)
+  const walled = new Set(office ? await heldThreadIds(client, reader.actor, newest.map((row) => row.threadId)) : [])
   const out = new Map<string, LastRow>()
   for (const row of newest) {
-    if (!held.has(row.id)) {
+    const words = walled.has(row.threadId)
+    if (!held.has(row.id) && (!words || isOfficeWords(row, reader.userId))) {
       out.set(row.id, row)
       continue
     }
     const linesWhere = office ? await readableLinesOn(client, { actor: reader.actor, office: true }, row.threadId) : await reader.readableLines(row.threadId)
     const before = (await client.message.findFirst({
-      where: { AND: [{ threadId: row.threadId, ...(office ? {} : { audience: 'PARTNER' as const }) }, notHiddenFor(reader.userId), linesWhere] },
+      where: { AND: [{ threadId: row.threadId, ...(office ? {} : { audience: 'PARTNER' as const }) }, notHiddenFor(reader.userId), linesWhere, words ? officeWordsWhere(reader.userId) : {}] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       select: office ? LAST_OFFICE : LAST_COMMON,
     })) as LastRow | null
@@ -593,6 +634,14 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   // (none: no last line). The chat keeps its place in the list.
   const lastOf = await withoutHeldLines(client, reader, newestRows)
   const lastRows = [...lastOf.values()]
+  if (office) {
+    // The app's lines in the reader's language; for a designer the customer's people are the customer (../reader-words.ts).
+    const held = new Set(await heldThreadIds(client, reader.actor, lastRows.filter((row) => row.authorKind === 'PARTY').map((row) => row.threadId)))
+    const partyOfRecord = new Map([...orders, ...requests, ...groups].map((row) => [row.id, row.partyId] as const))
+    const nameOf = new Map(refs.flatMap((ref) => { const party = ref.threadId && held.has(ref.threadId) ? parties.get(partyOfRecord.get(ref.recordId) ?? ref.recordId) : undefined; return party && ref.threadId ? [[ref.threadId, partyNameOf(party)] as const] : [] }))
+    const told = new Map((await inOwnLanguage(client, reader.userId, lastRows)).map((row) => [row.id, writtenFor(row, nameOf.get(row.threadId) ?? null)] as const))
+    for (const [id, row] of lastOf) lastOf.set(id, told.get(row.id) ?? row)
+  }
   const erased = (await deletionsOf(client, { userId: null }, lastRows.map((row) => row.id))).erased // owr-s1-2: THE one read of the deletions
   const firstFileIds = unique(lastRows.map((row) => row.attachmentFileIds[0]))
   const keptRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, contentType: true, originalName: true, priced: true, status: true, visibility: true } })
@@ -771,7 +820,7 @@ export async function officeConversations(caller: CommandCaller, query: Conversa
   const cursor = decodeChatCursor(query.cursor)
   return caller.withClient(async (client) => {
     const { threads } = await readableChatThreads(client, context, { max: CHAT_SCAN_MAX })
-    const counts = await unreadOf(client, { userId: context.actorId, office: true }, threads.map((thread) => thread.threadId))
+    const counts = await unreadOf(client, { userId: context.actorId, office: true, actor }, threads.map((thread) => thread.threadId))
     const unreadChats = threads.filter((thread) => (counts.get(thread.threadId)?.newCount ?? 0) > 0).length
     const picked: Picked[] = []
     // (1) the chats with a message, newest first.
@@ -786,14 +835,14 @@ export async function officeConversations(caller: CommandCaller, query: Conversa
     }
     // (2) the chats with no message, newest creation first; (3) the General rows with no message, by name.
     if (picked.length <= limit && tab !== 'UNREAD' && (!cursor || cursor.part !== 3)) {
-      const withMessage = await officeRecordsWithMessage(client)
+      const withMessage = await recordsWithMessage(client, actor, threads)
       const after = cursor?.part === 2 ? { at: cursor.at, id: cursor.id } : null
       for (const chat of await officeQuietChats(client, context, tab, after, limit + 1 - picked.length, withMessage)) {
         picked.push({ ref: { recordType: chat.recordType, recordId: chat.id, threadId: null, lastMessageId: null }, cursor: { part: 2, at: chat.at, id: chat.id } })
       }
       if (picked.length <= limit && (tab === 'ALL' || tab === 'GROUPS')) picked.push(...(await generalsAfter(client, actor, withMessage, null, limit + 1 - picked.length)))
     } else if (picked.length <= limit && cursor?.part === 3 && (tab === 'ALL' || tab === 'GROUPS')) {
-      picked.push(...(await generalsAfter(client, actor, await officeRecordsWithMessage(client), cursor, limit + 1 - picked.length)))
+      picked.push(...(await generalsAfter(client, actor, await recordsWithMessage(client, actor, threads), cursor, limit + 1 - picked.length)))
     }
     const page = picked.slice(0, limit)
     const rows = await conversationRowsOf(client, officeRowReader(context), page.map((pick) => pick.ref), counts)
@@ -815,7 +864,7 @@ export async function officeChatCount(caller: CommandCaller): Promise<ChatCountA
   return caller.withClient(async (client) => {
     // owr-f1-cap (OWNER-YES.md, the Owner picked A): the reader's walls BEFORE the cap of COUNT_THREAD_MAX.
     const { threads, capped } = await countableChatThreads(client, context, { max: COUNT_THREAD_MAX, since })
-    const counts = await unreadOf(client, { userId: context.actorId, office: true }, threads.map((thread) => thread.threadId))
+    const counts = await unreadOf(client, { userId: context.actorId, office: true, actor: actorOf(context) }, threads.map((thread) => thread.threadId))
     let unread = 0
     let mentions = 0
     for (const count of counts.values()) {

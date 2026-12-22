@@ -465,12 +465,12 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
   const ctx = { locale: 'en' as const, t, ownColumns: [], mayAsk: true, mayOrder: true }
   const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
 
-  it('P15: "1 new", then "Remake of …" (violet, a door to that order), then "Designer helps" (pink, the chat), then what waits', () => {
+  it('P15: "1 new", then "Remake of …" (violet, a door to that order), then "Graphics help" (pink, the chat), then what waits', () => {
     const order = sheetOrderOf(row('ORDER', { remakeOf: { id: 'old-1', yourNumber: { seq: 13, words: { it: 'Il vostro ordine 13', en: 'Your order 13' } } }, designerHelps: true, waits: [{ kind: 'LATE', count: null }, { kind: 'NEW_MESSAGES', count: 1 }] }), ctx)
     expect(order.chips.map((chip) => [chip.words, chip.hue ?? chip.tone, chip.door?.target ?? null])).toEqual([
       ['1 new', 'info', 'chat:order-1'],
       ['Remake of Your order 13', 'violet', 'remake:order-1'],
-      ['Designer helps', 'pink', 'chat:order-1'],
+      ['Graphics help', 'pink', 'chat:order-1'],
       ['Late', 'danger', 'open:order-1'],
     ])
     expect(sheetOrderOf(row('ORDER'), ctx).chips.map((chip) => chip.words)).toEqual(['1 new']) // an older answer: as before

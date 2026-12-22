@@ -1,0 +1,322 @@
+/*
+ * How the papers look (view/LooksView.tsx) and its windows: LAYOUT only. Controls are the design system's; semantic tokens only. The
+ * colours of a paper are the paper's own (paper/paper.css).
+ */
+.fw-lk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+}
+.fw-lk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  border-bottom: 1px solid var(--nds-border);
+}
+.fw-lk-head > :first-child {
+  min-width: 0;
+}
+.fw-lk-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: start;
+  gap: var(--nds-space-20);
+}
+.fw-lk-main,
+.fw-lk-side {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-lk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-16);
+}
+/* With a look of one's own in use before the three. */
+.fw-lk-cards.more {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+.fw-lk-card {
+  display: grid;
+  align-content: start;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.fw-lk-card.on {
+  border-color: var(--nds-primary);
+  box-shadow: 0 0 0 1px var(--nds-primary);
+}
+.fw-lk-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-4);
+}
+.fw-lk-card h3 {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+.fw-lk-card p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+.fw-lk-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-14);
+}
+.fw-lk-shown {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+.fw-lk-acts {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-6);
+}
+.fw-lk-save {
+  margin-top: var(--nds-space-8);
+}
+
+/* What stands on every paper. */
+.fw-lk-every {
+  display: grid;
+  gap: var(--nds-space-14);
+}
+.fw-lk-label {
+  display: block;
+  margin-bottom: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+.fw-lk-logo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  /* A logo for paper is shown on paper, in the dark theme too. */
+  background: #ffffff;
+}
+.fw-lk-logo img {
+  min-width: 0;
+  max-width: 60%;
+  max-height: 44px;
+  object-fit: contain;
+}
+.fw-lk-file {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.fw-lk-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.fw-lk-file:focus-within {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-lk-field {
+  display: block;
+  width: 100%;
+  min-height: var(--nds-control-h-md, 36px);
+  padding: 0 var(--nds-space-10);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-medium);
+  line-height: var(--nds-control-h-md, 36px);
+  text-align: left;
+  cursor: pointer;
+}
+.fw-lk-field:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
+}
+.fw-lk-field.still {
+  cursor: default;
+  border-color: var(--nds-border);
+}
+.fw-lk-note {
+  display: flex;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-lk-note > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.fw-lk-note > div {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-lk-note b {
+  color: var(--nds-text-strong);
+}
+.fw-lk-error {
+  margin: var(--nds-space-6) 0 0;
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The colour of the papers. */
+.fw-lk-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-lk-dot {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--nds-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--nds-border-strong);
+  cursor: pointer;
+}
+.fw-lk-dot[aria-pressed='true'] {
+  box-shadow: 0 0 0 2.5px var(--nds-primary);
+}
+.fw-lk-dot:focus-visible,
+.fw-lk-dot:focus-within {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 3px;
+}
+.fw-lk-dot:disabled,
+.fw-lk-dot.disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.fw-lk-dot.more {
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+}
+.fw-lk-dot.more input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The windows. */
+.fw-lk-form {
+  display: grid;
+  gap: var(--nds-space-12);
+}
+.fw-lk-versions {
+  display: grid;
+  gap: var(--nds-space-14);
+}
+.fw-lk-versions h3 {
+  margin: var(--nds-space-8) 0 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+.fw-lk-versions ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-lk-versions li {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-14);
+  padding-block: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border);
+}
+.fw-lk-versions li:first-child {
+  border-top: 0;
+}
+.fw-lk-versions li > div:nth-child(2) {
+  display: grid;
+  gap: var(--nds-space-2);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+/* Its name alone: the small paper beside it has bold letters of its own. */
+.fw-lk-versions li > div:nth-child(2) > b {
+  font-size: var(--nds-font-size-md);
+  color: var(--nds-text-strong);
+}
+.fw-lk-thumb {
+  overflow: hidden;
+  max-height: 84px;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-sm);
+}
+
+/* The words of one's own columns, on a draft invoice. */
+.fw-lk-own {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-12);
+  overflow-x: auto;
+}
+.fw-lk-own table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nds-font-size-sm);
+}
+.fw-lk-own th,
+.fw-lk-own td {
+  padding: var(--nds-space-6) var(--nds-space-8) var(--nds-space-6) 0;
+  border-bottom: 1px solid var(--nds-border);
+  text-align: left;
+}
+.fw-lk-own thead th {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-lk-own tbody th {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-medium);
+}
+
+@media (max-width: 1180px) {
+  .fw-lk-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .fw-lk-cards,
+  .fw-lk-cards.more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
