@@ -18,7 +18,8 @@ export const auditEntry = output({
   id: id(),
   at: instant(),
   audience: z.enum(AUDIT_AUDIENCES),
-  actorId: id(),
+  /** null: a press about a person who is hurt, for a reader who does not read whose health it is (./hurt-wall.ts). */
+  actorId: id().nullable(),
   deviceId: id().nullable(),
   deviceTime: instant().nullable(),
   companyId: id().nullable(),

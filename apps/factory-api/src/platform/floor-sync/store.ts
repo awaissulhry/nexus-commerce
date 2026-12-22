@@ -1,8 +1,10 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { historyWords } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { EventSummary } from '@nexus/factory-domain/floor-sync/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { hurtRefusals } from './hurt'
 
 /**
  * THE seam of the floor sync's two tables (B-W0-30; factory-db floor-sync.prisma): the per-device sync ledger
@@ -340,7 +342,9 @@ export async function discardInCommand(tools: Pick<CommandTools, 'tx' | 'now' | 
     data: { status: 'DISCARDED', discardedAt: tools.now, discardedById: discard.discardedById, discardedBy: discard.discardedBy, discardReason: discard.reason, version: row.version + 1, updatedAt: tools.now },
   })
   if (count !== 1) throw new StaleVersionError('FloorRefusedAction', row.id, row.version + 1, row.version)
-  tools.audit({ action: 'floorsync.discardRefused', recordType: 'FloorRefusedAction', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN', version: row.version }, after: { status: 'DISCARDED', discardedBy: discard.discardedBy, discardedById: discard.discardedById, version: row.version + 1 }, reason: discard.reason })
+  // About a hurt person: the history keeps neither who closed it on the floor (it is who called) nor the words (./hurt.ts).
+  const hurt = (await hurtRefusals(tools.tx, [row.id])).has(row.id)
+  tools.audit({ action: 'floorsync.discardRefused', recordType: 'FloorRefusedAction', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN', version: row.version }, after: { status: 'DISCARDED', discardedBy: discard.discardedBy, ...(hurt && discard.discardedBy === 'FLOOR' ? {} : { discardedById: discard.discardedById }), version: row.version + 1 }, ...(discard.reason ? { reason: historyWords(hurt, discard.reason)! } : {}) })
   tools.emit({ type: 'floor.refused_action_closed', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { refusedId: row.id, deviceId: row.deviceId, status: 'DISCARDED', by: discard.discardedBy } })
 }
 

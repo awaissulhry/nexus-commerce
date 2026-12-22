@@ -942,9 +942,14 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
    record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
+   `…_incident_from_call_guards` (after its generated schema: the report made of a call for a hurt person, and the call's health erased once after its term),
+   `…_hurt_call_erased_whole_guards` (redefines its `factory_help_call_erase_guard`: whole, only after the term of the rule in force),
+   `…_hurt_call_people_guards` (after its generated enum value; redefines `factory_protected_view_check` (HURT_CALL) and `factory_help_call_erase_guard` (every
+   call of an accident stays with the report of the last); a closed refused call for a hurt person goes after the same term, through NEW
+   `factory_refused_hurt_calls_away(ids)`; `FloorRefusedAction_guard` split: `FloorRefusedAction_away` asks a delete),
    `…_buying_request_back_guards` (2026-12-23: a request to buy made into a line of a DRAFT purchase order opens again, CONVERTED → OPEN,
    when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
-   `…_order_and_price_rules_together_guards` (after all of them: the five functions two of them both redefined, each with the rules of
+   `…_order_and_price_rules_together_guards` (after all of them: the four functions two of them both redefined, each with the rules of
    both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so),
    `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
    department and no station, so a call for help never names the table they stood at before)):
