@@ -42,6 +42,15 @@ describe('the baskets of a printed design page', () => {
     }
   })
 
+  it("a page of a line with several baskets names its line: only that line's baskets", async () => {
+    const one = await day.basket()
+    const [line] = await day.admin<{ seq: number }>('SELECT l.seq FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [one.id])
+    const answer = await ofPage('worker', `${number}-${line!.seq}`)
+    expect(answer.number).toBe(`${number}-${line!.seq}`)
+    expect(codesOf(answer)).toContain(one.code)
+    expect((await ofPage('worker', `${number}-${line!.seq + 7}`)).baskets).toEqual([])
+  })
+
   it('the basket given to the reader today comes first', async () => {
     const [first, second] = [await day.basket(), await day.basket()]
     await day.ok('lead', 'POST', '/production/dispatch/assignments', { workerId: day.ids.operator, bundleIds: [second.id] }, 201)

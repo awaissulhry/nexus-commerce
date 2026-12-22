@@ -45,8 +45,10 @@ export const printSheetContract = defineContract({
           fileId: id(),
           page: z.number().int(),
           contentType: z.string(),
-          /** The work order number (the traveller's QR form). */
+          /** What the page's code says: its own basket's code, else the work order's number (factory-domain print-start/page-code). */
           qr: z.string(),
+          /** The number under the code: the basket's name, else the code. */
+          codeWords: z.string(),
           workOrderNumber: z.string(),
           /** null: the usual place, top right, 20 mm. */
           placement: output({ xMm: z.number(), yMm: z.number(), sizeMm: z.number() }).nullable(),

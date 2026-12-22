@@ -115,7 +115,7 @@ const style = output({ id: id(), code: z.string(), name: z.string() })
 
 export const cuttingWorkOrdersContract = defineContract({
   querystring: input({
-    /** A scanned or typed work order number (exact). */
+    /** A scanned or typed work order number (exact), or what a printed paper of it says: a design page's code, a basket's code. */
     number: z.string().trim().min(1).max(60).optional(),
     /** B-PR-04b: one customer's (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
