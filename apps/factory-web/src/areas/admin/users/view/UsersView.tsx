@@ -444,13 +444,13 @@ export function InviteOutcome({ results }: { readonly results: readonly InviteRe
   const t = useT('admin')
   return (
     <Banner
-      tone={!results.every(inviteWent) ? 'warning' : results.some((result) => inviteByHand(result) || result.code) ? 'info' : 'success'}
+      tone={!results.every(inviteWent) ? 'warning' : results.some((result) => inviteByHand(result) || result.code || result.codeGone) ? 'info' : 'success'}
       title={results.some(inviteByHand) ? t(results.filter(inviteByHand).every((result) => result.blocked) ? 'users.invite.byHand.titleBlocked' : 'users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
     >
       <ul className="fw-adm-guards">
         {results.map((result) => (
           <li key={result.email}>
-            {result.email} — {t(result.blocked ? 'users.invite.outcome.link_blocked' : result.code ? 'users.invite.outcome.code' : `users.invite.outcome.${result.outcome}`)}
+            {result.email} — {t(result.blocked ? 'users.invite.outcome.link_blocked' : result.code ? 'users.invite.outcome.code' : result.codeGone ? 'users.invite.outcome.codeGone' : `users.invite.outcome.${result.outcome}`)}
             {result.problem ? ` (${t(result.problem)})` : ''}
             {result.code && (
               <>
@@ -517,7 +517,7 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
         <>
           <span className="fw-adm-hint">{t('users.invite.valid')}</span>
           <Button onClick={onClose}>{t(results ? 'common.close' : 'common.cancel')}</Button>
-          {!results?.every((result) => result.outcome !== 'refused') && (
+          {(!results || results.some((result) => result.outcome === 'refused' || result.outcome === 'not_sent' || result.codeGone)) && (
             <Button variant="primary" onClick={submit} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length || 1 }) : model.busy ? t('common.saving') : null}>
               {t('users.invite.go', { count: Math.max(count, 1) })}
             </Button>

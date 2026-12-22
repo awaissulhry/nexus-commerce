@@ -237,7 +237,10 @@ describe('mails through the mailbox', () => {
 
   it('of an invitation stay readable in this mailbox, so the link alone opens nothing: the office tells a code, and five wrong ones end it', async () => {
     server.reset()
-    const invited = await owner.post('/auth/invitations', { email: 'cora.code@example.com', displayName: 'Cora Code' })
+    const press = () => owner.post('/auth/invitations', { email: 'cora.code@example.com', displayName: 'Cora Code' }, { headers: { 'idempotency-key': 'cora-code-1' } })
+    const invited = await press()
+    // The answer lost on its way: the same press says so, and shows no code a second time.
+    expect((await press()).body).toEqual({ invitation: invited.body.invitation, delivery: 'already_sent', codeGone: true })
     expect(invited.body).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
     const { code: told } = invited.body as { code: string }
     const linkOf = () => /#token=([^\s"<&]+)/.exec(textOf(server.taken.at(-1)!.raw))![1]!
@@ -253,9 +256,20 @@ describe('mails through the mailbox', () => {
     const without = await accept(first)
     expect([without.status, without.body.error.issues[0].path]).toEqual([400, 'code'])
     const wrong = told === '000001' ? '000002' : '000001'
-    for (let turn = 0; turn < 5; turn++) expect((await accept(first, wrong)).status).toBe(400)
+    const ended = () => rows(`SELECT * FROM "OutboxEvent" WHERE type = 'user.code_tries_ended'`)
+    for (let turn = 0; turn < 5; turn++) {
+      expect(await ended(), `before try ${turn + 1}`).toEqual([])
+      expect((await accept(first, wrong)).status).toBe(400)
+    }
+    // The best sign that somebody else reads the mail: who invited hears it, once.
+    const [event, ...more] = await ended()
+    expect([event!.payload, more]).toEqual([{ userId: invited.body.invitation.userId, link: 'INVITATION', linkId: invited.body.invitation.id }, []])
+    await fanOut(system(), { eventId: event!.id, type: event!.type, version: event!.version, context: event!.context, tenantId: event!.tenantId, companyId: null, siteId: null, subject: event!.subject, correlationId: event!.correlationId, causationId: event!.causationId, source: event!.source, occurredAt: toUtcIso(event!.occurredAt), payload: event!.payload })
+    expect(await rows(`SELECT u.email, n."messageKey" AS key, n.params FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."eventId" = $1`, [event!.id])).toEqual([{ email: 'olga.owner@box-a.example.com', key: 'notifications.logins.codeTries', params: { title: 'Cora Code' } }])
     // Over: the right code opens it no more, and the page says it is no link.
-    expect((await accept(first, told)).status).toBe(404)
+    const over = await accept(first, told)
+    expect([over.status, over.body.error.message]).toEqual([404, 'This invitation is not valid or has expired. Ask for a new one.'])
+    expect(await ended()).toHaveLength(1)
     expect((await guest().post('/auth/invitations/preview', { token: first })).status).toBe(404)
     // Once more by mail: a new link and a new code.
     const again = await owner.post(`/auth/invitations/${invited.body.invitation.id}/again`, {})

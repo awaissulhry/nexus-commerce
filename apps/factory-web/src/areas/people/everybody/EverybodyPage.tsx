@@ -176,6 +176,7 @@ function Container() {
   const sayLink = (name: string, answer: LinkAnswer) => {
     if (answer.delivery === 'link' || answer.delivery === 'link_given') return setDialog({ kind: 'link', name, link: answer.link ?? null })
     if (answer.code) return setDialog({ kind: 'phoneCode', name, code: answer.code })
+    if (answer.codeGone) return toast(t('said.codeGone', { name }), 'warning')
     toast(t(answer.delivery === 'not_sent' ? 'said.notSent' : 'said.sent', { name }), answer.delivery === 'not_sent' ? 'danger' : 'success')
   }
   const undoOf = (message: string, undo: (key: string) => Promise<unknown>) =>

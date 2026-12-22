@@ -451,7 +451,7 @@
     "title_one": "Di’ a questa persona il suo codice",
     "title_other": "Di’ a ogni persona il suo codice",
     "subtitle": "Lo vedi una volta sola",
-    "why": "L’invito resta in questa casella dopo l’invio, e chi apre la casella può leggerlo. Per questo il link chiede anche 6 numeri. Dilli a voce, non per email. Codice perso: invita di nuovo la persona."
+    "why": "L’invito resta in questa casella dopo l’invio, e chi apre la casella può leggerlo. Per questo il link chiede anche 6 numeri. Dilli a voce, non per email. Codice perso: invita di nuovo la persona. Conta solo il codice più nuovo."
   },
   "notSent": {
     "to": "A",
@@ -479,7 +479,7 @@
       "DAILY_LIMIT": "Le email di oggi sono finite. Parte da sola.",
       "PAUSED": "La posta è in pausa.",
       "SIGN_IN": "La casella va ricollegata.",
-      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova.",
+      "NO_ANSWER": "Il servizio di posta non risponde, o ha chiesto di andare più piano. L’app riprova.",
       "NOT_NOW": "Il servizio di posta ora non prende questa email. L’app riprova."
     },
     "code": {

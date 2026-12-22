@@ -208,6 +208,8 @@ export const invite = (api: ApiClient, body: { email: string; displayName: strin
       link: z.string().optional(),
       /** With `sent` from the factory's own mailbox: the code to tell this person by voice, once. */
       code: z.string().optional(),
+      /** With `already_sent`: the first answer showed the code, and it is kept nowhere. */
+      codeGone: z.boolean().optional(),
     }),
   })
 

@@ -170,7 +170,7 @@ export const linkRecord = (api: ApiClient, employeeId: string, version: number, 
 
 // ---- the office login --------------------------------------------------------------------------------------------------------------------
 
-const link = z.object({ delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), code: z.string().optional() })
+const link = z.object({ delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), code: z.string().optional(), codeGone: z.boolean().optional() })
 export type LinkAnswer = z.infer<typeof link>
 export const newPhone = (api: ApiClient, userId: string, idempotencyKey: string) => api.post(`/auth/users/${seg(userId)}/new-phone`, { body: {}, schema: link, idempotencyKey })
 export const openLoginAgain = (api: ApiClient, userId: string, idempotencyKey: string) =>

@@ -152,8 +152,11 @@ export function UsersPage() {
           if (answer.link) inviteLinks.current.set(email.toLowerCase(), answer.link)
           if (answer.code) inviteCodes.current.set(email.toLowerCase(), answer.code)
           const code = answer.code ?? (answer.delivery === 'already_sent' ? inviteCodes.current.get(email.toLowerCase()) : undefined)
+          const codeGone = answer.codeGone === true && !code
+          // Nothing went, or its code is lost: the next press is a new invitation, not a repeat of this one.
+          if (codeGone || answer.delivery === 'not_sent') inviteKeys.current.delete(email.toLowerCase())
           const link = answer.link ?? (answer.delivery === 'link_given' ? inviteLinks.current.get(email.toLowerCase()) : undefined)
-          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(code ? { code } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
+          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(code ? { code } : {}), ...(codeGone ? { codeGone } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' ? 'users.invite.exists' : problemKey(error) })
@@ -169,7 +172,7 @@ export function UsersPage() {
     // owr-b-94: "sent" only when every link reached the mail; a not-sent one stays in the dialog's results with why.
     // owr-b-95: a link to give by hand keeps the window open too, so it can be copied.
     // The same for a code to tell: it is shown once.
-    if (results.every(inviteWent) && !results.some((result) => inviteByHand(result) || result.code)) {
+    if (results.every(inviteWent) && !results.some((result) => inviteByHand(result) || result.code || result.codeGone)) {
       setNotice({ key: 'users.invite.done', tone: 'success', params: { count: results.length } })
       closeDialog()
       return true

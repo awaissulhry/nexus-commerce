@@ -182,5 +182,7 @@ describe('every Admin design case draws in both languages with no key left on sc
     for (const words of ['2 of 2 invitations sent', 'nuovo.tre@example.com — sent. Tell them this code: <strong dir="ltr">482915</strong>', '100200', 'by voice, not by mail']) expect(told('invite-code'), words).toContain(words)
     expect(told('invite-code', 'it')).toContain('Di’ a ogni persona il suo codice a voce')
     expect(told('invite-by-hand')).not.toContain('by voice')
+    // The first answer was lost: its code is kept nowhere, and the way on stands there.
+    expect(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'admin']) }, createElement(InviteOutcome, { results: [{ email: 'nuovo.tre@example.com', outcome: 'already_sent', codeGone: true }] })))).toContain('press again for a new link and code')
   })
 })

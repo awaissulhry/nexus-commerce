@@ -331,6 +331,9 @@
         "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",
         "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
       },
+      "logins": {
+        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail"
+      },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",
         "renewAskedNote": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo (\"{title}\")"

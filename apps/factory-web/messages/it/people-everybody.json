@@ -373,6 +373,7 @@
     "openedNoBadge": "{name} può accedere di nuovo. Non c'è un badge: stampane uno.",
     "sent": "L'e-mail per {name} è partita.",
     "notSent": "L'e-mail per {name} non è partita. Prova «Invia di nuovo».",
+    "codeGone": "L'e-mail per {name} è già partita. Il codice non è conservato: premi «Invia di nuovo» per un nuovo link e codice.",
     "rolesLeft": "Questi ruoli non sono tornati: {roles}.",
     "takenBack_one": "1 persona tolta.",
     "takenBack_other": "{count} persone tolte.",
@@ -438,7 +439,7 @@
   },
   "phoneCode": {
     "title": "Il codice per {name}",
-    "body": "Di’ questo codice alla persona. Lo scrive nella pagina del link. Lo vedi una volta sola.",
+    "body": "Di’ questo codice alla persona. Lo scrive nella pagina del link. Lo vedi una volta sola. Codice perso: manda un nuovo link. Conta solo il codice più nuovo.",
     "why": "Dillo a voce, non per e-mail: la sola e-mail non deve aprire l’accesso."
   },
   "takeBack": {

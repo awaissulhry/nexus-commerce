@@ -137,7 +137,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   const { invitation } = outcome.result
   // A repeat answers from the receipt: the first request already mailed (or showed) the link, and this token was never
   // stored: a link given by hand is never shown twice.
-  if (outcome.replayed) return { invitation, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
+  if (outcome.replayed) return byHand ? { invitation, delivery: 'link_given' as const } : { invitation, delivery: 'already_sent' as const, ...(await codeGoneOf(auth, context, invitation.id)) }
   if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value), because: (await auth.mailReady(context.tenantId)) ? ('BLOCKED_ADDRESS' as const) : ('NO_MAIL' as const) }
   const handed = await auth.deliver(
     {
@@ -153,6 +153,12 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   )
   // owr-b-94 (no-stops § 2): the mailer refused it (no verified sending identity, or it failed): the answer says so.
   return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const), ...(handed && told ? { code: told.pin } : {}) }
+}
+
+/** A repeat: does the link ask a code that the first answer showed? It is kept nowhere, so the way on is another invitation. */
+async function codeGoneOf(auth: OfficeAuth, context: OfficeContext, invitationId: string): Promise<{ codeGone?: true }> {
+  const row = await auth.inTenant(context.tenantId, context.actorId, (client) => client.invitation.findUnique({ where: { id: invitationId }, select: { codeHash: true } }))
+  return row?.codeHash ? { codeGone: true } : {}
 }
 
 /** The code of an invitation whose mail stays readable in the factory's own mailbox; null: it needs none. */
@@ -184,7 +190,7 @@ export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequ
     return { invitation: { id, userId: open.userId, email: before.user.email, expiresAt } }
   })
   const { invitation } = outcome.result
-  if (outcome.replayed) return { invitation, delivery: 'already_sent' as const }
+  if (outcome.replayed) return { invitation, delivery: 'already_sent' as const, ...(await codeGoneOf(auth, context, invitation.id)) }
   const handed = await auth.deliver(
     { kind: 'invitation', tenantId: context.tenantId, userId: open.userId, to: invitation.email, link: auth.link('/accept-invitation', token.value), expiresAt: new Date(invitation.expiresAt), invitedById: context.actorId },
     request.log,
@@ -272,7 +278,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
   if (problems.length > 0) throw new ValidationError('Choose another password.', problems)
   if (invitation.codeHash !== null) {
     const { id, codeHash } = invitation
-    await proveToldCode(auth, request, token, { codeHash, command: 'auth.invitationCode', record: { type: 'Invitation', id }, countTry: async (tx) => (await tx.invitation.updateMany({ where: { id, acceptedAt: null, revokedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } } })).count }, body.code)
+    await proveToldCode(auth, request, token, { codeHash, command: 'auth.invitationCode', link: 'INVITATION', record: { type: 'Invitation', id }, over: INVALID, countTry: async (tx) => (await tx.invitation.updateManyAndReturn({ where: { id, acceptedAt: null, revokedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } }, select: { failedCodes: true } }))[0]?.failedCodes ?? null }, body.code)
   }
   const passwordHash = await hashPassword(body.password)
   const locale = body.locale ?? invitation.user.locale

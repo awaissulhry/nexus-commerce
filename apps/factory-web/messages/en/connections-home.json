@@ -451,7 +451,7 @@
     "title_one": "Tell this person their code",
     "title_other": "Tell each person their code",
     "subtitle": "You see it once",
-    "why": "The invitation stays in this mailbox after it went, and who opens the mailbox can read it. So the link asks 6 numbers too. Tell them by voice, not by mail. A lost code: invite the person again."
+    "why": "The invitation stays in this mailbox after it went, and who opens the mailbox can read it. So the link asks 6 numbers too. Tell them by voice, not by mail. A lost code: invite the person again. Only the newest code counts."
   },
   "notSent": {
     "to": "To",
@@ -479,7 +479,7 @@
       "DAILY_LIMIT": "Today’s mails are used up. It goes by itself.",
       "PAUSED": "Mail is paused.",
       "SIGN_IN": "The mailbox must be connected again.",
-      "NO_ANSWER": "The mail service does not answer. The app tries again.",
+      "NO_ANSWER": "The mail service does not answer, or asked us to go slower. The app tries again.",
       "NOT_NOW": "The mail service does not take this mail now. The app tries again."
     },
     "code": {

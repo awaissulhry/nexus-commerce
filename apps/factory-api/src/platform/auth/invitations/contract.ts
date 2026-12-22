@@ -42,6 +42,8 @@ export const inviteContract = defineContract({
       because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
       /** Only with `sent` from the factory's own mailbox: the code to tell this person by voice, once. Never in the mail, never stored. */
       code: z.string().optional(),
+      /** Only with `already_sent`: the link asks a code that was shown once, by the first answer. Lost: invite the person again. */
+      codeGone: z.literal(true).optional(),
     }),
   },
 })
@@ -49,7 +51,7 @@ export const inviteContract = defineContract({
 export const sendInvitationAgainContract = defineContract({
   params: input({ invitationId: id() }),
   /** `delivery`: `sent`; `not_sent`: the mail did not go (the new link reached nobody); `already_sent`: a repeated key. */
-  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']), /** As for an invitation: the code to tell by voice, once. */ code: z.string().optional() }) },
+  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']), /** As for an invitation: the code to tell by voice, once. */ code: z.string().optional(), codeGone: z.literal(true).optional() }) },
 })
 
 export const revokeInvitationContract = defineContract({

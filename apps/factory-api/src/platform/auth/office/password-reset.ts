@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import type { ToldCodeLink } from '@nexus/factory-domain/auth/events'
 import { hashPassword, passwordProblems } from '@nexus/factory-domain/auth/password/password'
 import { verifyPin } from '@nexus/factory-domain/auth/floor/pin'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -119,27 +120,40 @@ export const CODE_TRIES = 5
 /**
  * A code told by voice beside a mailed link, for any link of the office that may ask one (a new phone here; whoever has another table says
  * which row). Each try is counted before it is looked at, so many at once are no more than CODE_TRIES. `countTry` adds one to the row's
- * failed tries while the link still stands and they are fewer than that, and answers how many rows it changed.
+ * failed tries while the link still stands and they are fewer than that, and answers how many they are now (null: the link is over). The one
+ * that ends it tells who sent the link (office/notices.ts).
  */
 export interface ToldCode {
   readonly codeHash: string
   readonly command: 'auth.passwordResetCode' | 'auth.invitationCode'
+  readonly link: ToldCodeLink
   readonly record: { readonly type: string; readonly id: string }
-  readonly countTry: (tx: CommandTx) => Promise<number>
+  readonly countTry: (tx: CommandTx) => Promise<number | null>
+  /** The words when the link is over. */
+  readonly over: string
 }
 export async function proveToldCode(auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, told: ToldCode, code: string | undefined): Promise<void> {
   if (!code) throw new ValidationError('Type the code your office told you.', [{ path: 'code', message: 'Type the code your office told you.' }])
-  await auth.command(auth.contextFor(request, token.tenantId, token.userId), { name: told.command, input: { recordId: told.record.id } }, async ({ tx, audit }) => {
-    if ((await told.countTry(tx)) !== 1) throw new NotFoundError(INVALID)
+  const context = auth.contextFor(request, token.tenantId, token.userId)
+  const { result: tries } = await auth.command(context, { name: told.command, input: { recordId: told.record.id } }, async ({ tx, audit }) => {
+    const count = await told.countTry(tx)
+    if (count === null) throw new NotFoundError(told.over)
     audit({ recordType: told.record.type, recordId: told.record.id, after: { codeTried: true } })
-    return null
+    return count
   })
-  if (!(await verifyPin(code, told.codeHash, auth.pins)).ok) throw new ValidationError('This is not the code.', [{ path: 'code', message: 'This is not the code your office told you.' }])
+  if ((await verifyPin(code, told.codeHash, auth.pins)).ok) return
+  if (tries >= CODE_TRIES)
+    await auth.command(context, { name: 'auth.codeTriesEnded', input: { recordId: told.record.id } }, async ({ audit, emit }) => {
+      audit({ recordType: told.record.type, recordId: told.record.id, after: { codeTriesEnded: true } })
+      emit({ type: 'user.code_tries_ended', subject: token.userId, companyId: null, payload: { userId: token.userId, link: told.link, linkId: told.record.id } })
+      return null
+    })
+  throw new ValidationError('This is not the code.', [{ path: 'code', message: 'This is not the code your office told you.' }])
 }
 
 /** The code of a password link (a new phone). */
 const proveCode = (auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, reset: { readonly id: string; readonly codeHash: string }, code: string | undefined): Promise<void> =>
-  proveToldCode(auth, request, token, { codeHash: reset.codeHash, command: 'auth.passwordResetCode', record: { type: 'PasswordReset', id: reset.id }, countTry: async (tx) => (await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } } })).count }, code)
+  proveToldCode(auth, request, token, { codeHash: reset.codeHash, command: 'auth.passwordResetCode', link: 'PASSWORD', record: { type: 'PasswordReset', id: reset.id }, over: INVALID, countTry: async (tx) => (await tx.passwordReset.updateManyAndReturn({ where: { id: reset.id, usedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } }, select: { failedCodes: true } }))[0]?.failedCodes ?? null }, code)
 /** B-W2b-159: a portal person signs in to the portal, never here; a customer's own password is changed there. */
 export const PARTNER_NO_PASSWORD = 'A portal person has no password for the Office: they sign in to the portal, and change their own password there.'
 /** B-W2b-GF1 (G011): a partner person's access is changed through their organisation (seats, admins and the end of access live there). */
