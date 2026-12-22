@@ -164,6 +164,8 @@ export interface BasketPageViewModel {
   readonly sentBack?: { readonly words: string | null } | null
   /** Its new count waits for the team leader's yes. */
   readonly countWaits?: CountWaitsRow | null
+  /** The answer was no. */
+  readonly countRefused?: boolean
 }
 
 export type BasketPageAction =
@@ -333,6 +335,15 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {/* Something in it is bad since it came back: the new count waits for the team leader's yes, given here */}
         {model.countWaits ? <CountWaits waits={model.countWaits} problem={view.flags?.problem ?? null} onChanged={changed} /> : null}
+        {model.countRefused ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <Hand aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw('check.countNo')}</span>
+              {tb('check.countNoLine')}
+            </div>
+          </div>
+        ) : null}
         {/* It came back: what is wrong stands first, before the step and the facts */}
         {model.sentBack && !model.countWaits ? (
           <div className="fw-bk-needs" data-tone="warning" role="status">

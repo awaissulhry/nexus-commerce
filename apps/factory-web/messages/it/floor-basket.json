@@ -513,6 +513,8 @@
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
     "cameBack": "È tornato: lavoralo di nuovo",
+    "countNo": "Il capo squadra ha detto no al nuovo conteggio",
+    "countNoLine": "Conta di nuovo, o premi Fatto.",
     "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",

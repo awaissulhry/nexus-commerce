@@ -39,8 +39,7 @@ export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, ne
   readonly busy: boolean
   readonly problem: string | null
   readonly onClose: () => void
-  /** `told`: what is bad, for the team leader (a basket that came back). */
-  readonly onSend: (counts: ReturnType<typeof countsOf>, told?: Told) => void
+  readonly onSend: (counts: ReturnType<typeof countsOf>) => void
   /** Nothing is good: what is wrong, in English and as it was tapped. */
   readonly onTell: (told: Told) => void
 }) {
@@ -83,7 +82,7 @@ export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, ne
       labels={labels}
       footer={
         one ? undefined : (
-          <FloorButton size="lg" variant={none || cameBack ? 'primary' : 'success'} block icon={none || cameBack ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tell(counted()) : onSend(countsOf(draft), cameBack ? (counted() ?? undefined) : undefined))}>
+          <FloorButton size="lg" variant={none || cameBack ? 'primary' : 'success'} block icon={none || cameBack ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tell(counted()) : onSend(countsOf(draft)))}>
             {none ? t('sendNone') : cameBack ? t('sendBack') : t('send', { count: draft.good })}
             {none || cameBack ? null : <DockChip dept={next} ready={t('ready')} />}
           </FloorButton>

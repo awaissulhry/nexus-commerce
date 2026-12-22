@@ -67,7 +67,7 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
             {t(`state.${state}`)}
           </BoardFlag>
         )}
-        {card.flags?.cameBack ? (
+        {card.sentBack ? (
           <BoardFlag tone="yellow" icon={<RotateCcw />}>
             {t('card.cameBack')}
           </BoardFlag>

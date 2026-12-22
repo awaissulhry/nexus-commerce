@@ -49,3 +49,13 @@ export function cameBackCounts(input: { readonly standing: Pick<ScanFact, 'goodQ
   const sum = (list: readonly DefectLine[], kind?: DefectLine['kind']) => list.reduce((total, line) => total + (kind === undefined || line.kind === kind ? line.quantity : 0), 0)
   return { good: Math.max(0, Math.min(input.standing.goodQuantity, input.here) - sum(input.found)), scrap: sum(lines, 'SCRAP'), rework: sum(lines, 'REWORK'), lines }
 }
+
+/**
+ * The new count as the call for it says it, the same in every language: good ones, bad ones and those to repair as signs with their numbers, each
+ * reason in English and, where it differs, in the words of who counted.
+ */
+export function newCountNote(count: { readonly good: number }, found: readonly DefectLine[], labelsOf: (line: DefectLine) => readonly string[]): string {
+  const said = (kind: DefectLine['kind'], sign: string) =>
+    found.filter((line) => line.kind === kind).map((line) => `${sign} ${line.quantity} ${[...new Set(labelsOf(line))].join(' / ')}`)
+  return [`✓ ${count.good}`, ...said('SCRAP', '✗'), ...said('REWORK', '↻')].join(' · ')
+}

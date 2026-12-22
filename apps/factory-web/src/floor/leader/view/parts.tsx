@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, CircleAlert, Hand, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleAlert, Hand, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play, RotateCcw } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department, type DepartmentTone } from '../../../lib/department/model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
@@ -42,6 +42,8 @@ export interface RowLook {
   readonly toMeasure?: boolean
   /** owb-fl-lm8: the basket's design changed lately ("New design"). */
   readonly newDesign?: boolean
+  /** Sent back to be worked again ("Sent back", as on the worker's list). */
+  readonly sentBack?: boolean
   /** owb-fl-lm8: the reader holds it ("Mine" in place of the name). */
   readonly mine?: boolean
   /** owr-s5-6 (F5; P/fsteps.js lbRow): its order is restricted on the floor ("Restricted", slate, the lock). */
@@ -132,6 +134,11 @@ function RowChips({ look }: { readonly look: RowLook }) {
       {look.first ? (
         <ToneChip tone="violet" icon={<Pin />}>
           {tb('flag.first')}
+        </ToneChip>
+      ) : null}
+      {look.sentBack ? (
+        <ToneChip tone="red" icon={<RotateCcw />}>
+          {tb('flag.sentBack')}
         </ToneChip>
       ) : null}
       {look.onHold && look.state !== 'READY' ? (

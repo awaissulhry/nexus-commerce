@@ -76,7 +76,7 @@ export async function namedWorker(tx: Pick<CommandTx, 'productionSettings' | 'wo
  * The station a call goes to and its line, and the site. owb-fl3 (settle 2): the session's department pick first
  * (FloorSession.stationId: a phone), else the device's station (a fixed tablet, unchanged); `deviceStationId` is the tablet's own.
  */
-async function placeOf(caller: CommandCaller, context: FloorContext) {
+export async function placeOf(caller: CommandCaller, context: FloorContext) {
   return caller.withClient(async (db) => {
     const site = await siteOf(db, context.siteId)
     if (!site) throw new NotFoundError('Site not found.')

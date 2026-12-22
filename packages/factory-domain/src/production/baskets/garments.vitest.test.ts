@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ScanFact, ScanOperation } from '../scans/rules'
-import { cameBackCounts, garmentsAt } from './garments'
+import { cameBackCounts, garmentsAt, newCountNote } from './garments'
 
 /** Made-up basket of twelve: cut, stitched, printed, checked, packed. */
 const op = (id: string, seq: number, workCentreKind: ScanOperation['workCentreKind']): ScanOperation => ({ id, seq, code: id, name: id, scanRequired: true, workCentreKind })
@@ -65,5 +65,12 @@ describe('what is found bad in a basket that came back', () => {
   it('fewer came back than this step passed on: from what is really here; never below none', () => {
     expect(cameBackCounts({ standing: { goodQuantity: 11 }, standingLines: [], here: 9, found: lines([['SCRAP', 'TORN', 1]]) }).good).toBe(8)
     expect(cameBackCounts({ standing: { goodQuantity: 1 }, standingLines: [], here: 1, found: lines([['SCRAP', 'TORN', 2]]) }).good).toBe(0)
+  })
+})
+
+describe('the call to a new count', () => {
+  it('says the numbers with signs, each reason in English and in the words of who counted, once where they are the same', () => {
+    const labels: Record<string, string[]> = { TORN: ['Tear or hole', 'Strappo'], SEAM: ['Seam', 'Seam'] }
+    expect(newCountNote({ good: 7 }, [{ kind: 'SCRAP', reason: 'TORN', quantity: 2 }, { kind: 'REWORK', reason: 'SEAM', quantity: 1 }], (line) => labels[line.reason]!)).toBe('✓ 7 · ✗ 2 Tear or hole / Strappo · ↻ 1 Seam')
   })
 })

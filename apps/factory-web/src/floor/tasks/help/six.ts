@@ -1,3 +1,4 @@
+import { PIECE_CALLS } from '@nexus/factory-domain/production/calls/rules'
 import type { DepartmentTone } from '../../../lib/department/model'
 
 /**
@@ -13,7 +14,7 @@ export type Picture = (typeof PICTURES)[number]
 const CODES: Readonly<Record<Picture, { readonly alone: readonly string[]; readonly basket: readonly string[] }>> = Object.freeze({
   machine: { alone: ['MACHINE', 'MAINTENANCE'], basket: ['MACHINE', 'MAINTENANCE'] },
   material: { alone: ['MATERIAL'], basket: ['MATERIAL'] },
-  piece: { alone: ['DAMAGED', 'QUALITY'], basket: ['DAMAGED', 'QUALITY'] },
+  piece: { alone: PIECE_CALLS, basket: PIECE_CALLS },
   design: { alone: ['UNCLEAR'], basket: ['ASK_UNCLEAR', 'UNCLEAR'] },
   leader: { alone: ['TEAM_LEADER'], basket: ['TEAM_LEADER'] },
   other: { alone: ['ASK_OTHER'], basket: ['ASK_OTHER'] },

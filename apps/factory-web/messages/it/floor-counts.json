@@ -51,7 +51,6 @@
   "sendBack": "Invia al capo squadra",
   "cameBack": "Questo cesto è tornato. Di' che cosa non va: il capo squadra dice sì, poi i buoni vanno avanti.",
   "waits": {
-    "new": "Nuovo conteggio",
     "title": "Il nuovo conteggio aspetta il capo squadra",
     "yours": "Un nuovo conteggio aspetta il tuo sì",
     "line": "Il cesto resta qui finché dice sì. Poi va avanti da solo.",

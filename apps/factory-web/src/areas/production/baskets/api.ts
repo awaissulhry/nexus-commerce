@@ -68,11 +68,11 @@ export const cardSchema = z.object({
       first: z.boolean().optional(),
       late: z.boolean().optional(),
       problem: z.object({ callId: z.string(), typeCode: z.string(), minutes: z.number().optional(), escalated: z.boolean().optional() }).nullable().optional(),
-      /** Sent back to be worked again, and not checked again yet. */
-      cameBack: z.boolean().optional(),
     })
     .nullable()
     .optional(),
+  /** Sent back to be worked again, and not checked again yet. */
+  sentBack: z.boolean().optional(),
   team: teamSchema.nullable().optional(),
   /** owr-s5-f4 (look18 N11): every team the basket is with (two teams together: both). Absent: an older answer (its one `team`). */
   teams: z.array(teamSchema).optional(),

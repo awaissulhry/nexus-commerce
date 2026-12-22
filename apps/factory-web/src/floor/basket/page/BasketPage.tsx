@@ -32,7 +32,7 @@ import { BASKET_NS } from '../parts'
 import { countsOf } from '../counts/model'
 import { GoodNow } from '../counts/GoodNow'
 import { NotAllGood } from '../counts/NotAllGood'
-import { openPieceCallOf, tellPiece, tellWords, type Told } from '../counts/tell'
+import { openPieceCallOf, tellPiece, tellWords } from '../counts/tell'
 import { ToldLine } from '../help/view/ToldLine'
 import { takeStart } from '../start-next'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
@@ -383,13 +383,13 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [goodNow, setGoodNow] = useState<string | null>(null)
   const openPieceCall = openPieceCallOf(view?.flags?.problem ?? null, untold)
   /** Done: every garment here is good; or with the counts of "Not all good". */
-  const done = (counts?: ReturnType<typeof countsOf>, told?: Told) => {
+  const done = (counts?: ReturnType<typeof countsOf>) => {
     // Something was said to be wrong with this basket and that call is still open: asked once, then the Done goes as always.
     if (counts === undefined && openPieceCall !== null && goodNow !== openPieceCall) return setAskGoodNow(true)
     setAskGoodNow(false)
-    return sendDone(counts, told)
+    return sendDone(counts)
   }
-  const sendDone = (counts?: ReturnType<typeof countsOf>, told?: Told) =>
+  const sendDone = (counts?: ReturnType<typeof countsOf>) =>
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
@@ -406,11 +406,10 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (sent.kept) {
         flash = { code: view.basket.code, to: nextDept, moved: false, saved: true }
       } else if (sent.answer.ok && sent.answer.value.countAsked === true) {
-        // It came back and something is bad: the new count waits for the team leader's yes, the basket stays (its page says so), and they are
-        // called to it: the call opens this page for them.
+        // It came back and something is bad: the new count waits for the team leader's yes, the basket stays (its page says so), and the
+        // office called them to it with the same send.
         feedback('success')
         setCountsOpen(false)
-        if (told) await tellPiece({ api, queue, online, deviceId: store.device?.device.id ?? null, read: view, note: tellWords(`New count: ${told.inEnglish}`, `${tc('waits.new')}: ${told.asTapped}`) })
         await read(scanned)
         return null
       } else if (sent.answer.ok) {
@@ -518,8 +517,8 @@ export function BasketPage({ code }: { readonly code: string }) {
     feedback('success')
     queue.remember?.(HELD_KINDS[held.target], held.body, held.clientScanId, held.note)
     // It ends as the act does: a Start reads the basket again (worked on here); a Done puts its Undo on the home's bar and goes home.
-    if (held.target === 'start') return void read(scanned)
-    const entry = doneEntryOf({ scanId: answer.value.scanId, groupId: null, kept: null }, doneWayOf(view, fromDept))
+    if (held.target === 'start' || answer.value.countAsked) return void read(scanned)
+    const entry = doneEntryOf({ scanId: answer.value.scanId, groupId: answer.value.groupId, kept: null }, doneWayOf(view, fromDept))
     if (entry) undoStore.put(me.worker.id, entry)
     goHome()
   }
@@ -1002,6 +1001,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         justPassed,
         label: { reason: labelReason, open: labelOpen, language: locale },
         countWaits: view?.countWaits ?? null,
+        countRefused: view?.countRefused === true,
         sentBack: view?.sentBack ? { words: view.sentBack.note === null ? null : faultOfNote(view.sentBack.note, locale) } : null,
       }}
       onFrame={onFrame}
@@ -1020,7 +1020,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         busy={busy}
         problem={countsOpen ? problem : null}
         onClose={() => setCountsOpen(false)}
-        onSend={(counts, told) => void done(counts, told)}
+        onSend={(counts) => void done(counts)}
         onTell={(told) => void tellNone(told)}
       />
     ) : null}

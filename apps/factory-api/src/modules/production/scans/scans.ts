@@ -43,9 +43,10 @@ import { bundleFlowOf } from '../bundles/flow'
 import { lockBundleForScan, readBundle, readBundleByCode, type BundleRow } from '../bundles/store'
 // W2b B-W2b-41: coupons per operation (MES-067).
 import { couponForScan } from '../bundles/coupons'
+import { newCountCall } from '../calls/new-count'
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 // W2b B-W2b-29: a bundle scanned ends the running off-standard block (MES-156).
-import { cameBackCounts, garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
+import { cameBackCounts, garmentsAt, newCountNote } from '@nexus/factory-domain/production/baskets/garments'
 import { lastMove } from '@nexus/factory-domain/production/baskets/place'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { endRunningBlock } from '../offstandard/writes'
@@ -475,6 +476,8 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   // S5 N26: an entry on behalf writes its history row; what the floor role cannot read of it is read now (history/track.ts).
   const track = input.onBehalf ? await prefetchTrack(caller, { workOrderIds: [bundle.workOrderId], bundleIds: [bundle.id] }) : undefined
   const { ownTeam: _checked, handOverride: _reason, ...same } = input
+  // Something is bad: if the basket came back, its count is asked anew and the team leader called to it in the same command.
+  const callToCount = counts.scrap + counts.rework > 0 && !input.onBehalf && context.deviceId !== null ? await callToNewCount(caller, session, bundle, { clientScanId: input.clientScanId, workerId: context.actorId }) : null
 
   const outcome = await judged(
     async () => {
@@ -486,7 +489,7 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
           input: { ...same, bundleId: bundle.id, lines: normal.lines },
           ...(deviceTime ? { deviceTime } : {}),
         },
-        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone, track }),
+        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone, track, callToCount }),
       )
       if ('asked' in result) return { status: replayed ? 'duplicate' : 'accepted', request: result.asked } as Outcome
       // owb-fl2: a second Done answers the move, not a scan.
@@ -498,6 +501,21 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   )
   if (outcome.status === 'accepted' && outcome.scan) await startsWorkOrder(caller, workOrder, outcome.scan.id)
   return outcome
+}
+
+/** The call to a basket's new count, ready for the command that asks it: the reasons in English and in the language of who counted. */
+async function callToNewCount(caller: CommandCaller, session: ReportSession, bundle: Pick<BundleRow, 'id' | 'workOrderId'>, sent: { readonly clientScanId: string; readonly workerId: string }): Promise<ReportWork['callToCount']> {
+  const raise = await newCountCall(caller, bundle)
+  if (!raise) return null
+  const reasons = await reasonsOf(caller, session)
+  const reader = await caller.withClient((client) => client.worker.findUnique({ where: { id: sent.workerId }, select: { locale: true } }))
+  const labelsOf = (line: DefectLine): string[] => {
+    const reason = reasons.find((entry) => entry.kind === line.kind && entry.code === line.reason)
+    if (!reason) return [line.reason]
+    const own = reader?.locale === 'it' ? reason.label.it : reader?.locale ? reason.labelI18n?.[reader.locale] : undefined
+    return [reason.label.en, ...(own ? [own] : [])]
+  }
+  return (tools, good, found) => raise(tools, { clientEventId: `${sent.clientScanId}.call`, note: newCountNote({ good }, found, labelsOf) })
 }
 
 export interface ReportWork {
@@ -519,6 +537,8 @@ export interface ReportWork {
    * factory_production_office_check says the same).
    */
   readonly officeCheck?: boolean | undefined
+  /** Calls the team leader to the new count of a basket that came back (calls/new-count.ts); null: this site has no such call. */
+  readonly callToCount?: ((tools: CommandTools, good: number, found: readonly DefectLine[]) => Promise<void>) | null | undefined
 }
 
 /** The report INSIDE its command: the locks, the facts read again, the rules, the row, its lines, audits and event. */
@@ -587,6 +607,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
       const counts = { good: found.good, scrap: found.scrap, rework: found.rework }
       const no = correctionAskRefusal({ workOrder, bundle: { code: locked.bundle.code, quantity: flow.quantity }, standing: flow.standing, target: counted, operations, scans, counts, lines: found.lines, targetLines: [], viewer: { scanSubject, workerId: person, stationId: work.stationId }, pending: false, forOther: true, guarded: true })
       if (no) refuse(no)
+      await work.callToCount?.(tools, counts.good, work.lines)
       return { asked: await writeAsk(tools, { workOrder, target: counted, counts, lines: found.lines, reason: CAME_BACK_REASON, askedById: scanSubject === 'WORKER' ? context.actorId : null, stationId: work.stationId, deviceId: context.deviceId, clientRequestId: work.input.clientScanId, deviceTime: work.deviceTime, note: { cameBack: true } }) }
     }
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
@@ -1141,9 +1162,9 @@ function reportAnswer(outcome: Outcome) {
   // owb-fl2: a second Done moved the basket on (200/201 with no scan; `to`: the next step, null for Ready to ship). `movedGroupId`
   // names the move (the floor queue's on-behalf entry reads it); owr-s5-11: the route answers it too (null: no move), so the phone's
   // Undo takes a second Done back as a move.
-  if (outcome.status !== 'refused' && outcome.moved) return { scan: null, replayed: outcome.status === 'duplicate', moved: true, to: outcome.moved.to, movedGroupId: outcome.moved.groupId, countAsked: false }
-  if (outcome.status !== 'refused' && outcome.request) return { scan: null, replayed: outcome.status === 'duplicate', moved: false, to: null, movedGroupId: null, countAsked: true }
-  return { ...scanAnswer(outcome), moved: false, to: null, movedGroupId: null, countAsked: false }
+  if (outcome.status !== 'refused' && outcome.moved) return { scan: null, replayed: outcome.status === 'duplicate', moved: true, to: outcome.moved.to, movedGroupId: outcome.moved.groupId, countAsked: false, countRequestId: null }
+  if (outcome.status !== 'refused' && outcome.request) return { scan: null, replayed: outcome.status === 'duplicate', moved: false, to: null, movedGroupId: null, countAsked: true, countRequestId: outcome.request.id }
+  return { ...scanAnswer(outcome), moved: false, to: null, movedGroupId: null, countAsked: false, countRequestId: null }
 }
 
 export async function undoScan(caller: CommandCaller, input: UndoInput) {

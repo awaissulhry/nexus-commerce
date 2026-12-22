@@ -375,8 +375,9 @@ async function applyOnBehalf(caller: CommandCaller, event: QueuedEvent): Promise
   const body = parsed(onBehalfBody, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
   const result = await reportOnBehalf(caller, body.value, { queued: true })
-  // owb-fl2 (S5): a second Done answers a basket's FORWARD move (no scan), as applyScan answers it.
-  return { status: result.replayed ? 'duplicate' : 'accepted', result: result.scan === null ? { type: 'BasketMove', id: result.movedGroupId } : { type: 'OperationScan', id: result.scan.id } }
+  // owb-fl2 (S5): a second Done answers a basket's FORWARD move, or the ask for its new count (no scan), as applyScan answers it.
+  const wrote = result.scan ? { type: 'OperationScan', id: result.scan.id } : result.movedGroupId ? { type: 'BasketMove', id: result.movedGroupId } : { type: 'ScanCorrectionRequest', id: result.countRequestId! }
+  return { status: result.replayed ? 'duplicate' : 'accepted', result: wrote }
 }
 
 /** S5 N25: a queued start for a person: the START through onbehalf's own checks (the client event id is its clientScanId). */

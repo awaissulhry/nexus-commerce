@@ -51,7 +51,6 @@
   "sendBack": "Send to the team leader",
   "cameBack": "This basket came back. Say what is bad: your team leader says yes, then the good ones go on.",
   "waits": {
-    "new": "New count",
     "title": "The new count waits for your team leader",
     "yours": "A new count waits for your yes",
     "line": "The basket stays here until they say yes. Then it goes on by itself.",

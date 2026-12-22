@@ -203,15 +203,23 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
   })
 }
 
-/** The new count of the basket's step, asked since it came back, that waits for its answer (scans.ts: the basket stays until then); null: none. */
-async function countWaitsHere(caller: CommandCaller, scans: readonly ScanFact[], place: BasketPlace, moves: readonly MoveFact[], readerId: string | null): Promise<BasketView['countWaits']> {
+/**
+ * The new count of the basket's step, asked since it came back (scans.ts: the basket stays until it is answered): `waits` while it waits, `refused`
+ * when the answer was no and nothing was asked since.
+ */
+async function newCountHere(caller: CommandCaller, scans: readonly ScanFact[], place: BasketPlace, moves: readonly MoveFact[], readerId: string | null): Promise<{ readonly waits: BasketView['countWaits']; readonly refused: boolean }> {
+  const none = { waits: null, refused: false }
   const cameBack = lastMove(moves)
-  if (place.how !== 'MOVE' || place.operationId === null || cameBack === null) return null
+  if (place.how !== 'MOVE' || place.operationId === null || cameBack === null) return none
   const counted = [...standingScans(scans).values()].find((scan) => scan.workOrderOperationId === place.operationId)
-  if (!counted) return null
-  const asked = (await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [counted.id], status: 'PENDING' }))).find((request) => request.reason === CAME_BACK_REASON && Date.parse(request.serverTime) > cameBack.serverTime.getTime())
-  if (!asked) return null
-  return { requestId: asked.id, version: asked.version, good: asked.goodQuantity, scrap: asked.scrapQuantity, rework: asked.reworkQuantity, lines: asked.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && asked.askedById === readerId }
+  if (!counted) return none
+  const asked = (await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [counted.id] })))
+    .filter((request) => request.reason === CAME_BACK_REASON && Date.parse(request.serverTime) > cameBack.serverTime.getTime())
+    .sort((a, b) => a.serverTime.localeCompare(b.serverTime))
+    .at(-1)
+  if (!asked) return none
+  if (asked.status !== 'PENDING') return { waits: null, refused: asked.status === 'REFUSED' }
+  return { waits: { requestId: asked.id, version: asked.version, good: asked.goodQuantity, scrap: asked.scrapQuantity, rework: asked.reworkQuantity, lines: asked.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && asked.askedById === readerId }, refused: false }
 }
 
 /** GET /production/baskets/:bundleId (see the file's head). */
@@ -434,6 +442,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   // The newest move that counts, when it is Quality's "Not good" with its words; a later move on, or the quality step again, ends it.
   const sentBack: BasketView['sentBack'] = hidden ? null : sentBackOf(facts.moves, atQuality)
+  const newCount = hidden ? { waits: null, refused: false } : await newCountHere(caller, facts.scans, facts.place, facts.moves, floor?.actorId ?? null)
 
   return {
     scanned: query.via === 'scan',
@@ -494,7 +503,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     quality,
     check,
     sentBack,
-    countWaits: hidden ? null : await countWaitsHere(caller, facts.scans, facts.place, facts.moves, floor?.actorId ?? null),
+    countWaits: newCount.waits,
+    countRefused: newCount.refused,
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),

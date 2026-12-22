@@ -513,6 +513,8 @@
     "photo": "Photo",
     "sentBack": "Quality sent it back",
     "cameBack": "It came back: work on it again",
+    "countNo": "Your team leader said no to the new count",
+    "countNoLine": "Count again, or press Done.",
     "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",

@@ -241,6 +241,8 @@ export const basketReadSchema = z.object({
   sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),
   /** Its new count at this step waits for the team leader's yes: it stays until then. `mine`: asked here. Optional: an older server sends none. */
   countWaits: countWaitsSchema.nullable().optional(),
+  /** The team leader said no to the new count. */
+  countRefused: z.boolean().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),

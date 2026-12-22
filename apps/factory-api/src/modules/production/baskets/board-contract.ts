@@ -45,8 +45,6 @@ export const basketRow = output({
     problem: output({ callId: id(), typeCode: z.string(), minutes: z.number().int(), escalated: z.boolean() }).nullable(),
     /** owb-fl-lm8 (G6): a "The design changed: …" note for the floor of its work order stands (seen or not stays on the device). */
     newDesign: z.boolean(),
-    /** It was sent back to be worked again (Quality's "Not good", the team leader's "Work again") and is not checked again yet. */
-    cameBack: z.boolean(),
   }),
   salesOrderId: id().nullable(),
   /** owb-fl-lm8 (G6): what the basket is — the product's name and the part it carries (factory-domain baskets/label); null: none. */
@@ -61,6 +59,8 @@ export const basketRow = output({
    * owb-fl-lm8 (G6): on the row too (it was the card's), `mine` for the reader's own (the office: always false).
    */
   worker: output({ name: z.string(), mine: z.boolean() }).nullable(),
+  /** Sent back to be worked again (Quality's "Not good", the team leader's "Work again"), and not checked again yet: as the worker's home says it. */
+  sentBack: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow `restrictedW`): its order is restricted on the floor (need to know): the row's chip. */
   restricted: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold: ONE "On hold" chip in the place of the state (still not worked). */

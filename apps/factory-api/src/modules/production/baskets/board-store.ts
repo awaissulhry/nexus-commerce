@@ -121,7 +121,7 @@ export interface BasketFact {
   /** owb-fl-lm8: a "The design changed: …" note for the floor of its work order stands. */
   readonly newDesign: boolean
   /** It was sent back to be worked again, and that is what counts (place.ts sentBackOf). */
-  readonly cameBack: boolean
+  readonly sentBack: boolean
   /** owb-fl-lm11: what it is made of (its cell's colourway's name, the order page's Material); null: it names nothing. */
   readonly material: string | null
   /** owr-s5-6 (F5): its order is restricted on the floor (need to know: the rows' "Restricted" chip). */
@@ -401,7 +401,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       label: words.get(bundle.id)?.label ?? null,
       pieces: words.get(bundle.id)?.pieces ?? null,
       newDesign: changed.has(bundle.workOrderId),
-      cameBack: !done && sentBackOf(basketMoves, operationId !== null && route.find((operation) => operation.id === operationId)?.workCentreKind === 'INSPECTION') !== null,
+      sentBack: !done && sentBackOf(basketMoves, operationId !== null && route.find((operation) => operation.id === operationId)?.workCentreKind === 'INSPECTION') !== null,
       material: materials.get(bundle.id) ?? null,
       restricted: bundle.workOrderSize.salesOrderLine?.order.floorRestricted ?? false,
       onHold: bundle.workOrder.status === 'ON_HOLD',
