@@ -22,6 +22,7 @@ import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on 
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
 import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
+import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
 import {
@@ -86,7 +87,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
  *              Floor, portal and link callers presign as their tenant's system context: the gateway calls for office
  *              and system callers only
  *   delete     refused while on legal hold or before the retention date (the state machine's guard, the database's
- *              trigger) → DELETED, then the object is removed from the store
+ *              trigger) → DELETED, then the file, its stripped copy and its small preview are removed from the store (gone.ts)
  *   share      files.setVisibility; retention and legal hold: files.setRetention (the date only moves later)
  *   generated  storeGeneratedFile: bytes the API made itself (a rendered document) are written to the store first,
  *              then recorded AVAILABLE in one command (the module that made them names it and checked its permission)
@@ -1067,7 +1068,7 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
   })
 }
 
-/** files.delete: refused while retained or on legal hold; then the object is removed from the store (best effort). */
+/** files.delete: refused while retained or on legal hold; then its content, copies included, is removed from the store (gone.ts; what fails, the nightly sweep). */
 export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { version?: number | undefined; reason?: string | undefined }, idempotencyKey?: string) {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_DELETE, { companyId: before.companyId, floorSiteId: null, partyId: null })
@@ -1089,12 +1090,7 @@ export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, f
       return viewOf(row)
     },
   )
-  try {
-    await runtime.storage.remove(caller, before.storeAccountId, { key: before.storageKey, legalHold: before.legalHold, retainUntil: before.retainUntil }, runtime.clock.now())
-  } catch {
-    // The row is DELETED: the file is gone for every caller. An object left behind is invisible, and removed again by
-    // a later sweep; the gateway's ledger row records the failure.
-  }
+  await removeContent(runtime, caller, [fileId])
   return result
 }
 

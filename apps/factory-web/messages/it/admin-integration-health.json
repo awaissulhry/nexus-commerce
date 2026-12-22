@@ -235,6 +235,10 @@
         "scanPending": {
           "name": "Scansione antivirus dei caricamenti in attesa",
           "what": "Ogni 5 minuti: si scansionano i caricamenti ancora in attesa della scansione antivirus."
+        },
+        "sweepDeleted": {
+          "name": "Contenuto dei file eliminati rimosso",
+          "what": "Ogni notte alle 03:35: si rimuove dall’archivio ciò che i file eliminati hanno lasciato."
         }
       },
       "imports": {
