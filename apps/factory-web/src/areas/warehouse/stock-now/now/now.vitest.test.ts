@@ -120,6 +120,12 @@ describe('"Give to an order…"', () => {
     expect(giveHeld(stockItem({ may: { ...item.may, over: false } }), { ...draft, amount: '21', overReason: 'One broke' })?.key).toBe('give.held.over')
     expect(giveHeld(stockItem({ needs: [] }), draft)?.key).toBe('give.held.order')
   })
+  it('says it in the window: the order with what it needs, the number, the button with the number', () => {
+    const item = stockItem()
+    const html = render(createElement(GiveWindow, { state: { ref: OPEN, item, failed: false, draft: giveDraft(item, false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
+    for (const words of ['Zip black, 60 cm · 40 there', 'SEED-SO-0104 · Seed Racing · needs 20', 'SEED-WO-0007 · has all it needs', 'value="20"', 'Give 20 | goes']) expect(html, words).toContain(words)
+    expect(html).not.toMatch(NO_KEYS)
+  })
   it('leather goes hide by hide, what is on hold is not offered; a hide too many asks why', () => {
     const item = leatherItem()
     const draft = giveDraft(item, false)
@@ -128,6 +134,7 @@ describe('"Give to an order…"', () => {
     expect(isOver(item, { ...draft, hideIds: ['h-1', 'h-2'] })).toBe(true)
     expect(giveBody(item, { ...draft, hideIds: ['h-1'] })).toEqual({ siteId: 'site-1', itemId: 'it-cow', itemColourId: 'c-red', orderId: 'so-104', hideIds: ['h-1'] })
     const html = render(createElement(GiveWindow, { state: { ref: OPEN, item, failed: false, draft: { ...draft, hideIds: ['h-1'] }, busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
+    for (const words of ['H-1 · 4 m² · H1 · L-0031', '1 hide · 4 m² together', '4 m² more lie here on hold', 'Give 4 m² | goes']) expect(html, words).toContain(words)
     expect(html).not.toContain('H-3')
     expect(html).not.toMatch(NO_KEYS)
   })
@@ -192,7 +199,12 @@ describe('"Count…"', () => {
   it('says what differs beside each line', () => {
     const state = { sites: [{ id: 'site-1', name: 'Seed plant A1' }], scope: { siteId: 'site-1', placeId: 'p-a32' }, facts, places: PLACES, failed: false, placeText: '', draft: typed, adding: null, busy: false, problem: null }
     const actions = { onPlaceText: nothing, onPlace: nothing, onDraft: nothing, onAdding: nothing, onFound: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }
-    for (const locale of ['en', 'it'] as const) expect(render(createElement(CountWindow, { state, say: say[locale], prefix: '/w/SCA', differences: 1, actions }), locale)).not.toMatch(NO_KEYS)
+    const html = render(createElement(CountWindow, { state, say: say.en, prefix: '/w/SCA', differences: 1, actions }))
+    for (const words of ['Count place A3', '2 things · you count, the app writes', '310', 'value="304"', '6 less', 'same', '1 difference', 'A big difference asks a second person.', 'Write the count | goes']) expect(html, words).toContain(words)
+    expect(html).not.toMatch(NO_KEYS)
+    expect(render(createElement(CountWindow, { state, say: say.it, prefix: '/w/SCA', differences: 1, actions }), 'it')).not.toMatch(NO_KEYS)
+    // The place first, when nobody said it.
+    expect(render(createElement(CountWindow, { state: { ...state, scope: null, facts: null }, say: say.en, prefix: '/w/SCA', differences: 0, actions }))).toContain('Write the count | Say which place.')
   })
 })
 
@@ -219,7 +231,14 @@ describe('what happened', () => {
     expect(html).not.toMatch(NO_KEYS)
     expect(render(createElement(HistoryView, { model: history, say: say.it, onAction: nothing }), 'it')).not.toMatch(NO_KEYS)
     expect(render(createElement(ActBackWindow, { state: { act: countAct(), note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))).not.toMatch(NO_KEYS)
-    expect(render(createElement(MoveWindow, { state: { ref: OPEN, item: stockItem(), places: PLACES, failed: false, draft: moveDraft(sourcesOf(stockItem().lying), false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))).not.toMatch(NO_KEYS)
+    const asked = render(createElement(ActBackWindow, { state: { act: countAct(), note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))
+    for (const words of ['The whole count goes back: 1 difference.', 'Puller, Red', '− 6', 'Take back | goes']) expect(asked, words).toContain(words)
+    const move = render(createElement(MoveWindow, { state: { ref: OPEN, item: stockItem(), places: PLACES, failed: false, draft: moveDraft(sourcesOf(stockItem().lying), false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
+    for (const words of ['Zip black, 60 cm · 40 on A3-2', 'All of it: 40.', 'Move | Say where it goes.']) expect(move, words).toContain(words)
+    expect(move).not.toMatch(NO_KEYS)
+    const leather = render(createElement(MoveWindow, { state: { ref: OPEN, item: leatherItem(), places: PLACES, failed: false, draft: { ...moveDraft(sourcesOf(leatherItem().lying), false), to: PLACES[1]! }, busy: false, problem: null }, say: say.it, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }), 'it')
+    for (const words of ['Vanno 2 di 2.', 'HOLD · 4 m² · bloccato', 'B1-1', 'Sposta | goes']) expect(leather, words).toContain(words)
+    expect(leather).not.toMatch(NO_KEYS)
   })
 })
 
