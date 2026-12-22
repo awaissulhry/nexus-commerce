@@ -4,7 +4,7 @@ import { KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLoca
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
-import { ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -32,7 +32,7 @@ import { partnerPage } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
 import { namesOfApprovals } from './shown'
-import { localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
+import { filesOf, localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -71,6 +71,8 @@ export interface AnswerBody {
   readonly typedName: string
   readonly markup?: MarkupDraft | null | undefined
   readonly version?: number | undefined
+  /** The request's files that were on the screen when the person answered: another picture by now, and nobody said yes to it (left out: not asked). */
+  readonly files?: readonly string[] | undefined
 }
 
 export interface Answerer {
@@ -141,7 +143,9 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
     }
   }
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
-  return { row, kind, system, markupFile }
+  const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
+  if (body.files !== undefined && (body.files.length !== files.length || body.files.some((id) => !files.includes(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+  return { row, kind, system, markupFile, files }
 }
 
 /** The answer itself, in the session's own command (the link's, or the portal person's). */
@@ -183,7 +187,7 @@ async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: A
     companyId: row.companyId,
     before: { status: 'OPEN' },
     // owr-ov-a7 (BLOCKS A50): an answer after the due day is taken, and said late here (the office reads it as `late`).
-    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt: tools.now }) ? { late: true } : {}) },
+    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, files: prepared.files, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt: tools.now }) ? { late: true } : {}) },
   })
   tools.emit({ type: 'approval_request.answered', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, kind, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId, status: body.decision, via: who.via, markedUp: prepared.markupFile !== null } })
   return null

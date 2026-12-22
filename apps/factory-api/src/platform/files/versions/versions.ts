@@ -43,8 +43,7 @@ import {
   type Sharing,
 } from '../rules'
 import type { FilesRuntime } from '../service'
-import { namesOutside } from '../chat-names'
-import { walledForOutside } from '../content-wall' // fix-wall-1; session 5 N23
+import { plainFloorNames, walledForOutside } from '../content-wall' // fix-wall-1; session 5 N23
 import { pricedFileProblem } from '@nexus/factory-domain/files/priced' // B-CP-014
 import { seriesOf, supersedeEarlierVersions } from './supersede'
 import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31)
@@ -103,6 +102,14 @@ export interface VersionPlan {
   readonly priced: boolean
 }
 
+/**
+ * A file the customer reads in a question (or read when they answered it) stays that file: their yes is for that picture. Another one is another question.
+ */
+function questionFileStays(file: { readonly recordType: string; readonly visibility: readonly string[] }): void {
+  if (file.recordType === 'ApprovalRequest' && file.visibility.some((audience) => audience === 'PARTNER' || audience === 'LINK')) {
+    throw new ConflictError('The customer reads this file in a question: it stays as it is. Take the question back and ask again with the new file.')
+  }
+}
 const conflict = (refusal: string | null): void => {
   if (refusal !== null) throw new ConflictError(refusal)
 }
@@ -129,6 +136,7 @@ export async function planNewVersion(
   const named = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_UPLOAD, { companyId: named.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(named.recordType, named.kind, {})
+  questionFileStays(named)
   const root = seriesRootOf(named)
   const series = await caller.withClient((client) => seriesOf(client, root))
   conflict(newVersionRefusal(named, series))
@@ -271,7 +279,7 @@ export async function listVersions(caller: CommandCaller, fileId: string): Promi
   // fix-wall-1: outside the office a version whose content is another customer's (an old copy) is left out, uncounted.
   const walled = outside ? await walledForOutside(caller, rows.map((row) => row.id)) : new Set<string>()
   // Session 5 N23: outside the office each version of a floor person's file of a chat with the brand has its plain name.
-  const shown = outside ? await namesOutside(caller, rows) : rows
+  const shown = outside ? await caller.withClient((client) => plainFloorNames(client, rows)) : rows
   return shown
     .filter((row) => !walled.has(row.id) && audienceSees(viewer, row) && can(actorOf(context), FILES_READ, scopeOf(context, row)))
     .map((row) => ({ ...viewOf(row), current: row.status === 'AVAILABLE' && (row.supersededAt ?? null) === null }))
@@ -287,6 +295,7 @@ export async function restoreVersion(runtime: FilesRuntime, caller: CommandCalle
   const old = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_UPLOAD, { companyId: old.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(old.recordType, old.kind, {})
+  questionFileStays(old)
   const root = seriesRootOf(old)
   const series = await caller.withClient((client) => seriesOf(client, root))
   conflict(restoreRefusal(old, series))

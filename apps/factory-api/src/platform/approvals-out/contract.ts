@@ -304,7 +304,7 @@ export const portalAnswerContract = defineContract({
 const refusal = output({ code: z.string(), message: z.string() }).nullable()
 
 export const holdContract = defineContract({
-  body: input({ answers: z.array(input({ requestId: id(), version: version(), decision: z.enum(APPROVAL_DECISIONS), answer: z.string().max(APPROVAL_LIMITS.answer).nullish() })).min(1).max(HOLD_MANY) }),
+  body: input({ answers: z.array(input({ requestId: id(), version: version(), decision: z.enum(APPROVAL_DECISIONS), answer: z.string().max(APPROVAL_LIMITS.answer).nullish(), files: z.array(id()).max(100).optional() })).min(1).max(HOLD_MANY) }),
   response: {
     200: output({
       rows: z.array(output({ requestId: id(), holdId: id().nullable(), held: z.boolean(), refusal })),

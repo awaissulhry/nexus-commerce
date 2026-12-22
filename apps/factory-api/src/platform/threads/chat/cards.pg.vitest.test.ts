@@ -17,6 +17,7 @@ import { partnerFanOut } from '../../portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
+import { requestNewVersion } from '../../files/versions/versions'
 import { inTenant } from '../../search/partner/testing/world'
 import { readThread } from '../threads'
 import { adminOf, everywhere, idOf, officeAs, OWNER, planted, portalAs, s3World, type S3World } from './testing/s3-world'
@@ -132,6 +133,26 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     expect(await design()).toMatchObject({ oneTap: false, files: 5 })
     await gone(many)
     expect(await design()).toMatchObject({ oneTap: true, files: 2 })
+  })
+
+  it('the yes is for the picture on the screen: another file by then is no yes; the file of a question never gets a new version', async () => {
+    const id = await askDesign('the collar')
+    const first = await fileOf(id)
+    const card = (await cardsOf(buyer)).find((one) => one.requests.some((request) => request.id === id))!
+    const request = card.requests.find((one) => one.id === id)! as { id: string; version: number; files: string[] }
+    expect(request.files).toEqual([first.id])
+    const press = async (files: string[]) => (await buyer.post('/portal/approvals/hold', { answers: [{ requestId: id, version: request.version, decision: 'APPROVED', files }] }, { headers: { 'idempotency-key': `yes-${newId()}` } })).body.rows[0] as { held: boolean; holdId: string | null; refusal: { message: string } | null }
+    // The office may not put another one behind it ...
+    await expect(requestNewVersion(processFiles(), owner(), first.id, { originalName: 'Made-up other.png', contentType: 'image/png', sizeBytes: 10, sha256: 'a'.repeat(64) })).rejects.toThrow('ask again')
+    // ... and where one stands beside it all the same, the yes of who saw the first alone does not count.
+    const second = await fileOf(id)
+    expect(await press([first.id])).toMatchObject({ held: false, refusal: { message: expect.stringContaining('cambiata mentre guardavate') } })
+    const yesNow = await press([first.id, second.id])
+    expect(yesNow.held).toBe(true)
+    const kept = await adminOf(h)<{ files: string[] }>(`SELECT (after->'files') AS files FROM "AuditLog" WHERE action = 'approvalsOut.hold' AND "recordId" = $1`, [id])
+    expect(kept).toEqual([{ files: [first.id, second.id] }])
+    await buyer.post('/portal/approvals/holds/undo', { holdIds: [yesNow.holdId] })
+    await gone(id)
   })
 
   it('who sees none: "a new price", who answers it, and nothing else — no sum, no words, no button; their yes is refused and nothing waits', async () => {
