@@ -1,3 +1,5 @@
+import type { ShipmentStatus } from '../shipments'
+
 /**
  * Scan into the carton (B-W2b-384; LOG-007, LOG-003, LOG-010; design floor.pack "Scan into the carton", warehouse.shipments
  * "Cartons", "Carton 2 of 3"), pure. Packers scan every garment every shift (Rule 1): each scan puts one garment of the
@@ -336,6 +338,16 @@ export function renumbered(parcels: readonly NumberedParcel[]): { readonly id: s
 
 /** The carton's marks say what it is now: closed, its "n of N" its place and the shipment's count, printed since. */
 export const marksCurrent = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber !== null && parcel.marksPrinted && parcel.cartonNumber === parcel.seq && parcel.cartonCount === count
+
+/**
+ * Whether a box's label prints now. A closed (numbered) box always. A box the office packed was never closed at the bench, so it has no
+ * number: it prints under its place and the shipment's count once the shipment is packed; in a DRAFT the office prints it as long as
+ * the bench has scanned nothing into it (then the bench closes it first).
+ */
+export const labelPrintable = (
+  parcel: { readonly cartonNumber: number | null; /** Garments placed in it. */ readonly garments: number; /** Of them, scanned at the bench. */ readonly scanned: number },
+  asked: { readonly status: ShipmentStatus; readonly office: boolean },
+): boolean => parcel.cartonNumber !== null || (parcel.garments > 0 && (asked.status !== 'DRAFT' || (asked.office && parcel.scanned === 0)))
 
 /** What the bench still has to do before the shipment is packed, as codes the screens word (empty: nothing). */
 export const BENCH_PROBLEMS = ['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'] as const

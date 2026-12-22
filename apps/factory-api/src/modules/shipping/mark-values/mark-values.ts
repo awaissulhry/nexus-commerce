@@ -1,13 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { marksCurrent } from '@nexus/factory-domain/shipping/cartons/rules'
 import { markValueProblems, mergedMarkValues, perShipmentRowsOf, type MarkValueInput } from '@nexus/factory-domain/shipping/packaging/rules'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { labelsDue, readBench } from '../cartons/store'
 import { shipmentMarkTemplate } from '../cartons/template'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
-import { markLabelsDue, storedMarkValues } from './store'
+import { boxesPrintedAfterLeaving, markLabelsDue, storedMarkValues } from './store'
 
 /**
  * The values the office types on a shipment for its box label's own rows "Typed on each shipment" (box labels, 2026-12-22, the
@@ -19,11 +19,20 @@ import { markLabelsDue, storedMarkValues } from './store'
 
 const editable = (shipment: Pick<ShipmentHeader, 'status'>): boolean => shipment.status === 'DRAFT' || shipment.status === 'PACKED'
 
+/** The boxes whose label is to be printed (../cartons/store labelsDue). Once the goods left: those that left without a number, until printed. */
+async function dueOf(db: CommandTx, shipment: ShipmentHeader) {
+  if (!editable(shipment) && shipment.status !== 'SHIPPED') return []
+  const due = labelsDue(await readBench(db, shipment.id), { status: shipment.status, office: true })
+  if (editable(shipment)) return due
+  const left = due.filter((parcel) => parcel.cartonNumber === null)
+  const printed = left.length === 0 ? new Set<string>() : await boxesPrintedAfterLeaving(db, shipment.id)
+  return left.filter((parcel) => !printed.has(parcel.id))
+}
+
 async function view(db: CommandTx, shipment: ShipmentHeader) {
   const template = await shipmentMarkTemplate(db, shipment)
   const values = await storedMarkValues(db, shipment.id)
-  const parcels = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, marksPrintedAt: true }, orderBy: { seq: 'asc' } })
-  const due = editable(shipment) ? parcels.filter((parcel) => parcel.cartonNumber !== null && !marksCurrent({ ...parcel, marksPrinted: parcel.marksPrintedAt !== null }, parcels.length)) : []
+  const due = await dueOf(db, shipment)
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version },
     editable: editable(shipment),

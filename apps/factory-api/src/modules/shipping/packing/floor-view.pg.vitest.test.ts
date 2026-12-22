@@ -13,6 +13,8 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { useEmail } from '../../../platform/email-out/service'
+import { useTestWebOrigin } from '../../../platform/email-out/testing'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { cartonCodeParts } from './floor-view'
 
@@ -65,6 +67,8 @@ const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]
 const get = (session: string, code: string) => app.inject({ method: 'GET', url: `/shipping/cartons/scan?code=${encodeURIComponent(code)}`, headers: { 'x-test-session': session } })
 
 beforeAll(async () => {
+  // The labels' QR code carries the web's address.
+  useTestWebOrigin()
   db = await migratedDatabase('floor_view')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   await seedCore({ db: database, namespace: ns })
@@ -86,6 +90,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useEmail(undefined)
   await app?.close()
   connection?.disconnect()
   await redis?.cleanup()
