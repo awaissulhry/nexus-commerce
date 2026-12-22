@@ -96,7 +96,8 @@ export function raisePayload(typeId: string, read: Pick<HelpRead, 'basket'>, ask
 }
 
 /**
- * One tap tells it: the office's answer at once, or the same action kept on the phone under the same id. owr-s5-24 step 7 (look F6 (2)):
+ * One tap tells it: the office's answer at once, or the same action kept on the phone under the same id, also when the office is busy or
+ * fails: a call for help is never lost to an error. owr-s5-24 step 7 (look F6 (2)):
  * `note` — the basket's code and the call type's code, kept on this device for My record when it went at once (never sent).
  */
 export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, payload: Readonly<Record<string, unknown>>, note?: SentNote): Promise<OnlineFirst<TaskOutcome<Raised>>> {
@@ -104,6 +105,7 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
     online,
     kind: CALL_SEND,
     payload,
+    keepsWhenBusy: true,
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/calls/station', { body: { ...payload, clientEventId }, schema: raisedSchema, idempotencyKey: clientEventId }),
     ...(note ? { note } : {}),
   })

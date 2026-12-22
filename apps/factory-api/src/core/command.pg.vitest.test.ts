@@ -576,4 +576,29 @@ describe('a busy database (B-W2b-F2): Prisma\'s own errors, answered 503 "busy, 
     expect(await auditRows('"requestId" = $1', [context.requestId])).toEqual([])
     expect(await receipts(k)).toEqual([])
   })
+
+  it('the time limit fires between two statements of one Prisma call: busy too, rolled back, and the same request passes afterwards', async () => {
+    const siteId = await newSite()
+    const context = officeA()
+    const k = key()
+    const TIMEOUT = 3_000
+    await admin(`INSERT INTO "Line" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'L-1', 'Seed line')`, [newId(), tenantA, companyA, siteId])
+    // The call reads the site, then its lines (it waits: the table is locked), then the lines' stations: past the limit by then.
+    const error = await rename(as(context), { siteId, name: 'Between', key: k }, { ...SETTINGS, timeoutMs: TIMEOUT }, async ({ tx }) => {
+      await admin('BEGIN')
+      setTimeout(() => void admin('ROLLBACK').catch(() => undefined), TIMEOUT + 500)
+      await admin('LOCK TABLE "Line" IN ACCESS EXCLUSIVE MODE NOWAIT')
+      await tx.site.findUnique({ where: { id: siteId }, include: { lines: { include: { stations: true } } } })
+    }).then(
+      () => null,
+      (failure: unknown) => failure,
+    )
+    expect(error).toMatchObject({ name: 'PrismaClientKnownRequestError', code: 'rolled_back' })
+    expect(mapError(error)).toEqual(busy)
+    expect(await siteRow(siteId)).toMatchObject({ name: 'Plant', version: 1 })
+    expect(await auditRows('"requestId" = $1', [context.requestId])).toEqual([])
+    expect(await receipts(k)).toEqual([])
+    await expect(rename(as(context), { siteId, name: 'Between', key: k })).resolves.toMatchObject({ replayed: false })
+    expect(await siteRow(siteId)).toMatchObject({ name: 'Between', version: 2 })
+  })
 })

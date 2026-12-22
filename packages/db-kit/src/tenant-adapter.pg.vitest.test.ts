@@ -238,6 +238,15 @@ describe('TenantPg on real PostgreSQL', () => {
       expect(await count('tx_refused')).toBe(0)
     })
 
+    it('after a ROLLBACK the next statement says that the work was rolled back, not only that it ended', async () => {
+      const adapter = await new TenantPg(pool(), office, { tenantId: 'tenant_a', actorId: 'user_1' }).connect()
+      const tx = await adapter.startTransaction()
+      await tx.executeRaw({ sql: 'ROLLBACK', args: [], argTypes: [] })
+      await expect(tx.queryRaw({ sql: 'SELECT 1', args: [], argTypes: [] })).rejects.toMatchObject({ name: 'TenantScopeError', code: 'rolled_back' })
+      await tx.rollback()
+      await adapter.dispose()
+    })
+
     it('after a raw COMMIT inside a transaction, nothing else runs on it', async () => {
       const shared = pool()
       const client = scoped(shared, 'tenant_a')
