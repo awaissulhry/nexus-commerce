@@ -14,8 +14,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import type { Replacement } from '../../cutting/api'
-import type { ScrapRow, ScrapTiles } from '../api'
+import type { OverLimitAnswer, ScrapRow, ScrapTiles } from '../api'
 import {
+  APPROVAL_TONE,
   approvable,
   DIMENSIONS,
   KIND_TONE,
@@ -106,6 +107,8 @@ export interface ScrapActions {
   onChart?: (open: boolean) => void
   onApprove?: (reductions: readonly Replacement[]) => void
   onRefuse?: (reduction: Replacement, note: string) => void
+  /** Yes or no to a report's scrap over the site's limit (a no with its reason). */
+  onAnswer?: (row: ScrapRow, answer: OverLimitAnswer) => void
   onReplace?: (rowId: string | null) => void
   onReplaceDraft?: (draft: ReplaceDraftModel['draft']) => void
   onAsk?: () => void
@@ -127,7 +130,8 @@ export interface ScrapActions {
 /**
  * SCR-140 — Scrap & rework (Production › Floor control; design production.scrap, workspace-list): the head (as of,
  * live, Pareto by reason, Approve N as the selection-aware primary, ⋯ Export / keys), the tiles (scrap today in pieces,
- * rework open, lower quantities waiting for approval, recuts to cut, downgraded to second quality — each a saved filter),
+ * rework open, reports over the site's limit that wait for a yes or no (answered in the row's detail), lower quantities
+ * waiting for approval, recuts to cut, downgraded to second quality — each a saved filter),
  * By reason (the pareto of scrap and rework by reason, operation or style: bars and the cumulative line; a bar
  * filters the list), and the shared list frame of every scrap and rework row with its reason and what replaces it:
  * date, work order, bundle, operation, size, part, pieces, kind, reason, lot / hide and area, replacement, approval,
@@ -219,7 +223,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
               onClick: () => actions?.onAddress?.(viewAddress(model.address, model.address.view === view ? 'all' : view)),
               active: model.address.view === view,
               ...(tile.id === 'downgraded' ? { hint: model.second ? t('tile.downgradedHint', { today: model.second.today }) : t('tile.downgradedUnread') } : {}),
-              ...(tile.id === 'toApprove' && model.tiles && model.tiles.reductionsToApprove > 0 ? { accent: 'var(--nds-warning)' } : {}),
+              ...(((tile.id === 'toApprove' && (model.tiles?.reductionsToApprove ?? 0) > 0) || (tile.id === 'overLimit' && (model.tiles?.waitingApproval ?? 0) > 0)) ? { accent: 'var(--nds-warning)' } : {}),
             }
           })}
         />
@@ -395,6 +399,8 @@ function ScrapList({
     const ApprovalCell = ({ data }: ICellRendererParams<ScrapRow>) => {
       if (!data) return null
       const reduce = data.replacements.find((replacement) => replacement.kind === 'REDUCE')
+      // A report over the site's limit: its yes or no (a lower quantity is asked only after the yes).
+      if (!reduce && data.approval) return <Pill tone={APPROVAL_TONE[data.approval.state]}>{t(`overLimit.state.${data.approval.state}`)}</Pill>
       return reduce ? <Pill tone={REPLACEMENT_TONE[reduce.status] ?? 'neutral'}>{t(`approval.${reduce.status}`)}</Pill> : <span className="fw-sc-hint">—</span>
     }
     return [

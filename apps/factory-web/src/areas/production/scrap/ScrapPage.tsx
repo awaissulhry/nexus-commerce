@@ -8,10 +8,10 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import type { Replacement } from '../cutting/api'
-import { approveReduction, askReplacement, getScrap, openReductions, refuseReduction, type ScrapRow, type ScrapTiles } from './api'
+import { answerOverLimit, approveReduction, askReplacement, getScrap, openReductions, refuseReduction, type OverLimitAnswer, type ScrapRow, type ScrapTiles } from './api'
 // F-PR-02: the customer of the address (N33: picked in the filter bar).
 import { useProductionParty } from '../_shared/customer/use-customers'
-import { addressOf, addressText, askOf, csvOf, leftToReplace, phrase, readProblem, replaceBody, replaceHeld, SCRAP_NAMESPACE, scrapCanOf, writeProblem, type ScrapAddress } from './model'
+import { addressOf, addressText, askOf, csvOf, leftToReplace, overLimitProblem, phrase, readProblem, replaceBody, replaceHeld, SCRAP_NAMESPACE, scrapCanOf, writeProblem, type ScrapAddress } from './model'
 import type { ReplaceDraftModel } from './view/ScrapDialogs'
 // B-W2b-126: second quality (MES-133) and a rework's repair (MES-132).
 import { getDowngradeOptions, getDowngrades, getRepair, postDowngrade, withdrawDowngrade } from './api'
@@ -90,7 +90,7 @@ function Container() {
       // B-W2b-126: the downgrades are their own read; a failed one leaves the scrap rows (its tile says "—").
       const [page, whole, open, downgrades, pressed] = await Promise.all([getScrap(api, ask.list), address.group ? getScrap(api, ask.chart) : null, openReductions(api).catch(() => [] as Replacement[]), getDowngrades(api, ask.second).catch(() => null), ask.secondPressed ? getDowngrades(api, ask.secondPressed).catch(() => null) : null])
       if (id !== readId.current) return
-      setRows({ items: withDowngrades(page.rows, (ask.secondPressed ? pressed : downgrades)?.downgrades ?? null), problem: null })
+      setRows({ items: withDowngrades(page.rows, address.view === 'overLimit' ? null : ((ask.secondPressed ? pressed : downgrades)?.downgrades ?? null)), problem: null })
       setChart((whole ?? page).rows)
       setTiles((whole ?? page).tiles)
       setSecond(downgrades?.garments ?? null)
@@ -215,6 +215,25 @@ function Container() {
   )
 
   const refuse = useCallback((reduction: Replacement, note: string) => void decide(() => refuseReduction(api, reduction.id, { version: reduction.version, note }), { tone: 'success', words: phrase('notice.refused') }), [api, decide])
+
+  // Yes or no to a report over the limit: its window closes on the answer; a refusal stays in it, in words, with the rows read again.
+  const answer = useCallback(
+    async (row: ScrapRow, said: OverLimitAnswer) => {
+      setBusy(true)
+      setProblem(null)
+      try {
+        await answerOverLimit(api, row.source.id, said)
+        setNotice({ tone: 'success', words: phrase(said.yes ? 'overLimit.notice.yes' : 'overLimit.notice.no', { bundle: row.bundle?.code ?? '—', number: row.workOrder.number }) })
+        go({ open: null })
+      } catch (error) {
+        setProblem(overLimitProblem(error))
+      } finally {
+        setBusy(false)
+        void load()
+      }
+    },
+    [api, go, load],
+  )
 
   const ask = useCallback(async () => {
     const row = (rows.items ?? []).find((entry: ScrapRow) => entry.id === replace?.rowId) ?? null
@@ -391,6 +410,7 @@ function Container() {
         onChart: setChartOpen,
         onApprove: approve,
         onRefuse: refuse,
+        onAnswer: (row, said) => void answer(row, said),
         onReplace: (rowId) => go({ replace: rowId, open: rowId ? null : address.open }),
         onReplaceDraft: (draft) => setReplace((current) => (current ? { ...current, draft } : current)),
         onAsk: () => void ask(),
