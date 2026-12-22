@@ -8,19 +8,21 @@ import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/cata
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { FACTORY_RULES, RULE_IDS, type RuleId } from '@nexus/factory-domain/org/rules'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import { PageOnly, RuleCard, ShowOneCard } from '../../../lib/one-card/OneCard'
 import { navPages, officeNavFor } from '../../../shell/nav/office-nav'
 import { findAmong, SETTINGS, settingsFor } from '../../../shell/palette/find-list'
 import { findTexts } from '../../../shell/palette/find-words'
 import { RULES_OPENED_BY } from '../nav'
 import { cardOf, changedBySetting, RULE_PAGES } from './cards'
-import { demoFacts } from './fixtures'
+import { demoFacts, designScreen } from './fixtures'
 import { ALWAYS, answersOf, answerWords, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
 
 const words = (locale: 'en' | 'it') => ({ t: createTranslator(locale, CATALOGUE[locale]['rules-list']!), f: createTranslator(locale, CATALOGUE[locale]['find']!) })
 /** Every answer a rule with words of its own can have, from the code that keeps it. */
 const CHOICES: Partial<Record<RuleId, readonly (string | boolean)[]>> = {
+  cancelUntil: ['CONFIRMED', 'IN_PRODUCTION', 'READY'], changeUntil: ['CONFIRMED', 'IN_PRODUCTION', 'READY'],
   returnFreight: ['CUSTOMER', 'COMPANY', 'BY_CAUSE'], tooMany: ['FREE', 'WARN', 'STRICT'], stepSkipped: ['FREE', 'WARN', 'STRICT'], noSkill: ['FREE', 'WARN', 'STRICT'], oneShade: ['ORDER', 'GARMENT', 'OFF'],
   bundleCodes: ['ONE_CODE', 'COUPON_PER_OPERATION'], whoReleases: ['WHEN_REQUIRED', 'ALWAYS'], whoLetsGo: [true, false], materialMore: ['MATCH', 'MAY_DIFFER', 'WARN_ABOVE'], countYes: [true, false], receiveYes: [true, false],
   carriedBy: ['SENDER', 'RECIPIENT', 'CARRIER'], sizeRuns: ['ONE_GRID', 'SIZE_GROUPS'], earlyIn: [true, false], leatherReport: ['SUPPLIER_REPORT_ACCEPTED', 'LOT_REPORT_REQUIRED'],
@@ -59,11 +61,12 @@ describe('each rule', () => {
     const text = Object.fromEntries(Object.entries(files).map(([page, path]) => [page, readdirSync(area(path)).filter((name) => name.endsWith('.tsx')).map((name) => readFileSync(join(area(path), name), 'utf8')).join('\n')]))
     for (const id of RULE_IDS) {
       const card = cardOf(id)
-      expect(/^money\.(cost|margin)$/.test(card.needs) || FACTORY_PERMISSIONS.isDeclared(card.needs), card.needs).toBe(true)
+      expect(/^money\.(cost|margin|price)$/.test(card.needs) || FACTORY_PERMISSIONS.isDeclared(card.needs), card.needs).toBe(true)
       expect(RULE_PAGES).toContain(card.page)
       expect(SETTINGS.some((entry) => entry.id === card.setting && entry.listed !== false), card.setting).toBe(true)
       // One card is a component of its own (Finance), and two are a whole tab (the plan's horizon, the leather report).
-      if (card.page === 'finance' || card.page === 'compliance' || card.card === 'horizon') continue
+      // Two cards are the list's own (./own): no settings page has them.
+      if (card.page === 'orders' || card.page === 'invoices' || card.page === 'finance' || card.page === 'compliance' || card.card === 'horizon') continue
       expect(text[card.page], `${card.page} ${card.card}`).toMatch(new RegExp(`<RuleCard id=(?:"${card.card}"|\\{[^}]*'${card.card}'[^}]*\\})`))
     }
   })
@@ -133,5 +136,22 @@ describe('who finds the page and its rules', () => {
 
   it.each([['discount', 'quoteDiscount'], ['sconto', 'quoteDiscount'], ['deposit', 'quoteDeposit'], ['cut off time', 'cutOff'], ['breaks', 'fixedBreaks'], ['pause', 'fixedBreaks'], ['how many thrown away', 'scrapLimit']])('"%s" finds it, in English and in Italian', (query, id) => {
     for (const locale of LOCALES) expect(findAmong(query, settingsFor(rights('owner'), null), (entry) => findTexts(entry, words(locale as 'en' | 'it').f)).map((entry) => entry.id)).toContain(id)
+  })
+})
+
+describe('back to the usual, in the row', () => {
+  const draw = (id: string) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+  const rowOf = (html: string, question: string) => html.split('<tr').find((row) => row.includes(`>${question}<`)) ?? ''
+  const { f } = words('en')
+  it('stands only where one press can do it; after it the same place says Undo; a refusal is said in the row', () => {
+    const list = draw('rules-changed')
+    expect(rowOf(list, f('setting.scrapLimit'))).toContain(`aria-label="Back to the usual answer: ${f('setting.scrapLimit')}"`)
+    // An amount is changed on its card, and a usual answer has nothing to go back to.
+    expect(rowOf(list, f('setting.adjustYes'))).not.toContain('Back to the usual')
+    expect(rowOf(draw('rules-making'), f('setting.bundleSize'))).not.toContain('Back to the usual')
+    const after = draw('rules-back')
+    expect(rowOf(after, f('setting.noSkill'))).toContain(`aria-label="Undo: ${f('setting.noSkill')}"`)
+    expect(rowOf(after, f('setting.scrapLimit'))).toMatch(/role="alert"[^>]*>Somebody changed it just now/)
+    expect(draw('rules-look')).not.toContain('Back to the usual')
   })
 })

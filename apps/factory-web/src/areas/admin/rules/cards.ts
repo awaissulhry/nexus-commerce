@@ -7,7 +7,7 @@ import { FACTORY_RULES, type RuleId } from '@nexus/factory-domain/org/rules'
  */
 
 /** The settings pages a window can show; RuleWindow.tsx loads each when it is asked for. */
-export const RULE_PAGES = ['sales', 'purchasing', 'finance', 'production', 'quality', 'products', 'plant', 'warehouse', 'shipping', 'planning', 'people', 'compliance'] as const
+export const RULE_PAGES = ['sales', 'purchasing', 'finance', 'production', 'quality', 'products', 'plant', 'warehouse', 'shipping', 'planning', 'people', 'compliance', 'orders', 'invoices'] as const
 export type RulePage = (typeof RULE_PAGES)[number]
 
 export interface RuleCardOf {
@@ -17,6 +17,8 @@ export interface RuleCardOf {
   readonly tab?: string
   readonly setting: string
   readonly needs: string
+  /** Its own page keeps it: the list only says it, no window. */
+  readonly onlyShown?: true
 }
 
 const CARDS: readonly (RuleCardOf & { readonly rules: readonly RuleId[] })[] = [
@@ -26,6 +28,10 @@ const CARDS: readonly (RuleCardOf & { readonly rules: readonly RuleId[] })[] = [
   { page: 'sales', card: 'quote', setting: 'quotes', needs: 'quotes.view', rules: ['quoteDays', 'quoteDeposit'] },
   { page: 'sales', card: 'reminders', setting: 'quotes', needs: 'quotes.view', rules: ['quoteReminders', 'fittingReminders'] },
   { page: 'sales', card: 'policy', setting: 'quotes', needs: 'sales.returns.view', rules: ['returnDays', 'returnGoodsDays', 'returnFreight', 'returnFee'] },
+  // Three small cards of the list itself: no settings page has them.
+  { page: 'orders', card: 'cutoffs', setting: 'quotes', needs: 'orders.view', rules: ['cancelUntil', 'cancelDays', 'changeUntil', 'cancelFee'] },
+  { page: 'invoices', card: 'invoices', setting: 'money', needs: 'payables.view', rules: ['invoiceQuantity', 'invoicePrice'] },
+  { page: 'finance', card: 'smallRest', setting: 'money', needs: 'money.price', rules: ['smallRest'], onlyShown: true },
   { page: 'purchasing', card: 'confirmation', setting: 'buying', needs: 'purchasing.view', rules: ['supplierReminders', 'supplierAnswerHours', 'supplierReminderDays'] },
   { page: 'finance', card: 'approvals', setting: 'money', needs: 'payables.view', rules: ['paymentMail'] },
   { page: 'finance', card: 'approvals', setting: 'money', needs: 'receivables.view', rules: ['moneyInMail'] },
@@ -37,6 +43,7 @@ const CARDS: readonly (RuleCardOf & { readonly rules: readonly RuleId[] })[] = [
   { page: 'quality', card: 'results', setting: 'qualityRules', needs: 'quality.rules.view', rules: ['stopAtFaults', 'checkUndo'] },
   { page: 'products', card: 'states', setting: 'productRules', needs: 'product.styles.view', rules: ['productStates'] },
   { page: 'products', card: 'tolerance', setting: 'productRules', needs: 'product.styles.view', rules: ['materialMore'] },
+  { page: 'products', card: 'keeper', setting: 'productRules', needs: 'money.cost', rules: ['costKeeper'] },
   { page: 'plant', card: 'lock', setting: 'machineRules', needs: 'plant.view', rules: ['lockReport'] },
   { page: 'warehouse', card: 'posting', setting: 'stockRules', needs: 'inventory.stock.view', rules: ['backDays'] },
   { page: 'warehouse', card: 'adjust', setting: 'stockRules', needs: 'inventory.stock.view', rules: ['lowStock'] },

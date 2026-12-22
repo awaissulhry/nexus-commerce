@@ -11,10 +11,13 @@ const ruleSchema = z.object({
   usual: answer,
   cost: z.object({ now: z.number().nullish(), currency: z.string().nullable() }).optional(),
   margin: z.object({ nowPct: z.string().optional(), usualPct: z.string().optional() }).optional(),
+  price: z.object({ now: z.number().nullish(), currency: z.string().nullable() }).optional(),
   changed: z.boolean(),
   changedAt: z.string().nullable(),
   changedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   mayChange: z.boolean(),
+  /** One press gives it the usual answer again. */
+  mayGoBack: z.boolean().optional(),
 })
 export type RuleFact = z.infer<typeof ruleSchema>
 const listSchema = z.object({ rules: z.array(ruleSchema), changed: z.number() })
@@ -22,3 +25,8 @@ export type RuleList = z.infer<typeof listSchema>
 
 export const readRules = (api: ApiClient, place: { readonly companyId: string; readonly siteId: string | null }): Promise<RuleList> =>
   api.get('/admin/rules', { query: { companyId: place.companyId, ...(place.siteId ? { siteId: place.siteId } : {}) }, schema: listSchema })
+
+const oneSchema = z.object({ rule: ruleSchema })
+/** POST /admin/rules/back: one rule back to the usual answer, or (`undo`) to the answer this person just took away. */
+export const goBack = (api: ApiClient, ask: { readonly rule: RuleFact['id']; readonly companyId: string; readonly siteId: string | null; readonly undo: boolean }, idempotencyKey: string): Promise<{ rule: RuleFact }> =>
+  api.post('/admin/rules/back', { body: { rule: ask.rule, companyId: ask.companyId, ...(ask.siteId ? { siteId: ask.siteId } : {}), undo: ask.undo }, schema: oneSchema, idempotencyKey })

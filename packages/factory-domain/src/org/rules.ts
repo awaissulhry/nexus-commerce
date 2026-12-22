@@ -28,9 +28,11 @@ const rules = <const Id extends string>(tab: RuleTab, group: string, ids: readon
 export const FACTORY_RULES = Object.freeze([
   ...rules('selling', 'quotes', ['quoteDiscount', 'quoteMargin', 'quoteDays', 'quoteDeposit', 'quoteReminders']),
   ...rules('selling', 'quotes', ['fittingReminders'], { part: 'riders' }),
+  ...rules('selling', 'orders', ['cancelUntil', 'cancelDays', 'changeUntil', 'cancelFee']),
   ...rules('selling', 'returns', ['returnDays', 'returnGoodsDays', 'returnFreight', 'returnFee']),
   ...rules('selling', 'buying', ['supplierReminders', 'supplierAnswerHours', 'supplierReminderDays']),
   ...rules('selling', 'money', ['paymentMail', 'moneyInMail']),
+  ...rules('selling', 'sums', ['invoiceQuantity', 'invoicePrice', 'smallRest', 'costKeeper']),
   ...rules('making', 'floor', ['basketsAtPrint', 'tooMany', 'stepSkipped', 'noSkill', 'scrapLimit', 'bundleSize', 'oneShade', 'hidePhoto'], { site: true }),
   ...rules('making', 'floor', ['leatherMore']),
   ...rules('making', 'floor', ['bundleCodes', 'bundleStuck', 'smallestRest'], { site: true, technical: true }),
@@ -73,4 +75,13 @@ const at = (value: unknown, path: string): unknown => path.split('.').reduce<unk
  */
 export function lastChangeOf<Change extends RuleChange>(changes: readonly Change[], recordType: string, paths: readonly string[]): Change | null {
   return changes.find((change) => change.recordType === recordType && at(change.after, 'unchanged') !== true && paths.some((path) => at(change.after, path) !== undefined && JSON.stringify(at(change.before, path) ?? null) !== JSON.stringify(at(change.after, path)))) ?? null
+}
+
+/** The answer a settings row held at the first of these paths it speaks of; undefined: it speaks of none, or holds more than one value there. */
+export function answerAt(row: unknown, paths: readonly string[]): RuleAnswer | undefined {
+  for (const path of paths) {
+    const value = at(row, path)
+    if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+  }
+  return undefined
 }

@@ -426,11 +426,11 @@
     "hazard": "A lock asks for a hazard report",
     "hazardHint": "Each lock opens a hazard report in the plant’s Incidents, naming the machine and the request.",
     "looserTitle": "This loosens a safety rule",
-    "looserBody": "Without the hazard report a lock leaves no record in Incidents. Nexus asks your authenticator code when you apply.",
+    "looserBody": "Without the hazard report a lock leaves no record in Incidents. The app asks your authenticator code when you save.",
     "unsaved_one": "{count} change not saved",
     "unsaved_other": "{count} changes not saved",
-    "apply": "Apply",
-    "applyWithCode": "Apply with your code",
+    "apply": "Save",
+    "applyWithCode": "Save with your code",
     "always": "Always so, at every site"
   },
   "checks": {
@@ -636,7 +636,7 @@
   "stepUp": {
     "title": "Confirm it is you",
     "lock": "Switching the hazard report off loosens a safety rule: type the code of your authenticator app.",
-    "confirm": "Confirm and apply",
+    "confirm": "Confirm and save",
     "problem": {
       "wrong": "That code is wrong or used already: type the new one.",
       "locked": "Too many tries: wait a minute and try again.",

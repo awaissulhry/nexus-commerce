@@ -8,6 +8,7 @@ import { RulesListView, type RulesListModel } from './view/RulesListView'
 
 const USUAL: Readonly<Record<RuleId, RuleAnswer>> = {
   quoteDiscount: '15', quoteMargin: null, quoteDays: 30, quoteDeposit: '30', quoteReminders: false, fittingReminders: false,
+  cancelUntil: null, cancelDays: null, changeUntil: null, cancelFee: null, invoiceQuantity: '0.0000', invoicePrice: '0.0000', smallRest: null, costKeeper: false,
   returnDays: null, returnGoodsDays: null, returnFreight: null, returnFee: null,
   supplierReminders: false, supplierAnswerHours: null, supplierReminderDays: 1, paymentMail: false, moneyInMail: false,
   basketsAtPrint: true, tooMany: 'STRICT', stepSkipped: 'WARN', noSkill: 'WARN', scrapLimit: null, bundleSize: 10, oneShade: 'ORDER', hidePhoto: false, leatherMore: '2.00', bundleCodes: 'ONE_CODE', bundleStuck: 4, smallestRest: '10 DM2',
@@ -30,9 +31,10 @@ const CHANGED: Partial<Record<RuleId, { readonly now: RuleAnswer; readonly by: t
 export const demoFacts = (mayChange = true, changed: typeof CHANGED = CHANGED): RuleFact[] =>
   FACTORY_RULES.map(({ id }) => {
     const other = changed[id]
-    const fact = { id, now: other ? other.now : USUAL[id], usual: USUAL[id], changed: !!other, changedAt: other?.at ?? null, changedBy: other?.by ?? null, mayChange }
+    const fact = { id, now: other ? other.now : USUAL[id], usual: USUAL[id], changed: !!other, changedAt: other?.at ?? null, changedBy: other?.by ?? null, mayChange, mayGoBack: mayChange && !!other }
     if (id === 'quoteMargin') return { ...fact, margin: { nowPct: '20', usualPct: '20' } }
-    if (id === 'adjustYes') return { ...fact, cost: { now: 50_000, currency: 'EUR' }, changed: true, changedAt: '2026-12-01T09:00:00.000Z', changedBy: OTTO }
+    if (id === 'smallRest') return { ...fact, mayChange: false, price: { now: 100, currency: 'EUR' }, changed: true, mayGoBack: false }
+    if (id === 'adjustYes') return { ...fact, cost: { now: 50_000, currency: 'EUR' }, changed: true, changedAt: '2026-12-01T09:00:00.000Z', changedBy: OTTO, mayGoBack: false }
     return fact
   })
 
@@ -46,6 +48,7 @@ export const designScreen = defineDesignScreen<RulesListModel>({
   cases: [
     { id: 'rules-making', label: 'One tab', model: base, note: 'Question, answer now, usual answer, who changed it. "Change…" opens the card of today in a window.' },
     { id: 'rules-changed', label: 'Changed by us', model: { ...base, show: 'changed' }, note: 'Every rule that is not the usual one, over all tabs.' },
+    { id: 'rules-back', label: 'One press gave the usual answer again; another was refused', model: { ...base, rows: rowsOf(demoFacts(true, Object.fromEntries(Object.entries(CHANGED).filter(([id]) => id !== 'noSkill')))), back: { undoable: new Set(['noSkill']), busy: null, problem: { id: 'scrapLimit', key: 'refused.changed' } } }, note: '"Undo" stands in the row until the page is left.' },
     { id: 'rules-find', label: 'Find a rule', model: { ...base, query: 'scrap' } },
     { id: 'rules-technician', label: 'For a technician, unfolded', model: { ...base, tab: 'stock', technical: true } },
     { id: 'rules-papers', label: 'Papers, two sites', model: { ...base, tab: 'papers', sites: [{ id: 's1', name: 'Seed plant A1' }, { id: 's2', name: 'Seed plant A2' }], siteId: 's1' } },

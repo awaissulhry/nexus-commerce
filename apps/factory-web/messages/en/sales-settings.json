@@ -11,7 +11,7 @@
     "raiseStepUp": "Raising a limit (a higher discount limit or a lower margin floor) asks for a fresh code from your authenticator app."
   },
   "card": {
-    "apply": "Apply changes",
+    "apply": "Save changes",
     "discard": "Discard",
     "edit": "Edit",
     "editBar": "Editing this card",
@@ -41,7 +41,7 @@
     "manage": "Changing the sales settings needs the right “Set a company’s quote rules” (finance).",
     "margin": "The margin floor is part of the quote rules: saving them needs the margin right.",
     "offline": "Offline: wait for the connection.",
-    "otherCard": "Apply or discard the card you are editing first.",
+    "otherCard": "Save or discard the card you are changing first.",
     "quotesView": "Seeing the quote rules needs the quotes right.",
     "returnsView": "Seeing the return policy needs the returns right."
   },
@@ -68,7 +68,7 @@
     "title": "Numbering"
   },
   "offline": {
-    "body": "Apply is held until the connection is back.",
+    "body": "Saving waits until the connection is back.",
     "title": "Offline — your changes are kept on this page"
   },
   "pct": "{value} %",

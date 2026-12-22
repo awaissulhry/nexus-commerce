@@ -93,8 +93,8 @@
       "unsaved_one": "{count} modifica non salvata",
       "unsaved_other": "{count} modifiche non salvate",
       "discard": "Annulla modifiche",
-      "apply": "Applica",
-      "applyCode": "Applica (chiede un codice)",
+      "apply": "Salva",
+      "applyCode": "Salva (chiede un codice)",
       "lastChange": "Ultima modifica {when}",
       "default": "Non ancora impostata: la sede segue l’impostazione predefinita."
     },
@@ -107,7 +107,7 @@
     "stepUp": {
       "title": "Conferma la tua identità",
       "sentence": "Nominare chi lavora registra di più sulle persone: inserisci il codice a 6 cifre dell’app di autenticazione.",
-      "confirm": "Conferma e applica",
+      "confirm": "Conferma e salva",
       "wrong": "Il codice non è stato accettato. Inserisci quello mostrato ora.",
       "locked": "Troppi codici provati. Attendi qualche minuto.",
       "unavailable": "Non è stato possibile verificare il codice. Riprova."
@@ -133,7 +133,7 @@
     "problem": {
       "read": "Il server non ha risposto come previsto. Riprova.",
       "write": "Non è stato salvato. Riprova.",
-      "changed": "Le regole sono cambiate nel frattempo: ricaricale e applica di nuovo.",
+      "changed": "Qualcuno ha cambiato le regole nel frattempo. Ricaricale, poi salva di nuovo.",
       "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
       "forbidden": "Il tuo ruolo non può farlo in questa sede.",
       "gone": "Questa sede non esiste più, o appartiene a un’altra azienda.",

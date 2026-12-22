@@ -426,11 +426,11 @@
     "hazard": "Un blocco chiede una segnalazione di pericolo",
     "hazardHint": "Ogni blocco apre una segnalazione di pericolo negli Incidenti dello stabilimento, con la macchina e la richiesta.",
     "looserTitle": "Questo allenta una regola di sicurezza",
-    "looserBody": "Senza la segnalazione di pericolo un blocco non lascia traccia negli Incidenti. Nexus chiede il codice dell’app di autenticazione quando applichi.",
+    "looserBody": "Senza la segnalazione di pericolo un blocco non lascia traccia negli Incidenti. Quando salvi, l’app chiede il codice di autenticazione.",
     "unsaved_one": "{count} modifica non salvata",
     "unsaved_other": "{count} modifiche non salvate",
-    "apply": "Applica",
-    "applyWithCode": "Applica con il tuo codice",
+    "apply": "Salva",
+    "applyWithCode": "Salva con il tuo codice",
     "always": "Sempre così, in ogni stabilimento"
   },
   "checks": {
@@ -636,7 +636,7 @@
   "stepUp": {
     "title": "Conferma che sei tu",
     "lock": "Spegnere la segnalazione di pericolo allenta una regola di sicurezza: scrivi il codice dell’app di autenticazione.",
-    "confirm": "Conferma e applica",
+    "confirm": "Conferma e salva",
     "problem": {
       "wrong": "Il codice è sbagliato o già usato: scrivi quello nuovo.",
       "locked": "Troppi tentativi: aspetta un minuto e riprova.",

@@ -17,6 +17,11 @@
 .fw-rul-table.is-more tbody th { width: 38%; }
 .fw-rul-table td { color: var(--nds-text-2); }
 .fw-rul-table .fw-rul-now { color: var(--nds-text); }
+.fw-rul-usual > span { display: block; }
+.fw-rul-usual > .nds-btn { margin: var(--nds-space-2) 0 0 calc(-1 * var(--nds-space-8)); }
+.fw-rul-only { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+.fw-rul-own { display: grid; gap: var(--nds-space-16); }
+.fw-rul-refused { display: block; margin-top: var(--nds-space-4); color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); text-align: start; }
 .fw-rul-table .fw-rul-act { width: 8.5rem; text-align: end; }
 .fw-rul-table .fw-rul-group th { padding-block: var(--nds-space-8); background: var(--nds-surface-sunken); }
 .fw-rul-group th span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }

@@ -1,14 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowRight, History, Lock, Search } from 'lucide-react'
+import { ArrowRight, History, Lock, Search, Undo2 } from 'lucide-react'
 import { Banner, Card, Disclosure, Tabs } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import type { RuleTab } from '@nexus/factory-domain/org/rules'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PageBand } from '../../../people/structure/parts/PageBand'
+import { cardOf } from '../cards'
 import { ALWAYS, answersOf, dayOf, NS, shownOf, tabsOf, type RuleRow, type Show } from '../model'
 import '../rules.css'
 
@@ -29,6 +29,8 @@ export interface RulesListModel {
   readonly mayAudit: boolean
   /** The page Settings is in this person's menu: the way back to it. */
   readonly maySettings: boolean
+  /** What one press on "Back to the usual" did. */
+  readonly back?: RuleBack
   /** The technician's rules unfolded (else folded until pressed). */
   readonly technical?: boolean
 }
@@ -39,6 +41,8 @@ export interface RulesListActions {
   readonly onQuery?: (query: string) => void
   readonly onSite?: (siteId: string) => void
   readonly onChange?: (row: RuleRow) => void
+  /** The usual answer again; `undo`: the answer before it. */
+  readonly onBack?: (row: RuleRow, undo: boolean) => void
   readonly onRetry?: () => void
 }
 
@@ -54,6 +58,7 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
   const t = useT(NS)
   const f = useT('find')
   const { rows, query, show, prefix } = model
+  const acts: RowActs = { back: model.back, onChange: actions?.onChange, onBack: actions?.onBack }
   const searching = query.trim() !== ''
   const everywhere = searching || show === 'changed'
   const tabs = tabsOf(rows)
@@ -126,7 +131,7 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
               </tr>
             </thead>
             {shown.groups.map((group) => (
-              <Group key={group.key} name={t(group.key)} rows={group.rows} counted={show !== 'changed'} onChange={actions?.onChange} />
+              <Group key={group.key} name={t(group.key)} rows={group.rows} counted={show !== 'changed'} {...acts} />
             ))}
           </table>
         )}
@@ -142,7 +147,7 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
             }
           >
             <table className="fw-rul-table is-more" aria-label={t('technician')}>
-              <Group rows={shown.technical} onChange={actions?.onChange} />
+              <Group rows={shown.technical} {...acts} />
             </table>
           </Disclosure>
         )}
@@ -170,7 +175,7 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
   )
 }
 
-function Group({ name, rows, counted = true, onChange }: { name?: string; rows: readonly RuleRow[]; /** Say how many of them are changed (not where all are). */ counted?: boolean; onChange?: (row: RuleRow) => void }): ReactNode {
+function Group({ name, rows, counted = true, ...acts }: { name?: string; rows: readonly RuleRow[]; /** Say how many of them are changed (not where all are). */ counted?: boolean } & RowActs) {
   const t = useT(NS)
   const changed = rows.filter((row) => row.changed).length
   return (
@@ -187,25 +192,50 @@ function Group({ name, rows, counted = true, onChange }: { name?: string; rows: 
         </tr>
       )}
       {rows.map((row) => (
-        <Rule key={row.id} row={row} onChange={onChange} />
+        <Rule key={row.id} row={row} {...acts} />
       ))}
     </tbody>
   )
 }
 
-function Rule({ row, onChange }: { row: RuleRow; onChange?: (row: RuleRow) => void }) {
+/** What one press did in the list: the rule is usual again and can be undone, is being saved, or was refused. */
+export interface RuleBack {
+  readonly undoable: ReadonlySet<string>
+  readonly busy: string | null
+  readonly problem: { readonly id: string; readonly key: string } | null
+}
+interface RowActs {
+  readonly back?: RuleBack | undefined
+  readonly onChange?: ((row: RuleRow) => void) | undefined
+  readonly onBack?: ((row: RuleRow, undo: boolean) => void) | undefined
+}
+
+function Rule({ row, back, onChange, onBack }: { row: RuleRow } & RowActs) {
   const t = useT(NS)
   const f = useT('find')
   const locale = useLocale()
   const question = f(`setting.${row.id}`)
   const { now, usual } = answersOf(row, t, locale)
+  const undo = back?.undoable.has(row.id) === true && !row.changed
   return (
     <tr data-changed={row.changed || undefined}>
       <th scope="row">{question}</th>
       <td data-label={t('col.now')} className="fw-rul-now">
         {now}
       </td>
-      <td data-label={t('col.usual')}>{usual}</td>
+      <td data-label={t('col.usual')} className="fw-rul-usual">
+        <span>{usual}</span>
+        {(undo || row.mayGoBack) && (
+          <Button size="sm" variant="quiet" onClick={() => onBack?.(row, undo)} heldReason={back?.busy === row.id ? t('saving') : null} aria-label={t(undo ? 'undoOf' : 'usualOf', { question })}>
+            <Undo2 size={14} aria-hidden /> {t(undo ? 'undo' : 'toUsual')}
+          </Button>
+        )}
+        {back?.problem?.id === row.id && (
+          <span className="fw-rul-refused" role="alert">
+            {t(back.problem.key)}
+          </span>
+        )}
+      </td>
       <td data-label={t('col.changed')}>
         {row.changed ? (
           <span className="fw-rul-who">
@@ -217,9 +247,13 @@ function Rule({ row, onChange }: { row: RuleRow; onChange?: (row: RuleRow) => vo
         )}
       </td>
       <td className="fw-rul-act">
+        {cardOf(row.id).onlyShown ? (
+          <span className="fw-rul-only">{t('onlyShown')}</span>
+        ) : (
         <Button size="sm" onClick={() => onChange?.(row)} aria-label={t(row.mayChange ? 'changeOf' : 'lookOf', { question })}>
           {t(row.mayChange ? 'change' : 'look')}
         </Button>
+        )}
       </td>
     </tr>
   )

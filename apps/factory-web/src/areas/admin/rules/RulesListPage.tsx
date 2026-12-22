@@ -1,18 +1,22 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { RULE_TABS, type RuleId, type RuleTab } from '@nexus/factory-domain/org/rules'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import { isApiError } from '../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix, permissionCheck, usesPart } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
 import { navPages, officeNavFor } from '../../../shell/nav/office-nav'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
-import { readRules, type RuleFact } from './api'
+import { isStepUpCancelled, useStepUp } from '../shared/step-up'
+import { StepUp } from '../shared/view/parts'
+import { goBack, readRules, type RuleFact } from './api'
 import { cardOf, isRuleId } from './cards'
-import { NS, rowsOf, tabOfRule, type Show } from './model'
+import { NS, rowsOf, tabOfRule, type RuleRow, type Show } from './model'
 import { RuleWindow } from './RuleWindow'
-import { RulesListView } from './view/RulesListView'
+import { RulesListView, type RuleBack } from './view/RulesListView'
 
 const isTab = (value: string | null | undefined): value is RuleTab => (RULE_TABS as readonly string[]).includes(value ?? '')
 
@@ -38,6 +42,9 @@ export function RulesListPage() {
   const siteId = (scope.site ?? scope.sites.find((site) => site.id === picked) ?? scope.sites[0])?.id ?? null
   const [facts, setFacts] = useState<readonly RuleFact[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
+  const [back, setBack] = useState<RuleBack>({ undoable: new Set(), busy: null, problem: null })
+  const pressed = useRef<{ readonly of: string; readonly key: string } | null>(null)
 
   const read = useCallback(() => {
     if (!companyId) return
@@ -55,6 +62,25 @@ export function RulesListPage() {
     document.addEventListener('visibilitychange', again)
     return () => document.removeEventListener('visibilitychange', again)
   }, [read])
+
+  /** One press: the usual answer again, or the one before it. A lost answer and the same press again are one act (the same key). */
+  const onBack = async (row: RuleRow, undo: boolean) => {
+    if (!companyId || back.busy) return
+    const of = `${row.id}|${undo}|${siteId ?? ''}`
+    if (pressed.current?.of !== of) pressed.current = { of, key: newIdempotencyKey() }
+    const { key } = pressed.current
+    setBack((now) => ({ ...now, busy: row.id, problem: null }))
+    try {
+      const { rule } = await guard('stepUp.sentence.default', () => goBack(api, { rule: row.id, companyId, siteId, undo }, key))
+      pressed.current = null
+      setFacts((now) => (now ?? []).map((fact) => (fact.id === rule.id ? rule : fact)))
+      setBack((now) => ({ undoable: new Set([...now.undoable].filter((id) => id !== row.id).concat(undo ? [] : [row.id])), busy: null, problem: null }))
+    } catch (error) {
+      if (!isStepUpCancelled(error) && isApiError(error) && error.kind !== 'unavailable') pressed.current = null
+      setBack((now) => ({ ...now, busy: null, problem: isStepUpCancelled(error) ? null : { id: row.id, key: isApiError(error) && error.kind === 'conflict' ? 'refused.changed' : isApiError(error) && error.kind === 'forbidden' ? 'refused.right' : 'refused.other' } }))
+      if (isApiError(error) && error.kind === 'conflict') read()
+    }
+  }
 
   /** The address says what is shown; with a window it also says the tab and the site its settings page reads there. */
   const write = useCallback(
@@ -82,7 +108,8 @@ export function RulesListPage() {
   const rows = useMemo(() => rowsOf(facts ?? [], (part) => usesPart(session, part)), [facts, session])
   const row = open ? (rows.find((entry) => entry.id === open) ?? null) : null
   return (
-    <WithMessages namespaces={[NS, 'find']}>
+    <WithMessages namespaces={[NS, 'find', 'admin']}>
+      <StepUp model={stepUp} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} />
       <RulesListView
         model={{
           state: failed ? 'failed' : facts === null ? 'loading' : 'ready',
@@ -93,6 +120,7 @@ export function RulesListPage() {
           query,
           sites: scope.site ? [] : scope.sites,
           siteId,
+          back,
           mayAudit: session.permissions.includes('audit.view'),
           maySettings,
         }}
@@ -107,6 +135,7 @@ export function RulesListPage() {
             setShow(next)
             write({ tab, show: next, rule: null })
           },
+          onBack: (row, undo) => void onBack(row, undo),
           onQuery: setQuery,
           onSite: setPicked,
           onChange: (next) => {
@@ -116,11 +145,12 @@ export function RulesListPage() {
           onRetry: read,
         }}
       />
-      {row && (
+      {row && !cardOf(row.id).onlyShown && (
         <RuleWindow
           key={row.id}
           row={row}
           siteId={siteId}
+          currency={rows.map((entry) => entry.cost?.currency ?? entry.price?.currency).find(Boolean) ?? null}
           onClose={() => {
             setOpen(null)
             write({ tab, show, rule: null })

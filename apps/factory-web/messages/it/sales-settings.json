@@ -11,7 +11,7 @@
     "raiseStepUp": "Alzare un limite (uno sconto massimo più alto o una soglia di margine più bassa) chiede un nuovo codice dall’app di autenticazione."
   },
   "card": {
-    "apply": "Applica le modifiche",
+    "apply": "Salva le modifiche",
     "discard": "Annulla modifiche",
     "edit": "Modifica",
     "editBar": "Modifica di questa scheda",
@@ -41,7 +41,7 @@
     "manage": "Per cambiare le impostazioni vendite serve il permesso “Impostare le regole dei preventivi” (amministrazione).",
     "margin": "La soglia di margine fa parte delle regole dei preventivi: salvarle richiede il permesso margini.",
     "offline": "Non in linea: aspetta la connessione.",
-    "otherCard": "Prima applica o annulla la scheda che stai modificando.",
+    "otherCard": "Prima salva o annulla la scheda che stai modificando.",
     "quotesView": "Per vedere le regole dei preventivi serve il permesso preventivi.",
     "returnsView": "Per vedere la politica dei resi serve il permesso resi."
   },
@@ -68,7 +68,7 @@
     "title": "Numerazione"
   },
   "offline": {
-    "body": "Applica resta in attesa finché la connessione torna.",
+    "body": "Il salvataggio aspetta che torni la connessione.",
     "title": "Non in linea — le modifiche restano su questa pagina"
   },
   "pct": "{value} %",

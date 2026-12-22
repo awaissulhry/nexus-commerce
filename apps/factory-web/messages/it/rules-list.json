@@ -38,7 +38,9 @@
     "planning": "Pianificazione",
     "hours": "Ore",
     "figures": "Dati sulle persone",
-    "leather": "Pelle"
+    "leather": "Pelle",
+    "orders": "Ordini",
+    "sums": "Somme e costi"
   },
   "groupLine_one": "{count} regola",
   "groupLine_other": "{count} regole",
@@ -56,6 +58,16 @@
   "someone": "Non sappiamo chi",
   "change": "Cambia…",
   "look": "Guarda…",
+  "toUsual": "Torna al solito",
+  "usualOf": "Torna alla risposta abituale: {question}",
+  "undo": "Annulla",
+  "undoOf": "Annulla: {question}",
+  "saving": "Salvataggio in corso",
+  "refused": {
+    "changed": "Qualcuno l’ha appena cambiata. È stata riletta.",
+    "right": "Il tuo ruolo non può cambiarla.",
+    "other": "Non è stata salvata. Riprova."
+  },
   "changeOf": "Cambia: {question}",
   "lookOf": "Guarda: {question}",
   "technician": "Per un tecnico",
@@ -108,14 +120,21 @@
     "adjustYes": "Nessuna",
     "cutOff": "Nessun orario",
     "morningRun": "Solo a mano",
-    "closeOpenClock": "Mai"
+    "closeOpenClock": "Mai",
+    "cancelUntil": "Nessun limite",
+    "cancelDays": "Nessun limite",
+    "changeUntil": "Nessun limite",
+    "cancelFee": "Niente",
+    "smallRest": "Nessuno"
   },
   "zero": {
     "lateMinutes": "Nessuno",
     "roundTimes": "No",
     "checkUndo": "Mai",
     "productStates": "Come al solito in ogni stato",
-    "backDays": "Nessuno"
+    "backDays": "Nessuno",
+    "invoiceQuantity": "Neanche un pezzo",
+    "invoicePrice": "Neanche un centesimo"
   },
   "is": {
     "returnFreight": {
@@ -184,6 +203,44 @@
     "leatherReport": {
       "SUPPLIER_REPORT_ACCEPTED": "Quello del fornitore",
       "LOT_REPORT_REQUIRED": "Uno per ogni lotto"
+    },
+    "cancelUntil": {
+      "CONFIRMED": "Finché non lo confermiamo",
+      "IN_PRODUCTION": "Finché non inizia il lavoro",
+      "READY": "Finché non è pronto"
+    },
+    "changeUntil": {
+      "CONFIRMED": "Finché non lo confermiamo",
+      "IN_PRODUCTION": "Finché non inizia il lavoro",
+      "READY": "Finché non è pronto"
     }
+  },
+  "upTo": "Fino a {amount}",
+  "onlyShown": "Si cambia in Amministrazione",
+  "own": {
+    "none": "Nessun limite",
+    "percent": "Percentuale",
+    "days": "Giorni",
+    "cutoffs": {
+      "title": "Quando un cliente annulla o cambia un ordine",
+      "body": "Dopo, il cliente scrive a voi e decidete voi. Voi potete sempre annullare o cambiare un ordine.",
+      "followed": "Questa società non ha ancora una risposta sua: segue quella valida per tutte le società."
+    },
+    "invoices": {
+      "title": "Quando la fattura di un fornitore chiede più dell’ordine",
+      "body": "Entro questi limiti una fattura si può pagare. Oltre, prima qualcuno deve dire sì.",
+      "amount": "Una differenza fino a questa somma va sempre bene",
+      "amountHint": "Per gli arrotondamenti di una fattura lunga. In {currency}."
+    },
+    "save": "Salva",
+    "saved": "Salvato.",
+    "unsaved_one": "{count} modifica non salvata",
+    "unsaved_other": "{count} modifiche non salvate",
+    "wrong": {
+      "percent": "Indica una percentuale da 0 a 100.",
+      "days": "Indica da 1 a 365 giorni, o lascia vuoto.",
+      "amount": "Indica una somma di 0 o più."
+    },
+    "failed": "Non è stato possibile leggerlo."
   }
 }
