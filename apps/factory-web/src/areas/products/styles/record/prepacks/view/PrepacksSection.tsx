@@ -207,7 +207,7 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
     </>
   )
   const addButton = (
-    <Button size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'prepack', prepackId: null })} aria-keyshortcuts="p">
+    <Button key="add" size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'prepack', prepackId: null })} aria-keyshortcuts="p">
       <Plus size={13} aria-hidden /> {t('prepacks.add')}
     </Button>
   )
@@ -220,7 +220,7 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
   return (
     // owb-pd-lm16 (look match A5): the section kit's head (package tile, count, the line under the title, ⓘ, New prepack) as the
     // prototype draws every section of the tab; the packs stay their own list (the prototype has no prepacks).
-    <Section id="pd-sizes-prepacks" icon={<Package />} tone="slate" count={counts.active || null} title={t('prepacks.title')} answer={t('prepacks.intro', { scale: view.sizeScale.code })} info={<p>{t('prepacks.rule')}</p>} buttons={addButton}>
+    <Section id="pd-sizes-prepacks" icon={<Package />} tone="slate" count={counts.active || null} title={t('prepacks.title')} answer={t('prepacks.intro', { scale: view.sizeScale.code })} info={<p>{t('prepacks.rule')}</p>} buttons={[addButton]}>
     <div
       className="fw-st-stack"
       onKeyDownCapture={(event) => {
