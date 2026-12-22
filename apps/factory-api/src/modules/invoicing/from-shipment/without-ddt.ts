@@ -242,11 +242,12 @@ export async function createFromShipment(caller: CommandCaller, body: FromShipme
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, first ? { companyId: first.companyId, partyId: first.partyId } : null, 'Shipment')
   const scope = { companyId: first!.companyId, partyId: first!.partyId }
   const plan = await draftPlanOf(caller, scope)
-  const { result } = await command(caller, { name: 'invoices.createFromShipment', idempotencyKey, input: body }, async (tools): Promise<FromShipmentAnswer> => draftInCommand(tools, body, scope, plan))
+  const { result } = await command(caller, { name: 'invoices.createFromShipment', idempotencyKey, input: body }, async (tools): Promise<FromShipmentAnswer> => draftFromShipmentInCommand(tools, body, scope, plan))
   return result
 }
 
-async function draftInCommand(tools: CommandTools, body: FromShipmentInput, scope: { companyId: string; partyId: string }, plan: Awaited<ReturnType<typeof draftPlanOf>>): Promise<FromShipmentAnswer> {
+/** Inside a command: the draft of what is left of a shipment without a DDT (see createFromShipment). */
+export async function draftFromShipmentInCommand(tools: CommandTools, body: FromShipmentInput, scope: { companyId: string; partyId: string }, plan: Awaited<ReturnType<typeof draftPlanOf>>): Promise<FromShipmentAnswer> {
   const { tx } = tools
   const head = await tx.shipment.findUnique({ where: { id: body.shipmentId }, select: { id: true, number: true, status: true, ddtRequired: true, salesOrderId: true, /* B-OP-033 */ origin: true } })
   if (!head) throw new NotFoundError('Shipment not found.')

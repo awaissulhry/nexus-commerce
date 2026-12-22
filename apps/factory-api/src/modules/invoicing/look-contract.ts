@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { READY_LOOKS } from '@nexus/factory-domain/documents/look/design'
+import { paperBasics } from '@nexus/factory-domain/documents/look/contracts'
+import { paperDesign, READY_LOOKS } from '@nexus/factory-domain/documents/look/design'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
 
@@ -59,3 +60,4 @@ export const dropInvoiceLookContract = defineContract({
   querystring: input({ version: z.coerce.number().int().min(1).optional(), back: id().optional() }),
   response: { 200: output({ version: z.number().int(), lookId: id().nullable() }) },
 })
+export const paperFrameContract = defineContract({ querystring: input({ companyId: id(), lookId: id().optional() }), response: { 200: output({ basics: paperBasics, design: paperDesign.nullable() }) } })

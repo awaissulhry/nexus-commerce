@@ -24,6 +24,17 @@ import { issueChecks, issueInvoice } from './issue'
 import { manifest } from './manifest'
 import { invoiceRelated } from './related'
 import { financeSettings } from './settings'
+import { askInvoicesContract, askRemindersContract, checkInvoiceContract, listPressesContract, mailInvoiceContract, mailStateContract, paperLinkContract, undoManyContract, undoPressContract } from './presses/contract'
+import { askInvoices } from './presses/ask'
+import { checkInvoice } from './presses/check'
+import { mailInvoice, mailState, paperLink } from './presses/mail'
+import { openPresses } from './presses/reads'
+import { undoPress, undoPresses } from './presses/undo'
+import { findPapersContract, numbersContract, workContract } from './work/contract'
+import { findPapers } from './work/find'
+import { moneyNumbers } from './work/numbers'
+import { invoiceWork } from './work/work'
+import { askReminders } from '../receivables/reminders/press'
 import { moneyTopics } from './money-topics'
 import { moneyTopicsContract } from './money-topics-contract'
 import { createCreditNote } from './credit-note/credit-note'
@@ -61,8 +72,8 @@ import { listQuarters, payQuarter, recountQuarter } from './stamp-duty/quarters'
 import { languageCurrencyContract, putLanguageContract, putRateContract } from './language-currency/contract'
 import { languageCurrency, putLanguage, putRate } from './language-currency/language-currency'
 import { inlineDisposition } from '../inventory/receipts/report'
-import { draftInvoiceLookContract, dropInvoiceLookContract, invoicePaperContract, invoicePaperPdfContract, papersContract, putPaperWordsContract, useInvoiceLookContract } from './look-contract'
-import { draftInvoiceLook, dropInvoiceLook, invoicePaper, invoicePaperPdf, papersToShow, putPaperWords, useInvoiceLook } from './look'
+import { draftInvoiceLookContract, dropInvoiceLookContract, invoicePaperContract, invoicePaperPdfContract, paperFrameContract, papersContract, putPaperWordsContract, useInvoiceLookContract } from './look-contract'
+import { draftInvoiceLook, dropInvoiceLook, invoicePaper, invoicePaperPdf, paperFrame, papersToShow, putPaperWords, useInvoiceLook } from './look'
 import { createRunContract, deleteRunContract, getRunContract, issueRunContract, listRunsContract, pickRunContract, runCandidatesContract } from './runs/contract'
 import { createRun, deleteRun, getRun, issueRun, listRuns, pickRun, runCandidates } from './runs/runs'
 import { archiveRuleContract, createRuleContract, decideOrderContract, listRulesContract, orderOutcomeContract, updateRuleContract } from './cancellation/contract'
@@ -144,6 +155,21 @@ export default defineRoutes('invoicing', manifest, async (app) => {
 
   app.post('/invoicing/invoices/from-milestone', { schema: fromMilestoneContract }, async (request, reply) => reply.code(201).send(await createFromMilestone(request, request.body, idempotencyKeyFrom(request))))
 
+  // What waits on the page Invoices, the four numbers of the money pages, the papers by any number.
+  app.get('/invoicing/work', { schema: workContract }, async (request) => invoiceWork(request, request.query))
+  app.get('/invoicing/numbers', { schema: numbersContract }, async (request) => moneyNumbers(request, request.query))
+  app.get('/invoicing/order-papers', { schema: findPapersContract }, async (request) => findPapers(request, request.query))
+  // "Invoice and send", "Send the reminder": presses that wait some seconds on the server and can be taken back; the look before one; the mail.
+  app.get('/invoicing/presses', { schema: listPressesContract }, async (request) => openPresses(request, request.query))
+  app.post('/invoicing/presses/check', { schema: checkInvoiceContract }, async (request) => checkInvoice(request, request.body))
+  app.post('/invoicing/presses/invoices', { schema: askInvoicesContract }, async (request, reply) => reply.code(201).send(await askInvoices(request, request.body, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request))))
+  app.post('/invoicing/presses/reminders', { schema: askRemindersContract }, async (request, reply) => reply.code(201).send(await askReminders(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/invoicing/presses/undo', { schema: undoManyContract }, async (request) => undoPresses(request, request.body.pressIds, idempotencyKeyFrom(request)))
+  app.post('/invoicing/presses/:pressId/undo', { schema: undoPressContract }, async (request) => undoPress(request, request.params.pressId, idempotencyKeyFrom(request)))
+  app.get('/invoicing/invoices/:invoiceId/mail', { schema: mailStateContract }, async (request) => mailState(request, request.params.invoiceId))
+  app.post('/invoicing/invoices/:invoiceId/mail', { schema: mailInvoiceContract }, async (request, reply) => reply.code(201).send(await mailInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request))))
+  app.post('/invoicing/invoices/:invoiceId/paper-link', { schema: paperLinkContract }, async (request, reply) => reply.code(201).send(await paperLink(request, request.params.invoiceId, idempotencyKeyFrom(request))))
+
   app.get('/invoicing/settings', { schema: settingsContract }, async (request) => financeSettings(request))
   app.get('/invoicing/settings/topics', { schema: moneyTopicsContract }, async (request) => moneyTopics(request, request.query))
 
@@ -186,6 +212,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   // invoice's language and currency, the monthly invoice run, the deposit rules and a cancelled order's credit notes, fees
   // and a sample round's charge invoiced once, a fee credited against the bulk order.
   // An invoice's paper and its look (./look.ts).
+  app.get('/invoicing/paper-frame', { schema: paperFrameContract }, async (request) => paperFrame(request, request.query))
   app.get('/invoicing/papers', { schema: papersContract }, async (request) => papersToShow(request, request.query))
   app.get('/invoicing/invoices/:invoiceId/paper', { schema: invoicePaperContract }, async (request) => invoicePaper(request, request.params.invoiceId, request.query))
   app.get('/invoicing/invoices/:invoiceId/paper-preview', { schema: invoicePaperPdfContract }, async (request, reply) => {

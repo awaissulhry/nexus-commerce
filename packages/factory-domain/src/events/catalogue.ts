@@ -294,6 +294,8 @@ import { events as shippingDelivery } from '../shipping-delivery/events'
 import { events as shippingCustoms } from '../shipping-customs/events'
 // B-W2b-396: invoicing in depth (invoice_run.changed, deposit_cancellation_rule.changed, deposit_cancellation.decided, fee_credit.changed).
 import { events as invoicingDepth } from '../invoicing-depth/events'
+// Money acts that wait on the server before they are final (money_press.asked, money_press.moved).
+import { events as moneyPresses } from '../invoicing/presses/events'
 // B-W2b-419: cost rates (cost_per_minute.changed, overhead_rule.changed).
 import { events as costRates } from '../cost-rates/events'
 // B-W2b-401: e-invoicing in depth (e_invoicing.settings_changed, self_invoice.changed, sdi_archive_copy.changed).
@@ -695,6 +697,7 @@ export const EVENT_DEFINITIONS = [...integration, ...files, ...links, ...threads
   ...shippingCustoms,
   // B-W2b-396
   ...invoicingDepth,
+  ...moneyPresses,
   // B-W2b-419
   ...costRates,
   // B-W2b-401

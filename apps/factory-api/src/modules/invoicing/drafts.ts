@@ -567,15 +567,20 @@ export async function refuseNamedDraft(tx: CommandTx, invoiceId: string): Promis
   if (customs) throw new ConflictError(`The customs declaration of shipment ${customs.shipment.number}${customs.mrn ? ` (MRN ${customs.mrn})` : ''} names this draft invoice: change the declaration first.`)
 }
 
+/** Inside a command that holds the draft's row: the draft and its lines go (also a draft an "Invoice and send" made, with its undo). */
+export async function deleteDraftInCommand(tools: CommandTools, current: InvoiceRow): Promise<void> {
+  await refuseNamedDraft(tools.tx, current.id)
+  await tools.tx.invoiceLine.deleteMany({ where: { invoiceId: current.id } })
+  await tools.tx.invoice.delete({ where: { id: current.id }, select: { id: true } })
+  tools.audit({ recordType: 'Invoice', recordId: current.id, companyId: current.companyId, before: { docType: current.docType, status: 'DRAFT', buyerPartyId: current.buyerPartyId, ...auditedTotals(current) } })
+  tools.emit({ type: 'invoice.draft_deleted', subject: current.id, companyId: current.companyId, payload: { invoiceId: current.id, docType: current.docType, partyId: current.buyerPartyId /* B-SA-004 */ } })
+}
+
 /** invoices.manage: deletes a draft and its lines (it has no number: no gap). An issued invoice is never deleted. */
 export async function deleteDraft(caller: CommandCaller, invoiceId: string, query: { version?: number | undefined }, idempotencyKey?: string): Promise<{ deleted: true; id: string }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   return onDraft(caller, invoice, { name: 'invoices.deleteDraft', idempotencyKey, input: { invoiceId, ...query }, version: query.version }, async (tools, current) => {
-    await refuseNamedDraft(tools.tx, current.id)
-    await tools.tx.invoiceLine.deleteMany({ where: { invoiceId: current.id } })
-    await tools.tx.invoice.delete({ where: { id: current.id }, select: { id: true } })
-    tools.audit({ recordType: 'Invoice', recordId: current.id, companyId: current.companyId, before: { docType: current.docType, status: 'DRAFT', buyerPartyId: current.buyerPartyId, ...auditedTotals(current) } })
-    tools.emit({ type: 'invoice.draft_deleted', subject: current.id, companyId: current.companyId, payload: { invoiceId: current.id, docType: current.docType, partyId: current.buyerPartyId /* B-SA-004 */ } })
+    await deleteDraftInCommand(tools, current)
     return { deleted: true as const, id: current.id }
   })
 }

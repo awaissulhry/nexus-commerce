@@ -462,12 +462,13 @@ async function letterFor(caller: CommandCaller, row: ReminderRow, text: { subjec
 }
 
 /** POST /receivables/reminders/:id/approve (reminders.approve). */
-export async function approveReminder(caller: CommandCaller, reminderId: string, body: ApproveBody, idempotencyKey?: string) {
+export async function approveReminder(caller: CommandCaller, reminderId: string, body: ApproveBody, idempotencyKey?: string, /** What the same command does first (a press that waited is marked as acted on: ./reminders/press.ts). */ first?: (tools: CommandTools) => Promise<void>) {
   const context = officeContextOf(caller)
   const peek = await officeReminder(caller, reminderId, RECEIVABLES_VIEW, RECEIVABLES_REMINDERS_APPROVE)
   if (peek.status !== 'PREPARED') assertPrepared(peek)
   const letter = body.send ? await letterFor(caller, peek, { subject: body.subject ?? peek.subject, body: body.body ?? peek.body }) : null
   return onReminder(caller, reminderId, RECEIVABLES_REMINDERS_APPROVE, { name: 'receivables.approve', idempotencyKey, input: body, version: body.version }, async (tools, row) => {
+    await first?.(tools)
     await approveInCommand(tools, row, context, { ...body, letter }, 'reminder')
     return { reminder: await oneView(tools, row.id) }
   })

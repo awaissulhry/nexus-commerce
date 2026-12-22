@@ -1,0 +1,13 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/money-presses.prisma (rules: src/ownership.ts; roles: src/roles.ts). The office keeps a press through apps/factory-api's modules/invoicing/presses, always through command(); the worker acts on it when its time comes, as the person who pressed, in the tenant's system context. The API keeps staff to the companies their grants reach. No floor, portal or link session reads one: no grant. Nobody deletes a press (it is taken back, refused or done): the …_money_presses_guards trigger refuses DELETE. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "MoneyPress": {
+      "about": "The office presses 'Invoice and send' or 'Send the reminder': the press waits here for some seconds and can be taken back; then the worker acts on it. Office only.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    }
+  }
+}
