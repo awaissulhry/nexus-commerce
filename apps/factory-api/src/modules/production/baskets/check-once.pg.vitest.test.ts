@@ -1153,6 +1153,7 @@ describe('a check of the whole lot that was opened before is finished on its own
 describe('ten garments: one bad at the second step, back to the first, one more bad there', () => {
   let basket: Json
   let requestId: string
+  let sentBack: Json
   const scan = (session: string, seq: number, good: number, bad = 0) =>
     call(session, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('round', seq), good, ...(bad > 0 ? { scrap: [{ reason: 'STAIN', quantity: bad }] } : {}) })
   const move = (session: string, seq: number, more: Json = {}) => call(session, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf('round', seq), kind: 'TAKEN_HERE', clientEventId: press(), ...more }, freshKey())
@@ -1164,7 +1165,7 @@ describe('ten garments: one bad at the second step, back to the first, one more 
     ;[basket] = BASKETS.round as [Json]
     await report('cutter', 'round', basket, 10)
     expect((await scan('sew1', 20, 9, 1)).statusCode).toBe(201)
-    await leaderMoves('round', basket, 10, 'BACK')
+    sentBack = await leaderMoves('round', basket, 10, 'BACK')
   })
 
   it('the ask keeps this step’s own count (nine of ten) and says what is left: eight', async () => {
@@ -1183,6 +1184,10 @@ describe('ten garments: one bad at the second step, back to the first, one more 
     expect([taken.statusCode, taken.json().moved, taken.json().stayWords[0]]).toEqual([201, 0, expect.stringContaining('a new count waits for the team leader')])
     const next = await scan('sew1', 20, 9)
     expect([next.statusCode, pathsOf(next.json().error)[0]]).toEqual([409, 'refusal/ASKED_ALREADY'])
+    // Nor does the leader's Undo of "send it back": the basket would stand further on with its old count.
+    const undone = await as(supervisor.browser, 'POST', `/production/baskets/moves/${sentBack.groupId}/undo`, { clientEventId: press() }, 201, freshKey())
+    expect([undone.undone, undone.stayWords[0]]).toEqual([0, expect.stringContaining('a new count waits for the team leader')])
+    expect((await page()).place.operationId).toBe(opOf('round', 10))
     const asked = await move('leader', 20)
     expect([asked.statusCode, pathsOf(asked.json().error)]).toEqual([409, ['override/COUNT_WAITS']])
     const passed = await move('leader', 20, { override: { reason: 'It is needed at the machine now (made up).', codes: ['COUNT_WAITS'] } })

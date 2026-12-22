@@ -51,7 +51,9 @@ export function CountWaits({ waits, problem, onChanged }: { readonly waits: Wait
     if (!sent.ok) {
       if (sent.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setSaid(sent.problem.kind === 'stepUp' ? t('waits.pin') : problemWordsOf(sent.problem, tb))
+      // Moved on by hand before the answer, and counted there with the old number: that count is corrected first.
+      const taken = sent.problem.kind === 'refused' && sent.problem.code === 'LESS_THAN_TAKEN'
+      return setSaid(sent.problem.kind === 'stepUp' ? t('waits.pin') : taken ? t('waits.taken') : problemWordsOf(sent.problem, tb))
     }
     feedback('success')
     // The call that brought them here is answered with it.

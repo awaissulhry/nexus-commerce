@@ -12,7 +12,7 @@ import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
-import { officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
+import { countWaitsRefusal, officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { releasedBasketRefusal } from '@nexus/factory-domain/quality/release/basket'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -319,6 +319,13 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       }
       if (!doneFor && !holds(actor, decision.needs)) {
         stays.push(`${row.code}: someone moved it since, or another person moved it: the team leader undoes that.`)
+        continue
+      }
+      // Sent back, one found bad, the new count waits: taken back now, the basket would stand further on with its old count. The leader answers first.
+      const waiting = await newCountWaits(tools.tx, await readBundleScans(tools.tx, row.id))
+      if (waiting && waiting.workOrderOperationId === decision.from) {
+        if (doneFor) refuse(countWaitsRefusal(row.code))
+        stays.push(stayWords('COUNT_WAITS', row.code))
         continue
       }
       const operations = await readOperations(tools.tx, row.workOrderId)

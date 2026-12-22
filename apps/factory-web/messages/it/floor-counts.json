@@ -60,7 +60,8 @@
     "repair": "{count} da sistemare",
     "yes": "Sì, è giusto",
     "no": "No",
-    "pin": "Serve il tuo PIN. Premi di nuovo."
+    "pin": "Serve il tuo PIN. Premi di nuovo.",
+    "taken": "La fase dopo ha contato più capi di questi. Prima correggi quel conteggio, poi premi Sì qui."
   },
   "sending": "Invio…",
   "noReasons": "I motivi non sono ancora qui. Serve la rete una volta.",

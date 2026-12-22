@@ -60,7 +60,8 @@
     "repair": "{count} to repair",
     "yes": "Yes, it is right",
     "no": "No",
-    "pin": "Your PIN is needed. Press again."
+    "pin": "Your PIN is needed. Press again.",
+    "taken": "The next step counted more garments than this. Correct that count first, then press Yes here."
   },
   "sending": "Sending…",
   "noReasons": "The reasons are not here yet. They need the network once.",
