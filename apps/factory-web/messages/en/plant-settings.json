@@ -427,9 +427,9 @@
     "h1Title": "This part cannot be changed",
     "h1Body": "Anyone at the station locks an unsafe machine at once, and only a technician signs it safe again. The other choices wait for the Owner's word.",
     "hazard": "A lock asks for a hazard report",
-    "hazardHint": "Each lock opens a hazard report in the plant’s Incidents, naming the machine and the request.",
+    "hazardHint": "Each lock opens a hazard report in the plant’s Accidents, naming the machine and the request.",
     "looserTitle": "This loosens a safety rule",
-    "looserBody": "Without the hazard report a lock leaves no record in Incidents. Nexus asks your authenticator code when you apply.",
+    "looserBody": "Without the hazard report a lock leaves no record in Accidents. Nexus asks your authenticator code when you apply.",
     "unsaved_one": "{count} change not saved",
     "unsaved_other": "{count} changes not saved",
     "apply": "Apply",
@@ -539,7 +539,7 @@
     "restore": "Make active again"
   },
   "incidents": {
-    "title": "Incidents",
+    "title": "Accidents",
     "purpose": "The kinds of report and the INAIL rule, shown with their law.",
     "noRight": "You can't see the incident rules",
     "noRightBody": "They need the right to see incidents.",

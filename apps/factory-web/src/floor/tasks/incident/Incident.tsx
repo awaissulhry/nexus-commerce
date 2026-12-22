@@ -77,7 +77,7 @@ const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
 
-type Open = 'photo' | 'worker' | 'outside' | null
+type Open = 'photo' | 'worker' | 'colleague' | 'outside' | null
 
 type Current =
   | { readonly kind: 'report'; readonly stage: Stage; readonly draft: IncidentDraft; readonly open: Open; readonly outsideName: string; readonly busy: boolean; readonly problem: TaskProblem | null }
@@ -163,7 +163,11 @@ export function FloorIncident() {
   const stationRef = useMemo(() => (station ? { code: station.code, name: station.name } : null), [station])
   const offered = offer.current?.machine ?? null
   const where = useMemo(() => whereTiles({ station: stationRef, machines: start?.value.here?.machines ?? [], areas: start?.value.areas ?? [], offered }), [stationRef, start, offered])
-  const roster = useMemo(() => (store.device?.roster ?? []).map((person) => ({ id: person.id, name: person.displayName })), [store.device])
+  // A tablet has the names of its site; an own phone has only its person's, so the site's come with the first read (never kept on the phone).
+  const roster = useMemo(() => {
+    const own = (store.device?.roster ?? []).map((person) => ({ id: person.id, name: person.displayName }))
+    return own.length > 1 ? own : (start?.value.colleagues ?? own)
+  }, [store.device, start])
   const meRef = me ? { id: me.worker.id, name: me.worker.displayName } : null
 
   // The machine report passed its machine on: Where? offers it picked, once its tile is known.
@@ -487,13 +491,16 @@ export function FloorIncident() {
         return setUpload(action.id, 'waiting')
       case 'addMe':
         return onReport((now) => {
-          if (!meRef || personHeld(now.draft, 'ME', { meId: meRef.id, roster: roster.length })) return null
+          if (!meRef || personHeld(now.draft, 'ME', { meId: meRef.id })) return null
           return { ...now, draft: { ...now.draft, people: [...now.draft.people, { id: nextId(), who: 'ME', workerId: meRef.id, name: meRef.name, involvement: 'INJURED' }] } }
         })
       case 'addWorker':
-        return onReport((now) => (meRef && !personHeld(now.draft, 'WORKER', { meId: meRef.id, roster: roster.filter((person) => person.id !== meRef.id).length }) ? { ...now, open: 'worker' } : null))
+        return onReport((now) => (meRef && !personHeld(now.draft, 'WORKER', { meId: meRef.id }) ? { ...now, open: 'worker' } : null))
+      // No list of names here: a colleague all the same, by name or not named yet; never somebody from outside.
+      case 'addColleague':
+        return onReport((now) => (meRef && !personHeld(now.draft, 'COLLEAGUE', { meId: meRef.id }) ? { ...now, open: 'colleague', outsideName: '' } : null))
       case 'addOutside':
-        return onReport((now) => (meRef && !personHeld(now.draft, 'OUTSIDE', { meId: meRef.id, roster: roster.length }) ? { ...now, open: 'outside', outsideName: '' } : null))
+        return onReport((now) => (meRef && !personHeld(now.draft, 'OUTSIDE', { meId: meRef.id }) ? { ...now, open: 'outside', outsideName: '' } : null))
       case 'pickWorker':
         return onReport((now) => {
           const person = roster.find((entry) => entry.id === action.workerId)
@@ -504,6 +511,7 @@ export function FloorIncident() {
         return onReport((now) => ({ ...now, outsideName: action.text }))
       case 'addOutsideName':
         return onReport((now) => {
+          if (now.open === 'colleague') return { ...now, open: null, outsideName: '', draft: { ...now.draft, people: [...now.draft.people, { id: nextId(), who: 'COLLEAGUE', name: now.outsideName.trim(), involvement: 'INJURED' }] } }
           if (outsideHeld(now.outsideName)) return null
           return { ...now, open: null, outsideName: '', draft: { ...now.draft, people: [...now.draft.people, { id: nextId(), who: 'OUTSIDE', name: now.outsideName.trim(), involvement: 'INJURED' }] } }
         })

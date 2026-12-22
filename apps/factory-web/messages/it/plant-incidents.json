@@ -416,7 +416,9 @@
   "person": {
     "firstAid": "Primo soccorso prestato",
     "hospital": "Inviato in ospedale",
-    "outside": "esterno"
+    "outside": "esterno",
+    "unnamed": "Un collega, non ancora nominato",
+    "colleague": "uno dei nostri, senza scheda"
   },
   "photos": {
     "add": "Aggiungi una foto",
@@ -671,7 +673,8 @@
     "when": "Quando",
     "where": "Dove",
     "fromCall": "Viene da",
-    "calledAt": "Una chiamata di aiuto del {at}"
+    "calledAt": "Una chiamata di aiuto del {at}",
+    "ownPhone": "Da un telefono personale"
   },
   "hurtCall": {
     "title": "{count, plural, one {Una chiamata per una persona ferita è senza segnalazione} other {# chiamate per una persona ferita sono senza segnalazione}}",

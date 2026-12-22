@@ -669,7 +669,7 @@ export const OFFICE: readonly TreeArea[] = [
           // B-W2b-144: Risk assessment (SCR-209), first of Health & safety as the design orders them.
           { id: 'plant.risk', title: 'Risk assessment', titleIt: 'Valutazione dei rischi (DVR)', wave: 'W2b', href: '/plant/risk' },
           // B-W2b-149: Incidents (SCR-210).
-          { id: 'plant.incidents', title: 'Incidents', titleIt: 'Infortuni e quasi incidenti', wave: 'W2b', href: '/plant/incidents' },
+          { id: 'plant.incidents', title: 'Accidents', titleIt: 'Infortuni e quasi incidenti', wave: 'W2b', href: '/plant/incidents' },
           // B-W2b-147: PPE for workers (SCR-211), before chemicals as the design orders them.
           { id: 'plant.ppe', title: 'PPE for workers', titleIt: 'DPI ai lavoratori', wave: 'W2b', href: '/plant/ppe' },
           // B-W2b-148: Health surveillance (SCR-212), after PPE for workers and before Chemicals & waste (the design's order).

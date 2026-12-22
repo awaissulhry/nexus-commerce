@@ -89,7 +89,7 @@ describe('owr-b-19 19.1 — RecordWaiting draws each copy\'s markup', () => {
   })
 
   it('Plant: the refusal\'s sentence the page gives (the right it needs), inside `fw-pl`', () => {
-    const html = draw({ look: PLANT_WAITING, recordType: 'Incident', back: { href: '/w/DEMO/plant/incidents', label: 'Incidents' }, state: 'forbidden', title: 'Incident', forbidden: 'Needs the incidents right.' })
+    const html = draw({ look: PLANT_WAITING, recordType: 'Incident', back: { href: '/w/DEMO/plant/incidents', label: 'Accidents' }, state: 'forbidden', title: 'Incident', forbidden: 'Needs the incidents right.' })
     expect(bodyOf(html)).toContain('<div class="fw-pl">')
     expect(textOf(bodyOf(html))).toContain('Needs the incidents right.')
     expect(textOf(bodyOf(html))).toContain(EN('plant', 'problem.forbidden'))

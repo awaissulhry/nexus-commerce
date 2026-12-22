@@ -121,6 +121,11 @@ describe('sending: three taps, held with the reason', () => {
       { who: 'WORKER', workerId: 'w-2', involvement: 'INVOLVED' },
       { who: 'OUTSIDE', outsideName: 'Autista Demo', involvement: 'INJURED' },
     ])
+    // A colleague by hand, and one not named yet: never as somebody from outside.
+    expect(reportBody(draft({ kind: 'INJURY', where: { kind: 'here' }, people: [person('COLLEAGUE', { name: ' Nina ' }), person('COLLEAGUE', { name: '' })] }), 'it').people).toEqual([
+      { who: 'COLLEAGUE', outsideName: 'Nina', involvement: 'INJURED' },
+      { who: 'COLLEAGUE', involvement: 'INJURED' },
+    ])
     expect(peopleAsked('INJURY')).toBe(true)
     expect(peopleAsked('HAZARD')).toBe(false)
     expect(reportBody(draft({ kind: 'HAZARD', where: { kind: 'here' }, people }), 'it')).not.toHaveProperty('people')
@@ -160,10 +165,12 @@ describe('without a name: a near miss or a hazard, naming nobody, never queued',
 
 describe('people and photos', () => {
   it('me once, another worker from the tablet’s list (never me, never twice), someone from outside by name, twenty at most', () => {
-    const facts = { meId: 'w-me', roster: 3 }
+    const facts = { meId: 'w-me' }
     expect(personHeld(draft(), 'ME', facts)).toBeNull()
     expect(personHeld(draft({ people: [person('ME', { workerId: 'w-me' })] }), 'ME', facts)).toBe('held.meAdded')
-    expect(personHeld(draft(), 'WORKER', { meId: 'w-me', roster: 0 })).toBe('held.noRoster')
+    // No list of names is no reason any more: a colleague is written by hand, or not named yet.
+    expect(personHeld(draft(), 'WORKER', { meId: 'w-me' })).toBeNull()
+    expect(personHeld(draft(), 'COLLEAGUE', { meId: 'w-me' })).toBeNull()
     expect(personHeld(draft({ people: Array.from({ length: INCIDENT_LIMITS.people }, (_, at) => person('OUTSIDE', { id: `o${at}` })) }), 'OUTSIDE', facts)).toBe('held.peopleFull')
     expect(workerHeld(draft(), 'w-me', 'w-me')).toBe('held.thatIsMe')
     expect(workerHeld(draft({ people: [person('WORKER', { workerId: 'w-2' })] }), 'w-2', 'w-me')).toBe('held.personAdded')

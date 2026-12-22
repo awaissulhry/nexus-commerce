@@ -238,14 +238,22 @@ export function PickStep({ label, tiles, value, onPick, locale }: { label: strin
 export type PeopleAction =
   | { readonly type: 'addMe' }
   | { readonly type: 'addWorker' }
+  | { readonly type: 'addColleague' }
   | { readonly type: 'addOutside' }
   | { readonly type: 'involvement'; readonly id: string; readonly involvement: 'INJURED' | 'INVOLVED' }
   | { readonly type: 'removePerson'; readonly id: string }
 
-const whoIcon = (who: PersonDraft['who']): ReactNode => (who === 'ME' ? <UserRound /> : who === 'WORKER' ? <UsersRound /> : <UserRoundPlus />)
+const whoIcon = (who: PersonDraft['who']): ReactNode => (who === 'ME' ? <UserRound /> : who === 'WORKER' || who === 'COLLEAGUE' ? <UsersRound /> : <UserRoundPlus />)
 
-/** Who was hurt or there (an incident only): each row hurt or only there, removable; the injury itself is the office's. */
-export function PeopleSection({ people, held, t, onAction }: { people: readonly PersonDraft[]; held: { me: string | null; worker: string | null; outside: string | null }; t: Translate; onAction: (action: PeopleAction) => void }) {
+/** The person as this one report shows them. */
+const nameOf = (person: PersonDraft, t: Translate): string =>
+  person.who === 'ME' ? t('people.me', { name: person.name }) : person.who === 'OUTSIDE' ? t('people.outsideName', { name: person.name }) : person.who === 'COLLEAGUE' && person.name === '' ? t('people.colleague') : person.name
+
+/**
+ * Who was hurt or there (an incident only): each row hurt or only there, removable; the injury itself is the office's. `named`: this device
+ * knows the people of the site by name; else a colleague is written by hand, or not named yet.
+ */
+export function PeopleSection({ people, held, named, t, onAction }: { people: readonly PersonDraft[]; named: boolean; held: { me: string | null; worker: string | null; outside: string | null }; t: Translate; onAction: (action: PeopleAction) => void }) {
   return (
     <section className="fw-floor-section" aria-labelledby="fw-in-people">
       <h3 id="fw-in-people" className="fw-floor-subtitle">
@@ -259,8 +267,8 @@ export function PeopleSection({ people, held, t, onAction }: { people: readonly 
               <span className="fw-floor-inline-icon" aria-hidden="true">
                 {whoIcon(person.who)}
               </span>
-              <span className="fw-in-person-name">{person.who === 'ME' ? t('people.me', { name: person.name }) : person.who === 'OUTSIDE' ? t('people.outsideName', { name: person.name }) : person.name}</span>
-              <span className="fw-in-person-how" role="group" aria-label={t('people.how', { name: person.name })}>
+              <span className="fw-in-person-name">{nameOf(person, t)}</span>
+              <span className="fw-in-person-how" role="group" aria-label={t('people.how', { name: nameOf(person, t) })}>
                 {(['INJURED', 'INVOLVED'] as const).map((involvement) => (
                   <FloorButton
                     key={involvement}
@@ -273,7 +281,7 @@ export function PeopleSection({ people, held, t, onAction }: { people: readonly 
                   </FloorButton>
                 ))}
               </span>
-              <FloorButton size="md" variant="quiet" icon={<Trash2 />} aria-label={t('people.remove', { name: person.name })} onClick={() => onAction({ type: 'removePerson', id: person.id })} />
+              <FloorButton size="md" variant="quiet" icon={<Trash2 />} aria-label={t('people.remove', { name: nameOf(person, t) })} onClick={() => onAction({ type: 'removePerson', id: person.id })} />
             </li>
           ))}
         </ul>
@@ -282,14 +290,13 @@ export function PeopleSection({ people, held, t, onAction }: { people: readonly 
         <FloorButton size="lg" variant="secondary" icon={<UserRound />} heldReason={held.me ? t(held.me) : null} onClick={() => onAction({ type: 'addMe' })}>
           {t('people.addMe')}
         </FloorButton>
-        <FloorButton size="lg" variant="secondary" icon={<UsersRound />} heldReason={held.worker ? t(held.worker) : null} onClick={() => onAction({ type: 'addWorker' })}>
-          {t('people.addWorker')}
+        <FloorButton size="lg" variant="secondary" icon={<UsersRound />} heldReason={held.worker ? t(held.worker) : null} onClick={() => onAction({ type: named ? 'addWorker' : 'addColleague' })}>
+          {t(named ? 'people.addWorker' : 'people.colleague')}
         </FloorButton>
         <FloorButton size="lg" variant="secondary" icon={<UserRoundPlus />} heldReason={held.outside ? t(held.outside) : null} onClick={() => onAction({ type: 'addOutside' })}>
           {t('people.addOutside')}
         </FloorButton>
       </div>
-      {held.worker && held.worker !== 'held.peopleFull' ? <p className="fw-floor-muted">{t(held.worker)}</p> : null}
     </section>
   )
 }

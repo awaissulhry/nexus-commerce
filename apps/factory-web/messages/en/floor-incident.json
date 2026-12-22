@@ -78,7 +78,10 @@
     "pickLabel": "Pick their name",
     "outsideTitle": "Someone from outside",
     "outsideLabel": "Their name",
-    "outsideHint": "A visitor, a driver, a contractor. Their name only."
+    "outsideHint": "A visitor, a driver, a contractor. Their name only.",
+    "colleague": "A colleague",
+    "colleagueTitle": "A colleague",
+    "colleagueHint": "Their name, or leave it empty: the safety people ask it."
   },
   "photo": {
     "title": "A photo of the place",
@@ -162,7 +165,6 @@
     "photoWindow": "More than 30 minutes since the report: the office adds photos now",
     "peopleFull": "Twenty people at most in one report",
     "meAdded": "You are in the report already",
-    "noRoster": "This tablet has no list of names: add them as someone from outside, or the office adds them",
     "thatIsMe": "That is you: use Me",
     "personAdded": "This person is in the report already",
     "outsideName": "Write their name first"

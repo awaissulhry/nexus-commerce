@@ -268,3 +268,27 @@ describe('what a call for a hurt person leaves behind', () => {
     }
   })
 })
+
+describe('an accident report from an own phone', () => {
+  it('a colleague is a colleague: picked by name, or written by hand, or not named yet; the record says it came from an own phone, never whose', async () => {
+    const lead = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "Worker" WHERE id = $1`, [A.lead]))[0]!.name
+    const start = await ok('phone', 'GET', '/safety/floor/incidents/start')
+    expect((start.colleagues as Json[]).map((row) => row.id)).toEqual(expect.arrayContaining([A.lead, A.operator]))
+    const { incident } = await ok('phone', 'POST', '/safety/floor/incidents', {
+      kind: 'INJURY', place: 'Seed hall', language: 'en',
+      people: [{ who: 'WORKER', workerId: A.lead, involvement: 'INJURED' }, { who: 'COLLEAGUE', involvement: 'INVOLVED' }, { who: 'COLLEAGUE', outsideName: 'Made-up Nina', involvement: 'INVOLVED' }, { who: 'OUTSIDE', outsideName: 'Made-up driver', involvement: 'INVOLVED' }],
+    })
+    const { people } = await ok('hr', 'POST', `/safety/incidents/${incident.id}/people/open`)
+    const said = (people as Json[]).map((person) => [person.employee?.name ?? person.outsideName, person.employee === null && !person.colleague])
+    expect(said).toEqual(expect.arrayContaining([[lead, false], ['A colleague', false], ['Made-up Nina', false], ['Made-up driver', true]]))
+    const { incident: record } = await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)
+    expect(record.reporter).toMatchObject({ kind: 'WORKER', ownPhone: true, device: null })
+    expect(JSON.stringify(record)).not.toContain('Made-up phone of one person')
+    // A site that keeps no names gives none: there it is "a colleague".
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      DELETE FROM "ProductionSettings" WHERE "siteId" = '${A.siteA1}';
+      INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "scanSubject", "updatedAt") VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'STATION', now());
+      END $$`)
+    expect((await ok('phone', 'GET', '/safety/floor/incidents/start')).colleagues).toEqual([])
+  })
+})

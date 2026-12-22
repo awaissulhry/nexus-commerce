@@ -102,7 +102,7 @@ function Facts({ incident, reporter, prefix, onCall }: { incident: IncidentRecor
           hint: incident.site.name,
         },
         { label: t('what.severity'), value: t(`severity.${incident.severity ?? 'UNKNOWN'}`) },
-        { label: t('what.reporter'), value: reporter, hint: incident.reporter.device ? t('what.device', { device: incident.reporter.device.name }) : undefined },
+        { label: t('what.reporter'), value: reporter, hint: incident.reporter.ownPhone ? t('what.ownPhone') : incident.reporter.device ? t('what.device', { device: incident.reporter.device.name }) : undefined },
         {
           label: t('what.immediate'),
           value: (
@@ -226,9 +226,9 @@ export function PeopleList({ people }: { people: readonly IncidentPerson[] }) {
     <ul className="fw-inc-list fw-inc-protected">
       {people.map((person) => (
         <li key={person.id}>
-          <b>{personName(person)}</b> · {t(`involvement.${person.involvement}`)}
+          <b>{personName(person, t)}</b> · {t(`involvement.${person.involvement}`)}
           {person.involvement === 'INJURED' && injuryText(t, person) ? ` · ${injuryText(t, person)}` : ''}
-          {person.employee === null ? ` · ${t('person.outside')}` : ''}
+          {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')}` : ''}
         </li>
       ))}
     </ul>
