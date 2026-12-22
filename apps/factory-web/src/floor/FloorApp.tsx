@@ -42,6 +42,7 @@ import { useCallsForMe } from './calls/use-calls' // somebody calls the person s
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
+import { NumberLine } from './calls/view/NumberLine'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
@@ -653,8 +654,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     const waits = me ? queueSnapshot.items.find((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : undefined
     return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
   }, [me, queueSnapshot])
-  // Nobody is signed in: the device calls by itself.
-  const alone = device !== null && me === null
+  // Nobody is signed in, or a new person must choose their PIN first and may do nothing else yet: the device calls by itself.
+  const alone = device !== null && (me === null || me.pinMustChange)
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
@@ -914,7 +915,11 @@ function Starting({ status, onRetry, frame }: { status: 'loading' | 'unavailable
       {status === 'loading' ? (
         <FloorState tone="info" icon={<Smartphone />} title={t('start.loading')} busy />
       ) : (
-        <FloorState tone="warning" icon={<CircleAlert />} title={t('start.unavailable.title')} text={t('start.unavailable.body')} alert />
+        <>
+          <FloorState tone="warning" icon={<CircleAlert />} title={t('start.unavailable.title')} text={t('start.unavailable.body')} alert />
+          {/* Nothing goes out from here: a person hurt has the number at least. */}
+          <NumberLine number={numberHere(null)} />
+        </>
       )}
     </FloorFrameView>
   )

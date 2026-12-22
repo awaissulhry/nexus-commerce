@@ -91,7 +91,7 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     const id = await rang(alarms.own)
     const phone = await browserOf('own')
     const read = await phone.get(url(id))
-    expect(read.body).toEqual({ call: { id, status: 'SENT', hurt: true, replaced: false, place: 'Seed hall', minutes: 0, mine: false, here: false, comers: [] } })
+    expect(read.body).toEqual({ call: { id, status: 'SENT', hurt: true, replaced: false, place: { told: 'NEAR', name: 'Seed hall', maybe: null }, minutes: 0, mine: false, here: false, comers: [] } })
     const came = await phone.post(url(id), { move: 'ON_THE_WAY' })
     expect(came.status, JSON.stringify(came.body)).toBe(200)
     expect(came.body.call).toMatchObject({ status: 'ON_THE_WAY', mine: true, here: false, comers: [] })
@@ -128,7 +128,7 @@ describe('a touched notice on a phone whose person the idle minutes signed out',
     for (const body of [{ move: 'SOLVED' }, { move: 'NOT_COMING' }, { move: 'HERE', personId: other }]) expect((await phone.post(url(id), body)).status, JSON.stringify(body)).toBe(400)
     expect((await phone.get('/production/calls/for-me')).status).toBe(401)
     const material = await rang(alarms.own, false)
-    expect((await phone.get(url(material))).body.call).toMatchObject({ hurt: false, place: 'Seed hall' })
+    expect((await phone.get(url(material))).body.call).toMatchObject({ hurt: false, place: { told: 'NEAR', name: 'Seed hall', maybe: null } })
     expect((await phone.post(url(material), { move: 'ON_THE_WAY' })).status).toBe(409)
     // A worker whose role answers no call, and who is no first aider: it rang there once, and the rule is asked anew.
     await session(phones.others, other, 'IDLE')

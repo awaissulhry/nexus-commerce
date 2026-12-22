@@ -554,7 +554,7 @@ export async function stepInCommand(
 }
 
 /** POST /production/calls/station/:callId/solve | cancel: the station closes its own call. */
-export async function closeAtStation(caller: CommandCaller, callId: string, step: 'SOLVED' | 'CANCELLED', body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined }, key?: string) {
+export async function closeAtStation(caller: CommandCaller, callId: string, step: 'SOLVED' | 'CANCELLED', body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined }, key?: string, saidAt: Date | null = null) {
   const context = floorOf(caller)
   const known = await stationsCall(caller, context, callId)
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
@@ -564,7 +564,7 @@ export async function closeAtStation(caller: CommandCaller, callId: string, step
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   const { result, replayed } = await command(caller, { name: step === 'SOLVED' ? 'production.solveCallAtStation' : 'production.cancelCallAtStation', idempotencyKey: key, input: { callId, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const named = await namedWorker(tools.tx, known.siteId, context.actorId)
-    const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, at: sentAtOf(occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
+    const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, at: sentAtOf(saidAt ?? occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
     return { call: await callRecord(tools.tx, after, context, tools.now) }
   })
   return { ...result, replayed }

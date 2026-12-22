@@ -472,7 +472,7 @@ describe('a call for help rings', () => {
     rangSince()
     expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
     await work()
-    expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body} · called again from a phone: maybe near ${packing!.name}`)
+    expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body}\nCalled again from a phone: maybe near ${packing!.name}`)
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
@@ -760,7 +760,7 @@ describe('the office, and a server without keys', () => {
     expect(await saidTo('caller', sent.id)).toMatchObject({ phones: { shown: 0 } })
   })
 
-  it('T2: a person hurt whom nobody answers never goes silent by itself: at minute 15 and at minute 45 it rings', async () => {
+  it('T2: a person hurt whom nobody answers does not go silent: at minute 15 and at minute 45 it rings', async () => {
     usePush(push)
     await turnOn('red')
     const sent = await send('caller', SAFETY_CODE)
@@ -775,6 +775,35 @@ describe('the office, and a server without keys', () => {
       expect(Object.keys(rangSince())).toContain('red')
       await replica(`UPDATE "CallAlarm" SET "lastRoundAt" = now(), "nextRoundAt" = LEAST("nextRoundAt", now() + interval '2 minutes') WHERE "callId" = $1`, [sent.id])
     }
+  })
+
+  it('nobody closes it: from the second hour it rings every ten minutes, eight hours after the press no more; a new press begins anew', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    const aged = async (minutes: number) => {
+      await older(sent.id, minutes * 60)
+      rangSince()
+      await tick(1)
+      return Object.keys(rangSince()).length > 0
+    }
+    expect(await aged(61)).toBe(true)
+    const next = async () => (await admin<{ minutes: number | null }>(`SELECT EXTRACT(EPOCH FROM ("nextRoundAt" - "lastRoundAt")) / 60 AS minutes FROM "CallAlarm" WHERE "callId" = $1`, [sent.id]))[0]!.minutes
+    expect(Math.round(Number(await next()))).toBe(10)
+    expect(await aged(5)).toBe(false)
+    expect(await aged(6)).toBe(true)
+    // The last one: after it there is no next ring.
+    expect(await aged(7 * 60)).toBe(true)
+    expect(await next()).toBeNull()
+    expect(await aged(60)).toBe(false)
+    // The office still has it in its list.
+    expect((await ok('manager', 'GET', `/production/calls?siteId=${A.siteA1}`)).calls.map((row: Json) => row.id)).toContain(sent.id)
+    // The person presses again: a new call, and it rings as the first time.
+    const fresh = await send('caller', SAFETY_CODE)
+    expect(fresh.id).not.toBe(sent.id)
+    await work()
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    await tick(11)
+    expect(rangSince().red).toEqual(['Someone is hurt'])
   })
 
   it('no keys: nothing is sent, nothing is written, and every screen says so', async () => {

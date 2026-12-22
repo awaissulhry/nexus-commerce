@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import { CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { PHONE_TELLS, type PhoneTells } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { ApiClient } from '../../lib/api/client'
@@ -19,7 +20,10 @@ const test = z.object({ outcome: z.enum(['SENT', 'GONE', 'FAILED']), sentAt: z.s
 const turnedOn = phone.extend({ test: test.nullable() })
 export type TurnedOn = z.infer<typeof turnedOn>
 
-const opened = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean().optional(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() })
+/** Where it is, as on the cards of the calls (calls/api.ts). */
+const place = z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable() })
+
+const opened = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean().optional(), place, comes: z.string().nullable(), mine: z.boolean() }).nullable() })
 export type OpenedCall = NonNullable<z.infer<typeof opened>['call']>
 
 export const readAlarm = (api: ApiClient): Promise<TaskOutcome<PhoneAlarm>> => floorRead(api, '/production/calls/phone', { schema: phone })
@@ -30,7 +34,7 @@ export const testAlarm = (api: ApiClient): Promise<TaskOutcome<TurnedOn>> => flo
 export const readOpened = (api: ApiClient, callId: string): Promise<TaskOutcome<z.infer<typeof opened>>> => floorRead(api, `/production/calls/phone/opened/${encodeURIComponent(callId)}`, { schema: opened })
 
 /** A touched notice while its person is signed out by the site's idle minutes: the call as this phone alone may read it, with no name of anybody. */
-const alone = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place: z.string().nullable(), minutes: z.number(), mine: z.boolean(), here: z.boolean(), comers: z.array(z.object({ minutes: z.number(), here: z.boolean() })) }).nullable() })
+const alone = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, minutes: z.number(), mine: z.boolean(), here: z.boolean(), comers: z.array(z.object({ minutes: z.number(), here: z.boolean() })) }).nullable() })
 export type AloneCall = NonNullable<z.infer<typeof alone>['call']>
 export const readAlone = (api: ApiClient, callId: string): Promise<TaskOutcome<z.infer<typeof alone>>> => floorRead(api, `/production/calls/phone/alone/${encodeURIComponent(callId)}`, { schema: alone })
 export const comeAlone = (api: ApiClient, callId: string, move: 'ON_THE_WAY' | 'HERE'): Promise<TaskOutcome<z.infer<typeof alone>>> => floorWrite(api, 'POST', `/production/calls/phone/alone/${encodeURIComponent(callId)}`, { body: { move }, schema: alone })

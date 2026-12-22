@@ -98,12 +98,15 @@ export async function accessGiveOf(caller: CommandCaller, context: CallContext, 
 const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise<boolean> =>
   (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, workDate: dayColumn(businessDate(now, give.prepared.site.timezone)), bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
 
-/** A responder's step (seen, on the way, solved, cancelled) in ONE command. */
-export async function answerCall(caller: CommandCaller, callId: string, step: CallMove, body: AnswerBody, idempotencyKey?: string) {
+/**
+ * A responder's step (seen, on the way, solved, cancelled) in ONE command. `saidAt`: when an answer kept on the device was said, by the server's
+ * clock (its body has the device's).
+ */
+export async function answerCall(caller: CommandCaller, callId: string, step: CallMove, body: AnswerBody, idempotencyKey?: string, saidAt: Date | null = null) {
   const context = contextOf(caller)
   const known = await knownCall(caller, context, callId, step)
   // A person hurt: several may come, each says that they are there, and each may take it back (./comers.ts).
-  if (known.perPerson && isComerMove(step)) return comeToHurt(caller, callId, step, body, idempotencyKey)
+  if (known.perPerson && isComerMove(step)) return comeToHurt(caller, callId, step, body, idempotencyKey, saidAt)
   if (step === 'HERE' || step === 'NOT_COMING') return refuse(CALL_REFUSALS.NOT_HURT)
   // Said twice by the same person (a double tap, a press sent again): they are coming, and that is the answer.
   const saidAlready = async () => {
@@ -119,7 +122,7 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
   const { result, replayed } = await command(caller, { name: NAMES[step], idempotencyKey, input: { callId, step, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const after = await stepInCommand(tools, callId, step, {
       expectedVersion: body.version,
-      at: sentAtOf(occurredAt, tools.now),
+      at: sentAtOf(saidAt ?? occurredAt, tools.now),
       takerId: context.actorId,
       actor: 'RESPONDER',
       resolutionCode: body.resolutionCode,

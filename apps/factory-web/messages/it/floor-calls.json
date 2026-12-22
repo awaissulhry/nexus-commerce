@@ -19,6 +19,7 @@
   },
   "onceMore": "Premi ancora una volta",
   "moved": "Adesso è in un altro posto. Non è più qui: {name}.",
+  "from": "Dal dispositivo “{name}”",
   "act": {
     "coming": "Arrivo",
     "here": "Sono qui",
@@ -49,7 +50,10 @@
   "numberToo": "È grave? Chiama anche il {number}.",
   "callAgain": "Chiama di nuovo: lo sentono tutti",
   "alone": {
-    "called": "L’aiuto è stato chiamato."
+    "called": "L’aiuto è stato chiamato.",
+    "place": "Leggono: vicino a {name}.",
+    "mistake": "Per sbaglio: ferma questa chiamata",
+    "another": "C’è un altro ferito: chiama anche per lui"
   },
   "notSent": {
     "title": "NON ANCORA INVIATO",

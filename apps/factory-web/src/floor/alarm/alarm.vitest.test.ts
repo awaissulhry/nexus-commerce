@@ -78,7 +78,7 @@ describe('the words of each moment', () => {
   })
 
   it('a touched notice of a call that somebody else has: who comes, or that it is over', () => {
-    const line = (over: object) => html(createElement(OpenedLine, { call: { id: 'c', status: 'ON_THE_WAY', hurt: true, place: 'Stitching', comes: 'Seed Tariq', mine: false, ...over }, onClose: () => undefined }))
+    const line = (over: object) => html(createElement(OpenedLine, { call: { id: 'c', status: 'ON_THE_WAY', hurt: true, place: { told: 'NEAR', name: 'Stitching', maybe: null }, comes: 'Seed Tariq', mine: false, ...over }, onClose: () => undefined }))
     expect(line({})).toContain('Seed Tariq is coming.')
     expect(line({})).toContain('Place: Stitching')
     expect(line({ comes: null })).toContain('Somebody is coming.')
@@ -171,7 +171,7 @@ it('a person who said no is never asked again by itself: it is their own phone',
 
 describe('a touched notice where nobody is signed in', () => {
   const card = (over: Partial<AloneNotice['call']> = {}, more: Partial<AloneNotice> = {}, locale: FloorLocale = 'en') =>
-    html(createElement(AloneNoticeCard, { number: '112', notice: { call: { id: 'c', status: 'SENT', hurt: true, replaced: false, place: 'Stitching', minutes: 0, mine: false, here: false, comers: [], ...over }, busy: false, failed: false, press: () => undefined, ...more } }), locale)
+    html(createElement(AloneNoticeCard, { number: '112', notice: { call: { id: 'c', status: 'SENT', hurt: true, replaced: false, place: { told: 'NEAR', name: 'Stitching', maybe: null }, minutes: 0, mine: false, here: false, comers: [], ...over }, busy: false, failed: false, press: () => undefined, ...more } }), locale)
   it('says what and where, with one button before the PIN: "I am coming", then "I am here"', () => {
     const first = card()
     for (const words of ['A person is hurt', 'Near Stitching', 'I am coming', '112']) expect(first).toContain(words)
@@ -181,7 +181,10 @@ describe('a touched notice where nobody is signed in', () => {
     expect(coming).toContain('I am here')
     expect(coming).not.toContain('Yes, I am with them')
     expect(card({ status: 'ON_THE_WAY', mine: true, here: true })).not.toContain('<button')
-    expect(card({ place: null })).toContain('Place not said yet')
+    expect(card({ place: { told: 'UNKNOWN', name: null, maybe: null } })).toContain('Place not said yet')
+    // Two places: each on its own line, never cut.
+    const both = card({ place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })
+    expect(both).toMatch(/At SEW-01 · Sewing 1<[^]*<p[^>]*>Called again from a phone: maybe near Packing</)
     expect(card({}, { failed: true })).toContain('It did not go. Press again.')
   })
   it('another kind of call says what and where and has no button; a closed one says so', () => {

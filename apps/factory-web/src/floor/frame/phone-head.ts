@@ -57,7 +57,8 @@ const set = (next: PhoneHeadState) => {
   state = next
   for (const listener of listeners) listener()
 }
-const forPerson = (person: string): PhoneHeadState => (state.person === person ? state : { ...EMPTY, person })
+/** The head of this person; another one's is empty. The window stays as it is: opened before the first answer came, it is not closed under the finger. */
+const forPerson = (person: string): PhoneHeadState => (state.person === person ? state : { ...EMPTY, person, open: state.open })
 
 export const phoneHead = {
   subscribe(listener: () => void): () => void {

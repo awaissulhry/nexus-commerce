@@ -16,7 +16,7 @@ import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
-import { WhereAreYou } from '../../help/view/HelpView'
+import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
 

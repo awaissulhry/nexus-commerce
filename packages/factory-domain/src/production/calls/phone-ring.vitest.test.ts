@@ -70,21 +70,31 @@ describe('the phones may be quiet', () => {
   })
 })
 
-it('a person hurt: every ten seconds for ten minutes, then every two minutes, and never no more; any other call never by itself', () => {
+it('a person hurt: every ten seconds for ten minutes, every two minutes for the first hour, every ten minutes until eight hours after the press; then only the list has it', () => {
+  const HOUR = 3_600
   // As it runs: the clock looks every 5 seconds, and each ring takes a moment.
-  const rings = [0]
-  let next = nextRingAt('HURT', at(0), at(0.4))!
-  for (let look = 5; look <= 7_200; look += RING.tickSeconds) {
-    const now = at(look + 0.1)
-    if (next.getTime() > now.getTime()) continue
-    rings.push(look)
-    next = nextRingAt('HURT', at(0), now)!
+  const ringsOf = (pressed: number): number[] => {
+    const rings = [0]
+    let next = nextRingAt('HURT', at(0), at(pressed), at(0.4))
+    for (let look = 5; look <= 24 * HOUR; look += RING.tickSeconds) {
+      const now = at(look + 0.1)
+      if (next === null || next.getTime() > now.getTime()) continue
+      rings.push(look)
+      next = nextRingAt('HURT', at(0), at(pressed), now)
+    }
+    return rings
   }
-  const gaps = rings.slice(1).map((ring, index) => ring - rings[index]!)
-  expect(gaps.slice(0, 60)).toEqual(Array.from({ length: 60 }, () => 10))
-  expect(new Set(gaps.slice(60))).toEqual(new Set([120]))
-  expect(rings.at(-1)!).toBeGreaterThan(7_000)
-  expect(nextRingAt('ONCE', at(0), at(0))).toBeNull()
+  const rings = ringsOf(0)
+  const gaps = rings.slice(1).map((ring, index) => ({ from: rings[index]!, gap: ring - rings[index]! }))
+  const between = (from: number, to: number) => [...new Set(gaps.filter((one) => one.from >= from && one.from < to).map((one) => one.gap))]
+  expect(between(0, 600)).toEqual([10])
+  expect(between(600, HOUR)).toEqual([120])
+  expect(between(HOUR, 24 * HOUR)).toEqual([600])
+  expect(rings.at(-1)!).toBeLessThanOrEqual(8 * HOUR)
+  expect(rings.at(-1)!).toBeGreaterThan(8 * HOUR - 600)
+  // It began anew (who came cannot come) five hours after the press: quickly again, and it ends all the same eight hours after the press.
+  expect(ringsOf(-5 * HOUR).at(-1)!).toBeLessThanOrEqual(3 * HOUR)
+  expect(nextRingAt('ONCE', at(0), at(0), at(0))).toBeNull()
 })
 
 it('nobody answered a person hurt: after half a minute, or when who said it is not there two minutes later; then it stays so', () => {
@@ -126,10 +136,11 @@ describe('the lock screen', () => {
 
   it('a person hurt at a station who called again from a phone: both places, never cut; and only a place of the factory', () => {
     const both = (place: string | null) => lockPlaceOf('STATION', 'SEW-01 · Sewing 1', ['Packing'], { place, locale: 'en' })
-    expect(both('Packing')).toBe('SEW-01 · Sewing 1 · called again from a phone: maybe near Packing')
+    expect(both('Packing')).toBe('SEW-01 · Sewing 1\nCalled again from a phone: maybe near Packing')
+    expect(said({ nobodyThere: true, place: both('Packing') }).body).toBe('SEW-01 · Sewing 1\nCalled again from a phone: maybe near Packing\nNobody is there yet')
     expect(both('next to Seed Red')).toBe('SEW-01 · Sewing 1')
     expect(both(null)).toBe('SEW-01 · Sewing 1')
-    const long = `${'S'.repeat(120)} · called again from a phone: maybe near ${'P'.repeat(200)}`
+    const long = `${'S'.repeat(120)}\nCalled again from a phone: maybe near ${'P'.repeat(200)}`
     expect(said({ nobodyThere: true, place: long }).body.startsWith(long)).toBe(true)
   })
 })

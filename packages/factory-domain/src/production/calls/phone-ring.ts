@@ -1,6 +1,6 @@
 import { isAnyFloorAskCode } from '../baskets/signals'
-import { isPerPersonCode, stationShown, type ReaderLocale, type ToldPlace } from './place'
-import { hereSince, RING_EVERY_MS, type Comer } from './ring'
+import { isPerPersonCode, maybeShown, type ReaderLocale, type ToldPlace } from './place'
+import { hereSince, RING_EVERY_MS, RING_LATER_MS, SHIFT_MS, type Comer } from './ring'
 import { isOpenCall, type CallKind } from './rules'
 
 /**
@@ -9,8 +9,8 @@ import { isOpenCall, type CallKind } from './rules'
  * here either: that is calls/ring, and each time it rings, the phones ring once. Here: how it rings while nobody comes at all, when it is
  * quiet, and what the lock screen says. Pure.
  *
- *   HURT   a person is hurt: at once, then again and again while nobody says that they come: every 10 seconds for ten minutes, then every two
- *          minutes. It never goes silent by itself; a new press begins anew. Whoever comes, it rings once more each time calls/ring rings
+ *   HURT   a person is hurt: at once, then again and again while nobody says that they come: every 10 seconds for ten minutes, every two
+ *          minutes for the first hour, then every ten, at most a shift long; a new press begins anew. Whoever comes, it rings once more each time calls/ring rings
  *   ONCE   any other call for help: once; and once more when nobody came in its minutes
  *   QUIET  a question about a basket: it waits on the screen; it rings once only when nobody took it in its minutes
  *
@@ -25,10 +25,17 @@ export const ringKindOf = (code: string): RingKind => (isPerPersonCode(code) ? '
 const SECOND = 1_000
 
 export const RING = Object.freeze({
-  /** A person hurt: first quickly, then slower, and never no more. */
+  /**
+   * A person hurt, while nobody comes: quickly for ten minutes, every two minutes for the first hour, then every ten minutes, until eight hours
+   * after they pressed. A phone that rings all night for a call somebody forgot to close is switched off for ever; the office's list keeps the
+   * call, and a new press begins anew.
+   */
   fastEveryMs: 10 * SECOND,
   fastForMs: 600 * SECOND,
   slowEveryMs: 120 * SECOND,
+  slowForMs: 3_600 * SECOND,
+  laterEveryMs: RING_LATER_MS,
+  endsAfterMs: SHIFT_MS,
   /** A call that is older than this when its alarm would ring the first time (the server got its keys only now) stays on the screens. */
   startsWithinMs: 600 * SECOND,
   /**
@@ -133,10 +140,12 @@ export function tellsQuiet(state: RingState, alarm: AlarmFacts | null): boolean 
  * When a call that rang now rings again; null: never by itself. Half a beat of the clock early: it looks every 5 seconds, and a ring takes a
  * moment, so a ring that is due in exactly 10 seconds would be missed by a hair each time and come after 15.
  */
-export function nextRingAt(kind: RingKind, startedAt: Date, now: Date): Date | null {
+export function nextRingAt(kind: RingKind, startedAt: Date, pressedAt: Date, now: Date): Date | null {
   if (kind !== 'HURT') return null
   const since = now.getTime() - startedAt.getTime()
-  return new Date(now.getTime() + (since < RING.fastForMs ? RING.fastEveryMs : RING.slowEveryMs) - (RING.tickSeconds * SECOND) / 2)
+  const every = since < RING.fastForMs ? RING.fastEveryMs : since < RING.slowForMs ? RING.slowEveryMs : RING.laterEveryMs
+  const next = now.getTime() + every - (RING.tickSeconds * SECOND) / 2
+  return next - pressedAt.getTime() <= RING.endsAfterMs ? new Date(next) : null
 }
 
 export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeatedTtlSeconds : RING.singleTtlSeconds)
@@ -229,8 +238,10 @@ export function lockWordsOf(facts: RingFacts, locale: ReaderLocale): LockWords {
   const words = WORDS[locale]
   const what = ringKindOf(facts.code) === 'HURT' ? words.hurt : ringKindOf(facts.code) === 'QUIET' ? words.question : words.kinds[facts.kind]
   const where = facts.place ?? words.placeUnknown
+  // A place of two lines: what is said after it has a line of its own too.
+  const then = where.includes('\n') ? '\n' : ' · '
   if (facts.says !== 'RING') return { title: clip({ COMING: words.coming, HERE: words.here, OVER: words.over, TAKEN_BACK: words.takenBack }[facts.says]), body: clip(facts.place === null ? what : `${what} · ${facts.place}`, BODY_MAX) }
-  return { title: clip(what), body: clip(facts.nobodyThere ? `${where} · ${words.nobodyThere}` : facts.escalated ? `${where} · ${words.nobodyCame}` : where, BODY_MAX) }
+  return { title: clip(what), body: clip(facts.nobodyThere ? `${where}${then}${words.nobodyThere}` : facts.escalated ? `${where}${then}${words.nobodyCame}` : where, BODY_MAX) }
 }
 
 /** The office's phones: somebody pressed for help and the call could not go out. It says no name; the bell inside does. */
@@ -241,13 +252,15 @@ export const testWordsOf = (locale: ReaderLocale): LockWords => WORDS[locale].te
 /**
  * The place a lock screen may say. The place of a call can be words that somebody typed, and a basket's name leads to a customer: so only a
  * place the factory itself has (`known`: its departments, lines and stations in every language) is said, never anything else. A person hurt at a
- * station who called again from a phone may be near another place since (`maybe`): both are said.
+ * station who called again from a phone may be near another place since (`maybe`): both are said, the second one on a line of its own.
  */
 export function lockPlaceOf(told: ToldPlace, name: string | null, known: readonly string[], maybe: { readonly place: string | null; readonly locale: ReaderLocale } | null = null): string | null {
   if (name === null || (told !== 'STATION' && told !== 'NEAR')) return null
   const plain = (text: string) => text.trim().toLocaleLowerCase('en')
   const ours = (place: string | null | undefined): string | null => (place != null && known.some((one) => plain(one) === plain(place)) ? place : null)
-  return told === 'STATION' ? stationShown(name, ours(maybe?.place), maybe?.locale ?? 'en') : ours(name)
+  if (told === 'NEAR') return ours(name)
+  const second = maybe ? maybeShown(ours(maybe.place), maybe.locale) : null
+  return second === null ? name : `${name}\n${second}`
 }
 
 // ---- when the office is left alone --------------------------------------------------------------------------------------------------------

@@ -215,13 +215,13 @@ export class FloorQueue {
     return item
   }
 
-  /** The call for a person hurt, pressed on the page where nobody is signed in: kept like every action, sent by the device alone. */
-  async keepHurt(): Promise<QueueItem> {
+  /** The call for a person hurt, pressed on the page where nobody is signed in: kept like every action, sent by the device alone. `another`: somebody else is hurt too. */
+  async keepHurt(another = false): Promise<QueueItem> {
     const { deviceId } = this.context
     if (!deviceId) throw new Error('A call is kept on an enrolled device.')
     const item = await this.lock(async () => {
       await this.freshMeta()
-      return this.keep('andon.call.send', { code: SAFETY_CODE }, undefined, deviceId, NOBODY)
+      return this.keep('andon.call.send', { code: SAFETY_CODE, ...(another ? { another } : {}) }, undefined, deviceId, NOBODY)
     })
     void this.sync()
     return item
@@ -298,7 +298,7 @@ export class FloorQueue {
       const named = this.context.workerId !== null && item.workerId !== NOBODY
       const answer = named ? await sendQueue(this.api, { sentAt: this.now().toISOString(), events: [eventOf(item)] }, SEND_LIMIT_MS).catch((error: unknown) => (isSignedOut(error) ? null : Promise.reject(error))) : null
       if (answer === null) {
-        const alone = await sendDeviceHurt(this.api, { clientEventId: item.clientEventId, occurredAt: item.occurredAt }, SEND_LIMIT_MS)
+        const alone = await sendDeviceHurt(this.api, { clientEventId: item.clientEventId, occurredAt: item.occurredAt, ...(item.payload.another === true ? { another: true } : {}) }, SEND_LIMIT_MS)
         const at = this.now().toISOString()
         const items = applyAnswers(this.snapshot.items, [{ clientEventId: item.clientEventId, status: 'accepted', serverTime: at, result: { type: 'HelpCall', id: alone.call.id }, refusal: null }])
         await this.persist(items.filter((entry, index) => entry !== this.snapshot.items[index]), { lastSentAt: at })

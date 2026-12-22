@@ -40,10 +40,11 @@ export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNoti
           <p className="fw-call-what">
             <span className="fw-call-where">
               <MapPin aria-hidden />
-              {call.place ? t('place.NEAR', { name: call.place }) : t('place.UNKNOWN')}
+              {call.place.name === null ? t('place.UNKNOWN') : t(`place.${call.place.told}`, { name: call.place.name })}
             </span>
             <span className="fw-call-since">{call.minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
           </p>
+          {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
           {call.hurt ? <NumberLine number={number} /> : null}
           {call.mine ? <p className="fw-call-state">{fw(call.here ? 'youHere' : arriving ? 'askHere' : 'youCome')}</p> : null}
           {call.comers.map((comer, index) => (

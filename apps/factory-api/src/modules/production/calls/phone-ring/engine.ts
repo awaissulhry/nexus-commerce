@@ -171,7 +171,7 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
   const targets = [...floor, ...office]
   const startedAt = starts ? now : known.startedAt
   // Somebody is on the way and everybody is called anew: one ring, and quiet again (../ring.ts says when the next one is due).
-  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, ...(quiet === null ? { nextRoundAt: nextRingAt(kind, startedAt, now), endedAt: null, endReason: null } : { nextRoundAt: null, endedAt: now, endReason: 'COMING' as const }), updatedAt: now })
+  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, ...(quiet === null ? { nextRoundAt: nextRingAt(kind, startedAt, facts.pressedAt, now), endedAt: null, endReason: null } : { nextRoundAt: null, endedAt: now, endReason: 'COMING' as const }), updatedAt: now })
   let claimed: { readonly alarmId: string; readonly ids: Map<string, string> }
   if (repeats) {
     const { count } = await caller.withClient((db) => db.callAlarm.updateMany({ where: { id: known.id, rounds: known.rounds, endedAt: null }, data: data(known.rounds) }))

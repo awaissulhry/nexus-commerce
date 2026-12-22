@@ -46,12 +46,19 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
   })
   if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId }
 
-  const taken = stations.find((station) => station.id === session.stationId) ?? null
   const known: SiteStation[] = stations.map(({ workCentre, status, ...station }) => ({ ...station, kind: workCentre.kind, active: status === 'ACTIVE' }))
+  const own = stationsOfDepartment(department, context.siteId, known)
+  // A station that is none of this department's (its work was changed since) says nothing.
+  const taken = stations.find((station) => station.id === session.stationId && own.some((one) => one.id === station.id)) ?? null
   const byItself = async (): Promise<string | null> => {
-    const line = stationsOfDepartment(department, context.siteId, known).length > 1 ? await systemView(caller).withClient((db: Reader) => workerLineOf(db, context, serverClock.now())) : null
-    const pick = pickStation(department, { siteId: context.siteId, lineId: line }, known)
-    return pick.kind === 'TAKEN' ? pick.station.id : null
+    try {
+      const line = own.length > 1 ? await systemView(caller).withClient((db: Reader) => workerLineOf(db, context, serverClock.now())) : null
+      const pick = pickStation(department, { siteId: context.siteId, lineId: line }, known)
+      return pick.kind === 'TAKEN' ? pick.station.id : null
+    } catch {
+      // A press asks this: when their line cannot be read, the department is said without a station.
+      return taken?.id ?? null
+    }
   }
   const picked = taken && taken.id !== (await byItself()) ? { id: taken.id, code: taken.code, name: taken.name } : null
   return { stationId: null, picked, departmentId: session.departmentId, lineId: taken?.lineId ?? device.lineId, deviceStationId: device.stationId }
@@ -59,15 +66,19 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
 
 /**
  * When they picked the department of their session on this device; null: none picked in it. The session keeps no time of its own, so it is
- * read from the history of the pick.
+ * read from the history of the pick. A press asks this, so it never fails: what cannot be read is no pick of now.
  */
 export async function pickedAt(caller: CommandCaller, context: Pick<FloorContext, 'deviceId'>): Promise<Date | null> {
-  return systemView(caller).withClient(async (db: Reader) => {
-    const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { currentSessionId: true } })
-    if (!device?.currentSessionId) return null
-    const pick = await db.auditLog.findFirst({ where: { recordType: 'FloorSession', recordId: device.currentSessionId, action: 'floor.session.pickDepartment' }, orderBy: [{ at: 'desc' }], select: { at: true } })
-    return pick?.at ?? null
-  })
+  try {
+    return await systemView(caller).withClient(async (db: Reader) => {
+      const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { currentSessionId: true } })
+      if (!device?.currentSessionId) return null
+      const pick = await db.auditLog.findFirst({ where: { recordType: 'FloorSession', recordId: device.currentSessionId, action: 'floor.session.pickDepartment' }, orderBy: [{ at: 'desc' }], select: { at: true } })
+      return pick?.at ?? null
+    })
+  } catch {
+    return null
+  }
 }
 
 /** The station whose calls this person sees and may close as their own: the tablet's, or the one they picked by hand. */

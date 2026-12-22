@@ -16,7 +16,8 @@ export function OpenedWords({ call }: { call: Pick<OpenedCall, 'status' | 'repla
   return (
     <>
       {comes ? (call.comes ? t('opened.comes', { name: call.comes }) : fw('opened.someone')) : fw(call.replaced ? 'opened.replaced' : call.status === 'CANCELLED' ? 'opened.takenBack' : 'opened.over')}
-      {comes && call.place ? ` ${t('opened.at', { name: call.place })}` : ''}
+      {comes && call.place.name ? ` ${t('opened.at', { name: call.place.name })}` : ''}
+      {comes && call.place.maybe ? ` ${call.place.maybe}.` : ''}
     </>
   )
 }

@@ -561,12 +561,33 @@ describe('a person hurt is never answered by an old call, and never silent while
     await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(9)} WHERE id = $1`, [sent.id])
     await minute()
     expect(await rings(sent.id)).toHaveLength(2)
-    // Half an hour with no sign of life: it rings no more by itself, and stays on the screens.
+    // Half an hour with no sign of life, and nobody there: they may have fainted. It rings on every ten minutes, for a shift.
     const old = await send('green', SAFETY_CODE)
+    const back = (minutes: number) => replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(minutes)} WHERE id = $1`, [old.id])
     await age(old.id, 31)
     await minute()
-    expect(await rings(old.id)).toEqual([])
+    expect(await rings(old.id)).toEqual(['TIME'])
+    await back(9)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(1)
+    await back(10)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(2)
     expect(await screensOf(old.id)).toContain('red')
+    await age(old.id, 8 * 60 + 1)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(2)
+  })
+
+  it('somebody waits with them for the ambulance: the call is not old after half an hour, and a press rings it, never "not closed by anybody"', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await ok('line', 'POST', `/production/calls/${sent.id}/here`, {})
+    await age(sent.id, 45)
+    expect(await stationCall(sent.id)).toMatchObject({ old: false })
+    await minute()
+    expect(await rings(sent.id)).toEqual([])
+    expect(await pressAgain()).toMatchObject({ existing: true, call: { id: sent.id } })
+    expect(await rings(sent.id)).toEqual(['PRESSED'])
   })
 
   it('the person calls again after somebody said "I am here": that counts no more, and it rings every two minutes until somebody says it anew', async () => {
@@ -685,13 +706,14 @@ describe('a person hurt is never answered by an old call, and never silent while
     const both = (words: string) => {
       expect(words).toMatch(/SEW-01|Sewing 1|Cucitura 1/)
       expect(there.names.some((name) => words.includes(name)), words).toBe(true)
-      expect(words).toMatch(/maybe near|forse vicino/)
+      expect(words).toMatch(/maybe near|forse vicino/i)
     }
     both(`${again.call.station.code} ${again.call.station.name}`)
     for (const who of ['line', 'red', 'green'] as const) {
       const [card] = await hurtCards(who)
       expect(card).toMatchObject({ id: sent.id, before: null, place: { told: 'STATION' } })
-      both(card.place.name)
+      expect(card.place.name).toMatch(/^SEW-01 · /)
+      both(`${card.place.name} ${card.place.maybe}`)
     }
     const office = (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.find((row: Json) => row.id === sent.id)
     expect(office.station.code).toBe('SEW-01')
@@ -703,7 +725,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     // Pressed at the tablet again: they are there.
     await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(1)} WHERE id = $1`, [sent.id])
     expect(await pressAgain('tablet')).toMatchObject({ existing: true, call: { id: sent.id } })
-    expect((await hurtCards('red'))[0].place.name).not.toMatch(/maybe near|forse vicino/)
+    expect((await hurtCards('red'))[0].place).toMatchObject({ told: 'STATION', maybe: null })
     await signOut('caller')
     await signIn('caller')
   })
@@ -726,6 +748,20 @@ describe('a person hurt is never answered by an old call, and never silent while
     await pressAgain()
     expect(await rings(sent.id)).toEqual(['PRESSED', 'TIME', 'PRESSED'])
     expect((await hurtCards('green'))[0]).toMatchObject({ here: false, again: true })
+  })
+
+  it('the same answer sent again because the first one got no answer back is that answer, never refused, whatever the clock says at each send', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    for (const step of ['ON_THE_WAY', 'HERE', 'NOT_COMING'] as const) {
+      const event = { clientEventId: clientId(), seq: 1, kind: 'andon.call.answer', occurredAt: new Date(Date.now() - 5_000).toISOString(), workerId: P.green.worker, payload: { callId: sent.id, step } }
+      const again = async (sentAt: number) => (await ok('green', 'POST', '/floor/sync', { sentAt: new Date(sentAt).toISOString(), events: [event] })).events[0]
+      expect(await again(Date.now())).toMatchObject({ status: 'accepted' })
+      // The office had done it, and the line of the queue's own list was not written yet.
+      await replica(`DELETE FROM "FloorSyncEvent" WHERE "clientEventId" = $1`, [event.clientEventId])
+      await replica(`DELETE FROM "IdempotencyReceipt" WHERE key = $1`, [`fs.e.${P.green.phone}.${event.clientEventId}`])
+      expect(await again(Date.now() + 8_000), step).toMatchObject({ status: 'duplicate', result: { id: sent.id } })
+    }
+    expect(await admin(`SELECT count(*)::int AS n FROM "FloorRefusedAction" WHERE "deviceId" = $1`, [P.green.phone])).toEqual([{ n: 0 }])
   })
 
   it('called at a tablet, and pressed again on a phone that says the department of that tablet: nothing new of the place, so the same call stays there, and rings again', async () => {

@@ -2,7 +2,7 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
-import { isPerPersonCode, placeOfStation, stationShown, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, maybeShown, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import { hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
@@ -197,11 +197,14 @@ export interface CallForMe {
   readonly group: FloorCallGroup | null
   /** A person is hurt. */
   readonly hurt: boolean
-  readonly place: { readonly told: ToldPlace; readonly name: string | null }
+  /** `maybe`: they called again from a phone, and may be there now: said under the station. */
+  readonly place: { readonly told: ToldPlace; readonly name: string | null; readonly maybe: string | null }
   readonly basket: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly note: string | null
   /** Who calls, where the site names workers. */
   readonly by: string | null
+  /** A person hurt whose call names nobody: the device it came from, so they can be found. */
+  readonly device: string | null
   readonly sentAt: string
   readonly minutes: number
   /** Nobody came in its minutes. */
@@ -264,6 +267,8 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
     const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await namesOf(db, mine.flatMap((row) => [...(row.workerId ? [row.workerId] : []), ...row.comers.map((comer) => comer.personId)])) : new Map<string, string>()
     const floorIds = new Set((await db.worker.findMany({ where: { id: { in: mine.flatMap((row) => row.comers.map((comer) => comer.personId)) } }, select: { id: true } })).map((worker) => worker.id))
+    const alone = mine.flatMap((row) => (row.perPerson && row.deviceId ? [row.deviceId] : []))
+    const devices = new Map((alone.length === 0 ? [] : await db.device.findMany({ where: { id: { in: alone } }, select: { id: true, name: true } })).map((device) => [device.id, device.name]))
     const left = await db.helpCall.findMany({
       where: { siteId: context.siteId, outcomeRecordType: 'HelpCall', outcomeRecordId: { in: mine.filter((row) => row.perPerson).map((row) => row.id) }, comers: { some: { personId: context.actorId, ended: 'CLOSED' } } },
       select: { outcomeRecordId: true, station: { select: { code: true, name: true } } },
@@ -284,10 +289,11 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           type: { code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
           group: floorGroupOf(row.type.code),
           hurt: isPerPersonCode(row.type.code),
-          place: { told: place.told, name: place.told === 'STATION' ? stationShown(placeOfStation(row.station), said.place, said.locale) : place.told === 'NEAR' ? said.place : null },
+          place: { told: place.told, name: place.told === 'STATION' ? placeOfStation(row.station) : place.told === 'NEAR' ? said.place : null, maybe: place.told === 'STATION' ? maybeShown(said.place, said.locale) : null },
           basket,
           note: row.note,
           by: row.workerId ? (names.get(row.workerId) ?? null) : null,
+          device: row.perPerson && row.deviceId && !(row.workerId && names.has(row.workerId)) ? (devices.get(row.deviceId) ?? null) : null,
           sentAt: toUtcIso(row.sentAt),
           minutes: minutesOpen(row.sentAt, now),
           escalated: row.escalatedAt !== null,

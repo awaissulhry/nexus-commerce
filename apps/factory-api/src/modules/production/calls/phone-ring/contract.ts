@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { PUSH_LIMITS } from '@nexus/factory-domain/notifications/preferences/push'
 import { PHONE_READINESS, PHONE_TELLS } from '@nexus/factory-domain/production/calls/phone-ring'
+import { TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import { CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 
 /** The alarm of a person's own phone (./phone.ts), which phones can ring (./phones-list.ts), and a phone's own answer (./shown.ts). */
@@ -15,6 +16,8 @@ const phone = output({
   renew: z.boolean(),
   alarm: output({ state: z.enum(['ON', 'LOST', ...PHONE_TELLS]), turnedOnAt: z.string().nullable(), lastSentAt: z.string().nullable(), lastShownAt: z.string().nullable() }).nullable(),
 })
+/** Where it is, as on the cards of the calls; `maybe`: a second possible place, on a line of its own. */
+const place = output({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable() })
 const test = output({ outcome: z.enum(['SENT', 'GONE', 'FAILED']), sentAt: z.string() })
 
 export const phoneContract = defineContract({ response: { 200: phone } })
@@ -31,10 +34,10 @@ export const phoneStateContract = defineContract({ body: input({ state: z.enum(P
 export const phoneTestContract = defineContract({ response: { 200: phone.extend({ test }) } })
 export const phoneOpenedContract = defineContract({
   params: input({ callId: id() }),
-  response: { 200: output({ call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() }) },
+  response: { 200: output({ call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, comes: z.string().nullable(), mine: z.boolean() }).nullable() }) },
 })
 const aloneOut = output({
-  call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place: z.string().nullable(), minutes: z.number().int(), mine: z.boolean(), here: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
+  call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, minutes: z.number().int(), mine: z.boolean(), here: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
 })
 /** A touched notice while its person is signed out by the idle minutes (./come.ts). */
 export const phoneAloneContract = defineContract({ params: input({ callId: id() }), response: { 200: aloneOut } })
