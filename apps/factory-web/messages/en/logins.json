@@ -209,12 +209,12 @@
     "go": "Close the door",
     "orders": "Their orders go on. Nothing is deleted.",
     "papers": "Links for one paper (an invoice, a parcel) still work.",
-    "back": "Switch on again: all come back with the same rights."
+    "back": "Switch on again: everybody signs in again, with the same rights."
   },
   "openDoor": {
     "title": "Open the door for {brand} again?",
-    "sub_one": "{count} person comes back with the same rights.",
-    "sub_other": "{count} people come back with the same rights.",
+    "sub_one": "{count} person may sign in again, with the same rights.",
+    "sub_other": "{count} people may sign in again, with the same rights.",
     "go": "Open the door"
   },
   "said": {

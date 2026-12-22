@@ -227,14 +227,16 @@ export function useLogins(partyId: string | null): LoginsState {
     openPreview(api, brand.party.id, portalAddress(brand.party.code)).catch((error: unknown) => toast(access(partnerProblem(error)), 'danger'))
   }
 
-  // The brand as it was read last: what a window says stays true while others change it.
-  const fresh = window ? (answer?.brands.find((brand) => brand.party.id === window.brand.party.id) ?? window.brand) : null
+  // The brand and the person as they were read last: what a window says stays true while others change them, and a press after "somebody
+  // changed it" sends the version the person now reads.
+  const brandNow = window ? (answer?.brands.find((brand) => brand.party.id === window.brand.party.id) ?? window.brand) : null
+  const fresh = window && brandNow ? ({ ...window, brand: brandNow, person: window.person && (brandNow.people.find((person) => person.id === window.person?.id) ?? window.person) } as LoginWindow) : null
   const windows = (
     <>
-      {window && draft && fresh ? (
+      {draft && fresh ? (
         <ActWindowView
-          key={`${window.kind}:${window.person?.id ?? window.brand.party.id}`}
-          model={{ window: { ...window, brand: fresh } as LoginWindow, draft, problems: tried ? draftProblems(window.kind, draft, today) : {}, refused: refused ? access(refused) : null, asksCode: needsCode(codeUntil.current, Date.now()), code, codeProblem, busy, today, mailReady: answer?.mailReady ?? false }}
+          key={`${fresh.kind}:${fresh.person?.id ?? fresh.brand.party.id}`}
+          model={{ window: fresh, draft, problems: tried ? draftProblems(fresh.kind, draft, today) : {}, refused: refused ? access(refused) : null, asksCode: needsCode(codeUntil.current, Date.now()), code, codeProblem, busy, today, mailReady: answer?.mailReady ?? false }}
           actions={{
             onDraft: (next) => {
               key.current = null
@@ -242,7 +244,7 @@ export function useLogins(partyId: string | null): LoginsState {
               setRefused(null)
             },
             onCode: setCode,
-            onSubmit: () => void press(window, draft),
+            onSubmit: () => void press(fresh, draft),
             onClose: close,
           }}
         />

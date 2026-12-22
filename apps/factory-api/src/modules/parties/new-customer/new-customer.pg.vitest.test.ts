@@ -269,4 +269,17 @@ describe('Undo', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await sales.get(`/parties/${made.body.party.id}`)).body.party.status).toBe('ACTIVE')
     expect(world.partyId).not.toBe(made.body.party.id)
   })
+
+  it('is refused while a request of the brand stands in Incoming: named by its number', async () => {
+    await stepUp(h, sales, secret)
+    const made = await sales.post('/parties/new-customer', brand('Seed Asks'))
+    const partyId = made.body.party.id as string
+    await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: salesUser.id }, (client) =>
+      client.inquiry.create({ data: { id: newId(), companyId: world.companyId, number: 'INQ-T-0001', source: 'PHONE', receivedAt: new Date(Date.now() - 60_000), partyId, request: 'Made-up: a call, twenty jackets for the spring.' }, select: { id: true } }),
+    )
+    const refused = await sales.post(`/parties/${partyId}/new-customer/undo`, { version: made.body.party.version })
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+    expect(refused.body.error.issues.map((issue: { label?: string }) => issue.label)).toEqual(['INQ-T-0001'])
+    expect((await sales.get(`/parties/${partyId}`)).body.party.status).toBe('ACTIVE')
+  })
 })

@@ -209,12 +209,12 @@
     "go": "Chiudi la porta",
     "orders": "I loro ordini vanno avanti. Non si cancella nulla.",
     "papers": "I link per un solo documento (una fattura, un pacco) valgono ancora.",
-    "back": "Riaccendi: rientrano tutte con gli stessi diritti."
+    "back": "Riaccendi: tutti accedono di nuovo, con gli stessi diritti."
   },
   "openDoor": {
     "title": "Riaprire la porta a {brand}?",
-    "sub_one": "Rientra {count} persona con gli stessi diritti.",
-    "sub_other": "Rientrano {count} persone con gli stessi diritti.",
+    "sub_one": "{count} persona può accedere di nuovo, con gli stessi diritti.",
+    "sub_other": "{count} persone possono accedere di nuovo, con gli stessi diritti.",
     "go": "Apri la porta"
   },
   "said": {
