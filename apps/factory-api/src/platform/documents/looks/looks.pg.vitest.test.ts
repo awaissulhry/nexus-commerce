@@ -37,7 +37,7 @@ const brandOne = newId()
 const brandTwo = newId()
 
 const admin = async (sql: string, values: unknown[] = []): Promise<Json[]> => (await h.db.admin.query(sql, values)).rows as Json[]
-const send = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown) => owner.send(method as 'POST', url, method === 'GET' ? undefined : (body ?? {}))
+const send = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown) => owner.send(method, url, method === 'GET' ? undefined : (body ?? {}))
 async function ok(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<Json> {
   const answer = await send(method, url, body)
   expect([200, 201], `${method} ${url} ${JSON.stringify(answer.body)}`).toContain(answer.status)
