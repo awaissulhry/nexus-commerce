@@ -54,7 +54,7 @@ import type { ActId, ActTarget } from './acts/model'
 import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
 import { actMenuItems } from './acts/view/RowActs'
 import { askDoorsOf, type DoorId } from './ask-doors'
-import { asksOf, nounOf, NS as ANSWERS_NS } from '../answers/model'
+import { asksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
 import { useAnswers } from '../answers/use-answers'
 import { useAnswerWords } from '../answers/words'
 import { useWork } from './use-work'
@@ -1310,14 +1310,17 @@ function OrderContainer({ id }: { id: string }) {
     const ask = yesAsks.find((one) => one.id === approvalId)
     return ask ? () => answers.open([ask]) : null
   }
+  // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they
+  // ask is read before the yes.
+  const looks = yesAsks.filter((ask) => isLook(ask.kind))
   const together: YesTogether | null =
-    yesAsks.length > 1
+    looks.length > 1
       ? {
-          ids: new Set(yesAsks.map((ask) => ask.id)),
-          words: answerWords.t(`strip.${nounOf(yesAsks.map((ask) => ask.kind))}`, { count: yesAsks.length }),
+          ids: new Set(looks.map((ask) => ask.id)),
+          words: answerWords.t(`strip.${nounOf(looks.map((ask) => ask.kind))}`, { count: looks.length }),
           under: answerWords.t('strip.waits'),
-          act: answerWords.t('strip.lookAll', { count: yesAsks.length }),
-          onOpen: () => answers.open(yesAsks),
+          act: answerWords.t('strip.lookAll', { count: looks.length }),
+          onOpen: () => answers.open(looks),
         }
       : null
   const page = usePortalOrderPage({

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { useUndo } from '../../../lib/undo/use-undo'
@@ -9,13 +10,14 @@ import { usePortalApi, usePortalFrame } from '../../shell/frame'
 import { fetchApproval, type ApprovalRead } from '../home/api'
 import { AskFacts } from './AskFacts'
 import { fetchWaitingAnswers, sendAnswers, takeAnswersBack } from './api'
-import { answersOf, saidOf, secondsLeft, ticked, worded, writing, type Ask, type Drafts } from './model'
+import { answersOf, heldTogether, saidOf, secondsLeft, ticked, waitsForFacts, worded, writing, type Ask, type Drafts, type FactsState } from './model'
 import { useAskFiles, type AskFiles } from './use-files'
 import { AnswerWindow } from './view/AnswerWindow'
 import { useAnswerWords } from './words'
 
 /**
- * Answering what the factory asks, from any page (Home, the orders, one order): `open` shows the window for one ask or for many, the press
+ * Answering what the factory asks, from any page (Home, the orders, one order): `open` shows the window for one ask or for many looks (a
+ * question always alone, with its facts and its prices: ./model heldTogether), the press
  * sends them as one, the message at the foot offers Undo, and the page reads again (`onChanged`). The answers wait on the server, so a page
  * that is closed loses nothing, and a page opened again within the seconds still offers the Undo of the person's own press.
  */
@@ -86,9 +88,15 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
     closed.current?.()
   }, [])
 
+  const alone = shown?.asks.length === 1 ? shown.asks[0]! : null
+  const facts = useFacts(alone?.id ?? null)
+  // No yes to what is not on the screen: a question waits until its facts are read.
+  const unread = shown ? waitsForFacts(shown.asks, facts.state) : null
+  const held = options.held ?? (unread ? t(unread) : null)
+
   const send = async () => {
     const now = shown
-    if (!now || now.busy || options.held) return
+    if (!now || now.busy || held) return
     const answers = answersOf(now.asks, now.drafts)
     if (answers.length === 0) return
     setShown({ ...now, busy: true, problem: null })
@@ -115,7 +123,6 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
   }
 
   const edit = (change: (drafts: Drafts) => Drafts) => setShown((now) => (now ? { ...now, drafts: change(now.drafts), problem: null } : now))
-  const alone = shown?.asks.length === 1 ? shown.asks[0]! : null
   const inWindow = shown ? (
     <AnswerWindow
       asks={shown.asks}
@@ -125,8 +132,8 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
       signedAs={me.user.displayName}
       busy={shown.busy}
       problem={shown.problem}
-      held={options.held}
-      facts={alone ? <Facts key={alone.id} requestId={alone.id} /> : null}
+      held={held}
+      facts={alone ? <Facts facts={facts} /> : null}
       onClose={close}
       onBig={(big) => setShown((now) => (now ? { ...now, big } : now))}
       onTick={(id) => edit((drafts) => ticked(drafts, id))}
@@ -135,24 +142,40 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
       onSend={() => void send()}
     />
   ) : null
-  const open = useCallback((asks: readonly Ask[], big: string | null = null) => (asks.length > 0 ? setShown({ asks, big, drafts: {}, busy: false, problem: null }) : undefined), [])
+  const open = useCallback((asks: readonly Ask[], big: string | null = null) => (asks.length > 0 ? setShown({ asks: heldTogether(asks), big, drafts: {}, busy: false, problem: null }) : undefined), [])
   return useMemo(() => ({ files, open, window: inWindow }), [files, open, inWindow])
 }
 
-/** What one ask is about beside its pictures: the new date, the changed lines, our suggestion (amounts only for who sees prices: the server). */
-function Facts({ requestId }: { readonly requestId: string }) {
+/** What the one ask in the window is about beside its pictures: the new date, the changed lines, our suggestion (amounts only for who sees prices: the server). */
+function useFacts(requestId: string | null): { readonly state: FactsState; readonly page: ApprovalRead | null; readonly again: () => void } {
   const api = usePortalApi()
-  const { t } = useAnswerWords()
-  const [read, setRead] = useState<ApprovalRead | 'reading' | 'failed'>('reading')
+  const [read, setRead] = useState<{ readonly of: string; readonly page: ApprovalRead | null } | null>(null)
+  const [turn, setTurn] = useState(0)
   useEffect(() => {
+    setRead(null)
+    if (requestId === null) return
     const control = new AbortController()
     fetchApproval(api, requestId, control.signal).then(
-      (page) => (control.signal.aborted ? undefined : setRead(page)),
-      () => (control.signal.aborted ? undefined : setRead('failed')),
+      (page) => (control.signal.aborted ? undefined : setRead({ of: requestId, page })),
+      () => (control.signal.aborted ? undefined : setRead({ of: requestId, page: null })),
     )
     return () => control.abort()
-  }, [api, requestId])
-  if (read === 'reading') return <p role="status">{t('window.reading')}</p>
-  if (read === 'failed') return <p role="alert">{t('window.readFailed')}</p>
-  return <AskFacts page={read} />
+  }, [api, requestId, turn])
+  // The facts of the ask before are never those of this one.
+  const own = read !== null && read.of === requestId ? read : null
+  return { state: own === null ? 'reading' : own.page === null ? 'failed' : 'read', page: own?.page ?? null, again: () => setTurn((now) => now + 1) }
+}
+
+function Facts({ facts }: { readonly facts: ReturnType<typeof useFacts> }) {
+  const { t } = useAnswerWords()
+  if (facts.page) return <AskFacts page={facts.page} />
+  if (facts.state === 'reading') return <p role="status">{t('window.reading')}</p>
+  return (
+    <p role="alert">
+      {t('window.readFailed')}{' '}
+      <Button size="sm" onClick={facts.again}>
+        {t('window.again')}
+      </Button>
+    </p>
+  )
 }
