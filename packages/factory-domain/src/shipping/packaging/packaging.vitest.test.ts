@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { bestDefault, defaultScopeProblems, markTemplateProblems, netWeightKg, overweight, packagingTypeProblems, templateFor, type LiveDefault, type PackagingTypeValues } from './rules'
+import {
+  bestDefault,
+  cleanMarkRow,
+  defaultScopeProblems,
+  fieldsOfRows,
+  markLogoUsable,
+  markRowsOf,
+  markTemplateProblems,
+  markValueProblems,
+  markValuesOf,
+  mergedMarkValues,
+  netWeightKg,
+  overweight,
+  packagingTypeProblems,
+  perShipmentRowsOf,
+  rowsOfFields,
+  SHIPPING_MARK_FIELDS,
+  templateFor,
+  type LiveDefault,
+  type MarkFieldRow,
+  type MarkLogoFile,
+  type MarkOwnRow,
+  type MarkTemplateRow,
+  type PackagingTypeValues,
+} from './rules'
 
 const carton: PackagingTypeValues = { name: 'Carton 60x40x40', innerLengthCm: '60', innerWidthCm: '40', innerHeightCm: '40', tareKg: '0.8', maxWeightKg: '25', palletKind: null, costPerUnit: '1.25', costCurrency: 'EUR' }
 
@@ -57,12 +81,75 @@ describe('the default packaging per style or size run (LOG-008)', () => {
 })
 
 describe('carton mark templates (LOG-013)', () => {
-  it('shows 1 to 16 fields, each once, in a two-letter language', () => {
-    expect(markTemplateProblems({ fields: ['SHIP_TO', 'CARTON_NUMBER'], language: 'it' })).toEqual([])
-    expect(markTemplateProblems({ fields: [], language: 'it' }).map((issue) => issue.path)).toEqual(['body/fields'])
-    expect(markTemplateProblems({ fields: ['SHIP_TO', 'SHIP_TO'], language: 'it' }).map((issue) => issue.path)).toEqual(['body/fields'])
-    expect(markTemplateProblems({ fields: ['LOGO'], language: 'it' }).map((issue) => issue.path)).toEqual(['body/fields'])
-    expect(markTemplateProblems({ fields: ['SHIP_TO'], language: 'ITA' }).map((issue) => issue.path)).toEqual(['body/language'])
+  const field = (values: Partial<MarkFieldRow> = {}): MarkFieldRow => ({ id: 'f', kind: 'FIELD', field: 'STYLE', on: true, name: null, big: false, ...values })
+  const own = (values: Partial<MarkOwnRow> = {}): MarkOwnRow => ({ id: 'o', kind: 'OWN', on: true, name: 'Season', text: null, perShipment: true, big: false, ...values })
+  const paths = (rows: readonly MarkTemplateRow[], values: { logos?: { fileId: string }[]; language?: string } = {}) => markTemplateProblems({ rows, logos: values.logos ?? [], language: values.language ?? 'it' }).map((issue) => issue.path)
+
+  it('takes no row at all, every field once, and refuses a field twice or unknown, two rows of one id, a wrong language', () => {
+    expect(paths([])).toEqual([])
+    expect(paths(rowsOfFields(SHIPPING_MARK_FIELDS))).toEqual([])
+    expect(paths([field(), field({ id: 'g' })])).toEqual(['body/rows/1/field'])
+    // Switched off it is on the template still.
+    expect(paths([field({ on: false }), field({ id: 'g' })])).toEqual(['body/rows/1/field'])
+    expect(paths([field({ field: 'LOGO' as never })])).toEqual(['body/rows/0/field'])
+    expect(paths([field(), own({ id: 'f' })])).toEqual(['body/rows/1/id'])
+    expect(paths([own({ id: 'a b' })])).toEqual(['body/rows/0/id'])
+    expect(paths([own({ id: 'STYLE' })])).toEqual(['body/rows/0/id'])
+    expect(paths([], { language: 'ITA' })).toEqual(['body/language'])
+  })
+
+  it('names of 1 to 40 characters, a fixed text of 1 to 120; a fixed text may have no name, a typed row always has one', () => {
+    expect(paths([field({ name: 'x'.repeat(40) }), own({ name: 'x'.repeat(40) })])).toEqual([])
+    expect(paths([field({ name: 'x'.repeat(41) }), own({ name: 'x'.repeat(41) })])).toEqual(['body/rows/0/name', 'body/rows/1/name'])
+    expect(paths([own({ name: '', text: 'x'.repeat(120), perShipment: false })])).toEqual([])
+    expect(paths([own({ text: 'x'.repeat(121), perShipment: false })])).toEqual(['body/rows/0/text'])
+    expect(paths([own({ name: '', text: null, perShipment: false })])).toEqual(['body/rows/0/text'])
+    expect(paths([own({ name: '' })])).toEqual(['body/rows/0/name'])
+    expect(paths([own({ text: 'two\nlines', perShipment: false })])).toEqual(['body/rows/0/text'])
+  })
+
+  it('takes at most 20 own rows and 2 logos', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, index) => own({ id: `o${index}` }))
+    expect(paths(many(20), { logos: [{ fileId: 'a' }, { fileId: 'b' }] })).toEqual([])
+    expect(paths(many(21), { logos: [{ fileId: 'a' }, { fileId: 'b' }, { fileId: 'c' }] })).toEqual(['body/rows', 'body/logos'])
+  })
+
+  it('keeps a row clean: trimmed, an empty field name the default words, a typed row without a fixed text', () => {
+    expect(cleanMarkRow(field({ name: '  ' }))).toEqual(field())
+    expect(cleanMarkRow(own({ name: ' Season ', text: 'old text' }))).toEqual(own())
+    expect(cleanMarkRow(own({ name: ' ', text: ' Keep dry ', perShipment: false }))).toEqual(own({ name: '', text: 'Keep dry', perShipment: false }))
+  })
+
+  it('an old template (no rows) reads as its fields, all on, in order, not big; a stored empty list stays empty', () => {
+    expect(markRowsOf({ rows: null, fields: ['SHIP_TO', 'SIZES'] })).toEqual([field({ id: 'SHIP_TO', field: 'SHIP_TO' }), field({ id: 'SIZES', field: 'SIZES' })])
+    expect(markRowsOf({ rows: [], fields: ['SHIP_TO'] })).toEqual([])
+    expect(fieldsOfRows([field({ on: false }), own(), field({ id: 'g', field: 'BATCH' })])).toEqual(['BATCH'])
+  })
+
+  it("a logo is a stored PNG or JPEG of the company, or of this customer on its own label: never another customer's (the brand wall)", () => {
+    const file = (values: Partial<MarkLogoFile> = {}): MarkLogoFile => ({ status: 'AVAILABLE', contentType: 'image/png', sizeBytes: 2000, companyId: 'C1', recordType: 'Company', recordId: 'C1', partyId: null, ...values })
+    const ofBrandA = file({ recordType: 'Party', recordId: 'A' })
+    expect(markLogoUsable(file(), 'C1', null)).toBe(true)
+    expect(markLogoUsable(file({ recordType: 'CompanyBranding' }), 'C1', 'A')).toBe(true)
+    expect(markLogoUsable(ofBrandA, 'C1', 'A')).toBe(true)
+    expect(markLogoUsable(ofBrandA, 'C1', 'B')).toBe(false)
+    expect(markLogoUsable(ofBrandA, 'C1', null)).toBe(false)
+    expect(markLogoUsable(file({ partyId: 'A' }), 'C1', 'B')).toBe(false)
+    expect(markLogoUsable(file({ companyId: 'C2', recordId: 'C2' }), 'C1', null)).toBe(false)
+    expect(markLogoUsable(file({ recordType: 'SalesOrder', recordId: 'S1' }), 'C1', 'A')).toBe(false)
+    for (const values of [{ status: 'PENDING_UPLOAD' }, { contentType: 'application/pdf' }, { sizeBytes: 1024 * 1024 + 1 }]) expect(markLogoUsable(file(values), 'C1', null)).toBe(false)
+  })
+
+  it('the values typed on a shipment: only for rows that ask one, once, up to 120 characters; an empty one goes', () => {
+    const rows = [field(), own({ id: 'season' }), own({ id: 'off', on: false }), own({ id: 'care', text: 'Keep dry', perShipment: false })]
+    expect(perShipmentRowsOf(rows).map((row) => row.id)).toEqual(['season'])
+    expect(markValueProblems(rows, [{ rowId: 'season', value: 'x'.repeat(120) }])).toEqual([])
+    expect(markValueProblems(rows, [{ rowId: 'season', value: 'x'.repeat(121) }]).map((issue) => issue.path)).toEqual(['body/values/0/value'])
+    expect(markValueProblems(rows, [{ rowId: 'season', value: null }, { rowId: 'season', value: 'a' }, { rowId: 'care', value: 'a' }, { rowId: 'off', value: 'a' }]).map((issue) => issue.path)).toEqual(['body/values/1/rowId', 'body/values/2/rowId', 'body/values/3/rowId'])
+    expect(mergedMarkValues({ season: 'SS27', gone: 'x' }, [{ rowId: 'season', value: ' SS27 ' }])).toEqual({ values: { season: 'SS27', gone: 'x' }, changed: [] })
+    expect(mergedMarkValues({ season: 'SS27' }, [{ rowId: 'season', value: ' ' }])).toEqual({ values: {}, changed: ['season'] })
+    expect(markValuesOf(null)).toEqual({})
+    expect(markValuesOf({ season: 'SS27', bad: 3 })).toEqual({ season: 'SS27' })
   })
 
   it("prints a customer's own live template, else the company's live default, else none", () => {

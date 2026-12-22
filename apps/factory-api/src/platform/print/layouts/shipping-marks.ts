@@ -34,6 +34,10 @@ export const MARKS_LAYOUT = Object.freeze({
 /** The width of a marks PDF page (a 100 mm label). */
 export const MARKS_PAGE_WIDTH_MM = 100
 
+/** "Carton 2 of 3" / "Collo 2 di 3" (box labels: the marks carry the numbers, the layout its words). */
+const titleOf = (marks: CartonMarks): string => (marks.language === 'it' ? `Collo ${marks.box.number} di ${marks.box.count}` : `Carton ${marks.box.number} of ${marks.box.count}`)
+const headingOf = (marks: CartonMarks): string => (marks.language === 'it' ? 'Collo' : 'Carton')
+
 /** The height the marks take, in hundredths of a millimetre (the rows and a bottom margin). */
 function marksHeight(marks: CartonMarks): number {
   const L = MARKS_LAYOUT
@@ -90,8 +94,8 @@ export function marksZpl(marks: CartonMarks, stock: LabelStock, copies = 1): str
     `^PW${width}`,
     `^LL${dots(stock.heightMm * 100)}`,
     '^LH0,0',
-    text(L.heading.y, L.heading.size, marks.heading),
-    text(L.title.y, L.title.size, marks.title),
+    text(L.heading.y, L.heading.size, headingOf(marks)),
+    text(L.title.y, L.title.size, titleOf(marks)),
     `^FO${margin},${dots(L.barcode.y)}^BY${module},3,${barHeight}^BCN,${barHeight},N,N,N^FH^FD${zplText(marks.code)}^FS`,
     text(L.code.y, L.code.size, marks.code),
   ]
@@ -116,7 +120,7 @@ export async function marksPdf(all: readonly CartonMarks[], copies = 1): Promise
     autoFirstPage: false,
     compress: true,
     lang: first.language,
-    info: { Title: printableText(`${first.title} ${first.code}`), Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: new Date(0) },
+    info: { Title: printableText(`${titleOf(first)} ${first.code}`), Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: new Date(0) },
   })
   useFonts(pdf)
   const chunks: Buffer[] = []
@@ -140,8 +144,8 @@ export async function marksPdf(all: readonly CartonMarks[], copies = 1): Promise
     const module = Math.min(pt(L.barcode.module), inner / symbol.modules)
     for (let copy = 0; copy < copies; copy++) {
       pdf.addPage({ size, margin: 0 })
-      line(marks.heading, L.heading.y, L.heading.size)
-      line(marks.title, L.title.y, L.title.size, true)
+      line(headingOf(marks), L.heading.y, L.heading.size)
+      line(titleOf(marks), L.title.y, L.title.size, true)
       for (const bar of symbol.bars) pdf.rect(margin + bar.x * module, pt(L.barcode.y), bar.width * module, pt(L.barcode.height)).fill('#000000')
       line(marks.code, L.code.y, L.code.size, true)
       for (const row of rowsLaidOut(marks)) {
