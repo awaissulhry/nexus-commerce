@@ -2,7 +2,8 @@
 -- keep this file as it is under its new timestamp.
 --
 -- Who worked on the garments of a work order: ONE answer for the database and for apps/factory-api (modules/quality/final/store.ts
--- makersOf reads the same function). ADDITIVE and only stricter: everybody who was a maker stays one. Every refusal stays a
+-- makersOf reads the same function). ADDITIVE, and stricter but for the one question named at the release below: everybody who was a
+-- maker stays one. Every refusal stays a
 -- check_violation (SQLSTATE 23514) of the functions that ask (factory_quality_check_not_maker, unchanged).
 --
 -- NEW here:
