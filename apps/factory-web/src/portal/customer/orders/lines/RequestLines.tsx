@@ -24,6 +24,7 @@ import { usePriceAsk } from '../../prices/agreed/use-price-ask'
 import { portalFileRoutes } from '../api'
 import { uploadFailureOf } from '../ask-model'
 import { usePageWords } from '../page-words'
+import { closedOf } from '../request-record'
 import './portal-lines.css'
 
 /** What the request's page gives its Lines tab. */
@@ -156,7 +157,8 @@ function Lines(host: RequestLinesHost): ReactElement {
   }
   const priceAsk = usePriceAsk(api, draft && stopped === null && mayAsk && record.seesPrices)
   const holding = writes && draftSendHeld(request, { preview: false, offline: false, busy: false })?.key === 'held.problems'
-  const strip = !draft ? t('request.lines.sent') : mayDraft ? null : t('lines.draftHeld')
+  const closed = closedOf(request.status)
+  const strip = closed ? t(`request.closed.${closed}.lines`) : !draft ? t(request.designStarted ? 'request.lines.started' : 'request.lines.sent') : mayDraft ? null : t('lines.draftHeld')
 
   return (
     <div className="fw-pord-lines">

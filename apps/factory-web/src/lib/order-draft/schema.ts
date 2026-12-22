@@ -288,6 +288,8 @@ export const requestSchema = z.object({
   updatedAt: z.string(),
   sentAt: z.string().nullable(),
   decidedAt: z.string().nullable(),
+  /** Why the factory said no (REFUSED), in the words it wrote for the customer; null: not refused; absent: an older answer. */
+  refuseReason: z.string().nullable().optional().catch(undefined),
   salesOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
   quote: z.object({ id: z.string(), number: z.string() }).nullable(),
   version: z.number(),

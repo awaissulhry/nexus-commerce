@@ -23,11 +23,29 @@
     "toOrders": "Tornate ai vostri ordini",
     "lines": {
       "sent": "L'ordine è inviato: riprendetelo per modificarlo.",
+      "started": "La fabbrica lavora già al disegno. Per cambiare una riga, scrivete alla fabbrica nella chat.",
       "open": "Aprite l'ordine"
     },
     "look": {
       "draft": "Bozza",
       "nextDraft": "Inviatelo alla fabbrica quando siete pronti."
+    },
+    "closed": {
+      "refused": {
+        "head": "La fabbrica ha detto no",
+        "why": "Perché: {reason}",
+        "noWhy": "Qui non è scritto un motivo.",
+        "next": "Scrivete alla fabbrica, o fate un nuovo ordine.",
+        "lines": "La fabbrica ha detto no a questo ordine: le sue righe non cambiano più."
+      },
+      "withdrawn": {
+        "head": "Questo ordine è stato ritirato",
+        "next": "Fate un nuovo ordine quando vi serve.",
+        "lines": "Questo ordine è stato ritirato: le sue righe non cambiano più."
+      },
+      "stop": "Questo ordine non va avanti.",
+      "write": "Scrivete alla fabbrica",
+      "newOrder": "Nuovo ordine"
     }
   },
   "changes": {
@@ -40,7 +58,11 @@
         "ask": "**Sì, con una richiesta.** Voi chiedete; la fabbrica dice sì o no.",
         "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso.",
         "partly": "**In parte.** Ciò che è partito è un reso; per il resto, scrivete alla fabbrica nella chat.",
-        "free": "**Sì, liberamente.** Cambiate l’ordine finché la fabbrica non lo conferma."
+        "free": "**Sì, finché la fabbrica non risponde.** Riprendetelo, cambiatelo, inviatelo di nuovo.",
+        "draft": "**Sì, liberamente.** Non l’avete ancora inviato.",
+        "started": "**Solo con il sì della fabbrica.** Lavora già al disegno. Scrivete alla fabbrica nella chat.",
+        "refused": "**No.** La fabbrica ha detto no a questo ordine.",
+        "withdrawn": "**No.** Questo ordine è stato ritirato."
       },
       "next": {
         "printed": "quando il disegno è sui capi",
@@ -70,13 +92,17 @@
         "waiting": "Accettate la modifica, per favore",
         "notConfirmed": "Non ancora confermato",
         "design": "Il disegno aspetta l’approvazione",
-        "agreed": "D’accordo"
+        "agreed": "D’accordo",
+        "refused": "Non concordato",
+        "withdrawn": "Ritirato"
       },
       "sentence": {
         "waiting": "La fabbrica ha cambiato il vostro ordine e vi chiede di accettarlo.",
         "notConfirmed": "La fabbrica non ha ancora confermato l’ordine.",
         "design": "Voi e la fabbrica siete d’accordo su questo ordine. Il disegno aspetta ancora la vostra approvazione.",
-        "agreed": "Voi e la fabbrica siete d’accordo su questo ordine."
+        "agreed": "Voi e la fabbrica siete d’accordo su questo ordine.",
+        "refused": "La fabbrica ha detto no a questo ordine.",
+        "withdrawn": "Questo ordine è stato ritirato."
       },
       "confirmed": "La conferma della fabbrica",
       "byFactory": "La fabbrica · {date}",

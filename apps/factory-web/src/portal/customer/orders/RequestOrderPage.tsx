@@ -28,7 +28,7 @@ import { isEmailKind } from '../requests/model' // FR-10 (R2 #3): `?k=email`
 import { NS, recordHref } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOfDraft } from './picture'
-import { readRequestRoute, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record' // next round B12: readRequestRoute
+import { changesStageOf, readRequestRoute, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record' // next round B12: readRequestRoute
 import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
 import { saveBytes, useOffline } from './hooks'
 // ---- owr-portal-fb (PORTAL.md H7 · H8 · L12 · L31): the confirmed order's body on the request's reads, its parts reused
@@ -136,7 +136,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const preview = frame.me.preview
   const locale = useLocale() // owb-f1d; owr-s2-22: also the language of the sent order's own number in the title
   const shown = useMemo(() => (record ? requestFrameOf(record, { orderName: t('request.name'), locale }, { mayOrder: can('portal.orderRequests.manage'), mayDraft: can('portal.orderDrafts.edit'), preview }) : null), [record, t, locale, preview, frame.me.permissions])
-  const tab = requestTabOf(search?.get('tab'), shown?.seesPrices ?? false)
+  const tab = requestTabOf(search?.get('tab'), shown?.seesPrices ?? false, shown?.closed != null)
   const href = `${frame.prefix}/orders/requests/${encodeURIComponent(id)}`
   const [notice, setNotice] = useState<RequestOrderViewModel['notice']>(null)
   const [changesOpen, setChangesOpen] = useState(false)
@@ -447,6 +447,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             sheets,
             book: book.model,
             held,
+            newOrderHref: shown.closed && !preview && (can('portal.orderRequests.manage') || can('portal.orderDrafts.edit')) ? `${frame.prefix}/orders/new` : null, // the Orders page's own rule
             files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture, tiles: fileTiles.model },
           }
         : null,
@@ -465,6 +466,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           // the brand's book, the Files tab's doors and the ONE viewer.
           ...(shown?.may.picture ? { onPicture: () => setPictureOpen(true) } : {}),
           onMockupBig: mockupBig.open,
+          ...(shown?.closed && chat && !preview ? { onWrite: chat } : {}),
           onAsk: () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined),
           // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press on a Draft / Sent order (who may write in the chat).
           ...(shown && (shown.status === 'DRAFT' || shown.status === 'SENT') && can('portal.comment') && !preview ? { onDesignerHelp: () => void helpDesigner() } : {}),
@@ -486,7 +488,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
         }}
       />
       {/* owr-portal-fb (L12; P/app.js `ochanges` → rec.js changesWindow): "All changes" opens the confirmed order's four-part window — Waiting ·
-          Can it still change? ("Yes, freely…": before the factory confirms) · Your agreement (Not confirmed yet · Your order · Sent by …) · What
+          Can it still change? (until the factory answers: take it back, change it, send it again) · Your agreement (Not confirmed yet · Your order · Sent by …) · What
           changed (the request's ONE log). No "Ask for a change…" before Confirm. */}
       {changesOpen && shown ? (
         <AsksChangesWindow
@@ -494,7 +496,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             open: true,
             title: shown.title,
             record: { seesPrices: shown.seesPrices, milestones: [], order: { status: 'REQUESTED', reconfirmNeeded: false, design: null, orderDate: record?.request.createdAt ?? '' } },
-            stage: 'pre',
+            stage: changesStageOf(shown, record?.request.designStarted === true),
             sent: sentNow && sentRow ? { at: sentRow.at, who: sentRow.who } : null,
             you: waiting.you,
             factory: waiting.factory,
