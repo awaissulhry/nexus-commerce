@@ -142,10 +142,18 @@
     "noteNotReady": "{number} è imballata. Il documento di trasporto ora non si può stampare. Tra un minuto apri il menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
     "beforeTheDriver": "Il documento non è uscito: stampalo prima che l'autista vada via.",
     "waitsAsked": "Non può ancora partire: il cliente è oltre il fido. Il sì è stato chiesto.",
-    "waitsToAsk": "Non può ancora partire: il cliente è oltre il fido. Chiedi un sì all'amministrazione."
+    "waitsToAsk": "Non può ancora partire: il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
+    "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino."
   },
   "papers": {
     "title": "Documenti",
     "stops": "Manca un documento di legge: puoi imballare ora, parte quando il documento c’è"
+  },
+  "back": {
+    "title": "Riaprire {number}?",
+    "act": "Annulla e riapri",
+    "note": "Il documento di trasporto {note} viene annullato per sempre. Il numero resta usato.",
+    "label": "L'etichetta del corriere viene restituita.",
+    "open": "La scatola è di nuovo aperta, e la imballi un’altra volta."
   }
 }

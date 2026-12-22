@@ -10,7 +10,7 @@ import { askWords, type NeededPaper } from '@nexus/factory-domain/shipping/paper
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { heldRoles } from '../../../platform/auth/roles/access'
+import { heldRolesOf } from '../../../platform/auth/roles/access'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { followInCommand } from '../../../platform/threads/followers'
 import { assertMay, officeContextOf } from '../access'
@@ -20,7 +20,7 @@ import { askedOn, openAskOf, titlesOf } from './read'
 
 /**
  * "Ask Quality…": who packs may not make a paper of the law, and need not know who does. One press gives ONE task (platform/tasks) to the
- * first person who may make it, on the product for a paper of the law (it is made there), on the shipment for a customs paper; their bell
+ * person whose work it is (the narrowest role that may make it), on the product for a paper of the law (it is made there), on the shipment for a customs paper; their bell
  * rings. Asked again while it waits: the same task, nobody is asked twice. Nobody may make it: the task waits on the record with no name.
  */
 
@@ -35,15 +35,19 @@ export interface AskBody {
 
 const MAKERS: Readonly<Record<AskBody['paper'], readonly Permission[]>> = { DECLARATION: [DECLARATIONS_MANAGE, DECLARATIONS_GENERATE], LEAFLET: [DECLARATIONS_MANAGE], CUSTOMS_INVOICE: [SHIPPING_CUSTOMS_MANAGE], POSTAL_FORM: [SHIPPING_CUSTOMS_MANAGE], EXPORT_ENTRY: [SHIPPING_CUSTOMS_MANAGE] }
 
-/** The first active person, by name, who may make it and may keep a task on that record; never who asks. */
+/** Whose work it is: an active person who may make it and may keep a task on that record, the one with the narrowest role first; never who asks. */
 async function makerOf(tools: CommandTools, rights: readonly Permission[], scope: ScopedRecord, recordType: string, asker: string): Promise<{ readonly id: string; readonly name: string; readonly locale: string | null } | null> {
   const { tx, now } = tools
   const tenantId = tenantOf(tools.context)
   const people = await tx.user.findMany({ where: { status: 'ACTIVE', id: { not: asker } }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: 200, select: { id: true, displayName: true, locale: true } })
-  for (const person of people) {
-    const actor = { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, person.id, now), true) }
-    if (rights.some((right) => can(actor, right, scope)) && (await mayBeAssigned(tx, tenantId, person.id, scope, true, now, recordType))) return { id: person.id, name: person.displayName, locale: person.locale }
-  }
+  const roles = await heldRolesOf(tx, people.map((person) => person.id), now)
+  const makers = people.flatMap((person) => {
+    const held = roles.get(person.id) ?? []
+    const actor = { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, held, true) }
+    return rights.some((right) => can(actor, right, scope)) ? [{ person, holds: new Set(held.flatMap((entry) => entry.role.permissions)).size }] : []
+  })
+  // Whose work it is before who may do everything: the narrower role first, then by name.
+  for (const { person } of makers.sort((a, b) => a.holds - b.holds)) if (await mayBeAssigned(tx, tenantId, person.id, scope, true, now, recordType)) return { id: person.id, name: person.displayName, locale: person.locale }
   return null
 }
 

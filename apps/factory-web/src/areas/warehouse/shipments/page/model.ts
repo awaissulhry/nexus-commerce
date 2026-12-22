@@ -54,18 +54,24 @@ export function boxesOf(shipment: Pick<Shipment, 'lines' | 'parcels' | 'salesOrd
 }
 
 export interface PageEvent {
-  readonly key: 'made' | 'packed' | 'note' | 'left' | 'arrived' | 'cancelled'
+  readonly key: 'made' | 'packed' | 'note' | 'left' | 'arrived' | 'cancelled' | 'back'
   readonly at: string
   readonly number?: string
+  /** Why it was taken back, in the person's own words. */
+  readonly why?: string | null
 }
 
 /** What happened, the newest first; who did it stands in the history beside the page. */
-export function eventsOf(shipment: Pick<Shipment, 'createdAt' | 'packedAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt'>, note: { readonly number: string; readonly at: string } | null): PageEvent[] {
+export function eventsOf(shipment: Pick<Shipment, 'createdAt' | 'packedAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | 'cameBack'>, note: { readonly number: string; readonly at: string } | null): PageEvent[] {
   const out: PageEvent[] = [{ key: 'made', at: shipment.createdAt }]
   if (shipment.packedAt) out.push({ key: 'packed', at: shipment.packedAt })
   if (note) out.push({ key: 'note', at: note.at, number: note.number })
   if (shipment.shippedAt) out.push({ key: 'left', at: shipment.shippedAt })
   if (shipment.deliveredAt) out.push({ key: 'arrived', at: shipment.deliveredAt })
+  for (const back of shipment.cameBack ?? []) {
+    if (back.leftAt) out.push({ key: 'left', at: back.leftAt })
+    out.push({ key: 'back', at: back.at, why: back.reason })
+  }
   if (shipment.cancelledAt) out.push({ key: 'cancelled', at: shipment.cancelledAt })
   return out.map((event, index) => ({ event, index })).sort((a, b) => b.event.at.localeCompare(a.event.at) || b.index - a.index).map(({ event }) => event)
 }

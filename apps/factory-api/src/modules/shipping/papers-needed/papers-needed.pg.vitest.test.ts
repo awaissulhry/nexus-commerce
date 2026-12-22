@@ -14,6 +14,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { getExport } from '../customs/export'
+import { paperCameHandler } from './came'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 
 /**
@@ -117,12 +118,12 @@ describe('customs from the country the box leaves', () => {
   it('Pakistan to Germany is an export, and asks for no EORI; Italy to Germany stays in the EU', async () => {
     const { id } = await draft('52')
     await goesTo(id, 'DE')
-    expect((await papersOf(id)).customs).toEqual({ from: 'IT', fromSaid: true, site: null, to: 'DE', destination: 'EU', by: 'AGENT' })
+    expect((await papersOf(id)).customs).toEqual({ from: 'IT', fromSaid: true, other: null, site: null, to: 'DE', destination: 'EU', by: 'AGENT', ownRules: false })
     expect(await exportOf(id)).toMatchObject({ needed: false, papers: { held: 'NOT_EXPORT' } })
     await siteIn('PK')
     try {
       const away = await papersOf(id)
-      expect(away.customs).toEqual({ from: 'PK', fromSaid: true, site: null, to: 'DE', destination: 'EXPORT', by: 'AGENT' })
+      expect(away.customs).toEqual({ from: 'PK', fromSaid: true, other: null, site: null, to: 'DE', destination: 'EXPORT', by: 'AGENT', ownRules: false })
       expect(said(away.papers).slice(-2)).toEqual(['CUSTOMS_INVOICE MISSING CUSTOMS mine', 'EXPORT_ENTRY AGENT AGENT'])
       expect(away.stops).toBe(0)
       const tab = await exportOf(id)
@@ -214,6 +215,32 @@ describe('out of our warehouse the next border counts', () => {
   })
 })
 
+describe('an ask is over when its paper comes', () => {
+  const statusOf = async (id: string) => (await w.admin<Json>(`SELECT status::text AS status FROM "Task" WHERE id = $1`, [id]))[0]!.status
+  const happened = (type: string, payload: Json) => paperCameHandler().handle({ eventId: newId(), type, version: 1, tenantId: w.tenantId, occurredAt: new Date().toISOString(), payload } as never, { caller: w.system, attempt: 1 } as never)
+
+  it('a paper of the law, by whoever issued it; the other one asked for stays open', async () => {
+    const { id } = await draft('52')
+    const [{ styleId }] = (await w.admin<Json>(`SELECT o."styleId" FROM "ShipmentLine" l JOIN "WorkOrder" o ON o.id = l."workOrderId" WHERE l."shipmentId" = $1`, [id])) as [Json]
+    await w.force(`UPDATE "Task" SET status = 'CANCELLED', "closedAt" = now() WHERE "recordId" = $1 AND status = 'OPEN'`, [styleId]).catch(() => w.force(`DELETE FROM "Task" WHERE "recordId" = $1`, [styleId]))
+    const [declaration, leaflet] = [await post('/shipping/papers-needed/ask', { paper: 'DECLARATION', styleId, shipmentId: id }), await post('/shipping/papers-needed/ask', { paper: 'LEAFLET', styleId, shipmentId: id })]
+    expect([declaration.status, leaflet.status]).toEqual([201, 201])
+    await happened('style.compliance_document_issued', { styleId, kind: 'DECLARATION_OF_CONFORMITY', code: 'X', documentId: newId(), language: 'it', revision: 1, fileId: newId(), supersededDocumentIds: [] })
+    expect([await statusOf(declaration.body.taskId), await statusOf(leaflet.body.taskId)]).toEqual(['DONE', 'OPEN'])
+  })
+
+  it('a customs paper of a shipment that is cancelled is waited for no more', async () => {
+    const { id } = await draft('54')
+    await goesTo(id, 'CH')
+    const asked = await post('/shipping/papers-needed/ask', { paper: 'CUSTOMS_INVOICE', shipmentId: id })
+    expect(asked.status, asked.text).toBe(201)
+    await happened('shipment.status_changed', { shipmentId: id, number: 'SEED', from: 'DRAFT', to: 'PACKED', partyId: w.alpha })
+    expect(await statusOf(asked.body.taskId)).toBe('OPEN')
+    await happened('shipment.status_changed', { shipmentId: id, number: 'SEED', from: 'DRAFT', to: 'CANCELLED', partyId: w.alpha })
+    expect(await statusOf(asked.body.taskId)).toBe('DONE')
+  })
+})
+
 describe('a paper of the EU’s law for goods that go outside the EU', () => {
   it('stops nothing: whoever lets the goods leave says why they go without it; for the EU it stops as ever', async () => {
     const cell = await w.release(w.lines.alpha2.RED, '54', 1)
@@ -232,5 +259,50 @@ describe('a paper of the EU’s law for goods that go outside the EU', () => {
     expect((await leave()).body.error.issues.map((issue: Json) => issue.path)).toEqual(['override/PPE_PAPERS_NOT_ON_FILE'])
     const gone = await leave({ override: { reason: 'The law there asks other papers', codes: ['PPE_PAPERS_NOT_ON_FILE'] } })
     expect(gone.status, gone.text).toBe(200)
+  })
+})
+
+describe('the country a box starts from, not only where it goes', () => {
+  it.each([
+    ['IT', 'IT', 'DOMESTIC'],
+    ['IT', 'PK', 'EXPORT'],
+    ['PK', 'IT', 'EXPORT'],
+    ['PK', 'PK', 'DOMESTIC'],
+  ] as const)('%s to %s: %s', async (from, to, destination) => {
+    const [before] = (await w.admin<Json>(`SELECT s.address, c.country FROM "Site" s JOIN "Company" c ON c.id = s."companyId" WHERE s.id = $1`, [w.siteId])) as [Json]
+    try {
+      await w.force(`UPDATE "Site" SET address = coalesce(address, '{}'::jsonb) || jsonb_build_object('country', $2::text) WHERE id = $1`, [w.siteId, from])
+      await w.force(`UPDATE "Company" SET country = $2 WHERE id = $1`, [w.companyId, from])
+      const { id } = await draft('50')
+      await goesTo(id, to)
+      const papers = await papersOf(id)
+      const border = destination === 'EXPORT'
+      expect(papers.customs).toMatchObject({ from, fromSaid: true, other: null, to, destination })
+      expect(papers.papers.filter((row: Json) => row.paper === 'CUSTOMS_INVOICE').map((row: Json) => row.state)).toEqual(border ? ['MISSING'] : [])
+      // The shipment's papers and the driver's pack say the same: over a border they ask for the commercial invoice.
+      const page = await exportOf(id)
+      expect([page.from, page.destination.class, page.needed]).toEqual([from, destination, border])
+      const pack = (await get(`/shipping/shipments/${id}/pack`)).body
+      expect(pack.parts.find((part: Json) => part.kind === 'COMMERCIAL_INVOICE').state).toBe(border ? 'MISSING' : 'NONE')
+      // From outside the EU no EORI is asked and nothing is kept for an intra-EU sale.
+      const proof = (await get(`/shipping/shipments/${id}/evidence`)).body
+      expect(JSON.stringify(proof)).not.toContain('"needed":true')
+    } finally {
+      await w.force(`UPDATE "Site" SET address = $2::jsonb WHERE id = $1`, [w.siteId, before.address === null ? null : JSON.stringify(before.address)])
+      await w.force(`UPDATE "Company" SET country = $2 WHERE id = $1`, [w.companyId, before.country])
+    }
+  })
+
+  it('a site that still says Italy while its company stands elsewhere: the page says which one it took', async () => {
+    const [before] = (await w.admin<Json>(`SELECT s.address, s.name, c.country FROM "Site" s JOIN "Company" c ON c.id = s."companyId" WHERE s.id = $1`, [w.siteId])) as [Json]
+    try {
+      await w.force(`UPDATE "Site" SET address = coalesce(address, '{}'::jsonb) || '{"country": "IT"}'::jsonb WHERE id = $1`, [w.siteId])
+      await w.force(`UPDATE "Company" SET country = 'PK' WHERE id = $1`, [w.companyId])
+      const { id } = await draft('50')
+      expect((await papersOf(id)).customs).toMatchObject({ from: 'IT', fromSaid: true, other: 'PK', site: before.name })
+    } finally {
+      await w.force(`UPDATE "Site" SET address = $2::jsonb WHERE id = $1`, [w.siteId, before.address === null ? null : JSON.stringify(before.address)])
+      await w.force(`UPDATE "Company" SET country = $2 WHERE id = $1`, [w.companyId, before.country])
+    }
   })
 })

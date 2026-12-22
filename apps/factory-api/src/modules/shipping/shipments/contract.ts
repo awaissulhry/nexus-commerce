@@ -186,6 +186,8 @@ export const listShipmentsContract = defineContract({
           ddtRequired: z.boolean(),
           /** It travels with its invoice instead of a note, and the invoice is made: once it left it is not taken back. */
           invoiceTravels: z.boolean(),
+          /** Packed, and its note says another day than today at the site: a new one is offered when it leaves. */
+          noteDay: z.string().nullable(),
           /** The package a customer asked for that it carries, by the customer's own number; null: the office planned it. */
           package: output({ id: id(), seq: z.number().int().nullable() }).nullable(),
           packedAt: instant().nullable(),

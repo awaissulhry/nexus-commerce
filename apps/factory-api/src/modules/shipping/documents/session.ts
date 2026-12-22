@@ -7,7 +7,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { linkSessionOf, linkUnavailable, type LinkSession } from '../../../platform/links/authenticator'
 import { useLink } from '../../../platform/links/use'
 import { readShipment } from '../store'
-import { documentsCommand, readDocuments, sharedFilesOf } from './read'
+import { annulledNotesOf, documentsCommand, readDocuments, sharedFilesOf } from './read'
 import { walledForOutside } from '../../../platform/files/content-wall' // fix-wall-1
 
 /**
@@ -51,7 +51,7 @@ export async function linkDocumentsOf(request: FastifyRequest) {
   const system = systemCallerOf(request)(link.tenantId)
   const documents = await system.withClient(async (client) => {
     const shipment = await readShipment(client, link.record.id)
-    return shipment ? (await readDocuments(client, shipment)).documents.documents : []
+    return shipment ? { now: (await readDocuments(client, shipment)).documents.documents, annulled: await annulledNotesOf(client, shipment.id) } : { now: [], annulled: [] }
   })
   return {
     shipment: {
@@ -61,7 +61,7 @@ export async function linkDocumentsOf(request: FastifyRequest) {
       deliveredAt: seen.shipment.deliveredAt ? toUtcIso(seen.shipment.deliveredAt) : null,
     },
     link: { expiresAt: toUtcIso(link.expiresAt), usesLeft: Math.max(0, link.maxUses - link.uses) },
-    documents: linkDocuments(seen.shared, documents).map((entry) => ({ ...entry, style: entry.style ? { ...entry.style } : null })),
+    documents: linkDocuments(seen.shared, documents.now, documents.annulled).map((entry) => ({ ...entry, style: entry.style ? { ...entry.style } : null })),
   }
 }
 

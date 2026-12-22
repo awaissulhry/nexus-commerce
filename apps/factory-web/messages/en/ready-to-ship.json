@@ -109,7 +109,11 @@
     },
     "invoiceTravels": "its invoice travels with it: once it left, it comes back only as a return",
     "notArrived": "It did not arrive…",
-    "track": "Follow it at {name}"
+    "track": "Follow it at {name}",
+    "by": {
+      "OUR_DRIVER": "our driver",
+      "THEY_COLLECT": "they collect it"
+    }
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",

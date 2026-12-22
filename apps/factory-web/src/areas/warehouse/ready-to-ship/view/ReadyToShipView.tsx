@@ -51,6 +51,8 @@ export interface ReadyToShipViewModel {
   readonly busy: boolean
   /** Pack and pack anyway: the window "Pack…" (shipping.pack). */
   readonly pack?: boolean
+  /** The company's sites by id, when it has more than one: a row then says where it stands. */
+  readonly siteNames?: ReadonlyMap<string, string> | null
   /** A shipment that left may be taken back (shipping.ship.undo). */
   readonly mayTakeBack?: boolean
   /** An arrival may be taken back (shipping.delivery.undo). */
@@ -129,6 +131,8 @@ export function ReadyToShipView({ model, actions = {} }: { model: ReadyToShipVie
           </span>
         </div>
         <div className="fw-rts-body" {...tabPanelProps('shipping', model.tab)}>
+          {/* The packages count under "To send" on every tab: their part stays, hidden, while another tab is open. */}
+          {model.tab === 'send' ? null : <div hidden>{model.top}</div>}
           {model.tab === 'send' ? <ToSend model={model} actions={actions} filter={filter} /> : model.tab === 'warehouse' ? model.warehouse : <Rows model={model} actions={actions} filter={filter} />}
         </div>
       </div>
@@ -191,7 +195,7 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
               <span className="fw-rts-gacts">
                 {go.map((group) => (
                   <Button key={group.key} size="sm" wrap heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.(group.rows)}>
-                    <CheckCheck size={14} aria-hidden /> {t(group.by.name === null && group.by.kind === 'COURIER' ? 'act.theyLeft.COURIER_none' : `act.theyLeft.${group.by.kind}`, { count: group.rows.length, name: group.by.name ?? '' })}
+                    <CheckCheck size={14} aria-hidden /> {t(group.by.name === null && group.by.kind === 'COURIER' ? 'act.theyLeft.COURIER_none' : `act.theyLeft.${group.by.kind}`, { count: group.rows.length, name: group.by.name ?? '' })}{group.siteId && model.siteNames?.get(group.siteId) ? ` · ${model.siteNames.get(group.siteId)}` : ''}
                   </Button>
                 ))}
               </span>
@@ -346,9 +350,10 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
   // At most what the row's state asks: what is in it, who brings it, and the one day that counts.
   const small = [
     row.number,
+    model.siteNames?.get(row.siteId) ?? null,
     `${t('ships.pieces', { count: row.garments })}${row.parcels > 0 ? ` · ${t('ships.boxes', { count: row.parcels })}` : ''}${row.weightKg !== null ? ` · ${kg(row.weightKg, locale)} kg` : ''}`,
     row.to.kind === 'customer' ? null : t(row.to.kind === 'warehouse' ? 'ships.toWarehouse' : 'ships.direct', { name: row.to.name }) + (row.leg === 'SENT_ON' ? ` · ${t('ships.sentOn')}` : ''),
-    row.carrier ?? (row.status === 'DRAFT' ? null : t('ships.noCarrier')),
+    row.by.kind === 'COURIER' ? (row.carrier ?? (row.status === 'DRAFT' ? null : t('ships.noCarrier'))) : t(`ships.by.${row.by.kind}`),
     row.status === 'PACKED' && row.paper === 'THERE' && row.packedAt ? t('ships.paperAt', { day: formatDate(row.packedAt, { locale }) }) : null,
     row.status === 'PACKED' && row.noWayBack ? t('ships.invoiceTravels') : null,
     row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
@@ -357,7 +362,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
   ].filter((part): part is string => part !== null)
   const more: MenuItemDef[] = [
     { id: 'open', label: t('ships.openIt'), icon: <Package size={14} aria-hidden />, href },
-    ...(row.status === 'PACKED' && model.pack ? [{ id: 'papers', label: t('ships.papers'), icon: <Printer size={14} aria-hidden />, onSelect: () => actions.onPapers?.(row) }] : []),
+    ...((row.status === 'PACKED' || row.status === 'SHIPPED') && model.pack ? [{ id: 'papers', label: t('ships.papers'), icon: <Printer size={14} aria-hidden />, onSelect: () => actions.onPapers?.(row) }] : []),
     ...(row.status === 'PACKED' && model.pack ? [{ id: 'back', label: t('ships.takeBackPaper'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
     ...(row.status === 'SHIPPED' && model.mayTakeBack ? [{ id: 'back', label: t('ships.takeBack'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
     ...(row.status === 'DELIVERED' && model.mayTakeBackArrival ? [{ id: 'back', label: t(row.fetched ? 'ships.takeBack' : 'ships.notArrived'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),

@@ -5,6 +5,7 @@ import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domai
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { packingListProblems } from '@nexus/factory-domain/shipping/packing/versions'
 import {
@@ -28,6 +29,8 @@ import { sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1
 import type { FilesRuntime } from '../../../platform/files/service'
 import { assertMay, shippingContextOf, type ShippingContext } from '../access'
 import { tenantOf } from '../cells'
+import { countryOf, leavingFrom, shipToPlace } from '../customs/facts'
+import { wayOf } from '../warehouse-leg/way'
 import { liveDdtOf, pdfFileIdOf } from '../ddt/store'
 import { labelFilesOf, readLabelParcels } from '../labels/store'
 import { packingList, packingListFingerprint } from '../shipments/packing-list'
@@ -107,6 +110,12 @@ async function newestOf(db: CommandTx, shipmentId: string, kind: 'COMMERCIAL_INV
   return { number: row.number, file }
 }
 
+/** Whether the goods cross a customs border on their way now. */
+async function crossesBorder(db: CommandTx, shipment: ShipmentHeader): Promise<boolean> {
+  const way = await wayOf(db, shipment)
+  return destinationClassOf(countryOf(way.shipTo), (await leavingFrom(db, way.siteId)).from, shipToPlace(way.shipTo)) === 'EXPORT'
+}
+
 /** Every part of the pack as the papers stand (read by the office caller, or the tenant's system for a floor device). */
 async function readParts(db: CommandTx, shipment: ShipmentHeader, seesPrices: boolean): Promise<Part[]> {
   const parts: Part[] = []
@@ -155,7 +164,8 @@ async function readParts(db: CommandTx, shipment: ShipmentHeader, seesPrices: bo
   // The priced papers: only for one who sees prices.
   for (const kind of ['COMMERCIAL_INVOICE', 'PROFORMA'] as const) {
     const newest = await newestOf(db, shipment.id, kind)
-    if (!newest?.file) parts.push(notReady(kind, 'NONE'))
+    // Over a customs border the commercial invoice is asked for, whoever makes it: a box from outside the EU has one also for Italy.
+    if (!newest?.file) parts.push(kind === 'COMMERCIAL_INVOICE' && (await crossesBorder(db, shipment)) ? notReady(kind, 'MISSING', 'The goods cross a customs border: the office makes the commercial invoice first.') : notReady(kind, 'NONE'))
     else if (!mayHave(kind, seesPrices)) parts.push(notReady(kind, 'NOT_SHOWN', NOT_SHOWN_WORDS))
     else parts.push(ready(kind, [newest.file], newest.number))
   }

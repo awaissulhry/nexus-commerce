@@ -15,6 +15,10 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { linkDocuments } from '@nexus/factory-domain/shipping/documents/documents'
+import { shipDocumentsHandler } from '../documents/handler'
+import { annulledNotesOf, readDocuments, sharedFilesOf } from '../documents/read'
+import { readShipment } from '../store'
 import { runCloseDays } from '../manifest/close-days'
 import { customerNoticeHandler } from '../notices/handler'
 import { takenBackNoticeHandler } from '../notices/taken-back'
@@ -142,6 +146,38 @@ describe('what the customer hears', () => {
     expect(counts()).toEqual([notices * 2, links * 2, 1])
   })
 
+  it('the quality contact, told only by the papers’ mail, hears it too; the next leaving brings its papers again, and the old note is marked', async () => {
+    const id = await left(1, '54')
+    // Only a quality contact: no notice and no link to follow goes to them, the link to the papers does.
+    const contact = newId()
+    await w.force(`UPDATE "PartyContact" SET status = 'ARCHIVED', "archivedAt" = now() WHERE "partyId" = $1 AND status = 'ACTIVE'`, [w.alpha]).catch(() => w.force(`UPDATE "PartyContact" SET status = 'ARCHIVED' WHERE "partyId" = $1 AND status = 'ACTIVE'`, [w.alpha]))
+    await w.force(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email, roles, status) SELECT $1, "tenantId", id, 'Seed Quality', 'quality@seed-racing.example', ARRAY['QUALITY']::"PartyContactRole"[], 'ACTIVE' FROM "Party" WHERE id = $2`, [contact, w.alpha])
+    // This world only has an address for notices; the papers go out on the shipment's own conversation.
+    await w.force(`INSERT INTO "EmailIdentity" SELECT * FROM jsonb_populate_record(NULL::"EmailIdentity", (SELECT to_jsonb(e) || jsonb_build_object('id', $1::uuid, 'kind', 'CONVERSATION', 'fromAddress', 'talk@' || e.domain, 'isDefault', true) FROM "EmailIdentity" e WHERE e."companyId" = $2 LIMIT 1))`, [newId(), w.companyId])
+    const papers = shipDocumentsHandler({ files: () => files })
+    const linksOf = async () => (await w.admin<Json>(`SELECT count(*)::int AS n FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'DOCUMENT_VIEW'`, [id]))[0]!.n as number
+    const heard = () => mails('shipping.taken_back').filter((mail) => mail.raw.includes('quality@seed-racing.example')).length
+    await handle(papers, id, 'PACKED', 'SHIPPED')
+    expect(await linksOf()).toBe(1)
+    expect((await door(id)).told).toBe(true)
+    expect((await back(id)).status).toBe(200)
+    await handle(takenBackNoticeHandler(), id, 'SHIPPED', 'PACKED')
+    expect(heard()).toBe(1)
+
+    // Its note is annulled and made again; it leaves with the new one.
+    expect((await post(`/shipping/packing/${id}/take-back`, {})).status).toBe(200)
+    expect((await post(`/shipping/packing/${id}/finish`, {})).status).toBe(200)
+    expect((await post(`/shipping/shipments/${id}/ship`, {})).status).toBe(200)
+    await handle(papers, id, 'PACKED', 'SHIPPED')
+    expect(await linksOf()).toBe(2)
+    const shared = await w.system.withClient((client) => sharedFilesOf(client, { id, partyId: w.alpha }))
+    const annulled = await w.system.withClient((client) => annulledNotesOf(client, id))
+    const listed = linkDocuments(shared, (await w.system.withClient(async (client) => (await readDocuments(client, (await readShipment(client, id))!)).documents.documents)), annulled).filter((document) => document.kind === 'DDT')
+    expect(listed.map((document) => document.annulled)).toEqual([false, true])
+    expect(listed[1]!.number).toBe(annulled[0]!.number)
+    expect(listed[0]!.number).not.toBe(annulled[0]!.number)
+  })
+
   it('an Undo before anybody was told says nothing at all', async () => {
     const id = await left(0, '54')
     const before = w.h.ses.mails.length
@@ -192,6 +228,19 @@ describe('goods the customer fetches', () => {
     expect((await leave(id)).status).toBe(200)
     await happened(id, 'PACKED', 'SHIPPED')
     expect((await row(id)).status).toBe('DELIVERED')
+
+    // One press brings both back, or nothing: a stop of the leaving leaves the delivery as it was.
+    const both = (codes: string[]) => post(`/shipping/shipments/${id}/undo-delivered`, { here: true, override: { reason, codes } })
+    const half = await both(['DELIVERY_UNDO'])
+    expect([half.status, half.body.error.issues[0].path]).toEqual([409, 'override/SHIP_UNDO'])
+    expect((await row(id)).status).toBe('DELIVERED')
+    const whole = await both(['DELIVERY_UNDO', 'SHIP_UNDO'])
+    expect([whole.status, whole.body.shipment?.status], whole.text).toEqual([200, 'PACKED'])
+    // A box a courier brought is not here with one press.
+    const brought = await left(0, '52')
+    const refused = await post(`/shipping/shipments/${brought}/undo-delivered`, { here: true, override: { reason, codes: ['DELIVERY_UNDO', 'SHIP_UNDO'] } })
+    expect(refused.status).toBe(409)
+    expect((await row(brought)).status).toBe('SHIPPED')
   })
 })
 
@@ -227,9 +276,43 @@ describe('goods that travel with their invoice', () => {
     expect(stopped.body.error.message).toMatch(/credit/i)
     expect((await row(id)).status).toBe('SHIPPED')
   })
+
+  it('two boxes of one order line: the invoice stops the box it was made for, not the one that left before it', async () => {
+    const plain = async () => {
+      const cell = await w.release(w.lines.alpha2.BLK, '54', 1)
+      const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] })
+      expect(made.status, made.text).toBe(201)
+      const id = made.body.shipment.id as string
+      await w.force(`UPDATE "Shipment" SET "ddtRequired" = false WHERE id = $1`, [id])
+      expect((await post(`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' }, leaves: true })).status).toBe(200)
+      return id
+    }
+    const monday = await plain()
+    await w.force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '1 day', "packedAt" = "packedAt" - interval '1 day' WHERE id = $1`, [monday])
+    const tuesday = await plain()
+    const { invoice } = await createFromShipment(finance(), { shipmentId: tuesday })
+    await w.force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'SEED/T', "issuedAt" = now() WHERE id = $1`, [invoice.id])
+    expect(await door(tuesday)).toMatchObject({ stop: 'TRAVELS_WITH_INVOICE' })
+    expect((await back(tuesday)).status).toBe(409)
+    expect((await row(tuesday)).status).toBe('SHIPPED')
+    expect(await door(monday)).toMatchObject({ held: null })
+    // An invoice nobody made from a shipment may stand for either: both stay gone.
+    await w.force(`UPDATE "AuditLog" SET action = 'invoices.create' WHERE "recordType" = 'Invoice' AND "recordId" = $1 AND action = 'invoices.fromShipment'`, [invoice.id])
+    expect(await door(monday)).toMatchObject({ stop: 'TRAVELS_WITH_INVOICE' })
+    expect((await back(monday)).status).toBe(409)
+  })
 })
 
 describe('what stops it, on any day', () => {
+  it('says the export number that customs have already, before the press; it still comes back', async () => {
+    const id = await left(0, '52')
+    expect(await door(id)).not.toHaveProperty('filed')
+    await w.force(`INSERT INTO "CustomsDeclaration" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", status, mrn, "updatedAt") SELECT $1, s."tenantId", s."companyId", s."siteId", s."partyId", s.id, 'FILED', '26IT00000000000001', now() FROM "Shipment" s WHERE s.id = $2`, [newId(), id])
+    expect(await door(id)).toMatchObject({ held: null, filed: '26IT00000000000001' })
+    const undone = await back(id)
+    expect(undone.status, undone.text).toBe(200)
+  })
+
   it('a sheet a person closed with the driver; a scan of the carrier; the right', async () => {
     const id = await left(1, '50')
     expect((await w.office('planner', 'POST', `/shipping/shipments/${id}/undo-shipped`, { override: { reason, codes: ['SHIP_UNDO'] } })).status).toBe(403)

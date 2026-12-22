@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -18,6 +18,7 @@ import { postMoves } from '../../inventory/ledger/post-moves'
 import { lockInvoicing } from '../../invoicing/from-shipment/locks'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { tenantOf } from '../cells'
+import { zoneOf } from '../ddt/store'
 import { latestStatuses, readTracking, statusMap } from '../labels/store'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
@@ -50,6 +51,8 @@ export interface UndoBody {
   readonly version?: number | undefined
   readonly override?: OverrideInput | undefined
   readonly periodLockOverride?: PeriodLockOverride | undefined
+  /** Of a delivery the customer fetched: the leaving too, in the same command. */
+  readonly here?: boolean | undefined
 }
 
 const SHIP_UNDO_KEY = 'shipping.shipUndo'
@@ -80,11 +83,12 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
   const leg = await legOf(tx, shipment.id)
   const warehouse = leg?.arrivedAt ? await tx.site.findUnique({ where: { id: leg.warehouseSiteId }, select: { name: true } }) : null
   const exited = await tx.customsDeclaration.count({ where: { shipmentId: shipment.id, status: 'EXITED' } })
-  const leftOn = shipment.shippedAt ? businessDate(shipment.shippedAt) : null
+  const zone = await zoneOf(tx, shipment.siteId)
+  const leftOn = shipment.shippedAt ? businessDate(shipment.shippedAt, zone) : null
   return {
     row,
     /** The day it left, when that is not today. */
-    earlier: leftOn !== null && leftOn !== businessDate(now) ? leftOn : null,
+    earlier: leftOn !== null && leftOn !== businessDate(now, zone) ? leftOn : null,
     facts: {
       number: shipment.number,
       status: shipment.status,
@@ -100,6 +104,12 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
   }
 }
 
+/** An export declaration that customs have and that nobody proved the exit of yet. */
+async function filedOf(db: CommandTx, shipmentId: string): Promise<{ filed?: string }> {
+  const filed = await db.customsDeclaration.findFirst({ where: { shipmentId, status: 'FILED' }, select: { mrn: true } })
+  return filed?.mrn ? { filed: filed.mrn } : {}
+}
+
 /** One door's answer: offered (the right and a status it undoes) and, when offered, the first stop in words (null: it may go). */
 export interface UndoDoor {
   readonly offered: boolean
@@ -109,6 +119,8 @@ export interface UndoDoor {
   /** Of the leaving: the day it left, when that is not today; and whether the customer was told that it left (they are told the truth). */
   readonly leftOn?: string | null
   readonly told?: boolean
+  /** The number of its export declaration, when customs have it already: the agent is told to cancel it. */
+  readonly filed?: string
   /** Of the arrival of goods the customer fetched: what stops them from being here again (null: nothing). They left and arrived with one press. */
   readonly here?: { readonly stop: ShipUndoStopCode | null } | null
 }
@@ -128,7 +140,7 @@ export async function undoRead(caller: CommandCaller, shipmentId: string): Promi
     if (mayShip) {
       const { facts, earlier } = await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())
       const [stop] = shipUndoStops(facts)
-      shipped = { offered: true, held: stop?.words ?? null, ...(stop ? { stop: stop.code } : {}), leftOn: earlier, told: await wasToldItLeft(client, shipment) }
+      shipped = { offered: true, held: stop?.words ?? null, ...(stop ? { stop: stop.code } : {}), leftOn: earlier, told: await wasToldItLeft(client, shipment), ...(await filedOf(client, shipment.id)) }
     }
     let delivered: UndoDoor = { offered: false, held: null }
     if (mayDeliver) {
@@ -147,87 +159,118 @@ export async function deliveryUndoFactsOf(tx: CommandTx, shipment: ShipmentHeade
   return { number: shipment.number, status: shipment.status, returnReceived: row.carrierReturnReceivedAt !== null, ddtMissing: row.ddtRequired && !hasDdt }
 }
 
+async function undoShippedInCommand(tools: CommandTools, shipmentId: string, body: UndoBody) {
+  const current = (await readShipment(tools.tx, shipmentId))!
+  // Goods without a note are billed by their order: no invoice of it is made or issued while this is decided.
+  if (!current.ddtRequired) await lockInvoicing(tools.tx, tools.context, 'shipment', await ordersOfShipment(tools.tx, current))
+  const { row, facts, earlier } = await shipUndoFacts(tools, current)
+  const stops = shipUndoStops(facts)
+  if (stops.length > 0) throw new DomainError('conflict', stops.map((stop) => stop.words).join(' '), stops.map((stop) => ({ path: `refusal/${stop.code}`, message: stop.words })))
+  await passChecks(tools, [shipUndoCheck(current.number, earlier)], body.override)
+  const reason = body.override!.reason.trim()
+
+  // The stock: each SHIPMENT move of this leaving reversed (the same cost; its cost of sales with it).
+  const moves = await tools.tx.stockMove.findMany({
+    where: { reason: 'SHIPMENT', reversalOfId: null, shipmentLine: { shipmentId: current.id }, reversals: { none: {} } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  const round = await tools.tx.stockMove.count({ where: { reason: 'SHIPMENT', reversalOfId: { not: null }, shipmentLine: { shipmentId: current.id } } })
+  const note = `Shipment ${current.number} taken back to packed (undo shipped): ${reason}`
+  const reversed = moves.length > 0
+    ? await postMoves(
+        tools,
+        moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom, shipmentLineId: move.shipmentLineId })),
+        { key: `${SHIP_UNDO_KEY}:${current.id}:${round}`, issuePath: () => 'shipment', periodLockOverride: body.periodLockOverride, shipmentUndo: true },
+      )
+    : []
+
+  // Its serials back to RELEASED, still packed (while the shipment is still SHIPPED: the database checks it so).
+  const serials = await tools.tx.garmentSerial.findMany({ where: { shipmentLine: { shipmentId: current.id }, status: 'SHIPPED' }, select: { id: true, serial: true }, orderBy: { serial: 'asc' } })
+  for (const serial of serials) {
+    await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { status: 'RELEASED', version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'shipping.unshipSerial', recordType: 'GarmentSerial', recordId: serial.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'SHIPPED' }, after: { status: 'RELEASED', shipmentId: current.id } })
+  }
+
+  // Problems with its way ("no news of the carrier"): it is not on its way.
+  await resolveOpenInCommand(tools, current.id)
+
+  // The freight the site's rule applied, the evidence awaited and the day's sheet (open, or closed by the app itself): as before the goods left.
+  const ruleFreight = row.freightCharge !== null && row.freightBasis !== 'MANUAL'
+  const letGo = row.manifestId !== null
+  await tools.tx.shipment.update({
+    where: { id: current.id },
+    data: {
+      status: 'PACKED',
+      shippedAt: null,
+      ...(ruleFreight ? { freightCharge: null, freightBasis: null } : {}),
+      ...(row.transportEvidence === 'AWAITED' ? { transportEvidence: 'NOT_NEEDED' } : {}),
+      ...(letGo ? { manifestId: null } : {}),
+    },
+    select: { id: true },
+  })
+  tools.audit({
+    action: 'shipping.shipUndone',
+    recordType: 'Shipment',
+    recordId: current.id,
+    companyId: current.companyId,
+    siteId: current.siteId,
+    before: { status: 'SHIPPED', shippedAt: current.shippedAt?.toISOString() ?? null },
+    after: {
+      status: 'PACKED',
+      ...(earlier ? { leftOn: earlier } : {}),
+      stockMoveIds: reversed.map((move) => move.id),
+      serials: serials.map((serial) => serial.serial),
+      freightCleared: ruleFreight,
+      evidenceCleared: row.transportEvidence === 'AWAITED',
+      manifestLetGo: letGo ? row.manifestId : null,
+    },
+    reason,
+  })
+  tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: 'SHIPPED', to: 'PACKED', partyId: current.partyId } })
+  tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: 'PACKED', change: 'status', partyId: current.partyId } })
+  await noteOnOrders(tools, current, (locale) => undoLineOf({ shipment: current.number, what: 'SHIPPED', reason }, locale))
+  return { id: current.id, number: current.number, stockMoves: reversed.length, serials: serials.length }
+}
+
 /** shipping.ship.undo: "Undo shipped…" (see the file's comment). */
 export async function undoShipped(caller: CommandCaller, shipmentId: string, body: UndoBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_SHIP_UNDO)
   const { result } = await command(
     caller,
     { name: 'shipping.undoShipped', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
-    async (tools) => {
-      const current = (await readShipment(tools.tx, shipment.id))!
-      // Goods without a note are billed by their order: no invoice of it is made or issued while this is decided.
-      if (!current.ddtRequired) await lockInvoicing(tools.tx, tools.context, 'shipment', await ordersOfShipment(tools.tx, current))
-      const { row, facts, earlier } = await shipUndoFacts(tools, current)
-      const stops = shipUndoStops(facts)
-      if (stops.length > 0) throw new DomainError('conflict', stops.map((stop) => stop.words).join(' '), stops.map((stop) => ({ path: `refusal/${stop.code}`, message: stop.words })))
-      await passChecks(tools, [shipUndoCheck(current.number, earlier)], body.override)
-      const reason = body.override!.reason.trim()
-
-      // The stock: each SHIPMENT move of this leaving reversed (the same cost; its cost of sales with it).
-      const moves = await tools.tx.stockMove.findMany({
-        where: { reason: 'SHIPMENT', reversalOfId: null, shipmentLine: { shipmentId: current.id }, reversals: { none: {} } },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      })
-      const round = await tools.tx.stockMove.count({ where: { reason: 'SHIPMENT', reversalOfId: { not: null }, shipmentLine: { shipmentId: current.id } } })
-      const note = `Shipment ${current.number} taken back to packed (undo shipped): ${reason}`
-      const reversed = moves.length > 0
-        ? await postMoves(
-            tools,
-            moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom, shipmentLineId: move.shipmentLineId })),
-            { key: `${SHIP_UNDO_KEY}:${current.id}:${round}`, issuePath: () => 'shipment', periodLockOverride: body.periodLockOverride, shipmentUndo: true },
-          )
-        : []
-
-      // Its serials back to RELEASED, still packed (while the shipment is still SHIPPED: the database checks it so).
-      const serials = await tools.tx.garmentSerial.findMany({ where: { shipmentLine: { shipmentId: current.id }, status: 'SHIPPED' }, select: { id: true, serial: true }, orderBy: { serial: 'asc' } })
-      for (const serial of serials) {
-        await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { status: 'RELEASED', version: { increment: 1 } }, select: { id: true } })
-        tools.audit({ action: 'shipping.unshipSerial', recordType: 'GarmentSerial', recordId: serial.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'SHIPPED' }, after: { status: 'RELEASED', shipmentId: current.id } })
-      }
-
-      // Problems with its way ("no news of the carrier"): it is not on its way.
-      await resolveOpenInCommand(tools, current.id)
-
-      // The freight the site's rule applied, the evidence awaited and the day's sheet (open, or closed by the app itself): as before the goods left.
-      const ruleFreight = row.freightCharge !== null && row.freightBasis !== 'MANUAL'
-      const letGo = row.manifestId !== null
-      await tools.tx.shipment.update({
-        where: { id: current.id },
-        data: {
-          status: 'PACKED',
-          shippedAt: null,
-          ...(ruleFreight ? { freightCharge: null, freightBasis: null } : {}),
-          ...(row.transportEvidence === 'AWAITED' ? { transportEvidence: 'NOT_NEEDED' } : {}),
-          ...(letGo ? { manifestId: null } : {}),
-        },
-        select: { id: true },
-      })
-      tools.audit({
-        action: 'shipping.shipUndone',
-        recordType: 'Shipment',
-        recordId: current.id,
-        companyId: current.companyId,
-        siteId: current.siteId,
-        before: { status: 'SHIPPED', shippedAt: current.shippedAt?.toISOString() ?? null },
-        after: {
-          status: 'PACKED',
-          ...(earlier ? { leftOn: earlier } : {}),
-          stockMoveIds: reversed.map((move) => move.id),
-          serials: serials.map((serial) => serial.serial),
-          freightCleared: ruleFreight,
-          evidenceCleared: row.transportEvidence === 'AWAITED',
-          manifestLetGo: letGo ? row.manifestId : null,
-        },
-        reason,
-      })
-      tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: 'SHIPPED', to: 'PACKED', partyId: current.partyId } })
-      tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: 'PACKED', change: 'status', partyId: current.partyId } })
-      await noteOnOrders(tools, current, (locale) => undoLineOf({ shipment: current.number, what: 'SHIPPED', reason }, locale))
-      return { id: current.id, number: current.number, stockMoves: reversed.length, serials: serials.length }
-    },
+    (tools) => undoShippedInCommand(tools, shipment.id, body),
   )
   const after = (await caller.withClient((client) => readShipment(client, result.id)))!
   return { shipment: { id: after.id, number: after.number, status: after.status, version: after.version }, words: `Shipment ${result.number} is packed again: ${result.stockMoves} stock move(s) reversed, ${result.serials} serial(s) back to released; the DDT stays live.` }
+}
+
+/**
+ * Goods the customer fetched left and arrived with one press, so one command brings both back: here again, or nothing changed. Needs both rights,
+ * and `override` names both codes. Any other delivery keeps its two steps: the goods are on their way again.
+ */
+async function undoFetched(caller: CommandCaller, shipment: ShipmentHeader, body: UndoBody, idempotencyKey?: string) {
+  if (!mayOn(officeContextOf(caller), SHIPPING_SHIP_UNDO, shipment)) throw new ForbiddenError()
+  if (shipment.status !== 'DELIVERED' || shipment.transportBy !== 'RECIPIENT') throw new ConflictError(`Shipment ${shipment.number} was not fetched by the customer: undo its delivery first, then its leaving.`)
+  await command(caller, { name: 'shipping.undoFetched', idempotencyKey, input: { shipmentId: shipment.id, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
+    await undoDeliveredInCommand(tools, shipment.id, body)
+    return undoShippedInCommand(tools, shipment.id, body)
+  })
+  const after = (await caller.withClient((client) => readShipment(client, shipment.id)))!
+  return { shipment: { id: after.id, number: after.number, status: after.status, version: after.version }, words: `Shipment ${after.number} is here again: its delivery and its leaving are undone.` }
+}
+
+async function undoDeliveredInCommand(tools: CommandTools, shipmentId: string, body: UndoBody) {
+  const current = (await readShipment(tools.tx, shipmentId))!
+  const stops = deliveryUndoStops(await deliveryUndoFactsOf(tools.tx, current))
+  if (stops.length > 0) throw new ConflictError(stops.join(' '))
+  await passChecks(tools, [deliveryUndoCheck(current.number, current.status)], body.override)
+  const reason = body.override!.reason.trim()
+  const what = current.status as 'DELIVERED' | 'RETURNED'
+  // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it. The boxes received
+  // before stay received.
+  const reopened = what === 'DELIVERED' ? new Set(reopenedByDeliveryUndo(await readTracking(tools.tx, current.id), (await legOf(tools.tx, current.id))?.forwardedAt ?? null, current.deliveredAt)) : new Set<string>()
+  await deliveryBackInCommand(tools, current, { reason, reopened, told: true })
+  return { id: current.id, number: current.number, what }
 }
 
 /**
@@ -282,22 +325,11 @@ export async function deliveryBackInCommand(tools: CommandTools, current: Shipme
 /** shipping.delivery.undo: "Undo delivered / returned…" (see the file's comment). */
 export async function undoDelivered(caller: CommandCaller, shipmentId: string, body: UndoBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_DELIVERY_UNDO)
+  if (body.here) return undoFetched(caller, shipment, body, idempotencyKey)
   const { result } = await command(
     caller,
     { name: 'shipping.undoDelivered', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
-    async (tools) => {
-      const current = (await readShipment(tools.tx, shipment.id))!
-      const stops = deliveryUndoStops(await deliveryUndoFactsOf(tools.tx, current))
-      if (stops.length > 0) throw new ConflictError(stops.join(' '))
-      await passChecks(tools, [deliveryUndoCheck(current.number, current.status)], body.override)
-      const reason = body.override!.reason.trim()
-      const what = current.status as 'DELIVERED' | 'RETURNED'
-      // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it. The boxes received
-      // before stay received.
-      const reopened = what === 'DELIVERED' ? new Set(reopenedByDeliveryUndo(await readTracking(tools.tx, current.id), (await legOf(tools.tx, current.id))?.forwardedAt ?? null, current.deliveredAt)) : new Set<string>()
-      await deliveryBackInCommand(tools, current, { reason, reopened, told: true })
-      return { id: current.id, number: current.number, what }
-    },
+    (tools) => undoDeliveredInCommand(tools, shipment.id, body),
   )
   const after = (await caller.withClient((client) => readShipment(client, result.id)))!
   return { shipment: { id: after.id, number: after.number, status: after.status, version: after.version }, words: `Shipment ${result.number} is shipped again: its ${result.what === 'DELIVERED' ? 'delivery' : 'return'} is undone.` }

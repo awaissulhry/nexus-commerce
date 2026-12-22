@@ -45,6 +45,8 @@ export interface PaperNeed {
 
 export interface NeedFacts {
   readonly status: string
+  /** It left the factory and lies in a warehouse of ours: it has one more door to leave by, and the law is asked there again. */
+  readonly goesOn?: boolean
   /** The EU's law on protective clothing holds where the goods go (customs/rules euLawHolds). */
   readonly lawStops: boolean
   readonly note: { readonly required: boolean; readonly number: string | null }
@@ -91,8 +93,9 @@ export function papersNeeded(facts: NeedFacts): PaperNeed[] {
     else if (agent || !customs.fromEu) add('EXPORT_ENTRY', 'AGENT', 'AGENT')
     else add('EXPORT_ENTRY', 'MISSING', 'CUSTOMS', { mine })
   }
-  // What left has nothing to wait for any more.
-  return GONE.includes(facts.status) ? out.map((need) => ({ ...need, stops: false, passable: false })) : out
+  // What left has nothing to wait for any more, but for the law at the door of our warehouse.
+  const over = (need: PaperNeed): boolean => !(facts.goesOn && need.by === 'QUALITY')
+  return GONE.includes(facts.status) ? out.map((need) => (over(need) ? { ...need, stops: false, passable: false } : need)) : out
 }
 
 /** How many papers stop it now. */

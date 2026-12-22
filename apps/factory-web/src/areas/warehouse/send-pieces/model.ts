@@ -29,7 +29,7 @@ export interface PiecesDraft {
 /** The window's start: with one piece there it is chosen, else nothing; the order's address first. */
 export function draftOf(facts: Pieces, locale: string): PiecesDraft {
   const pieces: Record<string, number> = facts.left === 1 ? { [facts.goods[0]!.shipmentLineId]: 1 } : {}
-  return withWeight(facts, { pieces, serials: [], to: facts.addresses.length > 0 ? 0 : 'typed', typed: { name: '', line1: '', postalCode: '', city: '', country: facts.warehouse?.country || 'IT' }, by: 'CARRIER', carrier: '', number: '', weight: '', weighed: false, packages: 1, unpaid: false }, locale)
+  return withWeight(facts, { pieces, serials: [], to: facts.addresses.length > 0 ? 0 : 'typed', typed: { name: '', line1: '', postalCode: '', city: '', country: facts.warehouse?.country || 'IT' }, by: 'CARRIER', carrier: facts.courier ?? '', number: '', weight: '', weighed: false, packages: 1, unpaid: false }, locale)
 }
 
 export const chosen = (draft: Pick<PiecesDraft, 'pieces'>): number => Object.values(draft.pieces).reduce((sum, quantity) => sum + quantity, 0)

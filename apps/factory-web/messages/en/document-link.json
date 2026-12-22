@@ -82,5 +82,11 @@
     "failed": "Your request did not reach us. Check the connection and ask again.",
     "onlyOnFile": "A new link only ever goes to the address the documents were sent to, never to one typed here."
   },
-  "retry": "Try again"
+  "retry": "Try again",
+  "annulled": {
+    "row": "Annulled: not valid any more",
+    "title": "This delivery note is not valid any more",
+    "another": "It was annulled. The valid one is in the list above.",
+    "wait": "It was annulled. The new one comes with the goods."
+  }
 }

@@ -33,7 +33,7 @@
   margin-top: 2px;
 }
 .fw-spg-steps li > span,
-.fw-spg-line > span {
+.fw-spg-words {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -96,13 +96,6 @@
   gap: var(--nds-space-12);
   padding: var(--nds-space-8) 0;
   border-top: 1px solid var(--nds-border-subtle);
-}
-.fw-spg-box li > span {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 .fw-spg-events li {
   justify-content: space-between;

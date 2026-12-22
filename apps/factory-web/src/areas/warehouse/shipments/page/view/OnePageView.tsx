@@ -83,7 +83,7 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
                   {box.pieces.map((piece) => (
                     <li key={piece.key}>
                       {piece.orderId ? <RecordPicture source="order" recordId={piece.orderId} number={piece.order ?? ''} size="log" read={model.pictures ?? null} /> : <Shirt size={16} aria-hidden />}
-                      <span>
+                      <span className="fw-spg-words">
                         <Link href={`${prefix}/products/styles/${encodeURIComponent(piece.styleId)}`}>{[piece.name, piece.colour].filter(Boolean).join(' ')}</Link>
                         <small>{[piece.size, t('boxes.pieces', { count: piece.quantity })].filter(Boolean).join(' · ')}</small>
                       </span>
@@ -101,8 +101,11 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
             </div>
             <ul className="fw-spg-events">
               {eventsOf(shipment, model.note).map((event) => (
-                <li key={event.key}>
-                  <span>{t(`events.${event.key}`, { number: event.number ?? '' })}</span>
+                <li key={`${event.key}-${event.at}`}>
+                  <span>
+                    {t(`events.${event.key}`, { number: event.number ?? '' })}
+                    {event.why ? <small> · {event.why}</small> : null}
+                  </span>
                   <small>{formatDateTime(event.at, { locale })}</small>
                 </li>
               ))}
@@ -122,14 +125,14 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
             </div>
             <p className="fw-spg-line">
               <MapPin size={16} aria-hidden />
-              <span>
+              <span className="fw-spg-words">
                 <Link href={`${prefix}/sales/customers/${encodeURIComponent(shipment.partyId)}`}>{text('name') || shipment.party.legalName}</Link>
                 <small>{place || t('to.noAddress')}</small>
               </span>
             </p>
             <p className="fw-spg-line">
               <Truck size={16} aria-hidden />
-              <span>
+              <span className="fw-spg-words">
                 <Link href={`${at}?tab=carrier`}>{carrier}</Link>
                 <small>
                   {[model.tracking?.number ?? (shipment.transportBy === 'CARRIER' ? t('to.noNumber') : null), model.expectedAt && !shipment.deliveredAt ? t('steps.expected', { day: formatDate(model.expectedAt, { locale }) }) : null].filter(Boolean).join(' · ')}

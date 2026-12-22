@@ -117,7 +117,7 @@ describe('the export to Switzerland (B-W2b-F59)', () => {
       [T.tenant],
     )
     expect(shipment).toMatchObject({ status: 'PACKED', dutyPayer: 'RECEIVER', orderNumber: 'SEED-SO-0002', shipTo: { country: 'CH', city: 'Seedwil' } })
-    expect(destinationClassOf(shipment!.shipTo.country)).toBe('EXPORT')
+    expect(destinationClassOf(shipment!.shipTo.country, 'IT')).toBe('EXPORT')
     const lines = await admin(`SELECT l.size, l.quantity, p."grossWeightKg"::text AS weight FROM "ShipmentLine" l JOIN "Parcel" p ON p.id = l."parcelId" WHERE l."shipmentId" = $1`, [shipment!.id])
     expect(lines).toEqual([{ size: '50', quantity: 1, weight: '2.4000' }])
     expect(await admin(`SELECT r.quantity, w.number AS "workOrder" FROM "QualityRelease" r JOIN "WorkOrder" w ON w.id = r."workOrderId" WHERE r."tenantId" = $1 AND r.number = 'SEED-REL-0006'`, [T.tenant])).toEqual([{ quantity: 1, workOrder: 'SEED-WO-0001' }])

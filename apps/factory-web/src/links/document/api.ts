@@ -34,6 +34,8 @@ export const linkDocumentSchema = z.object({
   sizeBytes: z.number(),
   sha256: z.string(),
   availableAt: z.string(),
+  /** A delivery note that was annulled since: not valid any more. */
+  annulled: z.boolean().default(false),
 })
 export type LinkDocument = z.infer<typeof linkDocumentSchema>
 

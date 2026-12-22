@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Download, FilePlus2, Globe2, MoreHorizontal, ShieldCheck } from 'lucide-react'
-import { destinationClassOf, HOME_COUNTRY, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
+import { destinationClassOf, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
 import { specialTerritoryOf } from '@nexus/factory-domain/tax/special-territories'
 import { Card, EmptyState, KeyValue, Menu } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
@@ -32,7 +32,7 @@ export function ExportTab({ shipment, model, actions, papers }: { shipment: Ship
   // B-W2b-GF2: the postal code and town tell a special fiscal territory apart (outside the EU's VAT area: export papers).
   const place = { postalCode: typeof shipment.shipTo.postalCode === 'string' ? shipment.shipTo.postalCode : null, city: typeof shipment.shipTo.city === 'string' ? shipment.shipTo.city : null }
   const territory = country ? specialTerritoryOf({ country, ...place }) : null
-  const from = shipment.leavesFrom ?? HOME_COUNTRY
+  const from = shipment.leavesFrom ?? ''
   const where = destinationClassOf(country, from, place)
   // Inside one country other than Italy, and from outside the EU to a member state: said without Italy's words.
   const destination = !country || where === null ? 'unknown' : where === 'EXPORT' && !isEuState(from) ? 'border' : territory?.vat === 'OUTSIDE' ? 'special' : where === 'DOMESTIC' ? (from === 'IT' ? 'italy' : 'home') : where === 'EU' ? 'eu' : 'outside'

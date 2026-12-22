@@ -1,3 +1,4 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import type { ApiClient } from '../../../../../../lib/api/client'
@@ -101,12 +102,14 @@ export interface ForwardBody {
   readonly trackingNumber: string | null
   /** The warnings the person saw and goes on with (none: the first warning answers 409). */
   readonly overrides?: readonly OrderWarningKind[]
+  /** The papers of the law that are not on file, passed with a reason where that may be. */
+  readonly override?: OverrideInput
 }
 
 /** Send on to the customer (shipping.manage): after it arrived, once; without the customer's label it goes on with a logged warning. */
 export function forwardShipment(api: ApiClient, shipmentId: string, body: ForwardBody): Promise<{ shipmentId: string; forwardedAt: string; forwardedWithoutLabel: boolean; version: number }> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/forward`, {
-    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
+    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, ...(body.override ? { override: body.override } : {}), ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
     schema: z.object({ shipmentId: z.string(), forwardedAt: z.string(), forwardedWithoutLabel: z.boolean(), version: z.number() }),
   })
 }

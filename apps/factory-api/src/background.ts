@@ -200,6 +200,7 @@ import { confirmationMailHandler } from './modules/sales/orders-depth/confirmati
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
 import { customerNoticeHandler } from './modules/shipping/notices/handler'
 import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
+import { paperCameHandler } from './modules/shipping/papers-needed/came'
 import { deliveryCheckCron, trackingProblemsHandler } from './modules/shipping/exceptions/check'
 import { packageHandlers, packageRemindersCron } from './modules/shipping/packages/handlers'
 import { carrierPodHandler } from './modules/shipping/pod/handler'
@@ -350,7 +351,7 @@ const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bank
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
 const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
