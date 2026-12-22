@@ -1225,6 +1225,11 @@
     "reason": {
       "label": "Motivo",
       "held": "Scrivi il motivo (almeno 3 lettere)"
+    },
+    "toProve": {
+      "label": "Ancora da provare",
+      "line_one": "{count} capo per {who}, partito il {day}: aggiungi i documenti che è arrivato.",
+      "line_other": "{count} capi per {who}, partiti il {day}: aggiungi i documenti che sono arrivati."
     }
   },
   "export": {

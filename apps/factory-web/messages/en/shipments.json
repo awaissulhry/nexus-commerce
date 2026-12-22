@@ -1225,6 +1225,11 @@
     "reason": {
       "label": "Why",
       "held": "Say why (3 letters or more)"
+    },
+    "toProve": {
+      "label": "Still to prove",
+      "line_one": "{count} piece for {who}, left on {day}: file the papers that it arrived.",
+      "line_other": "{count} pieces for {who}, left on {day}: file the papers that they arrived."
     }
   },
   "export": {

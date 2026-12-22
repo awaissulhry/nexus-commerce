@@ -967,6 +967,10 @@ export const evidenceSchema = z.object({
   note: z.string().nullable(),
   neededBySale: z.boolean(),
   toCountry: z.string().nullable().optional(),
+  /** Asked again for goods that left later: papers filed until then prove nothing of them. */
+  papersCountSince: z.string().nullable().optional(),
+  /** Pieces that went on their own and are not proven yet: of whom a paper is still to come. */
+  toProve: z.array(z.object({ partId: z.string(), name: z.string().nullable(), city: z.string().nullable(), country: z.string().nullable(), pieces: z.number(), sentAt: z.string() })).optional(),
   papers: z.array(evidencePaperSchema),
 })
 export type Evidence = z.infer<typeof evidenceSchema>

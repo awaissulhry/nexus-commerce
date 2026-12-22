@@ -30,6 +30,8 @@ import { atWarehouseOf } from '../warehouse-leg/portal'
 import { getExport } from '../customs/export'
 import { customsFactsOf } from '../customs/facts'
 import { makeCommercialInvoice } from '../customs/papers'
+import { readPack } from '../broker-pack/pack'
+import { packState } from '../shipment-pack/pack'
 import { readShipment } from '../store'
 import { partCustomsPaper, partPapers } from './papers'
 import { pieceOnItsWay } from './store'
@@ -217,8 +219,7 @@ describe('one piece to one rider, the others stay', () => {
     expect((await partPapers(processFiles(), warehouse, rest.body.partId)).pdf.subarray(0, 5).toString()).toBe('%PDF-')
     const refusedPaper = await post('warehouse', `/shipping/warehouse-parts/${first.partId}/papers`)
     expect(refusedPaper.status, refusedPaper.text).toBe(409)
-    // The helper reads JSON; a PDF is none: an answer with an error in it would be read.
-    await expect(post('warehouse', `/shipping/warehouse-parts/${rest.body.partId}/papers`)).rejects.toThrow(/JSON|Unexpected|PDF/)
+    expect((await post('warehouse', `/shipping/warehouse-parts/${rest.body.partId}/papers`)).status).toBe(200)
     // It goes out again, as a new one.
     const again = await send(id, [{ shipmentLineId: (await read(id)).goods[0].shipmentLineId, quantity: 1 }], rider('Right Rider'))
     expect(again.body).toMatchObject({ seq: 4, left: 0 })
@@ -276,6 +277,89 @@ describe('a piece that goes to another state of the EU', () => {
       expect(await proof()).toBe('NOT_NEEDED')
     } finally {
       await w.force(`UPDATE "SalesOrder" SET "taxMode" = $2::"PartyTaxMode" WHERE id = $1`, [w.orders.alpha2, taxMode])
+    }
+  })
+})
+
+describe('a proof that was complete, and one more piece goes', () => {
+  it('is asked again, by the name of that piece; the papers from before prove nothing of it; taken back, it is complete as before', async () => {
+    const [{ taxMode }] = (await w.admin<Json>(`SELECT "taxMode"::text FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2])) as [Json]
+    await w.force(`UPDATE "SalesOrder" SET "taxMode" = 'EU_B2B' WHERE id = $1`, [w.orders.alpha2])
+    try {
+      const id = await boxInWarehouse()
+      const evidence = async () => (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/evidence`)).body.evidence as Json
+      const line = ((await read(id)).goods as Json[]).find((row) => row.left === 2)!.shipmentLineId as string
+      const to = (country: string, city: string, postalCode: string) => send(id, [{ shipmentLineId: line, quantity: 1 }], rider(`Rider ${city}`, { country, city, postalCode }))
+      expect((await to('DE', 'Berlin', '10115')).status).toBe(201)
+      expect((await evidence()).toProve).toEqual([expect.objectContaining({ name: 'Rider Berlin', city: 'Berlin', country: 'DE', pieces: 1 })])
+      // Two papers are filed and a person says that they are enough.
+      const file = async (kind: string) => w.force(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', $1::uuid, 'storageKey', f."storageKey" || $1::text, 'recordType', 'Shipment', 'recordId', $2::uuid, 'category', $3::text, 'kind', 'ATTACHMENT', 'status', 'AVAILABLE', 'createdAt', now()) FROM "StoredFile" f WHERE f.status::text = 'AVAILABLE' LIMIT 1))`, [newId(), id, kind])
+      await file('CMR')
+      await file('CARRIER_INVOICE')
+      const complete = () => post('warehouse', `/shipping/shipments/${id}/evidence/complete`)
+      expect((await complete()).status).toBe(200)
+      const done = await evidence()
+      expect(done).toMatchObject({ status: 'COMPLETE', toProve: [] })
+
+      const lyon = await to('FR', 'Lyon', '69001')
+      expect(lyon.status, lyon.text).toBe(201)
+      const again = await evidence()
+      expect(again).toMatchObject({ status: 'PARTIAL', completedAt: null, onFile: null, papersCountSince: done.completedAt })
+      expect(again.toProve).toEqual([expect.objectContaining({ partId: lyon.body.partId, name: 'Rider Lyon', country: 'FR' })])
+      expect((await complete()).status).toBe(409)
+
+      expect((await post('warehouse', `/shipping/warehouse-parts/${lyon.body.partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
+      expect(await evidence()).toMatchObject({ status: 'COMPLETE', completedAt: done.completedAt, toProve: [] })
+      // It goes once more, and now its papers come.
+      expect((await to('FR', 'Lyon', '69001')).status).toBe(201)
+      await file('CMR')
+      expect((await complete()).status).toBe(409)
+      await file('CARRIER_INVOICE')
+      expect((await complete()).status).toBe(200)
+    } finally {
+      await w.force(`UPDATE "SalesOrder" SET "taxMode" = $2::"PartyTaxMode" WHERE id = $1`, [w.orders.alpha2, taxMode])
+    }
+  })
+})
+
+describe('a pack never carries the customs invoice of another border', () => {
+  it('one border to our warehouse, another one behind it: the driver’s pack, the broker’s pack and the page want an invoice of their own; pieces on their own leave none for the whole', async () => {
+    const customs = () => person('shipping.view', 'shipping.pack', 'shipping.customs.manage', PRICE)
+    const system = (tenantId: string) => callerFor(w.h.database, systemContext(tenantId, newId()))
+    const [site] = (await w.admin<Json>(`SELECT address FROM "Site" WHERE id = $1`, [w.siteId])) as [Json]
+    const [order] = (await w.admin<Json>(`SELECT "shipTo" FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2])) as [Json]
+    const eoriBefore = (await w.admin<Json>(`SELECT eori FROM "Company" WHERE id = $1`, [w.companyId]))[0]!.eori
+    await w.force(`UPDATE "Company" SET eori = 'IT00000003038' WHERE id = $1`, [w.companyId])
+    await w.force(`UPDATE "Style" SET "hsCode" = '42031000', "originCountry" = 'IT', "netMassKg" = 1.2 WHERE "hsCode" IS NULL`)
+    await w.force(`UPDATE "Site" SET address = '{"line1": "1 Seed Road", "postalCode": "54000", "city": "Seedabad", "country": "PK"}'::jsonb WHERE id = $1`, [w.siteId])
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = "shipTo" || '{"line1": "Seedstrasse 1", "postalCode": "8001", "city": "Zurich", "country": "CH", "province": null}'::jsonb WHERE id = $1`, [w.orders.alpha2])
+    try {
+      const id = await boxInWarehouse(false)
+      const packs = async () => {
+        const driver = ((await packState({ caller: customs(), system }, id)).parts as Json[]).find((part) => part.kind === 'COMMERCIAL_INVOICE')!
+        const broker = await customs().withClient(async (db) => (await readPack(db, (await readShipment(db, id))!, [])).find((part) => part.part === 'COMMERCIAL_INVOICE')!)
+        const page = (await getExport(customs(), id, new Date())).papers.commercialInvoice as Json[]
+        const listed = (await get('warehouse', `/shipping/shipments/${id}/papers-needed`)).body.papers.find((paper: Json) => paper.paper === 'CUSTOMS_INVOICE')
+        return { driver: driver.state, broker: broker.state, current: page.filter((row) => row.current).length, listed: listed?.state ?? null }
+      }
+      // Out of Pakistan to our warehouse in Italy: that border has its invoice.
+      const first = await makeCommercialInvoice(processFiles(), customs(), id, {})
+      expect(await packs()).toMatchObject({ driver: 'READY', broker: 'READY', current: 1 })
+      // It arrived: the next border is on the way to Zurich.
+      expect((await post('warehouse', `/shipping/shipments/${id}/arrived`)).status).toBe(200)
+      expect(await packs()).toEqual({ driver: 'MISSING', broker: 'MISSING', current: 0, listed: 'MISSING' })
+      const second = await makeCommercialInvoice(processFiles(), customs(), id, {})
+      expect((second as Json).document.documentId).not.toBe((first as Json).document.documentId)
+      expect(await packs()).toMatchObject({ driver: 'READY', broker: 'READY', current: 1 })
+      // One piece goes on its own: no paper is for the whole box any more.
+      const line = ((await read(id)).goods as Json[]).find((row) => row.left === 2)!.shipmentLineId as string
+      const sent = await send(id, [{ shipmentLineId: line, quantity: 1 }], rider('Rider Bern', { country: 'CH', city: 'Bern', postalCode: '3011' }))
+      expect(sent.status, sent.text).toBe(201)
+      expect(await packs()).toMatchObject({ driver: 'NONE', broker: 'MISSING', current: 0 })
+    } finally {
+      await w.force(`UPDATE "Site" SET address = $2::jsonb WHERE id = $1`, [w.siteId, site.address === null ? null : JSON.stringify(site.address)])
+      await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify(order.shipTo)])
+      await w.force(`UPDATE "Company" SET eori = $2 WHERE id = $1`, [w.companyId, eoriBefore])
     }
   })
 })
