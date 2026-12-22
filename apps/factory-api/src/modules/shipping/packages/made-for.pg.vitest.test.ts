@@ -149,10 +149,27 @@ describe('what the customer reads of a piece and of the transport', { timeout: S
     expect(sent.transport.decided).toBe(false)
     // The person's name is for the customer's page alone: the bench reads the piece, never whose it is.
     expect(sent.lines[0].piece.person).toBe('Ada Seed')
-    // The office's yes says it.
-    await office('POST', `/shipping/packages/${sent.id}/yes`, {})
+    // The office is asked with its yes, the first time without a choice made for it; its yes says it.
+    const asks = async (id: string) => (await office('GET', `/shipping/packages/${id}`)).package as Json
+    expect(await asks(sent.id)).toMatchObject({ transport: { decided: false }, payerAsk: { last: null } })
+    await office('POST', `/shipping/packages/${sent.id}/yes`, { payer: 'FACTORY' })
+    expect(await asks(sent.id)).toMatchObject({ transport: { payer: 'FACTORY', decided: true }, payerAsk: null })
     const bench = await world.office('answerer', 'GET', `/shipping/packages/${sent.id}`)
     expect(bench.text).not.toContain('Ada Seed')
     expect((await portal('get', `/portal/packages/${sent.id}`)).package).toMatchObject({ state: 'CONFIRMED', transport: { payer: 'FACTORY', decided: true } })
+    // Undo: it is asked again, and an answer that was taken back is no choice for the next time.
+    const { stepId } = { stepId: ((await asks(sent.id)).steps as Json[]).at(-1)!.id as string }
+    await office('POST', `/shipping/packages/${sent.id}/undo`, { stepId })
+    expect(await asks(sent.id)).toMatchObject({ transport: { decided: false }, payerAsk: { last: null } })
+    // The customer pays: it was told that we say it, so our yes is enough, and it reads who pays after it.
+    await office('POST', `/shipping/packages/${sent.id}/yes`, { payer: 'CUSTOMER' })
+    expect((await portal('get', `/portal/packages/${sent.id}`)).package).toMatchObject({ state: 'CONFIRMED', transport: { payer: 'CUSTOMER', decided: true, price: null } })
+    // The next package of this customer: the last choice stands there; another customer's does not know of it.
+    const { package: next } = await portal('post', '/portal/packages', askOf([{ salesOrderLineId: world.lines.alpha2.RED, size: '52', quantity: 1 }]), 201)
+    expect(await asks(next.id)).toMatchObject({ transport: { decided: false }, payerAsk: { last: 'CUSTOMER' } })
+    expect(next.transport.decided).toBe(false)
+    // A yes without a word of who pays leaves it open: nobody is told that the factory pays.
+    await office('POST', `/shipping/packages/${next.id}/yes`, {})
+    expect((await portal('get', `/portal/packages/${next.id}`)).package).toMatchObject({ state: 'CONFIRMED', transport: { decided: false } })
   })
 })

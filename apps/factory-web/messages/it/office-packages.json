@@ -55,7 +55,8 @@
     "pays_CUSTOMER_ACCOUNT": "sul loro conto",
     "asSoon": "appena possibile",
     "today": "oggi",
-    "leaves": "parte {day}"
+    "leaves": "parte {day}",
+    "pays_open": "non è ancora detto chi paga"
   },
   "warn": {
     "NOT_PAID": "L’ordine {order} non è ancora pagato",
@@ -140,7 +141,8 @@
     "words": "Scrivi le tue parole: le legge il cliente.",
     "place": "Servono nome, via e città.",
     "pieces": "Prima scegli un pezzo.",
-    "customer": "Prima scegli un cliente."
+    "customer": "Prima scegli un cliente.",
+    "payer": "Prima di' chi paga il trasporto."
   },
   "done": {
     "yes": "Sì a {name}. {customer} riceve un messaggio.",
@@ -286,5 +288,10 @@
     "saved": "{name}: {kind}.",
     "more": "Altri {count} arrivano quando questi sono fatti.",
     "ask": "Chiedi a chi tiene i prodotti."
+  },
+  "payer": {
+    "title": "Trasporto",
+    "FACTORY": "Lo paghiamo noi",
+    "CUSTOMER": "Lo paga {customer}"
   }
 }

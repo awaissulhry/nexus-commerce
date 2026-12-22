@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowLeftRight, Calendar, Check, Clock, Hand, Hourglass, Info, MapPin, MessageSquare, MoreHorizontal, Package, Pencil, RotateCcw, Send, Shirt, Truck, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
+import { PAYER_CHOICES, type PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
-import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, waysOf, type Choices } from '../model'
+import { goingOf, kindOf, mainOf, missingLines, packName, payerOf, picturesOf, pieceName, waysOf, type Choices } from '../model'
 import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
@@ -19,6 +20,7 @@ export interface CardActions {
   readonly onSend: (pack: OfficePackage) => void
   readonly onChange: (pack: OfficePackage) => void
   readonly onNo: (pack: OfficePackage) => void
+  readonly onPayer: (pack: OfficePackage, payer: PayerChoice) => void
   readonly onOther: (pack: OfficePackage, line: OfficeLine) => void
   readonly onFirst: (pack: OfficePackage, lineId: string, index: number) => void
   readonly onOffer: (pack: OfficePackage, lineId: string, index: number, on: boolean) => void
@@ -35,6 +37,8 @@ export interface CardProps {
   readonly prefix: string
   readonly pack: OfficePackage
   readonly choices: Choices
+  /** Who pays the transport, as it was picked here. */
+  readonly payer?: PayerChoice | undefined
   readonly busy: boolean
   /** This person plans shipments, so it answers. */
   readonly mayAnswer: boolean
@@ -47,7 +51,7 @@ export interface CardProps {
 
 const TONE = { STOP: 'is-stop', BENCH: 'is-bench', ASKED: '', WAITS: 'is-waits', PACK: 'is-pack', OVER: '' } as const
 
-export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, mayPack, late, marked, actions }: CardProps) {
+export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnswer, mayPack, late, marked, actions }: CardProps) {
   const { t, day, at, isToday } = words
   const kind = kindOf(pack)
   const missing = missingLines(pack)
@@ -109,12 +113,13 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
       {pack.news ? <News words={words} news={pack.news} /> : null}
       {kind === 'BENCH' && pack.proposal ? <Bench words={words} pack={pack} /> : null}
       {kind === 'ASKED' ? missing.map((line) => <MissingLine key={line.id} {...{ words, pack, line, choices, mayAnswer, actions }} />) : null}
+      {pack.payerAsk && mayAnswer && kind === 'ASKED' ? <Payer {...{ words, pack, actions }} payer={payerOf(pack, payer)} /> : null}
       <footer className="fw-opk-foot">
         <p>
           <Info size={15} aria-hidden />
           <span>{footOf(words, pack, choices, mayAnswer, mayPack)}</span>
         </p>
-        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions })}</div>
+        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, unsaid: pack.payerAsk !== null && payerOf(pack, payer) === null, mayAnswer, mayPack, actions })}</div>
       </footer>
     </article>
   )
@@ -171,6 +176,20 @@ function StateChip({ words, pack, kind, allReady }: { readonly words: OfficeWord
     <Pill tone={allReady ? 'success' : 'warning'} icon={allReady ? <Check size={13} aria-hidden /> : <Clock size={13} aria-hidden />}>
       {t('card.ready', { ready: pack.pieces.ready, all: pack.pieces.asked })}
     </Pill>
+  )
+}
+
+/** Nobody said who pays the transport: one tap, and the next time for this customer it stands there already. */
+function Payer({ words, pack, payer, actions }: { readonly words: OfficeWords; readonly pack: OfficePackage; readonly payer: PayerChoice | null; readonly actions: CardActions }) {
+  const { t } = words
+  return (
+    <div className="fw-opk-payer" role="radiogroup" aria-label={t('payer.title')}>
+      <Truck size={16} aria-hidden />
+      <strong>{t('payer.title')}</strong>
+      {PAYER_CHOICES.map((choice) => (
+        <RadioCard key={choice} variant="row" name={`payer-${pack.id}`} selected={payer === choice} checked={payer === choice} onChange={() => actions.onPayer(pack, choice)} title={t(`payer.${choice}`, { customer: pack.party.name })} />
+      ))}
+    </div>
   )
 }
 
@@ -283,7 +302,7 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
   }
 }
 
-function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null }): ReactNode {
+function actsOf({ words, prefix, pack, choices, held, unsaid, mayAnswer, mayPack, actions }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null; /** Nobody said yet who pays the transport: the answer waits for that one tap. */ readonly unsaid: boolean }): ReactNode {
   const { t } = words
   const kind = kindOf(pack)
   const shipment = pack.shipments.find((entry) => entry.stage === 'WAITS' || entry.stage === 'PACKING') ?? pack.shipments[0] ?? null
@@ -374,11 +393,11 @@ function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, action
       ) : null}
       {pack.may.change ? change : null}
       {main === 'SEND_CHANGE' ? (
-        <Button variant="primary" heldReason={held} onClick={() => actions.onSend(pack)}>
+        <Button variant="primary" heldReason={held ?? (unsaid ? t('held.payer') : null)} onClick={() => actions.onSend(pack)}>
           <Send size={14} aria-hidden /> {t('act.send')}
         </Button>
       ) : (
-        <Button variant="primary" heldReason={held ?? (main === 'PICK' ? t('held.pick') : null)} onClick={() => actions.onYes(pack)}>
+        <Button variant="primary" heldReason={held ?? (main === 'PICK' ? t('held.pick') : unsaid ? t('held.payer') : null)} onClick={() => actions.onYes(pack)}>
           <Check size={14} aria-hidden /> {t(main === 'YES_WITH' ? 'act.yesWith' : 'act.yes')}
         </Button>
       )}

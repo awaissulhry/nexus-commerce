@@ -100,7 +100,7 @@ async function viewsOf(request: FastifyRequest, open: Door, packs: readonly Pack
     [...facts.values()].flatMap((fact) => fact.boxes.map((box) => box.shipmentId)),
     [...facts.values()].flatMap((fact) => [fact.pack.answeredById, ...fact.steps.map((step) => step.byUserId)].filter((id): id is string => id !== null)),
   )
-  const payerOpen = await open.reader.inTenant((client) => payerOpenOf(client, open.place, packs))
+  const payerOpen = await open.reader.inTenant((client) => payerOpenOf(client, open.place, [...facts.values()]))
   return packs.map((pack) => portalView(facts.get(pack.id)!, { ...own, payerOpen }))
 }
 

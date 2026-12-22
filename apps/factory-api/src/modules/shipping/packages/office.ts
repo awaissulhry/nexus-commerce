@@ -158,7 +158,7 @@ async function act(caller: CommandCaller, packageId: string, name: `packages.${s
 }
 
 /** POST …/yes: what was asked, with the app's picks for a missing piece as long as none of them needs the customer. */
-export const sayYes = (caller: CommandCaller, packageId: string, body: Pick<AnswerBody, 'lines' | 'leavesOn'> & { readonly version?: number | undefined }, idempotencyKey?: string) =>
+export const sayYes = (caller: CommandCaller, packageId: string, body: Pick<AnswerBody, 'lines' | 'leavesOn' | 'payer'> & { readonly version?: number | undefined }, idempotencyKey?: string) =>
   act(caller, packageId, 'packages.yes', body, idempotencyKey, (tools, by) => answerPackage(tools, packageId, body, 'YES', by))
 
 /** POST …/change: another piece, courier, day, price or address; what needs the customer's yes waits for it. */

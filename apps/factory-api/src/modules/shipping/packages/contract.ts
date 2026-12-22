@@ -9,6 +9,7 @@ import {
   PACKAGE_LIMITS,
   PACKAGE_MAKERS,
   PACKAGE_PAYERS,
+  PAYER_CHOICES,
   PACKAGE_PLACES,
   PACKAGE_SIDES,
   PACKAGE_STAGES,
@@ -265,6 +266,8 @@ const officePackage = output({
   courier: courierOut,
   label: output({ fileId: id(), name: z.string() }).nullable(),
   transport: transportOut,
+  /** Nobody said who pays: the office says it with its yes. `last`: what it said the last time for this customer; null: never yet. */
+  payerAsk: output({ last: z.enum(PAYER_CHOICES).nullable() }).nullable(),
   wantedOn: businessDate().nullable(),
   leavesOn: businessDate().nullable(),
   whenNotReady: z.enum(WHEN_NOT_READY),
@@ -317,7 +320,7 @@ export const officeOneContract = defineContract({
   response: { 200: output({ package: officePackage, /** "Another piece…": the customer's other free pieces, for each line that misses one. */ others: z.array(output({ lineId: id(), pieces: z.array(output({ piece: officePiece, ready: z.number().int(), same: z.boolean(), after })) })), couriers: z.array(z.string()) }) },
 })
 const lineAnswer = input({ lineId: id(), answer: z.enum(LINE_ANSWERS), keeps: z.number().int().min(0).max(L.quantity), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable(), offers: z.array(input({ answer: z.enum(OFFER_ANSWERS), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable() })).max(L.offers).optional() })
-export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional() }), response: oneOffice })
+export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional(), /** Who pays the transport, when nobody said it (`payerAsk`). */ payer: z.enum(PAYER_CHOICES).optional() }), response: oneOffice })
 export const officeChangeContract = defineContract({
   params: packageParams,
   body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), courier: courier.optional(), leavesOn: businessDate().nullable().optional(), payer: z.enum(PACKAGE_PAYERS).optional(), transportPrice: money.price(amountMinor().nullable()), to: address.optional(), words: text(L.word).nullable().optional(), /** "Send them anyway": the words look like a price (409 refusal/NAMES_A_PRICE), and the writer means it. */ pricesInWordsOk: notMoney(z.boolean().optional()) }),

@@ -3,7 +3,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
 import { differenceOf, type PictureHeader } from '@nexus/factory-domain/shipping-packages/picture'
 import { daysAfter, isSameKind, isSamePiece, SOON_DAYS, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
-import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, stillAhead, stillHere, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, stillAhead, stillHere, STAGE_PLACE, waitsFor, type PackageLineFacts, type PayerChoice, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { unbilledOf, type PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { REFUSAL_WORDS, type PackageWarning } from '@nexus/factory-domain/shipping-packages/words'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -17,7 +17,7 @@ import type { FloorPackageView, OfficePackageView, PortalPackageView } from './c
 import { packersOf, type PackerView } from './packer'
 import { customerPieces, pieceNames, type CustomerPieces, type PieceOf } from './pieces'
 import { freeFor, orderAfter, outlookOf, type LineOutlook } from './propose'
-import { ruleOf } from './rule'
+import { lastPayerOf, payerOpenOf, ruleOf } from './rule'
 import { agreedOf, boxesOfPackages, dayOf, inBoxes, lineFacts, standing, stageOfPackage, stepsOf, type BoxRow, type PackageRow, type Reader, type StepRow } from './store'
 
 /**
@@ -296,6 +296,8 @@ export interface OfficeFacts {
   readonly boxes: ReadonlyMap<string, OfficeBoxesView>
   readonly packers: ReadonlyMap<BoxRow, PackerView>
   readonly mayAnswer: (pack: PackageRow) => boolean
+  /** The packages nobody said who pays the transport of, with what the office said last for that customer. */
+  readonly payerAsk: ReadonlyMap<string, { readonly last: PayerChoice | null }>
   readonly today: BusinessDate
 }
 
@@ -344,8 +346,21 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
     boxes,
     packers: await packersOf(db, [...facts.values()].flatMap((fact) => fact.boxes), { userId: me, workerId: null }, now),
     mayAnswer,
+    payerAsk: await payerAsks(db, [...facts.values()]),
     today: businessDate(now),
   }
+}
+
+async function payerAsks(db: Reader, facts: readonly PackageFacts[]): Promise<ReadonlyMap<string, { readonly last: PayerChoice | null }>> {
+  const asks = new Map<string, { readonly last: PayerChoice | null }>()
+  const places = new Map(facts.map(({ pack }) => [`${pack.companyId}|${pack.partyId}`, { companyId: pack.companyId, partyId: pack.partyId }]))
+  for (const place of places.values()) {
+    const open = await payerOpenOf(db, place, facts.filter(({ pack }) => pack.companyId === place.companyId && pack.partyId === place.partyId))
+    if (open.size === 0) continue
+    const last = await lastPayerOf(db, place)
+    for (const id of open) asks.set(id, { last })
+  }
+  return asks
 }
 
 const countryOf = (address: unknown): string | null => {
@@ -402,7 +417,8 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     to: ownAddress(pack),
     courier: { kind: pack.courier, name: pack.courierName },
     label: pack.labelFileId ? { fileId: pack.labelFileId, name: own.labels.get(pack.labelFileId) ?? '' } : null,
-    transport: transportView(pack.payer, pack.transportPrice, pack.transportCurrency),
+    transport: transportView(pack.payer, pack.transportPrice, pack.transportCurrency, !own.payerAsk.has(pack.id)),
+    payerAsk: may.yes ? (own.payerAsk.get(pack.id) ?? null) : null,
     wantedOn: dayOf(pack.wantedOn),
     leavesOn: pack.state === 'CONFIRMED' || pack.state === 'CHANGED' ? leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) }) : null,
     whenNotReady: pack.whenNotReady,
