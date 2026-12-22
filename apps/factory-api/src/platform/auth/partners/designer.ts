@@ -195,11 +195,12 @@ export async function setFactoryDesigner(auth: OfficeAuth, request: FastifyReque
 export async function portalFactoryDesigner(app: FastifyInstance, request: FastifyRequest): Promise<{ name: string | null }> {
   const session = portalSessionOf(request)
   // The partner role has no grant on PortalSettings: read in the tenant's scope as the person, its own party only.
-  return portalOf(app).auth.inTenant(session.tenantId, session.userId, async (db) => {
+  const { auth } = portalOf(app)
+  return auth.inTenant(session.tenantId, session.userId, async (db) => {
     const row = await db.portalSettings.findUnique({ where: { id: session.partyId }, select: { portalOn: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
     if (!row || !row.portalOn) throw new NotFoundError('Not found.')
     const slot = [row.factoryDesignerId, row.factoryDesignerBackupId].filter((id): id is string => id !== null)
-    const now = new Date()
+    const now = auth.clock.now()
     const designers = await designersAmong(db, slot, { partyId: session.partyId }, now)
     const writes = await writingWith(db, [...designers], session.partyId, now)
     const person = async (userId: string | null) => {
