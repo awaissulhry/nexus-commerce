@@ -60,6 +60,10 @@ import { listFloorRooms, openFloorRoom } from './chat/floor-rooms'
 import { floorQuestionsContract } from './contract'
 import { listFloorQuestions } from './waiting-list'
 // ---- end session 5 N24
+// ---- the designer's wall.
+import { contactsContract, declinePassContract, handOverContract, movePassContract, openContactsContract, passesContract, sendPassContract, setContactContract, showContract, stopContactsContract, undoContactContract } from './designer/contract'
+import { contactsHere, openContacts, setContact, stopContacts, undoContact } from './designer/office-contacts'
+import { declinePass, handOver, passesHere, sendPass, showToDesigner, takeBackPass, undoPass } from './designer/passes'
 
 /**
  * Record threads and the record timeline (platform part; plan A1 §2.3, §3.7; features COL-001, COL-002, COL-003): read
@@ -213,4 +217,19 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.get('/portal/chat/people/:personKey', { schema: personProfileContract }, async (request) => personProfile(request, request.params.personKey))
   app.post('/chat/threads/SalesOrder/:recordId/floor-notes', { schema: floorNoteContract }, async (request, reply) => reply.code(201).send(await postFloorNote(request, request.params.recordId, request.body, idempotencyKeyFrom(request))))
   // ---- end owr-s1-3
+  // ---- the designer's wall: the contact of a factory designer with a customer (./designer/office-contacts.ts), and what goes through the
+  // office between them (./designer/passes.ts).
+  app.get('/designer-contacts', { schema: contactsContract }, async (request) => contactsHere(request, request.query))
+  app.get('/designer-contacts/open', { schema: openContactsContract }, async (request) => openContacts(request))
+  app.put('/designer-contacts', { schema: setContactContract }, async (request) => setContact(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/designer-contacts/stop', { schema: stopContactsContract }, async (request) => stopContacts(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/designer-contacts/acts/:actId/undo', { schema: undoContactContract }, async (request) => undoContact(request, request.params.actId, idempotencyKeyFrom(request)))
+  app.get('/threads/:recordType/:recordId/designer-passes', { schema: passesContract }, async (request) => passesHere(request, { type: request.params.recordType, id: request.params.recordId }))
+  app.post('/threads/:recordType/:recordId/designer-passes', { schema: handOverContract }, async (request, reply) => reply.code(201).send(await handOver(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
+  app.post('/threads/:recordType/:recordId/designer-passes/show', { schema: showContract }, async (request, reply) => reply.code(201).send(await showToDesigner(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
+  app.post('/designer-passes/:passId/send', { schema: sendPassContract }, async (request) => sendPass(request, request.params.passId, request.body))
+  app.post('/designer-passes/:passId/decline', { schema: declinePassContract }, async (request) => declinePass(request, request.params.passId, request.body, idempotencyKeyFrom(request)))
+  app.post('/designer-passes/:passId/take-back', { schema: movePassContract }, async (request) => takeBackPass(request, request.params.passId, request.body.version, idempotencyKeyFrom(request)))
+  app.post('/designer-passes/:passId/undo', { schema: movePassContract }, async (request) => undoPass(request, request.params.passId, request.body.version, idempotencyKeyFrom(request)))
+  // ---- end the designer's wall
 })

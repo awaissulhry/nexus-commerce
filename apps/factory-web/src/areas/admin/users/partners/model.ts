@@ -221,8 +221,18 @@ export function inviteProblems(draft: PartnerInviteDraft, access: Pick<PortalAcc
   return out
 }
 
-export function inviteBody(draft: PartnerInviteDraft): InviteBody {
+/**
+ * What an invitation does to a portal that is off: null when it is on; else how many people come back with it (0: nobody was ever in, it
+ * just opens). The window says it before the press, and the body then says it too (`openPortal`): the API refuses it unsaid.
+ */
+export function opensPortal(access: Pick<PortalAccess, 'settings' | 'people'>): { readonly back: number } | null {
+  if (access.settings.portalOn) return null
+  return { back: access.people.filter((person) => person.status === 'ACTIVE' || (person.status === 'SUSPENDED' && person.lastSignInAt !== null)).length }
+}
+
+export function inviteBody(draft: PartnerInviteDraft, opens: { readonly back: number } | null = null): InviteBody {
   return {
+    ...(opens ? { openPortal: true } : {}),
     email: draft.email.trim(),
     displayName: draft.name.trim(),
     locale: draft.locale,
@@ -314,6 +324,7 @@ const CONFLICTS: ReadonlyArray<[string, string]> = [
   [PARTNER_WORDS.blocked, 'problem.blocked'],
   [PARTNER_WORDS.officeAddress, 'problem.officeAddress'],
   [PARTNER_WORDS.otherOrganisation, 'problem.otherOrganisation'],
+  [PARTNER_WORDS.otherOrganisationEnded, 'problem.otherOrganisationEnded'],
   [PARTNER_WORDS.alreadyIn, 'problem.alreadyIn'],
   [PARTNER_WORDS.rolesNotReady, 'problem.rolesNotReady'],
   [PARTNER_WORDS.noKind, 'problem.noKind'],
@@ -350,6 +361,8 @@ export function partnerProblem(error: unknown): string {
   // apps/factory-api platform/auth/portal/terms.ts PORTAL_TERMS_MISSING (GATE-PRIVACY: no invitation before the terms).
   if (error.message.startsWith('The portal terms of this company are not published yet')) return 'problem.noTerms'
   const path = error.issues.map(issuePath).find((value) => value !== '') ?? ''
+  if (path === 'portal/off') return 'problem.portalOff'
+  if (path === 'portal/offNoRight') return 'problem.portalOffNoRight'
   // ── follow-up 14 (the money wall, the API's B-CP-011): a guest Accountant sees our prices, so inviting one (or giving its role)
   // and moving its end later are the Owner's; said in Finance › Close's words, before the field's own reading below.
   const owners = ownerRefusalOf(error.issues.map(issuePath))

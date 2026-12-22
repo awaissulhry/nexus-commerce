@@ -17,7 +17,7 @@ import { CATALOGUE, catalogueFor, OUTSIDE_WORDS } from './messages'
 const PORTAL_ONLY = [
   'broker-pack', 'document-link', 'link-approve', 'link-claim', 'link-frame', 'link-invite', 'link-measure', 'link-onboard', 'link-pay',
   'link-tracking', 'po-confirm-link', 'portal-account', 'portal-book', 'portal-customer-home', 'portal-deliveries', 'portal-designers',
-  'portal-documents', 'portal-jobs', 'portal-order-page', 'portal-orders', 'portal-product', 'portal-projects', 'portal-requests',
+  'portal-documents', 'portal-jobs', 'portal-order-page', 'portal-orders', 'portal-packages', 'portal-product', 'portal-projects', 'portal-requests',
   'portal-samples', 'portal-signin', 'portal-supplier-orders', 'portal-supplier-profile', 'public-doc', 'quote-link', 'returns-remake',
   'returns-repair', 'record-thread-partner',
 ] as const

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Search, ShieldCheck } from 'lucide-react'
+import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Plus, Search, ShieldCheck } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
@@ -438,7 +438,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     ) : null
   // ---- owr-s2-32 step 1b (look S2-23a / C-O8; the Owner's D12 rule: a working act with no place in the design goes into the page's ONE
   // More actions menu): on the design's face the strip holds "+ Add a task · Export" only, so the ticked rows' other acts (Set production
-  // supervisor for N…, Check VIES · N, Archive N…), the toggle of today's extras (search, filters, views, Import, Updated), New customer
+  // supervisor for N…, Check VIES · N, Archive N…), the toggle of today's extras (search, filters, views, Import, Updated)
   // and the re-check of every EU VAT number are this ONE menu's lines — in the top card's head, never in the count bar or the strip.
   const leanMenuItems: MenuItemDef[] = lean
     ? [
@@ -449,11 +449,16 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
             ]
           : []),
         { id: 'tools', label: c('lean.tools'), checked: leanMoreShown, onSelect: () => setMoreOpen(!leanMoreShown), ...(leanHeld ? { disabled: true, description: c('lean.moreHeld') } : {}) },
-        ...(can.manage ? [{ id: 'new', label: t(`${side}.new.action`), onSelect: () => open({ kind: 'new' }) }] : []),
         ...moreItems,
       ]
     : []
+  const newButton = can.manage ? (
+    <Button size="sm" variant="primary" onClick={() => open({ kind: 'new' })}>
+      <Plus size={13} aria-hidden /> {t(`${side}.new.action`)}
+    </Button>
+  ) : null
   const leanMenu = lean ? (
+    <>
     <Menu
       align="right"
       label={
@@ -464,6 +469,9 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       triggerProps={{ className: 'nds-btn sm' }}
       items={leanMenuItems}
     />
+    {/* The page's one main act, last in the head. */}
+    {newButton}
+    </>
   ) : null
   /** A selected row a run leaves out, with why in words. */
   const notOnLines = (kind: SharedActId, ids: readonly string[] | undefined): NotOnLine[] =>
@@ -537,11 +545,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
           <>
             {/* A side's own band actions (Customers: Import, B-W2a-49), before New. F-CL-101: New only with the right. */}
             {headActions}
-            {can.manage && (
-              <Button size="sm" variant="primary" onClick={() => open({ kind: 'new' })}>
-                {t(`${side}.new.action`)}
-              </Button>
-            )}
+            {newButton}
           </>
         }
       />
@@ -601,7 +605,8 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         {...(depth?.customiseAbout ? { customiseAbout: depth.customiseAbout } : {}) /* F-CL-301: the side's own lines in Customise */}
       />
 
-      <NewPartyModal
+      {/* Customers have a window of their own (sales/customers/new-brand, mounted beside this list by its page). */}
+      {side === 'suppliers' && <NewPartyModal
         side={side}
         prefix={model.prefix}
         open={dialog?.kind === 'new' && can.manage}
@@ -613,7 +618,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         initial={model.newDraft}
         companies={model.companies}
         actions={{ onLookup: actions?.onLookup, onCreate: actions?.onCreate, onClose: () => open(null) }}
-      />
+      />}
       {/* owr-s2-20 (the Owner's "One hold"): no Block for customers (no bar act, no row line, no window); suppliers keep theirs. */}
       {side === 'suppliers' && (
         <BlockModal

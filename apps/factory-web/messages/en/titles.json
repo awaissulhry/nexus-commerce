@@ -96,8 +96,8 @@
       "user": "User",
       "site": "Site",
       "eMailTemplate": "E-mail template",
-      "documentTemplate": "Document template",
-      "company": "Company"
+      "company": "Company",
+      "look": "Look of our papers"
     },
     "compliance": {
       "evidencePackPdf": "Evidence pack (PDF)",

@@ -2,7 +2,7 @@
 
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertCircle, Check, CheckCheck, Clock, Factory, Hourglass, Plus, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, ChevronRight, Clock, Factory, Hourglass, MessageSquare, Plus, ShoppingBag, Truck, UserPlus, type LucideIcon } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../lib/department/model'
@@ -32,6 +32,11 @@ type Async = 'loading' | 'error' | 'ready'
 
 export interface CustomerHomeViewModel {
   prefix: string
+  /**
+   * The first day (no order ever, nothing waits): what to do first, in place of four tiles that say 0. Each door only where it opens for
+   * this person. Null or absent: an ordinary day.
+   */
+  start?: { readonly newOrderHref: string | null; readonly peopleHref: string | null } | null
   /** The four tiles; null: the person does not see orders. */
   tiles: { readonly state: Async; readonly items: readonly HomeTile[] } | null
   /** Your orders in work; null: the person does not see orders. `newOrderHref` null: no New order (no right, a preview). */
@@ -50,6 +55,8 @@ export interface CustomerHomeViewModel {
 
 export interface CustomerHomeActions {
   onRetryOrders?: () => void
+  /** Opens the conversation with the factory. */
+  onChat?: () => void
   onRetryWaiting?: () => void
   /** An approval row (Approve / Review): the Approve pop-up at its request. */
   onApprove?: (requestId: string) => void
@@ -61,14 +68,61 @@ export interface CustomerHomeActions {
 
 const TILE_ICON: Readonly<Record<TileId, LucideIcon>> = { work: Factory, shipped: Truck, waiting: Hourglass, delivered: CheckCheck }
 
-export function CustomerHomeView({ model, actions }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions }) {
+/** `packages`: what waits for the customer's word on its packages (portal/customer/packages); absent or empty: nothing is drawn. */
+export function CustomerHomeView({ model, actions, packages }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions; packages?: ReactNode }) {
   return (
     <div className="fw-pch">
-      {model.tiles ? <Tiles model={model.tiles} /> : null}
-      {model.work ? <Work model={model.work} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
-      <Waiting model={model.waiting} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />
+      {model.start ? <Start model={model.start} onChat={actions?.onChat} /> : model.tiles ? <Tiles model={model.tiles} /> : null}
+      {packages}
+      {model.work ? <Work model={model.work} first={!!model.start} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
+      {model.start ? null : <Waiting model={model.waiting} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />}
       {model.approve ? <ApproveDialog model={model.approve} actions={actions?.approve} /> : null}
     </div>
+  )
+}
+
+// ── the first day ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+function Start({ model, onChat }: { model: NonNullable<CustomerHomeViewModel['start']>; onChat?: (() => void) | undefined }) {
+  const { t } = useHomeWords()
+  const row = (id: 'order' | 'chat' | 'people', Icon: LucideIcon) => (
+    <>
+      <span className={`fw-pch-start-icon is-${id}`} aria-hidden>
+        <Icon size={20} />
+      </span>
+      <span className="fw-pch-start-words">
+        <b>{t(`start.${id}`)}</b>
+        <span className="fw-pch-sub">{t(`start.${id}Hint`)}</span>
+      </span>
+      <ChevronRight size={16} aria-hidden />
+    </>
+  )
+  return (
+    <Card padded className="fw-pch-card" role="region" aria-labelledby="fw-pch-start">
+      <h2 id="fw-pch-start" className="fw-pch-title">
+        {t('start.title')}
+      </h2>
+      <ul className="fw-pch-starts">
+        {model.newOrderHref ? (
+          <li>
+            <Link className="fw-pch-start" href={model.newOrderHref}>
+              {row('order', Plus)}
+            </Link>
+          </li>
+        ) : null}
+        <li>
+          <button type="button" className="fw-pch-start" onClick={() => onChat?.()}>
+            {row('chat', MessageSquare)}
+          </button>
+        </li>
+        {model.peopleHref ? (
+          <li>
+            <Link className="fw-pch-start" href={model.peopleHref}>
+              {row('people', UserPlus)}
+            </Link>
+          </li>
+        ) : null}
+      </ul>
+    </Card>
   )
 }
 
@@ -146,15 +200,15 @@ function Picture({ picture, number, size, pictures }: { picture: PictureRef; num
 }
 
 // ── Your orders in work ────────────────────────────────────────────────────────────────────────────────────────────────
-function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerHomeViewModel['work']>; pictures: ReadPictures | null; slow: boolean; onRetry?: () => void }) {
+function Work({ model, first, pictures, slow, onRetry }: { model: NonNullable<CustomerHomeViewModel['work']>; first: boolean; pictures: ReadPictures | null; slow: boolean; onRetry?: () => void }) {
   const { t } = useHomeWords()
   return (
     <Card padded className="fw-pch-card" role="region" aria-labelledby="fw-pch-work">
       <div className="fw-pch-cardhead">
         <h2 id="fw-pch-work" className="fw-pch-title">
-          {t('work.title')}
+          {t(first ? 'work.titleFirst' : 'work.title')}
         </h2>
-        {model.newOrderHref ? (
+        {model.newOrderHref && !first ? (
           <span className="fw-pch-end">
             <Button variant="primary" size="lg" asChild>
               <Link href={model.newOrderHref}>
@@ -170,7 +224,7 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
       ) : model.state === 'error' ? (
         <Failed text={t('work.failed')} onRetry={onRetry} />
       ) : model.items.length === 0 ? (
-        <Empty icon={ShoppingBag}>{t('work.empty')}</Empty>
+        <Empty icon={ShoppingBag}>{t(first ? 'work.emptyFirst' : 'work.empty')}</Empty>
       ) : (
         <ul className="fw-pch-ocards" aria-label={t('work.title')}>
           {model.items.map((card) => {

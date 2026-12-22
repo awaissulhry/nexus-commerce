@@ -498,6 +498,11 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') submit()
         }}
       >
+        {model.partners?.mayMake && !results && (
+          <p className="fw-adm-hint">
+            {t('users.invite.customers')} <Link href={`${model.prefix}/sales/customers?new=1`}>{t('users.invite.customersAction')}</Link>
+          </p>
+        )}
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
         {results && (
           <Banner

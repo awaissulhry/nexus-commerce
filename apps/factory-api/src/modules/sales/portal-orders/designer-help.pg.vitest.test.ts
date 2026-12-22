@@ -7,16 +7,19 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../../platform/search/partner/testing/world'
-import { DESIGNER_HELP_ASK, NO_DESIGNER_FOR_YOU } from './designer-help'
+import { callerFor, command } from '../../../core/command'
+import { putPeopleOnRequest } from '../orders/people-writer'
+import { DESIGNER_HELP_ASK } from './designer-help'
 
 /**
  * owr-s1-p2 (FINISH PORTAL H9; P/core.js:746 `designHelp`) on the local stack with every base seed and the real portal sign-in by code:
  * customer A = the seed's P1 (its buyer reads Italian; its order and its sent request SEED-RQ-0001), customer B = the seed's P3 (a buyer of
- * its own). "Ask the factory designer" = ONE press:
- *   - no Factory designer named for the customer: 409 in the person's words, nothing written (no follow, no message, no audit row);
- *   - named: the designer follows the order (RecordFollower), ONE audit row `orders.designer.give` by CUSTOMER, the person's words in the
- *     order's chat in its own language, and the order read says HELP ("The designer helps"); the same key twice writes nothing more;
- *   - a Draft / Sent order: the same, and its read says `designerHelps: true`;
+ * its own). "Ask for help with the graphics" = ONE press that goes to the OFFICE (the designer's wall):
+ *   - with or without a Factory designer named for the customer: ONE audit row `orders.designer.ask` by CUSTOMER, the person's words in the
+ *     order's chat in its own language, ONE office-only note that rings who acts on the customer's orders, and the order read says ASKED;
+ *     NOBODY of ours is put on the order by it, no designer named to the customer; the same key twice writes nothing more;
+ *   - the office gives the order to a designer (`orders.designer.give`): the read then says HELP;
+ *   - a Draft / Sent order: the same, its read says `designerAsked: true`;
  *   - the wall: customer B on A's order / request is 404, nothing written.
  * Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-orders/designer-help`.
  */
@@ -30,6 +33,7 @@ const NS = 's1p2'
 const P3 = seedUuid(NS, 'party:P3')
 const betaBuyer: Person = { id: newId(), email: `berta.buyer.${NS}@brand-beta.example`, name: 'Made-up Berta Buyer' }
 const dina = { id: newId(), name: 'Made-up Dina Designer' }
+const sara = { id: newId(), name: 'Made-up Sara Sales' }
 let orderA = ''
 let sentA = ''
 let serial = 0
@@ -39,7 +43,8 @@ const key = () => `s1p2-key-${++serial}`
 const press = (browser: Browser, path: string, idempotencyKey = key()) => browser.send('POST', path, {}, { headers: { 'idempotency-key': idempotencyKey } })
 const follows = (recordId: string) => admin<{ userId: string }>(`SELECT "userId" FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [recordId, dina.id])
 const asks = (recordId: string) => admin<{ bodyText: string; authorKind: string }>(`SELECT m."bodyText", m."authorKind"::text AS "authorKind" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."bodyText" IN ($2, $3) ORDER BY m.at, m.id`, [recordId, DESIGNER_HELP_ASK.it, DESIGNER_HELP_ASK.en])
-const audits = (recordId: string) => admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.designer.give' ORDER BY at, id`, [recordId])
+const audits = (recordId: string) => admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.designer.ask' ORDER BY at, id`, [recordId])
+const notes = (recordId: string) => admin<{ mentionedUserIds: string[] }>(`SELECT m."mentionedUserIds" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."authorKind" = 'SYSTEM' AND m.audience = 'OFFICE' AND m."bodyText" LIKE '%asks for help with the graphics%'`, [recordId])
 const slot = (partyId: string, designerId: string | null) =>
   inTenant(h, world, (client) => client.portalSettings.update({ where: { id: partyId }, data: { factoryDesignerId: designerId, factoryDesignerSetAt: designerId ? new Date() : null, factoryDesignerBackupId: null }, select: { id: true } }))
 
@@ -55,7 +60,11 @@ beforeAll(async () => {
       const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: world.tenantId, key: roleKey } }, select: { id: true } })
       await client.roleAssignment.create({ data: { id: newId(), userId: betaBuyer.id, roleId: role.id, allCompanies: true, partyIds: [P3], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
     }
-    // The customer's Factory designer: an active office person (the slot names a person, never a role).
+    // Sales: acts on every customer's orders. The customer's Factory designer: an active office person (the slot names a person, never a role).
+    await client.user.create({ data: { id: sara.id, email: `${sara.id.slice(-12)}.${NS}@example.com`, displayName: sara.name, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
+    const salesRole = newId()
+    await client.role.create({ data: { id: salesRole, key: `t-${NS}-sales`, name: 'T sales (made up)', audience: 'OFFICE', permissions: ['threads.read', 'threads.post', 'orders.view', 'orders.manage'], grains: [] }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId: sara.id, roleId: salesRole, allCompanies: true, partyIds: [], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
     await client.user.create({ data: { id: dina.id, email: `${dina.id.slice(-12)}.${NS}@example.com`, displayName: dina.name, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
   })
   buyerA = await signIn(h, world, world.people.buyer)
@@ -78,51 +87,63 @@ afterAll(async () => {
   await h?.close()
 })
 
-describe('owr-s1-p2 (H9): "Ask the factory designer" — one press', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('no Factory designer for the customer: 409 in the person’s words (Italian), nothing written', async () => {
-    await slot(world.p1, null)
-    const refused = await press(buyerA, `/portal/sales-orders/${orderA}/designer-help`)
-    expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-    expect(JSON.stringify(refused.body)).toContain(NO_DESIGNER_FOR_YOU.it)
-    expect(await follows(orderA)).toEqual([])
-    expect(await asks(orderA)).toEqual([])
-    expect(await audits(orderA)).toEqual([])
-  })
-
-  it('an order: the designer follows it, ONE audit row by CUSTOMER, the words in its chat, the read says HELP; the same key twice: nothing more', async () => {
+describe('"Ask for help with the graphics" — one press, to the office', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('an order: ONE audit row by CUSTOMER, the words in its chat, the office rung; nobody of ours put on it; the read says ASKED; the same key twice: nothing more', async () => {
+    // A designer named for the customer, or none: the same (the slot says who gets graphics first, the office gives them).
     await slot(world.p1, dina.id)
     const once = key()
     const asked = await press(buyerA, `/portal/sales-orders/${orderA}/designer-help`, once)
     expect(asked.status, JSON.stringify(asked.body)).toBe(200)
     expect(asked.body).toMatchObject({ added: true, messageId: expect.any(String) })
-    expect(await follows(orderA)).toHaveLength(1)
+    expect(JSON.stringify(asked.body)).not.toContain(dina.name)
+    expect(await follows(orderA)).toEqual([])
     expect(await asks(orderA)).toEqual([{ bodyText: DESIGNER_HELP_ASK.it, authorKind: expect.stringMatching(/PARTY|PARTNER|USER/) }])
     const rows = await audits(orderA)
     expect(rows).toHaveLength(1)
-    expect(rows[0]!.after).toMatchObject({ userId: dina.id, added: true, by: 'CUSTOMER' })
+    expect(rows[0]!.after).toEqual({ by: 'CUSTOMER' })
+    const [note, ...more] = await notes(orderA)
+    expect(more).toEqual([])
+    expect(note!.mentionedUserIds).toContain(sara.id)
+    expect(note!.mentionedUserIds).not.toContain(dina.id)
     const read = await buyerA.get(`/portal/sales-orders/${orderA}`)
     expect(read.status).toBe(200)
-    if (read.body.order.designApproval === null) expect(read.body.order.design).toBe('HELP')
+    if (read.body.order.designApproval === null) expect(read.body.order.design).toBe('ASKED')
+    // The customer never reads the office's note.
+    expect(JSON.stringify((await buyerA.get(`/portal/threads/SalesOrder/${orderA}`)).body)).not.toContain('asks for help with the graphics')
     const again = await press(buyerA, `/portal/sales-orders/${orderA}/designer-help`, once)
     expect(again.status).toBe(200)
-    expect(await follows(orderA)).toHaveLength(1)
+    expect(again.body.added).toBe(false)
     expect(await asks(orderA)).toHaveLength(1)
     expect(await audits(orderA)).toHaveLength(1)
+    expect(await notes(orderA)).toHaveLength(1)
   })
 
-  it('a Draft / Sent order: the same, and its read says designerHelps', async () => {
-    await slot(world.p1, dina.id)
+  it('no Factory designer for the customer: never a refusal; a Draft / Sent order: the same, and its read says designerAsked', async () => {
+    await slot(world.p1, null)
     const before = await buyerA.get(`/portal/order-requests/${sentA}`)
     expect(before.status, JSON.stringify(before.body)).toBe(200)
-    expect(before.body.request.designerHelps).toBe(false)
+    expect(before.body.request).toMatchObject({ designerHelps: false, designerAsked: false })
     // owr-s1-p4 (S2's handover; owr-portal-fb): the request read names the customer's share level, as its order read does.
     expect(before.body.request.productionLevel).toBe((await buyerA.get(`/portal/sales-orders/${orderA}`)).body.productionLevel)
     const asked = await press(buyerA, `/portal/order-requests/${sentA}/designer-help`)
     expect(asked.status, JSON.stringify(asked.body)).toBe(200)
-    expect(await follows(sentA)).toHaveLength(1)
+    expect(await follows(sentA)).toEqual([])
     expect(await asks(sentA)).toHaveLength(1)
     const after = await buyerA.get(`/portal/order-requests/${sentA}`)
-    expect(after.body.request.designerHelps).toBe(true)
+    expect(after.body.request).toMatchObject({ designerHelps: false, designerAsked: true })
+  })
+
+  it('the office gives it to the designer: the read says so, the ask no longer waits', async () => {
+    await slot(world.p1, dina.id)
+    const sales = callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: sara.id, requestId: newId(), grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: 'all' }] })
+    await command(sales, { name: 'orders.designer.give', input: { sentA } }, async (tools) => {
+      await putPeopleOnRequest(tools, { requestId: sentA, userIds: [dina.id], byUserId: sara.id })
+      tools.audit({ action: 'orders.designer.give', recordType: 'PortalOrderRequest', recordId: sentA, companyId: null, after: { userId: dina.id, added: true } })
+      return true
+    })
+    const read = await buyerA.get(`/portal/order-requests/${sentA}`)
+    expect(read.body.request).toMatchObject({ designerHelps: true, designerAsked: false })
+    expect(JSON.stringify(read.body)).not.toContain(dina.name)
   })
 
   it('the wall: customer B on A’s order or request is 404, nothing written', async () => {

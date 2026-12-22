@@ -113,6 +113,62 @@ a.fw-pch-kpi:focus-visible {
   font-weight: var(--nds-font-weight-semibold);
 }
 
+/* ── the first day: what to do first ── */
+.fw-pch-starts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-12) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-pch-start {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.fw-pch-start:hover {
+  border-color: var(--nds-border-strong);
+}
+
+.fw-pch-start-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-info-soft);
+  color: var(--nds-info-text);
+}
+
+.fw-pch-start-icon.is-chat {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+
+.fw-pch-start-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
 /* ── the two cards ── */
 .fw-pch-card {
   min-width: 0;

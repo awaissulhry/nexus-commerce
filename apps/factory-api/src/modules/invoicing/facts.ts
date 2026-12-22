@@ -23,6 +23,7 @@ import { depthIssueProblems } from './self-invoices/hooks'
 
 // B-W2b-396 (FIN-063): the euro equivalent in the file's Causale.
 import { checkedCausaleOf } from './language-currency/store'
+import { ownAccount, storedSourceOf, STRANGE_ACCOUNT } from './terms'
 /**
  * What the invoice core reads besides the invoice (B-W1-28; B-W1-07's party rules): the seller from the company's row,
  * the buyer as it stands at the invoice date (the tax identity in force, its registered office, the VIES proof, the
@@ -217,6 +218,8 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   ...(await taxRuleProblems(db, invoice, lines, date)),
   // B-W2b-401: the debit note's invoice and switch; the self-invoice's record and switch (GATE-ACCOUNTANT).
   ...(await depthIssueProblems(db, invoice)),
+  // The account typed on it, when it is not the company's (any more): the library's terms take the company's again at the issue.
+  ...(await accountProblems(db, invoice)),
   // owr-s2-ov3 (BLOCKS A17): an order made without the PO number its customer's terms want — a warning (passed with a reason).
   ...(await poToFollowProblems(db, invoice, lines))]
   return { problems, seller: seller.seller, billTo: buyer.billTo, party }
@@ -277,6 +280,12 @@ export function purchaseOrdersOf(refs: unknown): { number: string; date: string 
     .filter((ref): ref is { kind?: unknown; number: string; date?: unknown } => typeof ref === 'object' && ref !== null && typeof (ref as { number?: unknown }).number === 'string')
     .filter((ref) => ref.kind === undefined || ref.kind === 'PURCHASE_ORDER')
     .map((ref) => ({ number: ref.number, date: typeof ref.date === 'string' ? ref.date : null }))
+}
+
+/** An account typed on the draft that is not the company's, or not any more: its customers would pay to somebody else (./terms.ts sourceTyped). */
+async function accountProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
+  const source = storedSourceOf(invoice.paymentTerms)
+  return source?.kind === 'MANUAL' && source.iban && !(await ownAccount(db, invoice.companyId, source.iban)) ? [{ code: 'PAYMENT_ACCOUNT', path: 'payment/iban', message: STRANGE_ACCOUNT }] : []
 }
 
 /** The payment terms as stored (Invoice.paymentTerms), or null. */

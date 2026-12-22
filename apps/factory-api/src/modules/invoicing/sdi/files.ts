@@ -1,7 +1,7 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
-import { isDocumentLanguage } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { fatturaPaInputOf, invoiceCopyOf } from '@nexus/factory-domain/invoicing/document'
 import { buildFatturaPa } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import type { CommandCaller } from '../../../core/command'
@@ -11,6 +11,7 @@ import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { putGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { issuedInvoiceOf } from '../invoice-files'
+import { dressAsIssued } from '../paper-kept'
 
 /**
  * The files of a send (B-W1-50), beside the invoicing module's makeInvoiceFiles (invoice-files.ts: the files made once,
@@ -44,8 +45,8 @@ export async function prepareCorrectedFiles(runtime: FilesRuntime, caller: Comma
   if (doc.totals.total.toFixed(2) !== fromMinorUnits(issued.grossTotal, issued.currency).toFixed(2)) {
     throw new ApiError('internal_error', `The corrected XML of invoice ${issued.number} does not total what the invoice says; it is not sent.`)
   }
-  const language = isDocumentLanguage(found.language) ? found.language : 'it'
-  const composed = composeDocument({ ...invoiceCopyOf(issued, language), company: await companyLegalOf(caller, companyId), sample: false })
+  const language = paperLanguageOf(found.language)
+  const composed = composeDocument({ ...invoiceCopyOf(issued, language), company: await companyLegalOf(caller, companyId, dressAsIssued({ ...found, seller: issued.seller })), sample: false })
   const base = { companyId, recordType: 'Invoice', recordId: issued.id, kind: 'FISCAL_ARCHIVE' as const, priced: true /* B-CP-015: the corrected XML and copy show prices */ }
   const xml = await putGeneratedFile(runtime, caller, { ...base, originalName: doc.fileName, contentType: 'application/xml', body: Buffer.from(doc.xml, 'utf8') })
   const pdf = await putGeneratedFile(runtime, caller, { ...base, originalName: documentFileName(composed), contentType: 'application/pdf', body: await renderDocumentPdf(composed) })

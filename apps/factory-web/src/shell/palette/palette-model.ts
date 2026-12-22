@@ -25,6 +25,8 @@ export interface PalettePage {
   area: string
   /** The full address (with `/w/<company>`). */
   href: string
+  /** Other words a person types for it; matched last, never shown. */
+  words?: string | undefined
 }
 
 /** A record the search found, ready to open (its full address). Type and status are codes; the view says them. */
@@ -123,13 +125,13 @@ export function looksLikeLabel(query: string): boolean {
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-/** Pages whose name or area matches every word of the query; names that start with it first. Empty query: all pages. */
+/** Pages whose name, area or other words match every word of the query; names that start with it first. Empty query: all pages. */
 export function matchPages(pages: readonly PalettePage[], query: string): PalettePage[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return [...pages]
   const scored = pages.flatMap((page) => {
     const label = fold(page.label)
-    const haystack = `${label} ${fold(page.area)}`
+    const haystack = `${label} ${fold(page.area)} ${fold(page.words ?? '')}`
     if (!words.every((word) => haystack.includes(word))) return []
     const score = label.startsWith(words.join(' ')) ? 0 : words.every((word) => label.includes(word)) ? 1 : 2
     return [{ page, score }]

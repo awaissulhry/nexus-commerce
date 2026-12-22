@@ -1,7 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
+import { askedAddressOf } from '../packages/store'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { isDocumentLanguage, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
+import { paperLanguageOf, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
 import { formatNumber } from '@nexus/factory-domain/numbering/format'
 import { scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import type { DdtCarrier, DdtDestination, DdtFacts, DdtGoods, DdtLine, DdtPartySnapshot, IssuedDdt, PpeMarking } from '@nexus/factory-domain/shipping/ddt'
@@ -80,7 +81,7 @@ async function goodsOf(db: CommandTx, shipmentId: string, language: DocumentLang
 /** The language of the shipment's documents: its sales order's (it or en), else Italian. */
 export async function languageOf(db: CommandTx, salesOrderId: string): Promise<DocumentLanguage> {
   const order = await db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { language: true } })
-  return isDocumentLanguage(order?.language) ? order.language : 'it'
+  return paperLanguageOf(order?.language)
 }
 
 /**
@@ -95,7 +96,7 @@ const day = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 /** Everything a DDT of the shipment says, read now (inside the issuing command: under the shipment's lock). */
 export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, company: CompanyLegal): Promise<DdtFacts> {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, orderDate: true, customerRef: true, customerSeq: true, billTo: true, language: true } })
-  const language: DocumentLanguage = isDocumentLanguage(order?.language) ? order.language : 'it'
+  const language: DocumentLanguage = paperLanguageOf(order?.language)
   // B-OP-042 (N6): every order it carries, the first first (one CUSTOMER_ORDER ref each, as the customer names it; the recipient
   // stays the first order's buyer, whose VAT number every other order shares).
   const orderIds = await ordersOfShipment(db, shipment)
@@ -110,7 +111,8 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
   // owb- (S3 ss1 step 1.3): through our warehouse first — whether it arrived and was sent on, and the customer's delivery address
   // (the first order's ship-to) where the sale DDT of Send on takes the goods.
   const leg = await db.shipmentWarehouseLeg.findFirst({ where: { shipmentId: shipment.id }, select: { arrivedAt: true, forwardedAt: true } })
-  const customerShipTo = leg ? ((await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null) : null
+  // A package the customer asked for says where these goods go: that address, not the order's.
+  const customerShipTo = leg ? ((await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null) : null
   return {
     requirementRemarks,
     warehouseLeg: leg ? { arrived: leg.arrivedAt !== null, forwardedAt: leg.forwardedAt, customerShipTo } : null,

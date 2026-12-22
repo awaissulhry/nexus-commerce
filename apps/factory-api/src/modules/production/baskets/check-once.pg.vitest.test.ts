@@ -45,6 +45,7 @@ const A = {
   blk: idOf('production:colourway:JKT-02:BLK'),
   leather: idOf('product:item:leather'),
   leatherBLK: idOf('product:item-colour:leather:BLK'),
+  protector: idOf('product:item:protector'),
   bin: idOf('inventory:location:A1-STORE-01'),
   sew1Station: idOf('site:A1:station:SEW-01'),
   qcStation: idOf('site:A1:station:QC-01'),
@@ -77,8 +78,8 @@ const SESSIONS: Record<string, SessionContext> = {
   // The team leader at the sewing line, who may change a basket's steps.
   leader: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'floor.lead', 'production.baskets.move', 'production.baskets.route', 'production.extraops.add', 'production.rework'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
   // One who sees the checks and may not sign them; the checks of another customer only.
-  viewer: office([grant(['quality.inspections.view', 'production.bundles.view'])]),
-  otherParty: office([grant(['quality.inspections.view', 'production.bundles.view', 'quality.garments.release', 'quality.inspections.record'], [newId()])]),
+  viewer: { ...office([grant(['quality.inspections.view', 'production.bundles.view'])]), companyId: A.companyA } as SessionContext,
+  otherParty: { ...office([grant(['quality.inspections.view', 'production.bundles.view', 'quality.garments.release', 'quality.inspections.record'], [newId()])]), companyId: A.companyA } as SessionContext,
 }
 
 type Json = Record<string, any>
@@ -95,7 +96,16 @@ async function ok(session: string, method: Method, url: string, payload?: unknow
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
+/** The office's Quality check page, inside company A as the web asks it. */
+const inCompany = { 'x-factory-company': A.companyA }
+const checkLists = async (browser: Browser): Promise<Json> => {
+  const answer = await browser.get('/production/baskets/checks', { headers: inCompany })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  return answer.body
+}
 const pathsOf = (error: Json): string[] => (error.issues ?? []).map((issue: Json) => String(issue.path))
+/** The open checks a refused release names (each comes with its fix). */
+const checksOf = (error: Json): string[] => pathsOf(error).flatMap((path) => (path.startsWith('checks/') && !path.endsWith('/fix') ? [path.slice('checks/'.length)] : []))
 
 /** A Browser call on the harness's app (the real sign-in): status checked, body returned. */
 async function as(browser: Browser, method: Method, url: string, body?: unknown, status = 200, key?: string): Promise<Json> {
@@ -219,8 +229,8 @@ const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
 const opOf = (name: Orders, seq: number): string => (WO[name].spec.operations as Json[]).find((op) => op.seq === seq)!.id
 
-const report = async (session: string, name: Orders, basket: Json, seq: number, status = 201) => {
-  const scan = await call(session, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf(name, seq), good: basket.quantity })
+const report = async (session: string, name: Orders, basket: Json, seq: number, status = 201, more: Json = {}) => {
+  const scan = await call(session, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf(name, seq), good: basket.quantity, ...more })
   expect(scan.statusCode, scan.body).toBe(status)
   return scan.json() as Json
 }
@@ -229,7 +239,7 @@ const report = async (session: string, name: Orders, basket: Json, seq: number, 
  * A released work order of `pieces` jackets of size 50, cut and put in baskets (of one, or `bundleSize`), each sewn: they wait at the final
  * inspection. The last `untouched` baskets are only made: nobody reported a step of them.
  */
-async function sewnOrder(name: Orders, line: string, pieces: number, hideKey: string, { bundleSize = 1, untouched = 0 }: { bundleSize?: number; untouched?: number } = {}) {
+async function sewnOrder(name: Orders, line: string, pieces: number, hideKey: string, { bundleSize = 1, untouched = 0, protectors }: { bundleSize?: number; untouched?: number; protectors?: string } = {}) {
   const { workOrder } = await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line, sizes: [{ size: '50', quantity: pieces }] }] }, 201)
   WO[name] = (await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/release`, { materialOverride: { reason: 'The rest of the leather arrives next week' } })).workOrder
   const cut = await call('cutter', 'POST', `/production/cutting/work-orders/${WO[name].id}/cuts`, { clientEventId: press(), code: hides[hideKey], lines: WO[name].cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })) }, freshKey())
@@ -239,7 +249,8 @@ async function sewnOrder(name: Orders, line: string, pieces: number, hideKey: st
   BASKETS[name] = made.json().bundles
   for (const basket of BASKETS[name].slice(0, BASKETS[name].length - untouched)) {
     await report('cutter', name, basket, 10)
-    await report('sew1', name, basket, 20)
+    // A style traced garment by garment asks the lot of its protectors at the sewing.
+    await report('sew1', name, basket, 20, 201, protectors ? { components: [{ code: protectors, garments: basket.quantity }] } : {})
   }
 }
 
@@ -283,7 +294,7 @@ const leaderMoves = (name: Orders, basket: Json, seq: number, kind: 'BACK' | 'FO
 const inspectionsOf = (basket: Json) => admin<Json>('SELECT id::text, status::text, checklist, "lotSize", "overrideReason", "inspectorWorkerId"::text AS worker, "inspectorUserId"::text AS "user" FROM "Inspection" WHERE "bundleId" = $1 ORDER BY "createdAt"', [basket.id])
 const releasesOf = (basket: Json) => admin<Json>('SELECT id::text, quantity, "releasedByWorkerId"::text AS worker, "releasedById"::text AS "user", "secondPersonReasons"::text[] AS reasons FROM "QualityRelease" WHERE "bundleId" = $1 ORDER BY "releasedAt"', [basket.id])
 const reversalsOf = (basket: Json) => admin<Json>('SELECT v.* FROM "QualityReleaseReversal" v JOIN "QualityRelease" r ON r.id = v."releaseId" WHERE r."bundleId" = $1', [basket.id])
-const registerOf = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "PpeIncident"'))[0]!.n
+const registerOf = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "PpeRegisterEntry"'))[0]!.n
 const reportsOf = async (basket: Json, name: Orders) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT'`, [basket.id, opOf(name, 30)]))[0]!.n
 const labelsOf = async (name: Orders) => (await admin<{ n: number }>(`SELECT coalesce(sum(quantity), 0)::int AS n FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'PRINT'`, [cellOf(name)]))[0]!.n
 
@@ -373,7 +384,7 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(waiting.check.standing).toMatchObject({ mine: true, release: null, waits: [expect.objectContaining({ code: 'DOCUMENTS' })], mayRelease: false })
     // Still missing: the press releases nothing and writes nothing.
     const still = await bench.send('POST', passUrl(basket), { clientEventId: press() })
-    expect([still.status, pathsOf(still.body.error)]).toEqual([409, ['checks/DOCUMENTS']])
+    expect([still.status, checksOf(still.body.error)]).toEqual([409, ['DOCUMENTS']])
 
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.papers.id]))[0]!.r
     for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revisionId, language)
@@ -471,8 +482,8 @@ describe('at the bench: tick, tick, passed and released', () => {
     // The database says the same to every login.
     await expect(
       admin(
-        `INSERT INTO "QualityReleaseReversal" (id, number, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, quiet, reason, "reversedByWorkerId", "reversedAt")
-         SELECT $1, 'T-REV-1', "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", id, quantity, true, 'made up', $2, now() FROM "QualityRelease" WHERE id = $3`,
+        `INSERT INTO "QualityReleaseReversal" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, quiet, reason, "reversedByWorkerId", "reversedAt")
+         SELECT $1, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", id, quantity, true, 'made up', $2, now() FROM "QualityRelease" WHERE id = $3`,
         [newId(), benchWorker, release.id],
       ),
     ).rejects.toThrow(/was reported after release/)
@@ -482,7 +493,7 @@ describe('at the bench: tick, tick, passed and released', () => {
     const basket = BASKETS.floor[1]!
     await tickAll(basket)
     await as(bench, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf('floor', 20), kind: 'BACK', reason: 'REDO', note: 'Zips', clientEventId: press() }, 201, freshKey())
-    const lists = await as(inspector1.browser, 'GET', '/production/baskets/checks')
+    const lists = await checkLists(inspector1.browser)
     expect(lists.notGood).toEqual([expect.objectContaining({ bundleId: basket.id, note: 'Zips' })])
     expect((lists.waiting as Json[]).map((row) => row.bundleId)).not.toContain(basket.id)
     const away = await bench.send('POST', passUrl(basket), { clientEventId: press() })
@@ -516,7 +527,7 @@ describe('at the bench: tick, tick, passed and released', () => {
     const home = await as(bench, 'GET', '/production/baskets/home')
     expect(home.checks.waits).toEqual([expect.objectContaining({ bundleId: basket.id, size: '50', check: { state: 'SECOND_PERSON' } })])
     const same = await bench.send('POST', passUrl(basket), { clientEventId: press() })
-    expect([same.status, pathsOf(same.body.error)]).toEqual([409, ['checks/SECOND_PERSON']])
+    expect([same.status, checksOf(same.body.error)]).toEqual([409, ['SECOND_PERSON']])
     expect(await pressOffice(inspector1, basket)).toMatchObject({ released: true, resumed: true })
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ user: inspector1.id, worker: null, reasons: ['CUSTOMER'] })])
     await admin('UPDATE "QualitySettings" SET "secondPersonPartyIds" = ARRAY[]::uuid[] WHERE id = $1', [A.companyA])
@@ -747,7 +758,7 @@ describe('after the release: packed, taken back, mended, checked and packed agai
     expect(await leaderMoves('ten', basket, 30, 'BACK')).toMatchObject({ moved: 1 })
     // What the press signs is said before it, on the phone and in the office's list.
     expect((await basketRead(bench, basket)).check.rights).toMatchObject({ mayPass: true, garments: 8 })
-    expect(((await as(inspector1.browser, 'GET', '/production/baskets/checks')).waiting as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ garments: 8 })
+    expect(((await checkLists(inspector1.browser)).waiting as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ garments: 8 })
     await tickAll(basket)
     expect(await pressBench(basket)).toMatchObject({ released: true, resumed: false, garments: 8 })
     expect((await inspectionsOf(basket)).map((row) => row.lotSize)).toEqual([10, 8])
@@ -756,7 +767,7 @@ describe('after the release: packed, taken back, mended, checked and packed agai
     // Behind the new release: nothing is split off, and no count is corrected to fewer good garments.
     const split = await call('leader', 'POST', `/production/bundles/${basket.id}/split`, { quantity: 2, reason: 'HOLD', clientEventId: press() }, freshKey())
     expect([split.statusCode, pathsOf(split.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
-    const asked = await ok('counter1', 'POST', '/production/scans/corrections', { scanId: packed.json().id, good: 7, scrap: [{ reason: 'STAIN', quantity: 2 }], reason: 'Counted again on the table (made up).' }, 201)
+    const asked = await ok('counter1', 'POST', '/production/scans/corrections', { scanId: packed.json().scan.id, good: 7, scrap: [{ reason: 'STAIN', quantity: 2 }], reason: 'Counted again on the table (made up).' }, 201)
     const corrected = await call('counter2', 'POST', `/production/scans/corrections/${asked.request.id}/approve`, {}, freshKey())
     expect([corrected.statusCode, pathsOf(corrected.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
 
@@ -794,34 +805,45 @@ describe('after the release: packed, taken back, mended, checked and packed agai
     for (const basket of [mended, corrected]) expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true })
   })
 
-  it('a hand that moves another basket on makes no signed check of one basket useless; a check of the whole order says it in words, with the way out', async () => {
+  it('a mended basket the office moves on by hand makes no signed check useless, of one basket or of the whole order; the next signature says the sentence', async () => {
     const [signed, lot, moved] = BASKETS.hand as [Json, Json, Json]
     const unnamed = async () => (await admin<{ unnamed: boolean }>('SELECT "factory_quality_makers_unnamed"($1, $2) AS unnamed', [A.tenant, WO.hand.id]))[0]!.unnamed
+    const lotCheck = async () => (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.hand.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }, 201)).inspection as Json
+    const releaseOf = (inspectionId: string, codes: string[]) => ({ inspectionId, workOrderSizeId: cellOf('hand'), quantity: 1, override: { codes, reason: 'Labels sewn in before (made up).' } })
     // One basket is passed over a small fault and waits for the second person; another one waits with a check of the whole order.
     await tickAll(signed, ['ZIPS'])
     const waits = await pressBench(signed, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
     expect(waits).toMatchObject({ released: false, waits: [expect.objectContaining({ code: 'SECOND_PERSON' })] })
     await tickAll(lot)
     await as(bench, 'POST', '/production/scans', { clientScanId: press(), code: lot.code, workOrderOperationId: opOf('hand', 30), good: 1 }, 201)
-    const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.hand.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }, 201)).inspection
+    const opened = await lotCheck()
+    const decide = (inspection: Json, more: Json = {}, status = 200) => as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })), ...more }, status)
     await stepped(inspector1)
-    await as(inspector1.browser, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+    await decide(opened)
     expect(await unnamed()).toBe(false)
-    // Over the cutting: the cut log says who cut. Over the sewing: nobody says who sewed.
-    expect(await leaderMoves('hand', moved, 20, 'FORWARD')).toMatchObject({ moved: 1 })
+    // Nobody scanned this one: the office moves it on, as it does every day. No record says anything of who made it, and nothing is asked.
+    expect(await leaderMoves('hand', moved, 30, 'FORWARD')).toMatchObject({ moved: 1 })
+    expect(await unnamed()).toBe(false)
+    // It comes back to be mended, and the office moves it on: somebody mended it, and nobody says who.
+    expect(await leaderMoves('hand', moved, 20, 'BACK')).toMatchObject({ moved: 1 })
     expect(await unnamed()).toBe(false)
     expect(await leaderMoves('hand', moved, 30, 'FORWARD')).toMatchObject({ moved: 1 })
     expect(await unnamed()).toBe(true)
 
+    // Both were signed before it: both are released.
     expect(await pressOffice(inspector2, signed)).toMatchObject({ released: true, resumed: true, inspection: { id: waits.inspection.id } })
-    const refused = await inspector1.browser.post('/quality/releases', { inspectionId: opened.id, workOrderSizeId: cellOf('hand'), quantity: 1, override: { codes: ['GARMENT_LABELS_OUTSIDE'], reason: 'Labels sewn in before (made up).' } })
-    expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'checks/INSPECTION'])
-    expect((refused.body.error.issues as Json[]).slice(0, 2).map((issue) => issue.message)).toEqual([expect.stringMatching(/do not name everybody who made the garments/), expect.stringMatching(/each basket at its quality step/)])
-    // The way out it names: back at the quality step the basket is checked on its own page, with the sentence.
-    expect(await leaderMoves('hand', lot, 30, 'BACK')).toMatchObject({ moved: 1 })
-    expect((await basketRead(bench, lot)).check).toMatchObject({ way: { way: 'TILES' }, rights: { statementNeeded: true } })
-    await tickAll(lot)
-    expect(await pressBench(lot, { notMakerStatement: true })).toMatchObject({ released: true })
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', '/quality/releases', releaseOf(opened.id, ['GARMENT_LABELS_OUTSIDE']), 201)
+
+    // The next check is signed with the sentence, or not at all; and nobody releases from it before, whatever the reason.
+    await tickAll(moved)
+    expect(pathsOf((await pressBench(moved, {}, 409)).error)[0]).toBe('refusal/CHECK_POINTS')
+    const next = await lotCheck()
+    const early = await inspector2.browser.post('/quality/releases', releaseOf(next.id, ['GARMENT_LABELS_OUTSIDE', 'RELEASE_WITHOUT_PASSED_INSPECTION']))
+    expect([early.status, pathsOf(early.body.error)[0]]).toEqual([409, 'checks/INSPECTION'])
+    await stepped(inspector1)
+    expect(pathsOf((await decide(next, {}, 409)).error)).toEqual(['maker'])
+    await decide(next, { notMakerStatement: true })
   })
 
   it('who sewed a part of it, or in the team of somebody else, is a maker too: refused by the app and by the database', async () => {
@@ -892,7 +914,7 @@ describe('a small fault: passed with words, a second person releases', () => {
     expect(inspection!.overrideReason).toContain(note)
     expect((inspection!.checklist as Json[]).find((row) => row.code === 'ZIPS')).toMatchObject({ ok: false, note })
     const same = await bench.send('POST', passUrl(basket), { clientEventId: press() })
-    expect([same.status, pathsOf(same.body.error)]).toEqual([409, ['checks/SECOND_PERSON']])
+    expect([same.status, checksOf(same.body.error)]).toEqual([409, ['SECOND_PERSON']])
     expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true, inspection: { id: answer.inspection.id } })
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ user: inspector2.id, reasons: ['OVERRIDE'] })])
   })
@@ -972,7 +994,7 @@ describe('the office passes one or several baskets with one code', () => {
   })
 
   it('the lists: what waits, and what was released with the quick undo open only on one\'s own', async () => {
-    const lists = await as(inspector1.browser, 'GET', '/production/baskets/checks')
+    const lists = await checkLists(inspector1.browser)
     const own = (lists.released as Json[]).find((row) => row.bundleId === BASKETS.office[1]!.id)
     expect(own).toMatchObject({ code: BASKETS.office[1]!.code, size: '50', garments: 1, undo: true })
     expect((lists.released as Json[]).find((row) => row.bundleId === BASKETS.office[2]!.id)).toMatchObject({ undo: false })
@@ -992,7 +1014,7 @@ describe('a check of the whole lot that was opened before is finished on its own
     const { inspection } = opened.body as Json
     expect((await basketRead(bench, basket)).check.way).toEqual({ way: 'PAGE', why: 'OPEN_CHECK' })
     // The office's list links the page of that check.
-    expect(((await as(inspector1.browser, 'GET', '/production/baskets/checks')).waiting as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ way: { way: 'PAGE', why: 'OPEN_CHECK', inspectionId: inspection.id } })
+    expect(((await checkLists(inspector1.browser)).waiting as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ way: { way: 'PAGE', why: 'OPEN_CHECK', inspectionId: inspection.id } })
     await stepped(inspector2)
     const refused = await inspector2.browser.post(passUrl(basket), { clientEventId: press(), points: POINTS })
     expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'refusal/CHECK_ON_ITS_PAGE'])
@@ -1009,7 +1031,9 @@ describe('a style with a serial for every garment', () => {
   beforeAll(async () => {
     // The jacket has batch labels already, so the database keeps how it is traced: a test fixture, not a path of the app.
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = '${A.style}'; COMMIT;`)
-    await sewnOrder('serial', await salesOrderLine(12, 'SO-SER'), 2, 'H07')
+    const protectors = `T-${run}-PRO`
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, 'RELEASED', now(), now())`, [newId(), A.tenant, A.companyA, A.siteA1, A.protector, protectors])
+    await sewnOrder('serial', await salesOrderLine(12, 'SO-SER'), 2, 'H07', { protectors })
   })
 
   it('the press gives the serial and releases it; the quick undo makes it "made" again; the next press releases the same serial', async () => {

@@ -459,7 +459,7 @@ export const noticeKey = (notice: Pick<PageNotice, 'key' | 'value'>): string => 
 /** B-TH-216: where a notice's "Open" goes (Mail to sort; the numbering page), or null. */
 export function noticeLink(notice: Pick<PageNotice, 'key'>, prefix: string): { readonly href: string; readonly label: Phrase } | null {
   if (notice.key === 'notice.mail' || notice.key === 'notice.mailMore') return { href: `${prefix}/home/mail-to-sort`, label: { key: 'notice.open' } }
-  if (notice.key === 'notice.numbering') return { href: `${prefix}/admin/documents`, label: { key: 'notice.numberingOpen' } }
+  if (notice.key === 'notice.numbering') return { href: `${prefix}/admin/documents?view=numbers`, label: { key: 'notice.numberingOpen' } }
   return null
 }
 

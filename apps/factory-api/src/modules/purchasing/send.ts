@@ -248,7 +248,7 @@ export async function previewOrderPdf(caller: CommandCaller, orderId: string, la
   const order = await officeOrder(caller, orderId)
   if (!seesCost(context)) throw new ForbiddenError('The order’s PDF prints its prices: it needs the cost grain.')
   const today = businessDate(serverClock.now())
-  const company = await companyLegalOf(caller, order.companyId)
+  const company = await companyLegalOf(caller, order.companyId, { partyId: null })
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', `The PDF cannot be made yet. ${problems.map((issue) => issue.message).join(' ')}`, [...problems])
   const { facts, supplier } = await caller.withClient(async (client) => {
@@ -372,7 +372,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       asked = checks.warnings
       if (!outside) confirmByOf(body, now, null)
     } else {
-      const company = await companyLegalOf(caller, order.companyId)
+      const company = await companyLegalOf(caller, order.companyId, { partyId: null })
       const frozen = supplierOrderOf(facts, supplier, today, company.legalName)
       const composed = sampleOrderDocument(composeDocument({ ...purchaseOrderDocument(frozen), company, sample: false }), developmentOf(facts.sample))
       const pdf = await renderDocumentPdf(composed)

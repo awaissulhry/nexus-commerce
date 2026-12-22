@@ -17,6 +17,8 @@ import { afterCursor, contextOf, cursorOf, officeRecord, type RecordRef } from '
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from './records'
 import { namedFilesOn, readableLinesOn } from './file-sight' // session 6 (N22)
+import { wordsWhere } from './designer-wall' // the designer's wall
+import { readsCustomerWords } from './records'
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 // B-W2b-399: the field lines of a change.
 import { fieldLinesOf } from './timeline/field-lines'
@@ -81,12 +83,13 @@ export async function readTimeline(
     const { thread, scope } = await officeRecord(client, record)
     if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
     if (!(await orderWallHolds(client, context, record, scope))) throw new NotFoundError('Record not found.') // owb- po2.4 (R20)
+    const words = wordsWhere(actor, record.type, scope) // the designer's wall
     const sources: Positioned<TimelineEntryView>[][] = []
 
     const messages =
       kinds.has('message') && thread
         ? await client.message.findMany({
-            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */, await readableLinesOn(client, { actor, office: true }, thread.id) /* session 6 (N22) */] },
+            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */, await readableLinesOn(client, { actor, office: true }, thread.id) /* session 6 (N22) */, words] },
             orderBy: newest('at') as Prisma.MessageOrderByWithRelationInput[],
             take,
             select: { id: true, at: true, direction: true, audience: true, channel: true, authorKind: true, authorId: true, authorName: true, bodyText: true, attachmentFileIds: true, /* owr-s1-2 */ eventKey: true },
@@ -237,9 +240,9 @@ export async function readTimeline(
     let hiddenNew = 0
     if (thread && !cursor && (audience !== 'ALL' || !kinds.has('message'))) {
       const shown: Prisma.MessageWhereInput = kinds.has('message') ? feedAudienceWhere(audience) : { id: { in: [] } }
-      hiddenNew = await client.message.count({ where: { AND: [await newToReaderWhere(client, thread.id, { userId: context.actorId, office: true }), { NOT: shown }] } })
+      hiddenNew = await client.message.count({ where: { AND: [await newToReaderWhere(client, thread.id, { userId: context.actorId, office: true }), { NOT: shown }, words] } })
     }
-    const waitingMail = thread ? await waitingMailOf(client, actor, thread.id) : null
+    const waitingMail = thread && readsCustomerWords(actor, record.type, scope) ? await waitingMailOf(client, actor, thread.id) : null
     return { entries: items.map((item) => item.entry), nextCursor: more && last ? encodeCursor(last) : null, hiddenNew, waitingMail }
     // ---- end B-TH-079
   })

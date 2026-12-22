@@ -58,7 +58,8 @@ import { aboutProblems, aboutShapeProblems, type About } from '../threads/about'
 import type { EmailView } from './contract'
 import { processEmail, type EmailRuntime } from './service'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
-import { mayOnThread } from '../threads/records'
+import { designerStepOf, mayOnThread } from '../threads/records'
+import { onlyOffice } from '../threads/designer-wall' // the designer's wall
 // B-TH-048: undo send (a thread mail waits 10 s and may be taken back meanwhile).
 import { isDue, sendAfterOf, UNDO_REFUSALS, undoRefusal, undoUntilOf, waitMsOf, type UndoRefusal } from '@nexus/factory-domain/email/undo-send'
 // B-TH-092: the sender's draft of the record goes with the mail sent from its thread.
@@ -454,6 +455,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
   const { scope, bridge } = await caller.withClient(async (client) => ({ ...(await officeRecord(client, record)), bridge: await bridgeOfThread(client, { recordType: record.type, recordId: record.id }) }))
   if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
   if (!can(actor, EMAIL_SEND, scope)) throw new ForbiddenError()
+  if (designerStepOf(actor, record.type, scope) !== null) throw onlyOffice('ONLY_OFFICE') // the designer's wall: no mail of theirs, at any step
   // Session 5 N23: the floor reads this chat, and an email's answer comes back with no price check — refused in words, nothing written.
   if (bridge !== null) throw chatRefusal('BRIDGE_NO_MAIL', OFFICE_DOOR)
   // ---- B-SA-061: a mail's about only on a sales order's mail, never a work order (office only): said before anything is written.
@@ -482,7 +484,8 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
   return caller.withClient(async (client) => {
     const { thread, scope } = await officeRecord(client, record)
     if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
-    if (!thread) return { emails: [], nextCursor: null }
+    // The designer's wall: a mail names addresses, and its words are the customer's conversation: none of it for a factory designer, at any step.
+    if (!thread || designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null }
     const rows = await client.emailOutbound.findMany({
       where: { AND: [{ threadId: thread.id }, afterCursor(cursor, 'queuedAt') as Prisma.EmailOutboundWhereInput] },
       orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],

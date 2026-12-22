@@ -32,12 +32,12 @@ describe('owr-s1-r5-3: a Draft / Sent order on the design desk', () => {
     const body = designAskBodyOf({ orderId: 'r-1', recordType: 'PortalOrderRequest', number: 'Race kit', pictureFileId: 'f-pic', language: 'en', today: '2026-12-08', question: (n) => `Approve ${n}` })
     expect(body).toEqual({ kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: 'r-1', question: 'Approve Race kit', dueAt: '2026-12-15T12:00:00.000Z', fileIds: ['f-pic'], send: false, language: 'en' })
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', language: 'it', today: '2026-12-08', question: (n) => n }).recordType).toBe('SalesOrder')
-    expect(read('./DesignDeskPage.tsx')).toContain("const recordType = card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const)")
+    expect(read('./DesignDeskPage.tsx')).toContain("type: card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.orderId")
   })
 
   it('the help card of a Draft order sends at once; the request cards open its page; a change card sends too', () => {
     const page = html(createElement(DesignDeskView, { model: model(desk) }))
-    expect(page.match(/Send the design for approval/g)?.length).toBe(2) // the help card and the change card (a waiting one has no send)
+    expect(page.match(/Look and send…/g)?.length).toBe(2) // the help card and the change card (a waiting one has no send)
     expect(page).toContain('href="/w/demo/sales/orders/new?draft=r-1"')
     expect(page).toContain('href="/w/demo/sales/orders/new?draft=r-2"')
     expect(page).toContain('href="/w/demo/sales/orders/new?draft=r-3"')
@@ -45,7 +45,7 @@ describe('owr-s1-r5-3: a Draft / Sent order on the design desk', () => {
     expect(page).not.toContain('/sales/orders/r-3')
     // A draft without its number reads "New order", never an empty number.
     expect(page).toContain('New order · Spring kit')
-    expect(html(createElement(DesignDeskView, { model: model(desk, { maySend: false }) }))).not.toContain('Send the design for approval')
+    expect(html(createElement(DesignDeskView, { model: model(desk, { maySend: false }) }))).not.toContain('Look and send…')
   })
 
   it('an older answer without `record` is a confirmed order', () => {

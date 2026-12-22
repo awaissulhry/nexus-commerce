@@ -316,6 +316,8 @@ model StoredFile {
   // packing.prisma (box labels, 2026-12-22): the box labels it is a logo of.
   markTemplateLogos       ShippingMarkTemplate[] @relation("ShippingMarkTemplateLogo")
   markTemplateSecondLogos ShippingMarkTemplate[] @relation("ShippingMarkTemplateSecondLogo")
+  // packages.prisma: a customer's own label of a package.
+  packageLabels           Package[]              @relation("PackageLabel")
 
   @@unique([tenantId, storageKey])
   // The target of the tenant-safe references from other rows (a company's logo, a document's PDF).

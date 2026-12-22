@@ -1,11 +1,13 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { FLOOR_SESSION } from '@nexus/factory-domain/auth/floor/session'
+import { mayKeepSignedIn } from '@nexus/factory-domain/auth/portal/session'
 import {
   lengthProblems,
   lengthsWiden,
   SECURITY_BOUNDS,
   SECURITY_DEFAULTS,
+  sessionLengthsMs,
   stepUpRuleProblems,
   stepUpRulesWiden,
   type SecurityNumber,
@@ -18,7 +20,7 @@ import { ConflictError, ValidationError } from '@nexus/factory-domain/core/error
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireStepUp } from '../office/account'
-import { STEP_UP_VALID_MS } from './session-store'
+import { endKeptSessions, STEP_UP_VALID_MS } from './session-store'
 import { stepUpActionsView, STEP_UP_ACTION_BY_KEY } from '../office/step-up-policy'
 import type { OfficeAuth } from './office-auth'
 import type { SessionLengthsBody, StepUpRulesBody } from './contract'
@@ -97,7 +99,7 @@ async function saveSettings(
   change: (before: SecurityRules) => { readonly after: SecurityRules; readonly wider: boolean; readonly fields: readonly (keyof SecurityRules)[] },
 ) {
   const context = officeContextOf(request)
-  const { result } = await auth.command(context, { name: part === 'SESSIONS' ? 'security.setSessionLengths' : 'security.setStepUpRules', input: { expectedVersion, reason } }, async ({ tx, audit, emit }) => {
+  const { result } = await auth.command(context, { name: part === 'SESSIONS' ? 'security.setSessionLengths' : 'security.setStepUpRules', input: { expectedVersion, reason } }, async ({ tx, now, audit, emit }) => {
     const { rules: before, version } = await securityRulesIn(tx, context.tenantId)
     if (version !== expectedVersion) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.')
     const { after, wider, fields } = change(before)
@@ -111,12 +113,15 @@ async function saveSettings(
       if (count !== 1) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.')
     }
     const newVersion = version === 0 ? 1 : version + 1
+    // "May stay signed in" is forbidden with this: the devices kept now are signed out, not only held until it is allowed again.
+    const stayed = mayKeepSignedIn(sessionLengthsMs(before).portal) && !mayKeepSignedIn(sessionLengthsMs(after).portal)
+    const sessionsEnded = stayed ? await endKeptSessions(tx, { now }) : 0
     audit({
       recordType: 'SecuritySettings',
       recordId: context.tenantId,
       companyId: null,
       before: Object.fromEntries(fields.map((field) => [field, before[field]])),
-      after: { ...data, wider },
+      after: { ...data, wider, ...(sessionsEnded > 0 ? { sessionsEnded } : {}) },
       ...(reason ? { reason } : {}),
     })
     emit({ type: 'security.settings_changed', subject: context.tenantId, payload: { part, version: newVersion } })

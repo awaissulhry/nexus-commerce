@@ -4,6 +4,9 @@ import type { CommandTx } from '../../../core/command'
 import { ORDER_RECORD, REQUEST_RECORD } from './on-the-order'
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
+/** The office gave the graphics of an order to a person (./designer.ts, its audit row). */
+export const GRAPHICS_HELP_GIVEN = 'orders.designer.give'
+
 /**
  * owr-s2-1 (owr- "orders, both doors"; R5 P15 "Designer helps", P4 the portal order's `design: 'HELP'`; the office sheet's "With the
  * designer", owb-of1): the ONE rule of "a factory designer helps with this order" —
@@ -11,6 +14,7 @@ import { orderDesignRecords } from './design-records' // owr-s1-r5-2
  *   followed   the customer's Factory designer or backup (PortalSettings.factoryDesignerId / factoryDesignerBackupId of the record's
  *              party) follows it: a RecordFollower row (any reason, muted too) on the order or on the request it came from; a Draft
  *              or Sent order (a request) on itself. "Give to the designer" (of1) writes such a row.
+ *   given      or another person the office gave the graphics to (its audit row `orders.designer.give`), while they follow it.
  *   approved   an order whose NEWEST design approval (PROOF or ARTWORK on the order or one of its lines, withdrawn ones aside) is
  *              APPROVED or APPROVED_WITH_CHANGES: the design is done, so nobody "helps" any more (the office sheet's
  *              `design !== 'APPROVED'`).
@@ -34,25 +38,26 @@ export interface DesignerRecord {
   readonly requestIds: readonly string[]
 }
 
-/** The ids of the records the customer's Factory designer (or backup) follows (see the file's head). */
+/** The ids of the records the customer's Factory designer (or backup), or a person the office gave the graphics to, follows (see the head). */
 export async function designerFollowed(client: Client, records: readonly DesignerRecord[]): Promise<Set<string>> {
   const out = new Set<string>()
   const parties = unique(records.map((record) => record.partyId))
   if (parties.length === 0) return out
   const slots = await client.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
   const designersOf = new Map(slots.map((slot) => [slot.partyId, unique([slot.factoryDesignerId, slot.factoryDesignerBackupId])]))
-  const designers = unique([...designersOf.values()].flat())
-  if (designers.length === 0) return out
   const orderIds = unique(records.map((record) => record.orderId))
   const requestIds = unique(records.flatMap((record) => record.requestIds))
   const which = [...(orderIds.length > 0 ? [{ recordType: ORDER_RECORD, recordId: { in: orderIds } }] : []), ...(requestIds.length > 0 ? [{ recordType: REQUEST_RECORD, recordId: { in: requestIds } }] : [])]
   if (which.length === 0) return out
+  const gives = await client.auditLog.findMany({ where: { action: GRAPHICS_HELP_GIVEN, OR: which }, select: { recordType: true, recordId: true, after: true } })
+  const givenTo = (row: { readonly after: unknown }): string | null => ((row.after ?? {}) as { userId?: string }).userId ?? null
+  const designers = unique([...[...designersOf.values()].flat(), ...gives.map(givenTo)])
+  if (designers.length === 0) return out
   const follows = await client.recordFollower.findMany({ where: { userId: { in: designers }, OR: which }, select: { recordType: true, recordId: true, userId: true } })
   for (const record of records) {
-    const mine = designersOf.get(record.partyId) ?? []
-    const followed = follows.some(
-      (follow) => mine.includes(follow.userId) && ((follow.recordType === ORDER_RECORD && follow.recordId === record.orderId) || (follow.recordType === REQUEST_RECORD && record.requestIds.includes(follow.recordId))),
-    )
+    const ofIt = (row: { readonly recordType: string | null; readonly recordId: string | null }) => (row.recordType === ORDER_RECORD && row.recordId === record.orderId) || (row.recordType === REQUEST_RECORD && row.recordId !== null && record.requestIds.includes(row.recordId))
+    const mine = [...(designersOf.get(record.partyId) ?? []), ...gives.filter(ofIt).map(givenTo)]
+    const followed = follows.some((follow) => mine.includes(follow.userId) && ofIt(follow))
     if (followed) out.add(record.id)
   }
   return out

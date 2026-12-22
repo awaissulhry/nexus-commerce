@@ -20,6 +20,7 @@ import {
   otherStationCheck,
   requestRefusal,
   secondsOpen,
+  isPressedNow,
   sentAtOf,
   stationCallState,
   stepChange,
@@ -118,6 +119,8 @@ describe("a call's times are the call's, never a person's (MES-145; Statuto art.
     expect(sentAtOf(at('2026-11-17T10:01:00Z'), now)).toEqual(now)
     expect(sentAtOf(at('2026-11-17T10:05:00Z'), now)).toEqual(now)
     expect(sentAtOf(at('2026-11-16T20:00:00Z'), now)).toEqual(now)
+    // A press of the last minute is of now; an older one was kept on the device; one nobody knows the time of is not of now.
+    expect([now, at('2026-11-17T09:59:00Z'), at('2026-11-17T09:58:59Z'), null].map((pressed) => isPressedNow(pressed, now))).toEqual([true, true, false, false])
   })
 })
 

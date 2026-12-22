@@ -240,6 +240,8 @@ async function splitInCommand(tools: CommandTools, parent: ShipmentHeader, group
         transportMode: facts.transportMode,
         splitFromId: parent.id,
         splitReason: group.reason,
+        // A box more of a customer's package, unless it goes to an address of its own; the package's transport is charged once.
+        ...(parent.packageId && group.shipTo === null ? { packageId: parent.packageId, freightCharge: 0, freightBasis: 'MANUAL' as const } : {}),
         createdById: actorId,
       },
       select: { id: true },

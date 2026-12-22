@@ -13,8 +13,8 @@ import { invitedNotice, resendNotice } from './mail-off'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const words = (locale: 'en' | 'it', ns: string): Record<string, any> => JSON.parse(read(`../../../../../messages/${locale}/${ns}.json`)) as Record<string, any>
-const invitation = { id: 'i1', userId: 'u1', email: 'sara@moda-demo.example.com', expiresAt: '2026-12-14T10:00:00.000Z', roleKeys: ['customer-buyer'], accessUntil: null }
-const LINK = 'https://factory.example.com/p/signin/continue#token=made-up'
+const invitation = { id: 'i1', userId: 'u1', email: 'sara@moda-demo.example.com', expiresAt: '2026-12-14T10:00:00.000Z', roleKeys: ['customer-buyer'], accessUntil: null, version: 1 }
+const LINK = 'https://factory.example.com/p/welcome#token=made-up'
 const who = { name: 'Sara Demo', email: 'sara@moda-demo.example.com' }
 
 describe('the invite says what the API answered', () => {
@@ -23,6 +23,8 @@ describe('the invite says what the API answered', () => {
     expect(invitedNotice({ invitation, delivery: 'already_sent' }, who).key).toBe('done.invited')
     expect(invitedNotice({ invitation, delivery: 'not_sent' }, who)).toEqual({ key: 'done.invitedNotSent', tone: 'warning', params: who })
     expect(invitedNotice({ invitation, delivery: 'link', link: LINK }, who)).toEqual({ key: 'done.invitedLink', tone: 'warning', params: who, links: [{ name: 'Sara Demo', link: LINK }] })
+    expect(invitedNotice({ invitation, delivery: 'sent', link: LINK }, who)).toEqual({ key: 'done.invitedSentLink', tone: 'success', params: who, links: [{ name: 'Sara Demo', link: LINK }] })
+    expect(invitedNotice({ invitation, delivery: 'not_sent', link: LINK }, who)).toEqual({ key: 'done.invitedNotSent', tone: 'warning', params: who, links: [{ name: 'Sara Demo', link: LINK }] })
     expect(invitedNotice({ invitation, delivery: 'link_given' }, who)).toEqual({ key: 'done.linkGiven', tone: 'warning', params: who })
   })
 
@@ -43,14 +45,18 @@ describe('the screens', () => {
     expect(parts).toContain("import { CopyLink } from '../../../../admin/users/view/CopyLink'")
     expect(parts).toContain("<WithMessages namespaces={['admin']}>")
     const tab = read('./PortalAccess.tsx')
-    expect(tab).toContain("guard('stepUp.sentence.signInLink', () => portalSignInLink(api, party.id, person.id, newIdempotencyKey()))")
+    expect(tab).toContain("guard('stepUp.sentence.signInLink', () => give(api, party.id, person.id, newIdempotencyKey()))")
+    // A customer's person never gets a link into the account as it stands: they choose a new password.
+    expect(tab).toContain("person.kind === 'CUSTOMER' ? ([portalPasswordLink, 'done.passwordLink'] as const) : ([portalSignInLink, 'done.signInLink'] as const)")
     expect(tab).toContain('(answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() })')
   })
 
   it('the sign-in page says no code can come by mail, and whom to ask', () => {
     expect(read('../../../../portal/signin/PortalSignIn.tsx')).toContain('mailOff: head.mailReady === false, // glitch hunt C1')
     const view = read('../../../../portal/signin/view/PortalSignInView.tsx')
-    expect(view.match(/<MailOffLine brand=\{model\.brand\} \/>/g)).toHaveLength(2)
+    // On the code step a line says it; on the first step no button for a code is drawn, and the one link asks for a new link.
+    expect(view.match(/<MailOffLine brand=\{model\.brand\} \/>/g)).toHaveLength(1)
+    expect(view).toContain("t(mailOff ? 'password.forgotOrNone' : 'password.forgot')")
     expect(view).toContain("t('mailOff.withContact', { company: brand.companyName, contact: brand.contactEmail })")
   })
 
@@ -73,7 +79,7 @@ describe('the words, en + it', () => {
   it('every new key has words in both languages', () => {
     for (const locale of ['en', 'it'] as const) {
       const access = words(locale, 'portal-access')
-      for (const key of ['invitedLink', 'invitedNotSent', 'linkGiven', 'signInLink', 'resendLinks_one', 'resendLinks_other', 'resendNotSent_one', 'resendNotSent_other']) expect(access.done[key], `${locale} done.${key}`).toBeTruthy()
+      for (const key of ['invitedLink', 'invitedSentLink', 'invitedNotSent', 'linkGiven', 'signInLink', 'resendLinks_one', 'resendLinks_other', 'resendNotSent_one', 'resendNotSent_other']) expect(access.done[key], `${locale} done.${key}`).toBeTruthy()
       expect(access.row.signInLink, `${locale} row.signInLink`).toBeTruthy()
       expect(access.notice.linkFor, `${locale} notice.linkFor`).toContain('{name}')
       expect(access.stepUp.sentence.signInLink, `${locale} stepUp.sentence.signInLink`).toBeTruthy()
@@ -87,16 +93,18 @@ describe('the words, en + it', () => {
       const accountant = words(locale, 'portal-accountant')
       for (const key of ['invitedLink', 'invitedNotSent', 'linkGiven', 'linkFor']) expect(accountant.office.done[key], `${locale} office.done.${key}`).toBeTruthy()
     }
-    expect(words('en', 'portal-access').done.invitedLink).toContain('It works once, for 15 minutes.')
-    expect(words('it', 'portal-access').done.invitedLink).toContain('Funziona una volta, per 15 minuti.')
+    for (const key of ['invitedLink', 'invitedSentLink', 'resendLinks_one', 'resendLinks_other']) {
+      expect(words('en', 'portal-access').done[key], key).toContain('works once, for 7 days.')
+      expect(words('it', 'portal-access').done[key], key).toContain('funziona una volta, per 7 giorni.')
+    }
   })
 
-  // gh-c C16 (lead 43, 12-07): the 15-minute link is right; each window says it works once, for 15 minutes, AND that the office can
+  // gh-c C16 (lead 43, 12-07): the 15-minute sign-in link (a person who joined; the accountant) is right; each window says it works once, for 15 minutes, AND that the office can
   // make a new one at any time (so a link that ran out is never a stop).
   it('every hand link says once, 15 minutes, and that a new one can be made at any time', () => {
     const lines = (locale: 'en' | 'it') => {
       const access = words(locale, 'portal-access').done
-      return [access.invitedLink, access.signInLink, access.resendLinks_one, access.resendLinks_other, words(locale, 'portal-accountant').office.done.invitedLink] as string[]
+      return [access.signInLink, words(locale, 'portal-accountant').office.done.invitedLink] as string[]
     }
     for (const line of lines('en')) {
       expect(line).toMatch(/works once, for 15 minutes\./)

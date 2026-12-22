@@ -340,6 +340,7 @@
     "about": "About: {section}"
   },
   "ship": {
+    "sendPackage": "Send a package with what is ready",
     "answer": {
       "cancelled": "**The order is cancelled.** Nothing ships.",
       "delivered_one": "**Delivered.** {count} piece is with you.",

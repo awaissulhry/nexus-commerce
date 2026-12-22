@@ -8,7 +8,8 @@ import { problemKey, type Loaded } from '../../shared/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
 import type { CompanyOption } from '../model'
 import { getBranding, pickedLogo, saveBranding, uploadLogo } from './api'
-import { bodyOf, companyFor, draftOf, pickProblem, SAVED_NOTICE, type BrandingDraft, type BrandingNotice, type BrandingPageView, type BrandingRead, type CompanyChoice, type LogoSlot } from './model'
+import { bodyOf, companyFor, draftOf, pickProblem, SAVED_NOTICE, type BrandingDraft, type BrandingNotice, type BrandingRead, type CompanyChoice, type LogoSlot } from './model'
+import type { PageView } from '../view/DocumentsTabs'
 import { BrandingView } from './view/BrandingView'
 
 /** A picked picture as an inline image, so the form shows it before it is saved (the DS takes `data:image/…` addresses). */
@@ -27,7 +28,7 @@ function dataUrlOf(file: File): Promise<string> {
  * saved), saves the whole branding (`PUT /branding/:companyId` at the version read; the API asks a fresh code: useStepUp).
  * Reads again when the tab comes back into view, unless something is typed.
  */
-export function BrandingSection({ companies, askedCompany, onView, onCompany }: { companies: Loaded<CompanyOption>; askedCompany: string | null; onView: (view: BrandingPageView) => void; onCompany: (companyId: string) => void }) {
+export function BrandingSection({ companies, askedCompany, onView, onCompany }: { companies: Loaded<CompanyOption>; askedCompany: string | null; onView: (view: PageView) => void; onCompany: (companyId: string) => void }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   // The company list needs companies.view; a person who sees the documents without it (finance) works in the companies of

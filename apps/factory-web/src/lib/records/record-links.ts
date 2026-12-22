@@ -82,6 +82,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   TransferOrder: '/warehouse/transfers/[id]',
   // B-W2b-327: an adjustment waiting for a yes (the STOCK_ADJUSTMENT request's subject) opens Movements' Waiting for approval.
   StockAdjustment: '/warehouse/moves?waiting=[id]',
+  // A customer's package: its card on Ready to ship.
+  Package: '/warehouse/ready-to-ship?package=[id]',
   // B-W2b-320: a substitute asked for a work order's line (Home › Approvals' subject): Picking's substitutes, that one first.
   MaterialSubstitution: '/warehouse/picking?substitution=[id]',
   // Compliance › PPE register & recalls (SCR-113).
@@ -131,9 +133,10 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // B-W2b-431: a picklist opens on Admin › Fields & lists › Picklists (SCR-164); a custom field has no page of its own (its
   // dialog opens on its record type's list of fields).
   Picklist: '/admin/fields?tab=picklists&list=[id]',
-  // B-W2b-432: Admin › Documents & numbering — a document template's version (SCR-631) and an e-mail template's (SCR-633)
-  // open their builder pages.
-  DocumentTemplate: '/admin/documents/templates/[id]',
+  // Admin › Documents & numbering — a version of the papers' look opens in the designer; a document template of before there were
+  // looks opens How papers look; an e-mail template's version (SCR-633, B-W2b-432) its builder page.
+  DocumentLook: '/admin/documents/looks/[id]',
+  DocumentTemplate: '/admin/documents',
   EmailTemplate: '/admin/documents/mail/[id]',
   // Admin › Security & health (SCR-166, B-W2b-24): a restore drill (the reminder that the next one is due names the last one).
   RestoreDrill: '/admin/security?drill=[id]#backups',
@@ -174,6 +177,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   ReworkOrder: '/production/scrap?open=rework:[id]',
   // B-W2b-58: a help call opens in its DetailModal on Production › Help calls (SCR-142; the bell's call alerts).
   HelpCall: '/production/calls?open=[id]',
+  // A call for help kept on a device that did not go out: the site's help calls (it has no record of its own there).
+  FloorRefusedAction: '/production/calls',
   // B-W2b-GB29 (G217): a published schedule version (the line leaders' bell) opens the dispatch list it changed.
   PlanVersion: '/production/dispatch',
   // B-W2b-GB29 (G221): a pre-production gate (its owner's bell) opens in its dialog on Time & action.

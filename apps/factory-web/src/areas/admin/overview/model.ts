@@ -129,6 +129,8 @@ export interface OverviewViewModel {
   notice?: SetupNotice | null
   /** B-W2a-36: Needs attention (GET /admin/security/attention); absent: the section is not drawn. */
   attention?: SecurityRead<Attention>
+  /** The door to the customers' logins (New brand…, See the logins): what this reader may do; absent: not drawn. */
+  logins?: { readonly mayMake: boolean; readonly maySee: boolean }
 }
 
 /** `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
@@ -206,7 +208,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (setup.state !== 'ok') return point('numbers', pending(setup))
     if (!setup.value.numbers) return point('numbers', notYours('numbering.view'))
     const own = setup.value.numbers.companies
-    const door = admin('/documents')
+    const door = admin('/documents?view=numbers')
     if (own.length === 0) return point('numbers', said('blocked', 'detail.blocked.company'), door)
     const first = own.find((entry) => entry.missing.length > 0)
     if (!first) return point('numbers', said('done', 'detail.numbers.done', { count: own[0]!.needed }), door)

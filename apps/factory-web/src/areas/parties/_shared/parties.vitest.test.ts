@@ -133,7 +133,7 @@ describe('one party record, two sides (SCR-032, SCR-056)', () => {
     expect(recordTabs(SIDES.suppliers, { ...can, questionnaire: true })).toEqual(['overview', 'items', 'documents', 'orders'])
   })
 
-  it('a party opens on its record page from anywhere (Today, the palette); New party opens New customer', () => {
+  it('a party opens on its record page from anywhere (Today, the palette); New party opens New brand', () => {
     expect(hasRecordPage('Party', OFFICE_PAGES)).toBe(true)
     expect(recordAddress({ type: 'Party', id: 'p 1' }, OFFICE_PAGES)).toBe('/sales/customers/p%201')
     expect(recordAddress({ type: 'Party', id: 'p1' }, new Set(['/me']))).toBe('/records/Party/p1')
@@ -581,7 +581,7 @@ describe('F-SA-274 → F-CA-120: People & addresses', () => {
     const portal = readFileSync(new URL('../../sales/customers/portal/PortalAccess.tsx', import.meta.url), 'utf8')
     expect(portal).toContain("setDialog({ kind: 'invite', email,")
     const dialog = readFileSync(new URL('../../sales/customers/portal/view/PortalDialogs.tsx', import.meta.url), 'utf8')
-    expect(dialog).toContain('{ ...blankInvite(access, locale), ...from }')
+    expect(dialog).toContain('{ ...blankInvite(access, languageFor(access.party.country)), ...from }')
   })
 })
 // ---- end F-SA-274 → F-CA-120
@@ -683,8 +683,8 @@ describe('F-CL-101: one Views ▾, an empty view says its own words, an act with
     expect(listCanOf(ROLES.warehouse!).export).toBe(true)
   })
 
-  it('without the right to manage there is no New customer and no Import (hidden, not held)', () => {
-    const count = (id: string) => (render(customersScreen as DesignScreen<unknown>, customersScreen.cases.find((item) => item.id === id)!.model, 'en').match(/New customer/g) ?? []).length
+  it('without the right to manage there is no New brand and no Import (hidden, not held)', () => {
+    const count = (id: string) => (render(customersScreen as DesignScreen<unknown>, customersScreen.cases.find((item) => item.id === id)!.model, 'en').match(/New brand…/g) ?? []).length
     expect(count('read-only')).toBeLessThan(count('list'))
     const imports = (id: string) => (render(customersScreen as DesignScreen<unknown>, customersScreen.cases.find((item) => item.id === id)!.model, 'en').match(/Import<\/button>/g) ?? []).length
     expect(imports('list')).toBeGreaterThan(0)

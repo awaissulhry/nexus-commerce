@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import PDFDocument from 'pdfkit'
 import { describe, expect, it } from 'vitest'
-import { FONT, oneLine, printableText, useFonts } from './fonts'
+import { FACES, FONT, oneLine, printableText, useFonts } from './fonts'
 
 // owr-s3-7: every PDF the factory API makes prints in Inter, the design system's text font. The Owner saw Arial in the PDFs:
 // they printed Liberation Sans (Arial's metrics). This guard keeps Inter the only face: the names, the files, what a PDF
-// embeds, and no other face named as a pdfkit font anywhere in the API's code.
+// embeds, and no other face named as a pdfkit font anywhere in the API's code but in fonts.ts, for the one other face a company may
+// pick for its papers (a book face, Liberation Serif).
 
 /** A small PDF made with the documents fonts, its text in `draw`. */
 async function pdfWith(draw: (pdf: PDFKit.PDFDocument) => void): Promise<string> {
@@ -22,6 +23,23 @@ async function pdfWith(draw: (pdf: PDFKit.PDFDocument) => void): Promise<string>
   return Buffer.concat(chunks).toString('latin1')
 }
 
+describe('the letters a company may pick for its papers', () => {
+  it('embeds the book face only where a paper asks for it', async () => {
+    const pdf = new PDFDocument({ size: 'A6', margin: 20, compress: false })
+    useFonts(pdf, 'BOOK')
+    const chunks: Buffer[] = []
+    pdf.on('data', (chunk: Buffer) => chunks.push(chunk))
+    const ended = new Promise<void>((resolve) => pdf.on('end', () => resolve()))
+    pdf.font(FACES.BOOK.regular).fontSize(10).text(printableText('Fattura · Łódź · Ελληνικά', 'BOOK'))
+    pdf.end()
+    await ended
+    const source = Buffer.concat(chunks).toString('latin1')
+    expect(source).toMatch(/\/BaseFont \/[A-Z]{6}\+LiberationSerif\b/)
+    expect(source).not.toMatch(/\+Inter-/)
+    expect(printableText('Fattura · Łódź · Ελληνικά', 'BOOK')).toBe('Fattura · Łódź · Ελληνικά')
+  })
+})
+
 describe('the PDF fonts are Inter (owr-s3-7)', () => {
   it('registers Inter regular and bold under FONT', () => {
     expect(FONT).toEqual({ regular: 'Inter', bold: 'Inter-Bold' })
@@ -30,7 +48,8 @@ describe('the PDF fonts are Inter (owr-s3-7)', () => {
 
   it('ships the official Inter files with their licence, and no other font file', () => {
     const folder = fileURLToPath(new URL('../../../assets/fonts', import.meta.url))
-    expect(readdirSync(folder).sort()).toEqual(['Inter-Bold.ttf', 'Inter-Regular.ttf', 'LICENSE-Inter.txt'])
+    expect(readdirSync(folder).sort()).toEqual(['Inter-Bold.ttf', 'Inter-Regular.ttf', 'LICENSE-Inter.txt', 'LICENSE-LiberationSerif.txt', 'LiberationSerif-Bold.ttf', 'LiberationSerif-Regular.ttf'])
+    expect(readFileSync(join(folder, 'LICENSE-LiberationSerif.txt'), 'utf8')).toMatch(/Reserved Font Name Liberation[\s\S]*SIL Open Font License, Version 1\.1/)
     expect(readFileSync(join(folder, 'LICENSE-Inter.txt'), 'utf8')).toMatch(/The Inter Project Authors[\s\S]*SIL Open Font License, Version 1\.1/)
   })
 
@@ -93,8 +112,8 @@ describe('no other face is named as a pdfkit font in the API (owr-s3-7)', () => 
     expect(OTHER_FACE.test(code('// prints Helvetica no more'))).toBe(false)
   })
 
-  it('names none in apps/factory-api/src', () => {
+  it('names none in apps/factory-api/src but the book face of a look', () => {
     const named = files(SRC).filter((path) => OTHER_FACE.test(code(readFileSync(path, 'utf8'))))
-    expect(named.map((path) => path.slice(SRC.length))).toEqual([])
+    expect(named.map((path) => path.slice(SRC.length))).toEqual(['platform/documents/fonts.ts'])
   })
 })

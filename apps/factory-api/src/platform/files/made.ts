@@ -1,4 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { BRANDING_RECORD_TYPE } from '@nexus/factory-domain/branding/rules'
+import { LOOK_PICTURE_RECORD } from '@nexus/factory-domain/documents/look/contracts'
 import { isDocumentType, pricedDocument } from '@nexus/factory-domain/documents/model'
 import type { CommandTx } from '../../core/command'
 
@@ -25,6 +27,7 @@ export const MADE_WORDS = Object.freeze({
   delete: 'A paper Nexus made is replaced by a new version, never removed.',
   rename: 'A paper Nexus made keeps its name.',
   unmark: 'This document shows our prices by its kind: the mark stays.',
+  picture: 'Papers were made with this picture: it is kept.',
 })
 
 type Reader = Pick<FactoryClient | CommandTx, 'generatedDocument' | 'invoice' | 'shipment' | 'returnLabel'>
@@ -43,4 +46,19 @@ export async function madePapersOf(db: Reader, fileIds: readonly string[]): Prom
   for (const row of await db.shipment.findMany({ where: { podFileId: { in: ids } }, select: { podFileId: true } })) if (row.podFileId && !out.has(row.podFileId)) out.set(row.podFileId, { made: 'POD', bornPriced: false })
   for (const row of await db.returnLabel.findMany({ where: { labelFileId: { in: ids } }, select: { labelFileId: true } })) if (row.labelFileId && !out.has(row.labelFileId)) out.set(row.labelFileId, { made: 'RETURN_LABEL', bornPriced: false })
   return out
+}
+
+/** The files that hold a picture of the papers: a company's logos, and the pictures of its looks. */
+const PAPER_PICTURES: readonly string[] = [BRANDING_RECORD_TYPE, LOOK_PICTURE_RECORD]
+
+/**
+ * Whether papers were, or are, made with this picture: the company's logo now, one in a look that was put into use (it can be used
+ * again), or a logo an invoice was issued with. Such a file is never removed (the database refuses it too).
+ */
+export async function onPapers(db: Pick<FactoryClient | CommandTx, 'companyBranding' | 'invoice' | '$queryRaw'>, file: { readonly id: string; readonly recordType: string; readonly companyId: string | null }): Promise<boolean> {
+  if (!PAPER_PICTURES.includes(file.recordType) || !file.companyId) return false
+  if (await db.companyBranding.findFirst({ where: { companyId: file.companyId, OR: [{ logoFileId: file.id }, { logoDarkFileId: file.id }] }, select: { id: true } })) return true
+  const looks = await db.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM "DocumentLook" WHERE "companyId" = ${file.companyId}::uuid AND "usedAt" IS NOT NULL AND strpos("design"::text, ${file.id}) > 0 LIMIT 1`
+  if (looks.length > 0) return true
+  return (await db.invoice.findFirst({ where: { companyId: file.companyId, OR: [{ paperKept: { path: ['logoFileId'], equals: file.id } }, { paperKept: { path: ['logoDarkFileId'], equals: file.id } }] }, select: { id: true } })) !== null
 }

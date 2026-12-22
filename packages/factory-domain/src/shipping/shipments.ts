@@ -163,6 +163,11 @@ export interface JoinShipment {
   readonly taxMode: string | null
   readonly incoterm: string | null
   readonly billTo: unknown
+  /**
+   * A customer's package (../packages) names ONE address for all of its pieces, whatever address each order has: then the orders'
+   * own addresses are not compared. Left out: they are.
+   */
+  readonly oneAddressGiven?: boolean | undefined
 }
 
 /** The order that would join. */
@@ -225,7 +230,7 @@ export function joinProblems(shipment: JoinShipment, order: JoinOrder): JoinProb
   if (order.companyId !== shipment.companyId) push('COMPANY', `${order.number} is sold by another company than ${shipmentName}: one shipment carries the goods of one company.`)
   else if (order.companyId !== shipment.siteCompanyId) push('COMPANY', `${order.number} is sold by another company than the site the goods leave from.`)
   if (order.siteIds && order.siteIds.length > 0 && !order.siteIds.includes(shipment.siteId)) push('SITE', `${order.number}'s garments wait at another site: a shipment sends the goods of its own site.`)
-  if (!sameShipTo(order.shipTo, shipment.shipTo)) {
+  if (shipment.oneAddressGiven !== true && !sameShipTo(order.shipTo, shipment.shipTo)) {
     const place = placeWords(order.shipTo, shipment.shipTo)
     push('SHIP_TO', `${order.number} goes to ${place.order}, ${shipmentName} to ${place.shipment}: one shipment goes to one address.`)
   }

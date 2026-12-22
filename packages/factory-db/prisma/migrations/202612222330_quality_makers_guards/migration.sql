@@ -4,7 +4,7 @@
 -- Who worked on the garments of a work order: ONE answer for the database and for apps/factory-api (modules/quality/final/store.ts
 -- makersOf reads the same function). ADDITIVE, and stricter but for the one question named at the release below: everybody who was a
 -- maker stays one. Every refusal stays a
--- check_violation (SQLSTATE 23514) of the functions that ask (factory_quality_check_not_maker, unchanged).
+-- check_violation (SQLSTATE 23514) of the functions that ask (factory_quality_check_not_maker: the same words).
 --
 -- NEW here:
 --   factory_quality_makers              one row per person who worked on them ("madeBy" a worker, "madeByUser" an office user); a row
@@ -16,21 +16,24 @@
 --                                           moves the basket on, so the move names who mended it — for good: neither a later round nor a
 --                                           corrected count takes the name off;
 --                                         a basket made (bundled) by hand — not one the office printed.
---                                       Nobody is named when such a record names nobody (the site records stations; the office moved a
---                                       mended basket on), and when a hand moved a basket over a step of making that nobody reported
---                                       in that round (a corrected count is no work of that round; the cutting is answered by a cut log). A
---                                       basket moved back by mistake was not worked on: nothing is asked of it.
+--                                       Nobody is named when such a record names nobody (the site records stations), and when a basket
+--                                       that came back to be worked on again was moved on by a hand that is not its mender's, and nobody
+--                                       reported that work (a corrected count is no work of that round; a cut log answers for the cutting).
+--                                       A basket moved back by mistake was not worked on: nothing is asked of it. Nor of a scan that was
+--                                       only forgotten — the office moves such a basket on every day: no record says anything of it.
 --   factory_quality_route_step_seq      where a step stands on ONE basket's own route (its route edits: skipped, put back, added before
 --                                       the last step); null: the basket does not pass it.
 --
 -- REDEFINED here, each from its newest body:
 --   factory_quality_worker_made, factory_quality_makers_unnamed   (202612221601_quality_check_once_guards) read factory_quality_makers
+--   factory_quality_check_not_maker                               (the same) asks the same with the same words, and reads the makers once
 --   factory_quality_release_check                                 (202612032040_owr_ov_d_overrides_guards) no longer asks the inspector's
---                                       written sentence ("I made none of these garments") again at the release of ONE basket whose check
---                                       PASSED: it was asked at the signature, and what a hand does to another basket of the work order
---                                       later says nothing of this one (a basket that is worked on again needs a new check anyway). Who
---                                       made the garments never releases them, as before. The rest is word for word the same (marked
---                                       "check once").
+--                                       written sentence ("I made none of these garments") again at the release from a SIGNED check: it
+--                                       was asked at the signature, of the records as they stood. What happens to the work order after it
+--                                       (another basket comes back, is mended and moved on by hand) says nothing of the garments that were
+--                                       judged. A check nobody signed is asked it, as before;
+--                                       so is every new signature. Who made the garments, inspector or releaser, never releases them. The
+--                                       rest is word for word the same (marked "check once").
 
 CREATE FUNCTION "factory_quality_route_step_seq"(tenant uuid, work_order uuid, basket uuid, step uuid) RETURNS numeric LANGUAGE sql STABLE AS $$
   SELECT CASE
@@ -69,14 +72,16 @@ CREATE FUNCTION "factory_quality_makers"(tenant uuid, work_order uuid) RETURNS T
     SELECT v.* FROM moves v
      WHERE (v."kind" = 'BACK' AND v."reason" <> 'MISTAKE') OR (v."kind" = 'TAKEN_HERE' AND (v."fromSeq" IS NULL OR v."toSeq" < v."fromSeq"))
   ), passed AS (
-    -- Each step of making a hand took the basket on from, or over; "began": when the basket last came back to it or before it.
+    -- Each step of making a hand took a basket that had come back on from, or over; "began": when it last came back to it or before it.
+    SELECT p.* FROM (
     SELECT v."id", v."bundleId", v."kind", v."workerId", v."serverTime", m."id" AS "stepId", m."cutting", v."fromOperationId" = m."id" AS "own",
            (SELECT max(r."serverTime") FROM returns r WHERE r."bundleId" = v."bundleId" AND r."serverTime" < v."serverTime"
                AND r."toSeq" <= "factory_quality_route_step_seq"(tenant, work_order, v."bundleId", m."id")) AS "began"
       FROM moves v JOIN making m
         ON "factory_quality_route_step_seq"(tenant, work_order, v."bundleId", m."id") >= v."fromSeq"
        AND "factory_quality_route_step_seq"(tenant, work_order, v."bundleId", m."id") < v."toSeq"
-     WHERE v."kind" IN ('FORWARD', 'TAKEN_HERE')
+     WHERE v."kind" IN ('FORWARD', 'TAKEN_HERE') AND EXISTS (SELECT 1 FROM returns r WHERE r."bundleId" = v."bundleId")
+    ) p WHERE p."began" IS NOT NULL
   )
   SELECT c."workerId", NULL::uuid FROM "CutLog" c WHERE c."tenantId" = tenant AND c."workOrderId" = work_order AND c."reversalOfId" IS NULL
   UNION
@@ -85,19 +90,19 @@ CREATE FUNCTION "factory_quality_makers"(tenant uuid, work_order uuid) RETURNS T
   SELECT t."workerId", NULL::uuid FROM scans s JOIN "OperationScanMember" t ON t."tenantId" = tenant AND t."siteId" = s."siteId" AND t."scanId" = s."id"
   UNION
   -- "Done" again of a mended basket is the move itself: it names who mended it. Who worked on it once stays a maker, whatever comes after.
-  SELECT p."workerId", NULL::uuid FROM passed p WHERE p."kind" = 'FORWARD' AND p."own" AND p."began" IS NOT NULL AND p."workerId" IS NOT NULL
+  SELECT p."workerId", NULL::uuid FROM passed p WHERE p."kind" = 'FORWARD' AND p."own" AND p."workerId" IS NOT NULL
   UNION
-  -- Any other hand names nobody who did that work: nobody is known, unless the step was reported in that round, a cut log says who cut, or
+  -- Any other hand names nobody who did the work again: nobody is known, unless the step was reported in that round, a cut log says who cut, or
   -- somebody's Done says it later.
   SELECT NULL::uuid, NULL::uuid FROM passed p
-   WHERE NOT (p."kind" = 'FORWARD' AND p."own" AND p."began" IS NOT NULL AND p."workerId" IS NOT NULL)
+   WHERE NOT (p."kind" = 'FORWARD' AND p."own" AND p."workerId" IS NOT NULL)
      AND NOT EXISTS (SELECT 1 FROM scans s
-                      WHERE s."bundleId" = p."bundleId" AND s."workOrderOperationId" = p."stepId" AND s."kind" = 'REPORT' AND (p."began" IS NULL OR s."serverTime" > p."began")
+                      WHERE s."bundleId" = p."bundleId" AND s."workOrderOperationId" = p."stepId" AND s."kind" = 'REPORT' AND s."serverTime" > p."began"
                         AND NOT EXISTS (SELECT 1 FROM "OperationScan" x WHERE x."tenantId" = tenant AND x."bundleId" = s."bundleId" AND x."correctsId" = s."id" AND x."kind" = 'UNDO'))
      AND NOT EXISTS (SELECT 1 FROM moves l WHERE l."bundleId" = p."bundleId" AND l."kind" = 'FORWARD' AND l."fromOperationId" = p."stepId" AND l."workerId" IS NOT NULL
-                      AND l."serverTime" > p."serverTime" AND p."began" IS NOT NULL)
+                      AND l."serverTime" > p."serverTime")
      AND NOT (p."cutting" AND EXISTS (SELECT 1 FROM "CutLog" c
-                                       WHERE c."tenantId" = tenant AND c."workOrderId" = work_order AND c."reversalOfId" IS NULL AND (p."began" IS NULL OR c."serverTime" > p."began")
+                                       WHERE c."tenantId" = tenant AND c."workOrderId" = work_order AND c."reversalOfId" IS NULL AND c."serverTime" > p."began"
                                          AND NOT EXISTS (SELECT 1 FROM "CutLog" r WHERE r."tenantId" = tenant AND r."reversalOfId" = c."id")))
   UNION
   SELECT CASE WHEN b."deviceId" IS NOT NULL THEN b."createdById" END, CASE WHEN b."deviceId" IS NULL THEN b."createdById" END
@@ -107,13 +112,59 @@ CREATE FUNCTION "factory_quality_makers"(tenant uuid, work_order uuid) RETURNS T
 $$;
 
 CREATE OR REPLACE FUNCTION "factory_quality_worker_made"(tenant uuid, work_order uuid, worker uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
-  SELECT EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeBy" = worker)
-      -- A basket of the office's own hand: its maker is asked for by name too, as before (a worker is never an office user's id).
-      OR EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeByUser" = worker)
+  -- A basket of the office's own hand: its maker is asked for by name too, as before (a worker is never an office user's id).
+  SELECT EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeBy" = worker OR k."madeByUser" = worker)
 $$;
 
 CREATE OR REPLACE FUNCTION "factory_quality_makers_unnamed"(tenant uuid, work_order uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeBy" IS NULL AND k."madeByUser" IS NULL)
+$$;
+
+-- ---- factory_quality_check_not_maker (from 202612221601_quality_check_once_guards) -------------------------------
+CREATE OR REPLACE FUNCTION "factory_quality_check_not_maker"(tenant uuid, work_order uuid, worker uuid, office_user uuid, signed_statement boolean, what text, row_id uuid)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  linked uuid;
+  makers uuid[];
+  unnamed boolean;
+BEGIN
+  -- check once: the makers are read ONE time for every question below (factory_quality_worker_made and _makers_unnamed ask the same).
+  SELECT coalesce(array_agg(coalesce(k."madeBy", k."madeByUser")) FILTER (WHERE coalesce(k."madeBy", k."madeByUser") IS NOT NULL), ARRAY[]::uuid[]),
+         coalesce(bool_or(k."madeBy" IS NULL AND k."madeByUser" IS NULL), false)
+    INTO makers, unnamed
+    FROM "factory_quality_makers"(tenant, work_order) k;
+  IF worker IS NOT NULL THEN
+    IF worker = ANY (makers) THEN -- check once
+      RAISE EXCEPTION 'quality: worker % made garments of work order % (its cut logs or scans name them); the % % is by someone who made none of them (four-eyes, Reg. 2016/425)', worker, work_order, what, row_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  -- An office user: a bundle made in the office names them; a worker linked to them is read only by the office (the floor
+  -- may not read Worker.userId, and never names an office user itself: the API checks the link for a floor release).
+  IF office_user IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM "Bundle" b
+                WHERE b."tenantId" = tenant AND b."workOrderId" = work_order AND b."deviceId" IS NULL AND b."createdById" = office_user
+                  AND b."status" <> 'VOID' AND NOT b."madeAtPrint") THEN -- check once
+      RAISE EXCEPTION 'quality: user % made bundles of work order %; the % % is by someone who made none of the garments (four-eyes, Reg. 2016/425)', office_user, work_order, what, row_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF current_user <> 'factory_floor_runtime' THEN
+      SELECT w."id" INTO linked FROM "Worker" w
+       WHERE w."tenantId" = tenant AND w."userId" = office_user AND w."id" = ANY (makers) -- check once
+       LIMIT 1;
+      IF FOUND THEN
+        RAISE EXCEPTION 'quality: user % is worker %, who made garments of work order %; the % % is by someone who made none of them (four-eyes, Reg. 2016/425)', office_user, linked, work_order, what, row_id
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  IF NOT signed_statement THEN
+    IF unnamed THEN -- check once
+      RAISE EXCEPTION 'quality: the floor records of work order % do not name every maker (the site records the station, MES-278); the % % carries the inspector''s signed statement that they made none of the garments (PLAN §2.8)', work_order, what, row_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+END
 $$;
 
 -- ---- factory_quality_release_check (from 202612032040_owr_ov_d_overrides_guards) ---------------------------------
@@ -165,7 +216,7 @@ BEGIN
     RAISE EXCEPTION 'quality: work order % is %; its garments are released while it is RELEASED, IN_PROGRESS or COMPLETED', NEW."workOrderId", order_state
       USING ERRCODE = 'check_violation';
   END IF;
-  SELECT i."status"::text AS status, i."lotSize", i."inspectorWorkerId", i."inspectorUserId", i."notMakerStatement", i."overrideReason", i."bundleId" INTO inspection -- check once: the basket
+  SELECT i."status"::text AS status, i."lotSize", i."inspectorWorkerId", i."inspectorUserId", i."notMakerStatement", i."overrideReason" INTO inspection
     FROM "Inspection" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."inspectionId";
   -- owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection releases with a reason (RELEASE_WITHOUT_PASSED_INSPECTION), and a second
   -- person always releases it (OVERRIDE, below); a CANCELLED one never. The lot cap, the makers and four eyes hold as before.
@@ -204,9 +255,9 @@ BEGIN
       RAISE EXCEPTION 'quality: inspection % judged a lot of % garment(s), % released already; release % of % more is refused', NEW."inspectionId", inspection."lotSize", from_inspection, NEW."id", NEW."quantity"
         USING ERRCODE = 'check_violation';
     END IF;
-    -- check once: the passed check of ONE basket was asked the sentence at its signature, and is not asked again.
+    -- check once: a signed check was asked the sentence at its signature, and is not asked again.
     PERFORM "factory_quality_check_not_maker"(NEW."tenantId", NEW."workOrderId", inspection."inspectorWorkerId", inspection."inspectorUserId",
-      inspection."notMakerStatement" OR (inspection."bundleId" IS NOT NULL AND inspection.status = 'PASSED'), 'inspection', NEW."inspectionId");
+      inspection."notMakerStatement" OR inspection.status <> 'OPEN', 'inspection', NEW."inspectionId");
   END IF;
   PERFORM "factory_quality_check_not_maker"(NEW."tenantId", NEW."workOrderId", NEW."releasedByWorkerId", NEW."releasedById", true, 'release', NEW."id");
 

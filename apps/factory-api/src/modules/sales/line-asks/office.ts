@@ -101,6 +101,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
         const made = ask.status === 'ASKED' && facts ? sizeOnLine(line.size, facts) : null
         return {
           ...lineAskFor(askView(ask, { all, names, ...files, seesSheets }), sees),
+          ...(sees.people === false ? { note: null } : {}), // the designer's wall: what the customer wrote with its ask is for the office
           askedBy: ask.createdById === null ? null : (people.get(ask.createdById) ?? null),
           /** The size its line is made in when its own is none of the product's (the words stay on the line); null: as asked. */
           madeAs: made && made.words !== null ? { size: made.size, words: made.words } : null,

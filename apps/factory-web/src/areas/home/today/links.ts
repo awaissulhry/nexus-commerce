@@ -18,10 +18,15 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   //    only its record panels: no page decided it). Its Accept / Refuse live there. ──
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
+  // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
+  if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   const href = `${prefix}${attentionAddress(item.kind, { type: item.record.type, id: item.record.id, label: item.record.label, companyId: item.companyId, siteId: item.siteId }, built)}`
   const ownReview = item.decide === 'REVIEW' && !DECIDED_HERE.has(item.kind) && hasRecordPage(item.record.type, built)
   return { ...item, href, reviewHref: ownReview ? href : null }
 }
+
+/** An order, or an order not confirmed yet, opened at its conversation. */
+const chatOfOrder = (record: { readonly type: string; readonly id: string }): string => (record.type === 'PortalOrderRequest' ? `/sales/orders/new?draft=${encodeURIComponent(record.id)}&thread=open` : `/sales/orders/${encodeURIComponent(record.id)}?thread=open`)
 
 export function panelRow(row: PanelRecordRow, prefix: string, built: ReadonlySet<string> = OFFICE_PAGES): PanelRow {
   return { id: row.id, label: row.label, sub: row.sub, word: row.word, date: row.date, href: `${prefix}${recordAddress(row.record, built)}` }

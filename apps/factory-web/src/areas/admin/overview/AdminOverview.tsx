@@ -177,6 +177,7 @@ export function AdminOverview() {
         departments: own ? { rows: departmentTicks(rows, chosen, locale), may: own.may, busy } : null,
         notice,
         attention,
+        logins: { mayMake: held.has('parties.manage'), maySee: held.has('partners.view') },
       }}
       actions={{
         onAttentionRetry: readAttentionList,

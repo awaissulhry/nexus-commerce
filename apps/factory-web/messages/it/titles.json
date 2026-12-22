@@ -96,8 +96,8 @@
       "user": "Utente",
       "site": "Stabilimento",
       "eMailTemplate": "Modello e-mail",
-      "documentTemplate": "Modello di documento",
-      "company": "Società"
+      "company": "Società",
+      "look": "Aspetto dei documenti"
     },
     "compliance": {
       "evidencePackPdf": "Pacchetto prove (PDF)",

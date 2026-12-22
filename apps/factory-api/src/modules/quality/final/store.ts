@@ -143,7 +143,7 @@ export interface Makers {
   readonly workerIds: ReadonlySet<string>
   /** Office users who made a bundle in the office by hand (not the printer of the order: Bundle.madeAtPrint). */
   readonly userIds: ReadonlySet<string>
-  /** One of these names nobody (the site records the station, MES-278), or a hand moved a basket over a step of making nobody reported: the records cannot tell. */
+  /** One of these names nobody (the site records the station, MES-278), or a basket came back to be worked on again and a hand moved it on with nobody saying who did: the records cannot tell. */
   readonly unnamed: boolean
 }
 
@@ -151,8 +151,8 @@ export interface Makers {
  * The makers of a work order's garments, from the floor's records: the database's own answer (factory_quality_makers; its guards of the
  * inspection and the release read the same function, so the two never differ). Who cut, sewed or finished — alone, in a team, or a part of
  * it —, who mended a basket that came back, who made a basket by hand. A scan at an inspection or packing work centre is looking or
- * packing, not making; the baskets made when an order was printed make nobody a maker. A work order no basket of which was moved by hand
- * over a step of making, at a site that names its workers, has none unnamed.
+ * packing, not making; the baskets made when an order was printed make nobody a maker. At a site that names its workers nobody is unnamed,
+ * unless a mended basket was moved on by a hand that is not its mender's; a scan that was only forgotten says nothing of anybody.
  */
 export async function makersOf(db: Reader, workOrderId: string): Promise<Makers> {
   const rows = await db.$queryRaw<{ worker: string | null; officeUser: string | null }[]>`

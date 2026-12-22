@@ -15,6 +15,8 @@ import { earliestDay, riskOf, type QueueRisk } from '@nexus/factory-domain/shipp
 import { serverClock } from '../../../core/time'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { shipByLookup } from '../queue/promise'
+import { pieceKey } from '@nexus/factory-domain/shipping-packages/rules'
+import { promisedPieces } from '../packages/pieces'
 import { cutOffToday, siteDaysOf } from '../queue/site-day'
 // B-OP-070 (order page N6, "ship together"): the same customer's other orders, each with its verdict against the asked one.
 import { joinProblems, joinShipmentOf, joinVerdict, type JoinVerdict } from '@nexus/factory-domain/shipping/shipments'
@@ -216,6 +218,9 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
     // B-OP-070: each other order's verdict against the asked one (its site: the one asked, else that of its first ready garment).
     const shipsWithOf = together ? await shipsWithReader(client, together, groups, query.siteId) : () => null
     // The asked order first, then the customer's others by number.
+    // What customers asked for as a package is said on the row: it goes there first.
+    const places = [...new Map(visible.map((cell) => [`${cell.workOrder.companyId}|${cell.partyId}`, { companyId: cell.workOrder.companyId, partyId: cell.partyId }])).values()].flatMap(({ companyId, partyId }) => (partyId ? [{ companyId, partyId }] : []))
+    const promised = places.length > 0 ? await promisedPieces(client, places) : new Map<string, never>()
     const ordered = together ? [...groups.filter((group) => group.salesOrderId === together.id), ...groups.filter((group) => group.salesOrderId !== together.id)] : groups
     return {
       orders: ordered.map((group) => {
@@ -255,6 +260,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
             serialTracked: cell.workOrder.style.garmentTracking === 'SERIAL',
             // B-W2b-386: the current promise of the cell's line and size.
             shipBy: shipBy(cell.salesOrderLineId, cell.size),
+            promised: (promised.get(pieceKey(cell)) ?? []).map((entry) => ({ packageId: entry.packageId, seq: entry.seq, quantity: entry.quantity })),
           })),
         }
       }),

@@ -8,7 +8,9 @@
     "none": "This site has no help calls set up yet. Call out loud, and tell the office.",
     "oneTap": "One tap calls",
     "waiting": "Saved on this tablet",
-    "placeAfter": "One tap calls at once. We ask where you are after the call."
+    "placeAfter": "One tap calls at once. We ask where you are after the call.",
+    "stillOpen": "Calls still open",
+    "sentAt": "{type}, sent {time}"
   },
   "status": {
     "SENT": "Sent",
@@ -48,7 +50,8 @@
     "sending": "Sending it now. It shows who is coming as soon as the office has it.",
     "refused": "The office refused this call",
     "refusedFix": "Open Waiting to send to see why.",
-    "recorded": "The office has your call."
+    "recorded": "The office has your call.",
+    "offline": "Your call did not go out yet: no network. It waits on this tablet and goes when the network is back. Call out loud now, or use the line lamp."
   },
   "details": {
     "title": "Add details (optional)",
@@ -109,8 +112,8 @@
   },
   "refusal": {
     "NO_STATION": {
-      "message": "This site has no station yet, so the call cannot go out.",
-      "fix": "Call out loud now. Then tell the office."
+      "message": "Your call did not go out: this site has no station yet.",
+      "fix": "Call out loud now, or use the line lamp. Then tell the office."
     },
     "OTHER_STATION": {
       "message": "Only a team leader calls for another station.",
@@ -139,10 +142,6 @@
     "REQUEST_WORDS": {
       "message": "Say in a few words what you need.",
       "fix": "Add the words, then send it again."
-    },
-    "ALL_OPEN": {
-      "message": "Your call did not go out: too many calls of this kind are open.",
-      "fix": "Call out loud now, or use the line lamp. Then try again, or tap another kind of help."
     }
   },
   "place": {

@@ -6,6 +6,6 @@
 export function startOf(path: string | null | undefined): string {
   const parts = (path ?? '').split('?')[0]!.split('/').filter(Boolean)
   if (parts[0] === 'floor') return '/floor'
-  if (parts[0] === 'p') return parts[1] && parts[1] !== 'signin' ? `/p/${parts[1]}` : '/p/signin'
+  if (parts[0] === 'p') return parts[1] && parts[1] !== 'signin' && parts[1] !== 'welcome' ? `/p/${parts[1]}` : '/p/signin'
   return '/'
 }

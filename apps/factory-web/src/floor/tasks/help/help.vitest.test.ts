@@ -4,15 +4,16 @@ import { describe, expect, it } from 'vitest'
 import { FLOOR_LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import type { HelpCall, HelpStation } from './api'
+import type { CallType, HelpCall, HelpStation } from './api'
 import { keepHelp, keptHelp } from './kept'
 import { callAskWords } from '../../../lib/line-board/model'
-import { askOf, askReasons, asksPlace, callTone, callWords, closePayload, comingOf, detailsHeld, detailsOf, followUpOf, newlyOnTheWay, progressOf, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { askOf, askReasons, asksPlace, callOfPress, callTone, callWords, closePayload, comingOf, detailsHeld, detailsOf, followUpOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, progressOf, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { designScreen } from './fixtures'
 
 const type = { id: 'type-1', kind: 'MATERIAL', code: 'MATERIAL', labelIt: 'Materiale', labelEn: 'Material', labelI18n: { ro: 'Material' }, icon: null, colour: '#B87503' } as const
 const person = (name: string | null, kind: 'WORKER' | 'USER' = 'WORKER') => ({ kind, name })
 const call = (extra: Partial<HelpCall> = {}): HelpCall => ({ id: 'call-1', version: 1, status: 'SENT', open: true, type, station: { id: 's', code: 'SEW-01', name: 'Sew 1' }, line: null, responderTeam: null, note: null, reasonCode: null, requestedQuantity: null, sentAt: '2026-11-02T09:00:00.000Z', timeline: [{ step: 'SENT', at: '2026-11-02T09:00:00.000Z', by: null }], coming: null, ...extra })
+const NOW = new Date('2026-11-02T09:00:30.000Z')
 const tile = (open: HelpCall | null = null): HelpStation['tiles'][number] => ({ type, open })
 
 describe('Call for help (SCR-172)', () => {
@@ -24,14 +25,51 @@ describe('Call for help (SCR-172)', () => {
   })
 
   it('never sends a second call: the open one, then the one on this tablet, else a new one (MES-143)', () => {
-    expect(tilePress(tile(call()), [])).toEqual({ kind: 'open', callId: 'call-1' })
-    expect(tilePress(tile(), [{ clientEventId: 'q-1', typeId: 'type-1', at: 'x' }])).toEqual({ kind: 'queued', clientEventId: 'q-1' })
-    expect(tilePress(tile(), [{ clientEventId: 'q-1', typeId: 'other', at: 'x' }])).toEqual({ kind: 'send', type })
+    expect(tilePress(tile(call()), [], NOW)).toEqual({ kind: 'open', callId: 'call-1' })
+    expect(tilePress(tile(), [{ clientEventId: 'q-1', typeId: 'type-1', at: 'x', workerId: 'worker-1' }], NOW)).toEqual({ kind: 'queued', clientEventId: 'q-1' })
+    expect(tilePress(tile(), [{ clientEventId: 'q-1', typeId: 'other', at: 'x', workerId: 'worker-1' }], NOW)).toEqual({ kind: 'send', type })
   })
 
   it('finds the calls still waiting on this tablet, and only those', () => {
-    const item = (kind: string, state: string, clientEventId: string) => ({ kind, state, clientEventId, payload: { typeId: 'type-1' }, occurredAt: 'at' }) as never
-    expect(queuedCalls([item('andon.call.send', 'waiting', 'a'), item('andon.call.send', 'recorded', 'b'), item('plant.report', 'waiting', 'c')])).toEqual([{ clientEventId: 'a', typeId: 'type-1', at: 'at' }])
+    const item = (kind: string, state: string, clientEventId: string) => ({ kind, state, clientEventId, payload: { typeId: 'type-1' }, occurredAt: 'at', workerId: 'worker-1' }) as never
+    expect(queuedCalls([item('andon.call.send', 'waiting', 'a'), item('andon.call.send', 'recorded', 'b'), item('plant.report', 'waiting', 'c')])).toEqual([{ clientEventId: 'a', typeId: 'type-1', at: 'at', workerId: 'worker-1' }])
+  })
+
+  it('a call that another person saved on this tablet never holds the tile of who presses now, for SAFETY and from no station', () => {
+    const safety: CallType = { ...type, id: 'type-s', code: 'SAFETY' }
+    const saved = (typeId: string, workerId: string) => ({ clientEventId: `${typeId}-${workerId}`, typeId, at: 'x', workerId })
+    const queued = [saved('type-1', 'worker-1'), saved('type-s', 'worker-1')]
+    const at: HelpStation = { station: { id: 's', code: 'SEW-01', name: 'Sewing 1', line: null }, tiles: [tile(), { type: safety, open: null }], open: [] }
+    // At a station every other kind is one call for the station; SAFETY is one for each person.
+    expect(ownQueued(queued, at, 'worker-2').map((entry) => entry.typeId)).toEqual(['type-1'])
+    expect(tilePress(at.tiles[1]!, ownQueued(queued, at, 'worker-2'), NOW)).toEqual({ kind: 'send', type: safety })
+    expect(ownQueued(queued, at, 'worker-1')).toHaveLength(2)
+    // At no station each person has their own.
+    expect(ownQueued(queued, { ...at, station: null }, 'worker-2')).toEqual([])
+    expect(ownQueued(queued, null, 'worker-1')).toHaveLength(2)
+  })
+
+  it('a SAFETY call that names nobody holds its tile for a minute only: later the next person sends their own, and the call stays in a list', () => {
+    const safety: CallType = { ...type, id: 'type-s', code: 'SAFETY' }
+    const open = call({ id: 'call-s', type: safety, caller: null })
+    const at: HelpStation = { station: null, tiles: [{ type: safety, open }], open: [open] }
+    const later = new Date('2026-11-02T09:01:01.000Z')
+    expect(tilePress(at.tiles[0]!, [], NOW)).toEqual({ kind: 'open', callId: 'call-s' })
+    expect([freeIn(at, NOW), looseCalls(at, NOW)]).toEqual([30_001, []])
+    expect(tilePress(at.tiles[0]!, [], later)).toEqual({ kind: 'send', type: safety })
+    expect([freeIn(at, later), looseCalls(at, later).map((one) => one.id)]).toEqual([null, ['call-s']])
+    // One that names its person is theirs: it holds the tile as long as it is open.
+    const named = { type: safety, open: { ...open, caller: person('Ada') } }
+    expect(heldBy(named, later)?.id).toBe('call-s')
+    expect(freeIn({ tiles: [named] }, NOW)).toBeNull()
+  })
+
+  it('after the press the card of that very call opens, never another one of the kind', () => {
+    const calls = [call({ id: 'older' }), call({ id: 'mine' })]
+    expect(callOfPress(calls, { type: 'HelpCall', id: 'mine' }, 'type-1')?.id).toBe('mine')
+    // Solved meanwhile, so not open any more.
+    expect(callOfPress(calls, { type: 'HelpCall', id: 'closed' }, 'type-1')).toBeNull()
+    expect(callOfPress(calls, null, 'type-1')?.id).toBe('older')
   })
 
   it('queues the type alone and a close by its step', () => {
@@ -149,9 +187,13 @@ describe('a call for help never waits for a question', () => {
     expect(keptHelp('device-1', null)).toBeNull()
   })
 
-  it('a call that could not go out says so, in every floor language, and what to do now', () => {
-    for (const locale of FLOOR_LOCALES) for (const key of ['refusal.ALL_OPEN.message', 'refusal.ALL_OPEN.fix']) expect(messagesFor(locale, ['floor-help'])['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
-    expect(CATALOGUE.en['floor-help']?.['refusal.ALL_OPEN.fix']).toContain('Call out loud now')
+  it('says that a call did not go out only with no network or at a site with no station, and then to call out loud now', () => {
+    for (const locale of FLOOR_LOCALES) for (const key of ['queued.offline', 'refusal.NO_STATION.message', 'refusal.NO_STATION.fix']) expect(messagesFor(locale, ['floor-help'])['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
+    const words = CATALOGUE.en['floor-help']!
+    const said = Object.entries(words).filter(([, text]) => text.includes('did not go out')).map(([key]) => key)
+    expect(said.sort()).toEqual(['queued.offline', 'refusal.NO_STATION.message'])
+    expect(words['queued.offline']).toContain('Call out loud now')
+    expect(words['refusal.NO_STATION.fix']).toContain('Call out loud now')
   })
 
   it('has its words in every floor language, and nobody signed in reads what to do now', () => {

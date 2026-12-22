@@ -25,10 +25,20 @@ import { siteTimeZone, type Reader } from '../scans/store'
  * Null when nothing is left (a site with no active station; a team's basket with no station of its own team or of nobody's): the
  * caller keeps today's refusal in words. A routed call books no waiting (only a fixed tablet's own station does, MES-148).
  *
- * The order is a list, not one station: a station carries one open call of a kind (the database), so a call about no basket takes the
- * first of the list that is FREE (./carry.ts), over the lines and then the whole site. Two people who need help are two calls.
+ * The call only HANGS there: it says that its sender stands elsewhere (HelpCall.standsElsewhere, factory-domain calls/place), so any number
+ * of calls may hang on one station and none takes the place of the call of who stands there.
  */
-export async function carryingStations(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; /** The sender's own station, when it is taken: its line first. */ readonly lineId?: string | null | undefined }): Promise<readonly string[]> {
+export async function routedStationOf(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly typeId?: string | undefined; /** The line to try first (a team leader's ask: the team's). */ readonly lineId?: string | null | undefined }): Promise<string | null> {
+  const stations = await stationsFor(caller, context, call)
+  const { bundleId, typeId } = call
+  if (stations.length <= 1 || bundleId === null || !typeId || !isUuid(typeId)) return stations[0] ?? null
+  // The same call about the basket is open already: a second tap finds it there.
+  const open = await caller.withClient((db: Reader) => db.helpCall.findFirst({ where: { stationId: { in: [...stations] }, typeId, bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { stationId: true } }))
+  return open?.stationId ?? stations[0] ?? null
+}
+
+/** The stations a call may hang on, in the order above. */
+async function stationsFor(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly lineId?: string | null | undefined }): Promise<readonly string[]> {
   const basketTeam = call.bundleId ? await basketTeamIdOf(caller, call.bundleId) : null
   return caller.withClient(async (db: Reader) => {
     const stations = await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, lineId: true } })
@@ -46,15 +56,6 @@ export async function carryingStations(caller: CommandCaller, context: FloorCont
     const led = await db.team.findMany({ where: { siteId: context.siteId, status: 'ACTIVE', lineId: { not: null }, members: { some: { isLead: true, until: null } } }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { lineId: true } })
     return [...new Set([...ofLine(call.lineId), ...ofLine(mine ? await lineOf(mine) : null), ...led.flatMap((team) => ofLine(team.lineId)), ...stations.map((station) => station.id)])]
   })
-}
-
-/** The station a call about a basket (or a team leader's ask) hangs on: where the same call of that basket is open already, else the first. */
-export async function routedStationOf(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly typeId?: string | undefined }): Promise<string | null> {
-  const stations = await carryingStations(caller, context, call)
-  const { bundleId, typeId } = call
-  if (stations.length <= 1 || bundleId === null || !typeId || !isUuid(typeId)) return stations[0] ?? null
-  const open = await caller.withClient((db: Reader) => db.helpCall.findFirst({ where: { stationId: { in: [...stations] }, typeId, bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { stationId: true } }))
-  return open?.stationId ?? stations[0] ?? null
 }
 
 /** The team a basket is with (the open team row that names it, else its order's team in charge); null: no order or no team. */

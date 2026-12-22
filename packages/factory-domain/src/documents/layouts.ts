@@ -12,7 +12,8 @@ import type { DocumentType } from './model'
  * stays the fallback, and the mandatory columns and the company's legal data are never left out.
  */
 
-export const COLUMN_KEYS = ['code', 'description', 'goods', 'quantity', 'uom', 'unitPrice', 'discount', 'vat', 'delivery', 'amount', 'parcel'] as const
+// The last five are columns only a look adds (look/papers.ts OFFERED_COLUMNS): the line's number, size, colour, delivery note, customs code.
+export const COLUMN_KEYS = ['code', 'description', 'goods', 'quantity', 'uom', 'unitPrice', 'discount', 'vat', 'delivery', 'amount', 'parcel', 'no', 'size', 'colour', 'ddt', 'hs'] as const
 export type ColumnKey = (typeof COLUMN_KEYS)[number]
 
 export interface LayoutColumn {

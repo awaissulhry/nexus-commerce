@@ -162,7 +162,7 @@ export async function chatRowsOf(reader: ChatReader, refs: readonly ChatRef[]): 
   if (refs.length === 0) return []
   const rowReader = reader.door === 'office' ? officeRowReader(reader.context) : portalRowReader(reader.request, reader.caller, reader.reader)
   return asReader(reader, async (client) => {
-    const counts = await unreadOf(client, { userId: reader.userId, office: reader.door === 'office' }, refs.flatMap((ref) => (ref.threadId ? [ref.threadId] : [])))
+    const counts = await unreadOf(client, reader.door === 'office' ? { userId: reader.userId, office: true, actor: reader.actor } : { userId: reader.userId, office: false }, refs.flatMap((ref) => (ref.threadId ? [ref.threadId] : [])))
     return conversationRowsOf(client, rowReader, refs, counts)
   })
 }

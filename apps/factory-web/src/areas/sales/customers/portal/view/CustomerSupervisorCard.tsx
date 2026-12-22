@@ -325,7 +325,7 @@ function SupervisorFields({ model, draft, held, move, onDraft, actions }: { mode
 // ── F-CP-155 (customer page plan C7, D12; design 10 §7, picture 23; lead pick: no step-up; the API's B-CP-078) ──────────────────
 /**
  * The Factory designer and its Backup, under Supervisor / Backup on the same card (extend, don't add): each name with its tag —
- * "{customer} sees this name" (the one difference from the supervisor's "Office only"), or "No longer reaches {customer}" / "No
+ * "Gets the graphics of {customer} first", or "No longer reaches {customer}" / "No
  * longer active" (a person stays named until changed) — the line of what the portal names now (the portal off: the name shows once it
  * is on), and ONE Change… (held in words without the right). Read with partners.view; changed with partners.manage over every company
  * the customer works with. The customer never learns anything else of ours: the pick list names only office people who read and

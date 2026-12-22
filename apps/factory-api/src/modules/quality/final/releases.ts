@@ -53,6 +53,7 @@ import {
   releasedFrom,
   releasedPerCell,
   shippedOfCell,
+  type Makers,
   type ReleaseRow,
   type Reader,
 } from './store'
@@ -169,6 +170,8 @@ export interface ReleaseWork {
   readonly header: FinalHeader
   readonly pre: PreRead
   readonly may: ReleaseMay
+  /** The makers of the work order, read in this command already. */
+  readonly makers?: Makers | undefined
 }
 
 /**
@@ -207,6 +210,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
     today: businessDate(now),
+    makers: work.makers,
   })
   const inside = releaseStops(gate.checks, may(gate.facts.tracking))
   if (inside.stops.length > 0) throw new ReleaseRefusedError(gate.checks)
@@ -437,7 +441,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
     const makers = await makersOf(db, header.id)
     const cellViews = []
     for (const cell of cells) {
-      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, today: today() })
+      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, today: today(), makers })
       const counts = (await releasedPerCell(db, [cell.id])).get(cell.id)!
       cellViews.push({
         workOrderSizeId: cell.id,
