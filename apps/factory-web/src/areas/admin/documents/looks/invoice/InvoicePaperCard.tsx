@@ -7,7 +7,7 @@ import { useOfficeApi } from '../../../../../lib/session/context'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
-import { isApiError } from '../../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { problemKey } from '../../../shared/model'
 import { draftInvoiceLook, dropInvoiceLook, getInvoicePaper, savePaperWords, type InvoicePaper } from '../api'
 import { designerHref } from '../LooksSection'
@@ -90,7 +90,7 @@ function Card({ invoiceId, version, prefix, onVersion }: { invoiceId: string; ve
     } catch (error) {
       // Kept: the next letter, or leaving the field, sends them again.
       waiting.current ??= next
-      const strange = isApiError(error) && error.issues.some((issue) => issue.path.endsWith('/account'))
+      const strange = isApiError(error) && error.issues.some((issue) => issuePath(issue).endsWith('/account'))
       if (!gone.current) setSaved(strange ? 'account' : 'failed')
     }
     saving.current = false
