@@ -1,5 +1,5 @@
 import type { Order } from '../../api'
-import type { PrintPreview } from '../print/api'
+import type { MaterialsRead, PrintPreview } from '../print/api'
 import { isMeasured } from '../print/model'
 
 /**
@@ -44,6 +44,9 @@ export interface MissingNames {
   readonly planned?: boolean
 }
 
+/** The products have no released list of materials, and no check says that some is short: then nobody can say, and that is said. */
+export const saysNoList = (problems: readonly { readonly code: string }[], materials: { readonly planned?: boolean | undefined } | null): boolean => materials?.planned === false && !problems.some((problem) => problem.code === 'MATERIAL')
+
 export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> | null, lines: Pick<Order, 'lines'>['lines'], names: MissingNames = {}): MissingRow[] {
   const problems = preview && preview.state === 'READY' ? preview.problems : []
   const byCode = new Map<string, MissingRow>()
@@ -56,11 +59,22 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
     const products = [...(now?.products ?? []), ...(product && !now?.products.some((one) => one.id === product.id) ? [product] : [])]
     byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: problem.class !== 'WARN', problem, names: named ?? [], count: 1, products })
   }
-  if (names.planned === false && !byCode.has('MATERIAL|')) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
+  if (saysNoList(problems, { planned: names.planned })) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
   return [...[...byCode.values()].sort((a, b) => Number(b.stops) - Number(a.stops)), ...price]
 }
+
+/** The page's one answer to "can it print": the list, whether it is whole, and how many of its points stop the print. */
+export interface BeforePrint {
+  readonly rows: readonly MissingRow[]
+  readonly materials: MaterialsRead | null
+  /** The checks are still read, or could not be: said, so a short list is never taken for the whole one. */
+  readonly checks: 'reading' | 'failed' | 'read'
+  readonly stops: number
+}
+/** The print is this person's next step: nothing stops it, as far as the checks say. */
+export const printIsNext = (before: Pick<BeforePrint, 'checks' | 'stops'> | null | undefined): boolean => !before || (before.stops === 0 && before.checks !== 'reading')
 
 /** Only before the first print of a confirmed order. */
 export const saysWhatIsMissing = (order: Pick<Order, 'status' | 'chain'>): boolean => order.status === 'CONFIRMED' && !order.chain.printedAt

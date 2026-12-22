@@ -231,7 +231,7 @@ describe('owr-buildc-f5 row 12 (P office.js:71 + ship.js:120 deliver): shipped i
   })
   it(`drawn: the design's plain button with its checks icon, ONE press through the shipment window's Mark delivered, its words in both languages`, () => {
     const view = read('../view/OrderRecordView.tsx')
-    expect(view).toContain("variant={step.kind === 'deliver' ? 'secondary' : 'primary'}")
+    expect(view).toContain("variant={step.kind === 'deliver' || (step.kind === 'printStart' && !printIsNext(model.beforePrint)) ? 'secondary' : 'primary'}")
     expect(view).toContain('deliver: CheckCheck')
     expect(view).toContain("onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered')")
     expect(view).toContain("{model.tab !== 'shipments' ? (model.shipmentDoor ?? null) : null}")

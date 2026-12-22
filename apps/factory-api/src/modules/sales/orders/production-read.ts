@@ -366,13 +366,16 @@ export function askWaitWordsOf(kind: ApprovalKind): Words | null {
  */
 // B-OC-002 (L11): + `revisions` — a revision the customer said no to names its number (by the amendment's id; none read: the plain words).
 // owr-s2-f3b: a design (ARTWORK, PROOF) or a revised order (REVISED_ORDER) we asked says the prototype's own words (askWaitWordsOf).
-export function blockerWordsOf(blocker: Pick<Blocker, 'kind' | 'ref'>, askedKinds: ReadonlyMap<string, ApprovalKind>, revisions: ReadonlyMap<string, number> = new Map()): Words {
+export function blockerWordsOf(blocker: Pick<Blocker, 'kind' | 'ref'>, askedKinds: ReadonlyMap<string, ApprovalKind>, revisions: ReadonlyMap<string, number> = new Map(), before: AskedFacts['before'] = new Map()): Words {
   const revision = blocker.kind === 'REVISION_REFUSED' && blocker.ref?.type === 'SalesOrderAmendment' ? revisions.get(blocker.ref.id) : undefined
   if (revision !== undefined) return revisionRefusedWords(revision)
   const kind = blocker.kind === 'APPROVAL' && blocker.ref?.type === 'ApprovalRequest' ? askedKinds.get(blocker.ref.id) : undefined
   const own = kind ? askWaitWordsOf(kind) : null // owr-s2-f3b
   if (own) return own
   const name = kind ? KIND_RULES[kind].name : null
+  // Asked about the product before this order was there: it says so, and which product, so the new order never reads as the one that is late.
+  const product = name ? before.get(blocker.ref!.id) : undefined
+  if (name && product !== undefined) return { it: `${BLOCKER_WORDS.APPROVAL.it}: ${name.it} di ${product} (chiesto prima di questo ordine)`, en: `${BLOCKER_WORDS.APPROVAL.en}: ${name.en} of ${product} (asked before this order)` }
   return name ? { it: `${BLOCKER_WORDS.APPROVAL.it}: ${name.it}`, en: `${BLOCKER_WORDS.APPROVAL.en}: ${name.en}` } : BLOCKER_WORDS[blocker.kind]
 }
 
@@ -386,6 +389,8 @@ export interface AskedFacts {
   readonly kinds: ReadonlyMap<string, ApprovalKind>
   /** The due time of each approval we asked (ApprovalRequest id) and of each open counter-offer (OrderChangeRequest id). */
   readonly approvalDue: ReadonlyMap<string, Date>
+  /** What was asked about a PRODUCT of the order before the order was there: the product's name, by the ApprovalRequest id. It has no due day here. */
+  readonly before: ReadonlyMap<string, string>
   /** Each open portal task: its kind, its label, its due time (null: none). */
   readonly tasks: ReadonlyMap<string, { readonly kind: PartnerTaskKind; readonly label: string; readonly dueAt: Date | null }>
   /** B-OC-002 (L11): each refused revision's number (SalesOrderAmendment id). */
@@ -394,7 +399,7 @@ export interface AskedFacts {
 
 const refIdsOf = (blockers: readonly Blocker[], kind: Blocker['kind'], type: string): string[] => [...new Set(blockers.flatMap((blocker) => (blocker.kind === kind && blocker.ref?.type === type ? [blocker.ref.id] : [])))]
 
-async function askedOf(db: Db, blockers: readonly Blocker[]): Promise<AskedFacts> {
+async function askedOf(db: Db, blockers: readonly Blocker[], orderMadeAt: Date): Promise<AskedFacts> {
   const approvalIds = refIdsOf(blockers, 'APPROVAL', 'ApprovalRequest')
   const counterIds = refIdsOf(blockers, 'APPROVAL', 'OrderChangeRequest')
   const taskIds = refIdsOf(blockers, 'PARTNER_TASK', 'PartnerTask')
@@ -402,10 +407,14 @@ async function askedOf(db: Db, blockers: readonly Blocker[]): Promise<AskedFacts
   const known: ReadonlySet<string> = new Set(APPROVAL_KINDS)
   const kinds = new Map<string, ApprovalKind>()
   const approvalDue = new Map<string, Date>()
-  for (const row of approvalIds.length > 0 ? await db.approvalRequest.findMany({ where: { id: { in: approvalIds } }, select: { id: true, kind: true, dueAt: true } }) : []) {
+  const ofProducts: { readonly id: string; readonly styleId: string }[] = []
+  for (const row of approvalIds.length > 0 ? await db.approvalRequest.findMany({ where: { id: { in: approvalIds } }, select: { id: true, kind: true, dueAt: true, createdAt: true, recordType: true, recordId: true } }) : []) {
     if (known.has(row.kind)) kinds.set(row.id, row.kind as ApprovalKind)
-    approvalDue.set(row.id, row.dueAt)
+    if (row.recordType === 'Style' && row.createdAt < orderMadeAt) ofProducts.push({ id: row.id, styleId: row.recordId })
+    else approvalDue.set(row.id, row.dueAt)
   }
+  const names = new Map((ofProducts.length > 0 ? await db.style.findMany({ where: { id: { in: ofProducts.map((row) => row.styleId) } }, select: { id: true, name: true } }) : []).map((row) => [row.id, row.name]))
+  const before = new Map(ofProducts.flatMap((row) => (names.has(row.styleId) ? [[row.id, names.get(row.styleId)!] as const] : [])))
   // An open counter-offer is named by the request it counters: its due time is its COUNTER_OFFER approval's.
   const countered = counterIds.length > 0 ? await db.orderChangeRequest.findMany({ where: { id: { in: counterIds } }, select: { id: true, counterApprovalId: true } }) : []
   const counterApprovalIds = countered.flatMap((row) => (row.counterApprovalId ? [row.counterApprovalId] : []))
@@ -416,7 +425,7 @@ async function askedOf(db: Db, blockers: readonly Blocker[]): Promise<AskedFacts
   }
   const tasks = new Map((taskIds.length > 0 ? await db.partnerTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, kind: true, recordLabel: true, dueAt: true } }) : []).map((row) => [row.id, { kind: row.kind as PartnerTaskKind, label: row.recordLabel, dueAt: row.dueAt }]))
   const revisions = new Map((amendmentIds.length > 0 ? await db.salesOrderAmendment.findMany({ where: { id: { in: amendmentIds } }, select: { id: true, revision: true } }) : []).map((row) => [row.id, row.revision]))
-  return { kinds, approvalDue, tasks, revisions }
+  return { kinds, approvalDue, before, tasks, revisions }
 }
 
 /** B-OC-004: by when a blocker is due — an approval we asked (or an open counter-offer), a portal task; null for every other kind. */
@@ -655,13 +664,13 @@ async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, loa
   // B-OP-021 (B4): each with the record it is about (a work order only for a reader who reaches it) and what a request waiting on us is.
   const reached = workOrders.filter((workOrder) => reachesWorkOrder(actor, WORKORDERS_VIEW, workOrder))
   const reachedWork = new Set(reached.map((workOrder) => workOrder.id))
-  const asked = await askedOf(db, waits) // walk #3; B-OC-004: + due, task; B-OC-002 (L11): + a refused revision's number
+  const asked = await askedOf(db, waits, order.createdAt) // walk #3; B-OC-004: + due, task; B-OC-002 (L11): + a refused revision's number
   const blockers = waits.map((blocker: Blocker) => {
     const due = blockerDueOf(blocker, asked) // B-OC-004
     return {
       kind: blocker.kind,
       on: BLOCKER_OWNER[blocker.kind],
-      words: blockerWordsOf(blocker, asked.kinds, asked.revisions), // walk #3: an approval we asked names what it asks; B-OC-002: a refused revision its number
+      words: blockerWordsOf(blocker, asked.kinds, asked.revisions, asked.before), // walk #3: an approval we asked names what it asks; B-OC-002: a refused revision its number
       since: blocker.since ? toUtcIso(blocker.since) : null,
       ref: blockerRefFor(blocker.ref, (workOrderId) => reachedWork.has(workOrderId)),
       sub: blocker.kind === 'BRAND_REQUEST' ? (blocker.sub ?? null) : null,

@@ -1,3 +1,4 @@
+import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { STANDING_PRINT } from '../../production/print-start/store'
 import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
@@ -667,7 +668,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const states = await readLineStates(db, order.id, facts.lines) // s2-lines-tabs: the Status column
   const filesOn = await lineFilesCountOf(db, order, facts.lines.map((line) => line.id), viewer) // s2-lines-tabs
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
-  const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true } }) : []).map((row) => [row.id, row]))
+  const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true, status: true, brandPartyId: true } }) : []).map((row) => [row.id, row]))
   const colourwayIds = [...new Set([...facts.lines.map((line) => line.colourwayId), ...askedColourwaysOf(states)])]
   const colourways = new Map((colourwayIds.length > 0 ? await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const revisionIds = [...new Set(facts.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
@@ -824,6 +825,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         artworkCount: (artwork.get(line.id) ?? []).length,
         // B-SA-035b: the artwork files themselves (the chip opens them in the thread's viewer), and a made-to-measure line's rider.
         artwork: artwork.get(line.id) ?? [],
+        mustBeDrawn: !line.feeKind && mustBeDrawn(line.styleId ? (styles.get(line.styleId) ?? null) : null),
         hasMockup: mockups.has(line.id), // owr-s2-f3b: any AVAILABLE artwork of the line or its quote line (office only; never a portal read)
         rider: line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId ? (riders.get(line.measurementProfileId) ?? null) : null,
         material: materials.get(line.id) ?? null, // owr-s2-2: the line's MATERIAL option (its leather); null: not decided yet

@@ -15,7 +15,7 @@ import {
   printSumOf,
   problemGroupsOf,
   startPiecesOf,
-  startStateOf,
+  teamsSaid, startStateOf,
   toggledIn,
   againFormOnlyOf,
   againPagesWith,
@@ -112,6 +112,13 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(notStartingOf({ ...preview, state: 'PRINTED' })).toEqual([])
     // Said in red once: it is no "good to know" beside it.
     expect(goodToKnowOf(preview)).toEqual([])
+  })
+
+  it('says which team gets the work: one, several with the one in charge, or none yet', () => {
+    const say = (key: string, params?: Record<string, string | number>) => `${key}${params ? ` ${Object.values(params).join('')}` : ''}`
+    expect(teamsSaid([{ name: 'Team A', inCharge: true }], say)).toBe('start.teams.to Team A')
+    expect(teamsSaid([{ name: 'Team B', inCharge: true }, { name: 'Team A', inCharge: false }], say)).toBe('start.teams.to start.teams.inCharge Team B, Team A')
+    expect(teamsSaid([], say)).toBe('start.teams.none')
   })
 
   it('ready: nothing asked, the body is the version only; printed and not confirmed say why; the right first', () => {

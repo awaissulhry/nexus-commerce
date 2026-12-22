@@ -1,3 +1,4 @@
+import { printIsNext, type BeforePrint } from '../before-print/model'
 import { countedRows, oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
 import type { OrderWait, OrderWaitCounts, OrderWaits } from '../../../../../lib/order-waits/schema'
 import type { HealthInput, HealthState } from '../../../../../lib/production/model'
@@ -439,6 +440,18 @@ export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | '
 export const orderNumberOf = (waits: OrderWaitCounts | null, card: Parameters<typeof changesBadgeOf>[0] | null): number | null =>
   waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null // next round B1 (Q3 = A): the ONE helper of both doors
 
+/**
+ * "Open points": what somebody asked (the number of Changes), the steps still to do, what is open beside them, and what the first print waits
+ * for — each once: the print itself is not counted beside the points that stop it, nor a missing price twice.
+ */
+export function openPointsOf(asked: number | null, card: { readonly todo: readonly { readonly kind: string }[]; readonly still: readonly unknown[]; readonly also: readonly { readonly kind: string }[]; readonly onUs?: readonly { readonly kind: string }[] } | null, before: Pick<BeforePrint, 'rows' | 'stops'> | null | undefined): number | null {
+  if (asked === null || card === null) return asked
+  const steps = [...card.todo, ...card.also]
+  const priceSaid = [...steps, ...(card.onUs ?? [])].some((row) => row.kind === 'NO_PRICE')
+  const print = (before?.rows ?? []).filter((row) => !(row.code === 'PRICE' && priceSaid)).length
+  return asked + steps.filter((row) => !(row.kind === 'NOT_PRINTED' && print > 0)).length + card.still.length + print
+}
+
 /** A row of the card that waits on THIS reader: a yes they decide, a request their team answers, a P row whose door is theirs (P `turn`). */
 export const mineRowOf = (row: WaitingRow): boolean => row.mine === true || (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))
 
@@ -484,6 +497,8 @@ interface WaitingPage {
   readonly askedOfCustomer?: { readonly value: readonly { readonly id: string; readonly kind: string }[] | null } | null
   /** N14: what the header counts (the order read's `waits`). */
   readonly page?: { readonly waits: { readonly rows: OrderWaits | null } } | null
+  /** What the first print waits for: the row of the print says it. */
+  readonly beforePrint?: BeforePrint | null
 }
 
 /** owr-s2-f3: what the order read gives P's rows (each part optional: a design case's or an older caller's order lacks it). */
@@ -511,6 +526,7 @@ function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProducti
     status: order.status ?? null,
     ...(order.chain && 'printedAt' in order.chain ? { printedAt: order.chain.printedAt ?? null } : {}),
     readyNow: order.progress?.readyNow ?? null,
+    print: page.beforePrint ? { stops: page.beforePrint.stops, next: printIsNext(page.beforePrint) } : null,
     lines: order.lines ?? null,
     shipments: order.chain?.shipments ?? null,
     hold: headline ? { held: !!headline.held, why: note?.note ?? (hold ? say(hold.words, locale) : null), since: note?.since ?? hold?.since ?? null } : null,

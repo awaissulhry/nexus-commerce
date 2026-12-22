@@ -1,3 +1,4 @@
+import type { BeforePrint } from './before-print/model'
 import type { Ended } from './take-back/use-end-undo'
 import type { ReactNode } from 'react' // B-W2b-340
 import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
@@ -314,6 +315,8 @@ export interface OrderRecordModel {
   madeFrom?: { readonly id: string; readonly number: string } | null
   /** B-TH-228: the source read still runs (the band says neither "Made from" nor "Typed by the office" yet). */
   madeFromReading?: boolean
+  /** What the first print still waits for (before-print/use-before-print), read once for the page; null or absent: nothing to say. */
+  beforePrint?: BeforePrint | null
   /** Someone changed the order while a dialog holds typed work: "Changed at 10:42 · Reload". */
   /** F-SA-239: the parts that changed under typed work (their last change names who: the order read's `lastChange`). */
   changed: { at: string; parts?: readonly string[]; by?: string | null } | null

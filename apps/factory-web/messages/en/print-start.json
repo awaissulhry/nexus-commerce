@@ -55,7 +55,7 @@
     "reasonAnyway": "Why do you start anyway?",
     "reasonHint": "The history keeps these words with the start.",
     "problem": {
-      "REVISION": "No released style revision: release one in Products › Products › Versions & changes.",
+      "REVISION": "No released version yet: release it on the product’s page, under Versions.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
@@ -148,7 +148,12 @@
       "atCutting": "Printed. The basket cards print at cutting.",
       "undone": "The start is taken back. The papers you printed are not valid any more."
     },
-    "alsoOpen": "Also open: you say yes to it when nothing stops it any more"
+    "alsoOpen": "Also open: you say yes to it when nothing stops it any more",
+    "teams": {
+      "to": "The work goes to: {names}.",
+      "inCharge": "{name} (in charge)",
+      "none": "No team has this order yet: each team can take it."
+    }
   },
   "held": {
     "noRight": "Your role does not print and start the work",

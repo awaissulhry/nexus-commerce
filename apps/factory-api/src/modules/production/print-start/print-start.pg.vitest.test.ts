@@ -187,6 +187,20 @@ describe('2.2 the preview: what it would do', () => {
     expect(JSON.stringify(preview)).not.toMatch(/legalName|price|amount/i)
   })
 
+  it('names the teams the order was given to, the one in charge first; none given: an empty list; one taken off is not named', async () => {
+    const teamsNow = async () => (await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)).teams
+    expect(await teamsNow()).toEqual([])
+    const [order] = await admin<{ tenantId: string; companyId: string; partyId: string }>(`SELECT "tenantId", "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [ids.on])
+    for (const [index, name] of ['Made-up team A', 'Made-up team B', 'Made-up team C'].entries()) {
+      const teamId = newId()
+      await force(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name, "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, now())`, [teamId, order!.tenantId, order!.companyId, A.siteA1, `MU-${index}`, name])
+      await force(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "endedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [newId(), order!.tenantId, order!.companyId, order!.partyId, A.siteA1, ids.on, teamId, index === 1, index === 2 ? new Date() : null])
+    }
+    expect(await teamsNow()).toEqual([{ name: 'Made-up team B', inCharge: true }, { name: 'Made-up team A', inCharge: false }])
+    await force(`DELETE FROM "OrderTeam" WHERE "salesOrderId" = $1`, [ids.on])
+    await force(`DELETE FROM "Team" WHERE code LIKE 'MU-%'`)
+  })
+
   it('owb-ss-lm2a: the sample card says the customer CODE (never the name) and the due day; the design waits while its newest approval is OPEN', async () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
     const [order] = await admin<{ companyId: string; partyId: string; due: string | null }>(`SELECT "companyId", "partyId", to_char(coalesce("promiseDate", "requestedDate"), 'YYYY-MM-DD') AS due FROM "SalesOrder" WHERE id = $1`, [ids.off])

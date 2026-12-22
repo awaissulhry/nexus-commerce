@@ -71,7 +71,7 @@ describe('gh-s1-walk2-order E19 — a confirmed order printed already never "wai
     expect(confirmedPlaceKeysOf(false)).toEqual(['note.WAITS_FOR_PRINT'])
     const card = read('./view/overview/WhereCard.tsx')
     expect(card).toContain("confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ')")
-    expect(card).toContain('label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */ }')
+    expect(card).toContain('label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops')
   })
 
   it('the next box: "Printed and started …" once printed (also for who does not print); before it the print, as before; a hold first', () => {
