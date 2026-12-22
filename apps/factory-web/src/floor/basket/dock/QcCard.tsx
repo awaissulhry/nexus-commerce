@@ -143,7 +143,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
           const points = pointsOf(step)
           if (model.tiles && !step.photo && !step.done && points.length > 0) {
             // The points stand on the tile, so one tap on it says that each of them was looked at and is good. What this garment does not
-            // have is said in the sheet beside it.
+            // have is said in the sheet beside it (a tile of one point: at once).
             return (
               <span key={step.code} className="fw-ck-packrow">
                 <FloorButton size="md" variant="secondary" className="fw-bk-qc-tile is-row" icon={<Icon />} aria-pressed={false} heldReason={held} onClick={() => onAction({ type: 'tick', code: step.code, marks: marksOf(step, []), notOnIt: [] })}>
@@ -153,7 +153,15 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
                     {step.ticked ? <span className="fw-ck-point-sub">{tb('check.pointsOther')}</span> : null}
                   </span>
                 </FloorButton>
-                <FloorButton size="md" variant="secondary" className="fw-bk-inl" heldReason={held} aria-haspopup="dialog" aria-label={tb('check.notOnItFor', { point: words })} onClick={() => onAction({ type: 'points', code: step.code })}>
+                <FloorButton
+                  size="md"
+                  variant="secondary"
+                  className="fw-bk-inl"
+                  heldReason={held}
+                  {...(points.length === 1 ? {} : { 'aria-haspopup': 'dialog' as const })}
+                  aria-label={tb('check.notOnItFor', { point: words })}
+                  onClick={() => onAction(points.length === 1 ? { type: 'tick', code: step.code, marks: marksOf(step, [points[0]!.code]), notOnIt: [points[0]!.code] } : { type: 'points', code: step.code })}
+                >
                   {tb('check.notOnItShort')}
                 </FloorButton>
               </span>

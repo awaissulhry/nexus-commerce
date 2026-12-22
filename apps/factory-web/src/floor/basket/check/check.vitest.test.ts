@@ -60,11 +60,12 @@ describe('the tiles and their points', () => {
     expect(takenOff([step!], 'LABELS')[0]).toMatchObject({ done: false, ticked: false, points: LABELS.points })
   })
 
-  it('the card: a done tile stays a button, a tile with points says it opens; "8 of 8" from the steps', () => {
+  it('the card: a done tile stays a button, a tile with several points opens them for what is not on the garment, a tile of one point says it at once; "8 of 8" from the steps', () => {
     const steps = [plain('STITCH', 'Stitching', true), LABELS, ARMOUR]
     const card = draw(createElement(QcCard, { model: { steps, progress: { done: 1, total: 3, complete: false }, back: null, busy: false, tiles: true }, onAction: () => undefined }))
     expect(card).toContain('1 of 3')
-    expect(card.match(/aria-haspopup="dialog"/g)).toHaveLength(2)
+    expect(card.match(/aria-haspopup="dialog"/g)).toHaveLength(1)
+    expect(card.match(/Not on it/g)).toHaveLength(2)
     expect(card).toMatch(/data-done="true"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-done="true"/)
   })
 
@@ -251,6 +252,12 @@ describe('a checked basket whose release waits', () => {
     expect(waitingCheckOf(read.check)).toBe(STANDING)
     expect(dockOfRead(read)).toEqual({ kind: 'nextBasket' })
     expect(dockOfRead(basketRead({ here: elsewhere, check: { way: null, rights: null, standing: { ...STANDING, release: { id: 'rel-1' } } } })).kind).not.toBe('nextBasket')
+  })
+
+  it('on a phone with no department picked, who signed it goes on to the next basket; another person sees the step as before', () => {
+    const anywhere = { departmentId: null, sameDepartment: false, onRoute: true, takeHereOperationId: null }
+    const of = (mine: boolean) => dockOfRead(basketRead({ here: anywhere, check: { way: null, rights: null, standing: { ...STANDING, mine } } })).kind
+    expect([of(true), of(false) === 'nextBasket']).toEqual(['nextBasket', false])
   })
 
   it('a wait the phone has no words for says that something is open, never the server sentence', () => {
