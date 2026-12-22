@@ -10,7 +10,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
-import { getParty } from '../../parties/_shared/api'
+import { getParty, type Party } from '../../parties/_shared/api'
 import { useLive } from '../../sales/orders/hooks'
 import {
   answerStop,
@@ -181,11 +181,12 @@ function Container({ customers, onPackages, onMoved }: PackagesOnTopProps) {
     if (!next) return
     const place = { companyId: next.companyId, partyId: next.partyId }
     // An address book this person may not read is simply not there: the address is typed.
-    Promise.all([fetchPieces(api, place), session.permissions.includes('parties.view') ? getParty(api, partyId).then((party) => party.addresses, () => []) : []]).then(
+    const addressBook: Promise<Party['addresses']> = session.permissions.includes('parties.view') ? getParty(api, partyId).then((party) => party.addresses, () => []) : Promise.resolve([])
+    Promise.all([fetchPieces(api, place), addressBook]).then(
       ([value, addresses]) => {
         const book: Known[] = addresses
           .filter((entry) => entry.status === 'ACTIVE' && entry.kinds.includes('SHIP_TO'))
-          .map((entry) => ({ id: entry.id, from: 'own', to: { from: 'OWN_ADDRESS', name: entry.name ?? next.name, lines: [entry.line1, entry.line2].filter(Boolean).join(', '), postcode: entry.postalCode || null, city: entry.city, country: entry.country || null, phone: entry.phone ?? null } }))
+          .map((entry) => ({ id: entry.id, from: 'own' as const, to: { from: 'OWN_ADDRESS' as const, name: entry.name ?? next.name, lines: [entry.line1, entry.line2].filter(Boolean).join(', '), postcode: entry.postalCode || null, city: entry.city, country: entry.country || null, phone: entry.phone ?? null } }))
         const known: Known[] = [...(value.last ? [{ id: 'last', from: 'last' as const, to: value.last.to }] : []), ...book]
         setPieces({ value, known, failed: false })
         setDraft({ ...NEW_DRAFT, to: known[0]?.to ?? null, ...(value.last ? { courier: value.last.courier } : {}) })

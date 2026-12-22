@@ -42,7 +42,7 @@ import { manifest } from './manifest'
 import { getPackage, keepAgreed, listPackages, makeForCustomer, officePieces, reopen, sayNo, sayYes, sendChange, settleStop, takeBack, undo } from './office'
 import { leaveBox, openBox, whoPacks } from './packer'
 import { portalAnswer, portalAsk, portalChange, portalLabel, portalLabelDone, portalPackage, portalPackages, portalPieces, portalPrice, portalStop, portalTakeBack, portalUndo } from './portal'
-import { getPackageRules, productsWithoutKind, savePackageRule } from './rule'
+import { getPackageRules, productsWithoutKind, savePackageRule } from './rule-settings'
 
 /** Packages (./manifest.ts says who; ./acts.ts holds every act once, for all three doors). */
 export default defineRoutes('shipping.packages', manifest, async (app) => {
