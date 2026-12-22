@@ -14,8 +14,8 @@ describe('owr-ov-dundo (BLOCKS D44): "Undo shipped…"', () => {
   })
 
   it('stops in words: not shipped, made elsewhere, an invoice on its DDT, a carrier scan, a signed day sheet, arrived at our warehouse, out through customs', () => {
-    expect(shipUndoStops({ ...shipped, status: 'DELIVERED' })).toEqual(['Shipment SH-26-0042 is delivered: only a shipment marked shipped is taken back to packed.'])
-    expect(shipUndoStops({ ...shipped, origin: 'ELSEWHERE', invoiced: true, scanned: [1, 3], handedOver: true, arrivedAt: 'Seedport warehouse', exited: true })).toEqual([
+    expect(shipUndoStops({ ...shipped, status: 'DELIVERED' }).map((stop) => stop.words)).toEqual(['Shipment SH-26-0042 is delivered: only a shipment marked shipped is taken back to packed.'])
+    expect(shipUndoStops({ ...shipped, origin: 'ELSEWHERE', invoiced: true, scanned: [1, 3], handedOver: true, arrivedAt: 'Seedport warehouse', exited: true }).map((stop) => stop.words)).toEqual([
       'Shipment SH-26-0042 was made elsewhere: it is recorded as it left, never taken back.',
       'An invoice names the DDT of shipment SH-26-0042: discard the draft (or credit the invoice) first.',
       'The carrier has parcel 1, 3 of shipment SH-26-0042 already: the goods left; ask the carrier to bring them back.',

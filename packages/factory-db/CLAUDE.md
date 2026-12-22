@@ -892,6 +892,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_shipping_take_back_guards` (a wrong shipment taken back on a later day, no schema folder of its own: it redefines
    `factory_shipment_carriers_check` from `…_order_page_guards`: a shipment leaves a day's sheet the app closed by itself, only in the
    move SHIPPED back to PACKED with SHIP_UNDO; a sheet a person closed keeps it),
+   `…_shipping_warehouse_parts_guards` (some pieces of a shipment leave our warehouse on their own, after its generated
+   `…_shipping_warehouse_parts`: NEW `factory_shipment_warehouse_part_guard`, `factory_shipment_warehouse_part_line_guard` (never more than the
+   line has, by number, each once) and the deferred `factory_shipment_warehouse_part_adds_up`; it redefines the quality and plant wave's
+   `factory_ddt_check` (a part is a source of a note, always a SALE, from the warehouse) and the removed files' `factory_shipment_warehouse_leg_guard`
+   (with parts the leg ends when the last garment left and opens again only when one was taken back)),
    `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
    `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names

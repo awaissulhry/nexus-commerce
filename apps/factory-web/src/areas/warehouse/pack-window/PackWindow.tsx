@@ -17,7 +17,7 @@ import { useLive } from '../shipments/hooks'
 import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, printsItself, type PackDraft, type PackFor, type PackProblem } from './model'
+import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { PackWindowView } from './view/PackWindowView'
 
 /**
@@ -34,6 +34,9 @@ export interface PackWindowProps {
   /** Something was made, packed or taken back: read yours again. */
   readonly onDone?: () => void
 }
+
+/** A paper that did not come out. */
+const MISSING_PAPER: readonly string[] = ['done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.notOpened']
 
 export function PackWindow(props: PackWindowProps): ReactElement {
   return (
@@ -147,13 +150,18 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     setProblem(null)
     const done: Finished[] = []
     let labelFailed = false
+    let paperFailed: unknown = null
     const run = async (): Promise<Uint8Array | null> => {
       for (const [index, entry] of work.entries()) {
         const own = work.length > 1 ? `${base}.${index}` : base
         done.push(entry.create ? await finishNewPack(api, entry.create, entry.body, own) : await finishPack(api, shipmentId!, facts.shipment!.version, entry.body, own))
       }
       if (file && done[0]) await addLabelFile(api, done[0].shipment.id, file).catch(() => void (labelFailed = true))
-      return printsItself(facts) && !file ? null : papersOf(api, done.map((entry) => entry.shipment.id))
+      if (printsItself(facts) && !file) return null
+      return papersOf(api, done.map((entry) => entry.shipment.id)).catch((error: unknown) => {
+        paperFailed = error
+        throw error
+      })
     }
     let failed: unknown = null
     try {
@@ -181,10 +189,19 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     onClose()
     const made = target.kind === 'orders'
     const left = done.every((entry) => entry.left)
-    const said = left ? 'done.left' : done.some((entry) => entry.note.state === 'OFFICE') ? 'done.packed' : printsItself(facts) && done.every((entry) => entry.labels.printed) ? 'done.printed' : failed ? 'done.notOpened' : 'done.opened'
-    const words = [t(said, { number: numbersOf(done) }), labelFailed ? t('done.labelFile') : null, done.length < work.length ? t('done.some', { done: done.length, all: work.length }) : null].filter(Boolean).join(' ')
+    const openedAs = printsItself(facts) && !file ? null : !failed ? 'yes' : paperFailed && packProblem(paperFailed).key === 'problem.NOTE_NOT_READY' ? 'notReady' : 'no'
+    const papers = papersSaid(done, openedAs)
+    // With goods that left, the paper is said only when it did not come: the driver still stands there.
+    const short = left && MISSING_PAPER.includes(papers)
+    const waits = waitsSaid(done)
+    // Of several orders one was refused: which stop it was stays said, the rest is made.
+    const whyNot = (error: unknown): string => {
+      const said = packProblem(error)
+      return said.detail ?? t(said.key)
+    }
+    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, done.length < work.length ? t('done.some', { done: done.length, all: work.length }) : null, done.length < work.length ? whyNot(failed) : null].filter(Boolean).join(' ')
     // What left has its own way back (the shipment's); here only what is still here.
-    if (left) return void toast(words, 'success')
+    if (left) return void toast(words, short ? 'danger' : 'success')
     doneWithUndo({
       message: words,
       undo: async (undoKey) => {

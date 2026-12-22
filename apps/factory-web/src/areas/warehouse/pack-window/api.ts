@@ -28,6 +28,7 @@ export const packSchema = z.object({
   couriers: z.array(z.object({ code: z.string().nullable(), name: z.string() })),
   labelFiles: z.array(z.object({ id: z.string(), name: z.string() })),
   note: z.object({ state: z.enum(FINISH_NOTES), number: z.string().nullable() }),
+  invoiceTravels: z.boolean().optional(),
   notPaid: z.array(z.string()),
   papers: papersSchema.optional(),
   packer,
@@ -41,9 +42,10 @@ const printed = { printed: z.boolean(), problem: z.string().nullable() }
 export const finishedSchema = z.object({
   shipment: ref,
   boxes: z.array(z.object({ parcelId: z.string(), seq: z.number(), of: z.number() })),
-  labels: z.object(printed),
+  labels: z.object({ ...printed, due: z.boolean() }),
   note: z.object({ ...printed, state: z.enum(FINISH_NOTES), id: z.string().nullable(), number: z.string().nullable() }),
   left: z.boolean(),
+  waits: z.object({ asked: z.boolean() }).nullable().optional(),
 })
 export type Finished = z.infer<typeof finishedSchema>
 
@@ -74,8 +76,8 @@ export const takeBackPack = (api: ApiClient, shipmentId: string, body: { readonl
 /** The courier's own label, the box labels and the delivery note of one or more shipments, as one PDF. */
 export const papersOf = (api: ApiClient, shipmentIds: readonly string[]): Promise<Uint8Array> => api.bytes(at(shipmentIds[0]!, 'papers'), { method: 'POST', body: shipmentIds.length > 1 ? { and: shipmentIds.slice(1) } : {}, idempotencyKey: newIdempotencyKey() })
 
-/** The label file of a courier: announced, sent to the store, confirmed. */
-export async function addLabelFile(api: ApiClient, shipmentId: string, file: File): Promise<void> {
+/** The label file of a courier: announced, sent to the store, confirmed. The answer: the file. */
+export async function addLabelFile(api: ApiClient, shipmentId: string, file: File): Promise<string> {
   const bytes = await file.arrayBuffer()
   const { fileId, upload } = await api.post(at(shipmentId, 'label-file'), {
     body: { originalName: file.name, contentType: file.type || 'application/pdf', sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) },
@@ -84,6 +86,7 @@ export async function addLabelFile(api: ApiClient, shipmentId: string, file: Fil
   })
   await putToStore(upload, bytes)
   await api.post(at(shipmentId, `label-file/${encodeURIComponent(fileId)}/complete`), { body: {}, schema: z.object({ labelFiles: z.array(z.object({ id: z.string() })) }), idempotencyKey: newIdempotencyKey() })
+  return fileId
 }
 
 // ---- one packer for one box ----

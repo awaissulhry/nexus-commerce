@@ -397,7 +397,13 @@
       "tracking": "tracciamento {number}",
       "noTracking": "ancora nessun numero di tracciamento",
       "whWaits": "Il vostro ordine aspetta nel magazzino della fabbrica ({place}) la vostra etichetta di spedizione.",
-      "whHave": "Abbiamo la vostra etichetta di spedizione. Spediamo l'ordine."
+      "whHave": "Abbiamo la vostra etichetta di spedizione. Spediamo l'ordine.",
+      "piecesTitle": "Capi spediti dal magazzino",
+      "piecesLeft_one": "{count} capo è ancora a {place}",
+      "piecesLeft_other": "{count} capi sono ancora a {place}",
+      "piecesNone": "Tutti i capi sono partiti dal magazzino",
+      "piecesTo_one": "{count} capo a {to}",
+      "piecesTo_other": "{count} capi a {to}"
     },
     "claims": {
       "title": "Reclami e resi",

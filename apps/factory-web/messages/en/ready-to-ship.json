@@ -32,9 +32,14 @@
     "shipReady": "Ship the ready pieces…",
     "plan": "Plan a shipment…",
     "left": "It left",
-    "theyLeft": "All {count} left",
     "together_one": "Ship {count} order…",
-    "together_other": "Ship {count} orders together…"
+    "together_other": "Ship {count} orders together…",
+    "theyLeft": {
+      "COURIER": "All {count} with {name} left",
+      "COURIER_none": "All {count} with no courier named left",
+      "OUR_DRIVER": "All {count} with our driver left",
+      "THEY_COLLECT": "{name} fetched all {count}"
+    }
   },
   "held": {
     "noRight": "Your role does not plan shipments",
@@ -101,7 +106,10 @@
       "way": "Nothing is on its way.",
       "arrived": "Nothing arrived yet.",
       "all": "No shipment yet."
-    }
+    },
+    "invoiceTravels": "its invoice travels with it: once it left, it comes back only as a return",
+    "notArrived": "It did not arrive…",
+    "track": "Follow it at {name}"
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",

@@ -602,6 +602,9 @@ model Site {
   // and, as our warehouse, the legs that go through it.
   warehouseLegs         ShipmentWarehouseLeg[] @relation("ShipmentWarehouseLegSite")
   warehouseLegsThrough  ShipmentWarehouseLeg[] @relation("ShipmentWarehouseLegWarehouse")
+  // shipping-warehouse-parts.prisma
+  warehouseParts        ShipmentWarehousePart[] @relation("ShipmentWarehousePartSite")
+  warehousePartsFrom    ShipmentWarehousePart[] @relation("ShipmentWarehousePartWarehouse")
   // owb-fl0 baskets.prisma (order workflow build, schema wave "floor baskets 2"): the "Do this first" marks of its baskets,
   // the suggestions told at it.
   basketFlags           BasketFlag[]           @relation("BasketFlagSite")

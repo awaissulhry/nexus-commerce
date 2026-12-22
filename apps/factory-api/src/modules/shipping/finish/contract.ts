@@ -69,7 +69,8 @@ const printed = output({
 const finished = output({
   shipment: output({ id: id(), number: z.string(), status: statusSchema, version: z.number().int() }),
   boxes: z.array(output({ parcelId: id(), seq: z.number().int(), of: z.number().int(), code: z.string(), grossWeightKg: z.string().nullable(), pieces: z.number().int() })),
-  labels: printed,
+  /** `due`: a box label was to be printed by this press (one that is printed already is not). */
+  labels: printed.extend({ due: z.boolean() }),
   note: printed.extend({
     /** MADE by this press · THERE before it · OFFICE: this person may not make it, the office does · NOT_NEEDED. */
     state: z.enum(FINISH_NOTES),
@@ -78,6 +79,8 @@ const finished = output({
     fileId: id().nullable(),
   }),
   left: z.boolean(),
+  /** It was to leave with this press and waits: the customer is over the credit limit. `asked`: the yes is asked. */
+  waits: output({ for: z.literal('CREDIT'), asked: z.boolean(), words: z.string() }).nullable(),
 })
 
 export const finishContract = defineContract({ params: shipmentParams, body: finishBody, response: { 200: finished } })
@@ -146,6 +149,8 @@ const windowView = output({
     /** The number it has, or would probably take. */
     number: z.string().nullable(),
   }),
+  /** An invoice bills these goods and travels with them: once they left they are not taken back. */
+  invoiceTravels: z.boolean(),
   /** Orders with a payment due before the goods leave (no amount). */
   notPaid: z.array(z.string()),
   /** The papers it needs, who makes each, and what it can not leave without: said before the packing. */

@@ -6,7 +6,8 @@ import type { DestinationClass } from '../customs/rules'
  * packing, on the shipment and in the window "Pack…". Pure.
  *
  *   NOTE             the delivery note: made by the press that ends the packing
- *   DECLARATION      the declaration of conformity of a product (PPE): without it the box does not leave (the law). Quality makes it
+ *   DECLARATION      the declaration of conformity of a product (PPE): without it the box does not leave (the law of the EU; outside it a
+ *                    person says why it goes without). Quality makes it
  *   LEAFLET          the paper for the user of a product (PPE): the same
  *   CUSTOMS_INVOICE  the commercial invoice, over a customs border
  *   POSTAL_FORM      CN 22 / CN 23, over a customs border
@@ -32,6 +33,8 @@ export interface PaperNeed {
   readonly by: PaperMaker
   /** It can not leave without it. */
   readonly stops: boolean
+  /** The EU's law asks it and it is missing, but the goods go outside the EU: they may leave without it, with a reason. */
+  readonly passable: boolean
   /** The reader may make it now. */
   readonly mine: boolean
   /** The product it is of (a paper of the law). */
@@ -42,6 +45,8 @@ export interface PaperNeed {
 
 export interface NeedFacts {
   readonly status: string
+  /** The EU's law on protective clothing holds where the goods go (customs/rules euLawHolds). */
+  readonly lawStops: boolean
   readonly note: { readonly required: boolean; readonly number: string | null }
   /** The products on it that need the papers of the law, and what is on file for exactly their revision. */
   readonly products: readonly { readonly styleId: string; readonly code: string; readonly name: string; readonly revision: number | null; readonly declaration: boolean; readonly leaflet: boolean }[]
@@ -61,13 +66,13 @@ const GONE: readonly string[] = ['SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED'
 
 export function papersNeeded(facts: NeedFacts): PaperNeed[] {
   const out: PaperNeed[] = []
-  const add = (paper: NeededPaper, state: PaperState, by: PaperMaker, more: Partial<PaperNeed> = {}) => out.push({ paper, state, by, stops: false, mine: false, product: null, number: null, ...more })
+  const add = (paper: NeededPaper, state: PaperState, by: PaperMaker, more: Partial<PaperNeed> = {}) => out.push({ paper, state, by, stops: false, passable: false, mine: false, product: null, number: null, ...more })
 
   // The law first: it stops the leaving.
   for (const product of facts.products) {
     const of = { styleId: product.styleId, code: product.code, name: product.name, revision: product.revision }
     for (const [paper, there] of [['DECLARATION', product.declaration], ['LEAFLET', product.leaflet]] as const) {
-      add(paper, there ? 'THERE' : 'MISSING', 'QUALITY', { stops: !there, mine: !there && facts.may.law, product: of })
+      add(paper, there ? 'THERE' : 'MISSING', 'QUALITY', { stops: !there && facts.lawStops, passable: !there && !facts.lawStops, mine: !there && facts.may.law, product: of })
     }
   }
   if (facts.note.required || facts.note.number !== null) {
@@ -87,7 +92,7 @@ export function papersNeeded(facts: NeedFacts): PaperNeed[] {
     else add('EXPORT_ENTRY', 'MISSING', 'CUSTOMS', { mine })
   }
   // What left has nothing to wait for any more.
-  return GONE.includes(facts.status) ? out.map((need) => ({ ...need, stops: false })) : out
+  return GONE.includes(facts.status) ? out.map((need) => ({ ...need, stops: false, passable: false })) : out
 }
 
 /** How many papers stop it now. */

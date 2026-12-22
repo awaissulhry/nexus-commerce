@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -7,7 +7,7 @@ import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { SHIPPING_DELIVERY_UNDO, SHIPPING_SHIP_UNDO } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { BOX_RECEIVED_UNDONE_CODE, reopenedByDeliveryUndo, withoutUndoneReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { collectedProblems } from '@nexus/factory-domain/shipping/shipments/void'
-import { deliveryUndoCheck, deliveryUndoStops, shipUndoCheck, shipUndoStops, undoLineOf } from '@nexus/factory-domain/shipping/undo'
+import { deliveryUndoCheck, deliveryUndoStops, shipUndoCheck, shipUndoStops, undoLineOf, type ShipUndoStopCode } from '@nexus/factory-domain/shipping/undo'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -15,6 +15,8 @@ import { mayOn, officeContextOf } from '../access'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { postMoves } from '../../inventory/ledger/post-moves'
+import { lockInvoicing } from '../../invoicing/from-shipment/locks'
+import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { tenantOf } from '../cells'
 import { latestStatuses, readTracking, statusMap } from '../labels/store'
 import { ordersOfShipment } from '../shipments/orders-of'
@@ -32,7 +34,7 @@ import { legOf } from '../warehouse-leg/store'
  * told that it left is told that it did not (../notices/taken-back, and the portal's notices).
  *
  *   POST …/undo-shipped     shipping.ship.undo (SHIP_UNDO): SHIPPED back to PACKED, the same day or later — made in Nexus, no invoice
- *                           (draft or issued) from its DDT, no parcel the carrier scanned, not on a day's sheet a person closed with
+ *                           (draft or issued) from its DDT or of the goods that travel with it, no parcel the carrier scanned, not on a day's sheet a person closed with
  *                           the driver, not arrived at our warehouse, not out through customs. Its SHIPMENT stock moves are reversed (the ledger's reversal: the same standard cost, the
  *                           cost of sales with it; a SOFT-locked month with `periodLockOverride`, a HARD-locked one refuses),
  *                           its serials back to RELEASED (still packed), the freight the site's rule applied cleared (a charge
@@ -88,6 +90,7 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
       status: shipment.status,
       origin: row.origin,
       invoiced: invoiced?.invoiced === true,
+      travelsWithInvoice: row.origin !== 'ELSEWHERE' && (await billedWithoutDdt(tx, shipment.id)),
       scanned,
       // The app closes the sheets nobody closed, at night: that is no hand-over to a driver.
       handedOver: row.manifest?.closedAt != null && row.manifest.closedById !== null,
@@ -101,9 +104,13 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
 export interface UndoDoor {
   readonly offered: boolean
   readonly held: string | null
+  /** The same stop as a code, for a page that says it in the person's language (of the leaving only). */
+  readonly stop?: ShipUndoStopCode | null
   /** Of the leaving: the day it left, when that is not today; and whether the customer was told that it left (they are told the truth). */
   readonly leftOn?: string | null
   readonly told?: boolean
+  /** Of the arrival of goods the customer fetched: what stops them from being here again (null: nothing). They left and arrived with one press. */
+  readonly here?: { readonly stop: ShipUndoStopCode | null } | null
 }
 
 /**
@@ -120,10 +127,15 @@ export async function undoRead(caller: CommandCaller, shipmentId: string): Promi
     let shipped: UndoDoor = { offered: false, held: null }
     if (mayShip) {
       const { facts, earlier } = await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())
-      shipped = { offered: true, held: shipUndoStops(facts)[0] ?? null, leftOn: earlier, told: await wasToldItLeft(client, shipment) }
+      const [stop] = shipUndoStops(facts)
+      shipped = { offered: true, held: stop?.words ?? null, ...(stop ? { stop: stop.code } : {}), leftOn: earlier, told: await wasToldItLeft(client, shipment) }
     }
     let delivered: UndoDoor = { offered: false, held: null }
-    if (mayDeliver) delivered = { offered: true, held: deliveryUndoStops(await deliveryUndoFactsOf(client, shipment))[0] ?? null }
+    if (mayDeliver) {
+      const fetched = shipment.status === 'DELIVERED' && shipment.transportBy === 'RECIPIENT' && mayOn(context, SHIPPING_SHIP_UNDO, place)
+      const [stop] = fetched ? shipUndoStops({ ...(await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())).facts, status: 'SHIPPED' }) : []
+      delivered = { offered: true, held: deliveryUndoStops(await deliveryUndoFactsOf(client, shipment))[0] ?? null, ...(fetched ? { here: { stop: stop?.code ?? null } } : {}) }
+    }
     return { shipped, delivered }
   })
 }
@@ -143,9 +155,11 @@ export async function undoShipped(caller: CommandCaller, shipmentId: string, bod
     { name: 'shipping.undoShipped', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
       const current = (await readShipment(tools.tx, shipment.id))!
+      // Goods without a note are billed by their order: no invoice of it is made or issued while this is decided.
+      if (!current.ddtRequired) await lockInvoicing(tools.tx, tools.context, 'shipment', await ordersOfShipment(tools.tx, current))
       const { row, facts, earlier } = await shipUndoFacts(tools, current)
       const stops = shipUndoStops(facts)
-      if (stops.length > 0) throw new ConflictError(stops.join(' '))
+      if (stops.length > 0) throw new DomainError('conflict', stops.map((stop) => stop.words).join(' '), stops.map((stop) => ({ path: `refusal/${stop.code}`, message: stop.words })))
       await passChecks(tools, [shipUndoCheck(current.number, earlier)], body.override)
       const reason = body.override!.reason.trim()
 

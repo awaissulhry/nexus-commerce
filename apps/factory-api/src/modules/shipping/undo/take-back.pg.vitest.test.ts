@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Redis } from 'ioredis'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { callerFor } from '../../../core/command'
+import { createFromShipment } from '../../invoicing/from-shipment/without-ddt'
+import { collectionDeliveredHandler } from '../collection/delivered'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { createFilesRuntime, useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
@@ -146,6 +150,82 @@ describe('what the customer hears', () => {
     await handle(trackingLinkHandler(), id, 'PACKED', 'SHIPPED')
     await handle(takenBackNoticeHandler(), id, 'SHIPPED', 'PACKED')
     expect(w.h.ses.mails.length).toBe(before)
+  })
+})
+
+describe('goods the customer fetches', () => {
+  const worker = collectionDeliveredHandler()
+  const happened = async (id: string, from: string, to: string, when = new Date()) =>
+    worker.handle({ eventId: newId(), type: 'shipment.status_changed', version: 1, tenantId: w.tenantId, occurredAt: when.toISOString(), payload: { shipmentId: id, number: 'SEED', from, to, partyId: w.alpha } } as never, { caller: w.system, attempt: 1 } as never)
+  const fetched = async (): Promise<string> => {
+    const cell = await w.release(w.lines.alpha2.BLK, '52', 1)
+    const made = await post('/shipping/finish', { create: { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] }, boxes: [{ grossWeightKg: '1' }], transport: { kind: 'THEY_COLLECT' } })
+    expect(made.status, made.text).toBe(201)
+    return made.body.shipment.id as string
+  }
+  const leave = (id: string) => post(`/shipping/shipments/${id}/ship`, { override: { reason: 'The signature follows', codes: ['COLLECTION_INCOMPLETE'] } })
+
+  it('the arrival waits for the Undo of "It left", and is written once for each leaving', async () => {
+    const event = { type: 'shipment.status_changed', occurredAt: new Date().toISOString(), payload: {} }
+    expect(worker.delayMs?.(event as never, new Date()) ?? 0).toBeGreaterThan(5_000)
+
+    const id = await fetched()
+    expect((await leave(id)).status).toBe(200)
+    const first = new Date()
+    // Undo in time: the worker comes after it and finds goods that are here.
+    expect((await back(id)).status).toBe(200)
+    await happened(id, 'PACKED', 'SHIPPED', first)
+    expect((await row(id)).status).toBe('PACKED')
+
+    // It leaves again, arrives with it, and comes back once more: also the third leaving is an arrival.
+    expect((await leave(id)).status).toBe(200)
+    await happened(id, 'PACKED', 'SHIPPED')
+    expect((await row(id)).status).toBe('DELIVERED')
+    // The page takes both back with one press: the door says nothing keeps them out.
+    expect((await get(`/shipping/shipments/${id}/undo`)).body.delivered).toEqual({ offered: true, held: null, here: { stop: null } })
+    const undone = await post(`/shipping/shipments/${id}/undo-delivered`, { override: { reason, codes: ['DELIVERY_UNDO'] } })
+    expect(undone.status, undone.text).toBe(200)
+    // Its own "shipped again" is no new leaving.
+    await happened(id, 'DELIVERED', 'SHIPPED')
+    expect((await row(id)).status).toBe('SHIPPED')
+    expect((await back(id)).status).toBe(200)
+    expect((await leave(id)).status).toBe(200)
+    await happened(id, 'PACKED', 'SHIPPED')
+    expect((await row(id)).status).toBe('DELIVERED')
+  })
+})
+
+describe('goods that travel with their invoice', () => {
+  const finance = () => callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions: ['invoices.view', 'invoices.manage', 'money.price'] as Permission[], companies: 'all', sites: 'all', parties: 'all' }] })
+  async function packedWithInvoice(size: string): Promise<{ id: string; invoiceId: string }> {
+    const cell = await w.release(w.lines.alpha2.RED, size, 1)
+    const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] })
+    expect(made.status, made.text).toBe(201)
+    const id = made.body.shipment.id as string
+    await w.force(`UPDATE "Shipment" SET "ddtRequired" = false WHERE id = $1`, [id])
+    const packed = await post(`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' } })
+    expect(packed.status, packed.text).toBe(200)
+    expect(packed.body.note.state).toBe('NOT_NEEDED')
+    const { invoice } = await createFromShipment(finance(), { shipmentId: id })
+    return { id, invoiceId: invoice.id }
+  }
+
+  it.each([[0, '50'], [3, '52']])('are not taken back while the invoice stands, %i days after they left', async (days, size) => {
+    const { id, invoiceId } = await packedWithInvoice(size)
+    await w.force(`UPDATE "Invoice" SET status = 'ISSUED', number = $2, "issuedAt" = now() WHERE id = $1`, [invoiceId, `SEED/${days}`])
+    // Not even the packing is undone with the shipment: the invoice would name goods nobody sends.
+    const whole = await post(`/shipping/packing/${id}/take-back`, { withShipment: true })
+    expect([whole.status, whole.body.error?.issues?.[0]?.path], whole.text).toEqual([409, 'refusal/INVOICED'])
+    expect((await post(`/shipping/shipments/${id}/ship`, {})).status).toBe(200)
+    // Said before the press: in the list and on the shipment.
+    expect(((await get(`/shipping/shipments?limit=100`)).body.shipments as Json[]).find((entry) => entry.id === id)!.invoiceTravels).toBe(true)
+    expect((await get(`/shipping/shipments/${id}`)).body.shipment.invoiceTravels).toBe(true)
+    if (days > 0) await w.force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - $2::int * interval '1 day', "packedAt" = "packedAt" - $2::int * interval '1 day' WHERE id = $1`, [id, days])
+    expect(await door(id)).toMatchObject({ held: expect.stringMatching(/invoice/), stop: 'TRAVELS_WITH_INVOICE' })
+    const stopped = await back(id)
+    expect(stopped.status).toBe(409)
+    expect(stopped.body.error.message).toMatch(/credit/i)
+    expect((await row(id)).status).toBe('SHIPPED')
   })
 })
 

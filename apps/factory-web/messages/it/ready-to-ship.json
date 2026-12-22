@@ -32,9 +32,14 @@
     "shipReady": "Spedisci i capi pronti…",
     "plan": "Pianifica una spedizione…",
     "left": "È partita",
-    "theyLeft": "Sono partite tutte e {count}",
     "together_one": "Spedisci {count} ordine…",
-    "together_other": "Spedisci {count} ordini insieme…"
+    "together_other": "Spedisci {count} ordini insieme…",
+    "theyLeft": {
+      "COURIER": "Partite tutte e {count} con {name}",
+      "COURIER_none": "Partite tutte e {count} senza corriere",
+      "OUR_DRIVER": "Partite tutte e {count} con il nostro autista",
+      "THEY_COLLECT": "{name} ha ritirato tutte e {count}"
+    }
   },
   "held": {
     "noRight": "Il tuo ruolo non pianifica spedizioni",
@@ -101,7 +106,10 @@
       "way": "Nulla è in viaggio.",
       "arrived": "Nulla è ancora arrivato.",
       "all": "Ancora nessuna spedizione."
-    }
+    },
+    "invoiceTravels": "viaggia con la sua fattura: una volta partita, torna solo come reso",
+    "notArrived": "Non è arrivata…",
+    "track": "Seguila da {name}"
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova",

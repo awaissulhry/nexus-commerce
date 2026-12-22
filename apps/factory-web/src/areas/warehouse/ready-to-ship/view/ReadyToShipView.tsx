@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Boxes, Check, CheckCheck, CheckCircle2, FileText, List, MoreHorizontal, Package, Pause, Plus, Printer, RotateCcw, Search, Settings, Truck, Warehouse, X, XCircle } from 'lucide-react'
+import { Boxes, Check, CheckCheck, CheckCircle2, ExternalLink, FileText, List, MoreHorizontal, Package, Pause, Plus, Printer, RotateCcw, Search, Settings, Truck, Warehouse, X, XCircle } from 'lucide-react'
 import { Banner, Menu, tabPanelProps, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -12,7 +12,7 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet } from '../../../../lib/record-sections/Kit'
 import type { ShipmentRow } from '../../shipments/api'
-import { mayLeave, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
+import { leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
 // N33: one filter bar over the orders and the shipments.
 import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
@@ -53,6 +53,8 @@ export interface ReadyToShipViewModel {
   readonly pack?: boolean
   /** A shipment that left may be taken back (shipping.ship.undo). */
   readonly mayTakeBack?: boolean
+  /** An arrival may be taken back (shipping.delivery.undo). */
+  readonly mayTakeBackArrival?: boolean
   /** A refused create or add, in the Warehouse's words (`shipments`: problem.write.*), with the API's sentence. */
   readonly problem: { readonly key: string; readonly detail: string | null } | null
   readonly tab: ShippingTab
@@ -152,7 +154,7 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
   const groups = model.groups.state === 'ready' ? model.groups.value : []
   const orders = groups.reduce((sum, group) => sum + group.orders.length, 0)
   const { started, packed } = model.shipments.state === 'ready' ? toSendRows(model.shipments.value) : { started: [], packed: [] }
-  const go = packed.filter(mayLeave)
+  const go = leaveTogether(packed)
   const read = model.groups.state === 'ready' && model.shipments.state === 'ready'
   return (
     <div className="fw-rts-stack">
@@ -185,10 +187,14 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
           words={t('ships.packed')}
           count={packed.length}
           act={
-            model.send && go.length > 1 ? (
-              <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.(go)}>
-                <CheckCheck size={14} aria-hidden /> {t('act.theyLeft', { count: go.length })}
-              </Button>
+            model.send && go.length > 0 ? (
+              <span className="fw-rts-gacts">
+                {go.map((group) => (
+                  <Button key={group.key} size="sm" wrap heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.(group.rows)}>
+                    <CheckCheck size={14} aria-hidden /> {t(group.by.name === null && group.by.kind === 'COURIER' ? 'act.theyLeft.COURIER_none' : `act.theyLeft.${group.by.kind}`, { count: group.rows.length, name: group.by.name ?? '' })}
+                  </Button>
+                ))}
+              </span>
             ) : undefined
           }
         >
@@ -344,6 +350,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
     row.to.kind === 'customer' ? null : t(row.to.kind === 'warehouse' ? 'ships.toWarehouse' : 'ships.direct', { name: row.to.name }) + (row.leg === 'SENT_ON' ? ` · ${t('ships.sentOn')}` : ''),
     row.carrier ?? (row.status === 'DRAFT' ? null : t('ships.noCarrier')),
     row.status === 'PACKED' && row.paper === 'THERE' && row.packedAt ? t('ships.paperAt', { day: formatDate(row.packedAt, { locale }) }) : null,
+    row.status === 'PACKED' && row.noWayBack ? t('ships.invoiceTravels') : null,
     row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
     row.expectedAt && row.status !== 'DELIVERED' && !arrived ? t('ships.expected', { day: formatDate(row.expectedAt, { locale }) }) : null,
     row.arrivedAt ? t('ships.arrived', { day: formatDate(row.arrivedAt, { locale }) }) : row.deliveredAt ? t('ships.delivered', { day: formatDate(row.deliveredAt, { locale }) }) : null,
@@ -353,6 +360,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
     ...(row.status === 'PACKED' && model.pack ? [{ id: 'papers', label: t('ships.papers'), icon: <Printer size={14} aria-hidden />, onSelect: () => actions.onPapers?.(row) }] : []),
     ...(row.status === 'PACKED' && model.pack ? [{ id: 'back', label: t('ships.takeBackPaper'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
     ...(row.status === 'SHIPPED' && model.mayTakeBack ? [{ id: 'back', label: t('ships.takeBack'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
+    ...(row.status === 'DELIVERED' && model.mayTakeBackArrival ? [{ id: 'back', label: t(row.fetched ? 'ships.takeBack' : 'ships.notArrived'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
   ]
   return (
     <div className={`fw-rts-ship is-${row.status.toLowerCase()}`}>
@@ -369,6 +377,11 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
           ) : null}
         </small>
       </Link>
+      {row.trackingLink && row.status !== 'DRAFT' && row.status !== 'PACKED' ? (
+        <a className="fw-rts-track" href={row.trackingLink} target="_blank" rel="noreferrer noopener">
+          <ExternalLink size={14} aria-hidden /> {t('ships.track', { name: row.carrier ?? '' }).trim()}
+        </a>
+      ) : null}
       {row.held ? (
         <Tag tone="danger">
           <Pause size={12} aria-hidden /> {t('ships.onHold')}

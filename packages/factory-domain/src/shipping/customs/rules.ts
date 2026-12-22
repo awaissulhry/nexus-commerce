@@ -49,8 +49,22 @@ const countryIn = (address: unknown): string | null => {
   return /^[A-Z]{2}$/.test(code) ? code : null
 }
 
-/** The country goods of a site leave from: the site's own address, else the sender printed on its papers, else the company's country. */
-export const homeCountryOf = (site: { readonly address?: unknown; readonly sender?: unknown }): string => countryIn(site.address) ?? countryIn(site.sender) ?? HOME_COUNTRY
+/**
+ * The country goods of a site leave from: the site's own address, else the sender printed on its papers, else the company's country. `said`:
+ * the site says it itself. When it does not, the company's is taken and every page that uses it says so: a factory may stand abroad.
+ */
+export function homeCountryOf(site: { readonly address?: unknown; readonly sender?: unknown; readonly company?: string | null }): { readonly country: string; readonly said: boolean } {
+  const own = countryIn(site.address) ?? countryIn(site.sender)
+  return { country: own ?? countryIn({ country: site.company }) ?? HOME_COUNTRY, said: own !== null }
+}
+
+/** Where the EU's law on protective clothing holds: the EU, and the three states of the EEA that apply it too. */
+const EEA_BESIDE_THE_EU: readonly string[] = ['NO', 'IS', 'LI']
+/** Whether goods for this country may not leave without the EU's papers of the law (declaration, leaflet); an unknown country: they may not. */
+export const euLawHolds = (country: string | null | undefined): boolean => {
+  const code = countryIn({ country })
+  return code === null || isEuState(code) || EEA_BESIDE_THE_EU.includes(code)
+}
 
 /**
  * Where goods for this country go, seen from the country they leave (null: no country known). From outside the EU every other country is an

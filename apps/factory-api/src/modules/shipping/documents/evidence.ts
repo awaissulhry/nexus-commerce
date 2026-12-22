@@ -27,6 +27,7 @@ import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { officeContextOf } from '../access'
 import { leavingFrom } from '../customs/facts'
+import { wayOf } from '../warehouse-leg/way'
 import { readShipment, type ShipmentHeader } from '../store'
 import { officeShipment } from '../shipments/shipments'
 import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
@@ -90,12 +91,14 @@ async function taxModeToday(db: CommandTx, partyId: string) {
 }
 
 /** Whether the shipment's sale needs the evidence (the order's VAT treatment, where it goes, the country it leaves). */
-async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'salesOrderId' | 'siteId' | 'shipTo'>) {
+async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId' | 'siteId' | 'shipTo' | 'shippedAt'>) {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { taxMode: true, partyId: true } })
   // An order made before the customer had tax details: what the customer is today, else undecided (the proof is kept).
   const taxMode = order ? (order.taxMode ?? (await taxModeToday(db, order.partyId))) : 'IT_B2B'
-  const { from } = await leavingFrom(db, shipment.siteId)
-  const shipTo = shipment.shipTo as { country?: unknown; postalCode?: unknown; city?: unknown } | null
+  // The sale is the way to the customer: out of our warehouse once the goods lie there.
+  const way = await wayOf(db, shipment)
+  const { from } = await leavingFrom(db, way.siteId)
+  const shipTo = way.shipTo as { country?: unknown; postalCode?: unknown; city?: unknown } | null
   const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
   // B-W2b-GF2: the postal code and town tell a special fiscal territory apart (an export, never art. 41).
   return evidenceNeed({ taxMode, shipToCountry: text(shipTo?.country), shipToPostalCode: text(shipTo?.postalCode), shipToCity: text(shipTo?.city), companyCountry: from })
@@ -133,7 +136,7 @@ function changed(tools: CommandTools, shipment: ShipmentHeader, from: TransportE
 }
 
 /**
- * Inside the leaving command (after the shipment is SHIPPED): AWAITED for a zero-rated intra-EU sale. Answers the
+ * Inside the leaving command (after the shipment is SHIPPED), and when goods are sent on from our warehouse: AWAITED for a zero-rated intra-EU sale. Answers the
  * state it set, or null when the sale needs none.
  */
 export async function markAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<TransportEvidenceStatus | null> {

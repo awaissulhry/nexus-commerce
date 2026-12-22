@@ -133,6 +133,9 @@ export interface ComposedDocument {
 const filled = (value: string | null | undefined): value is string => typeof value === 'string' && value.trim() !== ''
 const PRICED_ONLY: readonly ColumnKey[] = ['unitPrice', 'discount', 'vat', 'amount']
 
+/** The Italian law of the delivery note, named only on an Italian company's. */
+const ddtLaw = (input: Pick<DocumentInput, 'company'>): string => (inItaly(input.company) ? ' (DPR 472/1996)' : '')
+
 function addressProblems(address: PostalAddress | null | undefined, at: string, message: string): Issue[] {
   return addressComplete(address) ? [] : [{ path: at, message }]
 }
@@ -142,7 +145,7 @@ function lineProblems(input: DocumentInput, priced: boolean): Issue[] {
   if (!Array.isArray(input.lines) || input.lines.length === 0) return [{ path: 'document/lines', message: 'A document has at least one line.' }]
   input.lines.forEach((line: DocumentLine, index) => {
     const at = `document/lines/${index}`
-    if (!filled(line.description)) problems.push({ path: `${at}/description`, message: input.type === 'DDT' ? 'Describe the goods: their nature and quality (DPR 472/1996).' : 'A line needs a description.' })
+    if (!filled(line.description)) problems.push({ path: `${at}/description`, message: input.type === 'DDT' ? `Describe the goods: their nature and quality${ddtLaw(input)}.` : 'A line needs a description.' })
     if (!fitsDecimal(line.quantity, 18, 4)) problems.push({ path: `${at}/quantity`, message: 'Expected a quantity with at most 4 decimals.' })
     if (!filled(line.uom)) problems.push({ path: `${at}/uom`, message: 'A line needs its unit of measure.' })
     if (line.unitPrice !== null && line.unitPrice !== undefined && !fitsDecimal(line.unitPrice, 18, 6)) problems.push({ path: `${at}/unitPrice`, message: 'Expected a unit price with at most 6 decimals.' })
@@ -182,12 +185,12 @@ function totalsProblems(input: DocumentInput): Issue[] {
 function transportProblems(input: DocumentInput): Issue[] {
   const transport = input.transport
   const at = 'document/transport'
-  if (!transport) return [{ path: at, message: 'A DDT needs its transport: reason, who carries it, start, appearance, packages and weight (DPR 472/1996).' }]
+  if (!transport) return [{ path: at, message: `A DDT needs its transport: reason, who carries it, start, appearance, packages and weight${ddtLaw(input)}.` }]
   const problems: Issue[] = []
   if (!(DDT_REASONS as readonly string[]).includes(transport.reason)) problems.push({ path: `${at}/reason`, message: 'Give the reason for the transport (causale).' })
   if (transport.reason === 'OTHER' && !filled(transport.reasonText)) problems.push({ path: `${at}/reasonText`, message: 'Say the reason for the transport in words.' })
   if (!(DDT_TRANSPORT_BY as readonly string[]).includes(transport.transportBy)) problems.push({ path: `${at}/transportBy`, message: 'Say who carries the goods.' })
-  if (transport.transportBy === 'CARRIER' && !filled(transport.carrier?.name)) problems.push({ path: `${at}/carrier`, message: 'Name the carrier (DPR 472/1996: the carrier\'s identity).' })
+  if (transport.transportBy === 'CARRIER' && !filled(transport.carrier?.name)) problems.push({ path: `${at}/carrier`, message: inItaly(input.company) ? 'Name the carrier (DPR 472/1996: the carrier\'s identity).' : 'Name the carrier.' })
   if (parseInstant(transport.startAt) === null) problems.push({ path: `${at}/startAt`, message: 'Give the date and time the transport starts (ISO 8601 with a zone).' })
   if (!filled(transport.appearance)) problems.push({ path: `${at}/appearance`, message: 'Describe the external appearance of the goods.' })
   if (!Number.isSafeInteger(transport.packages) || transport.packages < 1) problems.push({ path: `${at}/packages`, message: 'Give the number of packages (at least 1).' })
@@ -270,7 +273,7 @@ export function documentProblems(input: DocumentInput): Issue[] {
   if (layout.priced && !isCurrencyCode(input.currency)) problems.push({ path: 'document/currency', message: 'Expected the document currency (ISO 4217).' })
   if (!filled(input.party?.name)) problems.push({ path: 'document/party/name', message: 'Name the other party.' })
   if (input.type === 'DDT' || input.type === 'INVOICE_COPY') {
-    problems.push(...addressProblems(input.party?.address, 'document/party/address', input.type === 'DDT' ? 'The recipient\'s address is printed on a DDT (DPR 472/1996).' : 'The buyer\'s address is printed on the invoice.'))
+    problems.push(...addressProblems(input.party?.address, 'document/party/address', input.type === 'DDT' ? `The recipient's address is printed on a DDT${ddtLaw(input)}.` : 'The buyer\'s address is printed on the invoice.'))
   }
   // B-W2b-391: a proforma names its party in full and says why it is made.
   if (input.type === 'PROFORMA') problems.push(...addressProblems(input.party?.address, 'document/party/address', "The customer's address is printed on a proforma."), ...proformaProblems(input))

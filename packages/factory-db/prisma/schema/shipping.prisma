@@ -385,6 +385,8 @@ model Shipment {
   customsDeclarations CustomsDeclaration[]
   // owb-b1 (order workflow build, schema wave "order workflow 1/1"): its leg through our warehouse, if any.
   warehouseLeg        ShipmentWarehouseLeg?
+  // shipping-warehouse-parts.prisma: the pieces of it that left our warehouse on their own.
+  warehouseParts      ShipmentWarehousePart[]
   // packages.prisma: the package it carries (Restrict, not Prisma's SetNull default: that would also clear tenantId and partyId), and the
   // package lines that ask for it while it lies in our warehouse.
   package             Package?         @relation(fields: [tenantId, partyId, packageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -516,6 +518,8 @@ model ShipmentLine {
   costOfSalesEntries CostOfSalesEntry[]
   // W2b-6 packing.prisma (wave 46/57): the cartons its garments lie in.
   parcelLines    ParcelLine[]
+  // shipping-warehouse-parts.prisma: those of its garments that left our warehouse on their own.
+  warehousePartLines ShipmentWarehousePartLine[]
 
   // The target of the serials' reference: a line of the serial's cell.
   @@unique([tenantId, siteId, workOrderSizeId, id])
@@ -681,6 +685,8 @@ model Ddt {
   // W2a claims.prisma, subcontract.prisma: the goods returned to a supplier and the kit sent to a workshop with it.
   claimLines    SupplierClaimLine[]
   kitLines      SubcontractKitLine[]
+  // shipping-warehouse-parts.prisma: the pieces that left our warehouse with it.
+  warehouseParts ShipmentWarehousePart[]
 
   // Never the same number twice in a series period.
   @@unique([tenantId, numberSeriesId, number])

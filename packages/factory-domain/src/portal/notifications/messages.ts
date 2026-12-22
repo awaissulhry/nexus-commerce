@@ -81,6 +81,9 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.shipment.shipped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has shipped', it: 'È stata spedita una consegna per {yours}' },
   // It was marked as left and is here still: only for who was told that it left.
   'portal.shipment.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has not left yet: we marked it too early. We tell you when it goes', it: 'Una consegna per {yours} non è ancora partita: l’abbiamo segnata troppo presto. Vi avvisiamo quando parte' },
+  // Some pieces of a delivery that waited in our warehouse went out on their own ({carrier}: shipping-packages/words packageNoticeWords).
+  'portal.shipment.part_sent': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'Pieces of {yours} left our warehouse{carrier}', it: 'Sono partiti dal nostro magazzino dei capi per {yours}{carrier}' },
+  'portal.shipment.part_not_sent': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'Pieces of {yours} have not left our warehouse yet: we marked them too early. We tell you when they go', it: 'Dei capi per {yours} non sono ancora partiti dal nostro magazzino: li abbiamo segnati troppo presto. Vi avvisiamo quando partono' },
   // A package of the customer ({label}: "Package 7", its own number, in the reader's language). A package that left is told here instead
   // of by its shipment. {leaves}, {carrier}, {comes}, {why}: factory-domain shipping-packages/words packageNoticeWords.
   'portal.package.yes': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said yes to {label}{leaves}', it: 'Abbiamo detto sì a {label}{leaves}' },

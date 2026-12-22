@@ -140,6 +140,7 @@ import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner
 import { seedDesignerContact } from './testing/designer-contact' // a factory designer's contact with a customer
 import { seedPackages } from './testing/packages' // packages a customer asks for
 import { seedFirstPiece } from './testing/first-piece' // one piece of an order, made before the rest
+import { seedWarehouseParts } from './testing/warehouse-parts' // pieces that left our warehouse on their own
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -629,6 +630,20 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     )
     expect(free, 'an office person with no open contact (seed/auth.ts)').toBeDefined()
     return { ...copy, userId: free!.id }
+  }
+  // A sending from our warehouse has a line of the shipment once, and its lines add up to its pieces: the copy is the piece of the sending that
+  // has none yet, of another line, by its own number where the garment has one.
+  if (model === 'ShipmentWarehousePartLine') {
+    const [free] = await admin(
+      `SELECT l.id::text AS line, p.id::text AS part, coalesce((SELECT array_agg(n.serial) FROM (SELECT g."serial" AS serial FROM "GarmentSerial" g WHERE g."tenantId" = l."tenantId" AND g."shipmentLineId" = l.id ORDER BY g."serial" LIMIT 1) n), '{}') AS serials
+         FROM "ShipmentLine" l JOIN "ShipmentWarehousePart" p ON p."tenantId" = l."tenantId" AND p."shipmentId" = l."shipmentId"
+        WHERE l."tenantId" = $1::uuid AND l."shipmentId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "ShipmentWarehousePartLine" x WHERE x."tenantId" = p."tenantId" AND (x."partId" = p.id OR x."shipmentLineId" = l.id))
+        ORDER BY p.seq, l.id LIMIT 1`,
+      [copy.tenantId, copy.shipmentId],
+    )
+    expect(free, 'a sending without a line, and a line of the shipment that did not leave (testing/warehouse-parts.ts)').toBeDefined()
+    return { ...copy, partId: free!.part, shipmentLineId: free!.line, serials: free!.serials }
   }
   // One rule per company and customer (the guards' partial unique index): the copy goes to another customer of the company without one.
   if (model === 'PackageRule') {
@@ -1167,6 +1182,10 @@ beforeAll(async () => {
   // rule, in each tenant (testing/packages.ts; the first rows the plain ones a copy may repeat).
   await seedPackages({ db: factory, namespace: 'iso-a' })
   await seedPackages({ db: factory, namespace: 'iso-b' })
+  // Pieces of SEED-SH-0001 that left our warehouse on their own (…_shipping_warehouse_parts_guards; no CLI seed change), in each tenant
+  // (testing/warehouse-parts.ts; the first row the plain one a copy may repeat).
+  await seedWarehouseParts({ db: factory, namespace: 'iso-a' })
+  await seedWarehouseParts({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1757,6 +1776,8 @@ it('covers every classified table and every runtime role', () => {
     'ShipmentHold',
     'ShipmentLine',
     'ShipmentWarehouseLeg', // owb-b1
+    'ShipmentWarehousePart',
+    'ShipmentWarehousePartLine',
     'ShippingMarkTemplate',
     'ShippingSettings',
     'Site',

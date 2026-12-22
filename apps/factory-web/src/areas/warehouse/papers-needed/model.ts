@@ -19,6 +19,9 @@ export function madeAt(row: PaperRow, prefix: string, shipmentId: string | null)
 /** What the window "Pack…" says of them: only what is still missing and is not made by the press itself. */
 export const openPapers = (papers: Papers): PaperRow[] => papers.papers.filter((row) => row.state === 'MISSING' && row.paper !== 'NOTE')
 
+/** Only what the border asks. */
+export const customsRows = (papers: Papers): PaperRow[] => papers.papers.filter((row) => row.paper === 'CUSTOMS_INVOICE' || row.paper === 'POSTAL_FORM' || row.paper === 'EXPORT_ENTRY')
+
 /** A country in the reader's language; the code when it is none. */
 export function countryName(code: string | null, locale: string): string {
   if (!code) return '—'

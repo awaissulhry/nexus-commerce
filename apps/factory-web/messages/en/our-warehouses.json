@@ -6,7 +6,8 @@
   "pieces_other": "{count} pieces",
   "act": {
     "sendOn": "Send on to the customer",
-    "arrived": "It arrived"
+    "arrived": "It arrived",
+    "pieces": "Send pieces…"
   },
   "none": "The company has no warehouse of its own.",
   "failed": "Couldn't load our warehouses",
@@ -15,6 +16,12 @@
     "here": "In the warehouse",
     "onTheWay": "On the way to the warehouse",
     "label": "Label received",
-    "noLabel": "Waits for the label"
+    "noLabel": "Waits for the label",
+    "gone_one": "{count} left already",
+    "gone_other": "{count} left already",
+    "border": {
+      "EXPORT": "to {country}: over a customs border",
+      "EU": "to {country}: keep the proof that it arrived"
+    }
   }
 }

@@ -13,9 +13,9 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
-import { readUndo, shipShipment, undoShipped, type UndoRead } from '../shipments/api'
+import { readUndo, shipShipment, undoDelivered, undoShipped, type UndoRead } from '../shipments/api'
 import '../pack-window/pack-window.css'
-import { backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
+import { BACK_STOPS, backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoArrivalWith, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
@@ -29,6 +29,8 @@ export interface Leaving {
   readonly takeBack: (row: LeavingRow) => void
   readonly busy: boolean
   readonly mayTakeBack: boolean
+  /** An arrival may be taken back (shipping.delivery.undo). */
+  readonly mayTakeBackArrival: boolean
   /** The windows of the two acts: put them once on the page (inside the catalogue `leaving`). */
   readonly windows: ReactElement
 }
@@ -43,13 +45,15 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
   return (gone) => {
     if (gone.length === 0) return
     const words = t('done.left', { count: gone.length, numbers: numbers(gone) })
-    if (!session.permissions.includes('shipping.ship.undo')) return void toast(words, 'success')
+    // What travels with its own invoice stays gone: no Undo is offered that the server would refuse.
+    const back = gone.filter((row) => !row.noWayBack)
+    if (!session.permissions.includes('shipping.ship.undo') || back.length === 0) return void toast(words, 'success')
     doneWithUndo({
       message: words,
       undo: async (key) => {
-        for (const [index, row] of gone.entries()) await undoShipped(api, row.id, null, undoWith(t('undo.reason')), gone.length > 1 ? `${key}.${index}` : key)
+        for (const [index, row] of back.entries()) await undoShipped(api, row.id, null, undoWith(t('undo.reason')), back.length > 1 ? `${key}.${index}` : key)
       },
-      undone: t('done.undone', { count: gone.length, numbers: numbers(gone) }),
+      undone: t('done.undone', { count: back.length, numbers: numbers(back) }),
       refusal: (error) => sentenceOf(stoppedOf(error), t),
       onAnswer: onDone,
     })
@@ -66,6 +70,7 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
   const { toast } = useToast()
   const said = useLeftNotice(onDone)
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
+  const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<{ readonly row: LeavingRow; readonly stopped: Extract<Stopped, { kind: 'ask' }>; readonly passed: Passed; readonly gone: readonly LeavingRow[]; readonly rest: readonly LeavingRow[] } | null>(null)
   const [back, setBack] = useState<{ readonly row: LeavingRow; readonly read: UndoRead | null; readonly failed: boolean } | null>(null)
@@ -113,9 +118,12 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
     setBusy(true)
     setProblem(null)
     try {
-      await undoShipped(api, back.row.id, null, undoWith(why), newIdempotencyKey())
+      // Goods the customer fetched left and arrived with one press: the way back is one press too.
+      const here = back.row.arrived !== true || (back.row.fetched === true && Boolean(back.read?.delivered.here))
+      if (back.row.arrived) await undoDelivered(api, back.row.id, null, undoArrivalWith(why), newIdempotencyKey())
+      if (here) await undoShipped(api, back.row.id, null, undoWith(why), newIdempotencyKey())
       setBack(null)
-      toast(t('done.undone', { count: 1, numbers: back.row.number }), 'success')
+      toast(!here ? t('done.onTheWay', { number: back.row.number }) : t('done.undone', { count: 1, numbers: back.row.number }), 'success')
     } catch (error) {
       setProblem(sentence(stoppedOf(error)))
     } finally {
@@ -123,14 +131,20 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
       onDone()
     }
   }
-  const [first, then] = back?.read ? backLines(back.read.shipped) : []
-  const stop = back?.read ? (back.read.shipped.offered ? back.read.shipped.held : t('back.notOffered')) : null
+  const arrived = back?.row.arrived === true
+  // Goods the customer fetched are here again with one press (the server says so); any other arrival is on its way again.
+  const fetched = arrived && back?.row.fetched === true && Boolean(back.read?.delivered.here)
+  const [first, then] = back?.read ? (arrived ? [{ key: fetched ? 'back.whatFetched' : 'back.whatArrived', day: null as string | null }] : backLines(back.read.shipped)) : []
+  const door = back?.read ? (arrived ? back.read.delivered : back.read.shipped) : null
+  const code = back?.read ? ((arrived ? (fetched ? back.read.delivered.here?.stop : null) : back.read.shipped.stop) ?? null) : null
+  const stop = door ? (!door.offered ? t('back.notOffered') : code && (BACK_STOPS as readonly string[]).includes(code) ? t(`back.stop.${code}`) : door.held) : null
 
   return {
     left: (rows) => (rows.length > 0 && !busy ? void run(rows) : undefined),
     takeBack: openBack,
     busy,
     mayTakeBack,
+    mayTakeBackArrival,
     windows: (
       <>
         <DoItAnywayWindow
@@ -148,8 +162,8 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
             open
             onClose={() => setBack(null)}
             icon={RotateCcw}
-            title={t('back.title', { number: back.row.number })}
-            subtitle={t('back.sub')}
+            title={t(arrived && !fetched ? 'back.titleArrived' : 'back.title', { number: back.row.number })}
+            subtitle={t(arrived ? 'back.subArrived' : 'back.sub')}
             act={{ words: t('act.back'), onAct: () => void goBack(), busy, held: back.failed ? t('back.unread') : !back.read ? t('back.reading') : (stop ?? (whyHeld(why) ? t('back.whyFirst') : null)), icon: <RotateCcw size={14} aria-hidden /> }}
           >
             <div className="fw-leaving">

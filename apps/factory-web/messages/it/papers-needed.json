@@ -22,7 +22,8 @@
     "law": "Senza non può partire. È la legge.",
     "byPacking": "La fa la preparazione",
     "afterPacking": "Quando è imballata",
-    "AGENT": "La fa il nostro spedizioniere"
+    "AGENT": "La fa il nostro spedizioniere",
+    "passable": "Lo chiede l’UE. Questa va in {country}: può partire senza, e dici perché."
   },
   "by": {
     "PACKING": "Ancora da fare",
@@ -43,5 +44,13 @@
     "failed": "La richiesta non è partita. Riprova.",
     "at": "chiesta a {name}, {when}",
     "waits": "chiesta, {when}, nessuno l’ha ancora presa"
+  },
+  "site": {
+    "unsaid": "{site} non dice il suo paese",
+    "taken": "L’app prende quello dell’azienda: {country}. La dogana chiede da dove parte davvero la scatola.",
+    "say": "Dillo…"
+  },
+  "border": {
+    "unread": "Non è stato possibile leggere i documenti doganali. Guarda la spedizione prima di mandarla avanti."
   }
 }

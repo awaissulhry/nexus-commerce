@@ -1,7 +1,7 @@
 import type { FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { NewShipmentBody } from '../shipments/api'
-import type { FinishInput, PackFacts } from './api'
+import type { Finished, FinishInput, PackFacts } from './api'
 
 /**
  * The window "Pack…": what the person types (a weight; the rest is filled in), what holds the press, and what it sends. Pure.
@@ -170,7 +170,7 @@ export const eachBody = (facts: PackFacts, draft: PackDraft, orderId: string): F
 })
 
 /** The words of a refusal the window knows by its code; `detail`: the server's own sentence where the code says too little. */
-const KNOWN = ['PACKED_BY_OTHER', 'WEIGHT_NEEDED', 'NOTHING_TO_DO', 'LEFT', 'NOTE_RIGHT', 'LABEL_RIGHT'] as const
+const KNOWN = ['NOTE_NOT_READY', 'INVOICED', 'PACKED_BY_OTHER', 'WEIGHT_NEEDED', 'NOTHING_TO_DO', 'LEFT', 'NOTE_RIGHT', 'LABEL_RIGHT'] as const
 const WITH_DETAIL = ['SERIALS_NEEDED', 'NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX'] as const
 export interface PackProblem {
   readonly key: string
@@ -189,6 +189,27 @@ export function packProblem(error: unknown): PackProblem {
   if (error.kind === 'not_found') return { key: 'problem.gone', detail: null, reload: true }
   if (error.kind === 'conflict' || error.kind === 'invalid') return { key: 'problem.said', detail: error.message || error.issues[0]?.message || null, reload: false }
   return { key: 'problem.lost', detail: null, reload: false }
+}
+
+/**
+ * What the message says of the papers after the press, never more than is true: what the printers took, what they did not take (then it says
+ * where to print it), or that the papers opened as a PDF. `opened`: null when they were to print by themselves.
+ */
+export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], opened: 'yes' | 'notReady' | 'no' | null): string {
+  if (done.some((entry) => entry.note.state === 'OFFICE')) return 'done.packed'
+  if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
+  const label = { due: done.some((entry) => entry.labels.due), missing: done.some((entry) => entry.labels.due && !entry.labels.printed) }
+  const note = { due: done.some((entry) => entry.note.id !== null), missing: done.some((entry) => entry.note.id !== null && !entry.note.printed) }
+  if (note.missing && label.missing) return 'done.nothingPrinted'
+  if (note.missing) return 'done.noteNotPrinted'
+  if (label.missing) return 'done.labelNotPrinted'
+  return note.due && label.due ? 'done.printed' : note.due ? 'done.notePrinted' : label.due ? 'done.labelPrinted' : 'done.packedOnly'
+}
+
+/** Goods that were to leave with the press and wait: the customer is over the credit limit. */
+export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
+  const waits = done.flatMap((entry) => (entry.waits ? [entry.waits] : []))
+  return waits.length === 0 ? null : waits.every((entry) => entry.asked) ? 'done.waitsAsked' : 'done.waitsToAsk'
 }
 
 /** The papers go to the site's printers by themselves; without one of them they open as one PDF to print. */

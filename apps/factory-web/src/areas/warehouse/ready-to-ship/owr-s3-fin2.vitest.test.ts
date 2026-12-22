@@ -14,7 +14,7 @@ import { ReadyToShipView, type ReadyToShipViewModel } from './view/ReadyToShipVi
  */
 
 const base = designScreen.cases[0]!.model
-const line = (over: Partial<ShipmentLine>): ShipmentLine => ({ id: 'sh-9', number: 'SH-2026-0090', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 4, parcels: 1, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: '2026-11-28T09:00:00.000Z', arrivedAt: null, deliveredAt: null, pack: null, paper: 'THERE', weightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 3, ...over })
+const line = (over: Partial<ShipmentLine>): ShipmentLine => ({ id: 'sh-9', number: 'SH-2026-0090', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 4, parcels: 1, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: '2026-11-28T09:00:00.000Z', arrivedAt: null, deliveredAt: null, noWayBack: false, arrived: false, fetched: false, by: { kind: 'COURIER', name: 'GLS' }, trackingLink: null, pack: null, paper: 'THERE', weightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 3, ...over })
 const rowOf = (row: ShipmentLine, model: Partial<ReadyToShipViewModel> = {}) => {
   const html = render(createElement(ReadyToShipView, { model: { ...base, tab: row.status === 'DRAFT' || row.status === 'PACKED' ? 'send' : 'way', groups: { state: 'ready', value: [] }, ...model, shipments: { state: 'ready', value: [row] } } }))
   return html.slice(html.indexOf('class="fw-rts-ship is-'))
@@ -76,7 +76,7 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     const packed = (id: string, over: Partial<ShipmentLine> = {}) => line({ id, number: id, status: 'PACKED', leftAt: null, ...over })
     const rows = [packed('A'), packed('B'), packed('C', { held: true }), packed('D', { paper: 'MISSING' }), packed('E', { paper: 'NONE' })]
     const html = render(createElement(ReadyToShipView, { model: { ...base, shipments: { state: 'ready', value: rows } } }))
-    expect(buttons(html)).toContain('All 3 left')
+    expect(buttons(html)).toContain('All 3 with GLS left')
     expect(rows.map(mayLeave)).toEqual([true, true, false, false, true])
   })
 

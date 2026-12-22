@@ -22,7 +22,7 @@ export const FINISH_TRANSPORTS = ['COURIER', 'OUR_DRIVER', 'THEY_COLLECT'] as co
 export type FinishTransport = (typeof FINISH_TRANSPORTS)[number]
 
 /** Why the press stops (409, the issue path `refusal/<CODE>`; the pages have their own words). */
-export const FINISH_REFUSALS = ['NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX', 'SERIALS_NEEDED', 'WEIGHT_NEEDED', 'PACKED_ALREADY', 'LEFT', 'PACKED_BY_OTHER', 'NOTHING_TO_TAKE_BACK', 'NOTE_RIGHT', 'LABEL_RIGHT', 'NOTHING_TO_DO'] as const
+export const FINISH_REFUSALS = ['NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX', 'SERIALS_NEEDED', 'WEIGHT_NEEDED', 'PACKED_ALREADY', 'LEFT', 'PACKED_BY_OTHER', 'NOTHING_TO_TAKE_BACK', 'NOTE_RIGHT', 'LABEL_RIGHT', 'NOTHING_TO_DO', 'INVOICED', 'NOTE_NOT_READY'] as const
 export type FinishRefusalCode = (typeof FINISH_REFUSALS)[number]
 export const finishRefusalPath = (code: FinishRefusalCode): string => `refusal/${code}`
 

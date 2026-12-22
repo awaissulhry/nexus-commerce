@@ -37,7 +37,11 @@ import { TRANSPORT_BY, type TransportBy } from '../shipments'
  *   ReturnAuthorisation  returned goods sent back unchanged (RETURN), once they arrived (RECEIVED, INSPECTED, CLOSED); its
  *                        lines are the RMA lines decided to go back to the customer as they came
  *
- * OTHER (said in words) fits every source. The reason is printed in words (documents' DDT layout). Who carries the goods,
+ *   ShipmentWarehousePart  some pieces of a shipment in one of our warehouses that went out on their own (SALE: the customer's goods; only
+ *                        here a note without a shipment is a sale), while it stands (SENT); its site is the warehouse, its lines are the
+ *                        part's
+ *
+ * OTHER (said in words) fits every source but the last. The reason is printed in words (documents' DDT layout). Who carries the goods,
  * the number of packages and the gross weight are typed (no parcels); the recipient is the source's party, the place of
  * delivery its pickup or delivery address unless the office names another; goods the source has no line for (cut pieces
  * sent with a kit, accessories) are typed lines. Every line of the source travels on at most one live DDT (a DDT that no
@@ -45,7 +49,7 @@ import { TRANSPORT_BY, type TransportBy } from '../shipments'
  * cancelled is replaced by one that keeps that start.
  */
 
-export const DDT_SOURCE_TYPES = ['SubcontractOrder', 'SupplierClaim', 'RepairOrder', 'ReturnAuthorisation'] as const
+export const DDT_SOURCE_TYPES = ['SubcontractOrder', 'SupplierClaim', 'RepairOrder', 'ReturnAuthorisation', 'ShipmentWarehousePart'] as const
 export type DdtSourceType = (typeof DDT_SOURCE_TYPES)[number]
 export const isDdtSourceType = (value: unknown): value is DdtSourceType => typeof value === 'string' && (DDT_SOURCE_TYPES as readonly string[]).includes(value)
 
@@ -55,6 +59,7 @@ export const SOURCE_DDT_REASONS: Readonly<Record<DdtSourceType, readonly DdtReas
   SupplierClaim: Object.freeze(['RETURN', 'OTHER'] as const),
   RepairOrder: Object.freeze(['REPAIR', 'RETURN_FROM_WORK', 'OTHER'] as const),
   ReturnAuthorisation: Object.freeze(['RETURN', 'OTHER'] as const),
+  ShipmentWarehousePart: Object.freeze(['SALE'] as const),
 })
 
 /** The states in which a source's goods may travel (and a DDT of it may be cancelled and replaced). */
@@ -63,6 +68,7 @@ export const SOURCE_TRAVEL_STATES: Readonly<Record<DdtSourceType, readonly strin
   SupplierClaim: Object.freeze(['SENT', 'ACCEPTED']),
   RepairOrder: Object.freeze(['RECEIVED', 'ESTIMATED', 'REPAIRED', 'SHIPPED']),
   ReturnAuthorisation: Object.freeze(['RECEIVED', 'INSPECTED', 'CLOSED']),
+  ShipmentWarehousePart: Object.freeze(['SENT']),
 })
 
 /** What each source is called in a sentence. */
@@ -71,6 +77,7 @@ export const SOURCE_NAMES: Readonly<Record<DdtSourceType, string>> = Object.free
   SupplierClaim: 'supplier claim',
   RepairOrder: 'repair',
   ReturnAuthorisation: 'return',
+  ShipmentWarehousePart: 'sending from our warehouse',
 })
 
 const WHY_REASON: Readonly<Record<DdtSourceType, string>> = {
@@ -78,6 +85,7 @@ const WHY_REASON: Readonly<Record<DdtSourceType, string>> = {
   SupplierClaim: 'Goods sent back to a supplier travel as RETURN, or OTHER said in words.',
   RepairOrder: 'A garment going back from repair travels as REPAIR or RETURN_FROM_WORK, or OTHER said in words.',
   ReturnAuthorisation: 'Returned goods sent back unchanged travel as RETURN, or OTHER said in words.',
+  ShipmentWarehousePart: "The customer's goods leave our warehouse as a SALE.",
 }
 
 const WHEN_STATE: Readonly<Record<DdtSourceType, string>> = {
@@ -85,6 +93,7 @@ const WHEN_STATE: Readonly<Record<DdtSourceType, string>> = {
   SupplierClaim: 'its goods go back once it is SENT or ACCEPTED',
   RepairOrder: 'the garment goes back from RECEIVED, ESTIMATED or REPAIRED (a new DDT once SHIPPED replaces a cancelled one)',
   ReturnAuthorisation: 'its goods are sent back once they arrived (RECEIVED, INSPECTED or CLOSED)',
+  ShipmentWarehousePart: 'its pieces are in our warehouse again',
 }
 
 /** At most this many typed lines on one DDT. */

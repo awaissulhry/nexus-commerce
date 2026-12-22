@@ -278,7 +278,7 @@ const cityOf = (address: unknown): string | null => {
 /** The customer's shipments that arrived at a warehouse of ours and were not sent on. */
 export async function warehouseBoxes(db: Reader, place: { readonly companyId: string; readonly partyId: string }, packages: readonly PackageRow[], only?: readonly string[]): Promise<WarehouseBox[]> {
   const legs = await db.shipmentWarehouseLeg.findMany({
-    where: { companyId: place.companyId, partyId: place.partyId, arrivedAt: { not: null }, forwardedAt: null, shipment: { status: 'SHIPPED', ...(only ? { id: { in: [...only] } } : {}) } },
+    where: { companyId: place.companyId, partyId: place.partyId, arrivedAt: { not: null }, forwardedAt: null, shipment: { status: 'SHIPPED', warehouseParts: { none: { takenBackAt: null } } /* pieces of it left on their own: it never goes whole again */, ...(only ? { id: { in: [...only] } } : {}) } },
     select: { shipmentId: true, warehouseSiteId: true, arrivedAt: true, customerLabelFileId: true, shipment: { select: { lines: { select: { salesOrderLineId: true, size: true, quantity: true }, orderBy: { id: 'asc' } } } } },
     orderBy: [{ arrivedAt: 'asc' }, { shipmentId: 'asc' }],
   })

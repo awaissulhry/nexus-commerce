@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { Check, Clock3, FileText, FileWarning, Globe2, Landmark, MessageCircleQuestion } from 'lucide-react'
+import { Check, Clock3, FileText, FileWarning, Globe2, Landmark, MapPin, MessageCircleQuestion } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -20,6 +20,18 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
   const { customs } = papers
   return (
     <div className="fw-pnd">
+      {customs.fromSaid === false ? (
+        <div className="fw-pnd-row is-stop">
+          <MapPin size={16} aria-hidden />
+          <span className="fw-pnd-main">
+            <strong>{t('site.unsaid', { site: customs.site ?? '' })}</strong>
+            <small>{t('site.taken', { country: countryName(customs.from, locale) })}</small>
+          </span>
+          <Button size="sm" asChild>
+            <Link href={`${prefix}/warehouse/shipping`}>{t('site.say')}</Link>
+          </Button>
+        </div>
+      ) : null}
       {customs.destination === 'EXPORT' ? (
         <div className="fw-pnd-row is-customs">
           <Globe2 size={16} aria-hidden />
@@ -42,6 +54,8 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
                   ? (row.number ?? t('state.THERE'))
                   : row.stops && row.product
                     ? t('state.law')
+                    : row.passable
+                      ? t('state.passable', { country: countryName(customs.to, locale) })
                     : row.state === 'AFTER'
                       ? t(row.paper === 'NOTE' ? 'state.byPacking' : 'state.afterPacking')
                       : row.state === 'AGENT'

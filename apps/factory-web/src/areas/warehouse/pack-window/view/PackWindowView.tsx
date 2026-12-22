@@ -6,6 +6,7 @@ import { Button, Checkbox, FilterChip, Input, NumberStepper, RadioCard } from '@
 import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { PartReading } from '../../../../lib/record-sections/Kit'
+import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { PaperRow } from '../../papers-needed/api'
 import { openPapers } from '../../papers-needed/model'
@@ -163,7 +164,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
             <Checkbox checked={draft.leaves} onChange={(event) => set({ leaves: event.target.checked })} />
             <span>
               <strong>{t('leaves.title')}</strong>
-              <small>{t('leaves.text')}</small>
+              <small>{t(facts.invoiceTravels ? 'leaves.invoice' : 'leaves.text')}</small>
             </span>
           </label>
         ) : null}
@@ -244,7 +245,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                   .filter((piece) => !last || (contents[index]![piece.cellId] ?? 0) > 0)
                   .map((piece) => (
                     <li key={piece.cellId}>
-                      <span className="fw-pww-pic">{piece.picture ? <img src={piece.picture.url} alt="" loading="lazy" /> : <Shirt size={16} aria-hidden />}</span>
+                      <span className="fw-pww-pic">{piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={16} aria-hidden />} /> : <Shirt size={16} aria-hidden />}</span>
                       <span className="fw-pww-piece">
                         {[`${piece.name} ${piece.colour}`.trim(), piece.size].filter(Boolean).join(', ')} <small>{piece.order}</small>
                       </span>

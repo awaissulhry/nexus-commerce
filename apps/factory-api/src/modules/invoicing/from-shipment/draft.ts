@@ -143,7 +143,9 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const ddts = await readDdts(tx, { id: { in: [...ids] } })
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): never the TRANSFER DDT of goods sent to our own warehouse, nothing of a
   // shipment whose leg through our warehouse was not sent on yet (the sale DDT of Send on bills them once they went on).
-  const unbillable = new Map((await tx.ddt.findMany({ where: { AND: [{ id: { in: [...ids] } }, { NOT: BILLABLE_DDT }] }, select: { id: true, reason: true } })).map((row) => [row.id, row.reason]))
+  // The billable ones are asked for and the others are the rest: never `NOT: BILLABLE_DDT`, which finds none of a note without a source (SQL's null).
+  const billable = new Set((await tx.ddt.findMany({ where: { AND: [{ id: { in: [...ids] } }, BILLABLE_DDT] }, select: { id: true } })).map((row) => row.id))
+  const unbillable = new Map((await tx.ddt.findMany({ where: { id: { in: ids.filter((id) => !billable.has(id)) } }, select: { id: true, reason: true } })).map((row) => [row.id, row.reason]))
   const problems: Issue[] = []
   ddts.forEach((ddt) => {
     const at = `body/ddtIds/${ids.indexOf(ddt.id)}`

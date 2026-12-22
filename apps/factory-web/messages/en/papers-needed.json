@@ -22,7 +22,8 @@
     "law": "It can not leave without it. This is the law.",
     "byPacking": "The packing makes it",
     "afterPacking": "Once it is packed",
-    "AGENT": "Our agent makes it"
+    "AGENT": "Our agent makes it",
+    "passable": "The EU asks it. This goes to {country}: it may leave without it, and you say why."
   },
   "by": {
     "PACKING": "Still to make",
@@ -43,5 +44,13 @@
     "failed": "It was not asked. Try again.",
     "at": "{name} was asked, {when}",
     "waits": "asked, {when}, nobody has it yet"
+  },
+  "site": {
+    "unsaid": "{site} does not say its country",
+    "taken": "The app takes the company’s: {country}. Customs ask where the box really leaves from.",
+    "say": "Say it…"
+  },
+  "border": {
+    "unread": "Its customs papers could not be read. Look at the shipment before you send it on."
   }
 }

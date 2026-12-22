@@ -2,7 +2,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DECLARATIONS_GENERATE } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { destinationClassOf, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
+import { destinationClassOf, euLawHolds, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
 import { askWords, papersNeeded, stopping, type NeededPaper, type PaperNeed } from '@nexus/factory-domain/shipping/papers-needed/rules'
 import { SHIPPING_DDT_ISSUE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -14,6 +14,7 @@ import { customsDocumentsOf } from '../customs/papers'
 import { readDocuments } from '../documents/read'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
+import { wayOf } from '../warehouse-leg/way'
 import type { PapersView } from './contract'
 
 /** Which record a paper is asked on: the product for a paper of the law (Quality makes it there), else the shipment. */
@@ -31,16 +32,21 @@ export async function openAskOf(db: CommandTx, on: { readonly type: string; read
 /** The papers of a shipment (read inside a command too: the window "Pack…" shows one that is not made yet). */
 export async function readPapers(db: CommandTx, context: OfficeContext, shipment: ShipmentHeader): Promise<PapersView> {
   const { facts, documents } = await readDocuments(db, shipment)
-  const { from, by } = await leavingFrom(db, shipment.siteId)
-  const to = countryOf(shipment.shipTo)
-  const destination = destinationClassOf(to, from, shipToPlace(shipment.shipTo))
-  const customs = destination === 'EXPORT' ? await customsDocumentsOf(db, shipment.id) : []
-  const entry = destination === 'EXPORT' ? await declarationOf(db, shipment.id) : null
+  // In our warehouse the next way counts: from there to the customer. A paper made for the way before is not one for this border.
+  const way = await wayOf(db, shipment)
+  const { from, fromSaid, by } = await leavingFrom(db, way.siteId)
+  const to = countryOf(way.shipTo)
+  const destination = destinationClassOf(to, from, shipToPlace(way.shipTo))
+  const ofThisWay = (at: Date): boolean => way.since === null || at.getTime() >= way.since.getTime()
+  const customs = destination === 'EXPORT' ? (await customsDocumentsOf(db, shipment.id)).filter((document) => ofThisWay(document.createdAt)) : []
+  const declared = destination === 'EXPORT' ? await declarationOf(db, shipment.id) : null
+  const entry = declared && ofThisWay(declared.createdAt) ? declared : null
   const postal = [...customs].filter((document) => document.kind === 'CN22' || document.kind === 'CN23').sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
   const missing = (styleId: string, revision: number | null, kind: string) => documents.documents.some((document) => document.kind === kind && document.style?.id === styleId && document.style.revision === revision && document.state === 'MISSING')
   const place = { companyId: shipment.companyId }
   const needs = papersNeeded({
     status: shipment.status,
+    lawStops: euLawHolds(countryOf(shipment.shipTo)),
     note: { required: facts.ddt.required, number: facts.ddt.live?.number ?? null },
     products: facts.styles
       .filter((style) => style.documentsRequired)
@@ -50,7 +56,7 @@ export async function readPapers(db: CommandTx, context: OfficeContext, shipment
   })
   const papers: PapersView['papers'] = []
   for (const need of needs) papers.push({ ...need, asked: need.state === 'MISSING' ? await askedFor(db, need, shipment.id) : null })
-  return { papers, stops: stopping(needs), customs: { from, to, destination, by } }
+  return { papers, stops: stopping(needs), customs: { from, fromSaid, site: fromSaid ? null : ((await db.site.findUnique({ where: { id: way.siteId }, select: { name: true } }))?.name ?? null), to, destination, by } }
 }
 
 async function askedFor(db: CommandTx, need: PaperNeed, shipmentId: string): Promise<{ name: string | null; at: string } | null> {

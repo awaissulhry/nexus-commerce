@@ -25,22 +25,25 @@ export async function exitProofFindings(tx: CommandTx, rule: RulePlace & { reado
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: LIMIT,
-    select: { id: true, shipmentId: true, companyId: true, siteId: true, partyId: true, status: true, alertAfterDays: true },
+    select: { id: true, shipmentId: true, companyId: true, siteId: true, partyId: true, status: true, alertAfterDays: true, createdAt: true },
   })
   if (rows.length === 0) return []
   const shipments = new Map(
-    (await tx.shipment.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.shipmentId))] } }, select: { id: true, number: true, shippedAt: true, status: true } })).map((row) => [row.id, row]),
+    (await tx.shipment.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.shipmentId))] } }, select: { id: true, number: true, shippedAt: true, status: true, warehouseLeg: { select: { arrivedAt: true, forwardedAt: true } } } })).map((row) => [row.id, row]),
   )
   return rows.flatMap((row) => {
     const shipment = shipments.get(row.shipmentId)
-    if (!shipment || shipment.shippedAt === null || shipment.status === 'CANCELLED' || !exitOverdue(row, shipment.shippedAt, now)) return []
+    // Made once the goods lay in our warehouse, it is of the way out of it: the days count from there.
+    const leg = shipment?.warehouseLeg
+    const leftAt = leg?.arrivedAt && row.createdAt.getTime() >= leg.arrivedAt.getTime() ? leg.forwardedAt : (shipment?.shippedAt ?? null)
+    if (!shipment || leftAt === null || shipment.status === 'CANCELLED' || !exitOverdue(row, leftAt, now)) return []
     return [
       {
         recordType: 'Shipment',
         recordId: shipment.id,
         label: shipment.number,
         scope: { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId },
-        facts: { declarationId: row.id, status: row.status, shippedDate: businessDate(shipment.shippedAt), days: row.alertAfterDays },
+        facts: { declarationId: row.id, status: row.status, shippedDate: businessDate(leftAt), days: row.alertAfterDays },
       },
     ]
   })

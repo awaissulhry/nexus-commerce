@@ -2,10 +2,10 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
-import { messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, printsItself, putIn, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
@@ -129,5 +129,38 @@ describe('the window, drawn', () => {
     expect(printsItself(FACTS)).toBe(false)
     expect(printsItself(facts({ printers: { labels: true, papers: true } }))).toBe(true)
     expect(printsItself(facts({ printers: { labels: true, papers: false }, note: { state: 'NOT_NEEDED', number: null } }))).toBe(true)
+  })
+})
+
+describe('what the message says after the press is what became of the papers', () => {
+  const entry = (labels: { due: boolean; printed: boolean }, note: { id: string | null; printed: boolean; state?: 'MADE' | 'THERE' | 'OFFICE' | 'NOT_NEEDED' }, waits: { asked: boolean } | null = null) =>
+    ({ labels: { ...labels, problem: null }, note: { state: 'MADE' as const, number: note.id ? 'DDT-7' : null, problem: null, ...note }, waits })
+  it('"printed" only when every paper that was due came out', () => {
+    const label = { due: true, printed: true }
+    const note = { id: 'ddt', printed: true }
+    expect(papersSaid([entry(label, note)], null)).toBe('done.printed')
+    // The file store was down: the driver must not go without the note.
+    expect(papersSaid([entry(label, { ...note, printed: false })], null)).toBe('done.noteNotPrinted')
+    expect(papersSaid([entry({ due: true, printed: false }, note)], null)).toBe('done.labelNotPrinted')
+    expect(papersSaid([entry({ due: true, printed: false }, { ...note, printed: false })], null)).toBe('done.nothingPrinted')
+    // The bench printed the labels before: only the note was due, and it came.
+    expect(papersSaid([entry({ due: false, printed: false }, note)], null)).toBe('done.notePrinted')
+    expect(papersSaid([entry(label, { id: null, printed: false, state: 'NOT_NEEDED' })], null)).toBe('done.labelPrinted')
+    // One of several is enough.
+    expect(papersSaid([entry(label, note), entry(label, { ...note, printed: false })], null)).toBe('done.noteNotPrinted')
+    expect(papersSaid([entry(label, { id: null, printed: false, state: 'OFFICE' })], null)).toBe('done.packed')
+  })
+  it('as a PDF: it opened, it did not, or the note is not ready', () => {
+    const one = [entry({ due: true, printed: false }, { id: 'ddt', printed: false })]
+    expect([papersSaid(one, 'yes'), papersSaid(one, 'no'), papersSaid(one, 'notReady')]).toEqual(['done.opened', 'done.notOpened', 'done.noteNotReady'])
+  })
+  it('goods that wait for the yes say whether it is asked', () => {
+    const note = { id: 'ddt', printed: true }
+    const label = { due: true, printed: true }
+    expect([waitsSaid([entry(label, note)]), waitsSaid([entry(label, note, { asked: true })]), waitsSaid([entry(label, note, { asked: true }), entry(label, note, { asked: false })])]).toEqual([null, 'done.waitsAsked', 'done.waitsToAsk'])
+  })
+  it('every sentence is there, in both languages', () => {
+    const said = ['done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
+    for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
   })
 })

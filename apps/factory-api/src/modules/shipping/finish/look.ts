@@ -8,6 +8,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { linePicturesFor } from '../../sales/portal-orders/line-pictures'
 import { assertMay, mayOn, officeContextOf } from '../access'
@@ -124,6 +125,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
       state: live ? 'THERE' : !shipment.ddtRequired ? 'NOT_NEEDED' : mayNote ? 'MADE' : 'OFFICE',
       number: live?.number ?? (shipment.ddtRequired && mayNote ? await expectedDdtNumber(db, shipment.companyId, businessDate(serverClock.now())) : null),
     },
+    invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
     notPaid: [...new Set(unpaid.map((row) => orders.find((order) => order.id === row.orderId)?.number ?? ''))].filter((number) => number !== ''),
     papers: await readPapers(db, context, shipment),
     hold: hold?.reason ?? null,
