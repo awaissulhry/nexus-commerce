@@ -31,7 +31,7 @@ describe('S2-6 — "Ask for a change": the design’s three doors (Change a line
   const model = (over: Partial<AskChangeWindowModel> = {}): AskChangeWindowModel => ({ open: true, subtitle: 'Your order 14 · Race suits 2027', linesHref: recordHref('/p/BRAND-ALPHA', 'order-14', 'lines'), askHeld: null, cancelHeld: null, ...over })
   const draw = (over: Partial<AskChangeWindowModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(AskChangeBody, { model: model(over), actions: { onClose: () => undefined } }), locale)
 
-  it('the sentence, then the three doors in the design’s order with their small lines; a link to THIS order's lines for "Change a line"', () => {
+  it('the sentence, then the three doors in the design’s order with their small lines; a link to THIS order’s lines for "Change a line"', () => {
     const html = draw()
     const text = textOf(html)
     expect(text).toContain('The factory confirmed this order. So a change is an ask: the factory says yes or no. Nothing changes before that.')
