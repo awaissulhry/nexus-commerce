@@ -94,7 +94,8 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
     key.current = newIdempotencyKey()
     setProblem(null)
     setAsks((current) => ({ same: false, lock: next.day === undefined ? current.lock : false }))
-    setDraft((current) => ({ ...current, ...next }))
+    // Another amount is another question: which paper was named goes with it.
+    setDraft((current) => ({ ...current, ...(next.amount === undefined ? {} : { paper: null }), ...next }))
   }
 
   const book = async (notTheSame: boolean) => {

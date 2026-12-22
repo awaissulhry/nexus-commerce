@@ -1,12 +1,13 @@
 import { bankReferenceProblem } from '@nexus/factory-domain/payments/payments'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { OpenItem } from '../../_shared/api'
-import { allocationsOf, leftToPlace, parseAmount, placementProblems, suggestPlacement } from '../../_shared/model'
+import { allocationsOf, leftToPlace, parseAmount, placementProblems, placingOrder, suggestPlacement } from '../../_shared/model'
 import { planOf } from '../../_shared/placement'
 
 /**
- * "Money came in" (pure): one window. The app places the money by itself, the oldest first (the paper it was opened from before all), and a
- * person may change it before the press. The words of the bank may stay empty; the same money again is asked about, never taken for granted.
+ * "Money came in" (pure): one window. The app places the money by itself: on the paper it was opened from, else on the one that asks exactly
+ * this amount, else on those the bank's words name, else on the one due first. Two that ask exactly this amount: it asks which. A person may
+ * change it before the press. The words of the bank may stay empty; the same money again is asked about, never taken for granted.
  */
 
 export const WAYS = ['BANK_TRANSFER', 'CASH', 'BY_HAND'] as const
@@ -32,14 +33,24 @@ export interface CameInDraft {
   readonly words: string
   /** What a person typed for each paper; null: the app places it. */
   readonly typed: Record<string, string> | null
+  /** The paper a person named when several ask exactly this amount. */
+  readonly paper?: string | null
 }
 
-/** The papers in the order the money goes on them: the one the window was opened from, then the oldest first (as they are read). */
-export const inOrder = (items: readonly OpenItem[], first: string | null): OpenItem[] => (first ? [...items.filter((item) => item.id === first), ...items.filter((item) => item.id !== first)] : [...items])
+type Placing = Pick<CameInDraft, 'amount' | 'typed' | 'words' | 'paper'>
+/** The papers in the order the money goes on them (`first`: the one the window was opened from, or a person named, before all). */
+export function inOrder(items: readonly OpenItem[], draft: Omit<Placing, 'typed'>, first: string | null): { readonly order: OpenItem[]; readonly ask: OpenItem[] } {
+  const { order, ask } = placingOrder(items, parseAmount(draft.amount) ?? 0, draft.words)
+  const front = first ?? draft.paper ?? null
+  return front && items.some((item) => item.id === front) ? { order: [...order.filter((item) => item.id === front), ...order.filter((item) => item.id !== front)], ask: [] } : { order, ask }
+}
+/** Several papers ask exactly this amount: which one is it? Empty: nothing to ask. */
+export const whichOf = (draft: Placing, items: readonly OpenItem[], first: string | null): OpenItem[] => (draft.typed ? [] : inOrder(items, draft, first).ask)
 
-export function placedOf(draft: Pick<CameInDraft, 'amount' | 'typed'>, items: readonly OpenItem[], first: string | null): Record<string, number> {
+export function placedOf(draft: Placing, items: readonly OpenItem[], first: string | null): Record<string, number> {
   if (draft.typed) return planOf(draft.typed)
-  return suggestPlacement(inOrder(items, first), parseAmount(draft.amount) ?? 0)
+  const { order, ask } = inOrder(items, draft, first)
+  return ask.length > 0 ? {} : suggestPlacement(order, parseAmount(draft.amount) ?? 0)
 }
 
 export interface Place {
@@ -49,8 +60,8 @@ export interface Place {
   readonly left: number
 }
 /** The papers this money goes on, in their order. */
-export const placesOf = (items: readonly OpenItem[], plan: Readonly<Record<string, number>>, first: string | null): Place[] =>
-  inOrder(items, first).flatMap((item) => ((plan[item.id] ?? 0) > 0 ? [{ item, amount: plan[item.id]!, left: Math.max(0, (item.openAmount ?? 0) - plan[item.id]!) }] : []))
+export const placesOf = (items: readonly OpenItem[], plan: Readonly<Record<string, number>>, draft: Placing, first: string | null): Place[] =>
+  inOrder(items, draft, first).order.flatMap((item) => ((plan[item.id] ?? 0) > 0 ? [{ item, amount: plan[item.id]!, left: Math.max(0, (item.openAmount ?? 0) - plan[item.id]!) }] : []))
 
 /** Why the money is not booked yet (a key of finance-money), or null. The first thing missing only. */
 export function cameInHeld(draft: CameInDraft, items: readonly OpenItem[] | null, today: string, first: string | null): string | null {
@@ -60,6 +71,7 @@ export function cameInHeld(draft: CameInDraft, items: readonly OpenItem[] | null
   if (!draft.day || draft.day > today) return 'in.need.day'
   if (draft.way === 'BANK_TRANSFER' && draft.words.trim() && bankReferenceProblem(draft.words.trim())) return 'in.need.words'
   if (items === null) return 'in.need.reading'
+  if (whichOf(draft, items, first).length > 0) return 'in.need.which'
   const problems = placementProblems(items, placedOf(draft, items, first), amount)
   return Object.keys(problems.items).length > 0 || problems.total ? 'in.need.places' : null
 }

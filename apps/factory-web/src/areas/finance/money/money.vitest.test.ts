@@ -8,7 +8,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
-import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
+import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, whichOf, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
 import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
@@ -23,13 +23,30 @@ const drawn = (screen: typeof cameInScreen | typeof payScreen, id: string, local
 const problem = (path: string) => new ApiError('conflict', 409, 'conflict', '', null, [{ path, message: '' }])
 
 describe('"Money came in"', () => {
-  it('the app places it, oldest first; the paper it was opened from goes before all', () => {
+  it('the app places it, the one due first; the paper it was opened from goes before all', () => {
     const plan = placedOf(draft(), OPEN_ITEMS, null)
     expect(Object.keys(plan)[0]).toBe(OPEN_ITEMS[0]!.id)
     expect(Object.values(plan).reduce((sum, amount) => sum + amount, 0)).toBe(100_000)
     const last = OPEN_ITEMS[OPEN_ITEMS.length - 1]!
-    expect(inOrder(OPEN_ITEMS, last.id)[0]).toBe(last)
-    expect(placesOf(OPEN_ITEMS, placedOf(draft({ amount: '1,00' }), OPEN_ITEMS, last.id), last.id)).toEqual([{ item: last, amount: 100, left: last.openAmount! - 100 }])
+    expect(inOrder(OPEN_ITEMS, draft(), last.id).order[0]).toBe(last)
+    expect(placesOf(OPEN_ITEMS, placedOf(draft({ amount: '1,00' }), OPEN_ITEMS, last.id), draft({ amount: '1,00' }), last.id)).toEqual([{ item: last, amount: 100, left: last.openAmount! - 100 }])
+  })
+  it('a paper that asks exactly this amount gets it, whatever is due first; two of the same amount: it asks which, unless the bank’s words say it', () => {
+    const paper = (id: string, open: number, dueDate: string, over: Partial<(typeof OPEN_ITEMS)[number]> = {}) => ({ ...OPEN_ITEMS[1]!, id, openAmount: open, dueDate, orderNumber: `SO-2026-${id}`, ...over })
+    const papers = [paper('0103', 56_250, '2026-10-20'), paper('0106', 27_000, '2026-10-29'), paper('0107', 90_000, '2026-10-25')]
+    expect(placedOf(draft({ amount: '270,00' }), papers, null)).toEqual({ '0106': 27_000 })
+    // Nothing asks exactly this: those the bank's words name, then the one due first.
+    expect(placedOf(draft({ amount: '300,00', words: 'acconto so-2026-0107' }), papers, null)).toEqual({ '0107': 30_000 })
+    expect(placedOf(draft({ amount: '600,00' }), papers, null)).toEqual({ '0103': 56_250, '0107': 3_750 })
+    const twins = [...papers, paper('0108', 27_000, '2026-10-21')]
+    const same = draft({ amount: '270,00' })
+    expect(whichOf(same, twins, null).map((item) => item.id)).toEqual(['0108', '0106'])
+    expect(placedOf(same, twins, null)).toEqual({})
+    expect(cameInHeld(same, twins, TODAY, null)).toBe('in.need.which')
+    expect(placedOf({ ...same, paper: '0106' }, twins, null)).toEqual({ '0106': 27_000 })
+    expect(cameInHeld({ ...same, paper: '0106' }, twins, TODAY, null)).toBeNull()
+    expect(placedOf(draft({ amount: '270,00', words: 'SO 2026 0108' }), twins, null)).toEqual({ '0108': 27_000 })
+    expect(placedOf(same, twins, '0103')).toEqual({ '0103': 27_000 })
   })
   it('what is more than all papers ask waits for a place', () => {
     const asked = OPEN_ITEMS.reduce((sum, item) => sum + (item.openAmount ?? 0), 0)

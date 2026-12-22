@@ -103,6 +103,7 @@
       "day": "Pick the day. It cannot lie ahead.",
       "places": "Look at the places: they are more than the money.",
       "reading": "The open papers are read.",
+      "which": "Say which of the papers is paid.",
       "words": "The words of the bank are too short."
     },
     "nobody": "No customer with this name.",
@@ -122,6 +123,7 @@
     "stays": "{amount} stay open.",
     "title": "Money came in",
     "way": "How",
+    "which": "{count} papers ask exactly {amount}. Which one is paid?",
     "words": "Words of the bank (may stay empty)"
   },
   "list": {

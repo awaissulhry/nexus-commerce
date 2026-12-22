@@ -103,6 +103,7 @@
       "day": "Scegli il giorno. Non può essere nel futuro.",
       "places": "Guarda i posti: sono più dei soldi.",
       "reading": "Leggo i documenti aperti.",
+      "which": "Di’ quale dei documenti è pagato.",
       "words": "Le parole della banca sono troppo corte."
     },
     "nobody": "Nessun cliente con questo nome.",
@@ -122,6 +123,7 @@
     "stays": "{amount} restano aperti.",
     "title": "Sono arrivati soldi",
     "way": "Come",
+    "which": "{count} documenti chiedono esattamente {amount}. Quale è pagato?",
     "words": "Parole della banca (può restare vuoto)"
   },
   "list": {
