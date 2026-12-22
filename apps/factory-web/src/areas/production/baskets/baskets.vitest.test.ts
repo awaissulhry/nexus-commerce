@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/production-baskets.json'
-import { boardSchema, teamAsksSchema } from './api'
+import { boardSchema, teamAsksSchema, undoMove } from './api'
 import { board, card, route, step } from './fixtures'
-import { allCards, basketWordsOf, cardPictureOf, cardStateOf, columnsOf, customerWords, moveRow, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
+import { allCards, basketWordsOf, cardPictureOf, cardStateOf, columnsOf, customerWords, departmentOf, movedTo, moveRow, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
 import { answerOf, lateOpen, mayAnswerLate, mayDecideOf, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
 import it_ from '../../../../messages/it/production-baskets.json'
 import { showsTeamAsks, teamPictureSourceOf } from './parts/team-asks/model'
@@ -174,5 +174,34 @@ describe('owb-fl-lm4 — Asked by a team leader (the Teams page)', () => {
     // The size lives in the frame alone (lib/window-shell/window-width.css): the board's CSS sets no window width (its phone query
     // `max-width: 520px` is not a width).
     expect(read('./baskets.css')).not.toMatch(/fw-win-w|(?<![-\w])width:\s*(520|860)px/)
+  })
+})
+
+describe('a move by hand has its Undo, as on the phone', () => {
+  const host = readFileSync(new URL('./BasketWindowHost.tsx', import.meta.url), 'utf8')
+
+  it('the message names the basket and where it went; Ready to ship has no department', () => {
+    expect(movedTo(route, 'op-cut', 'en')).toBe(departmentOf(route[1]!.department!, 'en').shortName)
+    expect(movedTo(route, 'op-stitch', 'en')).toBe(route[3]!.name) // no department on this step: its own name
+    expect(movedTo(route, null, 'en')).toBeNull()
+    expect(movedTo(route, 'op-gone', 'en')).toBeNull()
+    expect(en.window.moved).toBe('{code}: moved to {place}. The floor sees it at once.')
+    expect(it_.window.moved).toBe('{code}: spostato a {place}. Il reparto lo vede subito.')
+  })
+
+  it('Undo is the server\'s own take-back of that move, one key for every press', async () => {
+    const sent: unknown[] = []
+    const api = { request: async (method: string, path: string, options: { body?: unknown; idempotencyKey?: string }) => (sent.push([method, path, options.body, options.idempotencyKey]), { undone: 1 }) }
+    expect(await undoMove(api as never, 'grp-1', 'key-1')).toEqual({ undone: 1 })
+    expect(sent).toEqual([['POST', '/production/baskets/moves/grp-1/undo', { clientEventId: 'key-1' }, 'key-1']])
+  })
+
+  it('the window closes first, so the message can be pressed; changed since: it says so and stays', () => {
+    const went = host.slice(host.indexOf('  const moved = '), host.indexOf('  const sendMove = '))
+    expect(went).toMatch(/onClose\(\)[\s\S]*doneWithUndo\(\{/)
+    expect(went).toContain("if ((await undoMove(api, groupId, key)).undone > 0) return 'undone'")
+    expect(went).toContain("toast(handWords('undo.changed'), 'danger')")
+    // An answer with no move to name has no way back: a plain message, never an Undo.
+    expect(went).toContain("if (!groupId) return toast(message, 'success')")
   })
 })
