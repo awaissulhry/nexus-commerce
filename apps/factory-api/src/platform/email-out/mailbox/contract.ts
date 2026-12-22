@@ -37,6 +37,8 @@ export const mailboxView = output({
     /** The people mails went to in the last 24 hours, and the most in 24 hours. */
     used: z.number().int(),
     dailyLimit: z.number().int(),
+    /** The most a person may set: what the mail service itself lets go. */
+    dailyMost: z.number().int(),
     /** From here on normal mails wait: the rest is for invitations and sign-in links. */
     keptFrom: z.number().int(),
     waiting: output({ count: z.number().int(), for: z.enum(EMAIL_WAIT_REASONS), oldestAt: instant(), nextAt: instant().nullable() }).nullable(),
@@ -82,6 +84,8 @@ export const mailboxLimitContract = defineContract({
   response: { 200: output({ state: mailboxView }) },
 })
 
+export const WAITED_PAPERS = ['CONFIRMATION', 'QUOTE', 'PURCHASE_ORDER'] as const
+
 export const waitedView = output({
   /** Open invitations nobody got by mail. Sending one makes a new link: one given by hand stops. */
   people: z.array(
@@ -101,8 +105,12 @@ export const waitedView = output({
   ),
   /** Invitations never mailed whose link ended meanwhile: not sent from here. */
   ended: z.number().int(),
-  /** Order confirmations made and never sent, of open orders. `to`: the customer's orders contact; null: it has none with an address. */
-  papers: z.array(output({ orderId: id(), number: z.string(), customer: z.string(), to: z.string().nullable(), since: instant(), blocked: z.boolean() })),
+  /**
+   * Papers made and never mailed: confirmations of open orders, quotes and purchase orders marked sent while the other side has got no
+   * mail (they may have been given by hand). `to`: whom it goes to; null: nobody with an address. `newLink`: sending makes a new link, one
+   * given by hand stops. `version`: the record's, for its own send command.
+   */
+  papers: z.array(output({ kind: z.enum(WAITED_PAPERS), id: id(), version: z.number().int(), number: z.string(), party: z.string(), to: z.string().nullable(), since: instant(), newLink: z.boolean(), blocked: z.boolean() })),
 })
 export type WaitedView = z.infer<typeof waitedView>
 export const waitedContract = defineContract({ response: { 200: waitedView } })

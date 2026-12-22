@@ -7,6 +7,8 @@ import { THREAD_RULES } from './threads'
 import { PLANT_RULES } from './plant'
 // B-W2a-65: a safety complaint's alert to the owner and quality.
 import { COMPLAINT_RULES } from './complaints'
+// The factory's own mailbox lets no mail out: at once to who manages the connections.
+import { MAILBOX_RULES } from '../../email-out/mailbox/notices'
 // B-W2b-24: the restore drill's reminder (a RESTORE_DRILL_DUE timer fired: SYSTEM to the people who see Security & health).
 import { RESTORE_DRILL_RULES } from '../../timers/restore-drill'
 // B-W2b-35: a help call to the type's responder team (ALERT to its office members, or to the site's team leaders).
@@ -75,6 +77,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...ALERT_RULES,
   // B-W2a-65: a safety complaint (ALERT to who acknowledges it and who follows complaints up).
   ...COMPLAINT_RULES,
+  // The factory's own mailbox stopped or its day is full (ALERT to the holders of integrations.manage); done when mail goes again.
+  ...MAILBOX_RULES,
   // B-W2b-24: the restore drill is due within 14 days (SYSTEM to the holders of security.view).
   ...RESTORE_DRILL_RULES,
   // B-W2b-35: a station called for help (ALERT to the responder team's office members).

@@ -8,6 +8,7 @@ import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
 import { headerOf, textOf } from '../../../adapters/ses/fake'
 import { callerFor, type CommandCaller } from '../../../core/command'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
 import { useThreadRecords, type RecordScope } from '../../threads/records'
@@ -61,6 +62,14 @@ async function work(id: string, clock: { now(): Date } = LATER): Promise<void> {
   const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [id])
   const event: EventEnvelope = { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: toUtcIso(row.occurredAt), payload: row.payload }
   await emailSendHandler(() => h.email, { clock }).handle(event, { caller: system(row.tenantId), attempt: 1 })
+}
+
+/** Runs the bell on the newest change of the mailbox of this kind: who heard what, and whether it is done. */
+async function ring(change: string): Promise<[string, string, boolean][]> {
+  const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = $1 AND "tenantId" = $2 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [change, a.id])
+  await fanOut(system(), { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: toUtcIso(row.occurredAt), payload: row.payload })
+  const heard = await rows(`SELECT split_part(u.email, '@', 1) AS who, n."messageKey" AS key, n."doneAt" IS NOT NULL AS done FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."eventType" = 'email.mailbox_changed' ORDER BY n."createdAt", n.id`)
+  return heard.map((entry) => [entry.who, entry.key, entry.done])
 }
 
 /** Everything the database holds, as text, but the sealed value itself: a key must be in none of it. */
@@ -139,7 +148,7 @@ describe('connecting', () => {
     server.reset()
     const done = await connect(owner)
     expect(done.status, JSON.stringify(done.body)).toBe(200)
-    expect(done.body).toMatchObject({ test: { to: 'olga.owner@box-a.example.com' }, problem: null, gone: 0, state: { status: 'WORKS', mailbox: { service: 'GMAIL', address: ADDRESS, host: 'smtp.gmail.com', port: 465, mode: 'LIVE', problem: null }, queue: { used: 0, dailyLimit: 400, keptFrom: 340, waiting: null } } })
+    expect(done.body).toMatchObject({ test: { to: 'olga.owner@box-a.example.com' }, problem: null, gone: 0, state: { status: 'WORKS', mailbox: { service: 'GMAIL', address: ADDRESS, host: 'smtp.gmail.com', port: 465, mode: 'LIVE', problem: null }, queue: { used: 0, dailyLimit: 500, dailyMost: 2_000, keptFrom: 425, waiting: null } } })
     expect(JSON.stringify(done.body)).not.toContain('assword')
     expect(server.taken).toHaveLength(1)
     const [test] = server.taken
@@ -197,7 +206,7 @@ describe('mails through the mailbox', () => {
     server.reset({ refuse: { 'bea@customer.example': '550 5.1.1 The account does not exist.' } })
     const id = await write('bea@customer.example', 'The same words.')
     await work(id)
-    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_REFUSED' })
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_REFUSED', textKept: true })
     const list = (await owner.get('/email/delivery?notGone=true')).body
     expect(list.mails.map((mail: Json) => [mail.id, mail.code, mail.again])).toEqual([[id, 'ADDRESS_REFUSED', 'SEND']])
     expect(list.notGone).toBe(1)
@@ -207,6 +216,19 @@ describe('mails through the mailbox', () => {
     expect(await mailOf(id)).toMatchObject({ status: 'SENT', failureCode: null, failedAt: null })
     expect(textOf(server.taken[0]!.raw)).toContain('The same words.')
     expect((await owner.post(`/email/delivery/${id}/again`, {})).status).toBe(409) // it went: never twice
+  })
+
+  it('that carried a link kept nowhere are never sent again as they were: their page makes a new link', async () => {
+    server.reset({ refuse: { 'bea@customer.example': '550 5.1.1 The account does not exist.' } })
+    const id = await write('bea@customer.example', 'The button is in the mail.')
+    // Sent in the process, once, as every mail with a link is (quotes, purchase orders, one-off links).
+    expect(await deliverOutbound(h.email, system(), id, { retry: false, clock: LATER, build: threadMailBuilder(h.email, system(), LATER) })).toBe('failed')
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_REFUSED', textKept: false })
+    const row = (await owner.get('/email/delivery?notGone=true')).body.mails.find((mail: Json) => mail.id === id)
+    expect(row).toMatchObject({ again: null })
+    const refused = await owner.post(`/email/delivery/${id}/again`, {})
+    expect([refused.status, refused.body.error.issues[0].path]).toEqual([409, 'refusal/TEXT_NOT_KEPT'])
+    await expect(rows(`UPDATE "EmailOutbound" SET status = 'QUEUED', "failedAt" = NULL, "failureCode" = NULL WHERE id = $1`, [id])).rejects.toThrow(/kept nowhere/)
   })
 
   it('that may have gone are not tried again by themselves, and only sent again by somebody who read it', async () => {
@@ -261,11 +283,18 @@ describe('waiting', () => {
     const stopped = await state()
     expect(stopped).toMatchObject({ status: 'STOPPED', mailbox: { problem: { code: 'WRONG_PASSWORD' } }, queue: { waiting: { count: 2, for: 'SIGN_IN' } } })
     expect((await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['ada@customer.example'], subject: 'x', body: 'Hello.' })).body.error.issues[0].path).toBe(NO_SENDER_ISSUE)
-    // An invitation while no mail goes is not said to be sent: the office gets its link to give by hand.
+    // Who manages the connections hears it at once, once, and finds it on Today until it is repaired; nobody else does.
+    expect(await ring('STOPPED')).toEqual([['olga.owner', 'notifications.mailbox.stopped', false]])
+    const onToday = async (browser: Browser) => (await browser.get('/home/today?kind=MAIL_STOPPED')).body
+    expect((await onToday(owner)).items).toMatchObject([{ kind: 'MAIL_STOPPED', state: 'SIGN_IN', severity: 'HIGH', record: { type: 'Mailbox', label: ADDRESS } }])
+    expect((await onToday(sales)).items).toEqual([])
+    expect((await onToday(ownerB)).items).toEqual([])
     await stepUp(h, owner, ownerCode)
     const old = (await account()).credentialsSecretId
     const again = await connect(owner, { password: NEW_KEY })
     expect(again.body).toMatchObject({ problem: null, gone: 2, state: { status: 'WORKS' } })
+    expect(await ring('CONNECTED')).toEqual([['olga.owner', 'notifications.mailbox.stopped', true]]) // done: nobody has to press it away
+    expect((await onToday(owner)).items).toEqual([])
     expect(await rows(`SELECT id FROM "SecretValue" WHERE id = $1`, [old])).toEqual([]) // the old key is gone for good
     await work(id)
     await work(second)
@@ -292,13 +321,18 @@ describe('waiting', () => {
     expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT', attempts: 0 })
     const full = await state()
     expect(full).toMatchObject({ status: 'WORKS', queue: { waiting: { count: 1, for: 'DAILY_LIMIT' } } })
+    // Said once a day, however many wait.
+    await work(await write('bea@customer.example', 'For tomorrow too.'))
+    expect(await rows(`SELECT id FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'LIMIT'`)).toHaveLength(1)
+    expect((await ring('LIMIT')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.full', false])
+    expect((await owner.get('/home/today?kind=MAIL_STOPPED')).body.items).toMatchObject([{ state: 'LIMIT', severity: 'MEDIUM' }])
     expect(Date.parse(full.queue.waiting.nextAt)).toBeGreaterThan(Date.now())
     expect((await owner.post('/auth/invitations', { email: 'first@example.com', displayName: 'Fina First' })).status).toBe(200)
     expect(server.taken.map((mail) => mail.to)).toEqual([['first@example.com']])
 
     expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ gone: 0 })
     const tomorrow = { now: () => new Date(Date.now() + 23 * 3_600_000) } // the mails of two hours ago are a day old then
-    expect(await runMailboxQueue({ database: h.database, log, clock: tomorrow })).toMatchObject({ gone: 1, failed: 0 })
+    expect(await runMailboxQueue({ database: h.database, log, clock: tomorrow })).toMatchObject({ gone: 2, failed: 0 })
     await work(id, tomorrow)
     expect((await mailOf(id)).status).toBe('SENT')
   })
@@ -317,6 +351,25 @@ describe('waiting', () => {
     expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'WAITED_TOO_LONG', waitingFor: null })
     server.reset({ password: NEW_KEY })
     expect((await owner.post('/integrations/mailbox/test')).body).toMatchObject({ problem: null, state: { status: 'WORKS' } })
+  })
+})
+
+describe('a careful start', () => {
+  it('tries the other port when one is closed on the way, and says when no mail gets out at all', async () => {
+    await stepUp(h, owner, ownerCode)
+    server.reset({ password: NEW_KEY, closed: [465, 587] })
+    expect((await connect(owner, { password: NEW_KEY })).body).toMatchObject({ test: null, problem: 'NOT_REACHED', state: { status: 'WORKS', mailbox: { port: 465 } } })
+    server.reset({ password: NEW_KEY, closed: [465], starttls: true })
+    expect((await connect(owner, { password: NEW_KEY })).body).toMatchObject({ problem: null, state: { mailbox: { host: 'smtp.gmail.com', port: 587 } } })
+    server.reset({ password: NEW_KEY })
+    expect((await connect(owner, { password: NEW_KEY })).body).toMatchObject({ problem: null, state: { mailbox: { port: 465 } } })
+  })
+
+  it("keeps a person's limit, never over what the mail service lets go", async () => {
+    const before = await state()
+    expect(before.queue).toMatchObject({ dailyLimit: 2_000, dailyMost: 2_000 }) // the same mailbox connected again keeps what a person chose
+    const over = await owner.put('/integrations/mailbox/limit', { version: before.mailbox.version, dailyLimit: 2_001 })
+    expect([over.status, over.body.error.issues[0].path]).toEqual([400, 'body/dailyLimit'])
   })
 })
 
@@ -436,13 +489,20 @@ describe('what was made while no mail could go', () => {
     expect((await connect(boss.browser, { address: 'hello@seed-c.example' })).body.problem).toBeNull()
     expect(server.taken).toHaveLength(1) // the test mail only: nothing that waited goes by itself
     expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false })
+    // A FIRST invitation to a blocked address is not "sent": the link is given by hand, and it works.
+    await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES (gen_random_uuid(), $1, 'nina@example.com', 'BOUNCE', now())`, [c.id])
+    const nina = await invite('nina')
+    expect([nina.delivery, nina.because, await opens(nina.link)]).toEqual(['link', 'BLOCKED_ADDRESS', 200])
+    expect([first.because, server.taken.length]).toEqual(['NO_MAIL', 1])
+    await rows(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = (SELECT id FROM "User" WHERE email = 'carla.owner@box-c.example.com'), "liftReason" = 'It works again' WHERE address = 'nina@example.com'`)
+    await rows(`UPDATE "Invitation" SET "revokedAt" = now() WHERE id = $1`, [nina.invitation.id])
     // Its address is blocked: said in the list, refused before anything changes; the link given by hand still opens.
     await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES (gen_random_uuid(), $1, 'vera@example.com', 'BOUNCE', now())`, [c.id])
     expect((await boss.browser.get('/integrations/mailbox/waited')).body.people).toMatchObject([{ email: 'vera@example.com', blocked: true }])
     const refused = await again(first.invitation.id)
     expect([refused.status, JSON.stringify(refused.body).includes('refusal/BLOCKED_ADDRESS')]).toEqual([409, true])
     expect([await opens(first.link), server.taken.length]).toEqual([200, 1])
-    await rows(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = $2, "liftReason" = 'It works again' WHERE "tenantId" = $1`, [c.id, (await rows(`SELECT id FROM "User" WHERE email = 'carla.owner@box-c.example.com'`))[0]!.id])
+    await rows(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = $2, "liftReason" = 'It works again' WHERE "tenantId" = $1 AND address = 'vera@example.com'`, [c.id, (await rows(`SELECT id FROM "User" WHERE email = 'carla.owner@box-c.example.com'`))[0]!.id])
     expect((await boss.browser.get('/integrations/mailbox/waited')).body.people).toMatchObject([{ blocked: false }])
     const sent = await again(first.invitation.id)
     expect([sent.status, sent.body.delivery]).toEqual([200, 'sent'])

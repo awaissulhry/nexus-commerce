@@ -150,6 +150,9 @@ model EmailOutbound {
   /// used up, the mailbox is paused, or its mail service no longer lets us in. The scheduler lets it go when it can.
   waitingFor     EmailWaitReason?
   waitingSince   DateTime?           @db.Timestamptz(3)
+  /// The whole mail can be made again from what is stored (its thread's message). False while nobody knows, and for a mail that
+  /// carried a link kept nowhere: that one is never sent again as it was, its page makes a new link.
+  textKept       Boolean             @default(false)
   queuedAt       DateTime            @db.Timestamptz(3)
   sentAt         DateTime?           @db.Timestamptz(3)
   deliveredAt    DateTime?           @db.Timestamptz(3)

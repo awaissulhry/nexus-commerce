@@ -43,6 +43,6 @@ export type AuthMessage =
 
 export interface AuthMailer {
   deliver(message: AuthMessage): Promise<void>
-  /** owr-b-95: whether a sign-in mail of this tenant can go now (a ready sending identity). Absent: it always can. */
-  canDeliver?(tenantId: string): Promise<boolean>
+  /** owr-b-95: whether a sign-in mail of this tenant can go now (a ready sending identity) and, with `to`, reach that address (not blocked). Absent: it always can. */
+  canDeliver?(tenantId: string, to?: string): Promise<boolean>
 }

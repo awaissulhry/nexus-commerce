@@ -8,7 +8,6 @@ import { events as emailEvents } from '@nexus/factory-domain/email/events'
 import { privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
 import { messageIdFor } from '@nexus/factory-domain/email/headers'
 import {
-  DEFAULT_DAILY_LIMIT,
   isSignInProblem,
   MAILBOX_CODE,
   MAILBOX_PROBLEMS,
@@ -17,6 +16,9 @@ import {
   mailboxPasswordOf,
   mailboxServerOf,
   mailRefused,
+  mostLimitOf,
+  portsToTry,
+  startLimitOf,
   type MailboxProblem,
   type MailboxService,
 } from '@nexus/factory-domain/email/mailbox'
@@ -48,7 +50,8 @@ import { endWaiting, letWaitingGo, queueView, recordStop } from './queue'
  *   test         the same test mail with the key that is kept; a stopped mailbox goes on when it works.
  *   pause, go on the account's kill switch (admin/connections); here only what follows from it for the senders and the queue.
  *   disconnect   the key is deleted for good, mails stop, and what still waited did not go.
- *   day's limit  how many people the mailbox writes to in 24 hours at most.
+ *   day's limit  how many people the mailbox writes to in 24 hours at most: careful at first, raised by a person up to what the mail
+ *                service itself lets go.
  *
  * Who may: integrations.manage over every active company, since the mailbox sends for all of them (the same people who pause any
  * other connection of the whole factory); connect and disconnect with a fresh code (the routes). The key is in no answer, log,
@@ -115,6 +118,7 @@ async function viewIn(client: Db, runtime: Pick<EmailRuntime, 'mailboxMode'>, ac
     queue: {
       used: queue.used,
       dailyLimit: queue.dailyLimit,
+      dailyMost: mostLimitOf(settings.service, settings.address),
       keptFrom: queue.keptFrom,
       waiting: queue.waiting && { count: queue.waiting.count, for: queue.waiting.for, oldestAt: toUtcIso(queue.waiting.oldestAt), nextAt: queue.waiting.nextAt ? toUtcIso(queue.waiting.nextAt) : null },
     },
@@ -191,7 +195,7 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -208,10 +212,19 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   if (before?.status === 'PAUSED') throw mailRefused('PAUSED')
 
   const mail = await testMail(runtime, caller, context.actorId, address)
-  const fresh = { way: 'SMTP' as const, service: body.service, address, host: server.host, port: server.port }
+  const place = { way: 'SMTP' as const, service: body.service, address, host: server.host }
+  // The same mailbox again keeps the limit a person gave it; another one starts careful.
+  const dailyLimit = before && before.settings.address === address ? Math.min(before.settings.dailyLimit, mostLimitOf(body.service, address)) : startLimitOf(body.service, address)
   // The account the call is made for: made now when there is none, without a key and without a sender, so nothing can go through it.
-  const accountId = before && before.status === 'ACTIVE' ? before.id : await prepare(runtime, caller, before, { ...fresh, dailyLimit: before?.settings.dailyLimit ?? DEFAULT_DAILY_LIMIT, ...EMPTY })
-  const problem = await tryMailbox(runtime, caller, accountId, mail, { address, host: server.host, port: server.port, password })
+  const accountId = before && before.status === 'ACTIVE' ? before.id : await prepare(runtime, caller, before, { ...place, port: server.port, dailyLimit, ...EMPTY })
+  // A port that is closed on the way: the other one may be open (an internet provider often closes one of them).
+  let { port } = server
+  let problem: MailboxProblem | null = null
+  for (port of portsToTry(body.service, server.port)) {
+    problem = await tryMailbox(runtime, caller, accountId, mail, { address, host: server.host, port, password })
+    if (problem !== 'NOT_REACHED') break
+  }
+  const fresh = { ...place, port }
 
   if (problem) {
     if (before?.status !== 'ACTIVE') await putAway(caller, accountId, problem)
@@ -223,7 +236,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
     const current = await mailboxOf(tx)
     if (!current || current.id !== accountId || current.status !== 'ACTIVE') throw mailRefused('CHANGED')
     const stored = await storeSecret(tools, secrets, { purpose: SECRET_PURPOSES.credentials, plaintext: JSON.stringify({ password }) })
-    const settings: MailboxSettings = { ...fresh, dailyLimit: current.settings.dailyLimit, ...EMPTY, connectedAt: toUtcIso(now), testedAt: toUtcIso(now), limitHitAt: current.settings.address === address ? current.settings.limitHitAt : null }
+    const settings: MailboxSettings = { ...fresh, dailyLimit, ...EMPTY, connectedAt: toUtcIso(now), testedAt: toUtcIso(now), limitHitAt: current.settings.address === address ? current.settings.limitHitAt : null }
     await tx.integrationAccount.update({ where: { id: accountId }, data: { mode: runtime.mailboxMode, label: address, settings, credentialsSecretId: stored.id, lastErrorAt: null, lastError: null }, select: { id: true } })
     if (current.credentialsSecretId) await tx.secretValue.delete({ where: { id: current.credentialsSecretId }, select: { id: true } })
     const connected: Mailbox = { ...current, settings, credentialsSecretId: stored.id }
@@ -237,7 +250,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
       recordType: 'IntegrationAccount',
       recordId: accountId,
       before: { address: current.settings.connectedAt ? current.settings.address : null, key: current.credentialsSecretId ? 'sealed' : null },
-      after: { service: body.service, address, host: server.host, port: server.port, mode: runtime.mailboxMode, key: current.credentialsSecretId ? 'replaced' : 'sealed', senders, gone },
+      after: { service: body.service, address, host: server.host, port, mode: runtime.mailboxMode, key: current.credentialsSecretId ? 'replaced' : 'sealed', senders, gone },
     })
     tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null } }))
     return { at: toUtcIso(now), gone }
@@ -324,9 +337,11 @@ export async function disconnectMailbox(runtime: EmailRuntime, caller: CommandCa
 export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller, body: { readonly version: number; readonly dailyLimit: number }, idempotencyKey?: string): Promise<{ readonly state: MailboxView }> {
   const { mailbox: found } = await manager(caller)
   const mailbox = connected(found)
+  const most = mostLimitOf(mailbox.settings.service, mailbox.settings.address)
+  if (body.dailyLimit > most) throw new ValidationError(`The mail service lets at most ${most} mails go in 24 hours.`, [{ path: 'body/dailyLimit', message: `At most ${most}.` }])
   await command(caller, { name: 'email.setMailboxLimit', idempotencyKey, input: { accountId: mailbox.id, ...body }, record: { type: 'IntegrationAccount', id: mailbox.id, expectedVersion: body.version } }, async (tools) => {
     const current = connected(await mailboxOf(tools.tx))
-    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit })
+    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null })
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { dailyLimit: current.settings.dailyLimit }, after: { dailyLimit: body.dailyLimit, gone } })
     return null

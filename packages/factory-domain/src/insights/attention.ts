@@ -6,7 +6,7 @@ import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
 import { QUALITY_PLANS_APPROVE, QUALITY_PLANS_VIEW } from '../quality/plans/permissions'
 import { heldGrains, type Grain } from '../auth/grains/grains'
-import { EMAIL_TRIAGE } from '../auth/permissions/catalogue'
+import { EMAIL_TRIAGE, INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '../auth/permissions/catalogue'
 import { REGISTER_MANAGE, REGISTER_VIEW } from '../compliance/register/permissions'
 import { CERTIFICATES_MANAGE, CERTIFICATES_VIEW } from '../compliance/certificates/permissions'
 import { LABELS_MANAGE } from '../compliance/labels/permissions'
@@ -126,6 +126,9 @@ export const ATTENTION_KINDS = [
   // The designer's wall: what a factory designer handed over for a customer (words, a finished design, the wish to write) and waits for one
   // press of whoever may pass it on; answered in the order's chat.
   'DESIGNER_WAITS',
+  // The factory's own mailbox lets no mail out (its service no longer takes the password, or the day's mails are used up): for who
+  // manages the connections, repaired on Connections.
+  'MAIL_STOPPED',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -439,6 +442,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE],
     decide: 'OPEN',
     live: ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact'],
+  }),
+  // The factory's own mailbox stopped, or its day is full (modules/insights/sources/mail-stopped.ts); repaired on Connections.
+  MAIL_STOPPED: rule({
+    kind: 'MAIL_STOPPED',
+    category: 'ALERT',
+    label: 'No mail leaves the factory',
+    view: INTEGRATIONS_VIEW,
+    act: [INTEGRATIONS_MANAGE],
+    decide: 'OPEN',
+    live: ['email.mailbox_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

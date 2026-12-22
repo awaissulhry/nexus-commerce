@@ -41,6 +41,14 @@ export function mailboxServerOf(service: MailboxService, typed: { readonly host?
   return host && port ? { host, port } : null
 }
 
+/**
+ * The ports to try, one after the other, when a mailbox is connected: some internet providers close one of the two on the way. Both
+ * work at Google and at most services; Microsoft answers on 587 only.
+ */
+export function portsToTry(service: MailboxService, first: MailboxPort): readonly MailboxPort[] {
+  return service === 'OUTLOOK' ? [first] : [first, ...MAILBOX_PORTS.filter((port) => port !== first)]
+}
+
 /** The mailbox's address as stored, or null when it is not one. */
 export function mailboxAddressOf(value: string): string | null {
   const address = normalizeAddress(value)
@@ -125,11 +133,20 @@ export function mailboxProblemOf(answer: { readonly phase: SmtpPhase; readonly c
 
 /**
  * A normal mailbox sends some hundred mails a day (Google: 500 for a normal address, 2,000 for a company one, in any 24 hours;
- * over it nothing goes for up to a day). Ours starts below it, since people send from the same mailbox by hand too.
+ * over it nothing goes for up to a day). Ours starts careful — a new sender that writes to many people at once is soon stopped, and
+ * people send from the same mailbox by hand too — and a person raises it, up to what the service itself allows.
  */
-export const DEFAULT_DAILY_LIMIT = 400
+export const DEFAULT_DAILY_LIMIT = 100
 export const MIN_DAILY_LIMIT = 20
 export const MAX_DAILY_LIMIT = 10_000
+
+/** Google's own free addresses; every other address at Google is a company's (Workspace). */
+const FREE_GOOGLE: ReadonlySet<string> = new Set(['gmail.com', 'googlemail.com'])
+const isCompanyGoogle = (service: MailboxService, address: string): boolean => service === 'GMAIL' && !FREE_GOOGLE.has(addressDomain(address))
+/** The mails in 24 hours a new mailbox starts with. */
+export const startLimitOf = (service: MailboxService, address: string): number => (isCompanyGoogle(service, address) ? 500 : DEFAULT_DAILY_LIMIT)
+/** The most its service lets go; where nobody can know it, our own highest number. */
+export const mostLimitOf = (service: MailboxService, address: string): number => (service !== 'GMAIL' ? MAX_DAILY_LIMIT : isCompanyGoogle(service, address) ? 2_000 : 500)
 export const DAY_WINDOW_MS = 24 * 3_600_000
 /** After the service itself said "enough for today": how long nothing is tried. */
 export const LIMIT_REST_MS = 60 * 60_000
@@ -212,6 +229,7 @@ export const MAIL_REFUSALS = {
   MAY_ARRIVE_TWICE: 'The mail service gave no answer: this mail may have arrived. Send it again only if it did not.',
   WENT_ALREADY: 'Only a mail that did not go can be sent again.',
   INVITATION_OVER: 'This invitation was already accepted or stopped.',
+  TEXT_NOT_KEPT: 'This mail carried a link that is kept nowhere: send a new link from its own page.',
 } as const
 export type MailRefusal = keyof typeof MAIL_REFUSALS
 

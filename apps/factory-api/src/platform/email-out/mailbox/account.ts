@@ -45,6 +45,8 @@ const settingsSchema = z.object({
   problemAt: z.string().nullable(),
   /** The mail service said "enough for today". */
   limitHitAt: z.string().nullable(),
+  /** When somebody was last told that the day is full (once a day: queue.ts sayFull). */
+  fullSaidAt: z.string().nullable().default(null),
 })
 export type MailboxSettings = z.infer<typeof settingsSchema>
 

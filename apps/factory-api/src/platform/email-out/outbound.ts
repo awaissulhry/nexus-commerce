@@ -71,7 +71,7 @@ import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
 import { isSignInProblem, MAILBOX_PROBLEMS, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
-import { heldWords, holdOf, recordStop } from './mailbox/queue'
+import { heldWords, holdOf, recordStop, sayFull } from './mailbox/queue'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -606,10 +606,13 @@ function emitStatus(tools: Pick<CommandTools, 'emit'>, row: { readonly id: strin
   )
 }
 
+/** Is the whole mail kept (its thread's message), so the worker can make it again? One sent in the process once may carry a link kept nowhere. */
+const isKept = (row: Pick<ClaimedOutbound, 'messageId'>, options: DeliverOptions): boolean => options.retry && row.messageId !== null
+
 /** The mail did not leave and cannot: FAILED, with why (in words, and as a code a page has words for). Inside a command. */
-async function fail(tools: CommandTools, row: ClaimedOutbound, reason: string, failureCode: EmailFailureCode | null = null): Promise<void> {
+async function fail(tools: CommandTools, row: ClaimedOutbound, options: DeliverOptions, reason: string, failureCode: EmailFailureCode | null = null): Promise<void> {
   const lastError = failureText(reason)
-  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError, failureCode, waitingFor: null, waitingSince: null }, select: { id: true } })
+  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError, failureCode, waitingFor: null, waitingSince: null, textKept: isKept(row, options) }, select: { id: true } })
   tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'FAILED', lastError, ...(failureCode ? { failureCode } : {}) } })
   emitStatus(tools, row, 'FAILED')
 }
@@ -620,9 +623,6 @@ function mailboxOfMail(row: ClaimedOutbound): Mailbox | null {
   const settings = account.provider === 'MAILBOX' ? settingsOf(account.settings) : null
   return settings ? { ...account, settings } : null
 }
-
-/** May this mail wait in the queue? Only one whose text is kept (its thread's message), sent by the worker. */
-const canWait = (row: ClaimedOutbound, options: DeliverOptions): boolean => options.retry && row.messageId !== null
 
 /** The mail stays in the queue until the mailbox may send it (mailbox/queue.ts lets it go). Inside a command. */
 async function wait(tools: CommandTools, row: ClaimedOutbound, waitingFor: EmailWaitReason): Promise<void> {
@@ -671,23 +671,24 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     }
     const suppressed = await suppressedAmong(tools.tx, [...row.to, ...row.cc, ...row.bcc])
     if (suppressed.size > 0) {
-      await fail(tools, row, `suppressed: ${suppressed.size} recipient(s) bounced or complained before`, 'BLOCKED_ADDRESS')
+      await fail(tools, row, options, `suppressed: ${suppressed.size} recipient(s) bounced or complained before`, 'BLOCKED_ADDRESS')
       return 'failed'
     }
     // The factory's own mailbox: paused, stopped, or the day's mails used up. The mail waits; one that cannot did not go.
     const mailbox = mailboxOfMail(row)
     const hold = mailbox && row.identity.status === 'ACTIVE' ? await holdOf(tools.tx, mailbox, row, tools.now) : null
     if (mailbox && hold) {
-      if (canWait(row, options)) {
+      if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox)
+      if (isKept(row, options)) {
         await wait(tools, row, hold)
         return 'settled'
       }
       const why = heldWords(hold, mailbox)
-      await fail(tools, row, why.words, why.code)
+      await fail(tools, row, options, why.words, why.code)
       return 'failed'
     }
     if (!identityReady(row.identity)) {
-      await fail(tools, row, 'the sending identity is disabled or not verified in SES', mailbox ? 'DISCONNECTED' : 'NO_MAILBOX')
+      await fail(tools, row, options, 'the sending identity is disabled or not verified in SES', mailbox ? 'DISCONNECTED' : 'NO_MAILBOX')
       return 'failed'
     }
     const { count } = await tools.tx.emailOutbound.updateMany({
@@ -746,7 +747,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       return null
     })
   }
-  const waits = failure.waitFor !== null && canWait(row, options)
+  const waits = failure.waitFor !== null && isKept(row, options)
 
   const again = options.retry && failure.retryable && row.attempts < MAX_SEND_ATTEMPTS
   await run({ name: 'email.recordFailure', input: { outboundId } }, async (tools) => {
@@ -760,7 +761,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       return null
     }
     if (!again) {
-      await fail(tools, { ...row, status: 'SENDING' }, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : failure.problem)
+      await fail(tools, { ...row, status: 'SENDING' }, options, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : failure.problem)
       return null
     }
     const lastError = failureText(failure.message)

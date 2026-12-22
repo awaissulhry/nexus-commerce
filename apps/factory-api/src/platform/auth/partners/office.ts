@@ -16,7 +16,6 @@ import { URGENT_MAX } from '@nexus/factory-domain/production-brand/urgency'
 import { dormantMarksWords, overQuotaWords, PRODUCTION_ROLE_NOT_OFFERED_WORDS } from '@nexus/factory-domain/production-brand/words'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
-import { refuseBlockedAddress } from '../invitations/blocked'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { setPortalCookies } from '../portal/cookies'
 import { mayHavePassword } from '../portal/password-set'
@@ -458,7 +457,8 @@ export async function answerInvitation(
 ) {
   const { result, replayed } = input.outcome
   const { invitation } = result
-  const mails = await auth.mailReady(input.tenantId)
+  // A blocked address is the same as no mail: the link is given by hand, never "sent".
+  const mails = await auth.mailReady(input.tenantId, invitation.email)
   const { token } = input.held
   if (replayed || !token) return { invitation, delivery: mails ? ('already_sent' as const) : ('link_given' as const) }
   const link = auth.link(WELCOME_PATH, token.value)
@@ -516,8 +516,6 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
   const person = await reachPerson(auth, request, party, userId)
   const stopped = person.status === 'DEACTIVATED' && person.lastSignInAt === null
   if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.')
-  // By mail only where it can arrive (invitations/blocked.ts); without mail the answer is a link by hand, as before.
-  if (await auth.mailReady(context.tenantId)) await request.withClient((client) => refuseBlockedAddress(client, person.email))
   const latest = await request.withClient((client) =>
     client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partnerRoleKeys: true, accessUntil: true } }),
   )
@@ -557,7 +555,7 @@ export async function signInLink(auth: OfficeAuth, request: FastifyRequest, part
   const party = await reachParty(request, partyId, 'partners.invite')
   requireStepUp(auth, request)
   const person = await reachPerson(auth, request, party, userId)
-  if (await auth.mailReady(context.tenantId)) throw new InvalidStateError(HAND_LINK_WORDS.mailWorks)
+  if (await auth.mailReady(context.tenantId, person.email)) throw new InvalidStateError(HAND_LINK_WORDS.mailWorks)
   requireFreshStepUp(auth, request)
   if (person.status !== 'ACTIVE' && !(person.status === 'INVITED' && person.invitation)) throw new InvalidStateError(HAND_LINK_WORDS.notNow)
   // Their address is held by somebody else: they cannot sign in until it is free and the invitation is sent again.

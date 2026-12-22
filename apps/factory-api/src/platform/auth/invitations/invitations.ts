@@ -79,7 +79,8 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   // owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): no mail can go → the link is answered ONCE to this administrator,
   // for them to give by hand, and only after a fresh code even where the company switched the step-up off. Read before
   // the command: its audit says so.
-  const byHand = !(await auth.mailReady(context.tenantId))
+  // The same where the address is blocked: a mail would never arrive.
+  const byHand = !(await auth.mailReady(context.tenantId, email))
   if (byHand) requireFreshStepUp(auth, request)
   let outcome
   try {
@@ -124,7 +125,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   // A repeat answers from the receipt: the first request already mailed (or showed) the link, and this token was never
   // stored: a link given by hand is never shown twice.
   if (outcome.replayed) return { invitation, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
-  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value) }
+  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value), because: (await auth.mailReady(context.tenantId)) ? ('BLOCKED_ADDRESS' as const) : ('NO_MAIL' as const) }
   const handed = await auth.deliver(
     {
       kind: 'invitation',

@@ -87,6 +87,7 @@ const OUTBOUND = {
   to: true,
   cc: true,
   bcc: true,
+  textKept: true,
   status: true,
   attempts: true,
   lastError: true,

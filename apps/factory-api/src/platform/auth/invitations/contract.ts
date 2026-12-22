@@ -35,6 +35,8 @@ export const inviteContract = defineContract({
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
       /** Only with `link`: the one-time accept link (72 hours). Never stored, never logged. */
       link: z.string().optional(),
+      /** Only with `link`: why no mail goes — none can, or this address is blocked. */
+      because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
     }),
   },
 })

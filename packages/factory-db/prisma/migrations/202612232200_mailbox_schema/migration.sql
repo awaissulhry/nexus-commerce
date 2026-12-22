@@ -6,6 +6,7 @@ ALTER TYPE "IntegrationProvider" ADD VALUE 'MAILBOX';
 
 -- AlterTable
 ALTER TABLE "EmailOutbound" ADD COLUMN     "failureCode" TEXT,
+ADD COLUMN     "textKept" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN     "waitingFor" "EmailWaitReason",
 ADD COLUMN     "waitingSince" TIMESTAMPTZ(3);
 

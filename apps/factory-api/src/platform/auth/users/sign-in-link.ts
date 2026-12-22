@@ -37,7 +37,7 @@ export async function makeSignInLink(auth: OfficeAuth, request: FastifyRequest, 
     throw new InvalidStateError(target.status === 'INVITED' ? 'This person has not joined yet: invite them again.' : `A ${target.status.toLowerCase()} person cannot sign in: no sign-in link.`)
   }
 
-  const byHand = !(await auth.mailReady(context.tenantId))
+  const byHand = !(await auth.mailReady(context.tenantId, target.email))
   // By hand: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
   if (byHand) requireFreshStepUp(auth, request)
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.

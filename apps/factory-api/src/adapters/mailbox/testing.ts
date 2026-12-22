@@ -26,6 +26,8 @@ export interface MailServerRules {
   offers: readonly string[]
   /** 587: does it offer encryption? */
   starttls: boolean
+  /** The ports closed on the way to it (an internet provider's doing). */
+  closed: readonly number[]
 }
 
 const RULES: MailServerRules = {
@@ -35,6 +37,7 @@ const RULES: MailServerRules = {
   afterMail: '250 2.0.0 OK  1766400000 made-up-queue-id - msmtp',
   offers: ['SIZE 35882577', '8BITMIME', 'AUTH LOGIN PLAIN XOAUTH2', 'ENHANCEDSTATUSCODES'],
   starttls: false,
+  closed: [],
 }
 
 export class MadeUpMailServer {
@@ -74,8 +77,9 @@ export class MadeUpMailServer {
   road(): SmtpRoad {
     const port = (this.#server.address() as AddressInfo).port
     return {
-      open: (_server, secure, signal) =>
+      open: (asked, secure, signal) =>
         new Promise((resolve, reject) => {
+          if (this.rules.closed.includes(asked.port)) return reject(Object.assign(new Error('nobody answers'), { code: 'ECONNREFUSED' }))
           if (secure) this.secured.opened++
           const socket = connect({ host: '127.0.0.1', port })
           socket.once('connect', () => resolve(socket))

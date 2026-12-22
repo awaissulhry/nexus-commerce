@@ -13,8 +13,11 @@ import {
   mailboxProblemOf,
   mailboxServerOf,
   mailTurnOf,
+  mostLimitOf,
+  portsToTry,
   nextTurnAt,
   OWN_MAILBOX_REPLY_DOMAIN,
+  startLimitOf,
   turnLimit,
   type SmtpPhase,
 } from './mailbox'
@@ -81,9 +84,17 @@ describe('the mails of a day', () => {
     expect(mailTurnOf({ templateKey: 'notifications.digest', onThread: false })).toBe('LAST')
     expect(mailTurnOf({ templateKey: 'portal.notification', onThread: false })).toBe('LAST')
     expect([turnLimit(400, 'FIRST'), turnLimit(400, 'NORMAL'), turnLimit(400, 'LAST')]).toEqual([400, 340, 280])
-    const at = (used: number, turn: 'FIRST' | 'NORMAL' | 'LAST', recipients = 1) => fitsToday({ used, dailyLimit: DEFAULT_DAILY_LIMIT, recipients, turn })
+    const at = (used: number, turn: 'FIRST' | 'NORMAL' | 'LAST', recipients = 1) => fitsToday({ used, dailyLimit: 400, recipients, turn })
     expect([at(279, 'LAST'), at(280, 'LAST'), at(339, 'NORMAL'), at(340, 'NORMAL'), at(399, 'FIRST'), at(400, 'FIRST')]).toEqual([true, false, true, false, true, false])
     expect(at(335, 'NORMAL', 6)).toBe(false) // every person a mail goes to counts
+  })
+
+  it('starts careful, and never lets a person go over what the mail service itself allows', () => {
+    const free = `owner@${['gmail', 'com'].join('.')}`
+    expect([startLimitOf('GMAIL', free), mostLimitOf('GMAIL', free)]).toEqual([DEFAULT_DAILY_LIMIT, 500])
+    expect([startLimitOf('GMAIL', 'orders@seed-a.example'), mostLimitOf('GMAIL', 'orders@seed-a.example')]).toEqual([500, 2_000]) // Google at work
+    expect([startLimitOf('OTHER', 'orders@seed-a.example'), mostLimitOf('OTHER', 'orders@seed-a.example')]).toEqual([DEFAULT_DAILY_LIMIT, 10_000])
+    expect([portsToTry('GMAIL', 465), portsToTry('OTHER', 587), portsToTry('OUTLOOK', 587)]).toEqual([[465, 587], [587, 465], [587]])
   })
 
   it('says when the next normal mail can go', () => {

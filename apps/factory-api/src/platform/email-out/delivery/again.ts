@@ -21,12 +21,12 @@ import { everyCustomerActor } from './log'
  * Who may: whoever reads the mail log and may send mail for that company (email.send): no right of its own.
  */
 
-type AgainRow = { readonly status: string; readonly messageId: string | null; readonly sentAt: Date | null; readonly sesMessageId: string | null; readonly to: readonly string[] }
+type AgainRow = { readonly status: string; readonly messageId: string | null; readonly sentAt: Date | null; readonly sesMessageId: string | null; readonly to: readonly string[]; readonly textKept: boolean }
 
-/** Is it a mail whose text is kept and which never left (nor lost its addresses to an erasure)? */
-export const canGoAgain = (row: AgainRow): boolean => row.status === 'FAILED' && row.messageId !== null && row.sentAt === null && row.sesMessageId === null && row.to.every(isAddress)
+/** Is it a mail whose whole text is kept and which never left (nor lost its addresses to an erasure)? One that carried a link is not. */
+export const canGoAgain = (row: AgainRow): boolean => row.status === 'FAILED' && row.messageId !== null && row.textKept && row.sentAt === null && row.sesMessageId === null && row.to.every(isAddress)
 
-const ROW = { id: true, companyId: true, status: true, threadId: true, messageId: true, sentAt: true, sesMessageId: true, to: true, cc: true, bcc: true, identityId: true, failureCode: true, recordType: true, recordId: true } as const satisfies Prisma.EmailOutboundSelect
+const ROW = { id: true, companyId: true, status: true, threadId: true, messageId: true, sentAt: true, sesMessageId: true, textKept: true, to: true, cc: true, bcc: true, identityId: true, failureCode: true, recordType: true, recordId: true } as const satisfies Prisma.EmailOutboundSelect
 const [queued, statusChanged] = emailEvents
 
 export async function sendAgain(caller: CommandCaller, mailId: string, body: { readonly twice?: boolean | undefined }, idempotencyKey?: string): Promise<{ id: string; from: string }> {
@@ -39,7 +39,7 @@ export async function sendAgain(caller: CommandCaller, mailId: string, body: { r
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ${mailId}::uuid FOR UPDATE`
     const row = await tx.emailOutbound.findUniqueOrThrow({ where: { id: mailId }, select: ROW })
-    if (!canGoAgain(row)) throw mailRefused('WENT_ALREADY')
+    if (!canGoAgain(row)) throw mailRefused(row.status === 'FAILED' && !row.textKept ? 'TEXT_NOT_KEPT' : 'WENT_ALREADY')
     if (row.failureCode === 'NOT_SURE' && body.twice !== true) throw mailRefused('MAY_ARRIVE_TWICE')
     const blocked = await suppressedAmong(tx, [...row.to, ...row.cc, ...row.bcc])
     if (blocked.size > 0) throw mailRefused('BLOCKED_ADDRESS')

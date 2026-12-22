@@ -83,10 +83,23 @@ export async function recordStop(tools: CommandTools, accountId: string, problem
     tools.audit({ action: 'email.mailboxSaid', recordType: 'IntegrationAccount', recordId: accountId, after: { problem, unchanged: true } })
     return
   }
-  await writeSettings(tx, mailbox, stops ? { problem, problemAt: toUtcIso(now) } : { limitHitAt: toUtcIso(now) })
+  await writeSettings(tx, mailbox, stops ? { problem, problemAt: toUtcIso(now) } : { limitHitAt: toUtcIso(now), fullSaidAt: toUtcIso(now) })
   if (stops) await markSenders(tx, accountId, 'FAILED', now)
   tools.audit({ action: 'email.mailboxSaid', recordType: 'IntegrationAccount', recordId: accountId, before: { problem: mailbox.settings.problem }, after: { problem } })
   tools.emit(eventFor(mailboxChanged, { subject: accountId, companyId: null, payload: { accountId, change: stops ? 'STOPPED' : 'LIMIT', problem } }))
+}
+
+/** How long nobody is told again that the day is full. */
+const FULL_SAID_MS = 20 * 60 * 60_000
+
+/** The first mail of a day that found no room any more: said once (a bell, a row on Today), so somebody can raise the limit. */
+export async function sayFull(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, { id }: Pick<Mailbox, 'id'>): Promise<void> {
+  const mailbox = await mailboxOf(tools.tx)
+  if (!mailbox || mailbox.id !== id) return
+  const { fullSaidAt } = mailbox.settings
+  if (fullSaidAt && tools.now.getTime() - Date.parse(fullSaidAt) < FULL_SAID_MS) return
+  await writeSettings(tools.tx, mailbox, { fullSaidAt: toUtcIso(tools.now) })
+  tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: 'LIMIT', problem: 'DAILY_LIMIT' } }))
 }
 
 /** The waiting mails that may go now, oldest first, while the day has room: back to the worker. Inside a command. */
@@ -116,7 +129,7 @@ export async function endWaiting(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'
   const { tx, now } = tools
   const rows = await tx.emailOutbound.findMany({ where: { AND: [{ status: 'QUEUED', waitingFor: { not: null } }, where] }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, waitingFor: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], take: 500 })
   for (const row of rows) {
-    await tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null }, select: { id: true } })
+    await tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null, textKept: true }, select: { id: true } })
     tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'QUEUED', waitingFor: row.waitingFor }, after: { status: 'FAILED', failureCode: code } })
     tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' satisfies OutboundStatus } }))
   }

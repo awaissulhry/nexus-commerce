@@ -8,7 +8,8 @@
 --                        it is DISABLED (disconnected) it keeps no key. No other provider's account is looked at.
 --   EmailOutbound        waitingFor and waitingSince: both or neither, only while the mail is QUEUED; a failure code only on a mail
 --                        that failed. REDEFINED (word for word but for the lines marked Mailbox): `factory_email_outbound_guard`
---                        (its latest body, 202611170401_threads_composer_th_guards): FAILED -> QUEUED for a mail that never left.
+--                        (its latest body, 202611170401_threads_composer_th_guards): FAILED -> QUEUED for a mail that never left
+--                        and whose whole text is kept (textKept): never one that carried a link kept nowhere.
 
 CREATE UNIQUE INDEX "IntegrationAccount_one_mailbox" ON "IntegrationAccount" ("tenantId") WHERE "provider" = 'MAILBOX';
 
@@ -104,6 +105,10 @@ BEGIN
   IF OLD."status" = 'FAILED' AND NEW."status" = 'QUEUED' THEN
     IF OLD."sentAt" IS NOT NULL OR OLD."sesMessageId" IS NOT NULL THEN
       RAISE EXCEPTION 'email: mail % left before; it is not sent again as the same mail', OLD."id"
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF NOT OLD."textKept" THEN
+      RAISE EXCEPTION 'email: mail % carried what is kept nowhere (a link); it is not sent again as it was', OLD."id"
         USING ERRCODE = 'restrict_violation';
     END IF;
     sent_again := true;

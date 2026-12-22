@@ -169,7 +169,7 @@ export async function inviteAccountant(app: FastifyInstance, request: FastifyReq
   const template = partnerTemplateOf(ACCOUNTANT_ROLE_KEY)!
   const choice: AccessChoice = { kind: 'GUEST', roleKey: ACCOUNTANT_ROLE_KEY, capabilities: [...template.capabilities.byDefault], accessUntil: new Date(body.accessUntil) }
   // Glitch hunt C1 (platform/auth/partners/hand-link.ts): no mail can go → the sign-in link is answered ONCE, after a fresh code.
-  const byHand = !(await auth.mailReady(context.tenantId))
+  const byHand = !(await auth.mailReady(context.tenantId, email))
   if (byHand) requireFreshStepUp(auth, request)
   const minted: { token: ReturnType<typeof handLinkToken> | null } = { token: null }
   const outcome = await auth.command(

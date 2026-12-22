@@ -231,6 +231,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'DESIGNER_WAITS.DESIGN': 'The design of {name} for {customer} is ready ({number}): look and send it.',
   'DESIGNER_WAITS.ASK': '{name} asks to write to {customer} ({number}).',
   'DESIGNER_WAITS.blocks': 'The customer gets nothing of it until you answer.',
+  // The factory's own mailbox lets no mail out.
+  'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
+  'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
+  'MAIL_STOPPED.LIMIT': "Today's mails from {address} are used up.",
+  'MAIL_STOPPED.LIMIT.blocks': 'New mails wait and go by themselves. You can raise the limit on Connections.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
@@ -282,6 +287,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.WORK_ORDER_CHANGE.workorders_manage': 'You manage this work order at its site, for its customer.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
+  'why.MAIL_STOPPED.integrations_manage': 'You manage the connections of the factory.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
@@ -548,6 +554,12 @@ export function designerWaitsWords(facts: { readonly what: 'MESSAGE' | 'DESIGN' 
   const { what, ...base } = facts
   return { sentence: phrase(what === 'MESSAGE' ? 'DESIGNER_WAITS.MESSAGE' : what === 'DESIGN' ? 'DESIGNER_WAITS.DESIGN' : 'DESIGNER_WAITS.ASK', base), blocks: phrase('DESIGNER_WAITS.blocks') }
 }
+
+/** The factory's own mailbox lets no mail out: its service refuses the password, or the day's mails are used up. */
+export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'LIMIT'; readonly address: string }): RowWords => ({
+  sentence: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN' : 'MAIL_STOPPED.LIMIT', { address: facts.address }),
+  blocks: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN.blocks' : 'MAIL_STOPPED.LIMIT.blocks'),
+})
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */
 export function workOrderChangeWords(facts: { readonly kind: 'LOWER_TO_ORDER' | 'MAKE_MORE'; readonly number: string | null; readonly order: string; readonly cells: string; readonly extra: string | null }): RowWords {
