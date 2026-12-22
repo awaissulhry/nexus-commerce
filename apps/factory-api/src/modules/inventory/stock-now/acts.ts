@@ -16,7 +16,7 @@ import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { reverseGroup, UNDO_NOTE as ISSUE_UNDO_NOTE } from '../issue/issue'
 import { mayPick } from '../issue/picking'
 import { readAtWorkOrders, readPickHeader, shortAtWork, type Reader } from '../issue/store'
-import { assertWholeWarehouse, assertWholeWarehouseList, mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
+import { assertWholeWarehouseList, mayAt, officeContextOf, reachesWholeWarehouse, stockContextOf, type StockContext } from '../ledger/access'
 import { reopenScrappedHide } from '../ledger/moves'
 import { askCountBack, COUNT_BACK_ASKED } from './count-back'
 import { LEDGER_SELECT, maySayGood, postMoves } from '../ledger/post-moves'
@@ -273,15 +273,28 @@ const WHY: Readonly<Record<string, string>> = {
 }
 const refuse = (why: string): DomainError => new DomainError(why === 'MAY_NOT' ? 'forbidden' : 'conflict', WHY[why] ?? why, [{ path: `refusal/${why}`, message: WHY[why] ?? why }])
 
+const unknownAct = () => new NotFoundError('Nothing of this kind happened here.')
+
+/**
+ * The brand wall of an act, before any other word about it: every work order of it is one this person reaches, and a move without work asks for
+ * the whole warehouse. Else it is an act nobody knows: that it is there, or what became of it, is not said.
+ */
+async function assertReachesAct(db: Reader, context: StockContext, permission: Permission, moves: readonly MoveRow[]): Promise<void> {
+  if (context.audience === 'office' && moves.some((move) => !move.workOrderId && !reachesWholeWarehouse(actorOf(context), permission, move))) throw unknownAct()
+  for (const id of unique(moves.map((move) => move.workOrderId))) {
+    const header = await readPickHeader(db, id)
+    if (!header || !mayPick(context, permission, header)) throw unknownAct()
+  }
+}
+
 /** POST /inventory/now/acts/:moveId/back: any move of the act names it. */
 export async function takeActBack(caller: CommandCaller, moveId: string, body: { readonly note?: string | null | undefined }, idempotencyKey?: string) {
   const context = stockContextOf(caller)
   const now = serverClock.now()
   const seen = isUuid(moveId) ? await caller.withClient((client) => client.stockMove.findUnique({ where: { id: moveId }, select: MOVE })) : null
-  if (!seen) throw new NotFoundError('Nothing of this kind happened here.')
+  if (!seen) throw unknownAct()
   const permission = context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, seen) ? INVENTORY_REVERSE : (RIGHT_OF[actKindOf(seen.reason)] ?? INVENTORY_REVERSE)
-  if (!mayAt(context, permission, seen)) throw new NotFoundError('Nothing of this kind happened here.')
-  if (!seen.workOrderId) assertWholeWarehouse(context, permission, seen)
+  if (!mayAt(context, permission, seen)) throw unknownAct()
   const note = body.note?.trim() || NO_WORD
   const base = `${ACT_BACK_COMMAND}:${idempotencyKey ?? `g-${newId()}`}`
   const { result } = await runCommand(
@@ -291,11 +304,7 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       const { tx } = tools
       const moves = (await wholeActs(tx, [seen.siteId], [keyOf(seen)])).get(keyOf(seen)) ?? [seen]
       const first = moves[0]!
-      // The brand wall before any other word: every work order of the act is one this person reaches, or nothing of this kind happened here.
-      for (const id of unique(moves.map((move) => move.workOrderId))) {
-        const header = await readPickHeader(tx, id)
-        if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
-      }
+      await assertReachesAct(tx, context, permission, moves)
       const facts = await contextOfActs(tx, context, [moves])
       const count = facts.counts.get(first.id)
       if (count) await tx.$queryRaw`SELECT id FROM "StockCount" WHERE id = ${count.id}::uuid FOR UPDATE`
@@ -327,7 +336,7 @@ async function workBack(tools: CommandTools, context: StockContext, permission: 
   const sorted = [...parts.values()].sort((a, b) => (a.workOrderId! < b.workOrderId! ? -1 : a.workOrderId! > b.workOrderId! ? 1 : a.id < b.id ? -1 : 1))
   for (const [index, move] of sorted.entries()) {
     const header = await readPickHeader(tools.tx, move.workOrderId!)
-    if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
+    if (!header || !mayPick(context, permission, header)) throw unknownAct()
     const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}`, own })
     out.push(...reversal.moves.map((row) => row.id))
   }
