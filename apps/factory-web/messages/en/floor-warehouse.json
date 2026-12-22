@@ -148,7 +148,8 @@
     "missing": "Missing: {thing}, {quantity}.",
     "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
     "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
-    "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more."
+    "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more.",
+    "customer": "A customer's material came for order {order}: {things}. It is not kept by lots, so it is not taken in. It lies at the door."
   },
   "undo": {
     "label": "Undo",
@@ -269,5 +270,25 @@
     "empty": "Type a number",
     "ok": "OK"
   },
-  "noOrder": "Something came without an order"
+  "noOrder": "Something came without an order",
+  "customer": {
+    "row": "A customer gives material",
+    "for": "for order {order}",
+    "who": "A customer's material",
+    "isIn": "The customer's material is in",
+    "note": "It belongs to the customer and is only for this order. The numbers are what was agreed. Change only what is different.",
+    "office": {
+      "title": "Did this come?",
+      "what": "The office has to take it in: it is not kept by lots, so nobody can see later whose it is. Leave it at the door.",
+      "press": "Yes, tell the office"
+    }
+  },
+  "hole": {
+    "press": "It has a hole",
+    "written": "It is written on the hide. The cutter and the office see it.",
+    "photo": "Photo of the hole",
+    "photoSent": "The photo is with the hide",
+    "photoFailed": "The photo was not sent. Try again",
+    "failed": "It was not written. Try again"
+  }
 }

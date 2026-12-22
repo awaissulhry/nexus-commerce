@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Camera, Check, CircleAlert, CloudOff, CloudUpload, Info, Layers, Lock, Minus, Plus, RotateCcw, TriangleAlert, Truck, Warehouse } from 'lucide-react'
+import { Camera, Check, CircleAlert, CloudOff, CloudUpload, Info, Layers, Lock, Megaphone, Minus, Plus, RotateCcw, TriangleAlert, Truck, Warehouse } from 'lucide-react'
 import { FloorButton, QuantityPad } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -58,7 +58,7 @@ export type DeliveryAction =
   | { readonly type: 'badClose' }
   | { readonly type: 'fault'; readonly lineId: string; readonly fault: NotGoodFault }
   | { readonly type: 'badStep'; readonly lineId: string; readonly by: 1 | -1 }
-  | { readonly type: 'photo' | 'photosAgain' | 'take' | 'undo' | 'putAway' | 'home' | 'retry' }
+  | { readonly type: 'photo' | 'photosAgain' | 'take' | 'undo' | 'putAway' | 'home' | 'retry' | 'forOffice' }
 
 const nameOf = (line: DeliveryLine): string => [line.name, line.colour].filter(Boolean).join(' · ')
 
@@ -72,7 +72,9 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
   const badLine = model.badPad ? (page?.lines.find((entry) => entry.id === model.badPad) ?? null) : null
   const areaLine = model.area ? (page?.lines.find((entry) => entry.id === model.area) ?? null) : null
   const tu = useT('floor-issue')
-  const maybe = page?.lines.filter(mayBeBad) ?? []
+  // What is wrong with a customer's own goods is the office's talk with the customer: tell it, nothing is claimed of a supplier.
+  const maybe = page && !page.customer ? page.lines.filter(mayBeBad) : []
+  const from = page?.customer ? t('customer.who') : (page?.order.supplier ?? '')
   const foot = done ? (
     <div className="fw-wh-foot">
       {model.undoOpen ? (
@@ -80,7 +82,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
           <span className="fw-wh-undo-words">
             <Check aria-hidden="true" />
             <span>
-              <strong>{t('delivery.isIn', { supplier: page?.order.supplier ?? '' })}</strong>
+              <strong>{page?.customer ? t('customer.isIn') : t('delivery.isIn', { supplier: from })}</strong>
               {!model.online ? <small>{t('undo.needsNetwork')}</small> : null}
             </span>
           </span>
@@ -99,7 +101,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
         </FloorButton>
       )}
     </div>
-  ) : model.state === 'ready' && page && state ? (
+  ) : model.state === 'ready' && page && state && page.lines.length > 0 ? (
     <div className="fw-wh-foot">
       {state.kind === 'held' || !model.online ? <p className="fw-wh-sub">{t(!model.online ? 'delivery.needsNetwork' : `delivery.held.${state.kind === 'held' ? state.why : 'nothing'}`)}</p> : null}
       <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={!model.online ? t('delivery.needsNetwork') : state.kind === 'held' ? t(`delivery.held.${state.why}`) : model.busy ? t('busy') : null} onClick={() => onAction({ type: 'take' })}>
@@ -148,7 +150,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
                 <h1>
-                  <bdi>{page.order.supplier}</bdi>
+                  <bdi>{from}</bdi>
                 </h1>
                 <Truck aria-hidden="true" />
               </div>
@@ -157,25 +159,48 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
                 {page.order.due ? ` · ${t('delivery.due', { day: floorDate(`${page.order.due}T12:00:00.000Z`, { locale }) })}` : ''}
               </p>
             </section>
-            <ul className="fw-wh-lines" aria-label={t('delivery.lines')}>
-              {page.lines.map((entry) => (
-                <CameRow key={entry.id} line={entry} came={model.came} locale={locale} onAction={onAction} />
-              ))}
-            </ul>
-            <div className="fw-wh-two">
-              <FloorButton size="lg" variant="secondary" icon={<Camera />} heldReason={!model.online ? t('delivery.needsNetwork') : null} onClick={() => onAction({ type: 'photo' })}>
-                {model.photos > 0 ? fw('delivery.photos', { count: model.photos }) : fw('delivery.photo')}
-              </FloorButton>
-              {maybe.length > 0 ? (
-                <FloorButton size="lg" variant="secondary" className="fw-wh-bad" icon={<TriangleAlert />} onClick={() => onAction({ type: 'bad', ...(maybe.length === 1 ? { lineId: maybe[0]!.id } : {}) })}>
-                  {fw('delivery.bad')}
-                </FloorButton>
-              ) : null}
-            </div>
-            <p className="fw-wh-note">
-              <Info aria-hidden="true" />
-              {t('delivery.note')}
-            </p>
+            {(page.forOffice ?? []).length > 0 ? (
+              <section className="fw-wh-ask">
+                <strong>{t('customer.office.title')}</strong>
+                {page.forOffice!.map((thing) => (
+                  <bdi key={thing}>{thing}</bdi>
+                ))}
+                <span className="fw-wh-sub">{t('customer.office.what')}</span>
+                {model.told ? (
+                  <p className="fw-wh-told" role="status">
+                    {t(model.told === 'told' ? 'tell.told' : model.told === 'saved' ? 'tell.saved' : model.told === 'sending' ? 'busy' : 'delivery.notTold')}
+                  </p>
+                ) : null}
+                {model.told === null || model.told === 'failed' ? (
+                  <FloorButton size="lg" variant="primary" block icon={<Megaphone />} onClick={() => onAction({ type: 'forOffice' })}>
+                    {fw('customer.office.press')}
+                  </FloorButton>
+                ) : null}
+              </section>
+            ) : null}
+            {page.lines.length > 0 ? (
+              <>
+                <ul className="fw-wh-lines" aria-label={t('delivery.lines')}>
+                  {page.lines.map((entry) => (
+                    <CameRow key={entry.id} line={entry} came={model.came} locale={locale} onAction={onAction} />
+                  ))}
+                </ul>
+                <div className="fw-wh-two">
+                  <FloorButton size="lg" variant="secondary" icon={<Camera />} heldReason={!model.online ? t('delivery.needsNetwork') : null} onClick={() => onAction({ type: 'photo' })}>
+                    {model.photos > 0 ? fw('delivery.photos', { count: model.photos }) : fw('delivery.photo')}
+                  </FloorButton>
+                  {maybe.length > 0 ? (
+                    <FloorButton size="lg" variant="secondary" className="fw-wh-bad" icon={<TriangleAlert />} onClick={() => onAction({ type: 'bad', ...(maybe.length === 1 ? { lineId: maybe[0]!.id } : {}) })}>
+                      {fw('delivery.bad')}
+                    </FloorButton>
+                  ) : null}
+                </div>
+                <p className="fw-wh-note">
+                  <Info aria-hidden="true" />
+                  {t(page.customer ? 'customer.note' : 'delivery.note')}
+                </p>
+              </>
+            ) : null}
           </>
         ) : null}
       </div>

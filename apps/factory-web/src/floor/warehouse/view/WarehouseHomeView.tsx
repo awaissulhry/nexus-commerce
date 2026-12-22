@@ -41,6 +41,7 @@ export type WarehouseHomeAction =
   | { readonly type: 'putAway'; readonly task: WarehouseTask | null }
   | { readonly type: 'send' }
   | { readonly type: 'comesBack' }
+  | { readonly type: 'customer'; readonly id: string }
   | { readonly type: 'noOrder' }
   | { readonly type: 'count'; readonly code: string; readonly countId: string }
   | { readonly type: 'all' }
@@ -140,7 +141,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
 /** A number is never cut at its line: it is read against a label. */
 const whole = (code: string): string => code.replaceAll('-', '-\u2060')
 
-const keyOf = (entry: Todo): string => (entry.kind === 'give' ? `give-${entry.row.workOrderId}` : entry.kind === 'delivery' ? `delivery-${entry.row.id}` : entry.kind === 'count' ? `count-${entry.row.countId}-${entry.row.locationId}` : entry.kind)
+const keyOf = (entry: Todo): string => (entry.kind === 'give' ? `give-${entry.row.workOrderId}` : entry.kind === 'delivery' ? `delivery-${entry.row.id}` : entry.kind === 'customer' ? `customer-${entry.row.id}` : entry.kind === 'count' ? `count-${entry.row.countId}-${entry.row.locationId}` : entry.kind)
 
 function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; readonly number: boolean; readonly locale: string; readonly rtl: boolean; readonly onAction: (action: WarehouseHomeAction) => void }) {
   const t = useT(WAREHOUSE_NS)
@@ -182,6 +183,17 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
         />
       )
     }
+    case 'customer':
+      return (
+        <TodoRow
+          icon={<PackageOpen />}
+          tone="blue"
+          rtl={rtl}
+          title={t('customer.row')}
+          sub={[t('customer.for', { order: whole(entry.row.number) }), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first].join(' · ')}
+          onOpen={() => onAction({ type: 'customer', id: entry.row.id })}
+        />
+      )
     case 'comesBack':
       return <TodoRow icon={<PackageOpen />} tone="blue" rtl={rtl} title={t('back.row', { count: entry.count })} sub={t('back.sub')} onOpen={() => onAction({ type: 'comesBack' })} />
     case 'putAway': {

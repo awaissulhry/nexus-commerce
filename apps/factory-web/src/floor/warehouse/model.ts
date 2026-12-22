@@ -17,6 +17,8 @@ export const givePath = (workOrderId: string): string => `/floor/give?work=${enc
 export type Todo =
   | { readonly kind: 'give'; readonly row: GiveRow }
   | { readonly kind: 'delivery'; readonly row: NonNullable<WarehouseHome['comesIn']>['rows'][number] }
+  /** What a customer gives for its own order: by the order's number, never by the customer's name. */
+  | { readonly kind: 'customer'; readonly row: { readonly id: string; readonly number: string; readonly things: number; readonly first: string } }
   | { readonly kind: 'comesBack'; readonly count: number }
   | { readonly kind: 'putAway'; readonly count: number; readonly first: NonNullable<WarehouseHome['putAway']>['tasks'][number]; readonly more: boolean }
   | { readonly kind: 'send'; readonly boxes: number; readonly more: boolean }
@@ -32,6 +34,7 @@ export function todoOf(home: WarehouseHome): Todo[] {
   return [
     ...give.filter((row) => !row.nothingHere).map((row): Todo => ({ kind: 'give', row })),
     ...(home.comesIn?.rows ?? []).map((row): Todo => ({ kind: 'delivery', row })),
+    ...(home.comesIn?.customers ?? []).map((row): Todo => ({ kind: 'customer', row })),
     ...(home.comesBack ? [{ kind: 'comesBack', count: home.comesBack } as const] : []),
     ...(tasks.length > 0 ? [{ kind: 'putAway', count: tasks.length, first: tasks[0]!, more: home.putAway!.more } as const] : []),
     ...(home.send && home.send.boxes > 0 ? [{ kind: 'send', boxes: home.send.boxes, more: home.send.more } as const] : []),

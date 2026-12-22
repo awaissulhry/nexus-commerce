@@ -15,6 +15,7 @@ import { useTaskInbox } from '../mywork/warehouse/use-inbox'
 import { forgetHand, keptHand, moveOrKeep, scanForMove, undoMove } from './api'
 import { takeHandedTask } from './handoff'
 import { fromOf, moveBody, padOf, placeActOf, placeHeld, taskOfMove, undoKept, undoLeftMs, undoOpen, type MoveLast, type MoveScan } from './model'
+import { HideHole } from '../../warehouse/hole/HideHole'
 import { MoveView, type MoveAction, type MoveProblem, type MoveStep } from './view/MoveView'
 
 /**
@@ -326,6 +327,7 @@ export function FloorMove() {
         online,
         held: me.notice.blocksScans,
         step: may ? step : { kind: 'noPermission' },
+        extra: scan?.hand.hide && store.device?.device.mode === 'PHONE' ? <HideHole key={scan.hand.hide.id} hide={scan.hand.hide} api={api} online={online} onSignedOut={() => void sessionEnded()} /> : null,
         tasks: inbox.shown ? moveTasks(inbox.shown) : null,
         tasksAsOf: inbox.asOf,
         tasksProblem: inbox.shown ? null : inbox.problem,

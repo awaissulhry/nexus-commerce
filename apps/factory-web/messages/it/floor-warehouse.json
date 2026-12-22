@@ -148,7 +148,8 @@
     "missing": "Manca: {thing}, {quantity}.",
     "bad": "Non va: {thing}, {quantity}, bloccato in {place}.",
     "delivery": "Consegna {order} di {supplier} ({number}): {trouble}",
-    "back": "La consegna {order} ({number}) è stata ripresa alla porta: quello che ho scritto non vale più."
+    "back": "La consegna {order} ({number}) è stata ripresa alla porta: quello che ho scritto non vale più.",
+    "customer": "È arrivato materiale di un cliente per l’ordine {order}: {things}. Non è gestito a lotti, quindi non è stato preso in carico. È all’ingresso."
   },
   "undo": {
     "label": "Annulla",
@@ -269,5 +270,25 @@
     "empty": "Scrivi un numero",
     "ok": "OK"
   },
-  "noOrder": "È arrivato qualcosa senza ordine"
+  "noOrder": "È arrivato qualcosa senza ordine",
+  "customer": {
+    "row": "Un cliente dà del materiale",
+    "for": "per l’ordine {order}",
+    "who": "Materiale di un cliente",
+    "isIn": "Il materiale del cliente è dentro",
+    "note": "È del cliente ed è solo per questo ordine. I numeri sono quelli concordati. Cambia solo ciò che è diverso.",
+    "office": {
+      "title": "È arrivato questo?",
+      "what": "Deve prenderlo in carico l’ufficio: non è gestito a lotti, quindi dopo non si vede di chi è. Lascialo all’ingresso.",
+      "press": "Sì, dillo all’ufficio"
+    }
+  },
+  "hole": {
+    "press": "Ha un buco",
+    "written": "È scritto sulla pelle. Lo vedono chi taglia e l’ufficio.",
+    "photo": "Foto del buco",
+    "photoSent": "La foto è con la pelle",
+    "photoFailed": "La foto non è partita. Riprova",
+    "failed": "Non è stato scritto. Riprova"
+  }
 }

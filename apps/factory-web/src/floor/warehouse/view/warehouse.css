@@ -95,6 +95,10 @@ div.fw-wh-line-press {
   font-weight: var(--nds-font-weight-semibold);
 }
 
+.fw-wh-hole {
+  display: grid;
+  gap: var(--nds-space-8);
+}
 .fw-wh-put {
   display: grid;
   gap: var(--nds-space-10);

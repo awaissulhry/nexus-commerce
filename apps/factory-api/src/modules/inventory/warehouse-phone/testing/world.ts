@@ -12,6 +12,7 @@ import { seed as seedAndon } from '../../../../../../../packages/factory-db/seed
 import { seed as seedNumbering } from '../../../../../../../packages/factory-db/seed/numbering'
 import { seed as seedProduction } from '../../../../../../../packages/factory-db/seed/production'
 import { seed as seedReasons } from '../../../../../../../packages/factory-db/seed/reasons'
+import { seed as seedOrdersDepth } from '../../../../../../../packages/factory-db/seed/sales-orders-depth'
 import { seedUuid } from '../../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../../core/context'
@@ -56,7 +57,8 @@ const SESSIONS: Record<string, SessionContext> = {
   settler: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['inventory.stock.view', 'inventory.receive', 'inventory.discrepancies.manage', 'inventory.adjust', 'inventory.issue', 'inventory.transfer', 'inventory.locations.view'], companies: 'all', sites: 'all', parties: 'all' }] },
 }
 
-export async function warehouseWorld(label: string) {
+/** `customers`: with the orders whose customer gives material of its own. */
+export async function warehouseWorld(label: string, more: { readonly customers?: boolean } = {}) {
   const db: MigratedDatabase = await migratedDatabase(label)
   const database: FactoryDatabase = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
@@ -66,6 +68,7 @@ export async function warehouseWorld(label: string) {
     await seedNumbering({ db: database, namespace })
     await seedReasons({ db: database, namespace })
     await seedAndon({ db: database, namespace })
+    if (more.customers) await seedOrdersDepth({ db: database, namespace })
   }
   await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-ZIP-60', 'name', 'Seed zip black, 60 cm', 'kind', 'TRIM', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'purchaseFactor', '1', 'consumptionUom', 'PCS', 'consumptionFactor', '1', 'standardCost', '1.2'))).* FROM "Item" i WHERE i.id = $2`, [ZIP, A.lining])
   await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, 'A3-2', 'rack A', 'BIN')`, [RACK, A.tenant, A.companyA, A.siteA1])

@@ -90,7 +90,7 @@ export interface TakeInBody {
   }[]
 }
 
-const keyFor = (name: string, key: string): string => `${name}.${createHash('sha256').update(key).digest('hex').slice(0, 48)}`
+export const keyFor = (name: string, key: string): string => `${name}.${createHash('sha256').update(key).digest('hex').slice(0, 48)}`
 
 /** POST /inventory/warehouse-phone/deliveries/:orderId */
 export async function takeIn(caller: CommandCaller & { readonly log?: { warn(details: object, message: string): void } }, orderId: string, body: TakeInBody, idempotencyKey: string | undefined) {
@@ -225,10 +225,11 @@ export async function takeDeliveryBack(caller: CommandCaller, receiptId: string,
   const context = receiverOf(caller)
   const now = serverClock.now()
   const seen = await caller.withClient(async (db) => {
-    const receipt = isUuid(receiptId) ? await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, number: true, companyId: true, siteId: true, status: true, version: true, createdAt: true, createdById: true } }) : null
+    const receipt = isUuid(receiptId) ? await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, number: true, companyId: true, siteId: true, status: true, version: true, kind: true, createdAt: true, createdById: true } }) : null
     if (!receipt || receipt.siteId !== context.siteId) return null
     const moves = await readReceiptMoves(db, receipt.id)
-    const own = moves.length > 0 && (await db.stockMove.count({ where: { id: { in: moves.map((move) => move.id) }, deviceId: context.deviceId, createdById: context.actorId } })) === moves.length
+    // What a customer gave was written by the system for the worker: the receipt names who took it in.
+    const own = receipt.kind === 'CUSTOMER_SUPPLIED' ? receipt.createdById === context.actorId : moves.length > 0 && (await db.stockMove.count({ where: { id: { in: moves.map((move) => move.id) }, deviceId: context.deviceId, createdById: context.actorId } })) === moves.length
     return { receipt, own, blockers: receipt.status === 'POSTED' ? await blockersOf(db, moves) : null }
   })
   if (!seen || !can(actorOf(context), INVENTORY_RECEIVE, { companyId: seen.receipt.companyId, siteId: seen.receipt.siteId })) throw new NotFoundError('Goods receipt not found.')
