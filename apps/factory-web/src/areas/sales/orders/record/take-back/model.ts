@@ -45,7 +45,7 @@ export function confirmLeaves(read: TakeBacks, f: Translate): string[] {
 
 /** What a take-back leaves as it is, said before the press; nothing: one press is enough. */
 export const leavesOf = (act: Pick<TakeBackAct, 'kind'>, read: TakeBacks, f: Translate): string[] =>
-  act.kind === 'CONFIRM' ? confirmLeaves(read, f) : act.kind === 'CANCEL' ? [f('tb.leaves.cancelled'), ...(read.confirm.teamsStay ? [f('tb.leaves.teams')] : [])] : []
+  act.kind === 'CONFIRM' ? confirmLeaves(read, f) : act.kind === 'CANCEL' ? [f('tb.leaves.cancelled'), ...(read.confirm.teamsStay ? [f('tb.leaves.teams')] : [])] : act.kind === 'CLOSE' && read.asksEnded > 0 ? [f('tb.leaves.asks', { count: read.asksEnded })] : []
 
 /** The second step (words, or what it leaves) is asked only when there is something to say or a reason to write; else one press takes it back. */
 export const needsWindow = (act: TakeBackAct, leaves: readonly string[]): boolean => act.door.asksReason || leaves.length > 0

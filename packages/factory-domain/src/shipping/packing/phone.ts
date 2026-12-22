@@ -25,12 +25,14 @@ export interface BoxOrderFacts {
   readonly mine: boolean
   readonly packed: number
   readonly createdAt: string
+  /** Every piece is in and a paper of the law is missing: there is nothing to do for a packer now. */
+  readonly waits: boolean
 }
 
-/** The box I am packing, then the first to leave, then the one that is begun, then the oldest. */
+/** What needs hands first; of these the box I am packing, then the first to leave, then the one that is begun, then the oldest. */
 export function compareBoxes(a: BoxOrderFacts, b: BoxOrderFacts): number {
   const day = (value: BusinessDate | null) => value ?? '9999-12-31'
-  return Number(b.mine) - Number(a.mine) || day(a.day).localeCompare(day(b.day)) || Number(b.packed > 0) - Number(a.packed > 0) || a.createdAt.localeCompare(b.createdAt)
+  return Number(a.waits) - Number(b.waits) || Number(b.mine) - Number(a.mine) || day(a.day).localeCompare(day(b.day)) || Number(b.packed > 0) - Number(a.packed > 0) || a.createdAt.localeCompare(b.createdAt)
 }
 
 // ---- a closed box opened again ----------------------------------------------------------------------------------------------------

@@ -4,7 +4,7 @@
  */
 
 /**
- *   NOT_NEEDED  every piece is a product as it is: nobody draws anything
+ *   NOT_NEEDED  every piece is a product as it is: nobody draws anything (mustBeDrawn)
  *   NOBODY      something must be drawn, and nobody has it
  *   DESIGNER    a designer has it (also again, once a change was passed on to them)
  *   OFFICE      the designer is ready: the office looks at it and sends it
@@ -14,6 +14,12 @@
  */
 export const DESIGN_STEPS = ['NOT_NEEDED', 'NOBODY', 'DESIGNER', 'OFFICE', 'CUSTOMER', 'CHANGE', 'YES'] as const
 export type DesignStep = (typeof DESIGN_STEPS)[number]
+
+/**
+ * ONE rule before and after the Confirm: a line must be drawn while it names no product of ours, or names the customer's own design that is still
+ * being drawn. A product as it is needs no drawing, so nothing of it waits for a mockup.
+ */
+export const mustBeDrawn = (style: { readonly status: string; readonly brandPartyId: string | null } | null): boolean => style === null || (style.brandPartyId !== null && style.status === 'DRAFT')
 
 export interface DesignFacts {
   /** Something of the order is no product of ours yet: it must be drawn. */

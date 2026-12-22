@@ -157,7 +157,8 @@ model ChatMention {
 
 /// "Delete for everyone" (owr-b-1 a.1; S1's ask (4); D1 a: the text stays in the database; only the owner still reads it, and
 /// both privacy notices say so): one mark per message, who and when. A portal person erases only a message of their own party
-/// (one it posted or sent: INBOUND, author PARTY); an office person any message (the right is the API's: the owner role).
+/// (one it posted or sent: INBOUND, author PARTY); an office person any message (the right is the API's: the owner role, or its writer); a
+/// worker only a message they wrote.
 /// partyId is the message's own when shared (the portal read masks it). Never changed or removed.
 /// @append-only
 model MessageErasure {
@@ -168,14 +169,16 @@ model MessageErasure {
   /// The message's party: set exactly when the message is shared (MessageErasure_check), then the message's own (the second
   /// reference pins it).
   partyId   String?  @db.Uuid
-  /// Who erased it: an active office person, or an active portal person of the message's party.
-  byId      String   @db.Uuid
+  /// Who erased it: an active office person, or an active portal person of the message's party; null: a worker (byWorkerId).
+  byId      String?  @db.Uuid
+  /// The worker who erased their own message (its own author, as the message names them: the guard); null: a person of the office or the portal.
+  byWorkerId String? @db.Uuid
   at        DateTime @default(now()) @db.Timestamptz(3)
 
   thread        Thread   @relation("MessageErasureThread", fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   message       Message  @relation("MessageErasureMessage", fields: [tenantId, threadId, messageId], references: [tenantId, threadId, id], onDelete: Restrict, onUpdate: Restrict)
   sharedMessage Message? @relation("MessageErasureSharedMessage", fields: [tenantId, partyId, messageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
-  by            User     @relation("MessageErasureBy", fields: [tenantId, byId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  by            User?    @relation("MessageErasureBy", fields: [tenantId, byId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   // A message is erased once.
   @@unique([tenantId, messageId])

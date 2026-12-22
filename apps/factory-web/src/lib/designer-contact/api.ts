@@ -46,7 +46,7 @@ export function designerContactApiOf(client: ApiClient) {
     send: (pass: Pick<Pass, 'id' | 'version'>, more: { readonly body?: string; readonly namesNoOtherCustomer?: boolean; readonly pricesInWordsOk?: boolean } = {}) =>
       client.post(`/designer-passes/${enc(pass.id)}/send`, { body: { version: pass.version, ...more }, schema: onePassSchema }),
     decline: (pass: Pick<Pass, 'id' | 'version'>) => client.post(`/designer-passes/${enc(pass.id)}/decline`, { body: { version: pass.version }, schema: onePassSchema, idempotencyKey: newIdempotencyKey() }),
-    takeBack: (pass: Pick<Pass, 'id' | 'version'>) => client.post(`/designer-passes/${enc(pass.id)}/take-back`, { body: { version: pass.version }, schema: onePassSchema, idempotencyKey: newIdempotencyKey() }),
+    takeBack: (pass: Pick<Pass, 'id' | 'version'>, key?: string) => client.post(`/designer-passes/${enc(pass.id)}/take-back`, { body: { version: pass.version }, schema: onePassSchema, idempotencyKey: key ?? newIdempotencyKey() }),
     undoPass: (pass: Pick<Pass, 'id' | 'version'>, key: string) => client.post(`/designer-passes/${enc(pass.id)}/undo`, { body: { version: pass.version }, schema: onePassSchema, idempotencyKey: key }),
   }
 }

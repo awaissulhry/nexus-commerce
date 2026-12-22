@@ -10,7 +10,7 @@ import type { SeenMark, SeenMarks, WaitingText } from './model'
  *   started   the first list was read (its talk counts as seen: a new phone shows no old talk as new)
  *   mine      the ids of the messages this phone sent (a station site answers its own messages nameless: the phone still says "You")
  *   waiting   texts written with no network: sent again with the SAME clientEventId when the network is back (the server makes the
- *             message once); a photo or a voice message never waits (it needs the network, as the basket's Photo tile)
+ *             message once); a photo or a voice message waits too, its bytes beside the book (media-kept.ts)
  * One book per person (`nexus-floor-chat:<worker id>`): another person on the device reads nothing of it. Storage that throws (a
  * private window, blocked site data) gives an empty book and keeps nothing: the page still works, unread starts again.
  */
@@ -57,6 +57,14 @@ function keptReplyOf(value: unknown): WaitingText['replyTo'] {
   return { id, face: face as FloorFace, name: typeof name === 'string' ? name : null, text }
 }
 
+/** What a waiting photo or voice message was kept with (a broken one: none, and its message goes with it). */
+function keptMediaOf(value: unknown): WaitingText['media'] {
+  if (typeof value !== 'object' || value === null) return null
+  const { kind, name, seconds, fileId } = value as Record<string, unknown>
+  if ((kind !== 'PHOTO' && kind !== 'AUDIO') || typeof name !== 'string') return null
+  return { kind, name, seconds: typeof seconds === 'number' ? seconds : null, ...(typeof fileId === 'string' ? { fileId } : {}) }
+}
+
 /** The person's book (an empty one when nothing is kept, the storage throws, or what is kept is not a book). */
 export function readBook(person: string, storage: BookStorage | null = deviceStorage()): ChatBook {
   if (!storage) return EMPTY_BOOK
@@ -69,7 +77,7 @@ export function readBook(person: string, storage: BookStorage | null = deviceSto
       seen: seen as SeenMarks,
       started: kept.started === true,
       mine: Array.isArray(kept.mine) ? kept.mine.filter((id): id is string => typeof id === 'string').slice(-MINE_KEPT) : [],
-      waiting: Array.isArray(kept.waiting) ? kept.waiting.filter(isWaiting).map((one) => ({ ...one, mention: one.mention === 'DESIGNER' || one.mention === 'TEAM_LEADER' ? one.mention : null, floorKind: isFloorKind(one.floorKind) ? one.floorKind : null, replyTo: keptReplyOf(one.replyTo) })).slice(-WAITING_KEPT) : [],
+      waiting: Array.isArray(kept.waiting) ? kept.waiting.filter(isWaiting).map((one) => ({ ...one, mention: one.mention === 'DESIGNER' || one.mention === 'TEAM_LEADER' ? one.mention : null, floorKind: isFloorKind(one.floorKind) ? one.floorKind : null, replyTo: keptReplyOf(one.replyTo), ...(one.media ? { media: keptMediaOf(one.media) } : {}) })).slice(-WAITING_KEPT) : [],
     }
   } catch {
     return EMPTY_BOOK
@@ -115,3 +123,6 @@ export function withWaiting(book: ChatBook, waiting: WaitingText): ChatBook {
 export function withoutWaiting(book: ChatBook, clientEventId: string): ChatBook {
   return book.waiting.some((one) => one.clientEventId === clientEventId) ? { ...book, waiting: book.waiting.filter((one) => one.clientEventId !== clientEventId) } : book
 }
+
+/** Its bytes are up: a send that is broken off now does not send them again. */
+export const withFileUp = (book: ChatBook, clientEventId: string, fileId: string): ChatBook => ({ ...book, waiting: book.waiting.map((one) => (one.clientEventId === clientEventId && one.media ? { ...one, media: { ...one.media, fileId } } : one)) })

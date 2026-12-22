@@ -304,13 +304,21 @@
   .fw-fhead .fw-fhead-word {
     display: none;
   }
+  /* The department and the person are whole names on every phone: two lines when they must. */
+  .fw-fhead-dname,
+  .fw-fhead-name {
+    overflow: visible;
+    line-height: 1.1;
+    text-align: start;
+    white-space: normal;
+  }
   .fw-fhead-team {
     position: absolute;
     inset-inline-end: -6px;
     bottom: -6px;
   }
 }
-/* a 360 px phone: the department's name stays whole (two lines when it must), the ▾ gives way; Help keeps its word */
+/* a 360 px phone: the ▾ gives its room to the department's name; Help keeps its word */
 @container nds-floor-frame (max-width: 379.98px) {
   .fw-fhead .fw-fhead-help.nds-floor-btn {
     padding: 0 var(--nds-space-8);
@@ -322,12 +330,6 @@
   }
   .fw-fhead-chev {
     display: none;
-  }
-  .fw-fhead-dname {
-    overflow: visible;
-    line-height: 1.1;
-    text-align: start;
-    white-space: normal;
   }
 }
 @container nds-floor-frame (min-width: 760px) {

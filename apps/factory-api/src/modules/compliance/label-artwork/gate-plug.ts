@@ -34,7 +34,7 @@ plugGateCheck(['label.artwork'], { kinds: ['LABEL'], market: false, who: 'COMPLI
   const rows = await readArtwork(context.db, templateId)
   // A work order that printed before follows the version in force at its first print.
   const first =
-    context.subject?.type === 'WorkOrder' ? await context.db.garmentLabelPrint.findFirst({ where: { workOrderId: context.subject.id }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }] }) : null
+    context.subject?.type === 'WorkOrder' ? await context.db.garmentLabelPrint.findFirst({ where: { workOrderId: context.subject.id, kind: 'PRINT' }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }] }) : null
   const pinned = first ? inForceAt(rows, first.createdAt) : null
   const approved = pinned ?? approvedNow(rows)
   const evidence = { recordType: 'LabelTemplate', recordId: templateId, label: `${name} artwork` }

@@ -1,0 +1,39 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import type { ApiClient } from '../../../../../lib/api/client'
+import type { Order } from '../../api'
+import { printStartPreview, readPrintMaterials, type MaterialsRead, type PrintPreview } from '../print/api'
+import { missingRowsOf, saysWhatIsMissing, type BeforePrint } from './model'
+
+/**
+ * What the first print of an order still waits for, read ONCE for its page: the list on top, the next step, the band's button and what waits
+ * all say this one answer. Null: the order is not confirmed, or it printed already.
+ */
+export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: boolean): BeforePrint | null {
+  const [preview, setPreview] = useState<PrintPreview | null>(null)
+  const [materials, setMaterials] = useState<MaterialsRead | null>(null)
+  const [checks, setChecks] = useState<BeforePrint['checks']>('reading')
+  const asks = order !== null && saysWhatIsMissing(order)
+  const id = order?.id ?? null
+  const version = order?.version ?? null
+  useEffect(() => {
+    // The print's checks are read only by who may print; everybody else still reads which price comes later.
+    if (!asks || !mayPrint || id === null) return
+    const abort = new AbortController()
+    printStartPreview(api, id, abort.signal).then(
+      (read) => {
+        setPreview(read)
+        setChecks('read')
+      },
+      () => (abort.signal.aborted ? undefined : setChecks('failed')),
+    )
+    readPrintMaterials(api, id, abort.signal).then(setMaterials, () => undefined)
+    return () => abort.abort()
+  }, [api, id, version, asks, mayPrint])
+  return useMemo(() => {
+    if (!asks || order === null) return null
+    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, materials ? { planned: materials.planned } : {})
+    return { rows, materials, checks: mayPrint ? checks : 'read', stops: rows.filter((row) => row.stops).length }
+  }, [asks, order, preview, materials, checks, mayPrint])
+}

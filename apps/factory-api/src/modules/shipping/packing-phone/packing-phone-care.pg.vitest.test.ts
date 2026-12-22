@@ -51,6 +51,36 @@ describe('a basket whose pieces leave in two shipments', () => {
   })
 })
 
+describe('the number on a basket\'s card, typed without its "B-"', () => {
+  it('is the card: in, and out again, in small letters and in capitals; a number of no basket is refused', { timeout: SLOW }, async () => {
+    const order = await w.order(2)
+    const box = await w.shipment(order, 2)
+    const [one, two] = order.baskets as [Json, Json]
+    const numberOf = (basket: Json): string => basket.code.split('-')[2]
+    const put = (await scan('pia', box.id, numberOf(one).toLowerCase())).scan
+    expect(put).toMatchObject({ kind: 'BASKET', quantity: 1 })
+    expect((await scan('pia', box.id, `b-${numberOf(two).toLowerCase()}`)).scan).toMatchObject({ kind: 'BASKET', quantity: 1, parcelId: put.parcelId })
+    await takeOut('pia', box.id, put.parcelId, numberOf(one).toUpperCase())
+    expect((await boxOf('pia', box.id)).box.contents.reduce((sum: number, piece: Json) => sum + piece.packed, 0)).toBe(1)
+    const none = await w.call('pia', 'POST', `/shipping/packing/${box.id}/scan`, { code: '9999ZZ' })
+    expect(none.status).toBe(409)
+    expect(JSON.stringify(none.body)).toContain('refusal/UNKNOWN_CODE')
+  })
+
+  it('a batch with that very number wins: the typed text is what is printed on the label', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const number: string = order.baskets[0]!.code.split('-')[2]
+    const [row] = await w.admin<{ id: string; batchNumber: string | null }>('SELECT o.id, o."batchNumber" FROM "Bundle" b JOIN "WorkOrder" o ON o.id = b."workOrderId" WHERE b.code = $1', [order.baskets[0]!.code])
+    await w.force('UPDATE "WorkOrder" SET "batchNumber" = $1 WHERE id = $2', [number, row!.id])
+    try {
+      expect((await scan('pia', box.id, number)).scan.kind).toBe('BATCH')
+    } finally {
+      await w.force('UPDATE "WorkOrder" SET "batchNumber" = $1 WHERE id = $2', [row!.batchNumber, row!.id])
+    }
+  })
+})
+
 describe('two open boxes, and one emptied again', () => {
   it('a scan goes into the box it names; an emptied box goes away by itself and the packing ends without it', { timeout: SLOW }, async () => {
     const order = await w.order(3)
@@ -287,5 +317,44 @@ describe('a photo of the box that shows too much', () => {
     await w.force(`UPDATE "Complaint" SET "closedAt" = now() - interval '31 days' WHERE id = $1`, [complaint])
     expect(await purgeBoxPhotosOf(system(), new Date())).toMatchObject({ deleted: 1, kept: 0 })
     expect(await standing(photos)).toEqual(['office', 'proof', 'shared', 'young'])
+  })
+})
+
+describe('the label says what the printer said, and a full box that waits for its paper stands last', () => {
+  it('sent is not printed: the box reads its print job, on every phone; a PDF and an old label have none', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const put = (await scan('pia', box.id, order.baskets[0]!.code)).scan
+    const closed = await close('pia', box.id, put.parcelId)
+    const jobId: string = closed.label.jobs[0].jobId
+    const seen = async (session: Who) => (await boxOf(session, box.id)).bench.cartons[0].marksJob
+    expect(closed.bench.cartons[0].marksJob).toMatchObject({ id: jobId, status: 'QUEUED' })
+    expect(await seen('omar')).toMatchObject({ id: jobId, status: 'QUEUED' })
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE id = $1`, [jobId])
+    expect(await seen('omar')).toMatchObject({ id: jobId, status: 'PRINTED' })
+    const pdf = await w.call('pia', 'POST', `/shipping/packing/${box.id}/cartons/marks/pdf`, { parcelIds: [put.parcelId] })
+    expect(pdf.status).toBe(200)
+    expect(await seen('pia')).toBeNull()
+    await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${put.parcelId}/open-again`, {})
+    expect(await seen('pia')).toBeNull()
+  })
+
+  it('nothing is left to do for a packer there: the boxes that need hands come first, also when it is mine', { timeout: SLOW }, async () => {
+    const [full, begun] = [await w.order(1), await w.order(2)]
+    const [waits, hands] = [await w.shipment(full, 1), await w.shipment(begun, 2)]
+    await scan('pia', waits.id, full.baskets[0]!.code)
+    const places = async () => {
+      const list = (await w.ok('pia', 'GET', '/floor/packing')).toPack.map((row: Json) => row.shipmentId) as string[]
+      return [list.indexOf(waits.id), list.indexOf(hands.id)] as const
+    }
+    const [before, other] = await places()
+    expect(before).toBeLessThan(other)
+    await w.force(`UPDATE "ComplianceDocument" SET "styleId" = $2 WHERE "styleId" = $1`, [w.ids.style, begun.workOrder.id])
+    try {
+      const [last, first] = await places()
+      expect(first).toBeLessThan(last)
+    } finally {
+      await w.force(`UPDATE "ComplianceDocument" SET "styleId" = $1 WHERE "styleId" = $2`, [w.ids.style, begun.workOrder.id])
+    }
   })
 })

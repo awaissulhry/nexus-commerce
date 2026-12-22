@@ -77,7 +77,7 @@ button.fw-cw-wait[aria-pressed='true'] {
 }
 
 button.fw-cw-wait:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 

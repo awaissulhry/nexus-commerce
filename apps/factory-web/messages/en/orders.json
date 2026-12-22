@@ -256,7 +256,9 @@
       "shipDraft": "Shipment {number} is a draft: pack it",
       "shipPacked": "Shipment {number} is packed: send it",
       "shipHeld": "Shipment {number} is on hold: {why}",
-      "shipHeldBare": "Shipment {number} is on hold"
+      "shipHeldBare": "Shipment {number} is on hold",
+      "printStops_one": "The print waits: {count} thing stops it",
+      "printStops_other": "The print waits: {count} things stop it"
     },
     "door": {
       "hold": "Open the hold",
@@ -424,7 +426,8 @@
   "chain": {
     "quoteValue": "{number} v{revision}",
     "noQuote": "Typed by the office",
-    "fromRequest": "Made from request {number} (no quote)"
+    "fromRequest": "Made from request {number} (no quote)",
+    "fromPortal": "Sent by the customer in the portal: no quote before it"
   },
   "gate": {
     "state": {

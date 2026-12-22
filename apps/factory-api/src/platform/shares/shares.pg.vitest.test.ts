@@ -271,6 +271,23 @@ describe('a designer invited to an order: shared fields, files and the thread, c
     expect(pathsOf(await as(owner, 'POST', `/shares/${shareId}/revoke`, { version: revoked.share.version }, 409))).toEqual(['held/REVOKED'])
   })
 
+  it('REFUSED: while the company is put away nobody writes to it through a share, or the words would land where nobody works; opened again, it works again', async () => {
+    const made = await as(owner, 'POST', '/shares', { recordType: 'SalesOrder', recordId: order, email: 'ada.away@studio-p1.example', permissions: ['COMMENT'], send: false }, 201)
+    const away = tokenOf(made.url)
+    await viaLink(away, 'POST', '/link/share/messages', { body: 'Made-up words before.' }, 201)
+    const messages = async () => (await one<{ n: number }>('SELECT count(*)::int AS n FROM "Message"')).n
+    const before = await messages()
+    await admin(`UPDATE "Company" SET status = 'ARCHIVED' WHERE id = $1`, [companyA])
+    try {
+      await viaLink(away, 'GET', '/link/share', undefined, 404)
+      await viaLink(away, 'POST', '/link/share/messages', { body: 'Made-up words after.' }, 404)
+      expect(await messages()).toBe(before)
+    } finally {
+      await admin(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = $1`, [companyA])
+    }
+    await viaLink(away, 'GET', '/link/share')
+  })
+
   it('REFUSED: a share past its end opens nothing (the link ends with it)', async () => {
     const soon = new Date(h.clock.now().getTime() + 2 * 3_600_000).toISOString()
     const short = await as(owner, 'POST', '/shares', { recordType: 'SalesOrder', recordId: order, email: 'sam.short@studio-p1.example', permissions: [], expiresAt: soon, send: false }, 201)

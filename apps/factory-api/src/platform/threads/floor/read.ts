@@ -1,3 +1,4 @@
+import { oksOf, withOks, type OksView } from '../chat/ok-reads'
 import type { Prisma } from '@nexus/factory-db'
 import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -141,6 +142,8 @@ export interface FloorMessageView {
   readonly floorKind: FloorKind | null
   /** Session 5 N23 (screens): a paper of the customer rides on it and waits for the office ("Waits for the office"): nothing of the file; absent: none. */
   readonly fileWaits?: true
+  /** What people said under it with one tap, counted; absent: nobody. */
+  readonly oks?: OksView
 }
 
 export interface LastView {
@@ -484,7 +487,9 @@ export async function floorChatMessages(caller: CommandCaller, rawKey: string, q
     return { rows, more, quoted: new Map(quotes.map((row) => [row.id, row])), pinned }
   })
   const seen = await seenOf(caller, context, [...read.rows, ...read.quoted.values(), ...(read.pinned ? [read.pinned] : [])], place)
-  return { key: keyTextOf(key), messages: read.rows.map((row) => messageOf(row, seen, context, read.quoted)), more: read.more, pinned: read.pinned ? pinnedOf(read.pinned, seen, context) : null }
+  // What people said under them with one tap, counted: the floor reads no name of who.
+  const oks = await systemView(caller).withClient((db: Reader) => oksOf(db as Parameters<typeof oksOf>[0], read.rows.filter((row) => !seen.erased.has(row.id)).map((row) => row.id), { id: context.actorId, names: null }))
+  return { key: keyTextOf(key), messages: read.rows.map((row) => withOks(messageOf(row, seen, context, read.quoted), oks)), more: read.more, pinned: read.pinned ? pinnedOf(read.pinned, seen, context) : null }
 }
 
 /** owr-s5-7: the pinned line: its words cut as a list row's, its face and kind (a pinned message deleted for everyone never comes here). */

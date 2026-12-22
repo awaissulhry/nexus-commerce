@@ -128,8 +128,8 @@ describe('item 5 — after Reply and after a send the chat shows its newest mess
     const thread = read('./thread/PortalThread.tsx')
     expect(thread).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(toNewest > 0\) listToNewest\(box\.current\)\s*\}, \[toNewest\]\)/)
     expect(thread).toMatch(/setReplyTo\(messageId\)\s*setFailed\(null\)\s*setToNewest\(\(n\) => n \+ 1\)/)
-    expect(thread).toMatch(/await load\(\)\s*setToNewest\(\(n\) => n \+ 1\) \/\/ owr-s1-10 \(item 5\)\s*return true/)
-    expect(thread).toMatch(/await sendPortalFiles\(frame\.api, type, id, uploads\)\s*await load\(\)\s*setToNewest\(\(n\) => n \+ 1\)/)
+    expect(thread).toMatch(/setToNewest\(\(n\) => n \+ 1\) \/\/ owr-s1-10 \(item 5\)\s*return true/)
+    expect(thread).toMatch(/setWaits\(\(now\) => withWaiting\(now, waiting\)\)\s*setToNewest\(\(n\) => n \+ 1\)/)
   })
 })
 

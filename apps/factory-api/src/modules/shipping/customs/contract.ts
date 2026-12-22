@@ -15,7 +15,7 @@ import { SPECIAL_TERRITORIES } from '@nexus/factory-domain/tax/special-territori
 const shipmentParams = input({ shipmentId: id() })
 const version = z.number().int().min(1)
 
-const documentView = output({
+export const documentView = output({
   documentId: id(),
   kind: z.enum(['COMMERCIAL_INVOICE', 'CN22', 'CN23']),
   version: z.number().int(),

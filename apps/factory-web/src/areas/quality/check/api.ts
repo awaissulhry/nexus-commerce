@@ -73,6 +73,16 @@ export const readChecks = (api: ApiClient, signal?: AbortSignal): Promise<Checks
 
 const personSchema = z.object({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
 export type Person = z.infer<typeof personSchema>
+/** The facts behind a label that cannot print (the API's `labelWhy`). */
+const labelWhySchema = z.object({
+  size: z.string().nullable(),
+  scaleId: z.string().nullable().optional(),
+  open: z.array(z.object({ point: z.string(), missing: z.string() })).optional(),
+  languages: z.array(z.string()),
+  printer: z.object({ id: z.string(), code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
+  label: z.object({ widthMm: z.string(), heightMm: z.string() }).nullable(),
+})
+export type LabelWhy = z.infer<typeof labelWhySchema>
 const waitSchema = z.object({
   code: z.string(),
   message: z.string(),
@@ -84,10 +94,13 @@ const waitSchema = z.object({
   mine: z.boolean().optional(),
   styleId: z.string().optional(),
   papers: z.array(z.string()).optional(),
+  /** The languages those papers are not on file in; empty or absent: there is none at all. */
+  languages: z.array(z.string()).optional(),
   /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
   pass: z.string().nullable().optional(),
   /** Why no label can be printed. */
   label: z.string().nullable().optional(),
+  labelWhy: labelWhySchema.nullable().optional(),
 })
 export type Wait = z.infer<typeof waitSchema>
 

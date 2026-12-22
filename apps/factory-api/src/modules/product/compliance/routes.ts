@@ -5,10 +5,11 @@ import {
   downloadDocumentFileContract,
   getDocumentContract,
   listDocumentsContract,
+  takeBackDocumentFileContract,
   styleComplianceContract,
   uploadDocumentContract,
 } from './contract'
-import { completeDocumentFile, downloadDocumentFile, getDocument, listDocuments, uploadDocument } from './documents'
+import { completeDocumentFile, downloadDocumentFile, getDocument, listDocuments, takeBackDocumentFile, uploadDocument } from './documents'
 import { manifest } from './manifest'
 import { styleCompliance } from './read'
 
@@ -37,6 +38,13 @@ export default defineRoutes('product.compliance', manifest, async (app) => {
 
   app.post('/product/styles/:styleId/compliance/documents/:documentId/files/:fileId/complete', { schema: completeDocumentFileContract }, async (request) =>
     completeDocumentFile(request, request.params.styleId, request.params.documentId, request.params.fileId, idempotencyKeyFrom(request)),
+  )
+
+  app.post('/product/styles/:styleId/compliance/documents/:documentId/files/:fileId/take-back', { schema: takeBackDocumentFileContract }, async (request) =>
+    takeBackDocumentFile(request, request.params.styleId, request.params.documentId, request.params.fileId, false, idempotencyKeyFrom(request)),
+  )
+  app.post('/product/styles/:styleId/compliance/documents/:documentId/files/:fileId/put-back', { schema: takeBackDocumentFileContract }, async (request) =>
+    takeBackDocumentFile(request, request.params.styleId, request.params.documentId, request.params.fileId, true, idempotencyKeyFrom(request)),
   )
 
   app.get('/product/styles/:styleId/compliance/documents/:documentId/files/:fileId/download', { schema: downloadDocumentFileContract }, async (request) => ({

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { kioskCheck, type KioskHomeTest } from '@nexus/factory-domain/auth/floor/kiosk'
+import { browserFacts, browserPush } from '../../lib/push/browser'
 import { enrolDevice, reportKioskCheck, type DeviceInfo } from '../api'
 import { zxingCamera } from '../camera'
 import { forgetInAddress } from '../../lib/links/forget-in-address'
@@ -58,6 +59,7 @@ export function FloorEnrol() {
   const [homeTest, setHomeTest] = useState<KioskHomeTest>('NOT_TESTED')
   const [kioskRows, setKioskRows] = useState<KioskCheckView['rows'] | null>(null)
   const read = useRef(false)
+  const waiting = useRef<string | null>(null)
   const enrolled = useRef<DeviceInfo | null>(null)
 
   const trade = useCallback(
@@ -90,6 +92,11 @@ export function FloorEnrol() {
     const hash = window.location.hash
     if (!hash) return
     forgetInAddress('fragment')
+    // A tab of an iPhone: it can never ring, and the page on the home screen keeps nothing of the tab. The code works once, so it waits.
+    if (browserPush(browserFacts()) === 'ios-install') {
+      waiting.current = `#${hash.slice(1)}`
+      return setStep({ kind: 'homeFirst' })
+    }
     void trade(`#${hash.slice(1)}`)
   }, [trade])
 
@@ -136,6 +143,8 @@ export function FloorEnrol() {
         return trade(action.code)
       case 'retry':
         return setStep({ kind: 'scan' })
+      case 'here':
+        return waiting.current ? trade(waiting.current) : setStep({ kind: 'scan' })
       case 'keep':
         return router.replace('/floor')
       case 'replace':

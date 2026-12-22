@@ -119,7 +119,7 @@ describe('owr-buildc-f5 row 15 (P rec.js:141 nextBox, :102): the next box per li
     expect(hero('AT_OUR_WAREHOUSE')).toContain('It waits at North warehouse for the customer’s label.')
     expect(hero('SHIPPED')).not.toContain('North warehouse')
     // gh-s1-walk2-order (E19): + the first print (the next box's "Printed and started …").
-    expect(read('./WhereCard.tsx')).toContain('const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */ }')
+    expect(read('./WhereCard.tsx')).toContain('const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops')
   })
   it('every new word in English and Italian', () => {
     const keys = ['next.onHold', 'next.toWarehouse', 'next.waitsLabel', 'warehouse.labelHere', 'warehouse.waitsAt', 'lm.dates.left', 'lm.dates.lateFlag']

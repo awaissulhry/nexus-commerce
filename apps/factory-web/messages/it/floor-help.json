@@ -158,8 +158,9 @@
     "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei."
   },
   "noNetwork": {
-    "title": "Nessuna rete: ora da qui non si può chiamare nessuno",
-    "body": "Chiama a voce o usa la lampada di linea. Poi riprova."
+    "title": "Ora non c’è rete",
+    "noAnswer": "Ora l’ufficio non risponde",
+    "body": "Premi il pulsante rosso: la chiamata parte da sola quando torna la rete. Chiama anche a voce."
   },
   "six": {
     "title": "Che cosa non va?",

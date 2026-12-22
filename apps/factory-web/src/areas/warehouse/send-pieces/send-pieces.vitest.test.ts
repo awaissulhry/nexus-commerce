@@ -7,7 +7,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { PAPERS_NS } from '../papers-needed/model'
 import type { Pieces } from './api'
-import { bodyOf, chosen, crossesBorder, draftOf, everything, goodsLine, numbersToChoose, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft } from './model'
+import { bodyOf, chosen, crossesBorder, customsActOf, CUSTOMS_WHY, draftOf, everything, goodsLine, numbersToChoose, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 import { SentPiecesView } from './view/SentPiecesView'
 import en from '../../../../messages/en/send-pieces.json'
@@ -75,6 +75,27 @@ describe('the window', () => {
     expect(crossesBorder(facts(), ready())).toBe(false)
     expect(crossesBorder(facts(), ready({ to: 'typed', typed }))).toBe(true)
     expect(crossesBorder(facts({ customs: { from: 'CH', by: 'AGENT' } }), ready({ to: 'typed', typed }))).toBe(false)
+  })
+})
+
+describe('pieces that crossed a customs border', () => {
+  const gone = (customs: Pieces['parts'][number]['customs']): Pieces['parts'][number] => ({ id: 'p1', seq: 1, pieces: 1, goods: [{ name: 'Rider suit', colour: 'black', size: '50', quantity: 1, serials: [] }], to: { ...shop, city: 'Zurich', country: 'CH' }, transportBy: 'CARRIER', carrierName: 'Seed Courier', trackingNumber: null, note: { id: 'd', number: '7', live: true }, sentAt: '2026-12-22T10:00:00.000Z', takenBackAt: null, back: null, customs })
+  const none = { invoice: null, postalForm: null, postal: false, asked: null }
+  const mine = { from: 'IT', by: 'AGENT' as const, mine: true, sees: true }
+
+  it('who may makes its customs invoice, who may not asks; then nobody is asked twice', () => {
+    expect(customsActOf(facts(), gone(null))).toBeNull()
+    expect(customsActOf(facts({ customs: mine }), gone(none))).toBe('MAKE')
+    expect(customsActOf(facts(), gone(none))).toBe('ASK')
+    expect(customsActOf(facts(), gone({ ...none, asked: { name: 'Seed Person', at: '2026-12-22T10:00:00.000Z' } }))).toBe('ASKED')
+    expect(customsActOf(facts({ customs: mine }), gone({ ...none, invoice: { documentId: 'doc' } }))).toBeNull()
+    for (const locale of ['en', 'it'] as const) {
+      const words = (locale === 'en' ? en : it_).customs
+      expect(draw(createElement(SentPiecesView, { facts: facts({ customs: mine, parts: [gone(none)] }) }), locale)).toContain(words.make)
+      expect(draw(createElement(SentPiecesView, { facts: facts({ parts: [gone(none)] }) }), locale)).toContain(words.ask)
+      for (const code of CUSTOMS_WHY) expect(words.why[code], code).toBeTruthy()
+    }
+    expect(piecesProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/NO_EORI', message: 'x' }]))).toMatchObject({ key: 'customs.why.NO_EORI', detail: null })
   })
 })
 

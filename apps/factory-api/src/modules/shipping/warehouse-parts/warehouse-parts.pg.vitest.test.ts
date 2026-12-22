@@ -4,22 +4,35 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { periodOfMonth } from '@nexus/factory-domain/accounting/periods'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { callerFor } from '../../../core/command'
 import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { readPeriodFacts } from '../../accounting/facts'
+import { fromDdtsCandidates } from '../../invoicing/from-shipment/candidates'
+import { createFromDdts } from '../../invoicing/from-shipment/draft'
 import { shippedNotInvoiced } from '../../invoicing/from-shipment/queue'
+import { createRun } from '../../invoicing/runs/runs'
+import { datedFor } from '../../../platform/alerts/evaluators'
 import { warehouseBoxes } from '../packages/pieces'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 import { atWarehouseOf } from '../warehouse-leg/portal'
-import { partPapers } from './papers'
+import { getExport } from '../customs/export'
+import { customsFactsOf } from '../customs/facts'
+import { makeCommercialInvoice } from '../customs/papers'
+import { readShipment } from '../store'
+import { partCustomsPaper, partPapers } from './papers'
+import { pieceOnItsWay } from './store'
 
 /**
  * One piece out of our warehouse, with the real routes on a real database (PostgreSQL 17, the runtime login, every guard): a box of three
@@ -240,6 +253,141 @@ describe('without a note, and two at once', () => {
     // Which stop comes first depends on the moment: the shipment moved, or nothing is there any more.
     expect(['version', 'refusal/ALL_GONE']).toContain(refusal(answers.find((answer) => answer.status === 409)!.body))
     expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "ShipmentWarehousePart" WHERE "shipmentId" = $1`, [id]))[0]!.n).toBe(1)
+  })
+})
+
+describe('a piece that goes to another state of the EU', () => {
+  it('keeps the proof that it arrived there; taken back it is awaited no more, unless another piece needs it', async () => {
+    const [{ taxMode }] = (await w.admin<Json>(`SELECT "taxMode"::text FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2])) as [Json]
+    await w.force(`UPDATE "SalesOrder" SET "taxMode" = 'EU_B2B' WHERE id = $1`, [w.orders.alpha2])
+    try {
+      const id = await boxInWarehouse()
+      const proof = async () => (await w.admin<Json>(`SELECT "transportEvidence"::text AS proof FROM "Shipment" WHERE id = $1`, [id]))[0]!.proof
+      const pair = ((await read(id)).goods as Json[]).find((row) => row.left === 2)!
+      const to = (country: string, city: string, postalCode: string) => send(id, [{ shipmentLineId: pair.shipmentLineId, quantity: 1 }], rider(`Rider ${city}`, { country, city, postalCode }))
+      expect((await to('IT', 'Torino', '10121')).status).toBe(201)
+      expect(await proof()).toBe('NOT_NEEDED')
+      const abroad = await to('DE', 'Berlin', '10115')
+      expect(abroad.status, abroad.text).toBe(201)
+      expect(await proof()).toBe('AWAITED')
+      const { evidence } = (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/evidence`)).body
+      expect(evidence).toMatchObject({ status: 'AWAITED', neededBySale: true, toCountry: 'DE' })
+      expect((await post('warehouse', `/shipping/warehouse-parts/${abroad.body.partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
+      expect(await proof()).toBe('NOT_NEEDED')
+    } finally {
+      await w.force(`UPDATE "SalesOrder" SET "taxMode" = $2::"PartyTaxMode" WHERE id = $1`, [w.orders.alpha2, taxMode])
+    }
+  })
+})
+
+describe('a piece that crosses a customs border', () => {
+  const customs = () => person('shipping.view', 'shipping.customs.manage', PRICE)
+
+  it('has a customs invoice of its own: its address, only what goes; the whole has none any more', async () => {
+    const companyBefore = (await w.admin<Json>(`SELECT eori FROM "Company" WHERE id = $1`, [w.companyId]))[0]!.eori
+    await w.force(`UPDATE "Company" SET eori = 'IT00000003038' WHERE id = $1`, [w.companyId])
+    await w.force(`UPDATE "Style" SET "hsCode" = '42031000', "originCountry" = 'IT', "netMassKg" = 1.2 WHERE "hsCode" IS NULL`)
+    try {
+      const id = await boxInWarehouse()
+      const goods = (await read(id)).goods as Json[]
+      const one = (country: string, city: string, postalCode: string) => send(id, [{ shipmentLineId: goods.find((row) => row.left === 2)!.shipmentLineId, quantity: 1 }], rider(`Rider ${city}`, { country, city, postalCode }))
+      const [toBern, toRome] = [await one('CH', 'Bern', '3011'), await one('IT', 'Roma', '00184')]
+      expect([toBern.status, toRome.status]).toEqual([201, 201])
+      const partIn = async (partId: string) => ((await read(id)).parts as Json[]).find((part) => part.id === partId)!
+      expect((await partIn(toRome.body.partId)).customs).toBeNull()
+      expect((await partIn(toBern.body.partId)).customs).toEqual({ invoice: null, postalForm: null, postal: false, asked: null })
+
+      // Who may not make it asks for it, by the number of these pieces; asked twice it is one task.
+      const ask = { paper: 'CUSTOMS_INVOICE', shipmentId: id, partId: toBern.body.partId }
+      const asked = await post('warehouse', '/shipping/papers-needed/ask', ask)
+      expect([200, 201]).toContain(asked.status)
+      expect((await post('warehouse', '/shipping/papers-needed/ask', ask)).body.taskId).toBe(asked.body.taskId)
+      const task = async () => (await w.admin<Json>(`SELECT title, status::text FROM "Task" WHERE id = $1`, [asked.body.taskId]))[0]!
+      expect((await task()).title).toContain(`/ ${toBern.body.seq}`)
+      expect((await partIn(toBern.body.partId)).customs.asked).not.toBeNull()
+
+      // The facts of its paper.
+      const facts = await customs().withClient(async (db) => customsFactsOf(db, (await readShipment(db, id))!, (await pieceOnItsWay(db, id, toBern.body.partId))!))
+      expect(facts).toMatchObject({ country: 'CH', destination: 'EXPORT', packages: 1, inPieces: false, liveDdt: { number: toBern.body.note }, deliverTo: { city: 'Bern' } })
+      expect(facts.lines.map((line) => line.quantity)).toEqual([1])
+      expect(facts.grossKg?.toString()).toBe('1.5')
+
+      const made = await partCustomsPaper(processFiles(), customs(), toBern.body.partId, 'INVOICE')
+      expect(made).toMatchObject({ status: 201, document: { kind: 'COMMERCIAL_INVOICE', made: true } })
+      expect(made.document.number).toMatch(/ \/ \d+$/)
+      expect((await partCustomsPaper(processFiles(), customs(), toBern.body.partId, 'INVOICE')).document).toMatchObject({ documentId: made.document.documentId, made: false })
+      expect((await partIn(toBern.body.partId)).customs).toMatchObject({ invoice: { documentId: made.document.documentId }, asked: null })
+      expect((await task()).status).toBe('DONE')
+
+      // The whole goes nowhere as one any more: no customs paper of it, and none of a piece stands for it.
+      await expect(makeCommercialInvoice(processFiles(), customs(), id, {})).rejects.toThrow('one by one')
+      const papers = (await get('warehouse', `/shipping/shipments/${id}/papers-needed`)).body
+      expect((papers.papers as Json[]).map((paper) => paper.paper)).not.toContain('CUSTOMS_INVOICE')
+      expect((await getExport(customs(), id, new Date())).papers).toMatchObject({ held: 'IN_PIECES', commercialInvoice: [] })
+
+      // One PDF: with the invoice only for who sees what goods cost.
+      const pages = async (caller: ReturnType<typeof person>) => (await partPapers(processFiles(), caller, toBern.body.partId)).pdf.length
+      expect(await pages(customs())).toBeGreaterThan(await pages(person('shipping.view')))
+      await expect(partCustomsPaper(processFiles(), person('shipping.view', 'shipping.customs.manage'), toBern.body.partId, 'INVOICE')).rejects.toThrow('price grain')
+
+      expect((await post('warehouse', `/shipping/warehouse-parts/${toBern.body.partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
+      await expect(partCustomsPaper(processFiles(), customs(), toBern.body.partId, 'INVOICE')).rejects.toThrow()
+    } finally {
+      await w.force(`UPDATE "Company" SET eori = $2 WHERE id = $1`, [w.companyId, companyBefore])
+    }
+  })
+})
+
+describe('the four places that bill a delivery note, for one piece out of our warehouse', () => {
+  const finance = () => person('invoices.view', 'invoices.manage', PRICE)
+  const system = () => callerFor(w.h.database, systemContext(w.tenantId, newId()))
+  const linesOf = (invoiceId: string) => w.admin<Json>(`SELECT d.number AS note, l.quantity::float AS quantity FROM "InvoiceLine" l JOIN "Ddt" d ON d.id = l."ddtId" WHERE l."invoiceId" = $1 AND l.kind = 'GOODS' ORDER BY d.number`, [invoiceId])
+  const month = businessDate(new Date()).slice(0, 7)
+  let piece: Json
+  let transfer: string
+
+  beforeAll(async () => {
+    await w.force(`UPDATE "Party" SET "invoiceTiming" = 'MONTHLY' WHERE id = $1`, [w.alpha])
+    const id = await boxInWarehouse()
+    const goods = (await read(id)).goods as Json[]
+    const sent = await send(id, [{ shipmentLineId: goods.find((row) => row.left === 2)!.shipmentLineId, quantity: 1 }], rider('Billed Rider'))
+    expect(sent.status, sent.text).toBe(201)
+    piece = sent.body
+    transfer = (await w.admin<Json>(`SELECT number FROM "Ddt" WHERE "shipmentId" = $1`, [id]))[0]!.number
+  }, 120_000)
+
+  it('the chosen orders: a draft of that piece, never of the box that went to our warehouse', async () => {
+    const offered = (await fromDdtsCandidates(finance(), [w.orders.alpha2])).drafts.flatMap((draft) => draft.ddts)
+    expect(offered.filter((note) => note.number === piece.note)).toMatchObject([{ garments: '1' }])
+    expect(offered.map((note) => note.number)).not.toContain(transfer)
+    const { ddtId } = offered.find((note) => note.number === piece.note)!
+    const { invoice } = await createFromDdts(finance(), { ddtIds: [ddtId] })
+    expect(await linesOf(invoice.id)).toEqual([{ note: piece.note, quantity: 1 }])
+    await w.force(`DELETE FROM "InvoiceLine" WHERE "invoiceId" = $1`, [invoice.id])
+    await w.force(`DELETE FROM "Invoice" WHERE id = $1`, [invoice.id])
+  })
+
+  it('the alert of the last day to invoice: that note, with its day', async () => {
+    const dated = await system().withClient(async (client) => datedFor('INVOICE_DEADLINE', client, { companyId: w.companyId, siteId: null, threshold: {} } as never, new Date()))
+    expect(dated.filter((entry) => entry.label === piece.note)).toMatchObject([{ recordType: 'Ddt', scope: { partyId: w.alpha }, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }])
+    expect(dated.map((entry) => entry.label)).not.toContain(transfer)
+  })
+
+  it('the close of the month: it is still to be invoiced', async () => {
+    const open = await system().withClient(async (client) => {
+      const company = await client.company.findUniqueOrThrow({ where: { id: w.companyId } })
+      return (await readPeriodFacts(client, company as never, periodOfMonth(month as never), [])).openDdts.map((note) => note.number)
+    })
+    expect(open).toContain(piece.note)
+    expect(open).not.toContain(transfer)
+  })
+
+  it('the monthly run: its invoice has the piece, and nothing of what still lies there', async () => {
+    const { run } = (await createRun(finance(), { companyId: w.companyId, month, partyIds: [w.alpha] })) as unknown as Json
+    const [invoice] = (await w.admin<Json>(`SELECT id FROM "Invoice" WHERE "invoiceRunId" = $1`, [run.id])) as [Json]
+    const lines = await linesOf(invoice.id)
+    expect(lines.filter((line) => line.note === piece.note)).toEqual([{ note: piece.note, quantity: 1 }])
+    expect(lines.map((line) => line.note)).not.toContain(transfer)
   })
 })
 

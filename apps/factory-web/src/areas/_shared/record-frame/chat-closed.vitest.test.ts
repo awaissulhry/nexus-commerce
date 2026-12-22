@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { FRAME_CHAT_TARGET } from '../../../lib/record-frame/model'
-import { threadButtonWords } from './model'
+import { namesMessage, threadButtonWords } from './model'
 
 /**
  * owb-of-lm16 (LOOK MATCH office shell; prototype: the chat is closed until the band's Chat opens it, "Chat · 2 new") → owr-s1-4 (moved to
@@ -24,6 +24,9 @@ describe('owr-s1-4: the chat closed on arrival, opened in the panel at the recor
     // An address that asks for the conversation: the panel at the record (BASE's frame, item 3), never `thread=open`.
     expect(frame).toContain('if (!asked.openThread && toPanel && showsOnArrival(window.location.search)) openPanel()')
     expect(frame).toContain("if (toPanel) openPanel() // owr-b-3 (items 1, 3)")
+    // One message (a notice, a copied link): the panel at it.
+    expect(frame).toContain('else if (!asked.openThread && toPanel && namesMessage(window.location.search)) openPanel()')
+    expect([namesMessage('?message=m-1'), namesMessage('?tab=lines'), namesMessage(''), namesMessage(null)]).toEqual([true, false, false, false])
     // ⌘J toggles the panel at the record; the band's Chat too (aria-controls names the panel).
     expect(frame).toContain('latest.current = toPanel ? { toggle: togglePanel, width: null, choose } : { toggle, width, choose }')
     expect(frame).toContain('aria-controls={panel?.panelId}')

@@ -14,6 +14,7 @@ import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedPricing } from '../../../../../packages/factory-db/seed/pricing'
 import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../packages/factory-db/seed/agreed-prices'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
+import { agreedFactOf } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { agreedSourcesOf } from './agreed-or-list'
 import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
@@ -399,6 +400,23 @@ describe('a new price waits, the one agreed before counts until the customer say
     expect(await counts()).toMatchObject({ unitPrice: expect.stringMatching(new RegExp(`^${agreed.price}(\\.0+)?$`)), state: 'AGREED' })
   })
 
+  it('the first price of the next year waits too: the one agreed this year stands beside it and prices the orders of January', async () => {
+    const body = { partyId: P1, year: Y + 1, ref: cow(seeded.styles.jkt01) }
+    const now = await at()
+    // This year too a new price waits on the agreed one: that one is what both said yes to.
+    expect(now).toMatchObject({ state: 'OFFER', standing: agreed.price })
+    const same = ((await sheetOf(P1)).steps as Json[]).find((step) => step.id === seeded.steps.from51)!.from
+    const step = ((await sheetOf(P1, Y + 1)).steps as Json[]).find((entry) => entry.from >= same)!
+    const { sheet } = await ok('owner', 'PUT', '/pricing/agreed/cells', { ...body, stepId: step.id, price: '777', version: null })
+    const cell = (rowOf(sheet, cow(seeded.styles.jkt01))!.cells as Json[]).find((entry) => entry.price === '777')
+    expect(cell).toMatchObject({ state: 'OFFER', standing: agreed.price })
+    const { agreed: facts, steps } = await database.withScope({ audience: 'office', tenantId: T, actorId: OWNER }, (client) => agreedSourcesOf(client, { companyId: companyA, partyId: P1, day: `${Y + 1}-01-02`, styleIds: [seeded.styles.jkt01] }))
+    const ask = { styleId: seeded.styles.jkt01, materialValueId: seeded.leather.cow, orderQuantity: step.from }
+    expect(agreedFactOf({ ...ask, day: `${Y + 1}-01-02` }, facts, steps)).toMatchObject({ state: 'AGREED', year: Y, unitPrice: expect.stringMatching(new RegExp(`^${agreed.price}(\\.0+)?$`)) })
+    // This year is as it was.
+    expect(await at()).toEqual(now)
+  })
+
   it('taken back: agreed as it was, with the same day and person; once; another screen’s version is refused', async () => {
     const body = { partyId: P1, year: Y, ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51 }
     await no('owner', 'POST', '/pricing/agreed/cells/take-back', { ...body, version: agreed.version }, 409)
@@ -420,7 +438,39 @@ describe('a new price waits, the one agreed before counts until the customer say
     expect(await at()).toMatchObject({ price: '390', state: 'AGREED', ask: null })
     expect((await ok('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [askId] })).undone).toBe(1)
     expect(await at()).toMatchObject({ price: before.price, state: 'AGREED', standing: null, ask: { id: askId, wish: '390' } })
+    // Asked while an offer of ours stood on an older agreed price: both are there again, the older one with its own yes.
+    await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [askId] })
+    await type('412', (await at()).version)
+    const waiting = newId()
+    await planted(388, waiting)
+    const offer = await at()
+    expect(offer).toMatchObject({ price: '412', state: 'OFFER', standing: '390' })
+    const yesOf = async () => (await admin<Json>(`SELECT "standingAgreedAt" AS at, "standingAgreedById" AS by FROM "AgreedPrice" WHERE "partyId" = $1 AND "unitPrice" = 412`, [P1]))[0]
+    const yes = await yesOf()
+    // A price that stood before is only taken over from the agreed one (the rule every writer keeps).
+    await admin(`CREATE FUNCTION test_only_taken_over() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW."standingPrice" IS NOT NULL AND (NEW."standingPrice", NEW."standingAgreedAt", NEW."standingAgreedById") IS DISTINCT FROM (OLD."standingPrice", OLD."standingAgreedAt", OLD."standingAgreedById")
+         AND (OLD."state"::text <> 'AGREED' OR (NEW."standingPrice", NEW."standingAgreedAt", NEW."standingAgreedById") IS DISTINCT FROM (OLD."unitPrice", OLD."agreedAt", OLD."agreedById")) THEN
+        RAISE EXCEPTION 'a price that stood before comes from nowhere';
+      END IF;
+      RETURN NULL; END $$`)
+    await admin('CREATE TRIGGER test_only_taken_over AFTER UPDATE ON "AgreedPrice" FOR EACH ROW EXECUTE FUNCTION test_only_taken_over()')
+    await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [waiting] })
+    expect(await at()).toMatchObject({ price: '388', state: 'AGREED', standing: null })
+    await ok('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [waiting] })
+    expect(await at()).toMatchObject({ price: '412', state: 'OFFER', standing: '390', ask: { id: waiting } })
+    expect(await yesOf()).toEqual(yes)
+    await admin('DROP TRIGGER test_only_taken_over ON "AgreedPrice"')
+    // Ten minutes later the customer counts on our yes: a new price is an offer then.
+    await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [waiting] })
+    await admin('ALTER TABLE "AgreedPriceAsk" DISABLE TRIGGER USER')
+    await admin(`UPDATE "AgreedPriceAsk" SET "answeredAt" = "answeredAt" - interval '11 minutes' WHERE id = $1`, [waiting])
+    await admin('ALTER TABLE "AgreedPriceAsk" ENABLE TRIGGER USER')
+    expect((await no('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [waiting] }, 409)).message).toContain('older than ten minutes')
     // Something newer on the price: the way back is over.
+    await admin('ALTER TABLE "AgreedPriceAsk" DISABLE TRIGGER USER')
+    await admin(`UPDATE "AgreedPriceAsk" SET state = 'OPEN', "answeredAt" = NULL, "answeredById" = NULL WHERE id = $1`, [askId])
+    await admin('ALTER TABLE "AgreedPriceAsk" ENABLE TRIGGER USER')
     await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [askId] })
     await type('395', (await at()).version)
     await no('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [askId] }, 409)

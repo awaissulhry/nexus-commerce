@@ -257,6 +257,13 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
     const priced = await stored('PHOTO', { priced: true })
     await expect(postFloorNote(owner(), order, { body: 'Floor: and this', workOrderId: wo1, attachments: [photo.id, priced.id] })).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'refusal/FLOOR_FILE_STAYS' }] })
     expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "sourceFileId" = $1`, [priced.id]))[0]!.n).toBe(0)
+    // A person's body: their measurements, and each of the three kinds of photo.
+    for (const category of ['MEASUREMENTS', 'BODY_PHOTO', 'MTM_PHOTO', 'FITTING_PHOTO']) {
+      const body = await stored('PHOTO')
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET category = $2 WHERE id = $1`, values: [body.id, category] }])
+      await expect(postFloorNote(owner(), order, { body: 'Floor: and this', workOrderId: wo1, attachments: [body.id] }), category).rejects.toMatchObject({ issues: [{ path: 'refusal/FLOOR_FILE_STAYS' }] })
+      expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "sourceFileId" = $1`, [body.id]))[0]!.n, category).toBe(0)
+    }
   })
 
   it('no `amount` on a floor note ever', async () => {

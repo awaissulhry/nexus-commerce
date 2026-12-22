@@ -186,7 +186,7 @@
     "printers_one": "{count} printer",
     "printers_other": "{count} printers",
     "printerNone": "No printer yet",
-    "printerNoneBody": "Labels print as a PDF",
+    "printerNoneBody": "Without one each piece asks for a reason",
     "printLast": "Last print {at}",
     "printNever": "Nothing came out yet",
     "printsFailed_one": "{count} print did not come out this week",

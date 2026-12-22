@@ -331,7 +331,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + MAIL_STOPPED (the factory's own mailbox lets no mail out).
     // + HURT_REPORT (calls for a hurt person without a report).
     // + LEFT_SIGN_IN_OPEN (people who left and can still sign in to the office).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(33)
+    // + PAPER_MISSING (a paper that checked pieces wait for).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(34)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -448,7 +449,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
       expect(row.severity).toBe(row.state === 'FAILED' ? 'LOW' : 'MEDIUM')
     }
     expect(rows.find((row) => row.state === 'TRIAGE')!.sentence).toMatch(/reached no record: sort it\.$/)
-    expect(rows.find((row) => row.state === 'HELD')!.sentence).toMatch(/is held: its sender's address failed the DMARC check\.$/)
+    expect(rows.find((row) => row.state === 'HELD')!.sentence).toMatch(/is held: we could not prove who sent it\.$/)
     expect(answer.live.events).toContain('email.inbound_sorted')
     // The inspector does not sort mail; the owner limited to company B does not sort company A's.
     expect(kindsOf(await today('inspector'))).not.toContain('MAIL_TO_SORT')

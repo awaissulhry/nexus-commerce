@@ -12,7 +12,7 @@ import { LINE_KINDS, ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-
 import { MAX_SIZE_QUANTITY, MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes'
 import { followedView } from '../../production/work-order-changes/contract'
 import { closeProductView, newColourInput, newProductInput, newProductsInput } from '../other-products/fields'
-import { gridRowInput } from '../portal-ordering/contract'
+import { addressesRead, addressShown, gridRowInput } from '../portal-ordering/contract'
 import { lineShipToView } from '../portal-ordering/grid-schemas'
 
 /**
@@ -136,6 +136,8 @@ const officeAsk = output({
   /** The size its line is made in when the one asked is none of the product's (the words stay on the line). */
   madeAs: output({ size: z.string(), words: z.string() }).nullable(),
   /** N13, for one with no product yet: the kind its garment type names, and "Did you mean …?" (this customer's own products). */
+  /** ASKED: the delivery address the customer added for it, still to be checked: a yes to the line is the yes to it. */
+  newAddress: addressShown.nullable(),
   productKind: z.enum(OTHER_PRODUCT_KINDS).nullable(),
   close: z.array(closeProductView),
 })
@@ -187,6 +189,8 @@ export const confirmAsksContract = defineContract({
     reason: z.string().trim().max(MAX_REASON).optional(),
     extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
     override: overrideField().optional(),
+    /** The new delivery addresses the window showed at these lines, each at the version it showed. One that waits and is not named, or changed since: 409 `address/<id>/<version>` with its words. */
+    addressesRead: addressesRead.optional(),
   }),
   response: {
     200: output({

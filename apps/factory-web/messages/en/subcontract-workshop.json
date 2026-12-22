@@ -240,7 +240,7 @@
     "col": {
       "which": "Send-back",
       "comes": "What comes",
-      "ddt": "Its DDT",
+      "ddt": "Its delivery note",
       "state": "State",
       "act": "Receive"
     },
@@ -251,7 +251,7 @@
     "scrapped": "line {line}: {scrapped} scrapped ({reason})",
     "weCollect": "We collect",
     "theyDeliver": "The workshop delivers",
-    "noDdt": "No DDT given",
+    "noDdt": "No delivery note given",
     "state": {
       "ANNOUNCED": "Announced",
       "RECEIVED": "Received",
@@ -268,8 +268,8 @@
       "materialMore": "Kit line {line}: we sent {sent}.",
       "parcels": "From 1 to 9999 parcels.",
       "day": "The goods arrive today or later.",
-      "ddtNumber": "A DDT date needs its number.",
-      "ddtDate": "The DDT is dated on or before the day the goods arrive."
+      "ddtNumber": "A delivery note date needs its number.",
+      "ddtDate": "The delivery note is dated on or before the day the goods arrive."
     }
   },
   "returnsDialog": {
@@ -283,9 +283,9 @@
     "materialLine": "Kit line {line} {code} (we sent {sent})",
     "parcels": "Parcels",
     "day": "Arrives on",
-    "ddtNumber": "The workshop's DDT number",
+    "ddtNumber": "The workshop's delivery note number",
     "ddtHint": "As printed on its transport document.",
-    "ddtDate": "The DDT's date",
+    "ddtDate": "The delivery note's date",
     "weCollect": "We collect the goods (else the workshop delivers)",
     "note": "Note",
     "confirm": "Record the send-back"
@@ -312,7 +312,7 @@
     "returns": "More pieces than are at the workshop: check the lines.",
     "parcels": "From 1 to 9999 parcels.",
     "day": "The goods arrive today or later.",
-    "ddt": "The DDT was not accepted: its number, and its date not after arrival."
+    "ddt": "The delivery note was not accepted: its number, and its date not after arrival."
   },
   "notice": {
     "linkSent": "The job link went to the workshop.",

@@ -34,6 +34,11 @@ export const LABEL_DPIS = [203, 300, 600] as const
 export const MIN_LABEL_WIDTH_MM = 76
 export const MIN_LABEL_HEIGHT_MM = 48
 export const MAX_LABEL_MM = 300
+/**
+ * The labels a new printer is set up with until somebody says others: the common roll of a label printer (4 × 6 inches). Every label of the
+ * factory fits on it: the garment label, the tags of the store, the label of a box and of a parcel.
+ */
+export const USUAL_LABEL_STOCK = Object.freeze({ widthMm: 100, heightMm: 150, dpi: 203 })
 /** The most copies of one label a job asks for. */
 export const MAX_LABEL_COPIES = 500
 

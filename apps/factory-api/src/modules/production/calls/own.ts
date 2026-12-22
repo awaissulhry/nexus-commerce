@@ -13,7 +13,8 @@ import { CALL_COLUMNS, openCallOf, type CallRow, type Reader } from './store'
  *   every other kind, at a       one call for each station and kind, whoever presses there: the machine is down once
  *   station
  *
- * The database keeps the same three rules (…_production_help_call_place_guards), so two taps in one moment end as one call.
+ * The database keeps the same three rules (…_production_help_call_place_guards; of a call that names nobody only the second tap, ten seconds),
+ * so two taps in one moment end as one call.
  */
 
 export interface Presser {
@@ -26,6 +27,8 @@ export interface Presser {
   readonly stationId: string | null
   /** When they pressed. */
   readonly pressedAt: Date
+  /** The press says that it is for another person than the open call's (a device where nobody is signed in). */
+  readonly another?: boolean | undefined
 }
 
 const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
@@ -35,8 +38,10 @@ const safetyOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallW
 const awayOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ standsElsewhere: true, perPerson: false, bundleId: null, deviceId: who.deviceId, workerId: who.workerId })
 
 /** Of the SAFETY calls that name nobody only one of the same moment is surely the same person's. */
-const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt'>): Prisma.HelpCallWhereInput =>
-  who.workerId !== null ? {} : { sentAt: { gte: new Date(who.pressedAt.getTime() - CALL_LIMITS.samePressMs), lte: new Date(who.pressedAt.getTime() + CALL_LIMITS.samePressMs) } }
+const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt' | 'another'>): Prisma.HelpCallWhereInput => {
+  const moment = who.another ? CALL_LIMITS.anotherPressMs : CALL_LIMITS.samePressMs
+  return who.workerId !== null ? {} : { sentAt: { gte: new Date(who.pressedAt.getTime() - moment), lte: new Date(who.pressedAt.getTime() + moment) } }
+}
 
 /** Every open call for a person hurt that is this person's (it names nobody: this device's). */
 export const safetyCallsOf = (db: Reader, who: Pick<Presser, 'siteId' | 'deviceId' | 'workerId'>): Promise<CallRow[]> =>

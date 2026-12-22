@@ -303,13 +303,18 @@ describe('B-TH-287 — the draft on the server', () => {
     expect(worthKeeping(parts({ draft: { mode: 'note', body: '', forFloor: false }, files: [done('f-1', 'OFFICE')] }))).toBe(true)
   })
 
-  it('a read restores the box safely: a portal message comes back as an office note, a reply only to who may still send it', () => {
+  it('a read restores the box for the reader it was written for: the customer in the chat, a reply only to who may still send it, else the office', () => {
     expect(draftFromServer(server(), { reply: true }).draft).toEqual({ mode: 'note', body: 'Kept words', forFloor: false })
     const reply = server({ audience: 'PARTNER', fields: { mode: 'reply', subject: 'S', to: ['Buyer@Example.com'], cc: [] } })
     expect(draftFromServer(reply, { reply: true })).toMatchObject({ mode: 'reply', subject: 'S', to: [{ address: 'buyer@example.com' }] })
     // No right to mail (or no customer any more): the words stay, as an office note, with no recipients.
     expect(draftFromServer(reply, { reply: false })).toMatchObject({ mode: 'note', to: [], subject: '' })
-    expect(draftFromServer(server({ audience: 'PARTNER', fields: { mode: 'portal' } }), { reply: true }).mode).toBe('note')
+    // Written for the customer: for the customer again in the chat; where the customer is not offered (any more), an office note.
+    const customer = server({ audience: 'PARTNER', fields: { mode: 'portal' } })
+    expect(draftFromServer(customer, { reply: true, portal: true })).toMatchObject({ mode: 'portal', draft: { mode: 'portal', body: 'Kept words', forFloor: false } })
+    expect(draftFromServer(customer, { reply: true, portal: false }).mode).toBe('note')
+    expect(draftFromServer(customer, { reply: true }).mode).toBe('note')
+    expect(draftFromServer(server({ audience: 'OFFICE', fields: { mode: 'portal' } }), { reply: true, portal: true }).mode).toBe('note')
   })
 
   it('restores the files the person may still open with their audience; a locked sheet or a file gone stays out', () => {
@@ -348,6 +353,9 @@ describe('B-TH-287 — the draft on the server', () => {
     expect(newerCopy(null, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('server')
     expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z') }, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('local')
     expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:41:00.000Z') }, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('server')
+    // The same words: the server's copy, with its files and its reader, however late the device wrote them down.
+    expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z'), text: 'Kept words' }, { savedAt: '2026-11-17T09:42:00.000Z', body: 'Kept words' })).toBe('server')
+    expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z'), text: 'Other words' }, { savedAt: '2026-11-17T09:42:00.000Z', body: 'Kept words' })).toBe('local')
   })
 
   it('the line’s words are keys of record-thread-helpers `draft.*` in it and en', () => {
@@ -918,9 +926,10 @@ describe('+ · the words · the camera · the mic (Send while something stands i
     expect(container).toContain("if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {")
     expect(container).toContain('attachments: sendable(now.files).map((file) => file.fileId as string), ...(answers ? { replyToMessageId: answers } : (to ?? {})) }, newIdempotencyKey())')
     expect(container).toContain('if (floorMoved(error)) {')
-    expect(container).toContain("audience: audience === 'PARTNER' ? 'PARTNER' : 'OFFICE' })")
+    // A voice message for the customer is the office's until it goes: the server shows it then.
+    expect(container).toContain("audience: 'OFFICE' })")
     expect(container).toContain("if (audience === 'FLOOR') {")
-    expect(container).toContain("else if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())")
+    expect(container).not.toContain('postPortalReplyKeyed')
   })
 })
 
@@ -1016,10 +1025,8 @@ describe('the designer\'s wall — "You pass it on": the box for the customer sa
     expect(empty('note')).toContain('Record a voice message')
   })
   it('its files are the office\'s until the office sends them: the tray asks for no share', () => {
-    expect(trayModeOf(PASSES, 'portal')).toBe('note')
-    expect(trayModeOf(ORDER, 'portal')).toBe('portal')
-    // One who may write: the message itself shows their files.
-    expect(trayModeOf({ sharesOwn: true }, 'portal')).toBe('note')
-    expect(trayModeOf(PASSES, 'note')).toBe('note')
+    // For everybody: the message itself shows its files to the customer when it goes.
+    expect(trayModeOf('portal')).toBe('note')
+    expect(trayModeOf('note')).toBe('note')
   })
 })

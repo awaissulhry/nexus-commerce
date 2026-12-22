@@ -32,16 +32,29 @@ export function hurtTimerPlan(dueAt: Date, now: Date): { readonly timerKey: stri
 
 export const isHurtTimer = (timerKey: string): boolean => timerKey === HURT_TIMER_KIND || timerKey.startsWith(`${HURT_TIMER_KIND}:-`)
 
+/** How a call for a hurt person ended. `helped`: somebody came and stood there (of any call of the same accident). */
+export interface ClosedCall {
+  readonly status: string
+  readonly lapsed: boolean
+  readonly callerId: string | null
+  readonly closedById: string | null
+  readonly helped: boolean
+}
+
 /**
- * A closed call asks for a report: it was solved, the system closed it because nobody did, or somebody else than the caller said that it was a
- * mistake. Only one the caller took back themself asks nothing. Where nobody is named (a tablet nobody is signed in on) it asks: one press
- * says that it was a mistake.
+ * A closed call asks for a report: it was solved, the system closed it because nobody did, somebody else than the caller said that it was a
+ * mistake, or the caller took it back when somebody stood there already: the help came, so something happened. Only one the caller took back
+ * before anybody was there asks nothing. Where nobody is named (a tablet nobody is signed in on) it asks: one press says that it was a mistake.
  */
-export function asksForReport(call: { readonly status: string; readonly lapsed: boolean; readonly callerId: string | null; readonly closedById: string | null }): boolean {
-  return call.status === 'SOLVED' || call.lapsed || calledOffByAnother(call)
+export function asksForReport(call: ClosedCall): boolean {
+  return call.status === 'SOLVED' || call.lapsed || calledOffByAnother(call) || takenBackWithHelp(call)
+}
+/** The one who called took it back, and somebody stood there already. */
+export function takenBackWithHelp(call: ClosedCall): boolean {
+  return call.status === 'CANCELLED' && !call.lapsed && call.helped && !calledOffByAnother(call)
 }
 /** Somebody else than the caller closed it as a mistake: the safety people ask before they believe it. */
-export function calledOffByAnother(call: { readonly status: string; readonly lapsed: boolean; readonly callerId: string | null; readonly closedById: string | null }): boolean {
+export function calledOffByAnother(call: Omit<ClosedCall, 'helped'>): boolean {
   return call.status === 'CANCELLED' && !call.lapsed && (call.callerId === null || call.closedById !== call.callerId)
 }
 

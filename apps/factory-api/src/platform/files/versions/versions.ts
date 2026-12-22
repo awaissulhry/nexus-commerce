@@ -43,7 +43,8 @@ import {
   type Sharing,
 } from '../rules'
 import type { FilesRuntime } from '../service'
-import { plainFloorNames, walledForOutside } from '../content-wall' // fix-wall-1; session 5 N23
+import { namesOutside } from '../chat-names'
+import { walledForOutside } from '../content-wall' // fix-wall-1; session 5 N23
 import { pricedFileProblem } from '@nexus/factory-domain/files/priced' // B-CP-014
 import { seriesOf, supersedeEarlierVersions } from './supersede'
 import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31)
@@ -270,7 +271,7 @@ export async function listVersions(caller: CommandCaller, fileId: string): Promi
   // fix-wall-1: outside the office a version whose content is another customer's (an old copy) is left out, uncounted.
   const walled = outside ? await walledForOutside(caller, rows.map((row) => row.id)) : new Set<string>()
   // Session 5 N23: outside the office each version of a floor person's file of a chat with the brand has its plain name.
-  const shown = outside ? await caller.withClient((client) => plainFloorNames(client, rows)) : rows
+  const shown = outside ? await namesOutside(caller, rows) : rows
   return shown
     .filter((row) => !walled.has(row.id) && audienceSees(viewer, row) && can(actorOf(context), FILES_READ, scopeOf(context, row)))
     .map((row) => ({ ...viewOf(row), current: row.status === 'AVAILABLE' && (row.supersededAt ?? null) === null }))

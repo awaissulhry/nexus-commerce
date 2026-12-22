@@ -9,15 +9,10 @@ import { dayInstant, money } from '../../../finance/_shared/model'
 import { readToInvoice, type ToInvoiceRow } from './api'
 import { readsToInvoice, toInvoiceHref } from './model'
 
-/**
- * Today's cards "Shipped, not invoiced: <order> · <sum>": goods that left while nobody made their invoice. Only for who may issue it and
- * sees prices; one press leads to the invoice, and with the invoice the card is gone. `cards` come after the orders' own next acts.
- */
-export function useToInvoice(prefix: string): { readonly cards: readonly ReactNode[]; readonly ready: boolean } {
+/** Goods that left while nobody made their invoice; read only for who may issue it and sees prices. */
+export function useToInvoice(): { readonly rows: readonly ToInvoiceRow[]; readonly ready: boolean } {
   const api = useOfficeApi()
   const session = useOfficeSession()
-  const t = useT('home-to-invoice')
-  const locale = useLocale()
   const mine = readsToInvoice(session.permissions)
   const companyId = session.company?.id ?? null
   const [rows, setRows] = useState<readonly ToInvoiceRow[] | null>(null)
@@ -29,17 +24,22 @@ export function useToInvoice(prefix: string): { readonly cards: readonly ReactNo
       .catch(() => !control.signal.aborted && setRows([]))
     return () => control.abort()
   }, [api, mine, companyId])
-  return {
-    ready: !mine || rows !== null,
-    cards: (rows ?? []).map((row) => (
-      <RowCard
-        key={`to-invoice:${row.orderId}`}
-        tone="yellow"
-        href={toInvoiceHref(prefix, row)}
-        plain
-        title={t('row', { order: row.number, amount: money(row.amount, row.currency, locale) })}
-        sub={t(row.draftId ? 'draft' : 'left', { customer: row.party.name, day: formatDate(dayInstant(row.leftOn), { locale }) })}
-      />
-    )),
-  }
+  return { ready: !mine || rows !== null, rows: rows ?? [] }
+}
+
+/** "Shipped, not invoiced: <order> · <sum>": one press leads to the invoice, and with the invoice the row is gone. */
+export function ToInvoiceCard({ row, prefix, more }: { readonly row: ToInvoiceRow; readonly prefix: string; readonly more?: ReactNode }) {
+  const t = useT('home-to-invoice')
+  const locale = useLocale()
+  return (
+    <RowCard
+      tone="yellow"
+      href={toInvoiceHref(prefix, row)}
+      plain
+      title={t('row', { order: row.number, amount: money(row.amount, row.currency, locale) })}
+      sub={t(row.draftId ? 'draft' : 'left', { customer: row.party.name, day: formatDate(dayInstant(row.leftOn), { locale }) })}
+    >
+      {more}
+    </RowCard>
+  )
 }

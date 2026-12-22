@@ -4,7 +4,8 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { PriceState } from '../price/api'
 import type { BeforeWork } from './api'
-import { nextOf, readyCount, sizesSaid, workLinesOf, type LineFacts } from './model'
+import { confirmNoteOf, nextOf, readyCount, sizesSaid, workLinesOf, type LineFacts } from './model'
+import { confirmAsksOf } from './pieces'
 import { BEFORE_NS, beforeWordsFor } from './words'
 
 const DINA = { id: 'u-1', name: 'Seed Designer' }
@@ -96,5 +97,28 @@ describe('"Before the work starts"', () => {
             for (const one of workLinesOf(facts({ before: before(step), price: price(state, mine) })))
               for (const said of [one.title, ...(one.sub ? [one.sub] : []), ...one.acts.map((entry) => entry.words)]) expect(w(said.key, said.params), `${locale} ${said.key}`).not.toMatch(/[{}]|undefined|^(design|price|pieces|day)\./)
     }
+  })
+})
+
+describe('the card and the Confirm window say one truth', () => {
+  type Item = Parameters<typeof confirmAsksOf>[0] extends infer S ? (S extends { items: readonly (infer I)[] } ? I : never) : never
+  const item = (lineId: string | null, kind: string, state: 'DECIDED' | 'NOT_DECIDED', confirmReady = false): Item => ({ kind, lineId, seq: lineId ? Number(lineId) : null, topic: null, state, confirmNeeds: true, confirmReady }) as Item
+  const open = (...items: Item[]) => ({ items, openCount: items.length, confirmHeld: true }) as unknown as Parameters<typeof confirmAsksOf>[0]
+  const w = beforeWordsFor('en')
+  const noteOf = (asks: ReturnType<typeof confirmAsksOf>, manage = true, lines = 2) => confirmNoteOf({ ...facts().pieces, lines, asks }, manage, w)
+
+  it('a colour nobody said: asked of who may add none to the product, of each such line; who may add one can confirm', () => {
+    const still = open(item('1', 'COLOUR', 'NOT_DECIDED'), item('2', 'COLOUR', 'NOT_DECIDED'), item('3', 'COLOUR', 'DECIDED'), item(null, 'SHIP_TO', 'NOT_DECIDED'))
+    expect(confirmAsksOf(still, false)).toEqual({ lines: 2, what: ['COLOUR'] })
+    expect(confirmAsksOf(still, true)).toEqual({ lines: 0, what: [] })
+    expect(noteOf(confirmAsksOf(still, false))).toMatch(/^The Confirm asks this first, for 2 lines: its colour\. What else is open/)
+    expect(noteOf(confirmAsksOf(still, true))).toMatch(/^You can confirm now\./)
+  })
+  it('no product and no pieces: each said once; pieces that are counted follow later', () => {
+    expect(confirmAsksOf(open(item('1', 'PRODUCT', 'DECIDED'), item('1', 'COLOUR', 'NOT_DECIDED'), item('2', 'PIECES', 'NOT_DECIDED'), item('3', 'PIECES', 'DECIDED')), false)).toEqual({ lines: 2, what: ['PRODUCT', 'PIECES'] })
+  })
+  it('no line yet; a reader who does not confirm is not told that they can', () => {
+    expect(noteOf({ lines: 0, what: [] }, true, 0)).toBe('Add a product first. Then you can confirm.')
+    expect(noteOf({ lines: 0, what: [] }, false)).not.toMatch(/you can/i)
   })
 })

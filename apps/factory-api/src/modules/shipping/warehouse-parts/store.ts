@@ -38,6 +38,33 @@ export async function partLinesOf(db: Reader, shipmentId: string): Promise<PartL
   }))
 }
 
+/** Some pieces on their own way, as their customs papers name them. */
+export interface PieceOnItsWay {
+  readonly id: string
+  /** What our papers call it: the shipment and which one of it. */
+  readonly number: string
+  readonly siteId: string
+  readonly shipTo: unknown
+  readonly sentAt: Date
+  readonly takenBack: boolean
+  readonly packages: number
+  readonly grossWeightKg: string
+  readonly note: { readonly id: string; readonly number: string } | null
+  /** How many garments of each line of the shipment. */
+  readonly quantities: ReadonlyMap<string, number>
+}
+
+export async function pieceOnItsWay(db: Reader, shipmentId: string, partId: string): Promise<PieceOnItsWay | null> {
+  const part = await db.shipmentWarehousePart.findFirst({
+    where: { id: partId, shipmentId },
+    select: { id: true, seq: true, warehouseSiteId: true, shipTo: true, sentAt: true, takenBackAt: true, packages: true, grossWeightKg: true, shipment: { select: { number: true } }, lines: { select: { shipmentLineId: true, quantity: true } }, ddt: { select: { id: true, number: true, cancellations: { select: { id: true }, take: 1 } } } },
+  })
+  if (!part) return null
+  const quantities = new Map<string, number>()
+  for (const line of part.lines) quantities.set(line.shipmentLineId, (quantities.get(line.shipmentLineId) ?? 0) + line.quantity)
+  return { id: part.id, number: partNumber(part), siteId: part.warehouseSiteId, shipTo: part.shipTo, sentAt: part.sentAt, takenBack: part.takenBackAt !== null, packages: part.packages, grossWeightKg: part.grossWeightKg.toString(), note: part.ddt && part.ddt.cancellations.length === 0 ? { id: part.ddt.id, number: part.ddt.number } : null, quantities }
+}
+
 export const PART_SELECT = {
   id: true,
   companyId: true,

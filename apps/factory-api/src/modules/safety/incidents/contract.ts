@@ -232,6 +232,10 @@ export const hurtCallsContract = defineContract({
           /** Nobody closed it: the system did, when its person called anew. */
           closedByNobody: z.boolean(),
           calledOff: z.boolean(),
+          /** The caller took it back when somebody stood there already. */
+          takenBack: z.boolean(),
+          /** The reader may open who called, the words and the files (safety.incidents.people; each opening recorded). */
+          canOpen: z.boolean(),
           /** Everybody who came, with their times; a floor worker by name only where the site names who does what. */
           came: z.array(output({ name: z.string().nullable(), office: z.boolean(), at: z.string(), here: z.string().nullable(), withdrew: z.boolean() })),
           station: ref.nullable(),
@@ -346,6 +350,30 @@ const personOut = output({
 export const openPeopleContract = defineContract({
   params: incidentParams,
   response: { 200: output({ incident: output({ id: id(), number: z.string() }), people: z.array(personOut), recorded: z.boolean(), law: z.string() }) },
+})
+
+/** POST …/calls/:callId/open: what was said and shown in the calls of one accident, the first one first. */
+export const openCallContract = defineContract({
+  params: input({ callId: id() }),
+  response: {
+    200: output({
+      calls: z.array(
+        output({
+          id: id(),
+          calledAt: instant(),
+          /** null: nobody was signed in on the tablet. */
+          caller: z.string().nullable(),
+          words: z.string().nullable(),
+          answer: z.string().nullable(),
+          files: z.array(output({ id: id(), name: z.string(), kind: z.string(), contentType: z.string() })),
+          /** Its health went for good after its term: nothing is left to read. */
+          erased: z.boolean(),
+        }),
+      ),
+      recorded: z.boolean(),
+      law: z.string(),
+    }),
+  },
 })
 
 export const showPeopleContract = defineContract({
@@ -464,3 +492,5 @@ export const downloadPhotoContract = defineContract({ params: input({ incidentId
 export const announceReceiptContract = defineContract({ params: filingParams, body: announceIn, response: { 201: uploadOut } })
 export const completeReceiptContract = defineContract({ params: input({ incidentId: id(), filingId: id(), fileId: id() }), response: { 200: fileOut } })
 export const openReceiptContract = defineContract({ params: input({ incidentId: id(), filingId: id(), fileId: id() }), response: { 200: downloadOut } })
+/** POST …/calls/:callId/files/:fileId/open: a photo or a voice note of such a call (a COPY recorded). */
+export const openCallFileContract = defineContract({ params: input({ callId: id(), fileId: id() }), response: { 200: downloadOut } })

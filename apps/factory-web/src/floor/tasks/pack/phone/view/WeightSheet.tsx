@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Box, Check, FileText, Printer, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
+import { Box, Check, CloudOff, CloudUpload, FileText, Printer, Scale, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
 import { FloorButton, QuantityPad } from '@nexus/ui/floor'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../../lib/i18n/messages'
@@ -17,7 +17,8 @@ import './box.css'
  * The one window of a box: it opens by itself with the last scan. The weight the scale shows, the box size (the one that fits is picked), and
  * "Close and print". A factory with no box types yet, and a box that is none of them: its three sides are typed once on the same keys, and
  * the next box offers that size with one tap. Above the button stands what the press says for every piece: its hang tag, the paper for the user, its bag — asked
- * once for the whole box, and only when the check that released the pieces left it to packing. View only.
+ * once for the whole box, and only when the check that released the pieces left it to packing. What is still missing stands in the button's place, and
+ * what is wrong right above it: neither hides under the edge of the window. View only.
  */
 export interface WeightModel {
   readonly open: boolean
@@ -66,7 +67,10 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
     // Its own size: the keys type the first side as soon as the weight is there.
     setField(next.kind === 'own' && weight !== null ? 'lengthCm' : 'kg')
   }
-  const held = !model.online ? t('weight.offline') : model.kept > 0 ? t('weight.kept', { count: model.kept }) : model.busy ? t('box.wait') : pick === null ? t('weight.heldSize') : own && !typed.size && (!typed.empty || model.types.length > 0) ? t('weight.heldSides') : kg === null ? t('weight.held') : null
+  const held = !model.online ? t('weight.offline') : model.kept > 0 ? t('weight.kept', { count: model.kept }) : model.busy ? t('box.wait') : kg === null ? t('weight.held') : pick === null ? t('weight.heldSize') : own && !typed.size && (!typed.empty || model.types.length > 0) ? t('weight.heldSides') : null
+  /** What the packer does next, before the press is there; a press on its way keeps the button. */
+  const missing = held !== null && !model.busy ? held : null
+  const MissingIcon = !model.online ? CloudOff : model.kept > 0 ? CloudUpload : kg === null ? Scale : Box
   const confirm = () => {
     if (held || kg === null || pick === null) return
     const size = pick.kind === 'before' ? model.before[pick.at] : own ? typed.size : null
@@ -84,6 +88,21 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
       closeHeld={model.busy ? t('box.wait') : null}
       footer={
         <div className="fw-px-press">
+          {scanned ? (
+            <TaskLine tone="warning" icon={<TriangleAlert />} alert>
+              {t('weight.scanned')}
+            </TaskLine>
+          ) : null}
+          {most ? (
+            <TaskLine tone="warning" icon={<TriangleAlert />} alert>
+              {t('weight.heavy', { max: most })}
+            </TaskLine>
+          ) : null}
+          {model.problem ? (
+            <TaskLine tone="danger" icon={<TriangleAlert />} alert>
+              {model.problem}
+            </TaskLine>
+          ) : null}
           {model.points ? (
             <div className="fw-px-points">
               <strong>{t('weight.points')}</strong>
@@ -103,9 +122,16 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
               </ul>
             </div>
           ) : null}
-          <FloorButton size="lg" variant="success" block icon={<Printer />} heldReason={held} onClick={confirm}>
-            {t('weight.close')}
-          </FloorButton>
+          {missing ? (
+            <span className="fw-px-left" role="status">
+              <MissingIcon aria-hidden="true" />
+              {missing}
+            </span>
+          ) : (
+            <FloorButton size="lg" variant="success" block icon={<Printer />} heldReason={held} onClick={confirm}>
+              {t('weight.close')}
+            </FloorButton>
+          )}
         </div>
       }
     >
@@ -177,21 +203,6 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
             </div>
           ) : null}
         </div>
-        {scanned ? (
-          <TaskLine tone="warning" icon={<TriangleAlert />} alert>
-            {t('weight.scanned')}
-          </TaskLine>
-        ) : null}
-        {most ? (
-          <TaskLine tone="warning" icon={<TriangleAlert />}>
-            {t('weight.heavy', { max: most })}
-          </TaskLine>
-        ) : null}
-        {model.problem ? (
-          <TaskLine tone="danger" icon={<TriangleAlert />} alert>
-            {model.problem}
-          </TaskLine>
-        ) : null}
       </div>
     </Modal>
   )

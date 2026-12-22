@@ -156,7 +156,8 @@ export async function leftWithoutDdt(db: Reader, shipments: readonly ShipmentRow
  * Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never).
  * An invoice line names no shipment, and placing it by who left first (leftWithoutDdt) is right for a sum, not for one shipment: the box of
  * Tuesday would lend its invoice to the box of Monday. So: the shipment its invoice was made from, as the history of the invoice says; an
- * invoice made another way stands for every shipment of the same order line and size.
+ * invoice made another way stands for every shipment of the same order line and size. So does one that bills more of a line and size than its
+ * own shipment carried: the rest is somebody else's garments, and nobody can say whose.
  */
 export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly string[]): Promise<Set<string>> {
   const own = shipmentIds.length === 0 ? [] : await shipmentsWithoutDdt(db, { id: { in: [...shipmentIds] } })
@@ -164,14 +165,22 @@ export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly strin
   const lineIds = [...new Set(own.flatMap((shipment) => shipment.lines.map((line) => line.salesOrderLineId)))]
   const billed = await db.invoiceLine.findMany({
     where: { ddtId: null, kind: 'GOODS', milestoneId: null, salesOrderLineId: { in: lineIds }, size: { not: null }, invoice: { docType: { in: ['TD01', 'TD24'] } } },
-    select: { invoiceId: true, salesOrderLineId: true, size: true },
+    select: { invoiceId: true, salesOrderLineId: true, size: true, quantity: true },
   })
   if (billed.length === 0) return new Set()
   const made = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...new Set(billed.map((line) => line.invoiceId))] }, action: FROM_SHIPMENT_ACTION }, select: { recordId: true, after: true } })
   const madeFrom = new Map(made.map((row) => [row.recordId, (row.after as { shipment?: string } | null)?.shipment ?? null]))
+  // What each shipment an invoice was made from carried, and what the invoice bills, of each order line and size.
+  const sources = [...new Set([...madeFrom.values()].filter((number) => number !== null))]
+  const carried = new Map((sources.length === 0 ? [] : await shipmentsWithoutDdt(db, { number: { in: sources }, companyId: { in: [...new Set(own.map((shipment) => shipment.companyId))] } })).map((shipment) => [shipment.number, shipment]))
+  const same = (a: { salesOrderLineId: string | null; size: string | null }, b: { salesOrderLineId: string | null; size: string | null }): boolean => a.salesOrderLineId === b.salesOrderLineId && a.size === b.size
+  const billsMore = (line: (typeof billed)[number], from: string): boolean => {
+    const held = (carried.get(from)?.lines ?? []).filter((row) => same(row, line)).reduce((sum, row) => sum + row.quantity, 0)
+    return billed.filter((row) => row.invoiceId === line.invoiceId && same(row, line)).reduce((sum, row) => sum.plus(row.quantity.toString()), new Dec(0)).greaterThan(held)
+  }
   const bills = (line: (typeof billed)[number], shipment: ShipmentRow): boolean => {
     const from = madeFrom.get(line.invoiceId) ?? null
-    return (from === null || from === shipment.number) && shipment.lines.some((held) => held.salesOrderLineId === line.salesOrderLineId && held.size === line.size)
+    return (from === null || from === shipment.number || billsMore(line, from)) && shipment.lines.some((held) => held.salesOrderLineId === line.salesOrderLineId && held.size === line.size)
   }
   return new Set(own.filter((shipment) => billed.some((line) => bills(line, shipment))).map((shipment) => shipment.id))
 }

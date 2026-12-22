@@ -1,4 +1,5 @@
 import { BODY_MEASURE_UNITS, MAX_MEASURE_POINTS, MAX_SCALE_SIZES, MEASURE_POINT, SCALE_CODE, SIZE_CODE } from '@nexus/factory-domain/product/sizes/rules'
+import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { csvOf, type LibraryCan } from '../library/model'
 import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
@@ -112,6 +113,12 @@ export function measureText(size: Pick<SizeView, 'bodyMeasures'>, point: string,
 /** How many active sizes lack a measure for a point (said under the grid, never 0 drawn as a value). */
 export const missingFor = (sizes: readonly SizeView[], point: string): number => sizes.filter((size) => size.status === 'ACTIVE' && !size.bodyMeasures?.[point]).length
 
+/** Every size of the list that has no body measures is one the usual ones are for: one press writes them. */
+export function usualFit(scale: Pick<ScaleView, 'sizes' | 'measureUnits'>): boolean {
+  const bare = scale.sizes.filter((size) => size.status === 'ACTIVE' && !size.bodyMeasures)
+  return bare.length > 0 && bare.every((size) => usualMeasuresOf(size.code) !== null) && Object.values(scale.measureUnits).every((unit) => unit === 'cm')
+}
+
 /** One row of the size dialog's measures: a point with its range as typed. */
 export interface MeasureRow {
   point: string
@@ -129,9 +136,9 @@ export const rowsOf = (size: Pick<SizeView, 'bodyMeasures'>, points: readonly st
 
 const plain = (text: string) => text.trim().replace(/\s/g, '').replace(',', '.')
 
-export type MeasureProblem = { point: string; reason: 'point' | 'number' | 'order' | 'unit' | 'tooMany' }
+export type MeasureProblem = { point: string; reason: 'point' | 'number' | 'from' | 'to' | 'order' | 'unit' | 'tooMany' }
 
-/** What the measures as typed would be refused for (the API's own rules: a point code, numbers, min ≤ max, one unit per point). */
+/** What the measures as typed would be refused for (the API's own rules: a point code, numbers, both ends, min ≤ max, one unit per point). */
 export function measureProblems(rows: readonly MeasureRow[], units: Readonly<Record<string, MeasureUnit>>): MeasureProblem[] {
   const problems: MeasureProblem[] = []
   const filled = rows.filter((row) => plain(row.min) !== '' || plain(row.max) !== '')
@@ -142,7 +149,8 @@ export function measureProblems(rows: readonly MeasureRow[], units: Readonly<Rec
     const max = plain(row.max)
     const ok = (value: string) => value === '' || (/^\d{1,6}(?:\.\d{1,2})?$/.test(value) && Number(value) > 0)
     if (!ok(min) || !ok(max)) problems.push({ point: row.point, reason: 'number' })
-    else if (min !== '' && max !== '' && Number(min) > Number(max)) problems.push({ point: row.point, reason: 'order' })
+    else if (min === '' || max === '') problems.push({ point: row.point, reason: min === '' ? 'from' : 'to' })
+    else if (Number(min) > Number(max)) problems.push({ point: row.point, reason: 'order' })
     if (units[row.point] && units[row.point] !== row.unit) problems.push({ point: row.point, reason: 'unit' })
   }
   return problems

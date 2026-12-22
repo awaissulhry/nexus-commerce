@@ -16,7 +16,7 @@ import { compareLine, inTab, matchesSearch, orderTotals, priceKpis, tabCounts, t
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { agreedFactOf, piecesByKey, priceKeyOf, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { GOODS_LINE_KINDS, isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { PORTAL_PRICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F1
@@ -381,12 +381,9 @@ async function stepWordsOf(db: Reader, request: { readonly companyId: string; re
   const sources = await agreedSourcesOf(db, { companyId: request.companyId, partyId: request.partyId, day, styleIds: agreedLines.map((line) => line.styleId) })
   const pieces = piecesByKey(lines)
   for (const line of agreedLines) {
-    const facts = sources.agreed.filter((fact) => fact.styleId === line.styleId && fact.materialValueId === line.materialValueId)
-    const year = yearFor(facts.map((fact) => fact.year), yearOfDay(day))
-    if (year === null) continue
-    const steps = sources.steps.filter((step) => step.year === year).sort((a, b) => a.fromQuantity - b.fromQuantity)
-    const step = stepOf(steps, pieces.get(priceKeyOf(line.styleId, line.materialValueId)) ?? 0)
+    const step = agreedFactOf({ styleId: line.styleId, materialValueId: line.materialValueId, orderQuantity: pieces.get(priceKeyOf(line.styleId, line.materialValueId)) ?? 0, day }, sources.agreed, sources.steps)
     if (!step) continue
+    const steps = sources.steps.filter((entry) => entry.year === step.year).sort((a, b) => a.fromQuantity - b.fromQuantity)
     const next = steps.find((entry) => entry.fromQuantity > step.fromQuantity)
     out.set(line.id, stepFigures(step.fromQuantity, next ? next.fromQuantity - 1 : null))
   }

@@ -26,7 +26,7 @@ const FINDS_ITS_CUSTOMER = [
   'AgreedPrice', 'AgreedPriceAsk', 'AgreedPriceStep', 'Alert', 'Appointment', 'ApprovalRequest', 'ApprovalTask', 'AqlProfileAssignment',
   'AttentionAction', 'AuditLog', 'AuthorityNotice', 'BankMatch', 'BasketMove', 'BasketRouteEdit', 'BomLine', 'BomLineAlternate',
   'BrandBookAgreement', 'BrandOrderProduction', 'BrandingSet', 'Bundle', 'BundleCoupon', 'Capa', 'CapaAction', 'Certificate', 'CertificateRenewal',
-  'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember',
+  'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember', 'ChatWait',
   'ClickingDie', 'Colourway', 'Complaint', 'ComplianceDocument', 'ComplianceDocumentBatch', 'ComposerDraft', 'CostOfSalesEntry', 'CostSheet',
   'CreditCheck', 'CustomField', 'CustomFieldValue', 'CustomerFileAsk', 'CustomerRequirement', 'CustomerStatementFigures', 'CustomsDeclaration',
   'CutLog', 'CutOrderLine', 'CutTicket', 'Ddt', 'DeclarationOfIntent', 'DepositRequest', 'DispatchAssignment', 'DistributorNotice', 'DocumentLook', 'DueTimer',

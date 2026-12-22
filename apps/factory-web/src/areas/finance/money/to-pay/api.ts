@@ -26,7 +26,10 @@ const rowSchema = z.object({
   yes: person.nullable(),
   mine: z.boolean(),
   account: z.object({ id: z.string(), masked: z.string(), holder: z.string() }).nullable(),
-  inList: z.object({ id: z.string(), weekStart: z.string() }).nullable(),
+  inList: z.object({ id: z.string(), weekStart: z.string(), approved: z.boolean() }).nullable(),
+  creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), hasYes: z.boolean() })),
+  /** What is transferred now: the amount less the credit notes with a yes. */
+  transfer: z.number().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
 const paidSchema = z.object({ ...base, paidOn: z.string(), words: z.string().nullable() })
@@ -43,7 +46,7 @@ export interface PayItem {
 const result = { id: z.string(), status: z.string().nullable(), version: z.number().nullable(), refusals: z.array(z.object({ code: z.string(), message: z.string() })) }
 const paidAnswer = z.object({ results: z.array(z.object({ ...result, paid: z.boolean() })), paid: z.number(), refused: z.number() })
 export type PaidAnswer = z.infer<typeof paidAnswer>
-export const sayPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
+export const sayPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
   api.post('/payables/invoices/pay', { body, schema: paidAnswer, idempotencyKey: key })
 
 const backAnswer = z.object({ results: z.array(z.object({ ...result, takenBack: z.boolean() })), takenBack: z.number(), refused: z.number() })

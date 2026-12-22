@@ -274,6 +274,35 @@ describe('the gate ON at A1', () => {
     }
   })
 
+  it('a worker deletes their own message for everyone: the line stays, its words are gone, on every tablet; another person\'s: not found; twice is the same', async () => {
+    const mine = await post('worker', 'everybody', { text: 'Made-up: the wrong words' })
+    const path = `/floor/chat/everybody/messages/${mine.messageId}/delete`
+    await no('lead', 'POST', path, {}, 404)
+    expect(await ok('worker', 'POST', path, {})).toMatchObject({ messageId: mine.messageId })
+    expect(await ok('worker', 'POST', path, {})).toMatchObject({ messageId: mine.messageId })
+    const [row] = await admin<{ n: number; worker: boolean }>('SELECT count(*)::int AS n, bool_and("byId" IS NULL AND "byWorkerId" IS NOT NULL) AS worker FROM "MessageErasure" WHERE "messageId" = $1', [mine.messageId])
+    expect(row).toEqual({ n: 1, worker: true })
+    for (const session of ['worker', 'lead']) {
+      const seen = (await messagesOf(session, 'everybody')).messages.find((message: Json) => message.id === mine.messageId)
+      expect(seen).toMatchObject({ erased: true })
+      expect(JSON.stringify(seen)).not.toContain('the wrong words')
+    }
+    // In a basket\'s chat too; the key of another chat does not find it.
+    const basket = await post('worker', A.bundle1, { text: 'Made-up: on the basket' })
+    await no('worker', 'POST', `/floor/chat/everybody/messages/${basket.messageId}/delete`, {}, 404)
+    expect(await ok('worker', 'POST', `/floor/chat/${A.bundle1}/messages/${basket.messageId}/delete`, {})).toMatchObject({ messageId: basket.messageId })
+  })
+
+  it('one tap: OK or Later under a message of the chat, counted without a name; the same tap takes it back; in another chat: not found', async () => {
+    const asked = await post('lead', 'everybody', { text: 'Made-up: finish it first, please' })
+    const path = `/floor/chat/everybody/messages/${asked.messageId}/ok`
+    expect(await ok('worker', 'POST', path, { word: 'OK' })).toEqual({ messageId: asked.messageId, oks: { ok: 1, later: 0, mine: 'OK' } })
+    expect((await messagesOf('lead', 'everybody')).messages.find((message: Json) => message.id === asked.messageId).oks).toEqual({ ok: 1, later: 0, mine: null })
+    expect((await ok('worker', 'POST', path, { word: 'LATER' })).oks).toEqual({ ok: 0, later: 1, mine: 'LATER' })
+    expect((await ok('worker', 'POST', path, { word: null })).oks).toEqual({ ok: 0, later: 0, mine: null })
+    await no('worker', 'POST', `/floor/chat/${A.bundle1}/messages/${asked.messageId}/ok`, { word: 'OK' }, 404)
+  })
+
   it('a basket\'s chat lives on its work order\'s thread, about that basket, for the floor; the other basket\'s chat does not hold it', async () => {
     const sent = await post('worker', A.bundle1, { text: 'Made-up: the left sleeve has no logo yet' })
     const [row] = await admin('SELECT t."recordType", t."recordId", m.audience::text AS audience, m."forFloor", m."aboutKind", m."aboutId" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE m.id = $1', [sent.messageId])

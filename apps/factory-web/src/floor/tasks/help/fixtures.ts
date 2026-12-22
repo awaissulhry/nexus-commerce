@@ -87,6 +87,7 @@ export const designScreen = defineDesignScreen<HelpViewModel>({
     { id: 'call-where-failed', label: 'The place was not sent; the call is', model: model({ kind: 'call', callId: 'call-safety', placing: 'failed' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS }) },
     { id: 'call-where-said', label: 'They know where the person is', model: model({ kind: 'call', callId: 'call-safety', done: 'place' }, station([{ ...NOWHERE, saidPlace: { name: 'Stitching' } }], { station: null }), { departments: DEPARTMENTS }) },
     { id: 'no-network', label: 'No network and nothing kept: what to do in the hall', model: model({ kind: 'problem', problem: { kind: 'offline' } }, null, { online: false }) },
+    { id: 'no-answer', label: 'The office does not answer and nothing is kept: the same', model: model({ kind: 'problem', problem: { kind: 'unavailable' } }, null) },
     { id: 'tiles-none', label: 'The site has no call types', model: model({ kind: 'tiles' }, station([], { tiles: [] })) },
     { id: 'loading', label: 'Loading', model: model({ kind: 'loading' }, null) },
     { id: 'call-sent', label: 'Your call: nobody yet', model: openCall(call(MATERIAL)) },

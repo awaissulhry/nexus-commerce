@@ -71,6 +71,7 @@ export const LABEL_REFUSALS = [
   'TEMPLATE_NOT_ACTIVE',
   'LABEL_NOT_PRINTABLE',
   'NO_PRINTER',
+  'PRINTER_TOO_SMALL',
   'SERIAL_TRACKED',
   'BATCH_TRACKED',
   'MORE_THAN_PRINTED',
@@ -80,6 +81,31 @@ export const LABEL_REFUSALS = [
 ] as const
 export type LabelRefusalCode = (typeof LABEL_REFUSALS)[number]
 
+/**
+ * Why a label cannot print, as facts: a screen says them in its reader's own words, and gives the way to the one thing to do.
+ *
+ *   PRINTER    the label printer is there, and its labels are smaller than this one
+ *   MEASURES   the size does not say which body it is for, and the label of a protective garment must
+ *   TO_CHECK   the size still says the usual measures of a man, and nobody of the maker looked at them yet
+ *   LANGUAGE   the label is not printed in a language its buyer needs
+ *   ROOM       the words do not fit on the label
+ *   RULE       a rule of the label print refuses it (compliance/gates): the refusal's own words say which
+ */
+export const LABEL_CAUSES = ['PRINTER', 'MEASURES', 'TO_CHECK', 'LANGUAGE', 'ROOM', 'RULE'] as const
+export type LabelCause = (typeof LABEL_CAUSES)[number]
+export interface LabelWhy {
+  readonly cause: LabelCause
+  readonly size?: string
+  /** The size list that says which body a size is for. */
+  readonly scaleId?: string
+  /** The body measures of the size that say one end only: the end that is missing. */
+  readonly open?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
+  readonly languages?: readonly string[]
+  /** What the printer holds, in whole millimetres, and what the label is ("50", "80"). */
+  readonly printer?: { readonly id: string; readonly code: string; readonly widthMm: number; readonly heightMm: number }
+  readonly label?: { readonly widthMm: string; readonly heightMm: string }
+}
+
 export interface LabelRefusal {
   readonly code: LabelRefusalCode
   /** What is wrong, in words. */
@@ -88,6 +114,8 @@ export interface LabelRefusal {
   readonly fix: string
   /** The cell it is about; null: the whole request. */
   readonly cellId: string | null
+  /** The facts behind it, where a screen says them in its own words. */
+  readonly why?: LabelWhy
 }
 
 const refusal = (code: LabelRefusalCode, message: string, fix: string, cellId: string | null = null): LabelRefusal => ({ code, message, fix, cellId })
@@ -133,9 +161,12 @@ export function labelState(cell: Pick<LabelCell, 'finished' | 'labelled'>): Labe
 
 const labelOf = (cell: Pick<LabelCell, 'colourwayCode' | 'size'>): string => cellLabel(cell.colourwayCode, cell.size)
 
-/** Why no garment label of the work order may be given now (null: they may, cell by cell). */
-export function workOrderRefusal(workOrder: LabelWorkOrder): LabelRefusal | null {
-  if (!LABEL_STATUSES.includes(workOrder.status)) {
+/**
+ * Why no garment label of the work order may be given now (null: they may, cell by cell). `owed`: the labels its released garments still need
+ * (./owed.ts): also after it was closed, while they lie in the house.
+ */
+export function workOrderRefusal(workOrder: LabelWorkOrder, owed = false): LabelRefusal | null {
+  if (!(owed ? REPRINT_STATUSES : LABEL_STATUSES).includes(workOrder.status)) {
     return refusal(
       'WORK_ORDER_NOT_OPEN',
       `Work order ${workOrder.number} is ${stateWords(workOrder.status)}: garment labels are printed while it is released, in progress or completed.`,
@@ -178,8 +209,8 @@ const refused = (value: LabelRefusal): LabelPlan => ({ ok: false, refusal: value
  * without a label), each at most what it still has to label. A count above it, an unknown or repeated cell, or more
  * than one request prints is refused whole: nothing prints (the certificate gate is the API's next step, per cell).
  */
-export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly tracking: GarmentTracking; readonly cells: readonly LabelCell[]; readonly asks: readonly LabelAsk[] | null }): LabelPlan {
-  const blocked = workOrderRefusal(input.workOrder)
+export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly tracking: GarmentTracking; readonly cells: readonly LabelCell[]; readonly asks: readonly LabelAsk[] | null; /** The labels released garments are owed (./owed.ts). */ readonly owed?: boolean }): LabelPlan {
+  const blocked = workOrderRefusal(input.workOrder, input.owed)
   if (blocked) return refused(blocked)
   const byId = new Map(input.cells.map((cell) => [cell.cellId, cell]))
   const lines: LabelLine[] = []
@@ -245,18 +276,47 @@ export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly
  * (an expired, suspended or withdrawn certificate, a size or colourway outside the coverage), a label template that is
  * no longer ACTIVE, or any other problem of the label (compliance/labels renderLabel `problems`).
  */
-export function gateRefusal(cell: Pick<LabelCell, 'cellId' | 'colourwayCode' | 'size'>, label: { readonly printable: boolean; readonly problems: readonly Issue[] }): LabelRefusal | null {
+export function gateRefusal(cell: Pick<LabelCell, 'cellId' | 'colourwayCode' | 'size'>, label: { readonly printable: boolean; readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open'] }): LabelRefusal | null {
   if (label.printable) return null
   const gate = label.problems.find((problem) => problem.path === 'certificate')
   if (gate) return refusal('CERTIFICATE', gate.message, 'Tell quality: the labels of this size print only once a valid certificate covers it.', cell.cellId)
   const status = label.problems.find((problem) => problem.path === 'status')
   if (status) return refusal('TEMPLATE_NOT_ACTIVE', `The label layout of ${labelOf(cell)} was retired: ${status.message}`, 'Tell the office.', cell.cellId)
-  return refusal(
-    'LABEL_NOT_PRINTABLE',
-    `The garment label of ${labelOf(cell)} cannot print: ${label.problems.map((problem) => problem.message).join(' ')}`,
-    'Tell the office: the label or the style needs fixing before this size is labelled.',
-    cell.cellId,
-  )
+  const why = whyOf(cell, label)
+  return {
+    ...refusal(
+      'LABEL_NOT_PRINTABLE',
+      `The garment label of ${labelOf(cell)} cannot print: ${label.problems.map((problem) => problem.message).join(' ')}`,
+      'Tell the office: the label or the style needs fixing before this size is labelled.',
+      cell.cellId,
+    ),
+    ...(why ? { why } : {}),
+  }
+}
+
+/** Where each printed value came from (compliance/labels RenderedLabel). */
+type LabelBlocks = readonly { readonly field: string; readonly source: { readonly recordId: string | null } }[]
+const CAUSE_OF: Readonly<Record<string, LabelCause>> = Object.freeze({ bodyMeasures: 'MEASURES', bodyMeasuresToCheck: 'TO_CHECK', languages: 'LANGUAGE', heightMm: 'ROOM', widthMm: 'ROOM' })
+
+/** The facts of a label that cannot print, when a screen has words for everything that stops it (the first one); null: the refusal's own words. */
+function whyOf(cell: Pick<LabelCell, 'size'>, label: { readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open'] }): LabelWhy | null {
+  const causes = label.problems.map((problem) => (Object.hasOwn(CAUSE_OF, problem.path) ? CAUSE_OF[problem.path]! : null))
+  if (causes.length === 0 || causes.includes(null)) return null
+  const cause = LABEL_CAUSES.find((key) => causes.includes(key))!
+  const scaleId = cause === 'MEASURES' || cause === 'TO_CHECK' ? label.blocks?.find((block) => block.field === 'bodyMeasures')?.source.recordId : null
+  return { cause, ...(cause === 'TO_CHECK' ? { size: cell.size, ...(scaleId ? { scaleId } : {}) } : {}), ...(cause === 'MEASURES' ? { size: cell.size, ...(scaleId ? { scaleId } : {}), open: [...(label.openMeasures ?? [])] } : {}), ...(cause === 'LANGUAGE' ? { languages: [...(label.missingLanguages ?? [])] } : {}) }
+}
+
+/** "80.00" as people say it: "80". */
+const plainMm = (value: string): string => (value.includes('.') ? value.replace(/\.?0+$/, '') : value)
+
+/** The label printers of the site are there, and none holds this label: the one that comes nearest is named. */
+export function printerTooSmall(printers: readonly { readonly id: string; readonly code: string; readonly labelWidthMm: number | null; readonly labelHeightMm: number | null }[], stock: { readonly widthMm: string; readonly heightMm: string }): LabelRefusal {
+  const label = { widthMm: plainMm(stock.widthMm), heightMm: plainMm(stock.heightMm) }
+  const sized = printers.flatMap((printer) => (printer.labelWidthMm !== null && printer.labelHeightMm !== null ? [{ id: printer.id, code: printer.code, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm }] : []))
+  const nearest = [...sized].sort((a, b) => b.widthMm * b.heightMm - a.widthMm * a.heightMm || (a.code < b.code ? -1 : 1))[0]
+  const words = nearest ? `The label printer ${nearest.code} holds ${nearest.widthMm} × ${nearest.heightMm} mm, this label is ${label.widthMm} × ${label.heightMm} mm.` : 'No label printer of this site says the size of its labels.'
+  return { ...refusal('PRINTER_TOO_SMALL', words, 'Put bigger labels in the printer, and tell the office to write their size there.'), ...(nearest ? { why: { cause: 'PRINTER', printer: nearest, label } } : {}) }
 }
 
 // ---- reprint and void ----------------------------------------------------------------------------------------------------------
