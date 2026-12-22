@@ -191,7 +191,8 @@ const injury = {
   firstAidGiven: z.boolean().optional(),
   sentToHospital: z.boolean().optional(),
 }
-const personIn = input({ ...injury, employeeId: id().optional(), outsideName: words(INCIDENT_LIMITS.outsideName).optional() })
+/** `colleague` with an outsideName: one of the factory without a staff record here (or not named yet); without it: from outside. */
+const personIn = input({ ...injury, employeeId: id().optional(), outsideName: words(INCIDENT_LIMITS.outsideName).optional(), colleague: z.boolean().optional() })
 
 const reportOut = output({ incident: output({ id: id(), number: z.string(), kind: z.enum(INCIDENT_KINDS), status: z.literal('OPEN'), anonymous: z.boolean(), version: z.number().int() }), replayed: z.boolean() })
 

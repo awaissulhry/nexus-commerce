@@ -58,9 +58,9 @@ type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 const run = randomBytes(4).toString('hex')
 let count = 0
-const call = (session: string, method: 'GET' | 'POST', url: string, payload?: object) =>
+const call = (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': `p-${run}-${++count}` }) }, ...(payload ? { payload } : {}) })
-const ok = async (session: string, method: 'GET' | 'POST', url: string, payload?: object): Promise<Json> => {
+const ok = async (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object): Promise<Json> => {
   const response = await call(session, method, url, payload)
   expect([200, 201], `${session} ${url} ${response.body}`).toContain(response.statusCode)
   return response.json()
@@ -255,6 +255,25 @@ describe('what a call for a hurt person leaves behind', () => {
     expect((await ok('owner', 'GET', `/audit/entries/${ledger!.id}`)).siblings).toMatchObject([{ recordType: 'OffStandardEntry', recordId: pauseId }])
   })
 
+  it('a refused report of an accident says who was hurt to the safety people only, from the moment it came', async () => {
+    const [named, words, plain] = [newId(), newId(), newId()]
+    const report = (id: string, payload: object) => `INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "createdById", "serverTime", status, "updatedAt")
+      VALUES ('${id}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.phone}', '${id}', 'safety.incident.report', 1, 'INVALID', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${A.operator}', '${A.operator}', now(), 'OPEN', now());`
+    const people = [{ who: 'COLLEAGUE', outsideName: 'Made-up Nina', involvement: 'INVOLVED' }]
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      ${report(named, { kind: 'NEAR_MISS', place: 'Made-up yard', people })}
+      ${report(words, { kind: 'INJURY', place: 'Made-up yard', what: WORDS })}
+      ${report(plain, { kind: 'HAZARD', place: 'Made-up yard', what: 'Made-up: oil on the floor' })}
+      END $$`)
+    for (const id of [named, words]) {
+      const one = (await ok('production_manager', 'GET', `/floor-sync/refused/${id}`)).refused
+      expect(one).toMatchObject({ status: 'OPEN', healthHidden: true, worker: null, device: null, payload: {} })
+      expect(JSON.stringify(one)).not.toMatch(/Nina|bleeding/)
+      expect((await ok('owner', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ healthHidden: false, deviceId: A.phone })
+    }
+    expect((await ok('production_manager', 'GET', `/floor-sync/refused/${plain}`)).refused).toMatchObject({ healthHidden: false, payload: { kind: 'HAZARD' } })
+  })
+
   it('one door: the pages of the calls and the file routes show a closed one to nobody of the office, the safety people neither', async () => {
     for (const key of OFFICE_ROLES.filter((role) => role.permissions.includes('production.calls.view')).map((role) => role.key)) {
       const { call: seen } = await ok(key, 'GET', `/production/calls/${solved}`)
@@ -281,8 +300,28 @@ describe('an accident report from an own phone', () => {
     const { people } = await ok('hr', 'POST', `/safety/incidents/${incident.id}/people/open`)
     const said = (people as Json[]).map((person) => [person.employee?.name ?? person.outsideName, person.employee === null && !person.colleague])
     expect(said).toEqual(expect.arrayContaining([[lead, false], ['A colleague', false], ['Made-up Nina', false], ['Made-up driver', true]]))
+    // The office says who it was: from the staff list, and back again. Before it the report to INAIL cannot name them, after it it can.
+    const employee = newId()
+    await admin(`INSERT INTO "Employee" (id, "tenantId", "companyId", "siteId", "firstName", "lastName", "displayName", "startDate", "updatedAt") VALUES ($1, $2, $3, $4, 'Made-up', 'Tina', 'Made-up Tina', '2024-01-01', now())`, [employee, A.tenant, A.companyA, A.siteA1])
+    const second = (await ok('phone', 'POST', '/safety/floor/incidents', { kind: 'INJURY', place: 'Seed hall', language: 'en', people: [{ who: 'COLLEAGUE', involvement: 'INJURED', bodyParts: ['HAND'], nature: 'CUT' }] })).incident
+    const opened = async () => ((await ok('hr', 'POST', `/safety/incidents/${second.id}/people/open`)).people as Json[])[0]!
+    const unnamed = await opened()
+    expect(unnamed).toMatchObject({ employee: null, outsideName: 'A colleague', colleague: true })
+    const filing = () => call('hr', 'POST', `/safety/incidents/${second.id}/filings`, { incidentPersonId: unnamed.id, expectedAbsenceDays: 5 })
+    expect((await filing()).statusCode).toBe(409)
+    const injury = { involvement: 'INJURED', bodyParts: unnamed.bodyParts, bodySide: unnamed.bodySide, nature: unnamed.nature, firstAidGiven: false, sentToHospital: false }
+    const named = await ok('hr', 'PATCH', `/safety/incidents/${second.id}/people/${unnamed.id}`, { ...injury, employeeId: employee, version: unnamed.version })
+    expect(await opened()).toMatchObject({ employee: { id: employee, name: 'Made-up Tina' }, outsideName: null, colleague: false, bodyParts: ['HAND'], nature: 'CUT' })
+    const back = await ok('hr', 'PATCH', `/safety/incidents/${second.id}/people/${unnamed.id}`, { ...injury, outsideName: 'A colleague', colleague: true, version: named.person.version })
+    expect(await opened()).toMatchObject({ employee: null, outsideName: 'A colleague', colleague: true })
+    await ok('hr', 'PATCH', `/safety/incidents/${second.id}/people/${unnamed.id}`, { ...injury, employeeId: employee, version: back.person.version })
+    expect([200, 201]).toContain((await filing()).statusCode)
     const { incident: record } = await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)
     expect(record.reporter).toMatchObject({ kind: 'WORKER', ownPhone: true, device: null })
+    // The phone becomes a station's tablet later: the report still says how it came, never the name the phone had.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Device" SET mode = 'STATION', "personalWorkerId" = NULL WHERE id = '${A.phone}'; END $$`)
+    expect((await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)).incident.reporter).toMatchObject({ ownPhone: true, device: null })
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Device" SET mode = 'PHONE', "personalWorkerId" = '${A.operator}' WHERE id = '${A.phone}'; END $$`)
     expect(JSON.stringify(record)).not.toContain('Made-up phone of one person')
     // A site that keeps no names gives none: there it is "a colleague".
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;

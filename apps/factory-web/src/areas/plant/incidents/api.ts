@@ -213,6 +213,10 @@ export type IncidentPerson = z.infer<typeof personSchema>
 export const openPeople = async (api: ApiClient, id: string) =>
   (await api.post(`/safety/incidents/${seg(id)}/people/open`, { schema: z.object({ incident: z.object({ id: z.string(), number: z.string() }), people: z.array(personSchema), recorded: z.boolean(), law: z.string() }) })).people
 
+/** PATCH …/:id/people/:personId (safety.incidents.people, while OPEN): the whole person as they should be now, at the version read. */
+export const editPerson = async (api: ApiClient, id: string, personId: string, body: PersonBody & { readonly version: number }, idempotencyKey: string) =>
+  (await api.request('PATCH', `/safety/incidents/${seg(id)}/people/${seg(personId)}`, { body, schema: z.object({ person: z.object({ id: z.string(), version: z.number().int() }) }), idempotencyKey })).person
+
 /** POST /safety/incidents/people (safety.incidents.people): "Show people" of the list's incidents (≤ 100), one LIST view recorded. */
 export const showPeople = async (api: ApiClient, incidentIds: readonly string[]) =>
   (await api.post('/safety/incidents/people', { body: { incidentIds }, schema: z.object({ incidents: z.array(z.object({ id: z.string(), people: z.array(personSchema) })), recorded: z.boolean() }) })).incidents
@@ -252,6 +256,7 @@ export interface PersonBody {
   readonly involvement: Involvement
   readonly employeeId?: string
   readonly outsideName?: string
+  readonly colleague?: boolean
   readonly bodyParts?: readonly BodyPart[]
   readonly bodySide?: BodySide | null
   readonly nature?: InjuryNature | null

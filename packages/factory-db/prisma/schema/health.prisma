@@ -317,6 +317,8 @@ model Incident {
   reportedById         String?              @db.Uuid
   /// The tablet it was sent from (FLOOR, with a name).
   deviceId             String?              @db.Uuid
+  /// Sent from somebody's own phone, as the phone was that day: its name is the person's, so the reads do not say it.
+  fromOwnPhone         Boolean              @default(false)
   /// "Seen by safety": when and by whom it was first opened by a safety role; written once.
   seenAt               DateTime?            @db.Timestamptz(3)
   seenById             String?              @db.Uuid

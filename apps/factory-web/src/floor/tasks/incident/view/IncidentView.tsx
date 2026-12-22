@@ -24,6 +24,7 @@ import {
   Cog,
   LayoutGrid,
   X,
+  UsersRound,
 } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { Input, Toggle } from '@nexus/ui/primitives'
@@ -237,7 +238,11 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
             />
           </div>
         )
-        actions = [{ label: t('action.cancel'), icon: <X />, variant: 'quiet', onPress: () => send({ type: 'closeOpen' }) }]
+        // Somebody of the office, of another site, or without a PIN stands in no list here: a colleague all the same.
+        actions = [
+          { label: t('action.cancel'), icon: <X />, variant: 'quiet', onPress: () => send({ type: 'closeOpen' }) },
+          { label: t('people.notListed'), icon: <UsersRound />, variant: 'secondary', onPress: () => send({ type: 'addColleague' }) },
+        ]
         break
       }
       if (step.open === 'outside' || step.open === 'colleague') {

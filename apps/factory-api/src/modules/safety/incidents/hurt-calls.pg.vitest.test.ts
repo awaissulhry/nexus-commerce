@@ -306,7 +306,7 @@ describe('the health in such a call', () => {
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "HelpCall" SET "outcomeRecordType" = 'HelpCall', "outcomeRecordId" = '${reported}' WHERE id = '${first}'; END $$`)
     // One that never arrived goes whole after the same term, whether somebody closed it or not; an answer goes with the call it answers, whatever
     // its own state says. A young one, an answer to a young call and one of another kind stay.
-    const refused = { old: newId(), answer: newId(), open: newId(), answerOpen: newId(), young: newId(), openYoung: newId(), answerYoung: newId(), machine: newId() }
+    const refused = { old: newId(), answer: newId(), open: newId(), answerOpen: newId(), young: newId(), openYoung: newId(), answerYoung: newId(), machine: newId(), report: newId(), reportYoung: newId(), oil: newId() }
     const refusal = (id: string, kind: string, payload: object, status: string, days: number) => `
       INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "serverTime", status, "discardedAt", "discardedBy", "discardReason", "updatedAt")
       VALUES ('${id}', '${T.tenant}', '${T.companyA}', '${T.siteA1}', '${T.tablet}', '${id}', '${kind}', 1, 'MADE_UP', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${T.operator}', now() - interval '${days + 1} days', '${status}', ${status === 'OPEN' ? 'NULL, NULL, NULL' : `now() - interval '${days} days', 'OFFICE', 'Made-up reason'`}, now());`
@@ -319,23 +319,26 @@ describe('the health in such a call', () => {
       ${refusal(refused.openYoung, 'andon.call.send', { code: 'SAFETY' }, 'OPEN', 3)}
       ${refusal(refused.answerYoung, 'andon.call.answer', { callId: recent, step: 'SOLVE' }, 'DISCARDED', 400)}
       ${refusal(refused.machine, 'andon.call.send', { typeId: OTHER_TYPE }, 'DISCARDED', 400)}
+      ${refusal(refused.report, 'safety.incident.report', { kind: 'NEAR_MISS', people: [{ who: 'COLLEAGUE', outsideName: 'Made-up', involvement: 'INVOLVED' }] }, 'OPEN', 400)}
+      ${refusal(refused.reportYoung, 'safety.incident.report', { kind: 'INJURY', what: 'Made-up words' }, 'DISCARDED', 3)}
+      ${refusal(refused.oil, 'safety.incident.report', { kind: 'HAZARD', what: 'Made-up: oil on the floor' }, 'DISCARDED', 400)}
       END $$`)
     await termOf(12)
     const day = new Date(Date.now() - 365 * 86_400_000)
     const scope = { companyId: T.companyA, exceptCompanies: [] }
     const { result } = await command(system(), { name: 'test.sweep', input: {} }, async (tools) => {
       const due = await type.due(tools.tx as never, scope as never, { instant: day, day }, tools.now, 100)
-      expect([...due.ids].sort()).toEqual([old, refused.old, refused.answer, refused.open].sort())
+      expect([...due.ids].sort()).toEqual([old, refused.old, refused.answer, refused.open, refused.report].sort())
       // Another company's rule and a rule for all companies but this one find nothing here.
       expect((await type.due(tools.tx as never, { companyId: T.companyB, exceptCompanies: [] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
       expect((await type.due(tools.tx as never, { companyId: null, exceptCompanies: [T.companyA] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
       tools.audit({ recordType: 'RetentionSweep', recordId: newId(), after: { due: due.total } })
       return type.apply(tools.tx, 'ANONYMISE', due.ids, tools.now)
     })
-    expect(result.applied).toBe(4)
-    expect((await admin<{ id: string }>(`SELECT id FROM "FloorRefusedAction" WHERE id = ANY($1::uuid[])`, [Object.values(refused)])).map((row) => row.id).sort()).toEqual([refused.answerOpen, refused.young, refused.openYoung, refused.answerYoung, refused.machine].sort())
+    expect(result.applied).toBe(5)
+    expect((await admin<{ id: string }>(`SELECT id FROM "FloorRefusedAction" WHERE id = ANY($1::uuid[])`, [Object.values(refused)])).map((row) => row.id).sort()).toEqual([refused.answerOpen, refused.young, refused.openYoung, refused.answerYoung, refused.machine, refused.reportYoung, refused.oil].sort())
     // The database itself refuses every other one, whoever asks.
-    for (const id of [refused.young, refused.openYoung, refused.answerYoung, refused.machine]) await expect(admin(`DELETE FROM "FloorRefusedAction" WHERE id = $1`, [id])).rejects.toThrow(/never deleted/)
+    for (const id of [refused.young, refused.openYoung, refused.answerYoung, refused.machine, refused.reportYoung, refused.oil]) await expect(admin(`DELETE FROM "FloorRefusedAction" WHERE id = $1`, [id])).rejects.toThrow(/never deleted/)
     await expect(admin(`UPDATE "HelpCall" SET "workerId" = NULL, "employeeId" = NULL, "createdById" = NULL, note = NULL, "resolutionNote" = NULL, "healthErasedAt" = now() WHERE id = $1`, [first])).rejects.toThrow(/report/)
     const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "createdById", "deviceId", "clientEventId", "solvedById", place, "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
     expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, createdById: null, deviceId: null, clientEventId: null, solvedById: null, place: null, erased: true, status: 'SOLVED', stationId: T.cutStation })

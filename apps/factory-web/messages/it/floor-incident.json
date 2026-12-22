@@ -80,7 +80,8 @@
     "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome.",
     "colleague": "Un collega",
     "colleagueTitle": "Un collega",
-    "colleagueHint": "Il nome, oppure lascia vuoto: lo chiede chi segue la sicurezza."
+    "colleagueHint": "Il nome, oppure lascia vuoto: lo chiede chi segue la sicurezza.",
+    "notListed": "Non è in questo elenco"
   },
   "photo": {
     "title": "Una foto del posto",

@@ -95,7 +95,7 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
     const incident = await lockedOpen(tools.tx, incidentId)
     await checkPerson(tools.tx, incident, body, null)
     await tools.tx.incidentPerson.create({ data: { id, siteId: incident.siteId, incidentId, ...rowData(body), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools.context) }, select: { id: true } })
-    tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : 'OUTSIDE' } })
+    tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : body.colleague ? 'COLLEAGUE' : 'OUTSIDE' } })
     peopleChanged(tools, incident)
     return { person: { id, version: 1 } }
   })

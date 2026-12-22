@@ -16,7 +16,6 @@ import { hurtWaiting, pressHurt } from '../help/hurt'
 import { numberHere } from '../help/kept'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
-import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { readReport, readStart, sendWithoutName, uploadPhoto, type IncidentStart } from './api'
@@ -48,6 +47,7 @@ import {
   type Stage,
   type UploadState,
 } from './model'
+import { STARTS } from './starts'
 import { HURT_STATE_ID, type HelpButton } from './view/IncidentParts'
 import { bringIntoView } from '../../frame/into-view'
 import { IncidentView, type IncidentAction, type IncidentStep, type SentReport } from './view/IncidentView'
@@ -71,7 +71,6 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  *                     a second tap shows the call, never a second one), or opens Call for help
  */
 
-const STARTS = new AsOfMemory<IncidentStart>(1)
 /** While a person hurt waits, how it stands is read again this often. */
 const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000

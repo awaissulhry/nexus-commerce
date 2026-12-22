@@ -7,6 +7,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import type { FloorContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { takeCallInCommand } from './hurt-calls'
+import { isOwnPhone } from './store'
 import { actorIdOf, anonymousCaller, anonymousKey, assertMayWrite, floorOf, officeOf, problemsError, refuse } from './access'
 
 /**
@@ -122,6 +123,7 @@ interface Draft {
   readonly reportedByWorkerId: string | null
   readonly reportedById: string | null
   readonly deviceId: string | null
+  readonly fromOwnPhone?: boolean
   readonly createdById: string | null
   readonly people: readonly PersonRow[]
   readonly helpCallId?: string | null
@@ -168,6 +170,7 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
         reporterAnonymous: draft.anonymous,
         reportedByWorkerId: draft.reportedByWorkerId,
         deviceId: draft.deviceId,
+        fromOwnPhone: draft.fromOwnPhone ?? false,
         status: 'OPEN',
         createdAt: now,
         updatedAt: now,
@@ -360,10 +363,8 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
     const site = await tx.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
     if (!site) throw new ValidationError('The tablet’s site is not found.', [{ path: 'site', message: 'Not found.' }])
     let stationId = body.stationId
-    if (body.here) {
-      const device = await tx.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })
-      stationId = device?.stationId ?? stationId
-    }
+    const device = await tx.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true, mode: true, personalWorkerId: true } })
+    if (body.here) stationId = device?.stationId ?? stationId
     const where: Where = { areaId: body.areaId, stationId, machineId: body.machineId, place: body.place }
     const occurredAt = tapped && tapped.getTime() <= now.getTime() ? tapped : now
     refuse(reportRefusal({ kind: body.kind, anonymous, via: 'FLOOR', people: floorPeopleBodies, where, occurredAt, now }))
@@ -384,6 +385,7 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
       reportedByWorkerId: anonymous ? null : context.actorId,
       reportedById: null,
       deviceId: anonymous ? null : context.deviceId,
+      fromOwnPhone: !anonymous && isOwnPhone(device),
       createdById: null,
       people,
     })

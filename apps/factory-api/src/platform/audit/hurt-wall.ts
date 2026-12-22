@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { SAFETY_INCIDENTS_PEOPLE } from '@nexus/factory-domain/safety/incidents/permissions'
@@ -17,13 +18,35 @@ interface Row {
   readonly audience: string
   readonly requestId: string
 }
+interface Press {
+  readonly recordType: string
+  readonly recordId: string | null
+  readonly requestId: string
+}
+const PRESS_TYPES = ['HelpCall', 'FloorRefusedAction', 'FloorSyncEvent']
+
+const pressesOf = (db: Reader, requests: readonly string[]): Promise<Press[]> =>
+  db.auditLog.findMany({ where: { requestId: { in: [...requests] }, recordType: { in: PRESS_TYPES }, audience: 'FLOOR' }, select: { recordType: true, recordId: true, requestId: true } })
 
 /**
- * Of these floor requests: those that wrote a call for a hurt person (or one that was refused on its way) the reader may not read the people of.
- * Once its health went after its term nobody reads who it was, here either: the call says so, a refused one is no longer there.
+ * The presses of these people that may be about a hurt person. Asked from the calls: they are few, and one person's presses of a year are many
+ * thousand (each queued one has a row of the device's ledger).
  */
-async function hiddenRequests(db: Reader, actor: Actor, where: Prisma.AuditLogWhereInput): Promise<Set<string>> {
-  const rows = await db.auditLog.findMany({ where: { AND: [where, { recordType: { in: ['HelpCall', 'FloorRefusedAction', 'FloorSyncEvent'] }, audience: 'FLOOR' }] }, select: { recordType: true, recordId: true, requestId: true } })
+const hurtPressesBy = (db: Reader, actorIds: readonly string[]): Promise<Press[]> => db.$queryRaw<Press[]>`
+  WITH hurt AS (SELECT c."id", c."tenantId" FROM "HelpCall" c JOIN "HelpCallType" t ON t."tenantId" = c."tenantId" AND t."siteId" = c."siteId" AND t."id" = c."typeId" AND t."code" = ${SAFETY_CODE}),
+  records AS (
+    SELECT 'HelpCall' AS "type", h."id", h."tenantId" FROM hurt h
+    UNION ALL SELECT 'FloorSyncEvent', e."id", e."tenantId" FROM "FloorSyncEvent" e JOIN hurt h ON h."tenantId" = e."tenantId" AND h."id" = e."resultId" WHERE e."resultType" = 'HelpCall')
+  SELECT a."recordType", a."recordId"::text AS "recordId", a."requestId" FROM records r JOIN "AuditLog" a ON a."tenantId" = r."tenantId" AND a."recordType" = r."type" AND a."recordId" = r."id"
+   WHERE a."audience"::text = 'FLOOR' AND a."actorId" = ANY(${[...actorIds]}::uuid[])
+  UNION ALL
+  SELECT a."recordType", a."recordId"::text, a."requestId" FROM "AuditLog" a WHERE a."recordType" = 'FloorRefusedAction' AND a."audience"::text = 'FLOOR' AND a."actorId" = ANY(${[...actorIds]}::uuid[])`
+
+/**
+ * Of these presses of the floor: the requests that wrote a call for a hurt person (or one that was refused on its way) the reader may not read the
+ * people of. Once its health went after its term nobody reads who it was, here either: the call says so, a refused one is no longer there.
+ */
+async function hiddenRequests(db: Reader, actor: Actor, rows: readonly Press[]): Promise<Set<string>> {
   const idsOf = (type: string) => [...new Set(rows.flatMap((row) => (row.recordType === type && row.recordId ? [row.recordId] : [])))]
   const reads = (place: { readonly companyId: string; readonly siteId: string }) => can(actor, SAFETY_INCIDENTS_PEOPLE, place)
   // A call sent again because its answer was lost writes only the ledger of the device: that row says the call it became.
@@ -66,7 +89,7 @@ export type Walled<R> = Omit<R, 'actorId' | 'recordId'> & { readonly actorId: st
 /** The rows as this reader reads them: without who and which device where the press was about a hurt person. */
 export async function wallHurtCalls<R extends Named>(db: Reader, actor: Actor, rows: readonly R[]): Promise<Walled<R>[]> {
   const requests = [...new Set(rows.filter((row) => row.audience === 'FLOOR').map((row) => row.requestId))]
-  const hidden = requests.length === 0 ? new Set<string>() : await hiddenRequests(db, actor, { requestId: { in: requests } })
+  const hidden = requests.length === 0 ? new Set<string>() : await hiddenRequests(db, actor, await pressesOf(db, requests))
   if (hidden.size === 0) return [...rows]
   return rows.map((row) =>
     row.audience === 'FLOOR' && hidden.has(row.requestId)
@@ -78,6 +101,6 @@ export async function wallHurtCalls<R extends Named>(db: Reader, actor: Actor, r
 /** Asked for these people's rows: without those of such a press. */
 export async function withoutHurtCalls(db: Reader, actor: Actor, actorIds: readonly string[]): Promise<Prisma.AuditLogWhereInput> {
   if (actorIds.length === 0) return {}
-  const hidden = await hiddenRequests(db, actor, { actorId: { in: [...actorIds] } })
+  const hidden = await hiddenRequests(db, actor, await hurtPressesBy(db, actorIds.filter(isUuid)))
   return hidden.size === 0 ? {} : { requestId: { notIn: [...hidden] } }
 }

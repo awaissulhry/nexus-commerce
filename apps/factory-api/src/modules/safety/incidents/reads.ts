@@ -15,7 +15,7 @@ import { emergencyOf, siteEmergencyNumber } from '../../../platform/auth/floor/e
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
-import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isoOrNull, peopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
+import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isOwnPhone, isoOrNull, peopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
 import { actionsOf } from './actions'
 import { photosOf } from './files'
 
@@ -186,7 +186,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
     const devices = new Map<string, { name: string; ownPhone: boolean }>()
     if (row.deviceId) {
       const device = await db.device.findUnique({ where: { id: row.deviceId }, select: { name: true, mode: true, personalWorkerId: true } })
-      if (device) devices.set(row.deviceId, { name: device.name, ownPhone: device.mode === 'PHONE' && device.personalWorkerId !== null })
+      if (device) devices.set(row.deviceId, { name: device.name, ownPhone: isOwnPhone(device) })
     }
     const request = row.maintenanceRequestId ? await db.maintenanceRequest.findUnique({ where: { id: row.maintenanceRequestId }, select: { id: true, status: true, unsafe: true } }) : null
     const count = people.get(row.id) ?? { count: 0, injured: 0 }

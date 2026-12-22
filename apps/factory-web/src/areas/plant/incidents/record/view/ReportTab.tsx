@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Camera, ExternalLink, Eye, Image as ImageIcon, Pencil } from 'lucide-react'
+import { Camera, ExternalLink, Eye, Image as ImageIcon, Pencil, UserCheck } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { ProtectedValue } from '@nexus/ui/components/ProtectedValue/index'
@@ -205,7 +205,7 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
         <ProtectedValue
           label={t('people.value')}
           allowed={!held}
-          value={opened ? <PeopleList people={opened.value} /> : undefined}
+          value={opened ? <PeopleList people={opened.value} onWho={actions?.onWho} heldWho={incident.status === 'OPEN' ? null : t('held.notOpen')} /> : undefined}
           onOpen={() => actions?.onOpenPeople?.()}
           opening={model.people.state === 'reading'}
           failed={model.people.state === 'error'}
@@ -219,7 +219,8 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
   )
 }
 
-export function PeopleList({ people }: { people: readonly IncidentPerson[] }) {
+/** `onWho`: somebody without a staff record gets "Say who it was" beside the name. */
+export function PeopleList({ people, onWho, heldWho = null }: { people: readonly IncidentPerson[]; onWho?: ((person: IncidentPerson) => void) | undefined; heldWho?: string | null }) {
   const t = useWords()
   if (people.length === 0) return <span>{t('people.none')}</span>
   return (
@@ -229,6 +230,11 @@ export function PeopleList({ people }: { people: readonly IncidentPerson[] }) {
           <b>{personName(person, t)}</b> · {t(`involvement.${person.involvement}`)}
           {person.involvement === 'INJURED' && injuryText(t, person) ? ` · ${injuryText(t, person)}` : ''}
           {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')}` : ''}
+          {onWho && person.employee === null ? (
+            <Button size="sm" heldReason={heldWho} aria-label={t('who.openOf', { name: personName(person, t) })} onClick={() => onWho(person)}>
+              <UserCheck size={13} aria-hidden /> {t('who.title')}
+            </Button>
+          ) : null}
         </li>
       ))}
     </ul>

@@ -1,6 +1,6 @@
 'use client'
 
-import { Ban, CheckCheck, ClipboardCheck, Eye, FilePlus2, GraduationCap, RotateCcw, Save, Wrench, X } from 'lucide-react'
+import { Ban, CheckCheck, ClipboardCheck, Eye, FilePlus2, GraduationCap, RotateCcw, Save, Wrench, X, UserCheck } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
@@ -17,6 +17,7 @@ import {
   filingDraftHeld,
   filingDraftOf,
   filingPeople,
+  firstWithoutRecord,
   filingPlan,
   filingTypeFor,
   filingsWaiting,
@@ -357,6 +358,7 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
   const when = useWhen()
   const filings = model.filings.state === 'open' ? model.filings.value.filings : []
   const people = model.people.state === 'open' ? filingPeople(model.people.value) : []
+  const unnamed = model.people.state === 'open' ? firstWithoutRecord(model.people.value) : null
   const draft = dialog.draft
   const filing = draft.filingId === 'new' ? null : (filings.find((entry) => entry.id === draft.filingId) ?? null)
   const set = (change: Partial<typeof draft>) => actions?.onFilingDraft?.({ ...draft, ...change })
@@ -420,6 +422,13 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
                 ))}
               </Select>
             </Field>
+            {unnamed ? (
+              <span>
+                <Button size="sm" onClick={() => actions?.onWho?.(unnamed, 'filing')}>
+                  <UserCheck size={13} aria-hidden /> {t('who.openOf', { name: personName(unnamed, t) })}
+                </Button>
+              </span>
+            ) : null}
             {!draft.fatal && (
               <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() ? t('refusal.NO_FILING_NEEDED') : t('filingDialog.daysHint')}>
                 <Input inputMode="numeric" value={draft.expectedAbsenceDays} onChange={(event) => set({ expectedAbsenceDays: event.target.value })} />

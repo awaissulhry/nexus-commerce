@@ -958,7 +958,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_deposit_right_part_stays_guards`),
    `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
    department and no station, so a call for help never names the table they stood at before),
-   `…_refused_hurt_calls_over_guards` (redefines `factory_refused_hurt_call_over`: since when a refused one is over),
+   `…_refused_hurt_calls_over_guards` (redefines `factory_refused_hurt_call_over`: since when a refused one is over), `…_people_rules_guards`
+   (redefines it once more, whole: a refused report of an accident that says who was hurt goes after the same term; and `factory_incident_person_guard`:
+   the mark of a colleague changes with the name and never stands beside a staff record),
    `…_kept_answers_expiry_guards` (after its generated index: NEW `factory_kept_answers_away(at_most)`, SECURITY DEFINER: the one door that deletes an
    `IdempotencyReceipt` past its day, only of the tenant that calls, only of people)):
    triggers, partial unique indexes and deferred

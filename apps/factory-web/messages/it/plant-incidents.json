@@ -536,7 +536,7 @@
     "kind": "Cosa è successo",
     "machine": "Macchina",
     "nature": "Natura della lesione",
-    "noStaffList": "L’elenco del personale è aperto all’ufficio sicurezza e a HR: indica un esterno per nome, oppure lascia vuoto e l’ufficio sicurezza aggiunge le persone.",
+    "noStaffList": "L'elenco del personale è aperto all'ufficio sicurezza e alle risorse umane. Scrivi un collega a mano; l'ufficio sicurezza lo trova poi nell'elenco.",
     "none": "Nessuna",
     "outside": "Un esterno",
     "outsideName": "Nome",
@@ -567,7 +567,9 @@
     "when": "Quando",
     "where": "Dove",
     "whereHint": "Una postazione, una macchina o un luogo a parole: almeno uno.",
-    "who": "Chi"
+    "who": "Chi",
+    "colleague": "Un collega",
+    "colleagueHint": "Puoi lasciarlo vuoto e indicare chi era più tardi."
   },
   "reporter": {
     "anonymous": "Inviato senza nome: nessun lavoratore o tablet registrato.",
@@ -721,5 +723,16 @@
     "erased": "Chi ha chiamato e le parole sono stati cancellati dopo il loro tempo.",
     "recorded": "Questa apertura è stata registrata.",
     "nothingLeft": "Non resta nulla da leggere."
+  },
+  "who": {
+    "title": "Indica chi era",
+    "openOf": "Indica chi era: {name}",
+    "staff": "Dall'elenco del personale",
+    "find": "Scrivi il nome",
+    "nobody": "Nessuno nell'elenco del personale ha questo nome.",
+    "noStaffList": "L'elenco del personale è aperto all'ufficio sicurezza e alle risorse umane. Scrivi qui il nome.",
+    "byHand": "Non è nell'elenco del personale",
+    "save": "Salva il nome",
+    "said": "Scritto: {name}."
   }
 }

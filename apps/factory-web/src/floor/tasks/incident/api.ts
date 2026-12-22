@@ -33,7 +33,7 @@ const startSchema = z.object({
   here: z.object({ station: ref, machines: z.array(z.object({ id: z.string(), assetNumber: z.string() })) }).nullable(),
   areas: z.array(ref),
   /** The people of the site (kept for this visit only); empty where the site keeps no names. */
-  colleagues: z.array(z.object({ id: z.string(), name: z.string() })),
+  colleagues: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
   anonymousKinds: z.array(z.enum(INCIDENT_KINDS)),
 })
 export type IncidentStart = z.infer<typeof startSchema>

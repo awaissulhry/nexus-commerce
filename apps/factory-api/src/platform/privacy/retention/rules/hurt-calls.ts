@@ -1,9 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
-import { CALL_ANSWER_KIND, CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { SUGGESTED_KEEP_MONTHS } from '@nexus/factory-domain/privacy/retention/retention'
 import type { CommandTx } from '../../../../core/command'
-import { hurtRefusals } from '../../../floor-sync/hurt'
+import { HURT_KINDS, hurtRefusals } from '../../../floor-sync/hurt'
 import type { Reader, RetentionType } from './type'
 
 /**
@@ -73,7 +72,7 @@ async function refusedDue(db: Reader, scope: Parameters<RetentionType['due']>[1]
   const rows = await db.floorRefusedAction.findMany({
     where: {
       ...(scope.companyId !== null ? { companyId: scope.companyId } : scope.exceptCompanies.length > 0 ? { companyId: { notIn: [...scope.exceptCompanies] } } : {}),
-      kind: { in: [CALL_SEND_KIND, CALL_ANSWER_KIND] },
+      kind: { in: [...HURT_KINDS] },
       serverTime: { lt: before },
     },
     select: { id: true },
@@ -90,7 +89,7 @@ const hurtCalls: RetentionType = {
   countsFrom: `the time a call for a hurt person was closed (never due: an open call, one an accident report was made of, one with a file on hold, and every other kind of call; suggested period ${SUGGESTED_KEEP_MONTHS.HelpCall} months, as the accident records, unverified)`,
   does: {
     ANONYMISE:
-      'Erases the health in a closed call for a hurt person — who called and from which device, the words, the photos and voice notes — for good; when it was, at which station, and who came stay. A refused call or answer of this kind goes whole after the same time. The history keeps what was pressed and when, never the words. The id of who pressed stays in the history: it is hidden from every reader, not erased.',
+      'Erases the health in a closed call for a hurt person — who called and from which device, the words, the photos and voice notes — for good; when it was, at which station, and who came stay. A refused call or answer of this kind, and a refused report of an accident, goes whole after the same time. The history keeps what was pressed and when, never the words. The id of who pressed stays in the history: it is hidden from every reader, not erased.',
   },
   holdsAll: null,
   async due(db, scope, cut, now, take) {

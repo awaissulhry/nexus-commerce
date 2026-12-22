@@ -536,7 +536,7 @@
     "kind": "What happened",
     "machine": "Machine",
     "nature": "Nature of the injury",
-    "noStaffList": "The staff list is open to the safety office and HR: name someone from outside by name, or leave the people out and the safety office adds them.",
+    "noStaffList": "The staff list is open to the safety office and HR. Write a colleague by hand; the safety office finds them in the list later.",
     "none": "None",
     "outside": "Someone from outside",
     "outsideName": "Name",
@@ -567,7 +567,9 @@
     "when": "When",
     "where": "Where",
     "whereHint": "A station, a machine or a place in words: at least one.",
-    "who": "Who"
+    "who": "Who",
+    "colleague": "A colleague",
+    "colleagueHint": "You can leave it empty and say who it was later."
   },
   "reporter": {
     "anonymous": "Sent without a name: no worker or tablet is stored.",
@@ -721,5 +723,16 @@
     "erased": "Who called and the words were erased after their time.",
     "recorded": "This opening was recorded.",
     "nothingLeft": "Nothing is left to read."
+  },
+  "who": {
+    "title": "Say who it was",
+    "openOf": "Say who it was: {name}",
+    "staff": "From the staff list",
+    "find": "Type the name",
+    "nobody": "Nobody of the staff list has this name.",
+    "noStaffList": "The staff list is open to the safety office and HR. Write the name here.",
+    "byHand": "Not in the staff list",
+    "save": "Save the name",
+    "said": "Written: {name}."
   }
 }

@@ -80,7 +80,8 @@
     "outsideHint": "A visitor, a driver, a contractor. Their name only.",
     "colleague": "A colleague",
     "colleagueTitle": "A colleague",
-    "colleagueHint": "Their name, or leave it empty: the safety people ask it."
+    "colleagueHint": "Their name, or leave it empty: the safety people ask it.",
+    "notListed": "Not in this list"
   },
   "photo": {
     "title": "A photo of the place",

@@ -285,6 +285,17 @@ describe('the wiring', () => {
     expect(html({ kind: 'queued', label: 'Safety', ticks: 'recorded', refusal: null })).toMatch(/Help is called: Safety\.(?![^]*NOT SENT YET)/)
   })
 
+  it('who is not in the list of names is a colleague all the same: the list has a way to write one by hand; the names go with the sign-out', async () => {
+    const { designScreen } = await import('./fixtures')
+    const { STARTS, forgetIncidentStart } = await import('./starts')
+    const pick = designScreen.cases.find((entry) => entry.id === 'details-pick-worker')!
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...FLOOR_NAMESPACES]) }, createElement(designScreen.view as never, { model: pick.model })))
+    expect(html).toContain('Not in this list')
+    STARTS.keep('start', { colleagues: [{ id: 'w', name: 'Made-up' }] } as never)
+    forgetIncidentStart()
+    expect(STARTS.get('start')).toBeNull()
+  })
+
   it('the tile’s page, its catalogue, the offline move, the machine report’s hook, the handoff taken once', () => {
     expect(TASK_ROUTES.incident).toBe('/floor/incident')
     expect(FLOOR_PAGES).toContain('/floor/incident')

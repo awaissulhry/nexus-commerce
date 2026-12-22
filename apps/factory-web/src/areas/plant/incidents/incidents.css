@@ -227,3 +227,20 @@
 .fw-inc-protected {
   min-width: 0;
 }
+
+/* "Say who it was": the names the staff list found, one press each, a full row on a phone */
+.fw-inc-who {
+  display: grid;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-inc-who button {
+  justify-content: flex-start;
+  gap: var(--nds-space-8);
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: start;
+  white-space: normal;
+}
