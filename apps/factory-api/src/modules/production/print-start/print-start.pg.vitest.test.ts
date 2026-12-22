@@ -700,6 +700,8 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
     await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = $2, "baseSize" = $3, quantity = 1 WHERE id = $1`, [unit.id, profile!.id, unit.size])
     const [style] = await admin<{ code: string; mtmAllowed: boolean; measurementTemplateId: string | null }>(`SELECT code, "mtmAllowed", "measurementTemplateId" FROM "Style" WHERE id = $1`, [unit.styleId])
     await force(`UPDATE "Style" SET "mtmAllowed" = true, "measurementTemplateId" = NULL WHERE id = $1`, [unit.styleId])
+    // Its certificate covers what is made to measure (the law's own question: production/baskets/check-once has the one that does not).
+    await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [unit.styleId])
     try {
       // 1. The preview: warnings only (no WORK_ORDERS, no CELLS stop), a reason asked; nothing kept.
       const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
@@ -839,6 +841,7 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
     await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = $2, quantity = 1 WHERE id = $1`, [unit.id, unit.size])
     const [style] = await admin<{ mtmAllowed: boolean }>(`SELECT "mtmAllowed" FROM "Style" WHERE id = $1`, [unit.styleId])
     await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [unit.styleId])
+    await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [unit.styleId])
     try {
       const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
       expect(preview).toMatchObject({ refused: false })
@@ -888,6 +891,7 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
     const [style] = await admin<{ mtmAllowed: boolean; sizes: string[]; baseSize: string | null }>(`SELECT "mtmAllowed", sizes, "baseSize" FROM "Style" WHERE id = $1`, [styleId])
     const covers = await admin<{ id: string; sizes: string[]; allows: boolean }>(`SELECT id, sizes, "allowsMadeToMeasure" AS allows FROM "CertificateCoverage" WHERE "styleId" = $1`, [styleId])
     await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [styleId])
+    await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [styleId])
     try {
       expect(await printed(order)).toEqual({ size: style!.baseSize ?? style!.sizes[0], quantity: 1 })
 

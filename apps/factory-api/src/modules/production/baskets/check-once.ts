@@ -211,7 +211,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const languages = await languagesOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers: facts.makers }),
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
@@ -323,6 +323,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     releaser: identity,
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
+    certificates: pre.certificates,
     today: businessDate(now),
     makers,
   })

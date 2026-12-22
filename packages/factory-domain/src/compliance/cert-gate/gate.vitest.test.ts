@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { certificateGate, type GateCover, type GateRequest, type GateStyle, type MadeToMeasureGateRequest } from './gate'
+import { certificateGate, garmentRequest, type GateCover, type GateRequest, type GateStyle, type MadeToMeasureGateRequest } from './gate'
 
 // A made-up jacket in sizes 48, 50, 52 and two colourways; the notified body "0000" and every number are invented.
 const BLACK = '0195f5d0-0000-7000-8000-0000000000c1'
@@ -157,5 +157,30 @@ describe('the made-to-measure route (PRD-288)', () => {
 
   it('still refuses an expired certificate on the made-to-measure route', () => {
     expect(codes(mtm([cover({ allowsMadeToMeasure: true }, { status: 'EXPIRED' })], rider))).toEqual(['certificate_expired'])
+  })
+})
+
+describe('the one question of a garment (garmentRequest)', () => {
+  const read = sized([cover({ sizes: ['48'], allowsMadeToMeasure: true })])
+  it('made to measure is asked for that, never for the size its pattern starts from', () => {
+    expect(certificateGate(garmentRequest(read, { colourwayId: BLACK, size: '52', madeToMeasure: true }))).toMatchObject({ allowed: true, route: 'MADE_TO_MEASURE' })
+    expect(certificateGate(garmentRequest(read, { colourwayId: BLACK, size: '52', madeToMeasure: false }))).toMatchObject({ allowed: false, reasons: [{ code: 'size_not_covered' }] })
+    const not = sized([cover()])
+    expect(certificateGate(garmentRequest(not, { colourwayId: BLACK, size: '50', madeToMeasure: true }))).toMatchObject({ allowed: false, reasons: [{ code: 'made_to_measure_not_allowed' }] })
+    expect(certificateGate(garmentRequest(not, { colourwayId: BLACK, size: '50', madeToMeasure: false })).allowed).toBe(true)
+  })
+  it('a record of measures is compared as far as it was taken: outside stops, not measured says nothing', () => {
+    const read = sized([cover({ sizes: ['50'], allowsMadeToMeasure: true })])
+    const asked = (measurements: Record<string, { value: string; unit: string }>) =>
+      certificateGate(garmentRequest(read, { colourwayId: BLACK, size: '50', madeToMeasure: true, measures: { measurements, sizeMeasures: SIZE_MEASURES } }))
+    expect(asked({ chest: { value: '100', unit: 'cm' } }).allowed).toBe(true)
+    expect(asked({}).allowed).toBe(true)
+    expect(asked({ sleeve: { value: '64', unit: 'cm' } }).allowed).toBe(true)
+    expect(asked({ chest: { value: '120', unit: 'cm' } })).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_outside', point: 'chest' }] })
+  })
+  it('its colour, its day and the certificate itself are asked as ever', () => {
+    const red = sized([cover({ colourwayIds: [RED], allowsMadeToMeasure: true })])
+    expect(certificateGate(garmentRequest(red, { colourwayId: BLACK, size: '50', madeToMeasure: true }))).toMatchObject({ allowed: false, reasons: [{ code: 'colourway_not_covered' }] })
+    expect(certificateGate(garmentRequest(red, { colourwayId: RED, size: '50', madeToMeasure: true })).allowed).toBe(true)
   })
 })

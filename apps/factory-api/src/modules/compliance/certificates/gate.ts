@@ -6,6 +6,7 @@ import {
   type GateReason,
   type GateRequest,
   type GateResult,
+  type MadeToMeasureGateRequest,
   type Measurements,
   type PpeCategory,
 } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -21,9 +22,8 @@ import { dayOf, officeOf, todayOf } from './certificates'
  * The certificate gate through the API (QHS-051, PRD-284, PRD-288; Reg. (EU) 2016/425): reads what the domain's
  * `certificateGate` needs — the style, its ACTIVE coverages with their certificates, and for a made-to-measure unit the
  * rider's measurement profile and the body measures of the style's sizes — and answers covered, not required, or
- * refused with every reason. `POST /compliance/certificates/gate` asks it for a person; the label (B-W1-19, 44),
- * work-order (B-W1-38) and release (B-W1-45) steps call `certificateGateFor(client, …)` inside their own command, so
- * the answer and their write see the same rows.
+ * refused with every reason. `POST /compliance/certificates/gate` asks it for a person. A step that has a garment of a work order
+ * (the print, the release, the label, the final check, the shipment) asks ./of-cell, which knows a size from what is made to measure.
  */
 
 export interface GateQuestion {
@@ -144,14 +144,22 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
   }
   if (question.size !== undefined) return { request: { ...base, size: question.size }, companyId: style.companyId }
 
-  const profile = await client.measurementProfile.findUnique({ where: { id: question.measurementProfileId! }, select: { measurements: true } })
-  if (!profile) throw new NotFoundError('Measurement profile not found.')
-  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true } })
-  const sizeMeasures = Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)]))
-  return { request: { ...base, madeToMeasure: { measurements: measurementsOf(profile.measurements), sizeMeasures } }, companyId: style.companyId }
+  const measures = (await measuresFor(client, style.id, [question.measurementProfileId!])).get(question.measurementProfileId!)
+  if (!measures) throw new NotFoundError('Measurement profile not found.')
+  return { request: { ...base, madeToMeasure: measures }, companyId: style.companyId }
 }
 
-function answerOf(question: GateQuestion, date: BusinessDate, result: GateResult): GateAnswer {
+/** The measures of these records beside the body measures of the product's sizes, as the gate compares them; a record that is not there is left out. */
+export async function measuresFor(client: Reader, styleId: string, profileIds: readonly string[]): Promise<Map<string, NonNullable<MadeToMeasureGateRequest['madeToMeasure']>>> {
+  if (profileIds.length === 0) return new Map()
+  const style = await client.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizeScaleId: true, sizes: true } })
+  const profiles = await client.measurementProfile.findMany({ where: { id: { in: [...new Set(profileIds)] } }, select: { id: true, measurements: true } })
+  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true } })
+  const sizeMeasures = Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)]))
+  return new Map(profiles.map((profile) => [profile.id, { measurements: measurementsOf(profile.measurements), sizeMeasures }]))
+}
+
+export function answerOf(question: GateQuestion, date: BusinessDate, result: GateResult): GateAnswer {
   return {
     allowed: result.allowed,
     outcome: result.outcome,
@@ -166,6 +174,13 @@ function answerOf(question: GateQuestion, date: BusinessDate, result: GateResult
     message: result.outcome === 'not_required' ? result.message : null,
     reasons: result.outcome === 'refused' ? [...result.reasons] : [],
   }
+}
+
+/** An answer as the gate gave it. */
+export const resultOf = (answer: GateAnswer): GateResult => {
+  const { route } = answer
+  if (answer.outcome === 'covered') return { allowed: true, outcome: 'covered', route, coverageId: answer.coverageId!, certificate: answer.certificate! }
+  return answer.outcome === 'not_required' ? { allowed: true, outcome: 'not_required', route, message: answer.message! } : { allowed: false, outcome: 'refused', route, reasons: answer.reasons }
 }
 
 /** The gate's answer with this client, for a module's own command (it checks its own permission first). */
