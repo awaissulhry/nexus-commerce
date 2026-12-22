@@ -782,7 +782,9 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
     else notes.push('No base size: the consumption is not scaled (type one, or turn the rules on to have one suggested).')
   }
 
-  const known = template.rulesOn && style !== null && baseFacts !== null
+  // The certified range is not known while its sizes say numbers nobody looked at: neither inside nor outside (the block above says so).
+  const rangeUnknown = input.certificate?.allowed === false && input.certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at')
+  const known = template.rulesOn && style !== null && baseFacts !== null && !rangeUnknown
   const insideCertifiedRange = known ? !alterations.some((row) => row.outcome === 'BEYOND') && (input.certificate === null || input.certificate.allowed) : null
   const verdict: Verdict = blocks.length > 0 ? 'BLOCK' : warnings.length > 0 ? 'WARN' : 'OK'
   return { rulesOn: template.rulesOn, rules, baseSize: { ...suggestion, used, typed }, alterations, consumption, insideCertifiedRange, blocks, warnings, verdict, notes }

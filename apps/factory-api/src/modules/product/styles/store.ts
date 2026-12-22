@@ -226,6 +226,7 @@ export const SCALE_COLUMNS = {
   name: true,
   // B-W2b-224 (PRD-049): one dimension or two (size and fit).
   dimensions: true,
+  usualMeasures: true,
   status: true,
   version: true,
   createdAt: true,

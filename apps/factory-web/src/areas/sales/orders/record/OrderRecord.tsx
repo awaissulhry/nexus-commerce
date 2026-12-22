@@ -66,6 +66,7 @@ import { OrderLineOptions } from './configurator/OrderLineOptions'
 // B-W2b-368 (XF1:02): "Waits for the factory review" with each unit's review.
 import { useReviewBanner } from './review-banner/use-review-banner'
 import { ReviewBanner } from './review-banner/view/ReviewBanner'
+import { LabelsOwed } from '../../../../record-panels/labels-owed/LabelsOwed'
 import { createElement } from 'react'
 // B-W2b-380 (XF6:02): cost changed since priced, on the order's lines.
 import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
@@ -1026,6 +1027,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     flow: flow.model, // owb-of5
     depth: depth.model, // B-W2b-323
     reviewBanner: createElement(ReviewBanner, { model: reviewBanner.model, onRetry: reviewBanner.retry }), // B-W2b-368
+    labelsOwed: order.status === 'ready' && tab === 'overview' ? createElement(LabelsOwed, { on: { orderId }, guard, version: order.value.version, onChanged: () => void load() }) : null,
     prefix,
     can,
     cancelReasons,

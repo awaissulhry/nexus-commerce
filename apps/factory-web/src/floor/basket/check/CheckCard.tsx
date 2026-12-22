@@ -12,7 +12,7 @@ import { floorTime } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
 import type { ReleaseWaitRead, StandingCheck } from '../api'
 import { BASKET_NS } from '../parts'
-import { mayGoWithout, nameOf, plainWaitsOf, stillWaits, waitWordsOf } from './model'
+import { labelFactsOf, mayGoWithout, nameOf, plainWaitsOf, stillWaits, waitWordsOf } from './model'
 import './check.css'
 
 /**
@@ -140,7 +140,7 @@ function WithoutLabelPart({ waits, labelReason, language = 'en', change = false,
 }
 
 /** Why there is no label, and that whoever may release the basket says why it goes without. */
-const labelLine = (tb: Translate, wait: Pick<ReleaseWaitRead, 'label' | 'pass' | 'mine'>): string => [tb(`check.label.${LABEL_WAITS.find((key) => key === wait.label) ?? 'NOT_PRINTABLE'}`), tb(mayGoWithout(wait) ? 'check.withoutMay' : 'check.officeClears')].join(' ')
+const labelLine = (tb: Translate, wait: Pick<ReleaseWaitRead, 'label' | 'labelWhy' | 'pass' | 'mine'>): string => [tb(`check.label.${LABEL_WAITS.find((key) => key === wait.label) ?? 'NOT_PRINTABLE'}`, labelFactsOf(wait.labelWhy)), tb(mayGoWithout(wait) ? 'check.withoutMay' : 'check.officeClears')].join(' ')
 
 function Line({ tone, icon, title, text }: { readonly tone: 'success' | 'warning'; readonly icon: ReactNode; readonly title: string; readonly text: string | null }) {
   return (

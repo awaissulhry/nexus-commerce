@@ -243,7 +243,7 @@ function RangePanel({ model, record, actions }: { model: ProfileRecordModel; rec
       name: t('range.alterations'),
       text: beyond.length === 0 ? t('range.alterationsOk') : beyond.map((entry) => t('range.beyond', { point: points(record, entry.code), difference: entry.difference ?? '—', unit: entry.uom.toLowerCase() })).join(' · '),
     })
-    if (check.certificate) checks.push({ id: 'certificate', state: check.certificate.allowed ? 'OK' : 'OPEN', name: t('range.certificate'), text: check.certificate.allowed ? t('range.certificateOk', { number: check.certificate.certificateNumber ?? '—' }) : t('range.certificateNo', { count: check.certificate.reasons.length, points: [...new Set(check.certificate.reasons.flatMap((reason) => (reason.point ? [points(record, reason.point)] : [])))].join(', ') || '—' }) })
+    if (check.certificate) checks.push({ id: 'certificate', state: check.certificate.allowed ? 'OK' : 'OPEN', name: t('range.certificate'), text: check.certificate.allowed ? t('range.certificateOk', { number: check.certificate.certificateNumber ?? '—' }) : check.certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at') ? t('range.certificateLook') : t('range.certificateNo', { count: check.certificate.reasons.length, points: [...new Set(check.certificate.reasons.flatMap((reason) => (reason.point ? [points(record, reason.point)] : [])))].join(', ') || '—' }) })
   }
   return (
     <Section id="mtm-range" title={t('range.title')} sub={t('range.sub')}>
