@@ -107,6 +107,8 @@ export interface RecordThreadActions extends FeedActions {
    * design's "Customer sees it" (the portal, when offered). Absent: the box keeps the container's start.
    */
   onChatStart?: () => void
+  /** One came to this chat from this message (a search): an empty box starts with that message's reader. */
+  onCameTo?: (messageId: string) => void
 }
 
 /**

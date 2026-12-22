@@ -793,6 +793,9 @@ describe('F-OP-203 — the order dock, the customer dock and the work order’s 
 // ── B-CP-014 (customer page plan, the money wall D6): a draft's file may carry the PRICED lock ──
 import { serverDraftSchema } from './api'
 import { draftFromServer } from '../../../lib/record-thread/composer/server-draft'
+import type { DraftFile } from '../../../lib/record-thread/attachments/model'
+import type { ComposerDraft } from '../../../lib/record-thread/composer/model'
+import { nothingInBox, readerOfDoor } from './state'
 
 describe('B-CP-014 — a draft keeps a priced file locked for this reader, and the box leaves it out', () => {
   it('parses a draft whose file is locked PRICED; reading it back puts no locked file in the box', () => {
@@ -1091,5 +1094,36 @@ describe('owr-b-27 — no page passes the thread head a print address', () => {
       if (!text.includes('printHref') && !text.includes('shell/print')) continue
       expect(code(text), path).not.toMatch(/\bprintHref=|shell\/print\//)
     }
+  })
+})
+
+/** Every door into a chat: from a notice, a task or a search one lands on one message, and an empty box starts with that message's reader — never the customer for an answer to the house. */
+describe('the box starts where one came from', () => {
+  const order = { type: 'SalesOrder' }
+  it('a worker’s message is answered to the floor; once that work is over, by an office note; an office note by an office note', () => {
+    expect(readerOfDoor(order, { floor: { open: true } }, 'note')).toBe('floor')
+    expect(readerOfDoor(order, { floor: {} }, 'floor')).toBe('floor')
+    expect(readerOfDoor(order, { floor: { open: false } }, 'note')).toBe('office')
+    expect(readerOfDoor(order, {}, 'note')).toBe('office')
+    expect(readerOfDoor({ type: 'WorkOrder' }, { forFloor: true }, 'note')).toBe('floor')
+    expect(readerOfDoor({ type: 'WorkOrder' }, {}, 'floor')).toBe('floor')
+  })
+  it('a message of the customer’s own talk changes nothing: the chat starts as every chat does', () => {
+    for (const kind of ['theirs', 'ours', 'portal']) expect(readerOfDoor(order, {}, kind), kind).toBeNull()
+  })
+  it('only an empty box is moved; whoever it named before', () => {
+    const work = (draft: Partial<ComposerDraft>, files: readonly DraftFile[] = []) => ({ draft: { mode: 'note' as const, body: '', forFloor: false, ...draft }, files: [...files] })
+    expect(nothingInBox(work({}))).toBe(true)
+    expect(nothingInBox(work({ mode: 'portal' }))).toBe(true)
+    expect(nothingInBox(work({ mode: 'portal', body: 'Hello' }))).toBe(false)
+    expect(nothingInBox(work({ forFloor: true }))).toBe(false)
+  })
+  it('the doors: the message a link names and the message a search found; the chat’s own start leaves an office note alone', () => {
+    const hook = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('setCameTo(anchorOf(window.location.search))')
+    expect(hook).toContain('onCameTo: (messageId) => setCameTo(messageId)')
+    expect(hook).toContain("if (reader === 'floor') answer(cameTo, false)")
+    expect(hook).toContain('if (doorIsOffice.current) return')
+    expect(readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8')).toMatch(/useJumpAsk\(key, feedReady, \(messageId\) => \{\s+actions\.onCameTo\?\.\(messageId\)/)
   })
 })

@@ -345,3 +345,17 @@ export function untouchedStart(work: Pick<Work, 'draft' | 'files'>): boolean {
   const { draft } = work
   return draft.mode === 'note' && draft.body === '' && !draft.forFloor && !draft.link && !draft.about && draft.amount === undefined && work.files.length === 0
 }
+
+/** Nothing typed, added or answered yet, whoever the box names as its reader. */
+export const nothingInBox = (work: Pick<Work, 'draft' | 'files'>): boolean => untouchedStart({ ...work, draft: { ...work.draft, mode: 'note' } })
+
+/**
+ * Who comes from one message (a notice, a task, a search) answers where that message stands: a worker's message, or one for the floor, is answered to the
+ * floor while its work is being made; an office note, and a floor whose work is over, by an office note. Null: a message of the customer's own talk —
+ * the box starts as every chat does. The customer is never the reader of an answer that was meant for the house.
+ */
+export function readerOfDoor(record: { readonly type: string }, message: { readonly forFloor?: boolean | undefined; readonly floor?: { readonly open?: boolean | undefined } | null | undefined }, kind: string): 'floor' | 'office' | null {
+  const onFloor = record.type === 'SalesOrder' ? message.floor != null : record.type === 'WorkOrder' && (kind === 'floor' || message.forFloor === true)
+  if (onFloor) return message.floor?.open === false ? 'office' : 'floor'
+  return kind === 'note' || kind === 'floor' ? 'office' : null
+}

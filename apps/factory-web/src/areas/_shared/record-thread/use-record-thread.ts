@@ -62,7 +62,7 @@ import { wallChanged } from '../../../lib/designer-contact/bus'
 import { readFileShare } from './file-acts-api'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
-import { untouchedStart } from './state' // owr-s1-13
+import { nothingInBox, readerOfDoor, untouchedStart } from './state' // owr-s1-13
 // B-TH-229: the person's own read mark (B-TH-027).
 import { markThreadRead } from './api'
 import { readMarker } from './state'
@@ -208,6 +208,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // The message a link names (`?message=<id>`), read from the address once on arrival.
   const [anchor, setAnchor] = useState<string | null>(null)
   useEffect(() => setAnchor(anchorOf(window.location.search)), [])
+  /** The message one came from (a notice, a task, a search), until the box started where it stands (`readerOfDoor`). */
+  const [cameTo, setCameTo] = useState<string | null>(null)
+  const doorIsOffice = useRef(false)
+  useEffect(() => {
+    doorIsOffice.current = false
+    setCameTo(anchorOf(window.location.search))
+  }, [key])
   // ---- B-TH-237: the API said nobody of the customer reads this record in the portal (NO_PORTAL): the choice goes for this record.
   const [portalRefused, setPortalRefused] = useState(false)
   useEffect(() => setPortalRefused(false), [key])
@@ -1219,6 +1226,20 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       to: way === 'reply' && contact ? [{ address: contact.email.toLowerCase(), name: contact.name, kind: 'PARTY', organisation: party?.name ?? null } satisfies Recipient] : way === 'reply' && mail ? mail.to.map((address) => ({ address, name: null, kind: null, organisation: null }) satisfies Recipient) : now.to,
     }))
   }
+  // The door: once the message one came from is read, an empty box starts with that message's reader; what somebody typed stays.
+  useEffect(() => {
+    if (cameTo === null || server.status !== 'ready') return
+    const card = cards.find((item) => item.id === cameTo)
+    const message = server.messages.find((item) => item.id === cameTo)
+    if (!card || !message) return
+    setCameTo(null)
+    const reader = nothingInBox(workRef.current) ? readerOfDoor(key, message, card.kind) : null
+    if (reader === 'floor') answer(cameTo, false)
+    else if (reader === 'office') {
+      doorIsOffice.current = true
+      setWork((now) => (nothingInBox(now) ? { ...now, draft: { ...now.draft, mode: 'note' } } : now))
+    }
+  }, [cameTo, server.status, server.messages, cards, key])
   // ---- end B-TH-288
 
   const showFile = async (fileId: string, to: 'brand' | 'floor') => {
@@ -1268,6 +1289,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // when it is offered (startDraft). A kept or server draft, Reply and Discuss keep theirs.
     onChatStart: () => {
       inChat.current = true
+      if (doorIsOffice.current) return // one came from an office note: the box stands on it
       setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))
       // A text kept for the customer, read back before the chat stood here: for the customer again.
       const kept = keptForCustomer.current
@@ -1335,6 +1357,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // ---- tw- W1.4: Reply on every message, Reply privately, and the doors of a quote / "Correction of" / "Corrected" (a pane host has no
     // View: the docked host puts its View back to All first, jumpInView).
     onReply: (messageId) => answer(messageId, false),
+    onCameTo: (messageId) => setCameTo(messageId),
     onOk: offline === null && can.post ? (messageId, word) => void okMessage(messageId, word) : undefined,
     onReplyPrivately: (messageId) => answer(messageId, true),
     onJump: (messageId) => void jumpTo(messageId),
