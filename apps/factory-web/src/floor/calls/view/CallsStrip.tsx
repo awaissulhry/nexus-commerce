@@ -100,8 +100,10 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
           </span>
           <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
         </p>
+        {call.device ? <p className="fw-call-state">{t('from', { name: call.device })}</p> : null}
         {call.hurt ? <NumberLine number={number} /> : null}
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
+        {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
         {call.before ? <p className="fw-call-state">{t('moved', { name: call.before })}</p> : null}
         {asks ? (
           <p className="fw-call-state" role="alert">

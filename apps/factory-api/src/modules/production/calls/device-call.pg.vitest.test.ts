@@ -88,7 +88,15 @@ describe('nobody is signed in, and a person is hurt', () => {
     for (const answer of await Promise.all([tablet.post(URL, press()), tablet.post(URL, press())])) expect(answer).toMatchObject({ status: 200, body: { call: { id: sent.body.call.id } } })
     expect(await open()).toHaveLength(1)
     expect(await admin(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1`, [sent.body.call.id])).toEqual([{ cause: 'PRESSED' }])
-    // An old one that nobody closed gives way to a new call.
+    // An old one may be another person's, who still lies there: today's press is a new call, and the old one rings again beside it.
+    const ofOld = async () => (await admin<{ cause: string }>(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1 ORDER BY "occurredAt", id`, [sent.body.call.id])).map((row) => row.cause)
+    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '40 minutes', "createdAt" = now() - interval '40 minutes', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = $1`, [sent.body.call.id])
+    const beside = await tablet.post(URL, press())
+    expect(beside.status).toBe(201)
+    expect((await open()).map((call) => call.id).sort()).toEqual([sent.body.call.id, beside.body.call.id].sort())
+    expect(await ofOld()).toEqual(['PRESSED', 'TIME'])
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() - interval '40 minutes', "sentAt" = now() - interval '1 hour' WHERE id = $1`, [beside.body.call.id])
+    // After a shift nobody waits any more: it gives way to the new call.
     await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '4 days', "createdAt" = now() - interval '4 days', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = $1`, [sent.body.call.id])
     const today = await tablet.post(URL, press())
     expect(today.status).toBe(201)
@@ -137,9 +145,72 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await open()).map((call) => call.deviceId).sort()).toEqual([devices.station, devices.loose].sort())
   })
 
+  it('two people hurt at one tablet are two calls; pressed again both ring; each says how it stands', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const first = (await tablet.post(URL, press())).body.call.id as string
+    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '6 minutes', "createdAt" = now() - interval '6 minutes' WHERE id = $1`, [first])
+    await admin(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt", "hereAt") VALUES ($1, $2, $3, $4, $5, now(), now())`, [newId(), T, siteA1, first, lead])
+    const other = await tablet.post(URL, { ...press(), another: true })
+    expect(other.status).toBe(201)
+    expect((await tablet.get(URL)).body.calls).toMatchObject([{ id: first, minutes: 6, comers: [{ here: true }] }, { id: other.body.call.id, minutes: 0, comers: [] }])
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '2 minutes', "createdAt" = "createdAt" - interval '2 minutes' WHERE status = 'SENT' AND "deviceId" = $1`, [devices.loose])
+    expect(await tablet.post(URL, press())).toMatchObject({ status: 200, body: { existing: true } })
+    for (const id of [first, other.body.call.id]) expect(await admin(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1`, [id]), id).toEqual([{ cause: 'PRESSED' }])
+  })
+
+  it('a device at no station asks where the person is, after the call; a tap says it to everybody; no other device tells it', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const { id } = (await tablet.post(URL, press())).body.call
+    const { calls, departments } = (await tablet.get(URL)).body
+    expect(calls).toMatchObject([{ asksPlace: true, place: null }])
+    expect(departments.length).toBeGreaterThan(3)
+    const elsewhere = await browserOf(tokens.station!)
+    expect((await elsewhere.post(`${URL}/place`, { callId: id, departmentId: departments[0].id })).status).toBe(404)
+    expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: newId() })).status).toBe(404)
+    expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[0].id })).status).toBe(200)
+    const told = (await tablet.get(URL)).body
+    expect(told.calls[0]).toMatchObject({ asksPlace: false, place: expect.any(String) })
+    expect(told.departments).toEqual([])
+    expect([departments[0].name, ...Object.values(departments[0].nameI18n)]).toContain(told.calls[0].place)
+    // At a station the place is known: nothing is asked.
+    await elsewhere.post(URL, press())
+    expect((await elsewhere.get(URL)).body.calls[0]).toMatchObject({ asksPlace: false })
+  })
+
+  it('pressed by mistake: taken back on that device for two minutes, then only who comes or the office closes it', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const { id } = (await tablet.post(URL, press())).body.call
+    expect((await tablet.get(URL)).body.calls[0]).toMatchObject({ mistake: true })
+    expect((await (await browserOf(tokens.station!)).post(`${URL}/mistake`, { callId: id })).status).toBe(404)
+    await replica(`UPDATE "HelpCall" SET "createdAt" = now() - interval '121 seconds', "sentAt" = now() - interval '121 seconds' WHERE id = $1`, [id])
+    expect((await tablet.post(`${URL}/mistake`, { callId: id })).status).toBe(409)
+    await replica(`UPDATE "HelpCall" SET "createdAt" = now() - interval '60 seconds', "sentAt" = now() - interval '60 seconds' WHERE id = $1`, [id])
+    expect((await tablet.post(`${URL}/mistake`, { callId: id })).status).toBe(200)
+    expect(await admin(`SELECT status::text AS status, "cancelledById" AS by FROM "HelpCall" WHERE id = $1`, [id])).toEqual([{ status: 'CANCELLED', by: null }])
+    expect(await open()).toEqual([])
+    // Out of the way of the next case: nothing was closed a moment ago.
+    await replica(`UPDATE "HelpCall" SET "cancelledAt" = now() - interval '2 hours', "sentAt" = now() - interval '3 hours', "createdAt" = now() - interval '3 hours' WHERE id = $1`, [id])
+  })
+
+  it('a button somebody plays with on one tablet never stops the call of another one: each device has its own count', async () => {
+    const app = await h.app2({ floorSignIn: { max: 3, timeWindowMs: 60_000 } })
+    const at = (token: string) => {
+      const browser = new Browser(app)
+      browser.cookies.set(DEVICE_COOKIE, token)
+      return browser
+    }
+    const [tablet, other] = [at(tokens.loose!), at(tokens.station!)]
+    const seen: number[] = []
+    for (let index = 0; index < 8; index++) seen.push((await tablet.get(URL)).status)
+    expect(seen).toEqual([200, 200, 200, 200, 200, 200, 429, 429])
+    // The same address, another tablet: its call goes out.
+    await other.get('/auth/csrf')
+    expect((await other.post(URL, press())).status).toBe(201)
+  })
+
   it('the page reads how it stands, with the number of the site and no name of anybody', async () => {
     const tablet = await browserOf(tokens.loose!)
-    expect((await tablet.get(URL)).body).toEqual({ emergency: '112', call: null, closed: null })
+    expect((await tablet.get(URL)).body).toEqual({ emergency: '112', call: null, calls: [], departments: [], closed: null })
     const { call } = (await tablet.post(URL, press())).body
     expect((await tablet.get(URL)).body).toMatchObject({ call: { id: call.id, status: 'SENT', minutes: 0, comers: [] }, closed: null })
     await admin(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt") VALUES ($1, $2, $3, $4, $5, now())`, [newId(), T, siteA1, call.id, lead])

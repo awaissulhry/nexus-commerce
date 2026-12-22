@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { clientAddressOf } from '../../../core/client-address'
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { requireDevice } from '../../../platform/auth/floor/device'
 import { AUTH_RATE_LIMITS, officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { answerCall, nameOutcome } from './answer'
 import {
@@ -25,8 +26,8 @@ import {
   stationStateContract,
   updateTypeContract,
 } from './contract'
-import { deviceHurtContract, deviceHurtSendContract } from './contract'
-import { deviceHurt, sendHurtFromDevice } from './device-call'
+import { deviceHurtContract, deviceHurtMistakeContract, deviceHurtPlaceContract, deviceHurtSendContract } from './contract'
+import { deviceHurt, placeOfDeviceCall, sendHurtFromDevice, takeBackDeviceCall } from './device-call'
 import { callsForMe } from './heard'
 import { manifest } from './manifest'
 import { callCounts, callRecordOf, callsByHourOf, lineBoard, listCalls } from './reads'
@@ -47,13 +48,17 @@ import { clearDesignProblem } from './asks'
 export default defineRoutes('production.calls', manifest, async (app) => {
   // ---- the device alone: a person hurt, and nobody is signed in ----
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
-  // Its own count for each address, so signing in never uses it up, nor it signing in.
-  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: (request: FastifyRequest) => `floor-hurt:${clientAddressOf(request)}` } }
+  // Its own count, so signing in never uses it up, nor it signing in; one for each device: all tablets of a factory may share one address, and a
+  // button somebody plays with must not stop the call of another tablet.
+  const counted = async (request: FastifyRequest) => `floor-hurt:${await requireDevice(officeAuthOf(app), request).then(({ device }) => device.id, () => clientAddressOf(request))}`
+  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: counted } }
   app.get('/production/calls/device/hurt', { schema: deviceHurtContract, config: alone }, async (request) => deviceHurt(officeAuthOf(app), request))
   app.post('/production/calls/device/hurt', { schema: deviceHurtSendContract, config: alone }, async (request, reply) => {
     const answer = await sendHurtFromDevice(officeAuthOf(app), request, request.body)
     return reply.code(answer.existing ? 200 : 201).send(answer)
   })
+  app.post('/production/calls/device/hurt/place', { schema: deviceHurtPlaceContract, config: alone }, async (request) => placeOfDeviceCall(officeAuthOf(app), request, request.body))
+  app.post('/production/calls/device/hurt/mistake', { schema: deviceHurtMistakeContract, config: alone }, async (request) => takeBackDeviceCall(officeAuthOf(app), request, request.body))
 
   // ---- the station (floor.help) ----
   app.get('/production/calls/station', { schema: stationStateContract }, async (request) => stationState(request))

@@ -561,12 +561,33 @@ describe('a person hurt is never answered by an old call, and never silent while
     await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(9)} WHERE id = $1`, [sent.id])
     await minute()
     expect(await rings(sent.id)).toHaveLength(2)
-    // Half an hour with no sign of life: it rings no more by itself, and stays on the screens.
+    // Half an hour with no sign of life, and nobody there: they may have fainted. It rings on every ten minutes, for a shift.
     const old = await send('green', SAFETY_CODE)
+    const back = (minutes: number) => replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(minutes)} WHERE id = $1`, [old.id])
     await age(old.id, 31)
     await minute()
-    expect(await rings(old.id)).toEqual([])
+    expect(await rings(old.id)).toEqual(['TIME'])
+    await back(9)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(1)
+    await back(10)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(2)
     expect(await screensOf(old.id)).toContain('red')
+    await age(old.id, 8 * 60 + 1)
+    await minute()
+    expect(await rings(old.id)).toHaveLength(2)
+  })
+
+  it('somebody waits with them for the ambulance: the call is not old after half an hour, and a press rings it, never "not closed by anybody"', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await ok('line', 'POST', `/production/calls/${sent.id}/here`, {})
+    await age(sent.id, 45)
+    expect(await stationCall(sent.id)).toMatchObject({ old: false })
+    await minute()
+    expect(await rings(sent.id)).toEqual([])
+    expect(await pressAgain()).toMatchObject({ existing: true, call: { id: sent.id } })
+    expect(await rings(sent.id)).toEqual(['PRESSED'])
   })
 
   it('the person calls again after somebody said "I am here": that counts no more, and it rings every two minutes until somebody says it anew', async () => {
@@ -685,13 +706,14 @@ describe('a person hurt is never answered by an old call, and never silent while
     const both = (words: string) => {
       expect(words).toMatch(/SEW-01|Sewing 1|Cucitura 1/)
       expect(there.names.some((name) => words.includes(name)), words).toBe(true)
-      expect(words).toMatch(/maybe near|forse vicino/)
+      expect(words).toMatch(/maybe near|forse vicino/i)
     }
     both(`${again.call.station.code} ${again.call.station.name}`)
     for (const who of ['line', 'red', 'green'] as const) {
       const [card] = await hurtCards(who)
       expect(card).toMatchObject({ id: sent.id, before: null, place: { told: 'STATION' } })
-      both(card.place.name)
+      expect(card.place.name).toMatch(/^SEW-01 · /)
+      both(`${card.place.name} ${card.place.maybe}`)
     }
     const office = (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.find((row: Json) => row.id === sent.id)
     expect(office.station.code).toBe('SEW-01')
@@ -703,7 +725,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     // Pressed at the tablet again: they are there.
     await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(1)} WHERE id = $1`, [sent.id])
     expect(await pressAgain('tablet')).toMatchObject({ existing: true, call: { id: sent.id } })
-    expect((await hurtCards('red'))[0].place.name).not.toMatch(/maybe near|forse vicino/)
+    expect((await hurtCards('red'))[0].place).toMatchObject({ told: 'STATION', maybe: null })
     await signOut('caller')
     await signIn('caller')
   })

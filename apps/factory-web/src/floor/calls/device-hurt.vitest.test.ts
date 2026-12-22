@@ -11,10 +11,10 @@ import { DeviceHurtCard } from './view/DeviceHurtCard'
 /** The red button where nobody is signed in, and what it says after the press: never more than is true, and no name of anybody. */
 const draw = (hurt: Partial<DeviceHurt>, locale: 'en' | 'it' | 'ur' = 'en') =>
   renderToString(
-    createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(DeviceHurtCard, { number: '1122', hurt: { state: null, unsent: null, failed: false, press: () => undefined, ...hurt } }) })),
+    createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(DeviceHurtCard, { number: '1122', hurt: { state: null, unsent: null, failed: false, telling: null, press: () => undefined, another: () => undefined, place: () => undefined, mistake: () => undefined, ...hurt } }) })),
   ).replace(/<!-- -->/g, '')
-const state = (extra: Partial<DeviceHurtState>): DeviceHurtState => ({ emergency: '1122', call: null, closed: null, ...extra })
-const call = (extra: object = {}): NonNullable<DeviceHurtState['call']> => ({ id: 'c', status: 'SENT', minutes: 0, heard: true, comers: [], ...extra })
+const state = (extra: Partial<DeviceHurtState>): DeviceHurtState => ({ emergency: '1122', calls: [], departments: [], closed: null, ...extra })
+const call = (extra: object = {}): DeviceHurtState['calls'][number] => ({ id: 'c', status: 'SENT', minutes: 0, heard: true, comers: [], place: null, asksPlace: false, mistake: false, ...extra })
 
 describe('a person is hurt and nobody is signed in', () => {
   it('the red button and the number are there with nothing read and no network', () => {
@@ -37,22 +37,48 @@ describe('a person is hurt and nobody is signed in', () => {
   })
 
   it('out: who comes is counted and not named; nobody has it: it says so; pressed again it calls again', () => {
-    expect(draw({ state: state({ call: call() }) })).toMatch(/Help is called\.[^]*Sent to people who can help[^]*Call again: everybody hears it/)
-    expect(draw({ state: state({ call: call({ heard: false }) }) })).toContain('Nobody has this on the phone now.')
-    const html = draw({ state: state({ call: call({ comers: [{ minutes: 3, here: false }, { minutes: 5, here: true }] }) }) })
+    expect(draw({ state: state({ calls: [call()] }) })).toMatch(/Help is called\.[^]*Sent to people who can help[^]*Call again: everybody hears it/)
+    expect(draw({ state: state({ calls: [call({ heard: false })] }) })).toContain('Nobody has this on the phone now.')
+    const html = draw({ state: state({ calls: [call({ comers: [{ minutes: 3, here: false }, { minutes: 5, here: true }] })] }) })
     expect(html).toContain('Somebody is coming, since 3 min. Not there yet.')
     expect(html).toContain('Somebody is there.')
   })
 
   it('closed by somebody: who, as a role, and the red button again; in the three languages', () => {
     expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).toMatch(/A team leader closed this call\.[^]*A person is hurt: call for help/)
-    expect(draw({ state: state({ call: call() }) }, 'it')).toContain('L’aiuto è stato chiamato.')
-    expect(draw({ state: state({ call: call() }) }, 'ur')).toContain('مدد بلا لی گئی ہے۔')
+    expect(draw({ state: state({ calls: [call()] }) }, 'it')).toContain('L’aiuto è stato chiamato.')
+    expect(draw({ state: state({ calls: [call()] }) }, 'ur')).toContain('مدد بلا لی گئی ہے۔')
+  })
+
+  it('the place is asked after the call from a device at no station, and said once it is known', () => {
+    const departments = [{ id: 'd1', number: 1, name: 'Pattern', shortName: 'Pattern', tone: 'cyan', icon: 'shirt', nameI18n: { it: 'Cartamodello' } }]
+    const html = draw({ state: state({ calls: [call({ asksPlace: true })], departments }) })
+    expect(html).toMatch(/Help is called\.[^]*Where are you\?[^]*Pattern/)
+    expect(draw({ state: state({ calls: [call({ asksPlace: true })], departments }), telling: 'failed' })).toMatch(/Where are you\?[^]*role="alert"/)
+    const known = draw({ state: state({ calls: [call({ place: 'Pattern' })] }) })
+    expect(known).toContain('They read: near Pattern.')
+    expect(known).not.toContain('Where are you?')
+  })
+
+  it('pressed by mistake: it is taken back here in its first minutes, and only then', () => {
+    expect(draw({ state: state({ calls: [call({ mistake: true })] }) })).toContain('By mistake: stop this call')
+    expect(draw({ state: state({ calls: [call()] }) })).not.toContain('By mistake')
+  })
+
+  it('another person hurt at the same tablet has a call of their own, and never reads the first one as theirs', () => {
+    const own = 'Another person is hurt: call for them too'
+    // In the first minute a second tap is the same person's.
+    expect(draw({ state: state({ calls: [call()] }) })).not.toContain(own)
+    for (const first of [call({ minutes: 1 }), call({ comers: [{ minutes: 0, here: true }] })]) expect(draw({ state: state({ calls: [first] }) })).toContain(own)
+    const two = draw({ state: state({ calls: [call({ minutes: 6, comers: [{ minutes: 5, here: true }] }), call({ id: 'd', minutes: 1, heard: false })] }) })
+    expect(two.match(/Help is called\./g)).toHaveLength(2)
+    expect(two).toMatch(/6 min ago[^]*Somebody is there\.[^]*1 min ago[^]*Nobody has this on the phone now\./)
   })
 
   it('stands on every page of the floor while nobody is signed in', () => {
     const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
-    expect(app).toContain('const alone = device !== null && me === null')
+    // Also for a new person who must choose their PIN first: they may do nothing else yet, and Help leads back to the PIN.
+    expect(app).toContain('const alone = device !== null && (me === null || me.pinMustChange)')
     expect(app).toContain('deviceHurt: alone ?')
     expect(readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')).toContain('<DeviceHurtCard')
   })

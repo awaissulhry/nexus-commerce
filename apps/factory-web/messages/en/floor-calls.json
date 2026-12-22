@@ -18,6 +18,7 @@
     "UNKNOWN": "Place not said yet"
   },
   "moved": "They are in another place now, not at {name} any more.",
+  "from": "From the device “{name}”",
   "act": {
     "coming": "I am coming",
     "here": "I am here",
@@ -48,7 +49,10 @@
   "numberToo": "Badly hurt? Call {number} too.",
   "callAgain": "Call again: everybody hears it",
   "alone": {
-    "called": "Help is called."
+    "called": "Help is called.",
+    "place": "They read: near {name}.",
+    "mistake": "By mistake: stop this call",
+    "another": "Another person is hurt: call for them too"
   },
   "notSent": {
     "title": "NOT SENT YET",

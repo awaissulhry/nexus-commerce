@@ -309,7 +309,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
-        {frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} /> : null}
+        {frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} locale={locale} online={reachable} /> : null}
         {/* Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap. */}
         {frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null}
         {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} unsent={calls.unsent} /> : null}
