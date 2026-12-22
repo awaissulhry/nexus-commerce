@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -12,7 +13,7 @@ import { CallsStrip } from '../calls/view/CallsStrip'
 import { HeardLine } from '../calls/view/HeardLine'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { PhoneAlarm } from './api'
-import { comesBySelf, standingOf, tellsOf, tileOf, type AlarmStanding, type PhoneFacts } from './model'
+import { comesBySelf, isTheBigOne, standingOf, tellsOf, tileOf, type AlarmStanding, type PhoneFacts } from './model'
 import type { AloneNotice } from './use-alone'
 import { AlarmBody, type AlarmModel } from './view/AlarmView'
 import { AloneNoticeCard } from './view/AloneNoticeCard'
@@ -189,6 +190,12 @@ describe('a touched notice where nobody is signed in', () => {
     const both = card({ place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })
     expect(both).toMatch(/At SEW-01 · Sewing 1<[^]*<p[^>]*>Called again from a phone: maybe near Packing</)
     expect(card({}, { failed: true })).toContain('It did not go. Press again.')
+  })
+  it('only an open call for a person hurt has the one big button: under every other notice the red button of the phone stands in full, with the number', () => {
+    expect(isTheBigOne({ hurt: true, status: 'SENT' })).toBe(true)
+    expect(isTheBigOne({ hurt: false, status: 'SENT' })).toBe(false)
+    expect(isTheBigOne({ hurt: true, status: 'SOLVED' })).toBe(false)
+    expect(readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')).toContain('below={frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call)}')
   })
   it('another kind of call says what and where and has no button; a closed one says so', () => {
     expect(card({ hurt: false })).not.toContain('<button')

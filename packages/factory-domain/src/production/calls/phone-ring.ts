@@ -105,8 +105,8 @@ export function ringsNow(call: RingCallFacts, alarm: AlarmFacts | null, now: Dat
   const kind = ringKindOf(call.code)
   const last = alarm?.lastRoundAt ?? null
   const after = (at: Date | null) => at !== null && (last === null || last.getTime() < at.getTime())
-  // Somebody is on the way: only when everybody is called anew.
-  if (call.comers.length > 0) return after(call.rungAt)
+  // Somebody is on the way: only when everybody is called anew, and never once somebody is there (the worker was down when it rang).
+  if (call.comers.length > 0) return call.comers.every((comer) => comer.hereAt === null) && after(call.rungAt)
   // Nobody came in its minutes: once more. (A person hurt has a rhythm of its own.)
   if (kind !== 'HURT' && after(call.escalatedAt)) return true
   if (kind === 'QUIET') return alarm !== null && alarm.endedAt !== null

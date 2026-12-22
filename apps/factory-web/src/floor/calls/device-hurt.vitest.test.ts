@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import type { DeviceHurt, DeviceHurtState } from './use-device-hurt'
+import { makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
 import { DeviceHurtCard } from './view/DeviceHurtCard'
 
 /** The red button where nobody is signed in, and what it says after the press: never more than is true, and no name of anybody. */
@@ -96,6 +96,14 @@ describe('a person is hurt and nobody is signed in', () => {
     for (const words of ['size-lg', '1122']) expect(below({}), words).not.toContain(words)
     expect(below({ state: state({ calls: [call()] }) })).not.toContain('fw-calls-below')
     expect(below({ failed: true })).toContain('1122')
+  })
+
+  it('"Call again" makes no new call, so another person need not wait for it; a press that makes one is waited for', () => {
+    expect(makesCall(false, [])).toBe(true)
+    expect(makesCall(true, [{ minutes: 5 }])).toBe(true)
+    expect(makesCall(false, [{ minutes: 5 }])).toBe(false)
+    // An old call never answers a press of now: it makes a new one.
+    expect(makesCall(false, [{ minutes: 31 }])).toBe(true)
   })
 
   it('stands on every page of the floor while nobody is signed in', () => {

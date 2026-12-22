@@ -1,6 +1,7 @@
 import type { PhoneTells } from '@nexus/factory-domain/production/calls/phone-ring'
+import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
 import type { BrowserPush } from '../../lib/push/browser'
-import type { PhoneAlarm } from './api'
+import type { AloneCall, PhoneAlarm } from './api'
 
 /** "Ring this phone when somebody needs help", without React: what this phone can do now, and what the step shows. */
 
@@ -63,3 +64,6 @@ export const TEST_WAIT_MS = 15_000
 
 /** Me › the tile's word; null: no tile (no call goes to them). A factory without the keys has it too: a phone that never rings says so. */
 export const tileOf = (standing: AlarmStanding): 'on' | 'off' | 'broken' | null => (standing === 'none' ? null : standing === 'on' ? 'on' : standing === 'offer' ? 'off' : 'broken')
+
+/** A touched notice whose "I am coming" is the one big button of the page: a person hurt, and the call is open. Under it the phone's own red button is small. */
+export const isTheBigOne = (call: Pick<AloneCall, 'hurt' | 'status'>): boolean => call.hurt && isOpenCall(call.status)

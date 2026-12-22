@@ -4,7 +4,6 @@ import { useEffect, type ReactNode } from 'react'
 import { Clock, CloudOff, House, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { FLOOR_LOCALE_NAMES, LOCALES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -20,6 +19,7 @@ import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
 import type { OpenedCall } from '../../alarm/api'
+import { isTheBigOne } from '../../alarm/model'
 import type { AloneNotice } from '../../alarm/use-alone'
 import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
@@ -318,7 +318,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
         {frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null}
-        {frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} locale={locale} online={reachable} below={frame.aloneNotice != null && isOpenCall(frame.aloneNotice.notice.call.status)} /> : null}
+        {frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} locale={locale} online={reachable} below={frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call)} /> : null}
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {/* Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap. */}
         {frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null}
