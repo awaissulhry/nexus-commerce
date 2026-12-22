@@ -105,13 +105,13 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *                          sides agreed on goes, our change ends, and the customer is told.
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
  *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
+ *                          They stand in PRINT_TICK_CODES.
  *   CONFIRM_TICK_CODES     the normal stops of a Confirm (above)
  *   PRINT_TICK_CODES       the normal stops of Print and start (above)
  *
  * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
  * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-// What a new product may leave empty (product/new-product/rules NOTHING_STOPS) stands in PRINT_TICK_CODES already.
 export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
