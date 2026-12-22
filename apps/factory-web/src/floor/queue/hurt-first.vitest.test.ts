@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../lib/api/client'
+import { ApiError } from '../../lib/api/errors'
 import { HURT_AGAIN_MS, SEND_LIMIT_MS } from './model'
 import { FloorQueue } from './queue'
 import { memoryStorage } from './storage'
@@ -11,9 +12,17 @@ import { memoryStorage } from './storage'
 type Sent = { readonly seqs: number[]; readonly kinds: string[] }
 
 /** An office that answers, hangs (until it is given up) or fails, as `how` says for each send. */
-function office(how: (sent: Sent) => 'answers' | 'hangs' | 'fails') {
+function office(how: (sent: Sent) => 'answers' | 'hangs' | 'fails' | 'signedOut') {
   const sends: Sent[] = []
+  /** What the device sent by itself, with no person. */
+  const alone: string[] = []
   const request = async <T,>(method: HttpMethod, path: string, options: RequestOptions<T> = {}): Promise<T> => {
+    if (path === '/production/calls/device/hurt' && method === 'POST') {
+      const { clientEventId } = options.body as { clientEventId: string }
+      expect(Object.keys(options.body as object).sort()).toEqual(['clientEventId', 'occurredAt'])
+      alone.push(clientEventId)
+      return { call: { id: `call-${clientEventId}` } } as T
+    }
     if (path !== '/floor/sync' || method !== 'POST') return { serverTime: new Date(0).toISOString(), lastRecordedAt: null, subject: 'WORKER', refused: [], othersRefused: 0 } as T
     const events = (options.body as { events: { clientEventId: string; seq: number; kind: string }[] }).events
     const sent = { seqs: events.map((event) => event.seq), kinds: events.map((event) => event.kind) }
@@ -21,12 +30,13 @@ function office(how: (sent: Sent) => 'answers' | 'hangs' | 'fails') {
     const what = how(sent)
     if (what === 'hangs') return new Promise<T>((_, reject) => options.signal?.addEventListener('abort', () => reject(options.signal!.reason)))
     if (what === 'fails') throw new Error('no network')
+    if (what === 'signedOut') throw new ApiError('signed_out', 401, 'unauthenticated', 'Signed out.')
     return { serverTime: new Date(0).toISOString(), clock: null, events: events.map((event) => ({ ...event, status: 'accepted', serverTime: new Date(0).toISOString(), result: { type: 'X', id: String(event.seq) }, refusal: null })), blocks: null } as T
   }
   const api: ApiClient = { request, get: (path, options) => request('GET', path, options), post: (path, options) => request('POST', path, options), bytes: async () => new Uint8Array() }
   let ids = 0
   const queue = new FloorQueue(memoryStorage(), api, { newId: () => `evt-${String(++ids).padStart(8, '0')}`, lock: (work) => work() })
-  return { queue, sends, stateOf: (seq: number) => queue.getSnapshot().items.find((item) => item.seq === seq)?.state }
+  return { queue, sends, alone, stateOf: (seq: number) => queue.getSnapshot().items.find((item) => item.seq === seq)?.state }
 }
 const ready = async (queue: FloorQueue) => {
   await queue.start()
@@ -83,6 +93,51 @@ describe('the call for a person hurt', () => {
     void queue.sync()
     await settle()
     expect(sends).toHaveLength(1)
+  })
+})
+
+describe('the call for a person hurt when nobody is signed in', () => {
+  it('pressed with no network, then signed out by the idle time, then the network is back: the device sends it; it is never recorded before', async () => {
+    const { queue, sends, alone, stateOf } = office(() => 'answers')
+    await ready(queue)
+    queue.setOnline(false)
+    const item = await queue.enqueue('andon.call.send', HURT)
+    await queue.enqueue('production.scan.report', { code: 'x', good: 1 })
+    await settle()
+    expect(stateOf(1)).toBe('waiting')
+    queue.setContext({ deviceId: 'd', workerId: null, numberKinds: [] })
+    await settle()
+    expect([stateOf(1), alone.length]).toEqual(['waiting', 0])
+    queue.setOnline(true)
+    await settle()
+    expect(alone).toEqual([item.clientEventId])
+    expect(stateOf(1)).toBe('recorded')
+    // Nothing else goes without its person.
+    expect(sends).toEqual([])
+    expect(stateOf(2)).toBe('waiting')
+  })
+
+  it('the office ended the session: the same try goes on by the device alone, with the same id', async () => {
+    const { queue, alone, stateOf } = office(() => 'signedOut')
+    await ready(queue)
+    const item = await queue.enqueue('andon.call.send', HURT)
+    await settle()
+    expect(alone).toEqual([item.clientEventId])
+    expect(stateOf(1)).toBe('recorded')
+  })
+
+  it('pressed on the sign-in page: kept, sent by the device alone, also when somebody signs in meanwhile', async () => {
+    const { queue, sends, alone, stateOf } = office(() => 'answers')
+    await queue.start()
+    queue.setOnline(false)
+    queue.setContext({ deviceId: 'd', workerId: null, numberKinds: [] })
+    const item = await queue.keepHurt()
+    expect(item.workerId).toBe('')
+    queue.setContext({ deviceId: 'd', workerId: 'w', numberKinds: [] })
+    queue.setOnline(true)
+    await settle()
+    expect(alone).toEqual([item.clientEventId])
+    expect([stateOf(1), sends.length]).toEqual(['recorded', 0])
   })
 })
 

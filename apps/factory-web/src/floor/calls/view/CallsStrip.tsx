@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Ambulance, BellRing, Check, ChevronDown, ChevronUp, Footprints, MapPin, MapPinCheck, Package, X, type LucideIcon } from 'lucide-react'
+import { Ambulance, BellRing, Check, ChevronDown, ChevronUp, Footprints, MapPin, MapPinCheck, Package, Undo2, X, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -9,7 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { callWords } from '../../tasks/help/model'
 import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
 import type { CallForMe } from '../api'
-import { agoOf, buttonsOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
+import { agoOf, buttonsOf, mineOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
 import { NotSentYet } from './NotSentYet'
 import { NumberLine } from './NumberLine'
 import '../calls.css'
@@ -38,7 +38,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
   const fw = useFloorWords('floor-calls')
   const [all, setAll] = useState(false)
   const [now, setNow] = useState(() => Date.now())
-  const shown = shownCalls(calls, sent)
+  const shown = shownCalls(calls, sent, cards)
   const any = shown.length > 0
   useEffect(() => {
     if (!any) return
@@ -66,13 +66,13 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
   )
 }
 
-const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, solved: Check, helped: Check, answered: Check, notYet: X }
+const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, cannot: Undo2, solved: Check, helped: Check, answered: Check, notYet: X, ok: Check }
 
 function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }: { call: CallForMe; now: number; number: string; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
-  const comes = call.mine || (sent?.step === 'ON_THE_WAY' && sent.ticks !== 'refused')
+  const { comes, here } = mineOf(call, sent)
   const tone = toneOf(call, comes)
   const minutes = minutesSince(call.sentAt, now)
   const ago = agoOf(minutes)
@@ -106,10 +106,21 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
           <p className="fw-call-state" role="alert">
             {fw('askHelped')}
           </p>
+        ) : call.closed ? (
+          <p className="fw-call-state" role="alert">
+            {fw(`closed.${call.closed}`)} {fw('closed.look')}
+          </p>
         ) : comes ? (
-          <p className="fw-call-state">{fw(waits && sent.step === 'ON_THE_WAY' ? 'notKnownYet' : call.group === 'ASK' ? 'youTook' : 'youCome')}</p>
-        ) : call.escalated ? (
+          <p className="fw-call-state">{fw(waits && (sent.step === 'ON_THE_WAY' || sent.step === 'HERE') ? 'notKnownYet' : call.group === 'ASK' ? 'youTook' : here ? 'youHere' : 'youCome')}</p>
+        ) : call.escalated && call.comers.length === 0 ? (
           <p className="fw-call-state">{fw('nobodyCame')}</p>
+        ) : null}
+        {call.hurt && !call.closed && call.comers.length > 0 ? (
+          <ul className="fw-call-comers">
+            {call.comers.map((comer, index) => (
+              <li key={index}>{t(comer.here ? 'comer.here' : 'comer.coming', { name: comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), count: comer.minutes })}</li>
+            ))}
+          </ul>
         ) : null}
         {sent?.ticks === 'refused' ? (
           <p className="fw-call-state" role="alert">

@@ -25,6 +25,10 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
   sentAt: new Date(NOW - 3 * 60_000).toISOString(),
   escalated: false,
   mine: false,
+  here: false,
+  comers: [],
+  rung: 0,
+  closed: null,
   ...extra,
 })
 const hurt = (id: string, extra: Partial<CallForMe> = {}) => call(id, { type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {} }, hurt: true, ...extra })
@@ -57,7 +61,7 @@ describe('somebody calls me', () => {
   })
 
   it('the question before the call of a hurt person is closed', () => {
-    const html = draw([hurt('h', { mine: true })], {}, 'en', { h: { stage: 'asking', saving: false, at: 0 } })
+    const html = draw([hurt('h', { mine: true, here: true })], {}, 'en', { h: { stage: 'asking', saving: false, at: 0 } })
     for (const words of ['Is the person helped?', 'No, not yet', 'Yes, helped']) expect(html).toContain(words)
     expect(html.indexOf('No, not yet')).toBeLessThan(html.indexOf('Yes, helped'))
     expect(html).not.toContain('Solved')
@@ -79,7 +83,7 @@ describe('somebody calls me', () => {
     expect(draw([hurt('h')])).toContain('Badly hurt? Call 1122 too.')
     expect(draw([call('a')])).not.toContain('1122')
     const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
-    expect(app).toMatch(/hurtWaiting\(queuedCalls\(queueSnapshot\.items\), me\.worker\.id, null\)/)
+    expect(app).toMatch(/isHurt\(item\) && item\.state === 'waiting' && \(item\.workerId === me\.worker\.id \|\| item\.workerId === NOBODY\)/)
   })
 
   it('how long: minutes, then hours, then days, never fifty thousand minutes', () => {
@@ -130,6 +134,22 @@ describe('somebody calls me', () => {
     const back = draw([call('a')], { a: answered('SOLVED', 'refused') })
     expect(back).toContain('It did not go. Press again.')
     expect(back).toContain('I am coming')
+  })
+
+  it('a person hurt stays on the card with who comes, since when, and that they are not there yet', () => {
+    const html = draw([hurt('h', { comers: [{ name: 'Seed Line', office: false, minutes: 3, here: false }, { name: null, office: true, minutes: 1, here: false }, { name: 'Seed Green', office: false, minutes: 5, here: true }] })])
+    for (const words of ['Seed Line is coming, since 3 min. Not there yet.', 'The office is coming, since 1 min. Not there yet.', 'Seed Green is there.', 'I am coming']) expect(html).toContain(words)
+    expect(draw([hurt('h', { mine: true, here: true })])).toContain('They read: you are here.')
+    const closed = draw([hurt('h', { mine: true, status: 'CANCELLED', closed: 'HERE' })])
+    expect(closed).toMatch(/Somebody closed this call here\.[^]*Go and look if you are near\./)
+    expect(closed).not.toContain('I am here')
+  })
+
+  it('rung again it sounds again, for who comes too, until I am there', () => {
+    expect(soundFor([hurt('h', { rung: 0 })], [hurt('h', { rung: 1 })])).toBe('error')
+    expect(soundFor([hurt('h', { rung: 0, mine: true })], [hurt('h', { rung: 1, mine: true })])).toBe('error')
+    expect(soundFor([hurt('h', { rung: 0, mine: true, here: true })], [hurt('h', { rung: 1, mine: true, here: true })])).toBeNull()
+    expect(soundFor([hurt('h', { rung: 1 })], [hurt('h', { rung: 1 })])).toBeNull()
   })
 
   it('what is new sounds, a person hurt as an alarm, also at the first look; what is known is quiet', () => {

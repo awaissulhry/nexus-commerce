@@ -117,11 +117,13 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
 // ---- answer (the leader's On my way and Solved, the worker's Solved) --------------------------------------------------------
 
 export type AnswerStep = 'ON_THE_WAY' | 'SOLVED'
+/** To a person hurt also: I am here, and I cannot come (floor/calls). */
+export type HurtStep = AnswerStep | 'HERE' | 'NOT_COMING'
 
-export const answerPayload = (callId: string, step: AnswerStep): Record<string, unknown> => ({ callId, step })
+export const answerPayload = (callId: string, step: HurtStep): Record<string, unknown> => ({ callId, step })
 
 /** Queued: it works with no network, the two ticks follow it (today's `andon.call.answer`). */
-export const answerCall = (queue: KeepsActions, callId: string, step: AnswerStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
+export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
 
 // ---- a photo or a voice note on the call (online) ------------------------------------------------------------------------------
 
