@@ -625,6 +625,7 @@
       "scopeNeeded": "Pick the companies, or All companies.",
       "results": "{sent} of {total} invitations sent",
       "outcome": {
+        "link_blocked": "blocked, no mail goes there: the link is below",
         "sent": "sent",
         "already_sent": "already sent before",
         "not_sent": "not sent: no mail went out",
@@ -636,6 +637,7 @@
       "done_one": "1 invitation sent.",
       "done_other": "{count} invitations sent.",
       "byHand": {
+        "titleBlocked": "No mail goes to this address: give the link yourself",
         "title": "Mail is off: give each person their link yourself",
         "body": "Each link works once, for 72 hours, while the server keeps this address. It shows only in this window: copy it before you close. A lost link: invite the person again."
       },

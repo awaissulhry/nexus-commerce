@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
-      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "MAIL_STOPPED": "No mail leaves the factory"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -131,6 +132,10 @@
       "on": "Due {date}"
     },
     "row": {
+      "mail": {
+        "SIGN_IN": "Connect again…",
+        "LIMIT": "Look at it"
+      },
       "openRecord": "Open {record} (⌘-click: a new tab)",
       "ageToday": "Waiting since today",
       "age_one": "Waiting {count} day",
@@ -675,7 +680,12 @@
       "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "MAIL_STOPPED.SIGN_IN": "No mail leaves from {address} any more: the mail service does not let the app in.",
+      "MAIL_STOPPED.SIGN_IN.blocks": "Links for new people do not go, answers to customers wait. Connect the mailbox again.",
+      "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
+      "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
+      "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory."
     },
     "actions": {
       "menu": "Actions on {record}",

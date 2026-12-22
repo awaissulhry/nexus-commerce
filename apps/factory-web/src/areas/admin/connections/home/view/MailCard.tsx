@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { CheckCircle2, Clock3, Gauge, Reply, Send } from 'lucide-react'
 import { Card, Disclosure, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
-import { MAX_DAILY_LIMIT, MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
+import { MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { MailboxState, Waited } from '../api'
@@ -99,18 +99,19 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
 
 function Technician({ state, busy, onLimit, onDisconnect }: { readonly state: MailboxState; readonly busy: boolean; readonly onLimit?: ((dailyLimit: number) => void) | undefined; readonly onDisconnect?: (() => void) | undefined }) {
   const t = useT(NS)
+  const locale = useLocale()
   const mailbox = state.mailbox!
   const queue = state.queue!
   const [limit, setLimit] = useState(String(queue.dailyLimit))
   const value = Number(limit)
-  const good = Number.isInteger(value) && value >= MIN_DAILY_LIMIT && value <= MAX_DAILY_LIMIT
+  const good = Number.isInteger(value) && value >= MIN_DAILY_LIMIT && value <= queue.dailyMost
   return (
     <div className="fw-cnx-window">
       <p className="fw-cnx-sub">{t('technician.server', { host: mailbox.host, port: mailbox.port, mode: t(`technician.mode.${mailbox.mode}`) })}</p>
       {state.canManage && (
         <>
           <div className="fw-cnx-limit">
-            <Field label={t('technician.limit')} hint={t('technician.limitHint')} error={good ? undefined : t('technician.limitWrong', { min: MIN_DAILY_LIMIT, max: MAX_DAILY_LIMIT })}>
+            <Field label={t('technician.limit')} hint={t('technician.limitHint', { most: formatNumber(queue.dailyMost, locale) })} error={good ? undefined : t('technician.limitWrong', { min: MIN_DAILY_LIMIT, max: queue.dailyMost })}>
               <Input inputMode="numeric" value={limit} onChange={(event) => setLimit(event.target.value.replace(/\D/g, ''))} />
             </Field>
           </div>

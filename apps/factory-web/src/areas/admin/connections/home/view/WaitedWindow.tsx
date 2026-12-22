@@ -37,6 +37,8 @@ export interface WaitedWindowActions {
   readonly onClose?: () => void
 }
 
+const PAPER_KINDS = ['QUOTE', 'CONFIRMATION', 'PURCHASE_ORDER'] as const
+
 export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowModel; readonly actions?: WaitedWindowActions }) {
   const t = useT(NS)
   const ds = useDsWords()
@@ -44,7 +46,8 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
   const { waited, ticked } = model
   const day = (at: string) => formatDate(at, { locale })
   const count = ticked.size
-  const anyPerson = waited.people.some((person) => ticked.has(person.invitationId))
+  // A new link goes with an invitation, a quote and a purchase order: one given by hand stops.
+  const anyLink = waited.people.some((person) => ticked.has(person.invitationId)) || waited.papers.some((paper) => paper.newLink && ticked.has(paper.id))
   return (
     <WindowShell
       open
@@ -54,7 +57,7 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
       icon={Send}
       tone="blue"
       size="lg"
-      act={{ words: model.gone !== null ? t('waited.going', { gone: model.gone, count }) : t('waited.go', { count }), held: count === 0 ? t('waited.none') : null, busy: model.busy, onAct: () => actions?.onSubmit?.() }}
+      act={{ words: model.gone !== null ? t('waited.going', { gone: model.gone, count }) : count === 0 ? t('waited.goNone') : t('waited.go', { count }), held: count === 0 ? t('waited.none') : null, busy: model.busy, onAct: () => actions?.onSubmit?.() }}
     >
       <div className="fw-cnx-window">
         {model.refused && <Banner tone="danger" title={model.refused} />}
@@ -71,21 +74,26 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
             </ul>
           </section>
         )}
-        {waited.papers.length > 0 && (
-          <section aria-label={t('waited.papers')}>
-            <b>{t('waited.papers')}</b>
-            <p className="fw-cnx-sub">{t('waited.papersLine')}</p>
-            <ul className="fw-cnx-picks">
-              {waited.papers.map((paper) => (
-                <li key={paper.orderId}>
-                  <Checkbox checked={ticked.has(paper.orderId)} disabled={paper.to === null || paper.blocked} onChange={(event) => actions?.onTick?.(paper.orderId, event.target.checked)} label={t('waited.paper', { number: paper.number, customer: paper.customer })} />
-                  <span className="fw-cnx-sub">{!paper.to ? t('waited.noAddress') : paper.blocked ? t('waited.blocked', { email: paper.to }) : t('waited.since', { email: paper.to, date: day(paper.since) })}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {anyPerson && <p className="fw-cnx-sub">{t('waited.oldLink')}</p>}
+        {PAPER_KINDS.map((kind) => {
+          const papers = waited.papers.filter((paper) => paper.kind === kind)
+          return (
+            papers.length > 0 && (
+              <section key={kind} aria-label={t(`waited.paperKind.${kind}`)}>
+                <b>{t(`waited.paperKind.${kind}`)}</b>
+                <p className="fw-cnx-sub">{t('waited.papersLine')}</p>
+                <ul className="fw-cnx-picks">
+                  {papers.map((paper) => (
+                    <li key={paper.id}>
+                      <Checkbox checked={ticked.has(paper.id)} disabled={paper.to === null || paper.blocked} onChange={(event) => actions?.onTick?.(paper.id, event.target.checked)} label={t('waited.paper', { number: paper.number, customer: paper.party })} />
+                      <span className="fw-cnx-sub">{!paper.to ? t('waited.noAddress') : paper.blocked ? t('waited.blocked', { email: paper.to }) : t('waited.since', { email: paper.to, date: day(paper.since) })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          )
+        })}
+        {anyLink && <p className="fw-cnx-sub">{t('waited.oldLink')}</p>}
         {waited.ended > 0 && <p className="fw-cnx-sub">{t('waited.ended', { count: waited.ended })}</p>}
         {model.asksCode && (
           <div className="fw-nb-code">

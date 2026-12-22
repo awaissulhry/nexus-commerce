@@ -35,7 +35,7 @@
       "FAKE": "Prova: nessuna email parte."
     },
     "limit": "Massimo di email in 24 ore",
-    "limitHint": "Conta ogni persona a cui va una email. Gmail ferma un indirizzo normale a 500, uno aziendale a 2.000.",
+    "limitHint": "Conta ogni persona a cui va una email. Il tuo servizio di posta ne lascia partire al massimo {most}. Alza il numero un po’ alla volta.",
     "limitWrong": "Un numero da {min} a {max}.",
     "save": "Salva",
     "saved": "Salvato: al massimo {limit} email in 24 ore."
@@ -197,6 +197,8 @@
     }
   },
   "steps": {
+    "company": "Google al lavoro: chi lo gestisce deve permettere la verifica in due passaggi.",
+    "later": "Se un giorno cambi la password di Google, crea una nuova password per le app e ricollega.",
     "twoStep": "Due passaggi",
     "on": "Attiva",
     "name": "Fabbrica",
@@ -272,7 +274,7 @@
     },
     "NOT_REACHED": {
       "title": "{service} non risponde",
-      "do": "Riprova. Se resta così, la rete di questo server blocca la posta (porta 465 o 587): avvisa il tuo tecnico.",
+      "do": "Riprova. Se resta così, la tua connessione internet non lascia uscire la posta: chiedi al tuo operatore di aprire la porta 465 o 587.",
       "short": "nessuna risposta"
     },
     "NOT_SAFE": {
@@ -360,19 +362,24 @@
   "waited": {
     "title": "Fatto quando non c’era posta",
     "subtitle": "Guarda l’elenco. Niente parte da solo.",
+    "goNone": "Manda",
     "go_one": "Manda 1",
     "go_other": "Manda {count}",
     "going": "{gone} di {count}…",
     "none": "Spunta che cosa deve partire.",
     "links": "Link per le persone nuove",
-    "papers": "Conferme d’ordine",
+    "paperKind": {
+      "CONFIRMATION": "Conferme d’ordine",
+      "QUOTE": "Preventivi",
+      "PURCHASE_ORDER": "Ordini ai fornitori"
+    },
     "papersLine": "Spunta solo quello che non hai dato a mano.",
     "person": "{name} · {party}",
     "paper": "{number} · {customer}",
     "since": "{email} · fatto il {date}",
     "blocked": "{email}: lì non parte nessuna email, è bloccato. Guarda “Indirizzi bloccati”.",
-    "noAddress": "Il cliente non ha un contatto ordini con email",
-    "oldLink": "Ogni persona riceve un nuovo link. Un link dato a mano smette di funzionare.",
+    "noAddress": "Lì non c’è nessuno con un indirizzo email",
+    "oldLink": "Parte un link nuovo. Quello dato a mano smette di funzionare.",
     "ended_one": "1 invito nel frattempo è scaduto. Invita di nuovo la persona dalla sua pagina.",
     "ended_other": "{count} inviti nel frattempo sono scaduti. Invita di nuovo le persone dalla loro pagina."
   },
@@ -472,6 +479,7 @@
     }
   },
   "refusal": {
+    "TEXT_NOT_KEPT": "Questa email aveva un link che non è conservato. Apri la sua pagina e manda un link nuovo.",
     "NO_LOGIN_ADDRESS": "Il tuo accesso non ha un indirizzo email. L’email di prova non sa dove andare.",
     "NO_COMPANY": "Prima crea la tua società. Le email partono a suo nome.",
     "PAUSED": "La posta è in pausa. Prima premi “Riprendi”.",

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
@@ -300,5 +300,13 @@ describe('L1 row 0 — "The factory now" asks the Baskets board only with its ri
     expect(part).toMatch(/if \(boardRight\)\s*readBoard\(api, \{\}, control\.signal\)[^]*?\.catch\(\(\) => !control\.signal\.aborted && noBoard\(\)\)\s*else noBoard\(\)/)
     expect(part).toMatch(/const noBoard = \(\) => \{\s*setBoard\(\{ status: 'failed' \}\)\s*readSheet\(api, \{ life: 'production'/)
     expect(part).toContain('}, [api, orders, boardRight])')
+  })
+})
+
+describe('the mailbox that lets no mail out', () => {
+  it('is a card for who can repair it, and for nobody else; a pause, or no mailbox yet, is no alarm', () => {
+    const mail = { because: 'STOPPED' as const, canConnect: true, href: '/w/SCA/admin/connections' }
+    expect(mailCardOf(mail, true)).toBe('/w/SCA/admin/connections?connect=1')
+    expect([mailCardOf(mail, false), mailCardOf({ ...mail, canConnect: false }, true), mailCardOf({ ...mail, because: 'NOT_CONNECTED' }, true), mailCardOf({ ...mail, because: 'PAUSED' }, true), mailCardOf(null, true)]).toEqual([null, null, null, null, null])
   })
 })

@@ -2,6 +2,7 @@ import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/order
 import { TILES, boardHrefOf, tileTermOf } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
 import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
+import type { MailNow } from '../../../../lib/mail-now/context'
 import { departmentByNo, type Department } from '../../../../lib/department/model'
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-38 step 4: the customer's SHORT name, the ONE rule
 
@@ -225,3 +226,9 @@ export const showsTodayList = (search: { get(name: string): string | null }): bo
 
 /** A row that needs the person (approval, alert, task, mention) as a "Needs you" card: its tone by its severity (high red, else yellow / slate). */
 export const rowToneOf = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): 'red' | 'yellow' | 'slate' => (severity === 'HIGH' ? 'red' : severity === 'MEDIUM' ? 'yellow' : 'slate')
+
+/**
+ * The factory's own mailbox lets no mail out: where one press repairs it, for whoever may; null: no card. A mailbox somebody paused, or
+ * none yet, is a choice and no alarm. Who does none of the orders' acts reads today's queue, which has its own row of it (`acts` false).
+ */
+export const mailCardOf = (mail: Pick<MailNow, 'because' | 'canConnect' | 'href'> | null, acts: boolean): string | null => (acts && mail?.because === 'STOPPED' && mail.canConnect ? `${mail.href}?connect=1` : null)

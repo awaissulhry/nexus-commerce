@@ -22,9 +22,10 @@ import { TODAY_INCLUDE, type TodayItem } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import './orders-now.css'
+import { useMailNow } from '../../../../lib/mail-now/context'
 
 type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'failed' }
 
@@ -72,6 +73,7 @@ function Now() {
   // owr-s2-5 (O5 b): the 7 newest log lines across the orders the reader sees.
   const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
+  const mail = useMailNow()
   const orders = session.permissions.includes('orders.view')
   const boardRight = readsBoard(session.permissions) // L1 (look row 0): the Baskets board's own right
   // owr-s2-18 (S2-21): the queue only for who does none of the orders' acts; everyone else gets the orders' next acts, each with its right.
@@ -128,6 +130,9 @@ function Now() {
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
   const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
+  // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
+  const mailStopped = mailCardOf(mail, acts)
+  const waiting = needs.length + (mailStopped ? 1 : 0)
   const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'
@@ -220,13 +225,14 @@ function Now() {
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
         {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
             its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length : null}>
+        <OfficeCard icon={Hand} tone="yellow" quiet={waiting + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? waiting + rowsNeeding.length : null}>
           {!ready ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : needs.length + rowsNeeding.length === 0 ? (
+          ) : waiting + rowsNeeding.length === 0 ? (
             <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
+              {mailStopped && <RowCard tone="red" href={mailStopped} plain title={t('orders.mailStopped')} sub={t('orders.mailStoppedDo')} />}
               {needs.map((need) => (
                 <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
               ))}

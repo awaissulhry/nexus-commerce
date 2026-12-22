@@ -21,7 +21,7 @@
     },
     "provider": {
       "MAILBOX": {
-        "name": "La tua casella",
+        "name": "Posta (la tua casella)",
         "for": "Inviti, link e documenti partono dal tuo indirizzo; le risposte arrivano nella stessa casella.",
         "how": "Una per tutte le società: si collega dalla pagina Collegamenti."
       },

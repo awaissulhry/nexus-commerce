@@ -114,6 +114,7 @@
 }
 
 /* The window's gap is the only space between its parts. */
+p.fw-cnx-sub,
 .fw-cnx-window > p,
 .fw-cnx-window > ol,
 .fw-cnx-window > ul {

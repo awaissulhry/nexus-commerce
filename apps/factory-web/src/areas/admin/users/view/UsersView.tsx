@@ -515,12 +515,12 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
           <div ref={said} role="status">
             <Banner
               tone={!results.every(inviteWent) ? 'warning' : results.some(inviteByHand) ? 'info' : 'success'}
-              title={results.some(inviteByHand) ? t('users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
+              title={results.some(inviteByHand) ? t(results.filter(inviteByHand).every((result) => result.blocked) ? 'users.invite.byHand.titleBlocked' : 'users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
             >
               <ul className="fw-adm-guards">
                 {results.map((result) => (
                   <li key={result.email}>
-                    {result.email} — {t(`users.invite.outcome.${result.outcome}`)}
+                    {result.email} — {t(result.blocked ? 'users.invite.outcome.link_blocked' : `users.invite.outcome.${result.outcome}`)}
                     {result.problem ? ` (${t(result.problem)})` : ''}
                     {result.link && <CopyLink link={result.link} label={t('users.invite.linkFor', { email: result.email })} />}
                   </li>

@@ -75,24 +75,28 @@ export function AppPasswordSteps() {
     </a>
   )
   return (
-    <ol className="fw-cnx-steps">
-      <li className="fw-cnx-step">
-        <SwitchOn label={t('steps.twoStep')} on={t('steps.on')} />
-        <b>{t('steps.1.title')}</b>
-        <span className="fw-cnx-sub">{t('steps.1.body')}</span>
-        {outside(TWO_STEP_PAGE, t('steps.1.open'))}
-      </li>
-      <li className="fw-cnx-step">
-        <NameIt name={t('steps.name')} make={t('steps.make')} />
-        <b>{t('steps.2.title')}</b>
-        <span className="fw-cnx-sub">{t('steps.2.body')}</span>
-        {outside(APP_PASSWORDS_PAGE, t('steps.2.open'))}
-      </li>
-      <li className="fw-cnx-step">
-        <Letters />
-        <b>{t('steps.3.title')}</b>
-        <span className="fw-cnx-sub">{t('steps.3.body')}</span>
-      </li>
-    </ol>
+    <>
+      <ol className="fw-cnx-steps">
+        <li className="fw-cnx-step">
+          <SwitchOn label={t('steps.twoStep')} on={t('steps.on')} />
+          <b>{t('steps.1.title')}</b>
+          <span className="fw-cnx-sub">{t('steps.1.body')}</span>
+          {outside(TWO_STEP_PAGE, t('steps.1.open'))}
+        </li>
+        <li className="fw-cnx-step">
+          <NameIt name={t('steps.name')} make={t('steps.make')} />
+          <b>{t('steps.2.title')}</b>
+          <span className="fw-cnx-sub">{t('steps.2.body')}</span>
+          {outside(APP_PASSWORDS_PAGE, t('steps.2.open'))}
+        </li>
+        <li className="fw-cnx-step">
+          <Letters />
+          <b>{t('steps.3.title')}</b>
+          <span className="fw-cnx-sub">{t('steps.3.body')}</span>
+        </li>
+      </ol>
+      <p className="fw-cnx-sub">{t('steps.company')}</p>
+      <p className="fw-cnx-sub">{t('steps.later')}</p>
+    </>
   )
 }

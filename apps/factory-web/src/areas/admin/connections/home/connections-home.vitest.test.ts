@@ -30,7 +30,7 @@ const BOX: MailboxState = {
   mode: 'LIVE',
   otherSender: false,
   mailbox: { accountId: 'm1', version: 3, service: 'GMAIL', address: 'orders@seed-a.example', host: 'smtp.gmail.com', port: 465, mode: 'LIVE', connectedAt: NOW, testedAt: NOW, lastSentAt: '2026-12-22T10:41:00.000Z', problem: null },
-  queue: { used: 12, dailyLimit: 400, keptFrom: 340, waiting: null },
+  queue: { used: 12, dailyLimit: 400, dailyMost: 500, keptFrom: 340, waiting: null },
 }
 const waiting = (count: number, reason: (typeof EMAIL_WAIT_REASONS)[number], nextAt: string | null = null) => ({ ...BOX.queue!, waiting: { count, for: reason, oldestAt: NOW, nextAt } })
 const account = (change: Partial<IntegrationAccount>): IntegrationAccount => ({ id: 'a1', companyId: null, provider: 'R2', code: 'x', label: 'x', mode: 'LIVE', status: 'ACTIVE', lastOkAt: NOW, lastErrorAt: null, lastError: null, ...change }) as IntegrationAccount
@@ -162,11 +162,15 @@ describe('what waited', () => {
   const waited: Waited = {
     people: ['Vera Volta', 'Lars Apex', 'Sara Sales', 'Nina New'].map((name, index) => ({ invitationId: `i${index}`, userId: `u${index}`, kind: 'OFFICE', name, email: `p${index}@example.com`, party: null, since: NOW, until: NOW, blocked: false })),
     ended: 2,
-    papers: [{ orderId: 'o1', number: 'SEED-SO-0107', customer: 'Seed Racing', to: 'anna@example.com', since: NOW, blocked: false }, { orderId: 'o2', number: 'SEED-SO-0108', customer: 'Apex', to: null, since: NOW, blocked: false }],
+    papers: [
+      { kind: 'CONFIRMATION', id: 'o1', version: 2, number: 'SEED-SO-0107', party: 'Seed Racing', to: 'anna@example.com', since: NOW, newLink: false, blocked: false },
+      { kind: 'CONFIRMATION', id: 'o2', version: 1, number: 'SEED-SO-0108', party: 'Apex', to: null, since: NOW, newLink: false, blocked: false },
+      { kind: 'QUOTE', id: 'q1', version: 4, number: 'SEED-QT-0003', party: 'Seed Racing', to: 'anna@example.com', since: NOW, newLink: true, blocked: false },
+    ],
   }
   it('ticks the links and never a paper; what has no address is not counted', () => {
     expect(tickedAtFirst(waited)).toEqual(['i0', 'i1', 'i2', 'i3'])
-    expect([waitedCount(waited), waitedCount(null)]).toEqual([5, 0])
+    expect([waitedCount(waited), waitedCount(null)]).toEqual([6, 0])
     expect(firstNames(['a', 'b', 'c', 'd'])).toEqual({ shown: 'a, b, c', rest: 1 })
   })
   it('shows whom no mail reaches with the reason, never ticked and never counted', () => {
@@ -178,9 +182,11 @@ describe('what waited', () => {
   })
   it('says before the press that a link given by hand stops, and what is not sent from here', () => {
     const drawn = draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(tickedAtFirst(waited)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
-    for (const words of ['Send 4', 'A link you gave by hand stops', 'SEED-SO-0107 · Seed Racing', '2 invitations ended meanwhile', 'Nothing goes by itself']) expect(drawn, words).toContain(words)
+    for (const words of ['Send 4', 'One you gave by hand stops', 'Order confirmations', 'SEED-SO-0107 · Seed Racing', 'Quotes', 'SEED-QT-0003 · Seed Racing', '2 invitations ended meanwhile', 'Nothing goes by itself']) expect(drawn, words).toContain(words)
+    // Only a confirmation: no link moves, so nothing is said of one.
+    expect(draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(['o1']), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))).not.toContain('One you gave by hand stops')
     const card = draw(createElement(MailCard, { model: { state: BOX, waited, now: NOW, busy: false } }))
-    for (const words of ['Vera Volta, Lars Apex, Sara Sales and 2 more', '12 of 400 mails in 24 hours', 'The last 60 are kept for invitations', 'the app does not read it']) expect(card, words).toContain(words)
+    for (const words of ['Vera Volta, Lars Apex, Sara Sales and 3 more', '12 of 400 mails in 24 hours', 'The last 60 are kept for invitations', 'the app does not read it']) expect(card, words).toContain(words)
   })
 })
 

@@ -35,7 +35,7 @@
       "FAKE": "Practice: no mail leaves."
     },
     "limit": "Most mails in 24 hours",
-    "limitHint": "Every person a mail goes to counts. Gmail stops a normal address at 500, a company one at 2,000.",
+    "limitHint": "Every person a mail goes to counts. Your mail service lets at most {most} go. Raise it step by step.",
     "limitWrong": "A number from {min} to {max}.",
     "save": "Save",
     "saved": "Saved: at most {limit} mails in 24 hours."
@@ -197,6 +197,8 @@
     }
   },
   "steps": {
+    "company": "Google at work: whoever manages it must allow 2-Step Verification.",
+    "later": "If you change your Google password one day, make a new app password and connect again.",
     "twoStep": "2-Step Verification",
     "on": "On",
     "name": "Factory",
@@ -272,7 +274,7 @@
     },
     "NOT_REACHED": {
       "title": "{service} does not answer",
-      "do": "Try again. If it stays so, the internet of this server blocks mail (port 465 or 587): tell your technician.",
+      "do": "Try again. If it stays so, your internet does not let mail out: ask your internet provider to open port 465 or 587.",
       "short": "no answer"
     },
     "NOT_SAFE": {
@@ -360,19 +362,24 @@
   "waited": {
     "title": "Made while there was no mail",
     "subtitle": "Look at the list. Nothing goes by itself.",
+    "goNone": "Send",
     "go_one": "Send 1",
     "go_other": "Send {count}",
     "going": "{gone} of {count}…",
     "none": "Tick what should go.",
     "links": "Links for new people",
-    "papers": "Order confirmations",
+    "paperKind": {
+      "CONFIRMATION": "Order confirmations",
+      "QUOTE": "Quotes",
+      "PURCHASE_ORDER": "Orders to suppliers"
+    },
     "papersLine": "Tick only what you did not give by hand.",
     "person": "{name} · {party}",
     "paper": "{number} · {customer}",
     "since": "{email} · made {date}",
     "blocked": "{email}: no mail goes there, it is blocked. See “Blocked addresses”.",
-    "noAddress": "The customer has no orders contact with a mail address",
-    "oldLink": "Each person gets a new link. A link you gave by hand stops.",
+    "noAddress": "Nobody there with a mail address",
+    "oldLink": "A new link goes. One you gave by hand stops.",
     "ended_one": "1 invitation ended meanwhile. Invite that person again on their page.",
     "ended_other": "{count} invitations ended meanwhile. Invite those persons again on their page."
   },
@@ -472,6 +479,7 @@
     }
   },
   "refusal": {
+    "TEXT_NOT_KEPT": "This mail had a link that is kept nowhere. Open its page and send a new link.",
     "NO_LOGIN_ADDRESS": "Your login has no mail address. The test mail has nowhere to go.",
     "NO_COMPANY": "Make your company first. Mails go out in its name.",
     "PAUSED": "Mail is paused. Press “Go on” first.",

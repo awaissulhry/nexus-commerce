@@ -205,6 +205,17 @@ function Home({ view }: { readonly view: View }) {
     setOpen({ kind: 'connect', again })
   }
 
+  // Asked for from another page (Today, the bell: `?connect=1`): the window stands open at once, when there is something to repair.
+  const connectAsked = search?.get('connect') === '1'
+  useEffect(() => {
+    if (!connectAsked || !mail) return
+    const params = new URLSearchParams(search?.toString() ?? '')
+    params.delete('connect')
+    router.replace(params.size > 0 ? `${pathname}?${params.toString()}` : (pathname ?? ''))
+    if (mail.canManage && (mail.status === 'STOPPED' || mail.status === 'NOT_CONNECTED')) openConnect(mail.status === 'STOPPED')
+    // Once, when the mailbox was read.
+  }, [connectAsked, mail])
+
   const submitConnect = async () => {
     const missing = draftProblems(draft)
     setWrong(missing)
@@ -246,7 +257,7 @@ function Home({ view }: { readonly view: View }) {
   const submitWaited = async () => {
     if (!waited) return
     const people = waited.people.filter((person) => ticked.has(person.invitationId))
-    const papers = waited.papers.filter((paper) => ticked.has(paper.orderId))
+    const papers = waited.papers.filter((paper) => ticked.has(paper.id))
     const all = [...people.map((person) => () => sendPerson(api, person)), ...papers.map((paper) => () => sendPaper(api, paper))]
     setBusy(true)
     let went = 0

@@ -130,6 +130,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   Worker: '/admin/users/floor/[id]',
   Role: '/admin/roles/[id]',
   IntegrationAccount: '/admin/connections/[id]',
+  // The factory's own mailbox (Today's row and the bell when it stops): Connections, with the window that repairs it.
+  Mailbox: '/admin/connections?connect=1',
   // B-W2b-431: a picklist opens on Admin › Fields & lists › Picklists (SCR-164); a custom field has no page of its own (its
   // dialog opens on its record type's list of fields).
   Picklist: '/admin/fields?tab=picklists&list=[id]',
