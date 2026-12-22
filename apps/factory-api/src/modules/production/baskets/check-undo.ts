@@ -1,11 +1,12 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { basketPlace, effectiveMoves } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE } from '@nexus/factory-domain/quality/final/permissions'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
-import { QUIET_UNDO_WORDS, quietUndoRefusal } from '@nexus/factory-domain/quality/release/basket'
+import { QUIET_UNDO_WORDS, quietUndoRefusal, quietUndoStops } from '@nexus/factory-domain/quality/release/basket'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { finalWorkOrder, inspectorOf, type FinalHeader, type Inspector } from '../../quality/final/access'
 import { readInspection, readRelease, readReversals, releasedPerCell, shippedOfCell, type ReleaseRow } from '../../quality/final/store'
@@ -22,7 +23,7 @@ import { NOT_A_BASKET_WORDS, readEdits, readMoves, type MoveRow } from './store'
 /**
  * The quick undo of "Passed and release" (POST /production/baskets/:bundleId/release/undo): the person who released a basket takes that
  * release back, whole, before the next step reported it. No reason is asked, and nothing goes in the safety register: no garment left the
- * quality step in between. Its rules are factory-domain quality/release/basket quietUndoRefusal; the database holds the same (its
+ * quality step in between. Its rules are factory-domain quality/release/basket (quietUndoRefusal, quietUndoStops); the database holds the same (its
  * factory_quality_release_quiet_undo is the one way a floor session takes a release back).
  *
  *   the release    a quiet reversal, with who and when; its serials are "made" again. The signed check stays on record, used up: the
@@ -118,8 +119,9 @@ export async function undoRelease(caller: CommandCaller, bundleId: string, body:
     const passStep = passStepOf(await readOperations(tx, header.id))
     const later = [...standingScans(await readBundleScans(tx, bundleId)).values()].some((scan) => scan.workOrderOperationId !== passStep?.id && scan.serverTime.getTime() > since)
     const moved = effectiveMoves((await readMoves(tx, [bundleId])).get(bundleId) ?? []).some((move) => move.serverTime.getTime() > since)
-    const refusal = quietUndoRefusal({ basket: locked.bundle.code, own, reversed: (await readReversals(tx, { releaseId: release.id })).length > 0, movedOn: later || moved, gone })
+    const refusal = quietUndoRefusal({ basket: locked.bundle.code, own, reversed: (await readReversals(tx, { releaseId: release.id })).length > 0 })
     if (refusal) refuse(refusal)
+    refuseWhatStands(quietUndoStops({ basket: { id: bundleId, code: locked.bundle.code }, movedOn: later || moved, gone }))
 
     const reversalId = newId()
     const worker = context.audience === 'floor' ? context.actorId : null

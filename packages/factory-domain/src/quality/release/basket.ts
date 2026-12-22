@@ -1,4 +1,5 @@
 import type { Permission } from '../../core/permissions'
+import type { BothWords, StandsOn } from '../../core/take-back'
 import type { ScanRefusal } from '../../production/scans/rules'
 import { openChecks, type ReleaseCheck, type ReleaseCheckCode } from './rules'
 
@@ -8,7 +9,7 @@ import { openChecks, type ReleaseCheck, type ReleaseCheckCode } from './rules'
  * cannot give is missing (a paper, a label, the second person a rule asks for), the report and the signed check only: the check is kept
  * and the basket waits for its release. `releaseWaits` says what it waits for and who can clear it.
  *
- * The quick undo (`quietUndoRefusal`): the releaser's own release, before the next step is reported, with no reason and no entry in the
+ * The quick undo (`quietUndoRefusal`, `quietUndoStops`): the releaser's own release, before the next step is reported, with no reason and no entry in the
  * safety register — a slip of the finger is no corrective action. Later, or for another person's release, the office takes it back with
  * a reason (quality/release reversal), as before.
  */
@@ -72,19 +73,36 @@ export interface QuietUndoFacts {
   readonly own: boolean
   /** Taken back already. */
   readonly reversed: boolean
+}
+
+/** Whose undo it is: only the releaser's own release, once. */
+export function quietUndoRefusal(facts: QuietUndoFacts): ScanRefusal | null {
+  if (facts.reversed) return refused('RELEASE_UNDO_LATE', `The release of basket ${facts.basket} is taken back already.`, 'Nothing to do.')
+  if (!facts.own) return refused('NOT_YOURS', `Someone else released basket ${facts.basket}: only they undo it here.`, 'Ask quality in the office: Quality check › Released › Take back.')
+  return null
+}
+
+export interface AfterRelease {
+  readonly basket: { readonly id: string; readonly code: string }
   /** A step after the quality step is reported for the basket, or a hand move took it on. */
   readonly movedOn: boolean
   /** Garments of the release are on a shipment, or went into finished goods. */
   readonly gone: boolean
 }
 
-export function quietUndoRefusal(facts: QuietUndoFacts): ScanRefusal | null {
-  const later = 'Ask quality in the office: Quality check › Released › Take back.'
-  if (facts.reversed) return refused('RELEASE_UNDO_LATE', `The release of basket ${facts.basket} is taken back already.`, 'Nothing to do.')
-  if (!facts.own) return refused('NOT_YOURS', `Someone else released basket ${facts.basket}: only they undo it here.`, later)
-  if (facts.movedOn) return refused('RELEASE_UNDO_LATE', `Basket ${facts.basket} went on after its check: it is too late to undo the release here.`, later)
-  if (facts.gone) return refused('RELEASE_UNDO_LATE', `Garments of basket ${facts.basket} are in finished goods or on a shipment: it is too late to undo the release here.`, later)
-  return null
+const OFFICE_FIRST: BothWords = {
+  en: 'quality takes it back in the office now, with a reason',
+  it: 'ora la riprende la qualità in ufficio, con un motivo',
+}
+
+/** What stands on a release since it was made: the quick undo is over, the office's way (with its reason) stays. */
+export function quietUndoStops(facts: AfterRelease): StandsOn[] {
+  const { id, code } = facts.basket
+  const stands = (words: BothWords): StandsOn => ({ type: 'Bundle', id, label: code, words, first: OFFICE_FIRST })
+  return [
+    ...(facts.movedOn ? [stands({ en: `Basket ${code} went on after its check`, it: `Il cesto ${code} è andato avanti dopo il controllo` })] : []),
+    ...(facts.gone ? [stands({ en: `Garments of basket ${code} are in finished goods or on a shipment`, it: `Capi del cesto ${code} sono nei prodotti finiti o in una spedizione` })] : []),
+  ]
 }
 
 /** The fixed words on the record of a quick undo. */
