@@ -60,7 +60,8 @@
     "waitsUntil": "Waits until {day}. Agreed.",
     "waitsAgreed": "Waits until it is ready. Agreed.",
     "at": "At {where}",
-    "waitsOpen": "What is ready is in. The box waits here, open."
+    "waitsOpen": "What is ready is in. The box waits here, open.",
+    "gun": "Scan, or type the number"
   },
   "wrong": {
     "other": {
@@ -166,7 +167,8 @@
     "kept_one": "{count} scan is still on this phone. It goes first.",
     "kept_other": "{count} scans are still on this phone. They go first.",
     "clear": "Clear",
-    "range": "From 0.01 to 999 kg"
+    "range": "From 0.01 to 999 kg",
+    "scanned": "That scan was not taken. Close this box first."
   },
   "done": {
     "title": "The box is closed",

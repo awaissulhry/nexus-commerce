@@ -17,6 +17,7 @@ import type { BoxPage } from './api'
 import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
 import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, packageRows, pieceRows, progressOf, refusedScans, stageOf, tooHeavy, weightKg, WRONG_CODES, wrongOf } from './model'
+import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
 
@@ -80,6 +81,22 @@ describe('the weight', () => {
     expect(boxSizes(PACKAGING, null, null).pickedId).toBeNull()
     expect(boxSizes([PACKAGING[0]!], null, null).pickedId).toBe('type-s')
     expect([tooHeavy('6.2', PACKAGING[0]), tooHeavy('5', PACKAGING[0]), tooHeavy('999', PACKAGING[3])]).toEqual(['5', null, null])
+  })
+})
+
+describe('a hand scanner fired while the window asks the weight', () => {
+  const fire = (keys: readonly string[], gap: number, value: number | null) => {
+    const gate = scannerGate()
+    return keys.map((key, index) => gate(key, 1000 + index * gap, index === 0 ? value : 99))
+  }
+  it('types nothing into it: the number is again what it was before the first key, and the scan is told', () => {
+    const steps = fire([...'0034043416', 'Enter'], 5, 6.2)
+    expect(steps[0]).toEqual({ swallow: false })
+    expect(steps.slice(1, -1).every((step) => step.swallow && step.value === 6.2 && !step.scan)).toBe(true)
+    expect(steps.at(-1)).toEqual({ swallow: true, value: 6.2, scan: true })
+  })
+  it('a person at the keys is no scanner', () => {
+    expect(fire(['6', '.', '2', 'Enter'], 260, null).some((step) => step.swallow)).toBe(false)
   })
 })
 

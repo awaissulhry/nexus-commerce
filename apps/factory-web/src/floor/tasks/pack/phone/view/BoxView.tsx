@@ -166,10 +166,10 @@ function CodeField({ t, camera, disabled, onCode }: { readonly t: Translate; rea
   const f = useT('floor')
   return (
     <ScanInput
-      className={camera ? undefined : 'fw-px-type'}
-      label={t('box.type')}
+      className={camera ? 'fw-px-gun' : 'fw-px-type'}
+      label={t(camera ? 'box.gun' : 'box.type')}
       hideLabel
-      placeholder={t('box.type')}
+      placeholder={t(camera ? 'box.gun' : 'box.type')}
       scannedLabel={(code) => f('scan.read', { code: basketNameOf(code) })}
       keyboardLabel={f('scan.type')}
       keepFocus={false}
@@ -429,7 +429,7 @@ function Windows({ model, t, camera, onAction }: { readonly model: BoxViewModel;
                 {model.courier.problem}
               </TaskLine>
             ) : null}
-            <ScanInput className="fw-px-type" label={t('courier.type')} hideLabel placeholder={t('courier.type')} scannedLabel={(code) => f('scan.read', { code })} keyboardLabel={f('scan.type')} keepFocus={false} disabled={model.courier.busy} minLength={5} onScan={(code) => onAction({ type: 'courierCode', code })} />
+            <ScanInput className="fw-px-type" label={t('courier.type')} hideLabel placeholder={t('courier.type')} scannedLabel={(code) => f('scan.read', { code })} keyboardLabel={f('scan.type')} disabled={model.courier.busy} minLength={5} onScan={(code) => onAction({ type: 'courierCode', code })} />
           </div>
         ) : null}
       </Modal>

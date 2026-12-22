@@ -121,9 +121,9 @@
   background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
   color: var(--fw-dept-on, var(--nds-surface));
 }
-.fw-px-chips .fw-tone-flag,
 .fw-px-chips > * {
   max-width: 100%;
+  border-radius: var(--nds-radius-xl);
   white-space: normal;
 }
 
@@ -238,6 +238,24 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* A tablet's field stands in the narrow column: its two buttons on a line of their own, words whole. */
+.nds-floor-scan.fw-px-gun .nds-floor-scan-field {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-8);
+  padding-block: var(--nds-space-6);
+}
+.nds-floor-scan.fw-px-gun .nds-floor-scan-input {
+  flex: 1 1 calc(100% - var(--nds-density-icon) - var(--nds-space-10));
+  font-family: inherit;
+  font-size: 17px;
+}
+.nds-floor-scan.fw-px-gun .nds-floor-scan-field > .nds-floor-btn {
+  flex: 1 1 0;
+  min-inline-size: min-content;
+}
+.nds-floor-scan.fw-px-gun .nds-floor-btn-label {
+  overflow-wrap: normal;
 }
 .fw-px-two {
   display: grid;
@@ -554,6 +572,20 @@ button.fw-px-line {
   width: 20px;
   height: 20px;
   color: var(--nds-success-text);
+}
+
+/* A tablet: the box sizes beside the keys, so nothing hides under the edge. */
+@media (min-width: 720px) {
+  .fw-px-weight {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+  .fw-px-weight > .fw-px-sizes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-px-weight > :not(.fw-px-pad, .fw-px-sizes) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ── another piece ─────────────────────────────────────────────────────────────────────────────────────────────────── */

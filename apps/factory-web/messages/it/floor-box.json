@@ -60,7 +60,8 @@
     "waitsUntil": "Aspetta fino al {day}. Concordato.",
     "waitsAgreed": "Aspetta finché è pronto. Concordato.",
     "at": "A {where}",
-    "waitsOpen": "Quello che è pronto è dentro. Il collo aspetta qui, aperto."
+    "waitsOpen": "Quello che è pronto è dentro. Il collo aspetta qui, aperto.",
+    "gun": "Scansiona, o scrivi il numero"
   },
   "wrong": {
     "other": {
@@ -166,7 +167,8 @@
     "kept_one": "{count} scansione è ancora su questo telefono. Parte prima.",
     "kept_other": "{count} scansioni sono ancora su questo telefono. Partono prima.",
     "clear": "Cancella",
-    "range": "Da 0,01 a 999 kg"
+    "range": "Da 0,01 a 999 kg",
+    "scanned": "Quella scansione non è stata presa. Prima chiudi questo collo."
   },
   "done": {
     "title": "Il collo è chiuso",

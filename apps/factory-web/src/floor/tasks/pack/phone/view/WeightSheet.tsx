@@ -9,6 +9,7 @@ import { useFloorWindowLabels } from '../../../../basket/parts'
 import { TaskLine } from '../../../shared/view/TaskParts'
 import type { BenchPackaging } from '../../carton/api'
 import { boxSizes, tooHeavy, weightKg } from '../model'
+import { useScannerOff } from '../use-scanner-off'
 import './box.css'
 
 /**
@@ -37,6 +38,8 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
   const [value, setValue] = useState<number | null>(null)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [allSizes, setAllSizes] = useState(false)
+  const [scanned, setScanned] = useState(false)
+  useScannerOff(model.open, value, setValue, () => setScanned(true))
   const sizes = boxSizes(model.types, model.suggestedId, pickedId)
   const kg = weightKg(value)
   const most = tooHeavy(kg, model.types.find((type) => type.id === sizes.pickedId))
@@ -117,6 +120,11 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
             </FloorButton>
           ) : null}
         </div>
+        {scanned ? (
+          <TaskLine tone="warning" icon={<TriangleAlert />} alert>
+            {t('weight.scanned')}
+          </TaskLine>
+        ) : null}
         {most ? (
           <TaskLine tone="warning" icon={<TriangleAlert />}>
             {t('weight.heavy', { max: most })}
