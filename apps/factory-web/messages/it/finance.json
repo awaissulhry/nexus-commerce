@@ -1198,7 +1198,8 @@
       "issue": "Emettere una fattura le assegna il numero per sempre: scrivi il codice della tua app di autenticazione.",
       "reminders": "Da ora i tuoi clienti possono ricevere solleciti: scrivi il codice della tua app di autenticazione.",
       "sdi": "Inviare una fattura allo SDI la rende valida: scrivi il codice della tua app di autenticazione.",
-      "td02": "Emettere la fattura di acconto le assegna il numero per sempre: scrivi il codice della tua app di autenticazione."
+      "td02": "Emettere la fattura di acconto le assegna il numero per sempre: scrivi il codice della tua app di autenticazione.",
+      "differences": "Questo dice quanto di un debito si può chiudere senza i soldi: scrivi il codice della tua app di autenticazione."
     },
     "title": "Conferma che sei tu"
   },

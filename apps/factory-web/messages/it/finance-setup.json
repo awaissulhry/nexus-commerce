@@ -135,9 +135,9 @@
   },
   "differences": {
     "title": "Piccole differenze",
-    "explain": "Un cliente paga qualche centesimo in meno o in più. Fino a questo importo un clic sul pagamento la chiude. Ognuna resta scritta e si può riprendere.",
+    "explain": "Un cliente paga qualche centesimo in meno o in più. Fino a questo importo un clic sul pagamento lo chiude. Ogni volta resta scritto chi l’ha fatto, e si può tornare indietro.",
     "upTo": "Fino a ({currency})",
-    "empty": "Vuoto: nessuna differenza si chiude così.",
+    "empty": "Vuoto o 0: nessuna differenza si chiude così.",
     "save": "Salva",
     "problem": "Scrivi un importo come 1,00.",
     "same": "È quello che vale adesso.",
@@ -145,6 +145,17 @@
     "done": {
       "set": "Le differenze fino a {amount} si chiudono con un clic.",
       "none": "Nessuna differenza si chiude più con un clic."
+    },
+    "most": "Al massimo {amount} per una fattura.",
+    "owner": "Lo cambia solo il titolare.",
+    "month": {
+      "title": "Chiuse questo mese",
+      "none": "Questo mese non è stato chiuso niente così.",
+      "app": "L’app",
+      "times_one": "1 volta",
+      "times_other": "{count} volte",
+      "short": "{amount} in meno",
+      "over": "{amount} in più"
     }
   },
   "deposits": {

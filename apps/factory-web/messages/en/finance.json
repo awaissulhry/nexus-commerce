@@ -1198,7 +1198,8 @@
       "issue": "Issuing an invoice gives it its number for good: type the code from your authenticator app.",
       "reminders": "From now on your customers can get reminders: type the code from your authenticator app.",
       "sdi": "Sending an invoice to SDI makes it legal: type the code from your authenticator app.",
-      "td02": "Issuing the deposit invoice gives it its number for good: type the code from your authenticator app."
+      "td02": "Issuing the deposit invoice gives it its number for good: type the code from your authenticator app.",
+      "differences": "This says how much of a debt may be closed without the money: type the code from your authenticator app."
     },
     "title": "Confirm it’s you"
   },

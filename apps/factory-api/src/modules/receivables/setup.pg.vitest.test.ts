@@ -210,12 +210,31 @@ describe('the steps, their words, and who the switch holds back', () => {
 
 describe('small differences', () => {
   const rule = (companyId: string) => ok(call('finance', 'GET', `/payments/write-offs/tolerance?companyId=${companyId}`))
-  it('a company without settings of its own gets its rule in one press; an old version is refused; none is a choice too', async () => {
+  const set = (body: Json) => asOwner('PUT', '/payments/write-offs/tolerance', { companyId: ids.companyB, ...body })
+  it("how much is the Owner's word, with a fresh code, and never above 50.00: not by the API, not by the database; finance closes them and does not say how much", async () => {
+    await stepUp(h, owner.browser, owner.secret)
     expect((await rule(ids.companyB)).company).toBeNull()
-    const made = await ok(call('finance', 'PUT', '/payments/write-offs/tolerance', { companyId: ids.companyB, amount: 100 }))
-    expect(made.tolerance).toMatchObject({ inForce: { amount: 100, source: 'COMPANY' } })
-    expect(await refusal(call('second', 'PUT', '/payments/write-offs/tolerance', { companyId: ids.companyB, amount: 500 }), 409)).toEqual(['body/version'])
-    expect((await ok(call('second', 'PUT', '/payments/write-offs/tolerance', { companyId: ids.companyB, amount: null, version: made.tolerance.company.version }))).tolerance.company.amount).toBeNull()
-    expect((await call('sales', 'PUT', '/payments/write-offs/tolerance', { companyId: ids.companyB, amount: 100 })).statusCode).toBe(403)
+    const made = await set({ amount: 100 })
+    expect(made).toMatchObject({ status: 200, body: { tolerance: { inForce: { amount: 100, source: 'COMPANY' }, most: 5000, mayChange: true } } })
+    const { version } = made.body.tolerance.company
+    for (const session of ['finance', 'sales']) expect((await call(session, 'PUT', '/payments/write-offs/tolerance', { companyId: ids.companyB, amount: 100, version })).statusCode, session).toBe(403)
+    expect(await rule(ids.companyB)).toMatchObject({ mayChange: false })
+    expect(await set({ amount: 5001, version })).toMatchObject({ status: 400, body: { error: { issues: [{ path: 'body/amount' }] } } })
+    await expect(admin(`UPDATE "ReceivablesSettings" SET "writeOffToleranceAmount" = 5001 WHERE id = $1`, [ids.companyB])).rejects.toThrow(/at most 50.00/)
+    expect(await set({ amount: 500, version: version - 1 })).toMatchObject({ status: 409, body: { error: { issues: [{ path: 'body/version' }] } } })
+    expect((await set({ amount: 5000, version })).status).toBe(200)
+    expect((await set({ amount: 0, version: version + 1 })).body.tolerance.inForce).toEqual({ amount: 0, source: 'COMPANY' })
+    // A code from long ago is none.
+    h.clock.advance(3_600_000)
+    expect(await set({ amount: 100, version: version + 2 })).toMatchObject({ status: 403, body: { error: { issues: [{ path: 'stepUp' }] } } })
+  })
+
+  it('a rule from before that says more counts as 50.00, and the other settings beside it still change', async () => {
+    await admin('ALTER TABLE "ReceivablesSettings" DISABLE TRIGGER "ReceivablesSettings_write_off_most"')
+    await admin(`UPDATE "ReceivablesSettings" SET "writeOffToleranceAmount" = 5000000 WHERE id = $1`, [ids.companyB])
+    await admin('ALTER TABLE "ReceivablesSettings" ENABLE TRIGGER "ReceivablesSettings_write_off_most"')
+    expect((await rule(ids.companyB)).inForce).toEqual({ amount: 5000, source: 'COMPANY' })
+    expect((await admin(`SELECT "factory_bank_write_off_tolerance"($1, $2) AS amount`, [ids.tenant, ids.companyB]))[0]).toEqual({ amount: 5000 })
+    await admin(`UPDATE "ReceivablesSettings" SET "writeOffToleranceAmount" = "writeOffToleranceAmount", "minimumAmount" = 200 WHERE id = $1`, [ids.companyB])
   })
 })

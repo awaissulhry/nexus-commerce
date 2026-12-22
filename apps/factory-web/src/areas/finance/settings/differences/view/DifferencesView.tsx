@@ -7,10 +7,12 @@ import { formatBareMoney } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { parsePrice } from '../../../../../lib/typed-price'
 import { money, type Phrase } from '../../../_shared/model'
-import type { Tolerance } from '../api'
+import type { DifferencesMonth, Tolerance } from '../api'
 
 export interface DifferencesModel {
   readonly value: Tolerance | null
+  /** What was closed this month, by whom; null: not read yet, or not to be read. */
+  readonly month?: DifferencesMonth | null
   readonly problem: string | null
   readonly busy: boolean
   readonly refused: Phrase | null
@@ -25,14 +27,17 @@ export function minorOf(text: string): number | null | undefined {
   return Math.round(Number(value) * 100)
 }
 
-export function DifferencesView({ model, actions }: { model: DifferencesModel; actions?: { onRetry?: () => void; onSave?: (amount: number | null) => void } }) {
+export function DifferencesView({ model, actions }: { model: DifferencesModel; actions?: { onRetry?: () => void; onSave?: (amount: number) => void } }) {
   const t = useT('finance-setup')
   const f = useT('finance')
   const locale = useLocale()
   const now = model.value?.inForce.amount
   const [text, setText] = useState(now ? formatBareMoney(now / 100, locale) : '')
   const typed = minorOf(text)
-  const wanted = typed === 0 ? null : typed
+  const most = model.value?.most
+  const tooMuch = typeof typed === 'number' && most !== undefined && typed > most
+  // Empty is 0: nothing is closed this way, whatever the rule for all companies says.
+  const wanted = typed === undefined || tooMuch ? undefined : (typed ?? 0)
   if (model.problem)
     return (
       <Card padded className="fw-fin-card">
@@ -48,7 +53,8 @@ export function DifferencesView({ model, actions }: { model: DifferencesModel; a
       </Card>
     )
   const hidden = now === undefined
-  const held = model.busy ? f('held.busy') : wanted === undefined ? t('differences.problem') : (wanted ?? null) === (now ?? null) ? t('differences.same') : null
+  const wrong = tooMuch ? t('differences.most', { amount: money(most!, model.currency, locale) }) : t('differences.problem')
+  const held = model.busy ? f('held.busy') : wanted === undefined ? wrong : wanted === (now ?? 0) ? t('differences.same') : null
   return (
     <Card padded className="fw-fin-card">
       <h2 className="fw-fin-h2">{t('differences.title')}</h2>
@@ -64,7 +70,7 @@ export function DifferencesView({ model, actions }: { model: DifferencesModel; a
             if (!held && wanted !== undefined) actions?.onSave?.(wanted)
           }}
         >
-          <Field label={t('differences.upTo', { currency: model.currency })} hint={t('differences.empty')} error={wanted === undefined ? t('differences.problem') : undefined}>
+          <Field label={t('differences.upTo', { currency: model.currency })} hint={t('differences.empty')} error={wanted === undefined ? wrong : undefined}>
             <Input value={text} inputMode="decimal" onChange={(event) => setText(event.target.value)} />
           </Field>
           <span>
@@ -74,9 +80,32 @@ export function DifferencesView({ model, actions }: { model: DifferencesModel; a
           </span>
         </form>
       ) : (
-        <p>{now ? t('topics.line.differences.upTo', { amount: money(now, model.currency, locale) }) : t('topics.line.differences.none')}</p>
+        <>
+          <p>{now ? t('topics.line.differences.upTo', { amount: money(now, model.currency, locale) }) : t('topics.line.differences.none')}</p>
+          <p className="fw-fin-hint">{t('differences.owner')}</p>
+        </>
       )}
       {model.value.inForce.source === 'TENANT' && <p className="fw-fin-hint">{t('differences.fromAll')}</p>}
+      {model.month && (
+        <>
+          <h3 className="fw-fin-h3">{t('differences.month.title')}</h3>
+          {model.month.people.length === 0 ? (
+            <p className="fw-fin-hint">{t('differences.month.none')}</p>
+          ) : (
+            <ul className="fw-fin-list">
+              {model.month.people.map((row) => (
+                <li key={row.person.id}>
+                  {[
+                    row.person.name ?? t('differences.month.app'),
+                    t('differences.month.times', { count: row.count }),
+                    ...(row.sums ?? []).flatMap((sum) => [...(sum.short > 0 ? [t('differences.month.short', { amount: money(sum.short, sum.currency, locale) })] : []), ...(sum.over > 0 ? [t('differences.month.over', { amount: money(sum.over, sum.currency, locale) })] : [])]),
+                  ].join(' · ')}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </Card>
   )
 }

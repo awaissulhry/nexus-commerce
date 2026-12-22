@@ -364,7 +364,7 @@ const NCR_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze(
 /**
  * B-W2a-55 (receivables, FIN-109 … FIN-111; design finance.receivables, the Finance area's people): finance reads the
  * ageing and statements, prepares, edits, approves and sends the reminders, e-mails statements and keeps the ladder.
- * The Owner's switch (receivables.reminders.switch, step-up) is the owner's alone, through every(); read-only gets
+ * The Owner's switch (receivables.reminders.switch, step-up) and the most of a small difference (receivables.differences.limit) are the owner's alone, through every(); read-only gets
  * receivables.view through the registry. B-W2a-81: sales reads it too (design sales.customers "Overdue (price, W2a)" on
  * the customer list and record, and Finance › Receivables from the customer), never a reminder move.
  */

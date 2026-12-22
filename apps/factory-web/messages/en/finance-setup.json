@@ -135,9 +135,9 @@
   },
   "differences": {
     "title": "Small differences",
-    "explain": "A customer pays some cents too little or too much. Up to this amount one press on the payment closes it. Each one stays written down and can be taken back.",
+    "explain": "A customer pays some cents too little or too much. Up to this amount one press on the payment closes it. Each one stays written down with who did it, and can be taken back.",
     "upTo": "Up to ({currency})",
-    "empty": "Empty: no difference is closed this way.",
+    "empty": "Empty or 0: no difference is closed this way.",
     "save": "Save",
     "problem": "Type an amount like 1.00.",
     "same": "This is what counts now.",
@@ -145,6 +145,17 @@
     "done": {
       "set": "Differences up to {amount} can be closed with one press.",
       "none": "No difference is closed with one press any more."
+    },
+    "most": "At most {amount} for one invoice.",
+    "owner": "Only the Owner changes this.",
+    "month": {
+      "title": "Closed this month",
+      "none": "Nothing was closed this way this month.",
+      "app": "The app",
+      "times_one": "1 time",
+      "times_other": "{count} times",
+      "short": "{amount} too little",
+      "over": "{amount} too much"
     }
   },
   "deposits": {
