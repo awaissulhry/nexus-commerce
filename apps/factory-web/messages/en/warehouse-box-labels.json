@@ -109,7 +109,7 @@
       "size": "The picture is larger than 1 MB.",
       "checking": "The picture is still being checked: try again in a moment.",
       "closed": "Pictures cannot be added on this server yet.",
-      "failed": "The picture was not added: try again."
+      "failed": "The picture was not added. It must be a PNG or JPEG of at most 1 MB."
     }
   },
   "code": {

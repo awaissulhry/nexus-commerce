@@ -109,7 +109,7 @@
       "size": "L’immagine supera 1 MB.",
       "checking": "L’immagine è ancora in controllo: riprova tra un momento.",
       "closed": "Su questo server non si possono ancora aggiungere immagini.",
-      "failed": "L’immagine non è stata aggiunta: riprova."
+      "failed": "L’immagine non è stata aggiunta. Deve essere PNG o JPEG, al massimo 1 MB."
     }
   },
   "code": {
