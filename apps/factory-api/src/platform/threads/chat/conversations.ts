@@ -802,6 +802,7 @@ export function officeRowReader(context: OfficeContext): ChatRowReader {
     shownFactory: async () => new Set<string>(),
     mine: async () => new Set<string>(),
     walled: async () => new Set<string>(),
+    shownNames: async () => new Map<string, { readonly shown: string }>(),
     // owr-s1-c4b: the office's list reads its people and lines in its own scope (conversationRowsOf); these are the portal's.
     quietPeople: async () => new Map(),
     quietLines: async () => new Map(),

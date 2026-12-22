@@ -163,7 +163,7 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     const id = await askDesign('the picture')
     const copy = await fileOf(id)
     await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [copy.id, asked.id] }])
-    const before = async () => (await officeRequest(owner() as never, id)).request.pictureBefore
+    const before = async () => (await officeRequest(officeAs(h, world, world.office.owner, everywhere([...OWNER, 'partners.approvals.view', 'orders.view'])) as never, id)).request.pictureBefore
     await show(asked.id)
     expect(await before()).toBe(false)
     await show(other.id)
