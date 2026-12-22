@@ -257,8 +257,8 @@ describe('the state pill and Now (F59)', () => {
 
 describe('SKUs · Boxes · Costs (F58)', () => {
   it('SKUs: units, who preps, barcode, cases', () => {
-    expect(casesWords({ cases: [{ cases: 2, unitsPerCase: 24 }], looseUnits: 4, quantity: 52 })).toBe('2 × 24 + 4')
-    expect(casesWords({ cases: [], looseUnits: 9, quantity: 9 })).toBe('9')
+    expect(casesWords({ cases: [{ cases: 2, unitsPerCase: 24 }], looseUnits: 4, quantity: 52 })).toBe('2 × 24 + 4 loose')
+    expect(casesWords({ cases: [], looseUnits: 9, quantity: 9 })).toBe('9 loose')
     const [first] = sendSkuRows(plan())
     expect(first).toMatchObject({ sku: 'GALE-JKT-GRY-M', units: '96', whoPreps: 'We prep', barcode: 'FNSKU label', cases: '4 × 24', prepCategory: null, dangerous: null })
   })

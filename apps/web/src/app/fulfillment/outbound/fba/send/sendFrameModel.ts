@@ -444,11 +444,11 @@ export interface SendSkuRow {
   cases: string
 }
 
-/** "4 × 24" · "2 × 24 + 4" · "9" (loose only). */
+/** "4 × 24" · "2 × 24 + 4 loose" · "9 loose": loose units are never read as cases. */
 export function casesWords(line: Pick<FbaPlanView['lines'][number], 'cases' | 'looseUnits' | 'quantity'>): string {
   const parts = line.cases.filter((c) => c.cases > 0).map((c) => `${c.cases} × ${c.unitsPerCase}`)
-  if (!parts.length) return line.quantity.toLocaleString('en-GB')
-  return line.looseUnits > 0 ? `${parts.join(' + ')} + ${line.looseUnits}` : parts.join(' + ')
+  if (!parts.length) return `${line.quantity.toLocaleString('en-GB')} loose`
+  return line.looseUnits > 0 ? `${parts.join(' + ')} + ${line.looseUnits} loose` : parts.join(' + ')
 }
 
 export function sendSkuRows(plan: Pick<FbaPlanView, 'lines'>): SendSkuRow[] {
