@@ -439,7 +439,8 @@ model FloorSession {
   /// owb-fl0 (order workflow build, schema wave "floor baskets 2"; LF _owb-fl-common.md § 2 settle 2): a phone's "where am
   /// I", the department pick: the department the worker picked, and the station it took — an ACTIVE station of the
   /// session's site whose work centre has the department's kind (one: taken; several: the worker picks one of them; none:
-  /// null). Both null on a tablet and before the pick; a new session starts with none. Help calls read this station
+  /// null). Both null on a tablet and before the pick; a new session
+  /// starts with none, but on a person's own phone where they stood last (while that department is still open). Help calls read this station
   /// (else the device's); scans never read it (they keep the device's station). Set by the floor on its own session.
   departmentId  String?                @db.Uuid
   stationId     String?                @db.Uuid

@@ -3,7 +3,8 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { idleEndAt } from '@nexus/factory-domain/auth/floor/session'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { floorSessionOf } from './authenticator'
-import { deviceTiming, floorCommand, floorContext } from './store'
+import { deviceTiming, floorCommand, floorContext, type FloorDevice } from './store'
+import type { CommandTx } from '../../../core/command'
 
 /**
  * A person's own phone (Device.mode PHONE: only its one person signs in on it) keeps them signed in until the shift ends, 12 hours at
@@ -26,4 +27,19 @@ export async function setStaySignedIn(auth: OfficeAuth, request: FastifyRequest,
     return null
   })
   return { staySignedIn: on }
+}
+
+/**
+ * Where the person stood when they last used their own phone: a new session starts there, so the morning asks the PIN and nothing more (the
+ * department stands in the head of every page, one tap changes it). Only a department that is still open, and its station while it is one.
+ * A shared tablet starts with none: who comes next stands somewhere else.
+ */
+export async function lastPlaceOf(tx: CommandTx, device: Pick<FloorDevice, 'id' | 'siteId' | 'mode' | 'personalWorkerId'>, workerId: string): Promise<{ readonly departmentId: string; readonly stationId: string | null } | null> {
+  if (device.mode !== 'PHONE' || device.personalWorkerId !== workerId) return null
+  const last = await tx.floorSession.findFirst({ where: { deviceId: device.id, workerId, departmentId: { not: null } }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], select: { departmentId: true, stationId: true } })
+  if (!last?.departmentId) return null
+  const department = await tx.department.findFirst({ where: { id: last.departmentId, status: 'ACTIVE' }, select: { id: true, workCentreKind: true } })
+  if (!department) return null
+  const station = last.stationId ? await tx.station.findFirst({ where: { id: last.stationId, siteId: device.siteId, status: 'ACTIVE', workCentre: { kind: department.workCentreKind } }, select: { id: true } }) : null
+  return { departmentId: department.id, stationId: station?.id ?? null }
 }

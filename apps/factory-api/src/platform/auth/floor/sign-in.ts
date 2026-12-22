@@ -21,6 +21,7 @@ import { arriveOnCrew, crewViewOf, type Started } from './crew-arrive'
 import { readOpenCrew, settleCrew } from './crew-store'
 import { modeRulesOf, requireDevice, shownLine, STATION_SELECT, stationRef, type DeviceRequest } from './device'
 import { siteEmergencyNumber } from './emergency'
+import { lastPlaceOf } from './own-phone'
 import { floorStepUpUntil } from './step-up'
 import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, deviceTiming, siteCrewSize, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSessionToken, parseSessionToken, parseSiteToken } from './tokens'
@@ -209,6 +210,7 @@ async function startSession(
     const idleExpiresAt = idleEndAt(now, timing.idleMinutes, endsAt)
     const sessionId = newId()
     const pinVerifiedAt = proved.pinVerified ? now : null
+    const stood = await lastPlaceOf(tx, device, worker.id)
     await tx.floorSession.create({
       data: {
         id: sessionId,
@@ -222,11 +224,12 @@ async function startSession(
         idleExpiresAt,
         endsAt,
         pinVerifiedAt,
+        ...(stood ?? {}),
       },
       select: { id: true },
     })
     await tx.device.updateMany({ where: { id: device.id }, data: { currentSessionId: sessionId, inUseSince: now, lastSeenAt: now } })
-    audit({ recordType: 'FloorSession', recordId: sessionId, after: { workerId: worker.id, deviceId: device.id, method: badgeId ? 'badge' : 'name', pin: proved.pinVerified, endsAt: toUtcIso(endsAt) } })
+    audit({ recordType: 'FloorSession', recordId: sessionId, after: { workerId: worker.id, deviceId: device.id, method: badgeId ? 'badge' : 'name', pin: proved.pinVerified, endsAt: toUtcIso(endsAt), ...(stood ?? {}) } })
     const stepUpUntil = floorStepUpUntil(pinVerifiedAt)
     return {
       sessionId,
