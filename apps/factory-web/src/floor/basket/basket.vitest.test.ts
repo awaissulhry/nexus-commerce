@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { Camera, Image as ImageIcon, Layers, Ruler, ShieldCheck, SlidersHorizontal, Spline, UnfoldVertical } from 'lucide-react'
+import { Camera, Eye, Image as ImageIcon, Layers, Ruler, ShieldCheck, SlidersHorizontal, Spline, UnfoldVertical } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { LOCALES } from '../../lib/i18n/locales'
@@ -212,8 +212,9 @@ describe('the quality check', () => {
 
   it('each point has its own icon, as the prototype; a published step its own; a photo the camera (owb-fl-lm5)', () => {
     const icons = atQuality(0).quality!.steps.map((step) => qcPointIcon(step))
-    // Pin moved (owr-s5-26 step 8, to the new truth): 'Clean and complete' wears P's shield WITH its check (P sprite `i-shield`).
-    expect(icons).toEqual([Spline, Ruler, ImageIcon, Layers, SlidersHorizontal, ShieldCheck, Camera, Camera])
+    // 'Clean and complete' is an eye now: the shield is the armour's, one of the points of the final check.
+    expect(icons).toEqual([Spline, Ruler, ImageIcon, Layers, SlidersHorizontal, Eye, Camera, Camera])
+    expect(qcPointIcon({ code: 'ARMOUR', icon: null, photo: false })).toBe(ShieldCheck)
     expect(qcPointIcon({ code: 'SEAMS', icon: null, photo: false })).toBe(ShieldCheck)
     expect(qcPointIcon({ code: 'STITCH', icon: 'zip', photo: false })).toBe(UnfoldVertical)
   })
@@ -508,7 +509,7 @@ describe('the basket home at 390 px', () => {
     expect(otherTeam(1, {}, empty)).not.toContain('No basket here now')
     expect(otherTeam(0, {}, empty)).toContain('No basket here now')
     // Who checks has every basket here in "To check": the line still stands, in its own section, and without it the section is not drawn.
-    const checks = { waits: [{ ...basketHome().here[0]!, check: { state: 'RELEASE' as const, mine: false } }], released: [] }
+    const checks = { waits: [{ ...basketHome().here[0]!, check: { state: 'RELEASE' as const } }], released: [] }
     const checker = otherTeam(1, {}, { ...empty, checks })
     expect(checker).toContain('fw-bk-check')
     expect(checker).toContain('1 basket of another team waits here')

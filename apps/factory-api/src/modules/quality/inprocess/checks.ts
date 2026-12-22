@@ -30,6 +30,7 @@ import { assertFloorReady } from '../../production/serials/facts'
 import { customersOf, aqlPlanFor } from '../aql/chain'
 import { chipsOf, contentOfCheck, readChecks } from '../plans/store'
 // B-W2b-101's work-order lock (`factory.inprocess-check|tenant|<work order>`): a person here and a rule there never open two checks of one run at once.
+import { libraryOperationsOf, STEP_OPERATION } from '../triggers/facts'
 import { lockWorkOrderChecks } from '../triggers/open'
 import { assertOn, checkerOf, mayOn, mayOnWork, postedBy, refuse, signerOf, systemOf, workOrderReachFor, type Checker } from './access'
 import { firstPieceRows, kindOf, lockRun, outcomeOf, readCheck, readLine, readOperationsOf, readResults, readWorkOrder, statusOf, type CheckRow, type LineRow, type Reader, type WorkOrderRow } from './store'
@@ -175,11 +176,11 @@ async function planVersionFor(db: Reader, body: OpenBody, where: Where): Promise
   if (plans.length === 0) return null
   const style = where.workOrder ? await db.style.findUnique({ where: { id: where.workOrder.styleId }, select: { id: true, productType: true, brandPartyId: true } }) : null
   const customers = where.workOrder ? await customersOf(db, where.workOrder.id) : []
-  const operation = where.workOrderOperationId ? await db.workOrderOperation.findUnique({ where: { id: where.workOrderOperationId }, select: { operationId: true } }) : null
+  const operation = where.workOrderOperationId ? await db.workOrderOperation.findUnique({ where: { id: where.workOrderOperationId }, select: STEP_OPERATION }) : null
   const facts = {
     ...(style ? { STYLE: [style.id], CATEGORY: [style.productType] } : {}),
     ...(where.workOrder ? { CUSTOMER: [...customers, style?.brandPartyId ?? null] } : {}),
-    ...(operation ? { OPERATION: [operation.operationId] } : {}),
+    ...(operation ? { OPERATION: libraryOperationsOf([operation]) } : {}),
   }
   const candidates = plans
     .filter((plan) => plan.versions.length > 0)

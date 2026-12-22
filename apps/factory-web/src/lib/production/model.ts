@@ -216,6 +216,8 @@ export interface HealthInput {
   /** From the dates; null: no plan ("—"); undefined: not read. */
   readonly computed: HealthState | null | undefined
   readonly daysLate?: number | null
+  /** Office only: late because the floor says so, its day not over yet; the days it says. */
+  readonly floorSays?: number | null
   /** A person raised it to At risk (B-PR-35): the curated reason the customer reads, and the office's own note. */
   readonly raised?: {
     readonly reason: PromiseReasonCode
@@ -253,7 +255,15 @@ export function healthView(face: Face, input: HealthInput, short = false): Healt
   const candidates = [input.computed, raised].filter((state): state is HealthState => state !== null)
   const state = candidates.length === 0 ? null : candidates.reduce((worst, next) => (HEALTH_RANK[next] < HEALTH_RANK[worst] ? next : worst))
   if (state === null) return { state: null, words: phrase('parts.health.none'), tone: 'neutral', reason: null, note: null }
-  const words = state === 'LATE' && !short && input.daysLate && input.daysLate > 0 ? phrase('parts.health.lateBy', { count: input.daysLate }) : phrase(`parts.health.${state}`)
+  const floorSays = face === 'office' && !input.daysLate ? (input.floorSays ?? 0) : 0
+  const words =
+    state !== 'LATE' || short
+      ? phrase(`parts.health.${state}`)
+      : input.daysLate && input.daysLate > 0
+        ? phrase('parts.health.lateBy', { count: input.daysLate })
+        : floorSays > 0
+          ? phrase('parts.health.floorSays', { count: floorSays })
+          : phrase('parts.health.LATE')
   const note = face === 'office' && input.raised?.note ? { text: input.raised.note, by: input.raised.by ?? null, at: input.raised.at ?? null } : null
   return { state, words, tone: HEALTH_TONE[state], reason: input.raised?.reason ?? null, note }
 }

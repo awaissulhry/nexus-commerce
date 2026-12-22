@@ -150,7 +150,8 @@ beforeAll(async () => {
   expect(w.b.partyId).toBe(ids.b)
   alphaPo = (await one<{ customerRef: string }>(`SELECT "customerRef" FROM "SalesOrder" WHERE id = $1`, [w.a.salesOrderId])).customerRef
 
-  // A late; B1 due in 20 days and planned to end in 30.
+  // A late: the day its order was promised for is over; B1 due in 20 days and planned to end in 30.
+  await admin(`UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1`, [w.a.salesOrderId, day(-4)])
   await ok('office.all', 'PATCH', `/production/work-orders/${w.a.workOrderId}`, { version: await versionOf(w.a.workOrderId), dueDate: day(-4) })
   await ok('office.all', 'PATCH', `/production/work-orders/${w.b.workOrderId}`, { version: await versionOf(w.b.workOrderId), dueDate: day(20) })
   B.b1 = w.b.workOrderId
@@ -197,7 +198,7 @@ describe('risk and waiting on per row (B-PR-34)', { timeout: 60_000 }, () => {
   it('each row says its risk and what its order waits on, from what is stored', async () => {
     const { workOrders } = await list('office.p2')
     const row = (id: string) => (workOrders as Json[]).find((entry) => entry.id === id)!
-    expect(row(B.b1).risk).toEqual({ state: 'AT_RISK', daysLate: null, plannedEnd: day(30), planAfterDue: true, raised: null, blockedBy: null })
+    expect(row(B.b1).risk).toEqual({ state: 'AT_RISK', daysLate: null, floorSays: null, plannedEnd: day(30), planAfterDue: true, raised: null, blockedBy: null })
     expect(row(B.b1).waitingOn).toEqual({ on: 'US', since: '2026-10-29T08:20:00.000Z' })
     expect(row(B.b2).risk).toMatchObject({ state: 'BLOCKED', blockedBy: 'CUSTOMER', raised: null })
     expect(row(B.b2).waitingOn).toEqual({ on: 'BRAND', since: '2026-11-10T08:00:00.000Z' })

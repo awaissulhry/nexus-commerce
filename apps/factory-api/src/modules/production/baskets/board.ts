@@ -136,7 +136,7 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef
     customerCode: fact.customerCode,
     step: { operationId: fact.operationId, department: fact.department ? { id: fact.department.id, number: fact.department.number, name: fact.department.name, shortName: fact.department.shortName, tone: fact.department.tone, icon: fact.department.icon, nameI18n: fact.department.nameI18n } : null },
     state: fact.state,
-    flags: { first: fact.first, late: fact.late !== null, problem: fact.problem, newDesign: fact.newDesign },
+    flags: { first: fact.first, late: fact.lateBy !== null, problem: fact.problem, newDesign: fact.newDesign },
     salesOrderId: fact.salesOrderId,
     label: fact.label,
     size: fact.size,
@@ -215,6 +215,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         teams: [...fact.teams],
         progress: fact.progress,
         late: fact.late ? { days: fact.late.days, reason: fact.late.reason, state: fact.late.state } : null,
+        lateBy: fact.lateBy,
         // owb-fl-lm11 (look rows 26, 28): what it is made of (the order page's Material); null: it names nothing.
         material: fact.material,
         // owr-ord-fin1: the order line of its cell (the order page's "Progress by line" finds a line's basket and worker by it).

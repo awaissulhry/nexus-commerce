@@ -1,3 +1,4 @@
+import type { Late } from '@nexus/factory-domain/production/late'
 import type { Team } from '../../people/_shared/api'
 import type { BoardColumn, BoardDept, BoardTeam, OrderTeamPut, OrderTeams, TeamFace, TeamFacts, TeamsBoard } from './api'
 
@@ -144,6 +145,8 @@ export interface CardModel {
   readonly baskets: number | null
   readonly due: string | null
   readonly late: boolean
+  /** Which of the two "late" it is, and its days. */
+  readonly lateBy: Late | null
   /** This column's team is in charge of an order that several teams make (one team alone is not marked). */
   readonly inCharge: boolean
   /** owb-ss-lm3c (prototype card): past Confirmed; how many teams of the board make it; the column team's share when they split it. */
@@ -202,7 +205,7 @@ export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, Team
       team: column.team,
       load: loadOf(column.load),
       marks: column.team ? marksOf(column.marks) : [],
-      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, onChain: order.onChain === true, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share, subject: order.subject ?? null, customerName: order.customer?.name ?? null, departments: order.departments ?? [] })),
+      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, lateBy: order.lateBy ?? null, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, onChain: order.onChain === true, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share, subject: order.subject ?? null, customerName: order.customer?.name ?? null, departments: order.departments ?? [] })),
       people: column.team && people ? (own?.members ?? []) : null,
       lineId: own?.lineId ?? null,
     }

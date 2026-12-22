@@ -416,7 +416,9 @@ describe('every word of the customer request window exists in it and en, with th
     expect(keys.size).toBeGreaterThan(100)
     for (const locale of LOCALES) {
       const dictionary = CATALOGUE[locale].approvals ?? {}
-      expect([...keys].filter((key) => !(key in dictionary)), locale).toEqual([])
+      // A counted sentence has its words under both forms of its key ("1 order …", "2 orders …").
+      const worded = (key: string) => key in dictionary || (`${key}_one` in dictionary && `${key}_other` in dictionary)
+      expect([...keys].filter((key) => !worded(key)), locale).toEqual([])
     }
     const en = CATALOGUE.en.approvals ?? {}
     const it_ = CATALOGUE.it.approvals ?? {}
@@ -588,7 +590,15 @@ describe('F-SA-242: the words in the order’s conversation, and the held reason
   it('the words go through the thread’s own send (the composer’s portal reply call, the composer untouched), only after the answer took', () => {
     const container = readFileSync(join(HERE, 'use-request-review.ts'), 'utf8')
     expect(container).toContain("postPortalReplyKeyed(api, { type: 'SalesOrder', id: about.orderId }, { body: text.trim(), attachments: [] }, newIdempotencyKey())")
-    expect(container).toContain('if (told) void tellNow(request, words)')
+    // Sales' yes says it in ONE place, after the answer took; the order's Cancel window (a whole-order cancel) runs that same yes and says
+    // nothing itself, so the customer reads the words once.
+    const yes = container.slice(container.indexOf('const acceptInSales = '), container.indexOf('const askCancel = '))
+    const cancelFirst = container.slice(container.indexOf('const askCancel = '), container.indexOf('const accept = '))
+    expect(yes.match(/tellNow\(/g)).toHaveLength(1)
+    expect(yes).toContain('if (told) void tellNow(about, words)')
+    expect(yes.indexOf('await acceptSales(')).toBeLessThan(yes.indexOf('tellNow('))
+    expect(cancelFirst).toContain('await acceptInSales(about, sent)')
+    expect(cancelFirst).not.toContain('tellNow(')
     expect(container).not.toMatch(/lib\/record-thread\/composer/)
   })
 

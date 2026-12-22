@@ -7,7 +7,7 @@ import { Button } from '@nexus/ui/primitives'
 import { TabLink } from '../../../../lib/tab-link/TabLink'
 import { useActiveTabInView } from '../../../shell/view/active-tab'
 import { usePageWords } from '../page-words'
-import type { RequestFrame, RequestTab } from '../request-record'
+import { CLOSED_TABS, type RequestFrame, type RequestTab } from '../request-record'
 import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
 import { FilesToasts } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the tab's short messages
 import { RequestFiles, RequestMoney, RequestOverview, RequestShipments, type RequestLook, type RequestTabActions } from './RequestTabs'
@@ -101,13 +101,14 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
   const look = model.look
   const tabHref = (tab: RequestTab) => `${model.href}?tab=${tab}`
   // As the confirmed order's tab row (band.ts orderTabsOf; P/rec.js recTabs): a zero is no count.
-  const tabs: TabItem[] = [
+  const all: TabItem[] = [
     { id: 'overview', label: t('tabs.overview'), href: tabHref('overview') },
     { id: 'lines', label: t('tabs.lines'), count: frame.lines || null, href: tabHref('lines') },
     ...(frame.seesPrices ? [{ id: 'money', label: t('tabs.money'), href: tabHref('money') }] : []),
     { id: 'shipments', label: t('tabs.shipments'), href: tabHref('shipments') },
     { id: 'files', label: t('tabs.files'), count: look?.files.read.total || null, href: tabHref('files') },
   ]
+  const tabs = frame.closed ? all.filter((tab) => (CLOSED_TABS as readonly string[]).includes(tab.id)) : all
   return (
     <div className="fw-pord">
       <RequestTabs label={t('tabs.label')} tabs={tabs} active={model.tab} />

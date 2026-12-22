@@ -20,6 +20,9 @@ import { fetchRequest, fetchRequests } from '../requests/api' // next round B12:
 export const REQUEST_TABS = ['overview', 'lines', 'money', 'shipments', 'files'] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
 
+/** A decided request that became nothing: refused by the factory, or withdrawn. */
+export const closedOf = (status: DraftRecord['request']['status']): 'refused' | 'withdrawn' | null => (status === 'REFUSED' ? 'refused' : status === 'WITHDRAWN' ? 'withdrawn' : null)
+
 /** What the frame draws of a request. */
 export interface RequestFrame {
   readonly id: string
@@ -33,6 +36,10 @@ export interface RequestFrame {
   readonly life: OrderLife
   readonly note: LifeNote | null
   readonly status: DraftRecord['request']['status']
+  /** The factory said no, or it was withdrawn: the order goes no further (its page says so, with the reason); null: a draft, sent or accepted. */
+  readonly closed: 'refused' | 'withdrawn' | null
+  /** Why the factory said no, in its own words; null: none is known. */
+  readonly refuseReason: string | null
   /** The order it became (the page sends the person there): an accepted request. */
   readonly orderId: string | null
   readonly lines: number
@@ -73,6 +80,8 @@ export function requestFrameOf(record: DraftRecord, words: { orderName: string; 
     life: life.life,
     note: life.note,
     status: request.status,
+    closed: closedOf(request.status),
+    refuseReason: request.status === 'REFUSED' ? request.refuseReason?.trim() || null : null,
     orderId: request.status === 'ACCEPTED' ? (request.salesOrder?.id ?? null) : null,
     lines: lineCountOf(request),
     pieces: request.summary.pieces,
@@ -85,11 +94,17 @@ export function requestFrameOf(record: DraftRecord, words: { orderName: string; 
   }
 }
 
-/** The tab a person lands on (Money only with the price grain; old `status` / `documents` land on Overview / Files). */
-export function requestTabOf(value: string | null | undefined, seesPrices: boolean): RequestTab {
+/** Where the request stands for "Can it still change?" (view/AsksChangesWindow ChangeStage). */
+export const changesStageOf = (frame: Pick<RequestFrame, 'status' | 'closed'>, designStarted: boolean): 'draft' | 'pre' | 'started' | 'refused' | 'withdrawn' => frame.closed ?? (frame.status === 'DRAFT' ? 'draft' : designStarted ? 'started' : 'pre')
+
+/** The tabs of an order that goes no further: no price and no parcel will come, so nothing is said of them. */
+export const CLOSED_TABS: readonly RequestTab[] = ['overview', 'lines', 'files']
+
+/** The tab a person lands on (Money only with the price grain; a closed order: CLOSED_TABS; old `status` / `documents` land on Overview / Files). */
+export function requestTabOf(value: string | null | undefined, seesPrices: boolean, closed = false): RequestTab {
   const asked = value === 'status' ? 'overview' : value === 'documents' ? 'files' : value
   const tab = (REQUEST_TABS as readonly string[]).includes(asked ?? '') ? (asked as RequestTab) : 'overview'
-  return tab === 'money' && !seesPrices ? 'overview' : tab
+  return (tab === 'money' && !seesPrices) || (closed && !CLOSED_TABS.includes(tab)) ? 'overview' : tab
 }
 
 /**

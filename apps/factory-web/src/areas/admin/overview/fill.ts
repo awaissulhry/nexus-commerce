@@ -78,6 +78,12 @@ export interface FillPlan {
   /** Work centres the departments that are there already lack, by site. */
   readonly centres: readonly { readonly siteId: string; readonly siteCode: string; readonly kind: string }[]
   readonly baskets: readonly { readonly siteId: string; readonly name: string }[]
+  /** The usual places a plant lacks, by the names they are made with. */
+  readonly places: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly string[] }[]
+  /** The plants where nobody switched the plan of every morning on, and the time a press sets. */
+  readonly morningRun: readonly { readonly siteId: string; readonly name: string; readonly at: string }[]
+  /** The sites whose floor has no help button at all. */
+  readonly helpCalls: readonly { readonly siteId: string; readonly name: string }[]
   readonly machines: number
 }
 
@@ -90,17 +96,18 @@ export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPl
     departments: departments ? missingReady(ticks, known(departments.departments)) : [],
     centres: departments?.missingCentres ?? [],
     baskets: (setup.baskets?.sites ?? []).filter((site) => site.may && !site.on).map(({ siteId, name }) => ({ siteId, name })),
+    places: (setup.places?.sites ?? []).filter((site) => site.may && site.missing.length > 0).map(({ siteId, name, missing }) => ({ siteId, name, missing: missing.map((place) => place.name) })),
+    morningRun: (setup.morningRun?.sites ?? []).filter((site) => site.may && site.at === null).map(({ siteId, name }) => ({ siteId, name, at: setup.morningRun!.usual })),
+    helpCalls: (setup.helpCalls?.sites ?? []).filter((site) => site.may && site.missing > 0).map(({ siteId, name }) => ({ siteId, name })),
     machines: setup.machines?.may ? setup.machines.missing : 0,
   }
 }
 
-export const nothingToFill = (plan: FillPlan): boolean =>
-  plan.numbers.length === 0 && plan.sizes.length === 0 && plan.departments.length === 0 && plan.centres.length === 0 && plan.baskets.length === 0 && plan.machines === 0
-
 /** The parts a plan has something for, in the window's order. */
-export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'baskets', 'machines'] as const
+export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'] as const
 export type PlanPart = (typeof PLAN_PARTS)[number]
 export const partsOf = (plan: FillPlan): PlanPart[] => PLAN_PARTS.filter((part) => (part === 'machines' ? plan.machines > 0 : plan[part].length > 0))
+export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length === 0
 
 /** What the window holds: the parts left out, and the first number of each invoice and DDT series as typed. */
 export interface FillDraft {
@@ -145,6 +152,9 @@ export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
     ...(on('departments') ? { departments: plan.departments.map((entry) => entry.number) } : {}),
     ...(on('centres') ? { workCentres: true } : {}),
     ...(on('baskets') ? { baskets: plan.baskets.map((site) => site.siteId) } : {}),
+    ...(on('places') ? { places: plan.places.map((site) => site.siteId) } : {}),
+    ...(on('morningRun') ? { morningRun: plan.morningRun.map((site) => site.siteId) } : {}),
+    ...(on('helpCalls') ? { helpCalls: plan.helpCalls.map((site) => site.siteId) } : {}),
     ...(on('machines') ? { machines: true } : {}),
   }
 }

@@ -5,13 +5,14 @@ import type { Permission } from '../core/permissions'
 import type { BusinessDate } from '../core/time'
 import { PRODUCT_BOM_RELEASE } from '../product/bom/permissions'
 import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
-import { daysLate, type SalesOrderStatus } from '../sales/orders/orders'
+import { lateOf, type LateWhy } from '../production/late'
+import { OPEN_STATUSES, type SalesOrderStatus } from '../sales/orders/orders'
 import { daysFrom, type Severity } from './attention'
 import { FLOOR_PRIVACY_DUTIES } from './words'
 
 /**
  * When a record needs a person (B-W1-52; ANA-037's fixed late and hold checks): the thresholds and states each source of
- * Today applies to its rows. The records' own rules decide the facts (orders' daysLate, the release check, the SDI
+ * Today applies to its rows. The records' own rules decide the facts (production/late, the release check, the SDI
  * deadline, the register's duties, the privacy duties); these say which of them land on Today and how urgent they are.
  */
 
@@ -27,18 +28,24 @@ const AT_RISK_STATUSES: readonly SalesOrderStatus[] = Object.freeze(['CONFIRMED'
 
 export interface PromiseState {
   readonly state: 'LATE' | 'AT_RISK'
-  /** Days late, or days left. */
+  /** LATE: the promised day is over, or the floor says it will be (production/late); null: at risk. */
+  readonly why: LateWhy | null
+  /** Days late, the days the floor says, or days left. */
   readonly days: number
   readonly severity: Severity
 }
 
-/** A sales order's promise as Today sees it: late (any open order past it), at risk (due within 3 days, not ready), else none. */
-export function orderPromiseState(status: SalesOrderStatus, promiseDate: BusinessDate | null, today: BusinessDate): PromiseState | null {
-  const late = daysLate(status, promiseDate, today)
-  if (late === null || promiseDate === null) return null
-  if (late > 0) return { state: 'LATE', days: late, severity: 'HIGH' }
+/**
+ * A sales order's promise as Today sees it: late by the one rule every page asks (production/late: an order is finished once it left;
+ * `floorDays`: the floor's open "will be late"), at risk (due within 3 days, not ready), else none.
+ */
+export function orderPromiseState(status: SalesOrderStatus, promiseDate: BusinessDate | null, today: BusinessDate, floorDays: number | null = null): PromiseState | null {
+  if (!OPEN_STATUSES.includes(status)) return null
+  const late = lateOf({ finished: false, promised: promiseDate, today, floorDays })
+  if (late) return { state: 'LATE', why: late.why, days: late.days, severity: 'HIGH' }
+  if (promiseDate === null) return null
   const left = daysFrom(today, promiseDate)
-  return AT_RISK_STATUSES.includes(status) && left <= AT_RISK_DAYS ? { state: 'AT_RISK', days: left, severity: 'MEDIUM' } : null
+  return AT_RISK_STATUSES.includes(status) && left <= AT_RISK_DAYS ? { state: 'AT_RISK', why: null, days: left, severity: 'MEDIUM' } : null
 }
 
 /** A draft the release check holds: urgent when it is due within 3 days or past due. */

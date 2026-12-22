@@ -69,7 +69,6 @@
       "reading": "Sto controllando chi chiamare…",
       "offline": "Questo tablet è senza rete e non sa ancora chi chiamare: chiedi al capo squadra.",
       "failed": "L'ufficio non risponde, quindi da qui non si può chiamare nessuno: chiedi al capo squadra.",
-      "noStation": "Una chiamata parte da una postazione e questo tablet non ne ha una: chiedi al capo squadra.",
       "noType": "Questo stabilimento non ha ancora una chiamata per il materiale: la imposta l'ufficio (Produzione › Regole di reparto).",
       "open": "C'è già una chiamata per il materiale aperta a questa postazione: qualcuno è stato avvisato.",
       "waiting": "La tua chiamata per il materiale è salvata su questo tablet: parte quando torna la rete."

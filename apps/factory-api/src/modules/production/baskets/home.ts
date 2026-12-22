@@ -6,7 +6,8 @@ import { hereDepartmentOf, nextOfPlace, type DepartmentLook } from '@nexus/facto
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { passStepOf, sentBackAt } from '@nexus/factory-domain/quality/final/tiles'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -123,7 +124,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     // every team's basket, so theirs is not read).
     const workerTeam = !lead && scanSubject === 'WORKER' ? await teamOfWorker(db, context.actorId, new Date(`${businessDate(now, await siteTimeZone(db, context.siteId))}T00:00:00.000Z`)) : null
     // The final checks, for who reads them: the check that stands for each basket, and why its release waits for a second person.
-    const checks = checksReader ? await standingChecksOf(db, bundles.map((row) => ({ bundleId: row.id, sentBackAt: sentBackAt(moves.get(row.id) ?? [], passStepOf(operations.get(row.workOrderId) ?? [])?.id) }))) : new Map<string, StandingCheck>()
+    const checks = checksReader ? await standingChecksOf(db, bundles.map((row) => checkedBasketOf(row.id, basketRoute(operations.get(row.workOrderId) ?? [], edits.get(row.id) ?? []), moves.get(row.id) ?? []))) : new Map<string, StandingCheck>()
     const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
     const siteZone = await siteTimeZone(db, context.siteId)
     const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
@@ -143,7 +144,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
       return hereId !== null && step.departmentId === hereId
     }
     const here = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId }
-    return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
+    return [{ bundle, operationId: place.operationId, passHere: passStepOf(route)?.id === place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
   })
   // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
   // One whose signed check waits for its release is listed for who checks, wherever it stands.
@@ -258,8 +259,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const checkOf = (entry: (typeof shown)[number]): Row['check'] => {
     if (!checksReader) return null
     const check = read.checks.get(entry.bundle.id)
-    if (check) return check.release ? null : { state: read.secondPerson.has(entry.bundle.id) ? 'SECOND_PERSON' : 'RELEASE', mine: check.inspectorWorkerId === context.actorId }
-    return passStepOf(read.operations.get(entry.bundle.workOrderId) ?? [])?.id === entry.operationId ? { state: 'TO_CHECK', mine: false } : null
+    if (check) return check.release ? null : { state: read.secondPerson.has(entry.bundle.id) ? 'SECOND_PERSON' : 'RELEASE' }
+    return entry.passHere ? { state: 'TO_CHECK' } : null
   }
   const row = (entry: (typeof shown)[number]): Row => ({
     bundleId: entry.bundle.id,

@@ -194,7 +194,7 @@ describe('the page', () => {
 
   it('a checked basket says what its release waits for, and that somebody was told only when they were', () => {
     const wait = { code: 'DOCUMENTS', message: '', fix: '', paper: true, people: [{ name: 'Seed Owner', where: 'OFFICE' as const }], toldAt: null }
-    const standing = { inspectionId: 'insp-1', number: null, passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [wait], secondPerson: null, mayRelease: false }
+    const standing = { inspectionId: 'insp-1', passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [wait], secondPerson: null, mayRelease: false }
     const basket = checkBasket({ basket: { id: 'bnd-3', code: 'B-000393', workOrderId: 'wo-1' }, check: { rights: null, standing } })
     const html = page({ chosen: ['bnd-3'], baskets: { value: [basket], problem: null } })
     expect(html).toContain('The EU declaration or the paper for the user is missing.')

@@ -207,15 +207,15 @@ export const basketView = output({
       output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean(),
         /** A tick stands on it, whoever's (the final check counts only the signer's own: `done`). */
         ticked: z.boolean(),
-        /** The points of the final check its tick answers (none: a plain step); `soft`: may be passed over with words. */
-        points: z.array(output({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable(), soft: z.boolean() })),
+        /** The points of the final check its tick answers (none: a plain step). */
+        points: z.array(output({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable() })),
       }),
     ),
   }).nullable(),
   /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
-  check: output({ way: checkWay.nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
+  check: output({ way: checkWay.omit({ inspectionId: true }).nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
   /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
-  sentBack: output({ note: z.string(), at: instant() }).nullable(),
+  sentBack: output({ note: z.string() }).nullable(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),
@@ -265,10 +265,9 @@ export const homeRowView = output({
   size: z.string(),
   /**
    * For who checks (quality.inspections.view): TO_CHECK it stands at the quality step, not checked yet; SECOND_PERSON its check is signed
-   * and a second person must release it (`mine`: this reader signed it, so another person releases); RELEASE its check is signed and
-   * its release waits for something else (a paper). Null: anything else, and for every other reader.
+   * and a second person must release it; RELEASE its check is signed and its release waits for something else (a paper). Null: anything else, and for every other reader.
    */
-  check: output({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']), mine: z.boolean() }).nullable(),
+  check: output({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']) }).nullable(),
 })
 
 export const homeView = output({

@@ -7,6 +7,8 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import type { FloorContext, OfficeContext } from '../../../core/context'
 import { useScanIds } from '../../../platform/numbering/scan-ids'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
+import { checkStopsParting } from '../../quality/final/basket-check'
+import { refuse as refuseChecked } from '../scans/access'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { assertFloorReady, bundleView, mayBundle, postedBy, printTickets, refused, ticketBase, ticketOf, ticketPrinter, workerOf } from './bundles'
 import { withTicketCodes, type TicketCodes } from './codes'
@@ -64,6 +66,9 @@ export async function splitInCommand(
   const children = await tx.bundle.findMany({ where: { parentBundleId: parent.id }, select: { quantity: true, status: true } })
   const refusal = splitRefusal({ bundle: parent, workOrder: { number: workOrder.number, status: workOrder.status, holdReason: await holdReasonOf(tools, workOrder.id) }, children, quantity: args.quantity })
   if (refusal) refused(refusal)
+  // Its final check, and its release, speaks of every garment of it: taken back first (quality/final/basket-check).
+  const checked = await checkStopsParting(tx, { id: parent.id, code: parent.code, workOrderId: workOrder.id })
+  if (checked) refuseChecked(checked)
 
   // Who it names: on the floor the site's rules (409 in words; at a station site nobody); in the office the user.
   const createdById =

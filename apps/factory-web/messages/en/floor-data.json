@@ -23,7 +23,8 @@
     "ASK_OTHER": "Ask: something else",
     "TEAM_PEOPLE": "Team: more people today",
     "TEAM_OTHER_TEAM": "Team: another team for an order",
-    "TEAM_LESS_WORK": "Team: too much work this week"
+    "TEAM_LESS_WORK": "Team: too much work this week",
+    "ASK_ACCESS": "Ask: let me work on this basket"
   },
   "DOWNTIME": {
     "BREAKDOWN": "Breakdown",

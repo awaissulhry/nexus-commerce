@@ -20,9 +20,9 @@ import { urgencyWorld, type UrgencyWorld } from '../testing/urgency-world'
  * rest on (the keeper's production state, as the keeper writes it; a gate on B's order):
  *
  *   hB   the harness's work order of B (SEED-SO-B001, 4 pieces), due in 30 days; its order waits on a gate   ON_TRACK, blocked by GATE
- *   B1   a new order of B, 2 pieces, due 3 days ago                                                               LATE
+ *   B1   a new order of B, 2 pieces, promised for 3 days ago (and due then)                                        LATE
  *   B2   a new order of B waiting on the customer, 2 pieces, due in 10 days; its order supervised by Mia            BLOCKED (customer)
- *   B3   on B1's order, 2 pieces, due in 12 days, on a production hold                                            BLOCKED (hold)
+ *   B3   a new order of B, 2 pieces, due in 12 days, on a production hold                                            BLOCKED (hold)
  *   and  A asks to pause an order (HOLD), B asks to cancel another (CANCEL), each from its own portal
  *
  * Every number is checked against the Work orders list with the same filters (each number opens it, F-PR-04) and the Customer
@@ -38,7 +38,7 @@ type Session = 'office.all' | 'office.p1' | 'office.p2'
 type Office = Awaited<ReturnType<UrgencyWorld['officePerson']>>
 let mia: Office
 const B = { hB: '', b1: '', b2: '', b3: '' }
-const orders = {} as Record<'a1' | 'b1' | 'b2' | 'b3', { orderId: string; lineId: string }>
+const orders = {} as Record<'a1' | 'b1' | 'b2' | 'b3' | 'bLate', { orderId: string; lineId: string }>
 let aMarkers: Marker[] = []
 const seenByB: unknown[] = []
 
@@ -86,6 +86,7 @@ beforeAll(async () => {
   orders.b1 = await world.addOrder(b, 'B1', '2026-10-01')
   orders.b2 = await world.addOrder(b, 'B2', '2026-10-02')
   orders.b3 = await world.addOrder(b, 'B3', '2026-10-03')
+  orders.bLate = await world.addOrder(b, 'B4', '2026-10-04', { promiseDate: day(-3) })
   mia = await world.officePerson('mia.supervisor@pr33-office.example.com', 'production_manager')
 
   // hB: the harness's work order of B, due in 30 days; a gate waits on its order (SEED-SO-B001).
@@ -98,7 +99,7 @@ beforeAll(async () => {
     },
   ])
   // B1 late; B2 waiting on the customer and supervised by Mia; B3 held by us.
-  B.b1 = await workOrderOf(orders.b1.lineId, '50', 2, day(-3))
+  B.b1 = await workOrderOf(orders.bLate.lineId, '50', 2, day(-3))
   B.b2 = await workOrderOf(orders.b2.lineId, '50', 2, day(10))
   B.b3 = await workOrderOf(orders.b1.lineId, '52', 2, day(12))
   await world.replica([
@@ -153,7 +154,7 @@ describe('B-PR-33: the all-customers overview', { timeout: SLOW_TEST_TIMEOUT_MS 
     // Most urgent: the late one, with its days, its customer and no supervisor set.
     expect(answer.mostUrgent).toMatchObject({ count: 1, nextCursor: null })
     expect(answer.mostUrgent.items).toHaveLength(1)
-    expect(answer.mostUrgent.items[0]).toMatchObject({ id: B.b1, risk: { state: 'LATE', daysLate: 3 }, daysLate: 3, customer: { id: world.ids.b }, supervisor: 'NOT_SET', gate: false, waitingOn: { on: 'US' } })
+    expect(answer.mostUrgent.items[0]).toMatchObject({ id: B.b1, risk: { state: 'LATE', daysLate: 3, floorSays: null }, daysLate: 3, customer: { id: world.ids.b }, supervisor: 'NOT_SET', gate: false, waitingOn: { on: 'US' } })
     expect(answer.filter).toEqual({ siteId: null, partyId: null, supervisor: null })
   })
 

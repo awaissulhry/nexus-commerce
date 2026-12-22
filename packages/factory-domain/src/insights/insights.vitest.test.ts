@@ -238,13 +238,17 @@ describe('rank, groups, pages and tiles', () => {
 
 describe('the states that put a record on Today', () => {
   it('orders: late when the promise passed, at risk when due within 3 days and not ready', () => {
-    expect(orderPromiseState('IN_PRODUCTION', '2026-10-27', TODAY)).toEqual({ state: 'LATE', days: 2, severity: 'HIGH' })
-    expect(orderPromiseState('READY', '2026-10-27', TODAY)).toEqual({ state: 'LATE', days: 2, severity: 'HIGH' })
-    expect(orderPromiseState('CONFIRMED', '2026-11-01', TODAY)).toEqual({ state: 'AT_RISK', days: 3, severity: 'MEDIUM' })
+    expect(orderPromiseState('IN_PRODUCTION', '2026-10-27', TODAY)).toEqual({ state: 'LATE', why: 'DAY_OVER', days: 2, severity: 'HIGH' })
+    expect(orderPromiseState('READY', '2026-10-27', TODAY)).toEqual({ state: 'LATE', why: 'DAY_OVER', days: 2, severity: 'HIGH' })
+    expect(orderPromiseState('CONFIRMED', '2026-11-01', TODAY)).toEqual({ state: 'AT_RISK', why: null, days: 3, severity: 'MEDIUM' })
     expect(orderPromiseState('READY', '2026-11-01', TODAY)).toBeNull()
     expect(orderPromiseState('CONFIRMED', '2026-11-02', TODAY)).toBeNull()
     expect(orderPromiseState('SHIPPED', '2026-10-01', TODAY)).toBeNull()
     expect(orderPromiseState('CONFIRMED', null, TODAY)).toBeNull()
+    // The floor said it will be late and nobody answered: late, with the days it says; a day that is over goes first.
+    expect(orderPromiseState('IN_PRODUCTION', '2026-11-20', TODAY, 2)).toEqual({ state: 'LATE', why: 'FLOOR_SAYS', days: 2, severity: 'HIGH' })
+    expect(orderPromiseState('IN_PRODUCTION', '2026-10-27', TODAY, 5)).toEqual({ state: 'LATE', why: 'DAY_OVER', days: 2, severity: 'HIGH' })
+    expect(orderPromiseState('SHIPPED', '2026-11-20', TODAY, 2)).toBeNull()
   })
 
   it('work orders, purchase orders, invoicing deadlines, the register, privacy', () => {

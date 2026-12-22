@@ -84,7 +84,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
 /** A basket whose check runs on a page of its own: why, and the way there. */
 export function PagePane({ model, row }: { readonly model: QualityCheckModel; readonly row: WaitingRow }) {
   const t = useT(CHECK_NS)
-  const why = row.way.why === 'OPEN_CHECK' || row.way.why === 'PASSED_CHECK' || row.way.why === 'PART' ? row.way.why : 'PLAN'
+  const why = row.way.why === 'OPEN_CHECK' || row.way.why === 'PASSED_CHECK' || row.way.why === 'OLD_RELEASE' || row.way.why === 'PART' ? row.way.why : 'PLAN'
   const href = row.way.inspectionId ? `${model.prefix}/quality/inspections/${encodeURIComponent(row.way.inspectionId)}` : `${model.prefix}/quality/inspections?new=1`
   return (
     <>

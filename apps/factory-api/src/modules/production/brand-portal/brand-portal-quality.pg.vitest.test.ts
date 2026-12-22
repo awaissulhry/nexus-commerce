@@ -248,6 +248,7 @@ beforeAll(async () => {
           VALUES ($1, $2, $3, $4, $5::"InProcessCheckKind", $6::"InProcessCheckStatus", $7::"InProcessOutcome", $8, $9, $10, $10, $11, $12, $13, 1, now(), now())`,
     values: [newId(), T, w.companyId, w.siteId, kind, outcome ? 'DECIDED' : 'OPEN', outcome, workOrderId, pieces, defectivePieces, office.inspectorId, decidedAt ? new Date(decidedAt) : null, OFFICE_WORDS.checkNote],
   })
+  const slip = newId()
   await replica([
     inspection(inspections.beta, w.b.workOrderId, 'T-PR19-INS-B1', 'PASSED', '2026-11-13T08:00:00.000Z', '2026-11-14T10:00:00.000Z'),
     inspection(inspections.betaOpen, w.b.workOrderId, 'T-PR19-INS-B2', 'OPEN', '2026-11-15T08:00:00.000Z', null),
@@ -267,6 +268,13 @@ beforeAll(async () => {
       sql: `INSERT INTO "QualityReleaseReversal" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, "reasonCode", reason, "reversedById", "reversedAt", "createdAt")
             VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 'DEFECT_FOUND_LATER', $8, $9, $10, now())`,
       values: [newId(), T, w.companyId, w.siteId, w.b.workOrderId, cell(betaCells, '52', ids.b), releases.beta52, OFFICE_WORDS.reversalReason, office.inspectorId, new Date('2026-11-15T09:00:00.000Z')],
+    },
+    // A slip of the finger: one more of size 50 released and taken back at once by the inspector (quiet). For the customer it never was.
+    release(slip, w.b.workOrderId, cell(betaCells, '50', ids.b), inspections.beta, 1),
+    {
+      sql: `INSERT INTO "QualityReleaseReversal" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, quiet, reason, "reversedById", "reversedAt", "createdAt")
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 1, true, $8, $9, $10, now())`,
+      values: [newId(), T, w.companyId, w.siteId, w.b.workOrderId, cell(betaCells, '50', ids.b), slip, OFFICE_WORDS.reversalReason, office.inspectorId, new Date('2026-11-14T11:01:00.000Z')],
     },
     // Quality holds: B's own work order (active), the mixed one (released), A's (never B's to read).
     qualityHold(w.b.workOrderId, 'QUALITY_CHECK', '2026-11-13T08:00:00.000Z', null),
@@ -383,6 +391,7 @@ describe('B-PR-19 Quality & photos (GET /portal/production/:orderId/quality) —
     expect(read).toMatchObject({ level: 'QUALITY', order: { id: w.b.salesOrderId, number: null } })
     expect(JSON.stringify(read.order)).not.toContain('SEED-SO-B001')
     const line = read.lines.find((row: Json) => row.lineId === w.b.salesOrderLineId)
+    // Size 50: the release that was taken back at once is neither released nor taken back.
     expect(line.sizes).toEqual([
       { size: '50', ordered: 4, released: 2, reversed: 0 },
       { size: '52', ordered: 4, released: 3, reversed: 1 },

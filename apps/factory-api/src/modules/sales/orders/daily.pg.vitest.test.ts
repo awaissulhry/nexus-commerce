@@ -15,7 +15,7 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { notBehindSystemClock, startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
 import { orderHandlers } from './handlers'
 // B-OL-004: the automatic words, and the customer's re-acceptance page read as the portal reads it.
@@ -146,7 +146,8 @@ beforeAll(async () => {
   await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'daily-priced@example.com', 'Made-up Price holder', 'ACTIVE')`, [PRICED_ACTOR, T])
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
+    // The routes of a customer's ask read their clock from the office sign-in (platform/portal/tasks/clock appClock): the harness's own.
+    { database: h.database, officeAuth: h.auth, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
   )
 }, 300_000)
 
@@ -1112,6 +1113,8 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
       await h.db.admin.query('ROLLBACK')
       throw error
     }
+    // The answer is written on the sign-in's clock, which stands still between its moves: never before the ask it answers.
+    notBehindSystemClock(h.clock)
     expect((await ok('sales', 'GET', `/sales/change-requests/${askId}/apply-plan`)).request).toMatchObject({ kind: 'CANCEL', cancelsOrder: true })
     const reason = 'Made-up: the event was called off, told on the phone.'
     const warned = await refused('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason }, 409)

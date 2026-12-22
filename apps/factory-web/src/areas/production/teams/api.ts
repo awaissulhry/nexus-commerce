@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { pictureSchema } from '../../../lib/people-picture/schema'
+import { lateSchema } from '../../../lib/production/late'
 
 /**
  * owb-ss7 (S3 web B; the server Shape of owb-ss5, FIXED) — the reads and writes of Production › Teams, "Give to a team…" and the
@@ -91,6 +92,8 @@ const boardOrderSchema = z.object({
   inCharge: z.boolean(),
   due: z.string().nullable(),
   late: z.boolean(),
+  /** Late by the one rule: the promised day is over, or the floor says it will be. */
+  lateBy: lateSchema.nullable().optional(),
   /** owb-ss-lm3c: past Confirmed (an older answer reads as started); the column team's baskets when the teams split them. */
   started: z.boolean().catch(true),
   /** owr-s3-fin2 (prototype teams.js:61 "on a chain"): a live work order of the order runs on a line; absent from an older server: no. */

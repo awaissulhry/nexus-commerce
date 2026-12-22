@@ -284,9 +284,11 @@ function Container() {
     (id: string) => {
       const call = callOf(id)
       if (!call) return
-      const words = t(call.line ? 'job.prefill' : 'job.prefillNoLine', { type: typeLabel(call.type, locale), station: call.station.code, line: call.line?.code ?? '' })
+      const words = call.saidPlace ? t('job.prefillPlace', { type: typeLabel(call.type, locale), place: call.station.code }) : t(call.line ? 'job.prefill' : 'job.prefillNoLine', { type: typeLabel(call.type, locale), station: call.station.code, line: call.line?.code ?? '' })
       const problem = call.note ? `${words} ${call.note}` : words
-      openDialog({ kind: 'job', id, machines: { status: 'loading' }, draft: { machineId: '', priority: 'P2', problem }, problem: null })
+      // Sent from no station: no machine is near it that anybody knows of (never those of the station the call only hangs on).
+      openDialog({ kind: 'job', id, machines: call.saidPlace ? { status: 'ready', value: [] } : { status: 'loading' }, draft: { machineId: '', priority: 'P2', problem }, problem: null })
+      if (call.saidPlace) return
       machinesAt(api, call.siteId, call.station.id)
         .then((machines) => setDialog((current) => (current?.kind === 'job' && current.id === id ? { ...current, machines: { status: 'ready', value: machines }, draft: { ...current.draft, machineId: machines.length === 1 ? machines[0]!.id : current.draft.machineId } } : current)))
         .catch((error: unknown) => setDialog((current) => (current?.kind === 'job' && current.id === id ? { ...current, machines: { status: 'error', problem: readProblem(error) } } : current)))

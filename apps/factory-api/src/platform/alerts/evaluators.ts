@@ -20,6 +20,8 @@ import { workingTimeFindings } from '../../modules/people/limits/warnings'
 import { lowStockFindings } from '../../modules/inventory/low-stock/alerts'
 // B-W2b-350: the supply alerts (a line confirmed later than needed; a supplier put on hold, blocked or limited).
 import { confirmedLateFindings, supplierStatusFindings } from '../../modules/purchasing/reports/supply-alerts'
+// Late by the one rule every page asks (factory-domain production/late).
+import { orderLatesOf } from '../../modules/production/order-teams/late'
 // B-W2b-385 (NT1:04): a return whose goods arrived after their deadline.
 import { lateReturnFindings } from '../../modules/sales/returns-depth/alerts'
 // B-W2b-409 (LOG-089): an export whose proof of exit is still missing after its declaration's days.
@@ -73,26 +75,37 @@ const dayOf = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 const asDate = (date: BusinessDate): Date => new Date(`${date}T00:00:00.000Z`)
 const HOUR = 3_600_000
 
-/** ORDER_LATE_RISK: open orders past their promise, and orders still being made promised within N days. */
+/**
+ * ORDER_LATE_RISK: open orders past their promise, orders the floor says will be late (nobody answered it yet), and orders still being
+ * made promised within N days. What the floor says is an alert of its own (its own subKey): it clears once the office answers or the day is over.
+ */
 const orderLateRisk: Find = async (tx, rule, now, only) => {
   const { daysBeforePromise } = thresholdOf('ORDER_LATE_RISK', rule.threshold) as { daysBeforePromise: number }
   const today = businessDate(now)
   const rows = await tx.salesOrder.findMany({
-    where: { ...idIn(only), ...placeWhere(rule, false), status: { in: [...OPEN_STATUSES] }, promiseDate: { lte: asDate(plusCalendarDays(today, daysBeforePromise)) } },
+    where: { ...idIn(only), ...placeWhere(rule, false), status: { in: [...OPEN_STATUSES] }, OR: [{ promiseDate: { lte: asDate(plusCalendarDays(today, daysBeforePromise)) } }, { lines: { some: { takenOut: false, workOrderSizes: { some: { workOrder: { floorLateWarnings: { some: { state: 'OPEN' } } } } } } } }] },
     orderBy: [{ promiseDate: 'asc' }, { id: 'asc' }],
     take: FIND_LIMIT,
     select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true },
   })
+  const lateBy = await orderLatesOf(tx, rows, today)
   const findings: Finding[] = []
   for (const row of rows) {
+    const scope = { companyId: row.companyId, siteId: null, partyId: row.partyId }
+    const says = lateBy(row.id)
+    if (says?.why === 'FLOOR_SAYS' && !(row.promiseDate && dayOf(row.promiseDate) < today)) {
+      findings.push({ recordType: 'SalesOrder', recordId: row.id, label: row.number, scope, subKey: 'floor', facts: { ...(row.promiseDate ? { promiseDate: dayOf(row.promiseDate) } : {}), floorSays: says.days, late: false, status: row.status, daysBeforePromise } })
+      continue
+    }
     if (row.promiseDate === null) continue
     const promiseDate = dayOf(row.promiseDate)
     const daysLeft = daysBetween(today, promiseDate)
+    if (daysLeft > daysBeforePromise) continue
     const late = daysLeft < 0
     // At risk only while still being made (W1's rule): a READY or PARTLY_SHIPPED order is late or nothing.
     // B-TH-059: the one list of those states, which Sales › Orders' "At risk" reads too (factory-domain later-columns).
     if (!late && !AT_RISK_STATUSES.includes(row.status)) continue
-    findings.push({ recordType: 'SalesOrder', recordId: row.id, label: row.number, scope: { companyId: row.companyId, siteId: null, partyId: row.partyId }, facts: { promiseDate, daysLeft, late, status: row.status, daysBeforePromise } })
+    findings.push({ recordType: 'SalesOrder', recordId: row.id, label: row.number, scope, facts: { promiseDate, daysLeft, late, status: row.status, daysBeforePromise } })
   }
   return findings
 }

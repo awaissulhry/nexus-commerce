@@ -3,7 +3,7 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { inspectionLabel, inspectionOverdue, type InspectionStatus } from '@nexus/factory-domain/quality/final/rules'
-import { inspectionHold } from '@nexus/factory-domain/quality/release/rules'
+import { inspectionHold, judgedAgain } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-127: the units counted on a plan (the counter's system entry).
 import { inspectedNow } from '@nexus/factory-domain/quality/final/plan'
 import type { CommandCaller } from '../../../core/command'
@@ -13,7 +13,7 @@ import { officeOf } from './access'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { finalBar } from '../inspections-bar' // N33
 import { assignedView, assigneeNames } from './assign'
-import { INSPECTION_COLUMNS, type InspectionRow, type Reader } from './store'
+import { decidedChecksOf, INSPECTION_COLUMNS, type InspectionRow, type Reader } from './store'
 
 /**
  * The Inspections list (B-W1-45; A2 SCR-075; design quality.inspections qi-grid; Owner answer Q3 (a): goods on hold are
@@ -88,13 +88,19 @@ async function viewsOf(db: Reader, rows: readonly InspectionRow[], query: Pick<I
   const orderIds = [...new Set(rows.map((row) => row.workOrderId))]
   const numbers = new Map((await db.workOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   // Each work order's inspections (their place, and the newest decided one).
-  const siblings = new Map<string, Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'createdAt'>[]>()
-  for (const row of await db.inspection.findMany({ where: { workOrderId: { in: orderIds } }, select: { id: true, workOrderId: true, status: true, decidedAt: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
+  const siblings = new Map<string, Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'createdAt' | 'bundleId' | 'lotSize'>[]>()
+  for (const row of await db.inspection.findMany({ where: { workOrderId: { in: orderIds } }, select: { id: true, workOrderId: true, status: true, decidedAt: true, createdAt: true, bundleId: true, lotSize: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
     siblings.set(row.workOrderId, [...(siblings.get(row.workOrderId) ?? []), row])
   }
   const releases = await db.qualityRelease.findMany({ where: { inspectionId: { in: rows.map((row) => row.id) } }, select: { id: true, inspectionId: true, quantity: true } })
-  const reversals = releases.length ? await db.qualityReleaseReversal.groupBy({ by: ['releaseId'], where: { releaseId: { in: releases.map((release) => release.id) } }, _sum: { quantity: true } }) : []
+  const reversals = releases.length ? await db.qualityReleaseReversal.groupBy({ by: ['releaseId'], where: { releaseId: { in: releases.map((release) => release.id) } }, _sum: { quantity: true }, _max: { reversedAt: true } }) : []
   const reversedOf = new Map(reversals.map((row) => [row.releaseId, row._sum.quantity ?? 0]))
+  const reversedAt = new Map(reversals.map((row) => [row.releaseId, row._max.reversedAt]))
+  // Only a check of the same garments lifts a hold (quality/release judgedAgain): the decided checks of each work order that has one to judge.
+  const checksOf = new Map<string, Awaited<ReturnType<typeof decidedChecksOf>>>()
+  for (const workOrderId of new Set(rows.filter((row) => row.status === 'FAILED' || releases.some((release) => release.inspectionId === row.id && (reversedOf.get(release.id) ?? 0) > 0)).map((row) => row.workOrderId))) {
+    checksOf.set(workOrderId, await decidedChecksOf(db, siblings.get(workOrderId) ?? []))
+  }
   // W2a: the holds placed from each inspection (any state) and the NCRs raised from or linked to it (not cancelled).
   const inspectionIds = rows.map((row) => row.id)
   const holdsOf = new Map<string, number>()
@@ -120,11 +126,11 @@ async function viewsOf(db: Reader, rows: readonly InspectionRow[], query: Pick<I
   const out = []
   for (const row of rows) {
     const list = siblings.get(row.workOrderId) ?? []
-    const decided = list.filter((entry) => entry.status === 'PASSED' || entry.status === 'FAILED').sort((a, b) => (a.decidedAt?.getTime() ?? 0) - (b.decidedAt?.getTime() ?? 0))
     const own = releases.filter((release) => release.inspectionId === row.id)
     const released = own.reduce((sum, release) => sum + release.quantity, 0)
     const reversed = own.reduce((sum, release) => sum + (reversedOf.get(release.id) ?? 0), 0)
-    const hold = inspectionHold({ status: row.status, reversed, newestDecided: decided.at(-1)?.id === row.id })
+    const since = row.status === 'FAILED' ? row.decidedAt : own.reduce<Date | null>((last, release) => { const at = reversedAt.get(release.id) ?? null; return at && (!last || at > last) ? at : last }, null)
+    const hold = inspectionHold({ status: row.status, reversed, judgedAgain: since === null || judgedAgain({ since, bundleId: row.bundleId, garments: row.status === 'FAILED' ? row.lotSize : reversed }, (checksOf.get(row.workOrderId) ?? []).filter((check) => check.id !== row.id), false) })
     const toRelease = row.status === 'PASSED' ? Math.max(0, row.lotSize - released) : 0
     const holds = holdsOf.get(row.id) ?? 0
     const ncrs = ncrsOf.get(row.id)?.size ?? 0

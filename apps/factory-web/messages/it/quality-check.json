@@ -162,6 +162,7 @@
     "PLAN": "Questo capo si controlla con un piano di campionamento, sulla pagina del controllo.",
     "OPEN_CHECK": "Un controllo di tutto l'ordine è aperto. Finiscilo sulla sua pagina.",
     "PASSED_CHECK": "Un controllo di tutto l'ordine è superato e alcuni capi attendono il rilascio. Rilasciali sulla sua pagina.",
+    "OLD_RELEASE": "È già stato rilasciato con un controllo di tutto l'ordine, poi è tornato. Prima riprendi quel rilascio, poi controllalo qui.",
     "PART": "Queste sono parti, non capi finiti. Fatto sul telefono le manda avanti: qui non si rilascia niente.",
     "open": "Apri il controllo",
     "start": "Inizia il controllo"

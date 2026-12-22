@@ -369,7 +369,7 @@ describe('F-CP-108 — the order page\'s OWN dialogs, mounted (never a copy); ev
     expect(dialogs).toContain("export type CommandDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialogProblem' | 'cancelCheck' | 'prefix' | 'cancelAnyway' /* owr-s2-a40a44 (BLOCKS A44) */>")
     expect(dialogs).toContain('export /* F-CP-108 */ function ReadyDialog(')
     expect(dialogs).toContain('export /* F-CP-108 */ function CloseDialog(')
-    expect(read('../../record/view/DailyDialogs.tsx')).toContain('export function CancelDialog({ order, model, actions }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions } /* F-CP-108: type only */)')
+    expect(read('../../record/view/DailyDialogs.tsx')).toContain('export function CancelDialog({ order, model, actions, asked = null }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions; asked?: { readonly customer: string } | null } /* F-CP-108: type only */)')
     expect(read('../../depth/view/DepthBand.tsx')).toContain("export type RefuseYesModel = Pick<OrderRecordModel, 'dialog' | 'draft' | 'refuseReasons' | 'busy' | 'dialogProblem'>")
   })
   it('the window imports those dialogs and defines none of its own; the view fetches nothing', () => {
@@ -385,6 +385,10 @@ describe('F-CP-108 — the order page\'s OWN dialogs, mounted (never a copy); ev
     expect(door).toContain('markReady(api, order.id, { version: order.version, reason })')
     expect(door).toContain('closeOrder(api, order.id, { version: order.version, ...(reason ? { reason } : {}) })')
     expect(door).toContain('cancelOrder(api, order.id, { version: order.version, reason, confirmNumber: typed')
+    // Opened to answer a customer's ask, the same press runs that ask's own yes: with the ask's version and a new key per send.
+    expect(door).toContain('answer.run({ reason, extraOutcome: extraOutcome ?? null })')
+    expect(read('../../../../home/approvals/requests/use-request-review.ts')).toContain('acceptSales(api, about.id, { version: about.version, answer: words')
+    expect(read('../../../../home/approvals/requests/api.ts')).toMatch(/export function acceptSales\([^)]*idempotencyKey: string = newIdempotencyKey\(\)/)
     expect(door).toContain('approveTask(api, { id: task.taskId, version: task.version }, null, key)')
     expect(door).toContain("if (task.requireStepUp) await stepUp.ensureFresh('approval.stepUp')")
     const api = read('../../api.ts')

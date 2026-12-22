@@ -12,6 +12,7 @@ import { seed as seedNumbering } from '../../../../../../packages/factory-db/see
 import { seed as seedPrivacy } from '../../../../../../packages/factory-db/seed/privacy'
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seed as seedQuality } from '../../../../../../packages/factory-db/seed/quality'
+import { seedDepartmentId } from '../../../../../../packages/factory-db/seed/product'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
@@ -19,6 +20,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
+import { packagingOpenOf } from '../../quality/final/packaging-open'
 
 /**
  * The final check of one basket in one press, and its quick undo, on a throwaway PostgreSQL with the app's real routes: row-level
@@ -43,6 +45,7 @@ const A = {
   blk: idOf('production:colourway:JKT-02:BLK'),
   leather: idOf('product:item:leather'),
   leatherBLK: idOf('product:item-colour:leather:BLK'),
+  protector: idOf('product:item:protector'),
   bin: idOf('inventory:location:A1-STORE-01'),
   sew1Station: idOf('site:A1:station:SEW-01'),
   qcStation: idOf('site:A1:station:QC-01'),
@@ -69,9 +72,14 @@ const SESSIONS: Record<string, SessionContext> = {
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
+  // Two people of the office who correct counts: one asks, the other decides.
+  counter1: office([grant(['production.scan.correct'])]),
+  counter2: office([grant(['production.scan.correct'])]),
+  // The team leader at the sewing line, who may change a basket's steps.
+  leader: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'floor.lead', 'production.baskets.move', 'production.baskets.route', 'production.extraops.add', 'production.rework'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
   // One who sees the checks and may not sign them; the checks of another customer only.
-  viewer: office([grant(['quality.inspections.view', 'production.bundles.view'])]),
-  otherParty: office([grant(['quality.inspections.view', 'production.bundles.view', 'quality.garments.release', 'quality.inspections.record'], [newId()])]),
+  viewer: { ...office([grant(['quality.inspections.view', 'production.bundles.view'])]), companyId: A.companyA } as SessionContext,
+  otherParty: { ...office([grant(['quality.inspections.view', 'production.bundles.view', 'quality.garments.release', 'quality.inspections.record'], [newId()])]), companyId: A.companyA } as SessionContext,
 }
 
 type Json = Record<string, any>
@@ -88,7 +96,16 @@ async function ok(session: string, method: Method, url: string, payload?: unknow
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
+/** The office's Quality check page, inside company A as the web asks it. */
+const inCompany = { 'x-factory-company': A.companyA }
+const checkLists = async (browser: Browser): Promise<Json> => {
+  const answer = await browser.get('/production/baskets/checks', { headers: inCompany })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  return answer.body
+}
 const pathsOf = (error: Json): string[] => (error.issues ?? []).map((issue: Json) => String(issue.path))
+/** The open checks a refused release names (each comes with its fix). */
+const checksOf = (error: Json): string[] => pathsOf(error).flatMap((path) => (path.startsWith('checks/') && !path.endsWith('/fix') ? [path.slice('checks/'.length)] : []))
 
 /** A Browser call on the harness's app (the real sign-in): status checked, body returned. */
 async function as(browser: Browser, method: Method, url: string, body?: unknown, status = 200, key?: string): Promise<Json> {
@@ -111,7 +128,6 @@ const signedIn = async (email: string, role: string): Promise<Person> => {
   if (answer.body.status !== 'signed_in') throw new Error(`sign-in ${email}: ${answer.status} ${JSON.stringify(answer.body)}`)
   return { id: user.id, browser, secret: await enrolTotp(h, browser) }
 }
-const stepped = (person: Person) => stepUp(h, person.browser, person.secret)
 
 let inspector1: Person
 let inspector2: Person
@@ -120,6 +136,11 @@ let supervisor: Person
 /** The tablet with a floor inspector signed in, and the inspector's worker id. */
 let bench: Browser
 let benchWorker: string
+/** A fresh code of an office person. It moves the clock on: the tablet is touched too, so its session never ends for being idle. */
+const stepped = async (person: Person) => {
+  await stepUp(h, person.browser, person.secret)
+  if (benchWorker) await bench.get('/production/baskets/home')
+}
 
 const roleIdOf = async (key: string) => (await admin<{ id: string }>('SELECT id::text FROM "Role" WHERE "tenantId" = $1::uuid AND key = $2', [A.tenant, key]))[0]!.id
 
@@ -202,30 +223,34 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'serial'
+type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
 const opOf = (name: Orders, seq: number): string => (WO[name].spec.operations as Json[]).find((op) => op.seq === seq)!.id
 
-const report = async (session: string, name: Orders, basket: Json, seq: number, status = 201) => {
-  const scan = await call(session, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf(name, seq), good: basket.quantity })
+const report = async (session: string, name: Orders, basket: Json, seq: number, status = 201, more: Json = {}) => {
+  const scan = await call(session, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf(name, seq), good: basket.quantity, ...more })
   expect(scan.statusCode, scan.body).toBe(status)
   return scan.json() as Json
 }
 
-/** A released work order of `pieces` jackets of size 50, cut and put in baskets of one, each sewn: they wait at the final inspection. */
-async function sewnOrder(name: Orders, line: string, pieces: number, hideKey: string) {
+/**
+ * A released work order of `pieces` jackets of size 50, cut and put in baskets (of one, or `bundleSize`), each sewn: they wait at the final
+ * inspection. The last `untouched` baskets are only made: nobody reported a step of them.
+ */
+async function sewnOrder(name: Orders, line: string, pieces: number, hideKey: string, { bundleSize = 1, untouched = 0, protectors }: { bundleSize?: number; untouched?: number; protectors?: string } = {}) {
   const { workOrder } = await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line, sizes: [{ size: '50', quantity: pieces }] }] }, 201)
   WO[name] = (await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/release`, { materialOverride: { reason: 'The rest of the leather arrives next week' } })).workOrder
-  const cut = await call('cutter', 'POST', `/production/cutting/work-orders/${WO[name].id}/cuts`, { clientEventId: press(), code: hides[hideKey], lines: WO[name].cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })) })
+  const cut = await call('cutter', 'POST', `/production/cutting/work-orders/${WO[name].id}/cuts`, { clientEventId: press(), code: hides[hideKey], lines: WO[name].cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })) }, freshKey())
   expect(cut.statusCode, cut.body).toBe(201)
-  const made = await call('cutter', 'POST', `/production/bundles/work-orders/${WO[name].id}/bundles`, { bundleSize: 1, printerId: null }, freshKey())
+  const made = await call('cutter', 'POST', `/production/bundles/work-orders/${WO[name].id}/bundles`, { bundleSize, printerId: null }, freshKey())
   expect(made.statusCode, made.body).toBe(201)
   BASKETS[name] = made.json().bundles
-  for (const basket of BASKETS[name]) {
+  for (const basket of BASKETS[name].slice(0, BASKETS[name].length - untouched)) {
     await report('cutter', name, basket, 10)
-    await report('sew1', name, basket, 20)
+    // A style traced garment by garment asks the lot of its protectors at the sewing.
+    await report('sew1', name, basket, 20, 201, protectors ? { components: [{ code: protectors, garments: basket.quantity }] } : {})
   }
 }
 
@@ -247,7 +272,14 @@ async function tickAll(basket: Json, without: string[] = []) {
   }
 }
 const tick = (basket: Json, workOrderOperationId: string, stepCode: string, more: Json = {}, status = 201) =>
-  as(bench, 'POST', '/production/checklists/tick', { clientEventId: press(), bundleId: basket.id, workOrderOperationId, stepCode, ...more }, status, freshKey())
+  as(bench, 'POST', '/production/checklists/tick', { clientEventId: press(), bundleId: basket.id, workOrderOperationId, stepCode, ...more }, status)
+/** Packing ticks its three points at the packing table (a tick's own id is its key: none is sent beside it). */
+async function packTicks(name: Orders, basket: Json) {
+  for (const code of PACKING) {
+    const ticked = await call('pack', 'POST', '/production/checklists/tick', { clientEventId: press(), bundleId: basket.id, workOrderOperationId: opOf(name, 40), stepCode: code, points: [code] })
+    expect(ticked.statusCode, ticked.body).toBe(201)
+  }
+}
 const pressBench = async (basket: Json, body: Json = {}, status = 201) => {
   await pin(bench)
   return as(bench, 'POST', passUrl(basket), { clientEventId: press(), ...body }, status)
@@ -256,10 +288,13 @@ const pressOffice = async (person: Person, basket: Json, body: Json = {}, status
   await stepped(person)
   return as(person.browser, 'POST', passUrl(basket), { clientEventId: press(), points: POINTS, ...body }, status)
 }
+/** The team leader (in the office) moves a basket by hand. */
+const leaderMoves = (name: Orders, basket: Json, seq: number, kind: 'BACK' | 'FORWARD' | 'TAKEN_HERE') =>
+  as(supervisor.browser, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf(name, seq), kind, ...(kind === 'BACK' ? { reason: 'REDO', note: 'Zips' } : {}), clientEventId: press() }, 201, freshKey())
 const inspectionsOf = (basket: Json) => admin<Json>('SELECT id::text, status::text, checklist, "lotSize", "overrideReason", "inspectorWorkerId"::text AS worker, "inspectorUserId"::text AS "user" FROM "Inspection" WHERE "bundleId" = $1 ORDER BY "createdAt"', [basket.id])
 const releasesOf = (basket: Json) => admin<Json>('SELECT id::text, quantity, "releasedByWorkerId"::text AS worker, "releasedById"::text AS "user", "secondPersonReasons"::text[] AS reasons FROM "QualityRelease" WHERE "bundleId" = $1 ORDER BY "releasedAt"', [basket.id])
 const reversalsOf = (basket: Json) => admin<Json>('SELECT v.* FROM "QualityReleaseReversal" v JOIN "QualityRelease" r ON r.id = v."releaseId" WHERE r."bundleId" = $1', [basket.id])
-const registerOf = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "PpeIncident"'))[0]!.n
+const registerOf = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "PpeRegisterEntry"'))[0]!.n
 const reportsOf = async (basket: Json, name: Orders) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT'`, [basket.id, opOf(name, 30)]))[0]!.n
 const labelsOf = async (name: Orders) => (await admin<{ n: number }>(`SELECT coalesce(sum(quantity), 0)::int AS n FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'PRINT'`, [cellOf(name)]))[0]!.n
 
@@ -273,7 +308,7 @@ beforeAll(async () => {
   await seedQuality({ db: h.database, namespace: ns })
   await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE provider = 'R2'`)
   await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }))
-  await addLot('BIG', ['H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H07'])
+  await addLot('BIG', ['H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H07', 'H08', 'H09', 'H10', 'H11', 'H12', 'H13', 'H14'])
   for (const [deviceId, stationId, name] of [
     [A.sew1, A.sew1Station, 'Sewing tablet 1'],
     [A.pack, A.packStation, 'Packing tablet'],
@@ -288,13 +323,20 @@ beforeAll(async () => {
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
   )
-  const line = await salesOrderLine(40)
+  const line = await salesOrderLine(60)
   await sewnOrder('papers', line, 1, 'H01')
   await sewnOrder('floor', line, 5, 'H02')
   await sewnOrder('office', line, 4, 'H03')
   await sewnOrder('faults', line, 2, 'H04')
   await sewnOrder('printed', line, 2, 'H05')
   await sewnOrder('way', line, 2, 'H06')
+  await sewnOrder('back', line, 5, 'H08')
+  await sewnOrder('again', line, 5, 'H09')
+  await sewnOrder('old', line, 2, 'H10')
+  await sewnOrder('mended', line, 1, 'H11')
+  await sewnOrder('corrected', line, 1, 'H12')
+  await sewnOrder('ten', line, 10, 'H13', { bundleSize: 10 })
+  await sewnOrder('hand', line, 3, 'H14', { untouched: 1 })
   inspector1 = await signedIn('check.one@example.com', 'quality_inspector')
   inspector2 = await signedIn('check.two@example.com', 'quality_inspector')
   maker = await signedIn('check.maker@example.com', 'quality_inspector')
@@ -305,8 +347,15 @@ beforeAll(async () => {
   await stepped(supervisor)
   const created = await supervisor.browser.post('/auth/floor/workers', { siteId: A.siteA1, displayName: 'Made-up Bench Inspector', locale: 'en', roleIds: [await roleIdOf('floor_inspector')] })
   expect(created.status, JSON.stringify(created.body)).toBe(200)
+  // The site names its workers on the records: the inspector read the notice that says so, as the seeded operator did.
+  await admin(
+    `INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime", "createdById")
+     SELECT $1, "tenantId", "siteId", $2, "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", now(), now(), $2 FROM "WorkerNoticeAck" WHERE "workerId" = $3 LIMIT 1`,
+    [newId(), created.body.id, A.operatorA1],
+  )
+  const signIn = { badgeCode: await credentials(created.body.id, ['floor_inspector']), pin: PIN }
+  expect((await bench.post('/floor/sign-in', signIn)).status).toBe(200)
   benchWorker = created.body.id
-  expect((await bench.post('/floor/sign-in', { badgeCode: await credentials(benchWorker, ['floor_inspector']), pin: PIN })).status).toBe(200)
 }, 900_000)
 
 afterAll(async () => {
@@ -335,7 +384,7 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(waiting.check.standing).toMatchObject({ mine: true, release: null, waits: [expect.objectContaining({ code: 'DOCUMENTS' })], mayRelease: false })
     // Still missing: the press releases nothing and writes nothing.
     const still = await bench.send('POST', passUrl(basket), { clientEventId: press() })
-    expect([still.status, pathsOf(still.body.error)]).toEqual([409, ['checks/DOCUMENTS']])
+    expect([still.status, checksOf(still.body.error)]).toEqual([409, ['DOCUMENTS']])
 
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.papers.id]))[0]!.r
     for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revisionId, language)
@@ -396,9 +445,8 @@ describe('at the bench: tick, tick, passed and released', () => {
     const second = await bench.send('POST', passUrl(basket), { clientEventId: press() })
     expect([second.status, pathsOf(second.body.error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
     expect([(await inspectionsOf(basket)).length, (await releasesOf(basket)).length, await labelsOf('floor')]).toEqual([1, 1, labels + 1])
-    // A released basket is not sent back before its release is taken back.
-    const back = await as(bench, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf('floor', 20), kind: 'BACK', reason: 'REDO', note: 'Zips', clientEventId: press() }, 409, freshKey())
-    expect(JSON.stringify(back)).toMatch(/is released/)
+    // A released basket is not sent back before its release is taken back, not by the team leader either.
+    expect(await leaderMoves('floor', basket, 20, 'BACK')).toMatchObject({ moved: 0, stay: 1, stayWords: [expect.stringMatching(/is released/)] })
   })
 
   it('the quick undo: from the floor, no reason, no entry in the safety register; the basket waits at the check again and passes again', async () => {
@@ -424,7 +472,7 @@ describe('at the bench: tick, tick, passed and released', () => {
     const basket = BASKETS.floor[0]!
     const held = await report('pack', 'floor', basket, 40, 409)
     expect(pathsOf(held.error)[0]).toMatch(/^refusal\/CHECKLIST/)
-    for (const code of PACKING) await ok('pack', 'POST', '/production/checklists/tick', { clientEventId: press(), bundleId: basket.id, workOrderOperationId: opOf('floor', 40), stepCode: code, points: [code] }, 201)
+    await packTicks('floor', basket)
     await report('pack', 'floor', basket, 40)
     const release = (await releasesOf(basket)).at(-1)!
     const late = await bench.send('POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: release.id })
@@ -434,8 +482,8 @@ describe('at the bench: tick, tick, passed and released', () => {
     // The database says the same to every login.
     await expect(
       admin(
-        `INSERT INTO "QualityReleaseReversal" (id, number, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, quiet, reason, "reversedByWorkerId", "reversedAt")
-         SELECT $1, 'T-REV-1', "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", id, quantity, true, 'made up', $2, now() FROM "QualityRelease" WHERE id = $3`,
+        `INSERT INTO "QualityReleaseReversal" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, quiet, reason, "reversedByWorkerId", "reversedAt")
+         SELECT $1, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", id, quantity, true, 'made up', $2, now() FROM "QualityRelease" WHERE id = $3`,
         [newId(), benchWorker, release.id],
       ),
     ).rejects.toThrow(/was reported after release/)
@@ -445,7 +493,7 @@ describe('at the bench: tick, tick, passed and released', () => {
     const basket = BASKETS.floor[1]!
     await tickAll(basket)
     await as(bench, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf('floor', 20), kind: 'BACK', reason: 'REDO', note: 'Zips', clientEventId: press() }, 201, freshKey())
-    const lists = await as(inspector1.browser, 'GET', '/production/baskets/checks')
+    const lists = await checkLists(inspector1.browser)
     expect(lists.notGood).toEqual([expect.objectContaining({ bundleId: basket.id, note: 'Zips' })])
     expect((lists.waiting as Json[]).map((row) => row.bundleId)).not.toContain(basket.id)
     const away = await bench.send('POST', passUrl(basket), { clientEventId: press() })
@@ -477,9 +525,9 @@ describe('at the bench: tick, tick, passed and released', () => {
     const answer = await pressBench(basket)
     expect(answer.waits.map((wait: Json) => [wait.code, wait.paper])).toEqual([['SECOND_PERSON', false]])
     const home = await as(bench, 'GET', '/production/baskets/home')
-    expect(home.checks.waits).toEqual([expect.objectContaining({ bundleId: basket.id, size: '50', check: { state: 'SECOND_PERSON', mine: true } })])
+    expect(home.checks.waits).toEqual([expect.objectContaining({ bundleId: basket.id, size: '50', check: { state: 'SECOND_PERSON' } })])
     const same = await bench.send('POST', passUrl(basket), { clientEventId: press() })
-    expect([same.status, pathsOf(same.body.error)]).toEqual([409, ['checks/SECOND_PERSON']])
+    expect([same.status, checksOf(same.body.error)]).toEqual([409, ['SECOND_PERSON']])
     expect(await pressOffice(inspector1, basket)).toMatchObject({ released: true, resumed: true })
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ user: inspector1.id, worker: null, reasons: ['CUSTOMER'] })])
     await admin('UPDATE "QualitySettings" SET "secondPersonPartyIds" = ARRAY[]::uuid[] WHERE id = $1', [A.companyA])
@@ -519,6 +567,338 @@ describe('at the bench: tick, tick, passed and released', () => {
   })
 })
 
+// ---- a check speaks of the basket as it was looked at -----------------------------------------------------------------------------------
+
+describe('a signed check stands only while its basket is as it was looked at', () => {
+  /** Passed over a small fault by the bench: signed, and it waits for a second person. */
+  async function signedAndWaiting(basket: Json): Promise<string> {
+    await tickAll(basket, ['ZIPS'])
+    const answer = await pressBench(basket, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(answer).toMatchObject({ released: false, waits: [expect.objectContaining({ code: 'SECOND_PERSON' })] })
+    return answer.inspection.id
+  }
+  /** Release on the check's own page, as the office did before: what stops it. */
+  async function stopsOnItsPage(inspectionId: string): Promise<string[]> {
+    await stepped(inspector2)
+    const answer = await inspector2.browser.post('/quality/releases', { inspectionId, workOrderSizeId: cellOf('back'), quantity: 1 })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409)
+    return pathsOf(answer.body.error)
+  }
+
+  it('sent back while it waits: no page releases it any more; the move undone, the same check stands again', async () => {
+    const basket = BASKETS.back[0]!
+    const inspectionId = await signedAndWaiting(basket)
+    expect(await stopsOnItsPage(inspectionId)).not.toContain('checks/INSPECTION')
+    const back = await leaderMoves('back', basket, 20, 'BACK')
+    expect(back).toMatchObject({ moved: 1 })
+    expect(await stopsOnItsPage(inspectionId)).toContain('checks/INSPECTION')
+    // At Stitching nothing is said of a check: none stands, and it is not checked there.
+    expect((await basketRead(bench, basket)).check).toBeNull()
+    expect(pathsOf((await pressOffice(inspector2, basket, {}, 409)).error)[0]).toBe('refusal/CHECK_NOT_HERE')
+    await as(supervisor.browser, 'POST', `/production/baskets/moves/${back.groupId}/undo`, { clientEventId: press() }, 201, freshKey())
+    expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true, inspection: { id: inspectionId } })
+  })
+
+  it('"Take it here" at Stitching says the same; mended, it is looked at again; the quick undo of that is in the basket\'s history', async () => {
+    const basket = BASKETS.back[1]!
+    const inspectionId = await signedAndWaiting(basket)
+    expect(await leaderMoves('back', basket, 20, 'TAKEN_HERE')).toMatchObject({ moved: 1 })
+    expect(await stopsOnItsPage(inspectionId)).toContain('checks/INSPECTION')
+    await report('sew1', 'back', basket, 20)
+    const again = await basketRead(bench, basket)
+    expect(again.check).toMatchObject({ way: { way: 'TILES' }, standing: null })
+    expect((again.quality.steps as Json[]).some((step) => step.done)).toBe(false)
+    await tickAll(basket)
+    const answer = await pressBench(basket)
+    expect(answer).toMatchObject({ released: true, resumed: false })
+    expect(answer.inspection.id).not.toBe(inspectionId)
+    // Its step was reported in the first round: the press moved it on, and the quick undo takes that move back.
+    await as(bench, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: answer.release.id }, 201)
+    expect(await admin(`SELECT "toOperationId"::text AS "to", reason FROM "BasketTrack" WHERE "bundleId" = $1 AND act = 'MOVE_UNDONE'`, [basket.id])).toEqual([{ to: opOf('back', 30), reason: expect.stringMatching(/before the next step/) }])
+    expect((await basketRead(bench, basket)).quality).toMatchObject({ atQuality: true })
+  })
+
+  it('released, it goes behind its check by no hand: not back, and not by the undo of an older move', async () => {
+    const basket = BASKETS.back[2]!
+    await leaderMoves('back', basket, 20, 'BACK')
+    const on = await leaderMoves('back', basket, 30, 'FORWARD')
+    await tickAll(basket)
+    // The office moved the mended basket on: nobody's Done says who mended it, so the person who signs says that they did not.
+    expect((await basketRead(bench, basket)).check.rights).toMatchObject({ statementNeeded: true })
+    expect(pathsOf((await pressBench(basket, {}, 409)).error)[0]).toBe('refusal/CHECK_POINTS')
+    expect(await pressBench(basket, { notMakerStatement: true })).toMatchObject({ released: true })
+    expect(await leaderMoves('back', basket, 20, 'TAKEN_HERE')).toMatchObject({ moved: 0, stayWords: [expect.stringMatching(/is released/)] })
+    const undone = await as(supervisor.browser, 'POST', `/production/baskets/moves/${on.groupId}/undo`, { clientEventId: press() }, 201, freshKey())
+    expect(undone).toMatchObject({ undone: 0, stay: 1, stayWords: [expect.stringMatching(/is released/)] })
+  })
+
+  it('a press and a move back at the same moment: released and here, or back and not released, never both', async () => {
+    for (const basket of [BASKETS.back[3]!, BASKETS.back[4]!]) {
+      await tickAll(basket)
+      await pin(bench)
+      const [pressed, moved] = await Promise.all([bench.send('POST', passUrl(basket), { clientEventId: press(), notMakerStatement: true }), leaderMoves('back', basket, 20, 'BACK')])
+      const released = (await releasesOf(basket)).length
+      expect([pressed!.status, released, moved!.moved]).toEqual(pressed!.status === 201 ? [201, 1, 0] : [409, 0, 1])
+    }
+  })
+})
+
+// ---- a basket that was released, and what happens to it after --------------------------------------------------------------------------
+
+describe('after the release: packed, taken back, mended, checked and packed again', () => {
+  const replica = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+  const takenBack = async (basket: Json) => {
+    const release = (await releasesOf(basket)).at(-1)!
+    return ok('reverser', 'POST', `/quality/releases/${release.id}/reverse`, { quantity: release.quantity, reasonCode: 'DEFECT_FOUND_LATER', reason: 'A seam opened on the table (made up).' }, 201)
+  }
+  const onHold = async (basket: Json) => ((await as(inspector1.browser, 'GET', `/quality/releases?workOrderId=${WO.again.id}&limit=50`)).releases as Json[]).filter((row) => row.bundleId === basket.id).reduce((sum, row) => sum + row.onHold, 0)
+  /** Two garments of the cell on a made-up shipment, as a batch style's line says them: how many, not which. */
+  const shipment = newId()
+  const leaves = async () => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => client.$transaction((tx) => packagingOpenOf(tx, shipment)))
+
+  it('a garment found bad at Packing waits for the release to be taken back; packed again, the bag is asked again', async () => {
+    const basket = BASKETS.again[0]!
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true })
+    // The release speaks of every garment of the basket: none is reported bad, or sent to rework, behind it.
+    const bad = await call('pack', 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('again', 40), good: 0, rework: [{ reason: 'RESTITCH', quantity: 1 }] })
+    expect([bad.statusCode, pathsOf(bad.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
+    const mend = await call('leader', 'POST', '/production/rework', { clientEventId: press(), bundleId: basket.id, quantity: 1, reasonCode: 'RESTITCH', foundAtOperationId: opOf('again', 40), reworkAtOperationId: opOf('again', 20) }, freshKey())
+    expect([mend.statusCode, pathsOf(mend.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
+    await packTicks('again', basket)
+    await report('pack', 'again', basket, 40)
+    await takenBack(basket)
+    expect(await onHold(basket)).toBe(1)
+    expect(await leaderMoves('again', basket, 20, 'BACK')).toMatchObject({ moved: 1 })
+    await report('sew1', 'again', basket, 20)
+    // Another basket that passes lifts no hold of this one.
+    const other = BASKETS.again[1]!
+    await tickAll(other)
+    expect(await pressBench(other)).toMatchObject({ released: true })
+    expect(await onHold(basket)).toBe(1)
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true, resumed: false })
+    expect(await onHold(basket)).toBe(0)
+    // Packing was reported in the first round: the second Done asks the three points all the same.
+    const held = await report('pack', 'again', basket, 40, 409)
+    expect(pathsOf(held.error)[0]).toMatch(/^refusal\/CHECKLIST/)
+    await packTicks('again', basket)
+    await report('pack', 'again', basket, 40)
+  })
+
+  it('garments that leave with nobody having looked at the tag, the paper and the bag are named; ticked at Packing, nothing is asked', async () => {
+    const [packed, unpacked] = BASKETS.again as [Json, Json]
+    expect([(await releasesOf(packed)).length, (await releasesOf(unpacked)).length]).toEqual([2, 1])
+    const line = async (quantity: number) => {
+      const [cell] = await admin<Json>('SELECT c."salesOrderLineId"::text AS line, l."orderId"::text AS "order" FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('again')])
+      await replica(`DELETE FROM "ShipmentLine" WHERE "shipmentId" = '${shipment}'; DELETE FROM "Shipment" WHERE id = '${shipment}'${
+        quantity === 0
+          ? ''
+          : `; INSERT INTO "Shipment" (id, "tenantId", "companyId", "siteId", "partyId", "salesOrderId", number, status, "shipTo", "updatedAt") VALUES ('${shipment}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.brand}', '${cell!.order}', 'T-${run}-SHP', 'PACKED', '{}', now());
+             INSERT INTO "ShipmentLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "workOrderId", "workOrderSizeId", "salesOrderLineId", size, quantity, "updatedAt") VALUES ('${newId()}', '${A.tenant}', '${A.siteA1}', '${A.brand}', '${shipment}', '${WO.again.id}', '${cellOf('again')}', '${cell!.line}', '50', ${quantity}, now())`
+      }`)
+    }
+    try {
+      // One leaves: the packed one is counted as leaving first. Two leave: one of them nobody looked at.
+      await line(1)
+      expect(await leaves()).toBeNull()
+      await line(2)
+      expect(await leaves()).toMatchObject({ code: 'PACK_POINTS_NOT_TICKED', overridable: true, words: expect.stringMatching(/1 × .*50/) })
+      await packTicks('again', unpacked)
+      expect(await leaves()).toBeNull()
+    } finally {
+      await line(0)
+    }
+  })
+
+  it('"undo my report" of the check does not take the report from under its release; of a check that still waits it takes the check back too', async () => {
+    const basket = BASKETS.again[2]!
+    await tickAll(basket, ['ZIPS'])
+    const undoReport = async () => {
+      const [scan] = await admin<{ id: string }>(`SELECT id::text FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT' ORDER BY "serverTime" DESC LIMIT 1`, [basket.id, opOf('again', 30)])
+      return bench.send('POST', `/production/scans/${scan!.id}/undo`, { clientScanId: press() })
+    }
+    const first = await pressBench(basket, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(first).toMatchObject({ released: false })
+    const undone = await undoReport()
+    expect(undone.status, JSON.stringify(undone.body)).toBe(201)
+    const open = await basketRead(bench, basket)
+    expect(open.check).toMatchObject({ way: { way: 'TILES' }, standing: null })
+    await tickAll(basket)
+    const second = await pressBench(basket)
+    expect(second).toMatchObject({ released: true, resumed: false })
+    expect(second.inspection.id).not.toBe(first.inspection.id)
+    const refused = await undoReport()
+    expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
+    expect(await reportsOf(basket, 'again')).toBe(2)
+  })
+
+  it('no step of making is added behind a release; added to a basket that waits for its check, the check is not here any more', async () => {
+    const [, released, , waits] = BASKETS.again as [Json, Json, Json, Json]
+    const add = (basket: Json) => ok('leader', 'POST', '/production/baskets/route', { bundleIds: [basket.id], edits: [{ kind: 'ADD', departmentId: seedDepartmentId(ns, 4) }], reason: 'CUSTOMER' })
+    expect(await add(released)).toMatchObject({ changed: 0, stay: 1, stayWords: [expect.stringMatching(/is released/)] })
+    expect(await add(waits)).toMatchObject({ changed: 1 })
+    // More sewing comes after the quality step now: the garment is checked when it is made.
+    expect((await basketRead(bench, waits)).check).toBeNull()
+    const refused = await bench.send('POST', passUrl(waits), { clientEventId: press() })
+    expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'refusal/CHECK_NOT_HERE'])
+    await ok('leader', 'POST', '/production/baskets/route/normal', { bundleIds: [waits.id] })
+    await tickAll(waits)
+    expect(await pressBench(waits)).toMatchObject({ released: true })
+  })
+
+  it('garments found bad at Packing are not signed again: taken back, the other eight are checked, released and packed', async () => {
+    const basket = BASKETS.ten[0]!
+    expect(basket.quantity).toBe(10)
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true, garments: 10 })
+    await takenBack(basket)
+    const packed = await call('pack', 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('ten', 40), good: 8, scrap: [{ reason: 'STAIN', quantity: 2 }] })
+    expect(packed.statusCode, packed.body).toBe(201)
+    expect(await leaderMoves('ten', basket, 30, 'BACK')).toMatchObject({ moved: 1 })
+    // What the press signs is said before it, on the phone and in the office's list.
+    expect((await basketRead(bench, basket)).check.rights).toMatchObject({ mayPass: true, garments: 8 })
+    expect(((await checkLists(inspector1.browser)).waiting as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ garments: 8 })
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true, resumed: false, garments: 8 })
+    expect((await inspectionsOf(basket)).map((row) => row.lotSize)).toEqual([10, 8])
+    expect((await releasesOf(basket)).map((row) => row.quantity)).toEqual([10, 8])
+
+    // Behind the new release: nothing is split off, and no count is corrected to fewer good garments.
+    const split = await call('leader', 'POST', `/production/bundles/${basket.id}/split`, { quantity: 2, reason: 'HOLD', clientEventId: press() }, freshKey())
+    expect([split.statusCode, pathsOf(split.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
+    const asked = await ok('counter1', 'POST', '/production/scans/corrections', { scanId: packed.json().scan.id, good: 7, scrap: [{ reason: 'STAIN', quantity: 2 }], reason: 'Counted again on the table (made up).' }, 201)
+    const corrected = await call('counter2', 'POST', `/production/scans/corrections/${asked.request.id}/approve`, {}, freshKey())
+    expect([corrected.statusCode, pathsOf(corrected.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
+
+    // The basket goes on: Packing's second Done, with the bag asked again.
+    await packTicks('ten', basket)
+    await report('pack', 'ten', { ...basket, quantity: 8 }, 40)
+    expect((await releasesOf(basket)).length).toBe(2)
+  })
+
+  it('who mended a basket once never checks it: not after somebody else mended it later, and not after a count was corrected', async () => {
+    const mends = (name: Orders, basket: Json) => as(bench, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf(name, 20), good: 1 }, 201)
+    const refused = async (name: Orders, basket: Json) => {
+      expect(await admin('SELECT "factory_quality_worker_made"($1, $2, $3) AS made, "factory_quality_makers_unnamed"($1, $2) AS unnamed', [A.tenant, WO[name].id, benchWorker])).toEqual([{ made: true, unnamed: false }])
+      const answer = await bench.send('POST', passUrl(basket), { clientEventId: press() })
+      expect([answer.status, pathsOf(answer.body.error)]).toEqual([409, ['maker']])
+    }
+    const mended = BASKETS.mended[0]!
+    await leaderMoves('mended', mended, 20, 'BACK')
+    await mends('mended', mended)
+    await refused('mended', mended)
+    // It comes back again, and the sewer mends it.
+    await leaderMoves('mended', mended, 20, 'BACK')
+    await report('sew1', 'mended', mended, 20)
+    await refused('mended', mended)
+
+    const corrected = BASKETS.corrected[0]!
+    await leaderMoves('corrected', corrected, 20, 'BACK')
+    await mends('corrected', corrected)
+    const [sewn] = await admin<{ id: string }>(`SELECT id::text FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT'`, [corrected.id, opOf('corrected', 20)])
+    // The sewer's first count, corrected by the office after the mending.
+    await replica(`INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "correctsId", "goodQuantity", "workerId", "clientScanId", reason, "serverTime")
+      VALUES ('${newId()}', '${A.tenant}', '${A.siteA1}', '${WO.corrected.id}', '${opOf('corrected', 20)}', '${corrected.id}', 'CORRECTION', '${sewn!.id}', 1, '${A.operatorA1}', 'correction-${run}', 'Counted again (made up).', now())`)
+    await refused('corrected', corrected)
+    // Another inspector, who mended nothing, checks both.
+    for (const basket of [mended, corrected]) expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true })
+  })
+
+  it('a mended basket the office moves on by hand makes no signed check useless, of one basket or of the whole order; the next signature says the sentence', async () => {
+    const [signed, lot, moved] = BASKETS.hand as [Json, Json, Json]
+    const unnamed = async () => (await admin<{ unnamed: boolean }>('SELECT "factory_quality_makers_unnamed"($1, $2) AS unnamed', [A.tenant, WO.hand.id]))[0]!.unnamed
+    const lotCheck = async () => (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.hand.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }, 201)).inspection as Json
+    const releaseOf = (inspectionId: string, codes: string[]) => ({ inspectionId, workOrderSizeId: cellOf('hand'), quantity: 1, override: { codes, reason: 'Labels sewn in before (made up).' } })
+    // One basket is passed over a small fault and waits for the second person; another one waits with a check of the whole order.
+    await tickAll(signed, ['ZIPS'])
+    const waits = await pressBench(signed, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(waits).toMatchObject({ released: false, waits: [expect.objectContaining({ code: 'SECOND_PERSON' })] })
+    await tickAll(lot)
+    await as(bench, 'POST', '/production/scans', { clientScanId: press(), code: lot.code, workOrderOperationId: opOf('hand', 30), good: 1 }, 201)
+    const opened = await lotCheck()
+    const decide = (inspection: Json, more: Json = {}, status = 200) => as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })), ...more }, status)
+    await stepped(inspector1)
+    await decide(opened)
+    expect(await unnamed()).toBe(false)
+    // Nobody scanned this one: the office moves it on, as it does every day. No record says anything of who made it, and nothing is asked.
+    expect(await leaderMoves('hand', moved, 30, 'FORWARD')).toMatchObject({ moved: 1 })
+    expect(await unnamed()).toBe(false)
+    // It comes back to be mended, and the office moves it on: somebody mended it, and nobody says who.
+    expect(await leaderMoves('hand', moved, 20, 'BACK')).toMatchObject({ moved: 1 })
+    expect(await unnamed()).toBe(false)
+    expect(await leaderMoves('hand', moved, 30, 'FORWARD')).toMatchObject({ moved: 1 })
+    expect(await unnamed()).toBe(true)
+
+    // Both were signed before it: both are released.
+    expect(await pressOffice(inspector2, signed)).toMatchObject({ released: true, resumed: true, inspection: { id: waits.inspection.id } })
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', '/quality/releases', releaseOf(opened.id, ['GARMENT_LABELS_OUTSIDE']), 201)
+
+    // The next check is signed with the sentence, or not at all; and nobody releases from it before, whatever the reason.
+    await tickAll(moved)
+    expect(pathsOf((await pressBench(moved, {}, 409)).error)[0]).toBe('refusal/CHECK_POINTS')
+    const next = await lotCheck()
+    const early = await inspector2.browser.post('/quality/releases', releaseOf(next.id, ['GARMENT_LABELS_OUTSIDE', 'RELEASE_WITHOUT_PASSED_INSPECTION']))
+    expect([early.status, pathsOf(early.body.error)[0]]).toEqual([409, 'checks/INSPECTION'])
+    await stepped(inspector1)
+    expect(pathsOf((await decide(next, {}, 409)).error)).toEqual(['maker'])
+    await decide(next, { notMakerStatement: true })
+  })
+
+  it('who sewed a part of it, or in the team of somebody else, is a maker too: refused by the app and by the database', async () => {
+    const basket = BASKETS.again[4]!
+    const made = async () => (await admin<{ made: boolean }>('SELECT "factory_quality_worker_made"($1, $2, $3) AS made', [A.tenant, WO.again.id, benchWorker]))[0]!.made
+    expect(await made()).toBe(false)
+    const [sewn] = await admin<{ id: string }>(`SELECT id::text FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT'`, [basket.id, opOf('again', 20)])
+    const [member, part] = [newId(), newId()]
+    await tickAll(basket)
+    const refused = async () => {
+      expect(await made()).toBe(true)
+      const answer = await bench.send('POST', passUrl(basket), { clientEventId: press() })
+      expect([answer.status, pathsOf(answer.body.error)]).toEqual([409, ['maker']])
+    }
+    try {
+      await replica(`INSERT INTO "OperationScanMember" (id, "tenantId", "siteId", "scanId", "workerId") VALUES ('${member}', '${A.tenant}', '${A.siteA1}', '${sewn!.id}', '${benchWorker}')`)
+      await refused()
+      await replica(`DELETE FROM "OperationScanMember" WHERE id = '${member}'`)
+      await replica(`INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "workerId", "clientScanId", "serverTime")
+        VALUES ('${part}', '${A.tenant}', '${A.siteA1}', '${WO.again.id}', '${opOf('again', 20)}', '${basket.id}', 'PARTIAL', 0, '${benchWorker}', 'part-${run}', now())`)
+      await refused()
+    } finally {
+      await replica(`DELETE FROM "OperationScanMember" WHERE id = '${member}'; DELETE FROM "OperationScan" WHERE id = '${part}'`)
+    }
+    expect(await made()).toBe(false)
+    expect(await pressBench(basket)).toMatchObject({ released: true })
+  })
+})
+
+describe('a basket released with a check of the whole order, as before, that comes back', () => {
+  it('is sent to that check first: its old release is taken back, then it is checked here, and never released twice', async () => {
+    const [one, two] = BASKETS.old as [Json, Json]
+    for (const basket of [one, two]) {
+      await tickAll(basket)
+      await as(bench, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('old', 30), good: 1 }, 201)
+    }
+    const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.old.id, lotSize: 2, sampleSize: 2, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)).inspection
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+    const released = (await as(inspector1.browser, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cellOf('old'), quantity: 2, override: { codes: ['GARMENT_LABELS_OUTSIDE'], reason: 'Labels sewn in before (made up).' } }, 201)).release
+    // The packaging was left to Packing: it asks it of these baskets too.
+    expect(pathsOf((await report('pack', 'old', two, 40, 409)).error)[0]).toMatch(/^refusal\/CHECKLIST/)
+    await leaderMoves('old', one, 20, 'BACK')
+    await report('sew1', 'old', one, 20)
+    expect((await basketRead(bench, one)).check.way).toEqual({ way: 'PAGE', why: 'OLD_RELEASE' })
+    const refused = await pressOffice(inspector2, one, {}, 409)
+    expect([pathsOf(refused.error)[0], refused.error.message]).toEqual(['refusal/CHECK_ON_ITS_PAGE', expect.stringMatching(/still counts its garments/)])
+    await ok('reverser', 'POST', `/quality/releases/${released.id}/reverse`, { quantity: 1, reasonCode: 'DEFECT_FOUND_LATER', reason: 'A seam opened (made up).' }, 201)
+    expect((await basketRead(bench, one)).check.way).toEqual({ way: 'TILES', why: null })
+    expect(await pressOffice(inspector2, one)).toMatchObject({ released: true })
+    const [net] = await admin<{ n: number }>(`SELECT ((SELECT sum(quantity) FROM "QualityRelease" WHERE "workOrderSizeId" = $1) - (SELECT sum(quantity) FROM "QualityReleaseReversal" WHERE "workOrderSizeId" = $1))::int AS n`, [cellOf('old')])
+    expect(net!.n).toBe(2)
+  })
+})
+
 // ---- a fault passed over -----------------------------------------------------------------------------------------------------------
 
 describe('a small fault: passed with words, a second person releases', () => {
@@ -534,7 +914,7 @@ describe('a small fault: passed with words, a second person releases', () => {
     expect(inspection!.overrideReason).toContain(note)
     expect((inspection!.checklist as Json[]).find((row) => row.code === 'ZIPS')).toMatchObject({ ok: false, note })
     const same = await bench.send('POST', passUrl(basket), { clientEventId: press() })
-    expect([same.status, pathsOf(same.body.error)]).toEqual([409, ['checks/SECOND_PERSON']])
+    expect([same.status, checksOf(same.body.error)]).toEqual([409, ['SECOND_PERSON']])
     expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true, inspection: { id: answer.inspection.id } })
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ user: inspector2.id, reasons: ['OVERRIDE'] })])
   })
@@ -556,18 +936,17 @@ describe('who made the garments never checks them; who printed the order may', (
     const refused = await maker.browser.post(passUrl(basket), { clientEventId: press(), points: POINTS })
     expect([refused.status, pathsOf(refused.body.error)]).toEqual([409, ['maker']])
     expect(await inspectionsOf(basket)).toEqual([])
-    const passed = await pressOffice(inspector1, basket)
-    await as(inspector1.browser, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: passed.release.id }, 201)
-    const again = (await pressOffice(inspector1, basket)).inspection.id
-    const [release] = (await releasesOf(basket)).slice(-1)
-    await as(inspector1.browser, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: release!.id }, 201)
+    // Checked over a small fault it waits for its release: the database refuses it from the person who sewed.
+    const signed = await pressOffice(inspector1, basket, { points: POINTS.filter((code) => code !== 'ZIPS'), faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(signed).toMatchObject({ released: false })
     await expect(
       admin(
         `INSERT INTO "QualityRelease" (id, number, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", "bundleId", quantity, "certificateIds", "releasedById", "releasedAt", "signatureSha256")
-         SELECT $1, 'T-REL-1', "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", $2, "bundleId", 1, "certificateIds", $3, now(), 'x' FROM "QualityRelease" WHERE id = $4`,
-        [newId(), again, maker.id, release!.id],
+         SELECT $1, 'T-REL-1', "tenantId", "companyId", "siteId", "workOrderId", $4, id, "bundleId", 1, ARRAY[]::uuid[], $3, now(), 'x' FROM "Inspection" WHERE id = $2`,
+        [newId(), signed.inspection.id, maker.id, cellOf('office')],
       ),
     ).rejects.toThrow(/who made garments of work order/)
+    expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true })
   })
 
   it('the baskets made when the order was printed make their printer no maker; baskets made by hand in the office do', async () => {
@@ -615,7 +994,7 @@ describe('the office passes one or several baskets with one code', () => {
   })
 
   it('the lists: what waits, and what was released with the quick undo open only on one\'s own', async () => {
-    const lists = await as(inspector1.browser, 'GET', '/production/baskets/checks')
+    const lists = await checkLists(inspector1.browser)
     const own = (lists.released as Json[]).find((row) => row.bundleId === BASKETS.office[1]!.id)
     expect(own).toMatchObject({ code: BASKETS.office[1]!.code, size: '50', garments: 1, undo: true })
     expect((lists.released as Json[]).find((row) => row.bundleId === BASKETS.office[2]!.id)).toMatchObject({ undo: false })
@@ -633,7 +1012,9 @@ describe('a check of the whole lot that was opened before is finished on its own
     const opened = await inspector1.browser.post('/quality/inspections', { workOrderId: WO.way.id, lotSize: 2, sampleSize: 2, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1, override: { reason: 'Both are sewn; counted on the table (made up).', codes: ['INSPECTION_LOT_OVER_FINISHED'] } })
     expect(opened.status, JSON.stringify(opened.body)).toBe(201)
     const { inspection } = opened.body as Json
-    expect((await basketRead(bench, basket)).check.way).toEqual({ way: 'PAGE', why: 'OPEN_CHECK', inspectionId: inspection.id })
+    expect((await basketRead(bench, basket)).check.way).toEqual({ way: 'PAGE', why: 'OPEN_CHECK' })
+    // The office's list links the page of that check.
+    expect(((await checkLists(inspector1.browser)).waiting as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ way: { way: 'PAGE', why: 'OPEN_CHECK', inspectionId: inspection.id } })
     await stepped(inspector2)
     const refused = await inspector2.browser.post(passUrl(basket), { clientEventId: press(), points: POINTS })
     expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'refusal/CHECK_ON_ITS_PAGE'])
@@ -650,7 +1031,9 @@ describe('a style with a serial for every garment', () => {
   beforeAll(async () => {
     // The jacket has batch labels already, so the database keeps how it is traced: a test fixture, not a path of the app.
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = '${A.style}'; COMMIT;`)
-    await sewnOrder('serial', await salesOrderLine(12, 'SO-SER'), 2, 'H07')
+    const protectors = `T-${run}-PRO`
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, 'RELEASED', now(), now())`, [newId(), A.tenant, A.companyA, A.siteA1, A.protector, protectors])
+    await sewnOrder('serial', await salesOrderLine(12, 'SO-SER'), 2, 'H07', { protectors })
   })
 
   it('the press gives the serial and releases it; the quick undo makes it "made" again; the next press releases the same serial', async () => {

@@ -809,7 +809,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   with the route builder's own calls and words, `WorkSelect` = "What happens here?");
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
   B-W2b-70: `floor/tasks/help/` (SCR-172, `/floor/help`, catalogue `floor-help`; the frame's Help button opens it once someone is
-  signed in: one tap queues `andon.call.send`, the open call with who is coming, `andon.call.answer` closes it) and
+  signed in: one tap queues `andon.call.send` on every device, no department asked before; the call's card asks "Where are you?" after it,
+  and `kept.ts` keeps who can be called on the device for a start with no network; the open call with who is coming, `andon.call.answer` closes it) and
   `floor/tasks/lineview/` (SCR-168, `/floor/lineview`, catalogue `floor-lineview`; a LINE tablet of a team leader lands on it,
   `store.landing`: line totals, calls, Waiting for you, stations, handover note, scan on behalf; per station only a call, a
   machine down, material and "nobody signed in", Owner answer F2). B-W2b-83: corrections of a report join Waiting for you (old →

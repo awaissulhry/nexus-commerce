@@ -59,7 +59,7 @@ export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { list
   )
 }
 
-/** "Numbers for 12 papers · sizes 44 to 60 and S to XXL · 6 departments · …": what a press makes now. */
+/** "Numbers for 18 papers · sizes 44 to 60 and S to XXL · 6 departments · …": what a press makes now. */
 function PlanWords({ plan }: { plan: FillPlan }) {
   const t = useT('factory-setup')
   const locale = useLocale()

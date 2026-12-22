@@ -31,6 +31,8 @@ import {
   type InspectionResult,
   type SamplingPlan,
 } from '@nexus/factory-domain/quality/final/rules'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { finalOperationOf, NOT_MAKING_KINDS, scannedOperations, standingKey, standingScans, stepsFromChecked, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { answersPackaging, lotAsksPackaging, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-97: the final inspection by plan (QHS-014, QHS-023, QHS-049, QHS-052, QHS-053, QHS-054).
@@ -57,16 +59,17 @@ import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/nu
 // owr-ov-d1 (BLOCKS D2): the override kit — a lot above the garments scanned as finished is a warning passed with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
+import { readEdits } from '../../production/baskets/store'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { scanProgressOf } from '../../production/scans/progress'
-import { readOperations } from '../../production/scans/store'
+import { readOperations, SCAN_COLUMNS } from '../../production/scans/store'
 import { aqlPlanFor, customersOf } from '../aql/chain'
 import { holdOnInspection } from '../holds/checks'
 import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
 import { identityOf, MakerRefusedError, makerCheck, type Identity } from './facts'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, releasedPerCell, type DefectRow, type InspectionRow, type Reader } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -182,21 +185,44 @@ async function finishedOf(db: Reader, header: LabelHeader): Promise<number | nul
   const progress = await scanProgressOf(db, header)
   const values = [...progress.values()].map((cell) => cell.checked)
   if (values.length === 0 || values.some((value) => value === null)) return values.length === 0 ? 0 : null
-  return values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+  const good = values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+  return Math.max(0, good - (await stillMade(db, header.id)))
 }
+
+/** Garments the quality step calls good whose basket has a step of making added after it that nobody did yet: they are not finished. */
+async function stillMade(db: Reader, workOrderId: string): Promise<number> {
+  const added = await db.basketRouteEdit.findMany({ where: { workOrderId, kind: 'ADD', bundle: { is: { status: 'ACTIVE', part: null } } }, select: { bundleId: true }, distinct: ['bundleId'] })
+  if (added.length === 0) return 0
+  const ids = added.map((row) => row.bundleId)
+  const operations = await readOperations(db, workOrderId)
+  const edits = await readEdits(db, ids)
+  const standing = standingScans((await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[])
+  return ids.reduce((sum, id) => {
+    const waits = scannedOperations(basketRoute(operations, edits.get(id) ?? [])).some((step) => step.added && !NOT_MAKING.has(step.workCentreKind) && !standing.has(standingKey(id, step.id)))
+    // As the finished garments are counted: the good of the latest step the basket was reported at, from the quality step on.
+    const last = waits ? stepsFromChecked(operations).flatMap((step) => standing.get(standingKey(id, step.id)) ?? []).at(-1) : undefined
+    return sum + (last?.goodQuantity ?? 0)
+  }, 0)
+}
+const NOT_MAKING: ReadonlySet<string> = new Set(NOT_MAKING_KINDS)
 
 /**
  * Whether this decision must answer the packaging's three points too (quality/final/tiles lotAsksPackaging): never for a basket's own
- * check (they are ticked where it is packed); for a lot, once its garments are packed already.
+ * check (they are ticked where it is packed); for a lot, once a garment of it is packed already.
  */
 export async function asksPackaging(db: Reader, inspection: Pick<InspectionRow, 'bundleId' | 'lotSize'>, header: LabelHeader): Promise<boolean> {
   if (inspection.bundleId !== null) return false
-  const checkedBeforePacking = passStepOf(await readOperations(db, header.id)) !== null
+  const operations = await readOperations(db, header.id)
+  const checkedBeforePacking = passStepOf(operations) !== null
   if (!checkedBeforePacking) return true
-  const progress = await scanProgressOf(db, header)
-  const packed = [...progress.values()].reduce((sum, cell) => sum + (cell.finished ?? 0), 0)
-  const released = [...(await releasedPerCell(db, [...progress.keys()])).values()].reduce((sum, counts) => sum + counts.released - counts.reversed, 0)
-  return lotAsksPackaging({ checkedBeforePacking, packedNotReleased: packed - released, lotSize: inspection.lotSize })
+  // Garments packed already that no release names: of the baskets without a release of their own, less what the lots released of them.
+  const last = finalOperationOf(operations)
+  const reports = last ? await db.operationScan.findMany({ where: { workOrderId: header.id, workOrderOperationId: last.id, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] }) : []
+  const releases = await db.qualityRelease.findMany({ where: { workOrderId: header.id }, select: { bundleId: true, quantity: true, reversals: { select: { quantity: true } } } })
+  const own = new Set(releases.map((release) => release.bundleId))
+  const packed = [...standingScans(reports as unknown as ScanFact[]).values()].reduce((sum, report) => sum + (own.has(report.bundleId) ? 0 : report.goodQuantity), 0)
+  const released = releases.reduce((sum, release) => sum + (release.bundleId === null ? release.quantity - release.reversals.reduce((back, reversal) => back + reversal.quantity, 0) : 0), 0)
+  return lotAsksPackaging({ checkedBeforePacking, packedNotReleased: packed - released })
 }
 
 const piecesOf = async (db: Reader, workOrderId: string) => (await readCells(db, workOrderId)).reduce((sum, cell) => sum + cell.quantity, 0)
@@ -408,6 +434,8 @@ export interface OpenWork {
   readonly dueAt: Date | null
   /** The basket it judges (its lot is the basket's garments); left out: a lot of the work order. */
   readonly bundleId?: string | undefined
+  /** The makers of the work order, read in this command already. */
+  readonly makers?: Makers | undefined
 }
 
 /** One inspection opened, inside the caller's command: every rule of the opening, its row, audit and event. */
@@ -443,7 +471,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   const sampling = await samplingAtOpening(tx, header, body, named?.version ?? null)
   const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
   if (problems.length > 0) throw invalid('The sampling plan is not valid.', problems)
-  const maker = makerCheck(identity, await makersOf(tx, header.id), header.number)
+  const maker = makerCheck(identity, work.makers ?? (await makersOf(tx, header.id)), header.number)
   if (maker.made) throw new MakerRefusedError(maker.words)
   // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
   // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
@@ -760,6 +788,8 @@ export interface DecideWork {
   /** The signer as people. */
   readonly identity: Identity
   readonly may: { readonly softChecks: boolean }
+  /** The makers of the work order, read in this command already. */
+  readonly makers?: Makers | undefined
 }
 
 /** One inspection signed, inside the caller's command (the caller proved the signature before it): every rule, the row, audit and event. */
@@ -776,12 +806,12 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
   const softChecks = checklistOverride(body.result, again)
   if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
-  const makers = await makersOf(tx, current.workOrderId)
+  const makers = work.makers ?? (await makersOf(tx, current.workOrderId))
   const maker = makerCheck(identity, makers, header.number)
   if (maker.made) throw new MakerRefusedError(maker.words)
   const statement = body.notMakerStatement ?? current.notMakerStatement
   if (makers.unnamed && !statement) {
-    throw new MakerRefusedError("This site records the station, not the worker, so the floor's records cannot tell who made the garments: sign the statement 'I did not make these garments' (notMakerStatement).")
+    throw new MakerRefusedError("The records do not name everybody who worked on these garments (the site records the station, or a mended basket was moved on by hand): sign the statement 'I did not make these garments' (notMakerStatement).")
   }
   const checklist = plannedNow ? plannedNow.checklist.map((entry) => ({ ...entry })) : checklistOf(asked)
   const overrideReason = isOverride(body.result, again) ? body.overrideReason!.trim() : null

@@ -2,6 +2,8 @@
   "w": {
     "alerts.ORDER_LATE_RISK.LATE": "L'ordine {label} è in ritardo di {days} giorni: era promesso per il {promiseDate}.",
     "alerts.ORDER_LATE_RISK.AT_RISK": "L'ordine {label} è promesso per il {promiseDate} (mancano {days} giorni) e non è pronto.",
+    "alerts.ORDER_LATE_RISK.FLOOR_SAYS": "Il reparto dice che l'ordine {label} sarà in ritardo di {days} giorni. È promesso per il {promiseDate}.",
+    "alerts.ORDER_LATE_RISK.FLOOR_SAYS.NO_DAY": "Il reparto dice che l'ordine {label} sarà in ritardo di {days} giorni. Non ha un giorno promesso.",
     "alerts.HOLD_TOO_LONG": "{label} è bloccato da {hours} ore (la regola dice {threshold} h).",
     "alerts.MATERIAL_SHORT": "Il materiale {item} manca per l'ordine di lavoro rilasciato {label}.",
     "alerts.APPROVAL_OVERDUE": "Il preventivo {label} aspetta la sua approvazione da {hours} ore.",

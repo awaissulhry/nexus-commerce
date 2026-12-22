@@ -25,7 +25,7 @@ import { lockRelease, lockSerials, readRelease, readReversals, releasedPerCell, 
  *   (its reason's kind and words) → its serials to MADE (rework) or VOID (scrapped) in the same transaction (the deferred
  *   trigger checks it at commit) → for a PPE style, the PPE register entry of the garments (B-W1-43's
  *   openRegisterEntryFor, source the reversal, with the shipments the cell's garments left on: "units still here are
- *   held; shipped ones go to the PPE register") → audit → event. Released garments are then releases less reversals per
+ *   held; shipped ones go to the PPE register") → audit → event. A release of ONE basket is taken back whole: the basket is then open again. Released garments are then releases less reversals per
  *   cell (shipping reads that); the reversed ones are on hold until a new inspection passes (Q3 (a)). W2b (B-W2b-10):
  *   after the reversal row, the cell's garments in finished goods beyond what stays released leave stock in the same
  *   command (production/completion release-reversal.ts; the answer's `finishedGoods`).
@@ -94,7 +94,7 @@ export async function reverseRelease(caller: CommandCaller, releaseId: string, b
       cell: { netReleased: counts.released - counts.reversed, onDraft: shipped.onDraft, packed: shipped.packed, shipped: shipped.shipped },
     })
     const tracking = (await readStyle(tx, header.styleId))?.tracking ?? 'BATCH'
-    const problems = reversalProblems({ quantity: body.quantity, impact, tracking, serialIds, serialsTo: body.serialsTo ?? null })
+    const problems = reversalProblems({ basket: release.bundleId !== null, quantity: body.quantity, impact, tracking, serialIds, serialsTo: body.serialsTo ?? null })
     const quantityProblem = problems.find((entry) => entry.path === 'quantity' && Number.isInteger(body.quantity) && body.quantity >= 1)
     if (quantityProblem) throw new ConflictError(quantityProblem.message)
     if (problems.length > 0) throw new ValidationError('The reversal is not valid.', problems.map((entry) => ({ ...entry, path: `body/${entry.path}` })))

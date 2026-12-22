@@ -62,6 +62,7 @@ import {
   releaseLabel,
   reversedOf,
   REVERSE_DRAFT,
+  takenBack,
   RETURN_DRAFT,
   returnBody,
   ruleDraftOf,
@@ -584,13 +585,14 @@ function InspectionsContainer() {
     setDialogLines([])
     reverseKey.current ??= newIdempotencyKey()
     const serial = isSerialRelease(value.release)
+    const taken = takenBack(reverseDraft, value)
     try {
       const answer = await reverseRelease(
         api,
         value.release.id,
         {
-          quantity: serial ? reverseDraft.serialIds.length : Number(reverseDraft.quantity),
-          ...(serial ? { serialIds: reverseDraft.serialIds, serialsTo: reverseDraft.serialsTo } : {}),
+          quantity: taken.quantity,
+          ...(serial ? { serialIds: taken.serialIds, serialsTo: reverseDraft.serialsTo } : {}),
           reasonCode: reverseDraft.reasonCode,
           reason: reverseDraft.reason.trim(),
         },
@@ -599,7 +601,7 @@ function InspectionsContainer() {
       reverseKey.current = null
       setDialog(null)
       setReverseDraft(REVERSE_DRAFT)
-      setReverseAnswer({ quantity: serial ? reverseDraft.serialIds.length : Number(reverseDraft.quantity), register: answer.register })
+      setReverseAnswer({ quantity: taken.quantity, register: answer.register })
       void loadDetail()
       void load()
       void loadTiles()

@@ -38,7 +38,6 @@ export type CheckRow = z.infer<typeof rowSchema>
 const waySchema = z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable(), inspectionId: z.string().nullable() })
 const waitingSchema = rowSchema.extend({
   state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']),
-  mine: z.boolean(),
   secondName: z.boolean(),
   way: waySchema,
   since: z.string().nullable(),
@@ -75,12 +74,11 @@ export type Wait = z.infer<typeof waitSchema>
 
 const standingSchema = z.object({
   inspectionId: z.string(),
-  number: z.string().nullable(),
   passedAt: z.string(),
   mine: z.boolean(),
   faults: z.string().nullable(),
   waits: z.array(waitSchema),
-  secondPerson: z.object({ words: z.string(), people: z.array(personSchema), toldAt: z.string().nullable() }).nullable(),
+  secondPerson: z.object({ people: z.array(personSchema), toldAt: z.string().nullable() }).nullable(),
   mayRelease: z.boolean(),
 })
 export type Standing = z.infer<typeof standingSchema>

@@ -212,6 +212,10 @@
   },
   "w": {
     "notifications": {
+      "quality": {
+        "releasePaper": "Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto",
+        "releaseSecond": "Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo"
+      },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede a te, designer della fabbrica, su {record}",
       "mentionedOn": "{actor} ti ha menzionato su {records} ordini",
@@ -258,7 +262,14 @@
       },
       "calls": {
         "raised": "Chiamata di aiuto dalla postazione {record}: {title}",
-        "escalated": "Chiamata di aiuto alla postazione {record} ancora aperta: {title}"
+        "escalated": "Chiamata di aiuto alla postazione {record} ancora aperta: {title}",
+        "raisedNear": "Chiamata di aiuto vicino a {record}: {title}",
+        "raisedBasket": "Chiamata di aiuto per il cesto {record}: {title}",
+        "raisedTeam": "{record} chiede aiuto all’ufficio: {title}",
+        "raisedUnknown": "Chiamata di aiuto, luogo non noto. Chiedi alla persona: {title}",
+        "escalatedNear": "Chiamata di aiuto vicino a {record} ancora aperta: {title}",
+        "escalatedBasket": "Chiamata di aiuto per il cesto {record} ancora aperta: {title}",
+        "escalatedUnknown": "Chiamata di aiuto ancora aperta, luogo non noto. Chiedi alla persona: {title}"
       },
       "planning": {
         "schedulePublished": "Nuovo programma {record} per la linea {title}: controlla la lista di lavoro",

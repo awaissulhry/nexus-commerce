@@ -8,6 +8,7 @@ import { portalFilesRead, type OrderFilesRead } from '../../../lib/record-thread
 import { fileNameOf, type OrderLine, type PortalFileAsk } from './api'
 import type { PortalFilesSide } from './files-tab'
 import { lifeSteps, type LifeStepModel } from './overview/look'
+import { closedOf } from './request-record'
 import type { Where } from './shipments-where'
 import type { WaitRow } from './view/overview/LookCards'
 import type { WaitingLine } from './line-waits' // owr-s1-p4 (FINISH PORTAL H5 + H6 on a Draft / Sent order)
@@ -111,6 +112,8 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
  * — the design waits for your approval (its door opens the design window, as on the confirmed order).
  */
 export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string; /** owr-s1-p2 (H9): the customer's designer helps. */ readonly designerHelps?: boolean; /** owr-s1-p4 (H5): the lines that wait for a mockup or the sizes. */ readonly waitingLines?: number; /** owr-s1-p4 (H5): a line has no price yet (a Sent order, a price holder). */ readonly priceToSet?: boolean; /** owr-s1-r5-4: the design waits for you (its open artwork: the design window opens it). */ readonly designWaits?: boolean }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+  // Refused or withdrawn: nobody waits for anything any more.
+  if (closedOf(input.status)) return { you: [], factory: [] }
   const { t, locale } = words
   const door = { kind: 'link' as const, words: t('look.asks.openFiles'), href: input.filesHref }
   // owr-s1-r5-4 (no-stops row 5; P/rec.js:510 `pact` "Look at the design"): the confirmed order's row (OverviewTab), first on you.

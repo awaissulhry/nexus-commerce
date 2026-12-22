@@ -70,6 +70,8 @@ const ROWS: Readonly<Record<ReasonCodeList, readonly Row[]>> = {
     ['TEAM_PEOPLE', 'Squadra: più persone oggi', 'Team: more people today', 'flag', VIOLET],
     ['TEAM_OTHER_TEAM', "Squadra: un'altra squadra per un ordine", 'Team: another team for an order', 'truck', VIOLET],
     ['TEAM_LESS_WORK', 'Squadra: troppo lavoro questa settimana', 'Team: too much work this week', 'clock', VIOLET],
+    // The one-tap ask of a locked basket; its words were given once to the factories of that day, so a new factory needs them here.
+    ['ASK_ACCESS', 'Domanda: fammi lavorare su questo cesto', 'Ask: let me work on this basket', 'shield', VIOLET],
   ],
   ADJUSTMENT: [['COUNT_ERROR', 'Errore di conteggio', 'Count error', null, BLUE], ['FOUND', 'Ritrovato', 'Found', null, EMERALD], ['DAMAGED', 'Danneggiato', 'Damaged', 'alert', RED], OTHER()],
   HOLD: [

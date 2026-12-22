@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { wordsOfNote } from '@nexus/factory-domain/production/calls/place'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -310,7 +311,9 @@ describe('the gate ON at A1', () => {
     expect(first.ask).toMatchObject({ existing: false })
     expect(await callsOf(A.bundle1, 'ASK_UNCLEAR')).toBe(before + 1)
     const [callRow] = await admin('SELECT note, "workOrderId", "bundleId", status::text AS status FROM "HelpCall" WHERE id = $1', [first.ask.callId])
-    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
+    // The phone picked no department: the ask says so in its first line, and the words stay under it.
+    expect(wordsOfNote(callRow!.note)).toBe('Made-up: is the logo on the left or the right?')
+    expect(callRow).toMatchObject({ workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
     const [message] = await admin('SELECT "floorMention" FROM "Message" WHERE id = $1', [first.messageId])
     expect(message!.floorMention).toBe('DESIGNER')
     expect((await messagesOf('worker', A.bundle1)).messages.find((one: Json) => one.id === first.messageId).mention).toBe('DESIGNER')

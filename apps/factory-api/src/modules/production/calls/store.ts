@@ -1,8 +1,11 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { AT_STATION_PREFIXES, NOWHERE_PREFIXES, PLACE_PREFIXES, placeShown, saidPlaceOf, wordsOfNote } from '@nexus/factory-domain/production/calls/place'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandTx } from '../../../core/command'
+import { basketNameOfCode } from '../baskets/name'
 import type { CallContext } from './access'
 
 /**
@@ -81,6 +84,64 @@ export async function lockCall(tx: CommandTx, id: string): Promise<CallRow | nul
  */
 export async function openCallOf(db: Reader, stationId: string, typeId: string, bundleId: string | null): Promise<CallRow | null> {
   return db.helpCall.findFirst({ where: { stationId, typeId, bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, select: CALL_COLUMNS })
+}
+
+// ---- where a call was really sent from ------------------------------------------------------------------------------------
+
+/**
+ * The calls whose sender stands at the station the call hangs on (factory-domain calls/place: no place line in its words). Every read "of a
+ * station" asks this: a call that only hangs there says another place, or that nobody knows it yet.
+ */
+export const FROM_ITS_STATION: Prisma.HelpCallWhereInput = { OR: [{ note: null }, { AND: PLACE_PREFIXES.map((prefix) => ({ NOT: { note: { startsWith: prefix } } })) }] }
+/** The calls of senders at no station, and those that name the station they were sent from. */
+const FROM_NOWHERE: Prisma.HelpCallWhereInput = { OR: NOWHERE_PREFIXES.map((prefix) => ({ note: { startsWith: prefix } })) }
+const NAMES_ITS_STATION: Prisma.HelpCallWhereInput = { OR: AT_STATION_PREFIXES.map((prefix) => ({ note: { startsWith: prefix } })) }
+
+/** The calls that may have been sent from these stations of the site: `senderOf` then says of each where its sender stands. */
+export const maybeFromStations = (siteId: string, stationIds: readonly string[]): Prisma.HelpCallWhereInput => ({ OR: [{ stationId: { in: [...stationIds] }, ...FROM_ITS_STATION }, { siteId, ...NAMES_ITS_STATION }] })
+/** The same for lines: the calls of their stations, and those that name a station. */
+export const maybeFromLines = (siteId: string, lineIds: readonly string[]): Prisma.HelpCallWhereInput => ({ OR: [{ lineId: { in: [...lineIds] }, ...FROM_ITS_STATION }, { siteId, ...NAMES_ITS_STATION }] })
+/** The calls whose words name one of these stations as the place of their sender. */
+const naming = (stations: readonly { readonly siteId: string; readonly code: string }[]): Prisma.HelpCallWhereInput => ({
+  OR: stations.flatMap((station) => AT_STATION_PREFIXES.map((prefix) => ({ siteId: station.siteId, note: { startsWith: `${prefix}${station.code} · ` } }))),
+})
+
+/** A list's calls of these stations: those whose sender stands there. */
+export async function ofStations(db: Reader, stationIds: readonly string[]): Promise<Prisma.HelpCallWhereInput> {
+  const stations = await db.station.findMany({ where: { id: { in: stationIds.filter((id) => isUuid(id)) } }, select: { siteId: true, code: true } })
+  return { OR: [{ stationId: { in: [...stationIds] }, ...FROM_ITS_STATION }, naming(stations)] }
+}
+
+/**
+ * A list's calls of these lines: those whose sender stands at one of their stations, and those from no station that went to the line's team
+ * leaders (nobody knows the place, so whoever looks at the line finds them, with the place their words say).
+ */
+export async function ofLines(db: Reader, lineIds: readonly string[]): Promise<Prisma.HelpCallWhereInput> {
+  const stations = await db.station.findMany({ where: { lineId: { in: lineIds.filter((id) => isUuid(id)) } }, select: { siteId: true, code: true } })
+  return { OR: [{ lineId: { in: [...lineIds] }, ...FROM_ITS_STATION }, { lineId: { in: [...lineIds] }, ...FROM_NOWHERE }, naming(stations)] }
+}
+
+/** What this device sent about no basket while it stood at no station, for the person signed in (a site that names nobody: whoever). */
+export const sentFromNowhereBy = (deviceId: string, workerId: string): Prisma.HelpCallWhereInput => ({ deviceId, bundleId: null, AND: [FROM_NOWHERE, { OR: [{ workerId: null }, { workerId }] }] })
+
+/** The station and the line a call's sender stands at; both null: at no station (its words say the place, or that it is not known). */
+export interface Sender {
+  readonly stationId: string | null
+  readonly lineId: string | null
+  /** The station its words name, when the call hangs on another one. */
+  readonly named: { readonly id: string; readonly code: string; readonly name: string; readonly line: { readonly id: string; readonly code: string; readonly name: string } | null } | null
+}
+
+/** Where the sender of each of these calls stands (the stations that calls name are read once). */
+export async function sendersOf(db: Reader, calls: readonly { readonly siteId: string; readonly note: string | null }[]): Promise<(call: { readonly siteId: string; readonly stationId: string; readonly lineId: string | null; readonly note: string | null }) => Sender> {
+  const codes = [...new Set(calls.flatMap((call) => saidPlaceOf(call.note)?.station ?? []))]
+  const stations = codes.length === 0 ? [] : await db.station.findMany({ where: { siteId: { in: [...new Set(calls.map((call) => call.siteId))] }, code: { in: codes } }, select: { id: true, siteId: true, code: true, name: true, line: { select: { id: true, code: true, name: true } } } })
+  return (call) => {
+    const place = saidPlaceOf(call.note)
+    if (place === null) return { stationId: call.stationId, lineId: call.lineId, named: null }
+    const named = place.station === undefined ? undefined : stations.find((station) => station.siteId === call.siteId && station.code === place.station)
+    return { stationId: named?.id ?? null, lineId: named?.line?.id ?? null, named: named ? { id: named.id, code: named.code, name: named.name, line: named.line } : null }
+  }
 }
 
 /** The call a device sent under this client event id (a resent queued call is answered once). */
@@ -324,9 +385,13 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
   const teams = new Map((teamIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true } })).map((team) => [team.id, team]))
   const people = await peopleOf(db, context, rows.map((row) => row.seenById), false)
   const waiting = await waitingOf(db, rows.map((row) => row.id))
+  const senderOf = await sendersOf(db, rows)
   return rows.map((row) => {
     const team = row.type.responderTeamId ? (teams.get(row.type.responderTeamId) ?? null) : null
     const seenBy = row.seenById ? (people.get(row.seenById) ?? null) : null
+    const place = saidPlaceOf(row.note)
+    const { named } = senderOf(row)
+    const line = place ? (named?.line ?? null) : row.line
     return {
       id: row.id,
       version: row.version,
@@ -334,12 +399,14 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       status: row.status as CallStatus,
       open: isOpenCall(row.status),
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
-      station: { id: row.station.id, code: row.station.code, name: row.station.name },
-      line: row.line ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
+      // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet.
+      station: { id: named?.id ?? row.station.id, ...(place ? placeShown(place, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
+      saidPlace: place && place.station === undefined ? { name: place.name } : null,
+      line: line ? { id: line.id, code: line.code, name: line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,
       responderTeam: team ? { id: team.id, code: team.code, name: team.name } : null,
-      note: row.note,
+      note: wordsOfNote(row.note),
       reasonCode: row.reasonCode,
       requestedQuantity: row.requestedQuantity === null ? null : decimalText(row.requestedQuantity.toString()),
       sentAt: toUtcIso(row.sentAt),

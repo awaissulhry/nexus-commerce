@@ -9,14 +9,14 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { inspectorOf } from '../../quality/final/access'
-import { checkWayOf, type CheckWay } from '../../quality/final/basket-check'
+import { checkWayOf, oldReleasesOf, standingChecksOfBaskets, type CheckWay } from '../../quality/final/basket-check'
 import { systemView } from '../scans/access'
 import { readOperationsOf, workerNames, type Reader } from '../scans/store'
 import { workOrderWhere } from '../work-orders/scope'
 import { orderPictures } from './board'
 import { BASKETS_MAX, basketFacts, basketPlacesOf, liveBasketIds, type BasketFact } from './board-store'
-import { needSecondPerson, standingChecksOfBaskets, wentOnSince } from './check-list-store'
-import { readFinalHeader } from './check-state'
+import { needSecondPerson, wentOnSince } from './check-list-store'
+import { garmentsNow, readFinalHeader } from './check-state'
 import { readMoves } from './store'
 
 /**
@@ -76,10 +76,20 @@ export async function basketChecks(caller: CommandCaller) {
     )
     const waiting = facts.filter((fact) => fact.waitsRelease || (atQuality.has(fact.bundleId) && !checks.get(fact.bundleId)?.release))
     const ways = new Map<string, CheckWay>()
+    const old = new Map<string, string>()
     for (const workOrderId of new Set(waiting.map((fact) => fact.workOrderId))) {
       const header = await readFinalHeader(db, workOrderId)
       if (header) ways.set(workOrderId, await checkWayOf(db, header))
+      for (const [bundleId, inspectionId] of await oldReleasesOf(db, workOrderId)) old.set(bundleId, inspectionId)
     }
+
+    // How many of a basket are checked: fewer than it was made with where a count says so (scrap, rework, a part of it that left).
+    const madeWith = new Map(waiting.map((fact) => [fact.bundleId, fact.quantity]))
+    const counts = await db.operationScan.findMany({ where: { bundleId: { in: [...madeWith.keys()] }, kind: { in: ['REPORT', 'CORRECTION'] } }, select: { bundleId: true, goodQuantity: true } })
+    const takenBack = await db.qualityRelease.findMany({ where: { bundleId: { in: [...madeWith.keys()] }, reversals: { some: {} } }, select: { bundleId: true } })
+    const fewer = new Set([...counts.filter((scan) => scan.goodQuantity < madeWith.get(scan.bundleId)!).map((scan) => scan.bundleId), ...takenBack.map((release) => release.bundleId!)])
+    const garments = new Map<string, number>()
+    for (const bundleId of fewer) garments.set(bundleId, await garmentsNow(db, bundleId))
 
     const releases = await db.qualityRelease.findMany({
       where: { releasedAt: { gte: new Date(now.getTime() - RELEASED_DAYS * DAY_MS) }, reversals: { none: {} }, workOrderSize: { workOrder: scope } },
@@ -134,11 +144,14 @@ export async function basketChecks(caller: CommandCaller) {
         .map((fact) => {
           const check = checks.get(fact.bundleId)
           const state = !check ? ('TO_CHECK' as const) : secondPerson.has(fact.bundleId) ? ('SECOND_PERSON' as const) : ('RELEASE' as const)
-          const way = ways.get(fact.workOrderId)
+          // Released with a check of the whole order before, and back since: that release is taken back first (a check under way comes before it).
+          const order = ways.get(fact.workOrderId)
+          const before = old.get(fact.bundleId)
+          const way: CheckWay | undefined = before !== undefined && order?.way === 'TILES' ? { way: 'PAGE', why: 'OLD_RELEASE', inspectionId: before } : order
           return {
             ...row(fact),
+            garments: check?.lotSize ?? garments.get(fact.bundleId) ?? fact.quantity,
             state,
-            mine: check?.inspectorUserId === context.actorId,
             secondName: secondPerson.has(fact.bundleId),
             way: { way: way?.way ?? ('PAGE' as const), why: way?.way === 'PAGE' ? way.why : null, inspectionId: way?.way === 'PAGE' ? way.inspectionId : null },
             since: check ? toUtcIso(check.decidedAt) : fact.since ? toUtcIso(fact.since) : null,

@@ -6,11 +6,15 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { CORRECTION_REFUSAL_TILES, correctionRefusalNeedsWords, correctionRefusalNote, type CorrectionRefusalReason } from '@nexus/factory-domain/production/scans/correction-refusals'
 import { PRODUCTION_SCAN_CORRECT } from '@nexus/factory-domain/production/scans/permissions'
-import { correctionApprovalRefusal, decidedRefusal, scrapReasonColumn, selfApprovalRefusal, standingScans, type DefectLine } from '@nexus/factory-domain/production/scans/rules'
+import { correctionApprovalRefusal, decidedRefusal, scrapReasonColumn, selfApprovalRefusal, standingScans, type DefectLine, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { workerGateFor, workersAmong } from '../../people/privacy/worker-gate'
+import { checkStopsParting } from '../../quality/final/basket-check'
+import { readEdits } from '../baskets/store'
 import { bundleFlowOf } from '../bundles/flow'
 import { lockBundleForScan, readBundle } from '../bundles/store'
 import { floorOf, mayScan, officeOf, refuse, systemView } from './access'
@@ -21,7 +25,7 @@ import { correctionGuards } from './correction-guards'
 import { recordGuardsInCommand } from './hooks/guards'
 import { requestView, scanEvent, scanView } from './scans'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
-import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readStations, scanWorkOrderLock, workerNames, workerUsers, type Reader, type ScanRow } from './store'
+import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readStations, scanWorkOrderLock, workerNames, workerUsers, type OperationRow, type Reader, type ScanRow } from './store'
 
 /**
  * The decisions on the floor's correction requests (B-W1-42; MES-096; design floor.operation "correction": W1 approval in
@@ -137,6 +141,23 @@ const isInvolved = (involved: ReadonlySet<string> | undefined, ids: readonly str
 /** Is this person someone who took the scan or asked? Read once, before the command: the scan, the ask and their actors do not change. */
 const decidesOwn = (request: CorrectionRequest, decider: Decider): Promise<boolean> => decider.read(async (db) => isInvolved((await involvedIn(db, [request])).get(request.id), decider.ids))
 
+/**
+ * A count corrected while the basket's final check stands: the check, and its release, speaks of the garments as they were counted. A new
+ * count up to the quality step, or after it more scrap or rework or fewer good garments, waits until the release is taken back (or the
+ * basket sent back).
+ */
+async function checkedCount(db: Reader, work: { readonly workOrderId: string; readonly bundle: { readonly id: string; readonly code: string }; readonly operations: readonly OperationRow[]; readonly target: ScanRow; readonly counts: { readonly good: number; readonly scrap: number; readonly rework: number } }): Promise<ScanRefusal | null> {
+  const { bundle, operations, target, counts } = work
+  const worse = counts.scrap + counts.rework > target.scrapQuantity + target.reworkQuantity
+  if (counts.good === target.goodQuantity && !worse) return null
+  const stops = await checkStopsParting(db, { ...bundle, workOrderId: work.workOrderId })
+  if (!stops) return null
+  const checkedAt = passStepOf(basketRoute(operations, (await readEdits(db, [bundle.id])).get(bundle.id) ?? []))
+  const step = operations.find((operation) => operation.id === target.workOrderOperationId)
+  const upToCheck = checkedAt !== null && step !== undefined && step.seq <= checkedAt.seq
+  return upToCheck || worse || counts.good < target.goodQuantity ? stops : null
+}
+
 /** The approval's facts and rule on the reader given: under the command's locks, and once on the floor before a PIN is asked. */
 async function approvalFacts(db: Reader, request: CorrectionRequest, bundle: { readonly id: string; readonly code: string; readonly quantity: number }, own: boolean) {
   const workOrder = (await readHeader(db, request.workOrderId))!
@@ -161,6 +182,8 @@ async function approvalFacts(db: Reader, request: CorrectionRequest, bundle: { r
     // owr-s5-ov-c3 (BLOCKS.md C38): not W1's strict caps — the site's checks over the basket's route (./correction-guards.ts).
     guarded: true,
   })
+  const checked = refusal || !target ? null : await checkedCount(db, { workOrderId: workOrder.id, bundle: { id: bundle.id, code: bundle.code }, operations, target, counts })
+  if (checked) return { workOrder, operations, target, refusal: checked, guards: null }
   const guards = refusal || !target ? null : await correctionGuards(db, { siteId: workOrder.siteId, workOrder, bundle: { id: bundle.id, code: bundle.code, quantity: flow.quantity }, operations, standing: flow.standing, target, counts })
   return { workOrder, operations, target, refusal, guards }
 }

@@ -387,7 +387,8 @@
       "NOT_EARLIER": "Il cesto non è ancora arrivato a questa fase.",
       "PACK_FIRST": "Prima imballalo: Imballato lo rende pronto da spedire.",
       "NOT_A_BASKET": "Questo non è un cesto di questo sito.",
-      "HELD": "Il cesto è in sospeso. Chiedi al capo squadra."
+      "HELD": "Il cesto è in sospeso. Chiedi al capo squadra.",
+      "RELEASED": "Il cesto è rilasciato. Prima riprendi il rilascio, poi rimandalo indietro."
     },
     "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
     "other": "Ora non si può fare. Chiedi al capo squadra.",
@@ -418,6 +419,8 @@
     "CHECK_ON_ITS_PAGE": "Questo cesto si controlla nel Collaudo finale, non qui.",
     "CHECK_POINTS": "Un punto non è ancora stato guardato. Apri le parole senza la tua spunta.",
     "BASKET_RELEASED": "Questo cesto è già rilasciato. Prima riprendi il rilascio.",
+    "CHECK_SIGNED": "Il controllo di questo cesto è firmato. Prima il capo squadra lo rimanda indietro.",
+    "NOTHING_TO_CHECK": "Non resta nessun capo da passare: i conteggi dicono scarto, o una rilavorazione non finita. Chiedi al capo squadra.",
     "RELEASE_UNDO_LATE": "Troppo tardi per annullare qui. La qualità riprende il rilascio in ufficio."
   },
   "anyway": {

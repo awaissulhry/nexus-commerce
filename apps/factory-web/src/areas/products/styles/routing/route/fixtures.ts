@@ -25,7 +25,7 @@ const row = (number: number, name: string, shortName: string, kind: string, tone
 })
 
 export const DEPT_ROWS: readonly DepartmentAnswer[] = Object.freeze([
-  row(7, 'Product design', 'Design', 'ASSEMBLY', 'indigo', 'pen-tool', 1, false),
+  row(7, 'Product design', 'Design', 'FINISHING', 'indigo', 'pen-tool', 1, false),
   row(1, 'Pattern', 'Pattern', 'CUTTING', 'blue', 'ruler', 2, true),
   row(2, 'Cutting', 'Cutting', 'CUTTING', 'orange', 'scissors', 3, true),
   row(8, 'Injection molding', 'Molding', 'ASSEMBLY', 'brown', 'cylinder', 4, false),

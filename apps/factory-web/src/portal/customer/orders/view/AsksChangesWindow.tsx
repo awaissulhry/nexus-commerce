@@ -32,9 +32,11 @@ import './order-tabs.css'
 
 /**
  * Where the order stands for a change (the design's `pre / mid / printed`): a confirmed order is past "pre"; owr-portal-fb (L12; P/rec.js
- * canChangeRows `pre`): a Draft / Sent order (RequestOrderPage) is "pre" — the customer changes it freely until the factory confirms it.
+ * canChangeRows `pre`): an order the factory did not answer yet (RequestOrderPage) is "pre". Sent, the customer takes it back, changes it and
+ * sends it again ("pre"); not sent yet, it changes freely ("draft"); once the factory works on its design it is no longer taken back
+ * ("started"); refused or withdrawn, nothing changes any more.
  */
-export type ChangeStage = 'pre' | 'mid' | 'printed' | 'left'
+export type ChangeStage = 'draft' | 'pre' | 'started' | 'refused' | 'withdrawn' | 'mid' | 'printed' | 'left'
 /** The design's three words: Can change · Needs the factory's yes · Can't change any more. */
 export type ChangeMark = 'can' | 'yes' | 'no'
 
@@ -48,7 +50,11 @@ export function changeStageOf(status: OrderRecord['order']['status']): ChangeSta
 const PARTS = ['lines', 'design', 'promise', 'price', 'delivery'] as const
 type Part = (typeof PARTS)[number]
 const AT: Readonly<Record<ChangeStage, Readonly<Record<Part, ChangeMark>>>> = {
+  draft: { lines: 'can', design: 'can', promise: 'yes', price: 'yes', delivery: 'can' },
   pre: { lines: 'can', design: 'can', promise: 'yes', price: 'yes', delivery: 'can' },
+  started: { lines: 'yes', design: 'yes', promise: 'yes', price: 'yes', delivery: 'yes' },
+  refused: { lines: 'no', design: 'no', promise: 'no', price: 'no', delivery: 'no' },
+  withdrawn: { lines: 'no', design: 'no', promise: 'no', price: 'no', delivery: 'no' },
   mid: { lines: 'yes', design: 'yes', promise: 'yes', price: 'yes', delivery: 'can' },
   printed: { lines: 'yes', design: 'no', promise: 'yes', price: 'yes', delivery: 'can' },
   left: { lines: 'no', design: 'no', promise: 'no', price: 'no', delivery: 'no' },
@@ -60,10 +66,13 @@ const AT: Readonly<Record<ChangeStage, Readonly<Record<Part, ChangeMark>>>> = {
  * customer can only raise in the chat (no change ask while it is partly shipped).
  */
 export function canChangeOf(stage: ChangeStage, seesPrices: boolean, partlyShipped = false): { readonly sentence: string; readonly next: string; readonly parts: readonly { readonly part: Part; readonly now: ChangeMark; readonly next: ChangeMark }[] } {
-  const later: ChangeStage = stage === 'pre' ? 'mid' : stage === 'mid' ? 'printed' : 'left'
+  // No next step and nothing part by part: the sentence says it all.
+  if (stage === 'refused' || stage === 'withdrawn') return { sentence: `changes.can.sentence.${stage}`, next: 'changes.can.next.confirmed', parts: [] }
+  const before = stage === 'draft' || stage === 'pre' || stage === 'started'
+  const later: ChangeStage = before ? 'mid' : stage === 'mid' ? 'printed' : 'left'
   return {
-    sentence: stage === 'pre' ? 'changes.can.sentence.free' : stage === 'left' ? (partlyShipped ? 'changes.can.sentence.partly' : 'changes.can.sentence.left') : 'changes.can.sentence.ask',
-    next: stage === 'pre' ? 'changes.can.next.confirmed' : stage === 'mid' ? 'changes.can.next.printed' : 'changes.can.next.shipped',
+    sentence: stage === 'draft' || stage === 'started' ? `changes.can.sentence.${stage}` : stage === 'pre' ? 'changes.can.sentence.free' : stage === 'left' ? (partlyShipped ? 'changes.can.sentence.partly' : 'changes.can.sentence.left') : 'changes.can.sentence.ask',
+    next: before ? 'changes.can.next.confirmed' : stage === 'mid' ? 'changes.can.next.printed' : 'changes.can.next.shipped',
     parts: PARTS.filter((part) => part !== 'price' || seesPrices).map((part) => ({ part, now: AT[stage][part], next: AT[later][part] })),
   }
 }
@@ -99,15 +108,15 @@ const valueOf = (value: number | string | null): LogValue | null => (typeof valu
 const ASK_TONE: Readonly<Record<ChangeRequest['status'], 'neutral' | 'success' | 'warning' | 'danger'>> = { OPEN: 'warning', COUNTERED: 'warning', ACCEPTED: 'success', REFUSED: 'danger', WITHDRAWN: 'neutral' }
 
 /** "Your agreement": a change waits for your yes · not confirmed yet · the design waits for your approval · agreed. */
-export type AgreementTag = 'waiting' | 'notConfirmed' | 'design' | 'agreed'
+export type AgreementTag = 'waiting' | 'notConfirmed' | 'design' | 'agreed' | 'refused' | 'withdrawn'
 export function agreementOf(order: Pick<OrderRecord['order'], 'reconfirmNeeded' | 'status' | 'design'>): AgreementTag {
   if (order.reconfirmNeeded) return 'waiting'
   if (order.status === 'REQUESTED') return 'notConfirmed'
   if (order.design === 'WAITING_YOU') return 'design'
   return 'agreed'
 }
-const TAG_TONE: Readonly<Record<AgreementTag, SectionTone>> = { waiting: 'yellow', notConfirmed: 'slate', design: 'pink', agreed: 'emerald' }
-const TAG_PILL: Readonly<Record<AgreementTag, 'warning' | 'neutral' | 'info' | 'success'>> = { waiting: 'warning', notConfirmed: 'neutral', design: 'info', agreed: 'success' }
+const TAG_TONE: Readonly<Record<AgreementTag, SectionTone>> = { waiting: 'yellow', notConfirmed: 'slate', design: 'pink', agreed: 'emerald', refused: 'red', withdrawn: 'slate' }
+const TAG_PILL: Readonly<Record<AgreementTag, 'warning' | 'neutral' | 'info' | 'success' | 'danger'>> = { waiting: 'warning', notConfirmed: 'neutral', design: 'info', agreed: 'success', refused: 'danger', withdrawn: 'neutral' }
 const MARK_PILL: Readonly<Record<ChangeMark, 'success' | 'warning' | 'neutral'>> = { can: 'success', yes: 'warning', no: 'neutral' }
 
 export interface AsksChangesModel {
@@ -116,7 +125,7 @@ export interface AsksChangesModel {
   readonly title: string
   /** owr-portal-fb (L12): what the window reads of the order — a confirmed order's record, or a Draft / Sent order's (RequestOrderPage). */
   readonly record: Pick<OrderRecord, 'seesPrices' | 'milestones'> & { readonly order: Pick<OrderRecord['order'], 'status' | 'reconfirmNeeded' | 'design' | 'orderDate'> }
-  /** owr-portal-fb (L12; P/rec.js canChangeRows): the stage of "Can it still change?" when the record's status does not say it (a request: `pre`). */
+  /** owr-portal-fb (L12; P/rec.js canChangeRows): the stage of "Can it still change?" when the record's status does not say it (a request: `draft` · `pre` · `started` · `refused` · `withdrawn`). */
   readonly stage?: ChangeStage
   /** owr-portal-fb (L12; P/rec.js agreementOf "Your order · Sent by <name> · <when>"): the Send of the order, as its ONE log says it; absent: no row. */
   readonly sent?: { readonly at: string; readonly who: LogRow['who'] } | null
@@ -160,7 +169,7 @@ export function AsksChangesBody({ model, actions, onClose }: { model: AsksChange
   const order = model.record.order
   const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7
   const can = canChangeOf(model.stage ?? changeStageOf(order.status), model.record.seesPrices, order.status === 'PARTLY_SHIPPED')
-  const tag = agreementOf(order)
+  const tag = model.stage === 'refused' || model.stage === 'withdrawn' ? model.stage : agreementOf(order)
   const confirmed = order.status !== 'REQUESTED'
   // owr-portal-fb (L12; P/rec.js agreementOf `sent`): "Your order · Sent by <who> · <dd/mm hh:mm>" — who as the ONE log names it (You, a colleague).
   const sender = model.sent ? whoViewOf(model.sent.who) : null
@@ -169,7 +178,7 @@ export function AsksChangesBody({ model, actions, onClose }: { model: AsksChange
     <div className="fw-pord-stack">
       <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} waits={model.waits ? { ...model.waits, ...(onClose ? { onGo: onClose } : {}) } : null} actions={actions} inWindow />
       <Section id="changes-can" title={page('changes.can.title')} icon={<Lock size={16} aria-hidden />} tone="blue" info={page('changes.can.info')} answer={rich(page(can.sentence))}>
-        <table className="fw-pord-cantable">
+        {can.parts.length === 0 ? null : <table className="fw-pord-cantable">
           <thead>
             <tr>
               <th scope="col">{page('changes.can.part')}</th>
@@ -190,7 +199,7 @@ export function AsksChangesBody({ model, actions, onClose }: { model: AsksChange
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>}
       </Section>
       <Section
         id="changes-agreement"

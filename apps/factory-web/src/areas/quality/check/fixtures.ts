@@ -22,7 +22,6 @@ export const waitingRow = (extra: Partial<WaitingRow> = {}): WaitingRow => ({
   team: null,
   department: 'Quality',
   state: 'TO_CHECK',
-  mine: false,
   secondName: false,
   way: { way: 'TILES', why: null, inspectionId: null },
   since: '2026-12-22T08:40:00.000Z',

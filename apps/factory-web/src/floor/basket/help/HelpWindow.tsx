@@ -7,14 +7,14 @@ import { useFloor } from '../../FloorApp'
 import { queuedView } from '../../tasks/shared/queued'
 import { pickDepartment, raiseCall, raisePayload, readCallTypes, uploadCallFile, type CallGroup, type CallTypes, type HelpRead } from './api'
 import { measureVoice } from './media'
-import { mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
+import { mediaName, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
 import { AskedLine } from './view/AskedLine'
 import { ToldLine } from './view/ToldLine'
 
 /**
  * owb-fl8 step 1 + 2 — the container of the Problem window and the Ask window: reads the site's types of the group when it opens,
- * offers the department pick when the phone has none (settle 3), tells the call with ONE tap online first (else saved on this
+ * offers the department pick only after a call that could hang on no station (never before one), tells the call with ONE tap online first (else saved on this
  * phone, the same action under the same id: `andon.call.send`), and after "Something else (voice)" puts the voice note on the new
  * call. A told call closes the window: the red card (or the ask card) on the basket is the answer, once the basket is read again.
  * owr-s5-19 step 11 (look row W-19 (2); P/app.js:220 fask): a told ASK closes the window and the short floating line says "Asked. You see
@@ -45,7 +45,6 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const { departments } = useDepartments(api, { locale: floorLocale })
   const [types, setTypes] = useState<CallTypes | null>(KEPT[group] ?? null)
   const [step, setStep] = useState<WindowStep>({ kind: 'loading' })
-  const [pickedHere, setPickedHere] = useState(false)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [whom, setWhom] = useState<AskTo>(to ?? 'DESIGNER')
   // owr-s5-19 step 11: when this window's ask went (the floating line's moment); null: none.
@@ -70,12 +69,12 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     if (!KEPT[group]) setStep({ kind: 'problem', problem: answer.problem })
   }, [api, group, sessionEnded])
 
-  // On opening: the department first when the phone has none, else the tiles (as soon as the types are there).
+  // On opening: the tiles, as soon as the types are there. No question before a call: the basket says where it is.
   useEffect(() => {
     if (!open) return
     setSavedId(null)
     setWhom(to ?? 'DESIGNER')
-    setStep(needsDepartment(read, pickedHere) ? { kind: 'department' } : { kind: KEPT[group] ? 'tiles' : 'loading' })
+    setStep({ kind: KEPT[group] ? 'tiles' : 'loading' })
     void loadTypes()
   }, [open]) // only when the window opens
 
@@ -111,7 +110,6 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     if (outcome.kind === 'choose') return setStep({ kind: 'station', departmentId, stations: outcome.stations })
     if (outcome.kind === 'none') return setStep({ kind: 'noStation' })
     feedback('success')
-    setPickedHere(true)
     onChanged?.()
     setStep({ kind: types ? 'tiles' : 'loading' })
   }
@@ -143,7 +141,6 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         feedback('success')
         return setStep({ kind: 'already', basketCode: outcome.basketCode })
       case 'department':
-        setPickedHere(false)
         return setStep({ kind: 'department' })
       case 'saved':
         feedback('success')
@@ -190,7 +187,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
       }
       case 'again':
         if (!types) void loadTypes()
-        return setStep(needsDepartment(read, pickedHere) ? { kind: 'department' } : { kind: types ? 'tiles' : 'loading' })
+        return setStep({ kind: types ? 'tiles' : 'loading' })
       case 'close':
         return close()
     }

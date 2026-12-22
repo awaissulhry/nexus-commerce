@@ -156,7 +156,7 @@ describe('F-PR-04 — every number opens Work orders with its filters', () => {
 
   it('Most urgent: each row as the Work orders list says it; "3 of 7 · Show all" opens the list by risk with the page’s filters', () => {
     const [late, waiting, raised] = EVERY_ANSWER.mostUrgent.items.map((row) => urgentLineOf(row, PREFIX, true))
-    expect(late).toMatchObject({ number: 'WO-0311', href: `/w/DEMO/production/work-orders/${encodeURIComponent(EVERY_ANSWER.mostUrgent.items[0]!.id)}`, daysLate: 3, supervisorKey: 'mark.ME', health: { kind: 'health', input: { computed: 'LATE', daysLate: 3 } } })
+    expect(late).toMatchObject({ number: 'WO-0311', href: `/w/DEMO/production/work-orders/${encodeURIComponent(EVERY_ANSWER.mostUrgent.items[0]!.id)}`, late: { why: 'DAY_OVER', days: 3 }, supervisorKey: 'mark.ME', health: { kind: 'health', input: { computed: 'LATE', daysLate: 3 } } })
     expect(late!.customer).toEqual({ kind: 'customer', text: 'Brand Alpha', partyId: ALPHA.id })
     expect(waiting).toMatchObject({ blockedKey: 'blocked.CUSTOMER', supervisorKey: 'mark.SOMEONE_ELSE', waiting: { who: 'BRAND' } })
     expect(raised!.health).toMatchObject({ kind: 'health', input: { computed: 'ON_TIME', raised: { reason: 'MATERIAL_LATE' } } })

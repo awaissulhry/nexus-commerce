@@ -11,10 +11,10 @@ import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } fr
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
+  judgedAgain,
   releasable,
   releaseStops,
   releaseSummary,
-  reversalHolds,
   reversalImpact,
   secondPersonText,
   type SecondPersonReason,
@@ -26,6 +26,8 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { readCells, type LabelHeader } from '../../production/serials/store'
+import { lockBundleForScan } from '../../production/bundles/store'
+import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
 import { holdOnRelease } from '../holds/checks'
 import { releaseBar } from '../inspections-bar' // N33
 import { benchHolds } from './bench-hold'
@@ -38,6 +40,7 @@ import { callerIdentity, qualityNumber, signatureOf } from './inspections'
 import { finalReleaseGate } from '../../compliance/gates/at-steps'
 import { recordRefusals } from '../../compliance/gates/gate'
 import {
+  decidedChecksOf,
   labelsOfCell,
   lockRelease,
   lockSerials,
@@ -50,6 +53,7 @@ import {
   releasedFrom,
   releasedPerCell,
   shippedOfCell,
+  type Makers,
   type ReleaseRow,
   type Reader,
 } from './store'
@@ -59,6 +63,7 @@ import {
  * design ins-release, dec-sod, dec-release, floor.final release). quality.garments.release over the work order: the
  * office (step-up) or the site's floor inspector (PIN); ONE command():
  *
+ *   the basket's scan lock, when the inspection is of ONE basket (does the check still speak of it: basket-check.ts) →
  *   the work order's release lock (the triggers take it too: two releases of one work order read the caps in turn) →
  *   the serials named, FOR UPDATE (a SERIAL style) → the gate (facts.ts cellGate: the cell and lot caps, the serials,
  *   the garment labels, the certificate gate today, the DoC and leaflet, the material lots on hold, who made the
@@ -165,6 +170,8 @@ export interface ReleaseWork {
   readonly header: FinalHeader
   readonly pre: PreRead
   readonly may: ReleaseMay
+  /** The makers of the work order, read in this command already. */
+  readonly makers?: Makers | undefined
 }
 
 /**
@@ -175,6 +182,14 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
   const { context, header, pre, may } = work
   const serialIds = [...new Set(body.serialIds ?? [])]
   const { tx, now } = tools
+  // A check of ONE basket is judged behind the basket's own lock (the scans' lock order, before the release's): a move back of it in
+  // this moment is waited for, and the gate below then reads that the check no longer speaks of it.
+  const judged = (await readInspection(tx, body.inspectionId))!
+  if (judged.bundleId) {
+    await scanWorkOrderLock(tx, context.tenantId, header.id)
+    await lockBundleForScan(tx, judged.bundleId)
+    await lockBundleScans(tx, context.tenantId, header.siteId, judged.bundleId)
+  }
   await lockRelease(tx, context.tenantId, header.id)
   if (serialIds.length > 0) await lockSerials(tx, serialIds)
   // B-W2a-F1 hook (quality/holds checks.ts): a hold of the work order or of a serial named, or the work order ON_HOLD, in
@@ -195,6 +210,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
     today: businessDate(now),
+    makers: work.makers,
   })
   const inside = releaseStops(gate.checks, may(gate.facts.tracking))
   if (inside.stops.length > 0) throw new ReleaseRefusedError(gate.checks)
@@ -254,8 +270,9 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
 export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
   const reversals = await readReversals(db, { releaseId: row.id })
   const reversed = reversals.reduce((sum, entry) => sum + entry.quantity, 0)
-  const passedAfter = (await readWorkOrderInspections(db, row.workOrderId)).filter((entry) => entry.status === 'PASSED' && entry.decidedAt).map((entry) => entry.decidedAt!)
-  const held = reversals.filter((entry) => reversalHolds(entry.reversedAt, passedAfter)).reduce((sum, entry) => sum + entry.quantity, 0)
+  const checks = reversals.length === 0 ? [] : await decidedChecksOf(db, await readWorkOrderInspections(db, row.workOrderId))
+  const holds = (entry: (typeof reversals)[number]) => !judgedAgain({ since: entry.reversedAt, bundleId: row.bundleId, workOrderSizeId: row.workOrderSizeId, garments: entry.quantity }, checks)
+  const held = reversals.filter(holds).reduce((sum, entry) => sum + entry.quantity, 0)
   const certificates = row.certificateIds.length ? await db.certificate.findMany({ where: { id: { in: row.certificateIds } }, select: { id: true, number: true, standard: true, ppeClass: true, status: true, validTo: true } }) : []
   const serials = await db.garmentSerial.findMany({ where: { releaseId: row.id }, select: { id: true, serial: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
   const reasons = (row.secondPersonReasons ?? []) as SecondPersonReason[]
@@ -266,6 +283,8 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
     workOrderId: row.workOrderId,
     number,
     workOrderSizeId: row.workOrderSizeId,
+    /** The one basket it released (taken back whole); null: garments of a lot. */
+    bundleId: row.bundleId,
     inspectionId: row.inspectionId,
     companyId: row.companyId,
     siteId: row.siteId,
@@ -292,7 +311,7 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
       reversedById: entry.reversedById,
       reversedByWorkerId: entry.reversedByWorkerId,
       reversedAt: toUtcIso(entry.reversedAt),
-      onHold: reversalHolds(entry.reversedAt, passedAfter),
+      onHold: holds(entry),
     })),
     note: row.note,
   }
@@ -377,7 +396,9 @@ function readOnce<Db extends Reader>(db: Db): Db {
   return new Proxy(db, {
     get(client, model) {
       const delegate = Reflect.get(client, model) as unknown
-      if (typeof model !== 'string' || model.startsWith('$') || !delegate || typeof delegate !== 'object') return delegate
+      // A raw read ($queryRaw: the makers) runs on the client itself.
+      if (typeof model === 'string' && model.startsWith('$') && typeof delegate === 'function') return delegate.bind(client) as unknown
+      if (typeof model !== 'string' || !delegate || typeof delegate !== 'object') return delegate
       return new Proxy(delegate, {
         get(target, method) {
           const read = Reflect.get(target, method) as unknown
@@ -420,7 +441,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
     const makers = await makersOf(db, header.id)
     const cellViews = []
     for (const cell of cells) {
-      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, today: today() })
+      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, today: today(), makers })
       const counts = (await releasedPerCell(db, [cell.id])).get(cell.id)!
       cellViews.push({
         workOrderSizeId: cell.id,

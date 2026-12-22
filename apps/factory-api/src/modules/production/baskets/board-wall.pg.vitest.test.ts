@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -66,6 +68,8 @@ const SESSIONS: Record<string, SessionContext> = {
   onlyP2: office(['workorders.view', 'orders.manage', 'files.upload', 'files.manage'], [A.p2]),
   lead: floorAt(A.phone, A.lead, ['floor.work', 'floor.lead', 'production.scan']),
   worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan']),
+  // Reads every page that says late: the board, Teams, Production › Overview and Today.
+  office: office(['workorders.view', 'orders.view', 'orders.manage', 'home.view']),
 }
 
 type Json = Record<string, any>
@@ -689,5 +693,69 @@ describe('owr-a-f8s — every card says hand, next, since and qualityDone; the f
       }
       expect(pathsOf(board).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!) && !STEP_COUNT.test(path))).toEqual([])
     }
+  })
+})
+
+describe('late is one rule on every page: the promised day is over, or the floor says it will be', () => {
+  const day = (days: number) => plusDays(businessDate(new Date()), days)
+  let order: { id: string; number: string }
+  /** A basket on Ready to ship is finished, so its order's day says nothing of it: an earlier test may have put the second one there. */
+  let otherIsReady = false
+  const promise = (date: string) => tidy('UPDATE "SalesOrder" SET "promiseDate" = $2::date, status = \'IN_PRODUCTION\' WHERE id = $1', [order.id, date])
+
+  /** What each page says of the order, its work order and its two baskets. */
+  const said = async () => {
+    const board = await ok('office', 'GET', '/production/baskets/board')
+    otherIsReady = (board.readyToShip as Json[]).some((row) => row.bundleId === A.bundle2)
+    const cards = cardsOf(board)
+    const card = (id: string) => cards.find((row) => row.bundleId === id)!
+    const teams = await ok('office', 'GET', `/production/teams/board?siteId=${A.siteA1}`)
+    const listed = (teams.columns as Json[]).flatMap((column) => column.orders as Json[]).find((row) => row.orderId === order.id)!
+    const overview = await ok('office', 'GET', `/production/overview?siteId=${A.siteA1}&limit=50`)
+    const urgent = (overview.mostUrgent.items as Json[]).find((row) => row.id === A.wo1)
+    const today = await ok('office', 'GET', '/home/today?kind=ORDER_PROMISE&limit=50')
+    const row = JSON.stringify((today.items as Json[]).find((item) => item.record.id === order.id) ?? null)
+    return {
+      basket: card(A.bundle1).lateBy,
+      flag: card(A.bundle1).flags.late,
+      other: card(A.bundle2).lateBy,
+      team: [listed.late, listed.lateBy],
+      work: urgent?.risk ? [urgent.risk.state, urgent.risk.daysLate, urgent.risk.floorSays] : null,
+      today: row.includes('The floor says') ? 'floor' : /days? late: it was promised/.test(row) ? 'day' : null,
+    }
+  }
+
+  beforeAll(async () => {
+    order = (await admin<{ id: string; number: string }>(`SELECT o.id, o.number FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."orderId" = o.id JOIN "WorkOrderSize" s ON s."salesOrderLineId" = l.id JOIN "Bundle" b ON b."workOrderSizeId" = s.id WHERE b.id = $1`, [A.bundle1]))[0]!
+    await tidy('DELETE FROM "FloorLateWarning" WHERE "workOrderId" = $1', [A.wo1])
+    // The work order still carries an old day; the customer was promised a later one: that one counts.
+    await tidy('UPDATE "WorkOrder" SET "dueDate" = $2::date WHERE id = $1', [A.wo1, day(-6)])
+    await promise(day(20))
+  })
+
+  it('a new promise counts, not the old day of the work order: nobody says late', async () => {
+    expect(await said()).toMatchObject({ basket: null, flag: false, other: null, team: [false, null], today: null })
+    expect((await said()).work?.[0] ?? 'NOT_URGENT').not.toBe('LATE')
+  })
+
+  it('the floor says two days: the basket, its order, its work order and Today say so; the other basket is not late', async () => {
+    const told = await ok('lead', 'POST', '/production/baskets/late', { bundleIds: [A.bundle1], days: 2, reason: 'MATERIAL', clientEventId: `late-${run}-rule` }, 201)
+    const floor = { why: 'FLOOR_SAYS', days: 2 }
+    expect(await said()).toEqual({ basket: floor, flag: true, other: null, team: [true, floor], work: ['LATE', null, 2], today: 'floor' })
+    const marked = cardsOf(await ok('office', 'GET', `/production/baskets/board?f=${encodeURIComponent('mark:LATE')}`)).map((card) => card.bundleId)
+    expect(marked).toContain(A.bundle1)
+    expect(marked).not.toContain(A.bundle2)
+
+    // The day is over: that goes before what the floor says, for every basket still in work.
+    await promise(day(-4))
+    const over = { why: 'DAY_OVER', days: 4 }
+    const after = await said()
+    expect(after).toEqual({ basket: over, flag: true, other: otherIsReady ? null : over, team: [true, over], work: ['LATE', 4, null], today: 'day' })
+
+    // "The date holds" answers the floor; it does not make a day that is over good again.
+    await ok('office', 'POST', `/production/baskets/late/${told.warnings[0].id}/answer`, { state: 'KEPT' })
+    expect(await said()).toEqual(after)
+    // The Work orders list behind the overview's number finds it by the same rule.
+    expect(((await ok('office', 'GET', '/production/work-orders?late=true&limit=50')).workOrders as Json[]).map((row) => row.id)).toContain(A.wo1)
   })
 })

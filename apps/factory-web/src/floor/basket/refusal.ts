@@ -67,6 +67,8 @@ export const FLOOR_REFUSALS = [
   'CHECK_ON_ITS_PAGE',
   'CHECK_POINTS',
   'BASKET_RELEASED',
+  'CHECK_SIGNED',
+  'NOTHING_TO_CHECK',
   'RELEASE_UNDO_LATE',
 ] as const
 export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]

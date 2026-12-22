@@ -6,7 +6,7 @@ import { inOrder, type TriggerEvent } from '@nexus/factory-domain/quality/trigge
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { chipLabels, chipsOf, chipViews } from '../plans/store'
-import { lotSubjects, workOrderFacts, workshopSubject } from './facts'
+import { libraryOperationsOf, lotSubjects, STEP_OPERATION, workOrderFacts, workshopSubject } from './facts'
 import { becauseWords, officeOf, plansOf, TRIGGER_COLUMNS, type Db, type PlanFacts } from './store'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 
@@ -43,9 +43,9 @@ async function subjectOf(db: Db, query: PickQuery): Promise<PickSubject | null> 
   if (query.workOrderId) {
     const work = (await workOrderFacts(db, [query.workOrderId])).get(query.workOrderId)
     if (!work) return null
-    const operation = query.workOrderOperationId ? await db.workOrderOperation.findFirst({ where: { id: query.workOrderOperationId, workOrderId: work.id }, select: { operationId: true } }) : null
+    const operation = query.workOrderOperationId ? await db.workOrderOperation.findFirst({ where: { id: query.workOrderOperationId, workOrderId: work.id }, select: STEP_OPERATION }) : null
     if (query.workOrderOperationId && !operation) return null
-    return { companyId: work.companyId, siteId: work.siteId, facts: { STYLE: [work.styleId], CATEGORY: work.productType ? [work.productType] : [], CUSTOMER: [...work.customerIds], ...(operation ? { OPERATION: operation.operationId ? [operation.operationId] : [] } : {}) } }
+    return { companyId: work.companyId, siteId: work.siteId, facts: { STYLE: [work.styleId], CATEGORY: work.productType ? [work.productType] : [], CUSTOMER: [...work.customerIds], ...(operation ? { OPERATION: libraryOperationsOf([operation]) } : {}) } }
   }
   throw new ValidationError("Name what is inspected: a lot, a workshop's receipt or a work order.", [{ path: 'query/lotId', message: "Name what is inspected: a lot, a workshop's receipt or a work order." }])
 }

@@ -30,11 +30,13 @@ import {
   kindHeld,
   NEW_KINDS,
   returnProblems,
+  isBasketRelease,
   isSerialRelease,
   newProblems,
   partyName,
   reverseProblems,
   reversibleSerials,
+  takenBack,
   ruleChanged,
   ruleLoosens,
   ruleProblems,
@@ -745,7 +747,8 @@ export function ReverseModal({
   }
   useSubmitKey(open, submit)
   const serial = detail ? isSerialRelease(detail.release) : false
-  const quantity = serial ? draft.serialIds.length : Number(draft.quantity) || 0
+  const basket = detail ? isBasketRelease(detail.release) : false
+  const quantity = detail ? takenBack(draft, detail).quantity : 0
   const reasons = useMemo(() => REVERSAL_REASONS.map((code) => ({ value: code, label: t(`reason.${code}`) })), [t])
   return (
     <Modal
@@ -774,9 +777,11 @@ export function ReverseModal({
             </ul>
           </Banner>
           <p className="fw-q-hint">{t('reverse.onePerson')}</p>
+          {/* One basket: whole, so nothing is counted or picked. */}
+          {basket && <p>{t('reverse.whole', { count: detail.reverseImpact.reversible })}</p>}
           {serial ? (
             <>
-              <fieldset className="fw-q-choices">
+              {!basket && <fieldset className="fw-q-choices">
                 <legend>
                   <strong>{t('reverse.serials')}</strong>
                 </legend>
@@ -791,7 +796,7 @@ export function ReverseModal({
                     label={<span className="fw-q-code">{serialRow.serial}</span>}
                   />
                 ))}
-              </fieldset>
+              </fieldset>}
               <fieldset className="fw-q-choices">
                 <legend>
                   <strong>{t('reverse.serialsTo')}</strong>
@@ -800,7 +805,7 @@ export function ReverseModal({
                 <RadioCard name="serials-to" checked={draft.serialsTo === 'VOID'} selected={draft.serialsTo === 'VOID'} onChange={() => onDraft({ ...draft, serialsTo: 'VOID' })} title={t('reverse.toVoid')} description={t('reverse.toVoidHint')} />
               </fieldset>
             </>
-          ) : (
+          ) : basket ? null : (
             <Field label={t('reverse.quantity')} hint={t('reverse.quantityHint', { count: detail.reverseImpact.reversible })} required>
               <Input size="sm" inputMode="numeric" value={draft.quantity} onChange={(event) => onDraft({ ...draft, quantity: event.target.value })} />
             </Field>

@@ -235,10 +235,12 @@ export async function seed(context: SeedContext): Promise<InspectionPlansSeed> {
           select: { id: true },
         })
       }
+      // The first piece is checked at stitching: the seed's own sewing operation, and the one a route picks with the department Stitching.
+      const stitching = [id('product:operation:SEW'), `ffffffff${id('product:operation:DEPT-4').slice(8)}`].map((value) => ({ kind: 'OPERATION', value }))
       await tx.inspectionTrigger.createMany({
         data: [
           { id: firstId('inspection-plans:trigger:receipt'), companyId: companyA, sortOrder: 10, event: InspectionTriggerEvent.GOODS_RECEIPT, appliesTo: [{ kind: 'MATERIAL', value: itemId }], planId: planIds.incoming, frequency: InspectionFrequency.EVERY_LOT, ...by },
-          { id: id('inspection-plans:trigger:bundle'), companyId: companyA, sortOrder: 20, event: InspectionTriggerEvent.BUNDLE_SCAN, appliesTo: [{ kind: 'OPERATION', value: id('product:operation:SEW') }], planId: planIds.inLine, frequency: InspectionFrequency.FIRST_PIECE, ...by },
+          { id: id('inspection-plans:trigger:bundle'), companyId: companyA, sortOrder: 20, event: InspectionTriggerEvent.BUNDLE_SCAN, appliesTo: stitching, planId: planIds.inLine, frequency: InspectionFrequency.FIRST_PIECE, ...by },
           { id: id('inspection-plans:trigger:operation'), companyId: companyA, sortOrder: 30, event: InspectionTriggerEvent.OPERATION_FINISHED, planId: planIds.inLine, frequency: InspectionFrequency.PERCENT_OF_OPERATIONS, frequencyValue: 10, ...by },
         ],
       })

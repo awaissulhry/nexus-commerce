@@ -3,7 +3,7 @@ import { placeOf, stuckOf, type PlaceFacts } from '../bundles/where'
 import { DEFAULT_GUARD_SETTINGS, guardFindings, type GuardFacts } from '../guards/rules'
 import { standingKey, type ScanFact, type ScanOperation } from '../scans/rules'
 import { wipOf } from '../scans/wip'
-import { isQualitySendBack, MAX_BASKETS_PER_ACT, moveDecision, noQualityLeft, PACK_FIRST_CODE, packFirstCheck, routeEditDecision, stayWords, stepOfDepartment, undoDecision, type MoveBasketFacts } from './moves'
+import { bringsWork, isQualitySendBack, MAX_BASKETS_PER_ACT, moveDecision, noQualityLeft, PACK_FIRST_CODE, packFirstCheck, routeEditDecision, stayWords, stepOfDepartment, undoDecision, type MoveBasketFacts } from './moves'
 import { basketPlace, type MoveFact } from './place'
 import { basketRoute, type RouteEditFact } from './route'
 
@@ -109,6 +109,17 @@ describe('routeEditDecision, noQualityLeft, stepOfDepartment', () => {
     expect(stepOfDepartment(route, departmentOf, 'd5')?.id).toBe('qc')
     expect(stepOfDepartment(basketRoute(OPS, [{ kind: 'SKIP', operationId: 'qc' }]), departmentOf, 'd5', { skipped: true })?.id).toBe('qc')
     expect(stepOfDepartment(route, departmentOf, 'd9')).toBeNull()
+  })
+})
+
+describe('bringsWork: a route edit that brings work on the garment back never goes behind a final check', () => {
+  it('a step of making added or put back; not one skipped, nor another look or bag', () => {
+    expect(bringsWork('ADD', { workCentreKind: 'FINISHING' })).toBe(true)
+    expect(bringsWork('PUT_BACK', { workCentreKind: 'SEWING' })).toBe(true)
+    // A step whose kind nobody read counts as work.
+    expect(bringsWork('ADD', {})).toBe(true)
+    expect(bringsWork('SKIP', { workCentreKind: 'SEWING' })).toBe(false)
+    expect([bringsWork('ADD', { workCentreKind: 'INSPECTION' }), bringsWork('PUT_BACK', { workCentreKind: 'PACKING' }), bringsWork('ADD', undefined)]).toEqual([false, false, false])
   })
 })
 

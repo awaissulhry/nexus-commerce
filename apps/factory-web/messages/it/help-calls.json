@@ -231,7 +231,9 @@
     "SOLVED": "Risolta",
     "CANCELLED": "Annullata",
     "sentBy": "Da {who} a {station}",
-    "sentFrom": "Dalla postazione {station}"
+    "sentFrom": "Dalla postazione {station}",
+    "sentByPlace": "Da {who} · {place}",
+    "sentPlace": "{place}"
   },
   "coming": {
     "SEEN": "{who} · {team} · l'ha vista",
@@ -290,7 +292,8 @@
     "problemHint": "Ciò che il tecnico deve sapere. Nessun nome.",
     "prefill": "Chiamata di aiuto dalla postazione {station} ({line}): {type}.",
     "prefillNoLine": "Chiamata di aiuto dalla postazione {station}: {type}.",
-    "do": "Apri intervento"
+    "do": "Apri intervento",
+    "prefillPlace": "Chiamata di aiuto, {place}: {type}."
   },
   "machine": {
     "RUNNING": "in funzione",

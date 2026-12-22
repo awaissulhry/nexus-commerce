@@ -25,6 +25,7 @@ import { releaseHeld, RUSH_CHOICES, SHIFT_NAMESPACE, travellersHeld, travellersH
 import { ReleaseReview } from '../every-shift/view/ReleaseReview'
 import '../../_shared/production.css'
 // ---- F-PR-03: the list by risk (Customer with its orders and POs, Stage, Done, Health, Waiting on, Blocked by; filters, groups) ----
+import { lateKeyOf, lateOfRisk } from '../../../../lib/production/late'
 import { HealthPill } from '../../../../lib/production/view/HealthPill'
 import { WaitingOnPill } from '../../../../lib/production/view/WaitingOnPill'
 // N33: the filter bar above the grid (customer, order, status, department, team, product, deadline, waits for, health …).
@@ -285,17 +286,19 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
       const cell = customerUrgencyCellOf(data)
       return cell ? <Tag tone={cell.tone}>{tw(cell.key, cell.params)}</Tag> : <span>—</span>
     }
-    const DueCell = ({ data }: ICellRendererParams<WorkOrderRow>) =>
-      data ? (
-        data.dueDate ? (
+    const DueCell = ({ data }: ICellRendererParams<WorkOrderRow>) => {
+      const late = lateOfRisk(data?.risk)
+      return data ? (
+        data.dueDate || late ? (
           <span className="fw-pr-inline">
-            {formatDate(`${data.dueDate}T12:00:00Z`, { locale })}
-            {data.daysLate !== null && data.daysLate > 0 && <Tag tone="danger">{t('list.daysLate', { count: data.daysLate })}</Tag>}
+            {data.dueDate ? formatDate(`${data.dueDate}T12:00:00Z`, { locale }) : '—'}
+            {late ? <Tag tone="danger">{t(lateKeyOf('late', late), { count: late.days })}</Tag> : null}
           </span>
         ) : (
           <span>—</span>
         )
       ) : null
+    }
     const PriorityCell = ({ data }: ICellRendererParams<WorkOrderRow>) =>
       data ? (
         <span className="fw-pr-inline">

@@ -152,6 +152,11 @@ describe("a site's structure: lines, work centres, stations (SCR-009)", () => {
     expect(await admin('SELECT "siteId", "basketsAtPrint", "scanSubject"::text AS subject FROM "ProductionSettings" WHERE "siteId" = ANY($1::uuid[])', [[site.id, siteA]])).toEqual([{ siteId: site.id, basketsAtPrint: true, subject: 'WORKER' }])
     expect(await admin(`SELECT action, after FROM "AuditLog" WHERE "recordType" = 'ProductionSettings' AND "recordId" = $1`, [site.id])).toEqual([{ action: 'org.createSite', after: { basketsAtPrint: true } }])
 
+    // A plant works out what to buy every morning from its first day; a warehouse and a site made before keep what they had.
+    const { site: plant } = await ok('scoped', 'POST', '/org/sites', { companyId: companyA, code: 'pa3', name: 'Stabilimento Prova', kind: 'PLANT' })
+    expect(await admin('SELECT "siteId", "scheduledRunTime" AS at FROM "PlanningSettings" WHERE "siteId" = ANY($1::uuid[])', [[site.id, plant.id, siteA]])).toEqual([{ siteId: plant.id, at: '05:00' }])
+    expect(await admin(`SELECT action FROM "AuditLog" WHERE "recordType" = 'PlanningSettings' AND "recordId" = $1`, [plant.id])).toEqual([{ action: 'org.createSite' }])
+
     const { line } = await ok('admin', 'POST', `/org/sites/${siteA}/lines`, { code: 'L1', name: 'Linea cucito 1' })
     const { workCentre } = await ok('admin', 'POST', `/org/sites/${siteA}/work-centres`, { code: 'SEW', name: 'Cucito', kind: 'SEWING' })
     const { station } = await ok('admin', 'POST', `/org/sites/${siteA}/stations`, { code: 'SEW-01', name: 'Postazione 1', workCentreId: workCentre.id, lineId: line.id })

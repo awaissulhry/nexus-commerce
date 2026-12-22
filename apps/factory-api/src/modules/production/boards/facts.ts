@@ -9,6 +9,7 @@ import { laneKey } from '@nexus/factory-domain/production/reports/daily'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
 import { BUNDLE_COLUMNS } from '../bundles/store'
 import { MAX_TRACKED } from '../bundles/tracked'
+import { maybeFromLines, maybeFromStations, sendersOf } from '../calls/store'
 import { stationsOf, stuckLimitsOf, trackBundles, type Tracked } from '../bundles/track'
 import { readDaily, type ReportSite } from '../reports/daily'
 import { downtimeReasons, reasonWordsOf, targetsOf, type LineRow, type Reader, type ReasonRow, type TargetRow } from './store'
@@ -81,7 +82,10 @@ export async function lineDays(db: Reader, site: ReportSite, lines: readonly Lin
   const targets = await targetsOf(db, lineIds, day)
   const calendars = await workingCalendarsFor(db, lineIds.map((id) => ({ scope: 'LINE' as const, id })), { from: day, to: day })
   const range = businessDayRange(day, site.timezone)
-  const calls = await db.helpCall.findMany({ where: { lineId: { in: lineIds }, sentAt: { gte: range.start, lt: range.end } }, select: { lineId: true, sentAt: true } })
+  // The calls sent from these lines' stations: one that only hangs on such a station happened somewhere else.
+  const sent = await db.helpCall.findMany({ where: { AND: [maybeFromLines(site.id, lineIds), { sentAt: { gte: range.start, lt: range.end } }] }, select: { siteId: true, stationId: true, lineId: true, note: true, sentAt: true } })
+  const senderOf = await sendersOf(db, sent)
+  const calls = sent.map((call) => ({ lineId: senderOf(call).lineId, sentAt: call.sentAt }))
 
   const days = lines.map((line) => {
     const calendar = calendars.get(ownerKey({ scope: 'LINE', id: line.id }))?.calendar
@@ -174,11 +178,14 @@ export async function waitingOfSite(db: Reader, siteId: string, now: Date, lineI
 
 /** The line's ACTIVE stations by code, each with its call state and whether a machine at it is down (never who). */
 export async function stationStates(db: Reader, lineId: string) {
-  const stations = await db.station.findMany({ where: { lineId, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  const stations = await db.station.findMany({ where: { lineId, status: 'ACTIVE' }, select: { id: true, code: true, name: true, siteId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
   const stationIds = stations.map((station) => station.id)
-  const open = stationIds.length
-    ? await db.helpCall.findMany({ where: { stationId: { in: stationIds }, status: { in: [...OPEN_CALL_STATUSES] as CallStatus[] } }, select: { stationId: true, status: true, type: { select: { kind: true } } } })
+  // Only a call whose sender stands there makes a station call for help: whoever reads the board runs to that station.
+  const sent = stations[0]
+    ? await db.helpCall.findMany({ where: { AND: [maybeFromStations(stations[0].siteId, stationIds), { status: { in: [...OPEN_CALL_STATUSES] as CallStatus[] } }] }, select: { siteId: true, stationId: true, lineId: true, note: true, status: true, type: { select: { kind: true } } } })
     : []
+  const senderOf = await sendersOf(db, sent)
+  const open = sent.map((call) => ({ stationId: senderOf(call).stationId, status: call.status, type: call.type }))
   const down = stationIds.length ? await db.machine.findMany({ where: { stationId: { in: stationIds }, status: { in: [...MACHINE_DOWN_STATUSES] } }, select: { stationId: true } }) : []
   const downAt = new Set(down.map((machine) => machine.stationId))
   return stations.map((station) => {

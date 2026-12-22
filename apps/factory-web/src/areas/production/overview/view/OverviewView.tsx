@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, Menu, MetricStrip, SummaryTable } from '@nexu
 import { Button, Pill, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { formatDate, formatNumber, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { lateKeyOf } from '../../../../lib/production/late'
 import { HealthPill } from '../../../../lib/production/view/HealthPill'
 import { WaitingOnPill } from '../../../../lib/production/view/WaitingOnPill'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -351,7 +352,7 @@ function urgentCells(line: UrgentLine, model: OverviewModel, actions: OverviewAc
     <span key="s" className="fw-pr-ellipsis">
       {line.style}
     </span>,
-    <DueCell key="d" dueDate={line.dueDate} daysLate={line.daysLate} />,
+    <DueCell key="d" dueDate={line.dueDate} late={line.late} />,
     <HealthCellOf key="h" line={line} />,
     <WaitingOnPill key="w" face="office" who={line.waiting.who} since={line.waiting.since} now={model.now} />,
     <BlockedCell key="b" blockedKey={line.blockedKey} />,
@@ -360,13 +361,13 @@ function urgentCells(line: UrgentLine, model: OverviewModel, actions: OverviewAc
   ]
 }
 
-function DueCell({ dueDate, daysLate }: { dueDate: string | null; daysLate: number | null }) {
+function DueCell({ dueDate, late }: { dueDate: string | null; late: UrgentLine['late'] }) {
   const t = useT('production')
   const locale = useLocale()
   return (
     <span className="fw-pr-inline">
       {dueDate ? formatDate(`${dueDate}T12:00:00Z`, { locale }) : '—'}
-      {daysLate ? <Tag tone="danger">{t('list.daysLate', { count: daysLate })}</Tag> : null}
+      {late ? <Tag tone="danger">{t(lateKeyOf('late', late), { count: late.days })}</Tag> : null}
     </span>
   )
 }

@@ -62,7 +62,7 @@ const A = {
   profileStd: id('inspection-plans:aql:AQL-STD'),
 }
 /** The library operations a rule's chip names (the work order's own operations copy them). */
-const LIBRARY = { sew: id('product:operation:SEW'), qc: id('product:operation:QC'), pack: id('product:operation:PACK') }
+const LIBRARY = { sew: id('product:operation:SEW'), qc: id('product:operation:QC'), pack: id('product:operation:PACK'), stitching: `ffffffff${id('product:operation:DEPT-4').slice(8)}` }
 let leatherLot = ''
 let leatherItem = ''
 
@@ -166,8 +166,8 @@ describe('"When inspections are created": the ordered rules (QHS-010)', () => {
     const [receipt, , share] = list.rules
     expect(receipt.appliesTo).toEqual([expect.objectContaining({ kind: 'MATERIAL', value: leatherItem, kindWords: { it: 'Materiale', en: 'Material' } })])
     expect(receipt.plan).toMatchObject({ id: A.incoming, stage: 'INCOMING', approved: { id: A.vIncoming1, number: 1 } })
-    // The practice first-piece rule names its step (sewing): no other step waits for a first piece.
-    expect(list.rules[1].appliesTo).toEqual([expect.objectContaining({ kind: 'OPERATION', value: LIBRARY.sew })])
+    // The practice first-piece rule names its step (stitching, by the seed's operation and by the department's): no other step waits.
+    expect(list.rules[1].appliesTo).toEqual([expect.objectContaining({ kind: 'OPERATION', value: LIBRARY.sew }), expect.objectContaining({ kind: 'OPERATION', value: LIBRARY.stitching })])
     expect(share.frequencyWords).toEqual({ it: '10% delle operazioni', en: '10% of operations' })
     expect(share.eventWords).toEqual({ it: 'Operazione finita', en: 'Operation finished' })
     expect(receipt.opened).toEqual({ last30Days: 0, lastAt: null })
@@ -358,6 +358,22 @@ describe('the preview of the last month', () => {
     const firstPlace = (await ok('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, position: 1 })).preview
     expect(firstPlace).toMatchObject({ considered: n, fits: n, earlier: 0, opened })
     expect(firstPlace.words.it).toBe(`Questa regola avrebbe creato ${opened} ${opened === 1 ? 'ispezione' : 'ispezioni'} nell'ultimo mese (${firstPlace.from} – ${firstPlace.to}): ${n} su ${n} operazioni finite su un pacco le corrispondono.`)
+    // A step the rule names: the bundles finished at it fit, and no other. A work order's planned step says its operation of the library
+    // through its route, a step added by hand by itself: read both ways, else a rule that names its step would never apply.
+    const atQc = Number(
+      (
+        await admin<{ n: string }>(
+          `SELECT count(DISTINCT (s."bundleId", s."workOrderOperationId"))::text AS n FROM "OperationScan" s
+             JOIN "WorkOrderOperation" o ON o."tenantId" = s."tenantId" AND o.id = s."workOrderOperationId"
+             LEFT JOIN "RoutingOperation" r ON r."tenantId" = o."tenantId" AND r."revisionId" = o."styleRevisionId" AND r.seq = o."routingSeq"
+            WHERE s."tenantId" = $1 AND s.kind = 'REPORT' AND s."serverTime" >= now() - interval '30 days' AND s."serverTime" < now() AND COALESCE(r."operationId", o."operationId") = $2`,
+          [A.tenant, LIBRARY.qc],
+        )
+      )[0]!.n,
+    )
+    expect(atQc).toBeGreaterThanOrEqual(2)
+    expect(atQc).toBeLessThan(n)
+    expect((await ok('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, position: 1, appliesTo: [{ kind: 'OPERATION', value: LIBRARY.qc }] })).preview).toMatchObject({ considered: n, fits: atQc })
     // A chip that fits nothing; a refusal; a person without the right.
     expect((await ok('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, position: 1, appliesTo: [{ kind: 'CATEGORY', value: 'GLOVES' }] })).preview).toMatchObject({ fits: 0, opened: 0 })
     expect(paths(await refused('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, event: 'RETURN_RECEIVED' }, 400))).toEqual(['body/event'])

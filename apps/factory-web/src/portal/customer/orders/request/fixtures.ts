@@ -57,14 +57,14 @@ const madeUpLines = {
 }
 
 /** A made-up draft record (the ONE schema of lib/order-draft parses it, as the live read). */
-export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean; takeBack?: boolean; send?: boolean; /** owr-portal-fb: two made-up lines, the mockup on the first. */ lines?: boolean } = {}): DraftRecord {
+export function draftOf(over: { status?: 'DRAFT' | 'SENT' | 'REFUSED' | 'WITHDRAWN'; reason?: string | null; seesPrices?: boolean; takeBack?: boolean; send?: boolean; /** owr-portal-fb: two made-up lines, the mockup on the first. */ lines?: boolean } = {}): DraftRecord {
   const status = over.status ?? 'DRAFT'
   return recordSchema.parse({
     request: {
       id: ID,
-      number: status === 'SENT' ? 'RQ-2026-0042' : null,
+      number: status !== 'DRAFT' ? 'RQ-2026-0042' : null,
       // owr-s2-22: a Sent order's own number (given at its first Send); a draft none (D7).
-      yourNumber: status === 'SENT' ? { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } } : null,
+      yourNumber: status !== 'DRAFT' ? { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } } : null,
       status,
       source: 'PICKER',
       customerRef: 'PO-ALPHA-118',
@@ -74,8 +74,9 @@ export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean;
       currency: 'EUR',
       createdAt: '2026-11-20T09:00:00.000Z',
       updatedAt: '2026-11-21T10:00:00.000Z',
-      sentAt: status === 'SENT' ? '2026-11-21T10:00:00.000Z' : null,
-      decidedAt: null,
+      sentAt: status !== 'DRAFT' ? '2026-11-21T10:00:00.000Z' : null,
+      decidedAt: status === 'REFUSED' ? '2026-11-22T10:00:00.000Z' : null,
+      refuseReason: status === 'REFUSED' ? (over.reason === undefined ? 'We do not make kids’ sizes in this leather.' : over.reason) : null,
       salesOrder: null,
       quote: null,
       version: 4,
@@ -116,6 +117,7 @@ function lookOf(record: DraftRecord, frame: ReturnType<typeof requestFrameOf>, l
     delivery: requestDeliveryOf(record),
     currency: record.request.currency,
     remake: null,
+    newOrderHref: frame.closed ? `${PREFIX}/orders/new` : null,
     agreedHref: frame.seesPrices ? `${PREFIX}/agreed-prices` : null,
     pricesHref: frame.seesPrices ? `${PREFIX}/prices` : null,
     held: null,
@@ -129,7 +131,7 @@ function lookOf(record: DraftRecord, frame: ReturnType<typeof requestFrameOf>, l
   }
 }
 
-function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesPrices?: boolean; designer?: boolean; refused?: boolean; asks?: boolean } = {}): CustomerCaseBuilder {
+function requestCase(input: { status?: 'DRAFT' | 'SENT' | 'REFUSED' | 'WITHDRAWN'; tab?: RequestTab; seesPrices?: boolean; designer?: boolean; refused?: boolean; asks?: boolean } = {}): CustomerCaseBuilder {
   return (locale) => {
     const t = words(locale)
     const record = draftOf({ status: input.status, seesPrices: input.seesPrices, send: !input.designer, lines: true })
@@ -163,7 +165,7 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesP
           look: lookOf(record, frame, locale, input.asks ? [ASK] : []),
         },
         // owr-portal-fb: the live page's doors (All changes, the picture, Need help with the graphics?, the Files tab's), drawn as there.
-        actions: { onChanges: noop, onPicture: noop, onAsk: noop, onAddFile: noop, onAskFile: noop, onDownloadAll: noop },
+        actions: { onChanges: noop, ...(frame.closed ? { onWrite: noop } : {}), onPicture: noop, onAsk: noop, onAddFile: noop, onAskFile: noop, onDownloadAll: noop },
       },
     }
   }
@@ -182,6 +184,9 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'draft-files', label: 'Draft · Files: Waiting for files, Your order · Lines & mockups', model: requestCase({ tab: 'files', asks: true }), note: 'owr-portal-fb H8 (P/files.js:23-45): a file opens in the ONE viewer; Ask the factory for a file…, Add a file…' },
     { id: 'sent', label: 'Sent · Take it back', model: requestCase({ status: 'SENT', asks: true }), note: 'Until the factory confirms it, the customer can take it back (the number stays). owr-portal-fb H7: Asks & changes lists “The factory reads your order and confirms it” and your open file ask.' },
     { id: 'sent-refused', label: 'Sent · Take it back refused in our words (work started)', model: requestCase({ status: 'SENT', refused: true }) },
+    { id: 'refused', label: 'The factory said no: why, and the ways on', model: requestCase({ status: 'REFUSED' }), note: 'The reason in the factory’s own words; “Write to the factory” opens this order’s chat, “New order” starts one. No step, date, price or parcel is promised any more.' },
+    { id: 'refused-lines', label: 'The factory said no · Lines', model: requestCase({ status: 'REFUSED', tab: 'lines' }) },
+    { id: 'withdrawn', label: 'Withdrawn: it goes no further', model: requestCase({ status: 'WITHDRAWN' }) },
     { id: 'designer', label: 'The brand’s Designer: no Money tab, Send held with who sends', model: requestCase({ seesPrices: false, designer: true }) },
   ],
 })

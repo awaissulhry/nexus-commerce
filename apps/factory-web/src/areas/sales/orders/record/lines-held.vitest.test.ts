@@ -144,7 +144,7 @@ describe('F-OO-124: Close this line short… / Reopen this line… — only that
     expect(dialogs).toContain("dialogLinesOf(model.dialog, 'closeLines', open.map((entry) => entry.line.id), model.draft?.lineIds)")
     expect(dialogs).toContain("dialogLinesOf(model.dialog, 'reopenLines', closedOnes.map((line) => line.id), model.draft?.lineIds)")
     expect(dialogs).toContain("import type { CommandDialogActions, CommandDialogModel } from './Dialogs' // F-CP-108: type only")
-    expect(dialogs).toContain('export function CancelDialog({ order, model, actions }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions } /* F-CP-108: type only */)')
+    expect(dialogs).toContain('export function CancelDialog({ order, model, actions, asked = null }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions; asked?: { readonly customer: string } | null } /* F-CP-108: type only */)')
   })
 })
 // ---- end F-OO-124
@@ -301,7 +301,7 @@ describe('F-OO-110: cancel a waiting order — Cancel order… appears through a
     expect(draw('f-oo-110-cancel')).toContain('The yes asked on it is taken back')
     // The F-CP-108 export blocks of DailyDialogs stay (the Orders sheet's row mounts this very dialog).
     const source = readFileSync(new URL('./view/DailyDialogs.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('export function CancelDialog({ order, model, actions }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions } /* F-CP-108: type only */)')
+    expect(source).toContain('export function CancelDialog({ order, model, actions, asked = null }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions; asked?: { readonly customer: string } | null } /* F-CP-108: type only */)')
     expect(source).toContain("import type { CommandDialogActions, CommandDialogModel } from './Dialogs' // F-CP-108: type only")
   })
 })

@@ -15,7 +15,8 @@ import { processFiles } from '../../../platform/files/service'
 import { keepVoiceLength } from '../../../platform/threads/floor/voice-length'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { contextOf, floorOf, refuse } from './access'
-import { callPlaceOf, codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite, wordsOf, type CallRow } from './store'
+import { isSendersCall } from './station'
+import { codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite, wordsOf, type CallRow } from './store'
 import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
@@ -85,8 +86,7 @@ export function siteUploader(request: FastifyRequest, tenantId: string, scope: {
 async function ownCall(caller: CommandCaller, context: FloorContext, callId: string, open: boolean): Promise<CallRow> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
   if (!call || call.siteId !== context.siteId) throw new NotFoundError('Call not found.')
-  const place = await caller.withClient((db) => callPlaceOf(db, context))
-  if (call.deviceId !== context.deviceId && call.stationId !== place.stationId) refuse(SIGNAL_REFUSALS.NOT_YOUR_CALL)
+  if (!(await isSendersCall(caller, context, call))) refuse(SIGNAL_REFUSALS.NOT_YOUR_CALL)
   if (open && !isOpenCall(call.status)) refuse(SIGNAL_REFUSALS.CALL_CLOSED)
   return call
 }

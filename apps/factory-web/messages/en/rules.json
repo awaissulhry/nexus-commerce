@@ -20,7 +20,7 @@
     "PROJECT_STALE": "Projects past their target date and quiet for 14 days"
   },
   "when": {
-    "ORDER_LATE_RISK": "When an order is promised within {daysBeforePromise} and is not ready, or is late",
+    "ORDER_LATE_RISK": "When an order is promised within {daysBeforePromise} and is not ready, is late, or the floor says it will be",
     "HOLD_TOO_LONG": "When goods are on hold longer than {hours}",
     "MATERIAL_SHORT": "When material is short for a released work order",
     "APPROVAL_OVERDUE": "When an approval waits longer than {hours}",

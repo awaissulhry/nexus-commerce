@@ -1,7 +1,13 @@
+import { createElement, type ComponentType } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { FLOOR_LOCALES } from '../../../lib/i18n/locales'
+import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import type { HelpCall, HelpStation } from './api'
+import { keepHelp, keptHelp } from './kept'
 import { callAskWords } from '../../../lib/line-board/model'
-import { askOf, askReasons, callTone, callWords, closePayload, comingOf, detailsHeld, detailsOf, followUpOf, newlyOnTheWay, progressOf, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { askOf, askReasons, asksPlace, callTone, callWords, closePayload, comingOf, detailsHeld, detailsOf, followUpOf, newlyOnTheWay, progressOf, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { designScreen } from './fixtures'
 
 const type = { id: 'type-1', kind: 'MATERIAL', code: 'MATERIAL', labelIt: 'Materiale', labelEn: 'Material', labelI18n: { ro: 'Material' }, icon: null, colour: '#B87503' } as const
@@ -100,5 +106,60 @@ describe('Call for help (SCR-172)', () => {
     const ids = designScreen.cases.map((entry) => entry.id)
     for (const id of ['tiles', 'tiles-offline', 'tiles-open', 'call-coming', 'cancel-coming', 'details', 'details-offline', 'saved-offline', 'refused', 'problem', 'no-permission']) expect(ids).toContain(id)
     expect(JSON.stringify(designScreen.cases)).not.toMatch(/price|cost|margin|wage|€/i)
+  })
+})
+
+describe('a call for help never waits for a question', () => {
+  const View = designScreen.view as ComponentType<{ model: unknown }>
+  const drawn = (id: string, locale: 'en' | 'it' = 'en') =>
+    renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'floor', 'floor-help', 'floor-tasks']) }, createElement(View, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+  /** The buttons on the page that cannot be pressed now. */
+  const held = (html: string) => (html.match(/<button[^>]*aria-disabled="true"[^>]*>/g) ?? []).length
+
+  it('on a phone where no department is picked every button works, as at a station; the words say the place is asked after', () => {
+    expect(held(drawn('tiles-no-station'))).toBe(held(drawn('tiles')))
+    expect(drawn('tiles-no-station')).toContain('We ask where you are after the call.')
+    expect(drawn('tiles')).not.toContain('We ask where you are after the call.')
+  })
+
+  it('asks where the person is on the call that is out, until it is said; a call from a station never asks', () => {
+    expect(asksPlace(call({ saidPlace: { name: null } }))).toBe(true)
+    expect(asksPlace(call({ saidPlace: { name: 'Stitching' } }))).toBe(false)
+    expect(asksPlace(call())).toBe(false)
+    const asked = drawn('call-where')
+    expect(asked).toContain('Where are you?')
+    expect(asked).toContain('Your call is sent.')
+    expect(asked).toContain('Stitching')
+    expect(drawn('call-where-said')).not.toContain('Where are you?')
+    expect(drawn('call-sent')).not.toContain('Where are you?')
+  })
+
+  it('with no network and nothing kept it says to call out loud; what was kept brings the buttons back, with no call and no person', () => {
+    expect(drawn('no-network')).toContain('Call out loud, or use the line lamp.')
+    const store = new Map<string, string>()
+    const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) }
+    const read: HelpStation = { station: null, tiles: [tile(call({ note: 'words of a person' }))], open: [call({ note: 'words of a person' })] }
+    keepHelp('device-1', read, new Date('2026-12-22T09:00:00.000Z'), storage)
+    expect(keptHelp('device-1', storage)).toEqual({ asOf: '2026-12-22T09:00:00.000Z', value: { station: null, tiles: [tile()], open: [] } })
+    expect([...store.values()].join('')).not.toContain('words of a person')
+    // Another device's list, a broken one, no storage: nothing.
+    expect(keptHelp('device-2', storage)).toBeNull()
+    store.set('nexus-floor-help', '{broken')
+    expect(keptHelp('device-1', storage)).toBeNull()
+    expect(keptHelp('device-1', null)).toBeNull()
+  })
+
+  it('a call that could not go out says so, in every floor language, and what to do now', () => {
+    for (const locale of FLOOR_LOCALES) for (const key of ['refusal.ALL_OPEN.message', 'refusal.ALL_OPEN.fix']) expect(messagesFor(locale, ['floor-help'])['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
+    expect(CATALOGUE.en['floor-help']?.['refusal.ALL_OPEN.fix']).toContain('Call out loud now')
+  })
+
+  it('has its words in every floor language, and nobody signed in reads what to do now', () => {
+    for (const locale of FLOOR_LOCALES) {
+      const words = messagesFor(locale, ['floor-help', 'floor'])
+      for (const key of ['tiles.placeAfter', 'place.title', 'place.lead', 'place.notSaid', 'place.done', 'place.offline', 'place.failed', 'place.inWords', 'noNetwork.title', 'noNetwork.body', 'queued.recorded', 'fact.place']) expect(words['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
+      expect(words.floor?.['frame.helpDialog.body'], locale).toBeTruthy()
+    }
+    expect(CATALOGUE.en.floor?.['frame.helpDialog.body']).toBe('Call out loud now, or use the line lamp.')
   })
 })

@@ -1,9 +1,12 @@
+import type { Prisma } from '@nexus/factory-db'
 import { events as andonEvents } from '@nexus/factory-domain/andon/events'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_MANAGE } from '@nexus/factory-domain/production/calls/permissions'
+import { toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
-import { respondersOf } from './store'
+import { basketNameOfCode } from '../baskets/name'
+import { respondersOf, sendersOf } from './store'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-04a
 // owb-fl-lm4 (S5 LM round): a team leader's ask is the office's — the production manager is told.
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
@@ -23,6 +26,40 @@ const escalatedSchema = andonEvents.find((event) => event.type === 'help_call.es
 
 const TITLE_MAX = 80
 
+// ---- the place a notice names -----------------------------------------------------------------------------------------------------
+// Whoever comes runs to the place they read here. A call carried by a station its sender does not stand at says so in its words
+// (factory-domain calls/place), and the bell, the mail and the push say that place, its basket, or that nobody knows it yet: never the
+// station it only hangs on, and no line. Where the site names workers the caller is named then: with no station, the person is the way there.
+
+const TOLD = {
+  siteId: true,
+  stationId: true,
+  lineId: true,
+  status: true,
+  note: true,
+  station: { select: { companyId: true, code: true } },
+  line: { select: { code: true } },
+  type: { select: { code: true } },
+  workOrder: { select: { partyId: true } },
+  bundle: { select: { code: true } },
+  team: { select: { name: true } },
+  worker: { select: { displayName: true } },
+} as const satisfies Prisma.HelpCallSelect
+
+const RAISED = { STATION: 'notifications.calls.raised', NEAR: 'notifications.calls.raisedNear', BASKET: 'notifications.calls.raisedBasket', TEAM: 'notifications.calls.raisedTeam', UNKNOWN: 'notifications.calls.raisedUnknown' } as const satisfies Record<ToldPlace, string>
+// A team leader's ask never escalates (./escalation.ts).
+const ESCALATED = { STATION: 'notifications.calls.escalated', NEAR: 'notifications.calls.escalatedNear', BASKET: 'notifications.calls.escalatedBasket', TEAM: 'notifications.calls.escalatedNear', UNKNOWN: 'notifications.calls.escalatedUnknown' } as const satisfies Record<ToldPlace, string>
+
+/** How the call is told: where, the name of that place, and what is told of it (its kind in words, then its line or its caller). */
+async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ select: typeof TOLD }>): Promise<{ readonly told: ToldPlace; readonly label: string; readonly about: readonly string[] }> {
+  const words = await tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
+  const { told, label } = toldPlaceOf({ note: call.note, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null })
+  const { named } = (await sendersOf(tx, [call]))(call)
+  const line = told === 'STATION' ? (named ? named.line?.code : call.line?.code) : undefined
+  const caller = told === 'NEAR' || told === 'UNKNOWN' ? call.worker?.displayName : undefined
+  return { told, label, about: [words?.labelEn ?? call.type.code, line, caller].filter((part): part is string => Boolean(part)) }
+}
+
 export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'calls.raised',
@@ -32,13 +69,13 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const call = await context.tx.helpCall.findUnique({
         where: { id: payload.callId },
         // B-PR-04a: the work order's one customer (the brand wall: a call on a work order tells only who reaches it).
-        select: { siteId: true, status: true, station: { select: { companyId: true, code: true } }, line: { select: { code: true } }, type: { select: { code: true } }, workOrder: { select: { partyId: true } } },
+        select: TOLD,
       })
       // Answered or closed before the fan-out ran: nobody needs telling.
       if (!call || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
-      const words = await context.tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
-      const title = `${words?.labelEn ?? call.type.code}${call.line ? ` · ${call.line.code}` : ''}`.slice(0, TITLE_MAX)
+      const { told, label, about } = await toldOf(context.tx, call)
+      const title = about.join(' · ').slice(0, TITLE_MAX)
       // owb-fl-lm4: a team leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) tells the people who keep the site's help calls
       // (production.calls.manage: the production manager) at once, never the line's team leaders.
       const teamAsk = isTeamAskCode(call.type.code)
@@ -52,10 +89,10 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'HelpCall', id: payload.callId, label: call.station.code },
+          record: { type: 'HelpCall', id: payload.callId, label },
           companyId: scope.companyId,
           anchor: `call:${payload.callId}`,
-          messageKey: 'notifications.calls.raised',
+          messageKey: RAISED[told],
           params: { title, callId: payload.callId, code: payload.code },
           actorId: null,
         })
@@ -76,13 +113,13 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const payload = escalatedSchema.parse(raw) as { callId: string; code: string; lineId: string | null; responderTeamId: string | null; minutes: number }
       const call = await context.tx.helpCall.findUnique({
         where: { id: payload.callId },
-        select: { siteId: true, status: true, station: { select: { companyId: true, code: true } }, line: { select: { code: true } }, type: { select: { code: true } }, workOrder: { select: { partyId: true } } },
+        select: TOLD,
       })
       // Someone came or it closed before the fan-out ran: nobody needs telling.
       if (!call || call.status === 'ON_THE_WAY' || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
-      const words = await context.tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
-      const title = `${words?.labelEn ?? call.type.code}${call.line ? ` · ${call.line.code}` : ''} · ${payload.minutes} min`.slice(0, TITLE_MAX)
+      const { told, label, about } = await toldOf(context.tx, call)
+      const title = [...about, `${payload.minutes} min`].join(' · ').slice(0, TITLE_MAX)
       const { userIds: responders } = await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
       const everyone = await context.people()
       const drafts: Draft[] = []
@@ -94,10 +131,10 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'HelpCall', id: payload.callId, label: call.station.code },
+          record: { type: 'HelpCall', id: payload.callId, label },
           companyId: scope.companyId,
           anchor: `call-escalated:${payload.callId}`,
-          messageKey: 'notifications.calls.escalated',
+          messageKey: ESCALATED[told],
           params: { title, callId: payload.callId, code: payload.code },
           actorId: null,
         })

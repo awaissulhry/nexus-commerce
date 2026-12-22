@@ -18,6 +18,8 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addRole, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { applyQueued } from '../../../platform/floor-sync/kinds'
+import { stationStates } from '../boards/facts'
+import { runCallEscalation } from './escalation'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 
@@ -62,6 +64,8 @@ const A = {
   sew2Tablet: newId(),
   lineTablet: newId(),
   b1Tablet: newId(),
+  phone: newId(),
+  otherPhone: newId(),
 }
 const B = { tenant: idOf(ns.b, 'tenant') }
 const TENANT: TestTenant = { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }
@@ -88,6 +92,9 @@ const SESSIONS: Record<string, SessionContext> = {
   operatorAtSew2: floorAt(A.sew2Tablet, A.operator, ['floor.work']),
   operatorOnLine: floorAt(A.lineTablet, A.operator, ['floor.work']),
   lead: floorAt(A.lineTablet, A.lead, RESPONDER),
+  // Two own phones where no department is picked: their people stand at no station.
+  phone: floorAt(A.phone, A.operator, ['floor.work']),
+  otherPhone: floorAt(A.otherPhone, A.lead, ['floor.work']),
   b1Operator: floorAt(A.b1Tablet, A.b1Operator, ['floor.work'], { companyId: A.companyB, siteId: A.siteB1 }),
 }
 
@@ -155,6 +162,9 @@ beforeAll(async () => {
   await admin(device, [A.sewTablet, A.tenant, A.companyA, A.siteA1, A.sew1, null, 'STATION', 'Sewing tablet 1'])
   await admin(device, [A.sew2Tablet, A.tenant, A.companyA, A.siteA1, A.sew2, null, 'STATION', 'Sewing tablet 2'])
   await admin(device, [A.lineTablet, A.tenant, A.companyA, A.siteA1, null, A.lineL1, 'LINE', 'Line 1 tablet'])
+  const phone = `INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, $6, 'HANDHELD', 'ACTIVE', now())`
+  await admin(phone, [A.phone, A.tenant, A.companyA, A.siteA1, A.operator, 'Operator phone'])
+  await admin(phone, [A.otherPhone, A.tenant, A.companyA, A.siteA1, A.lead, 'Leader phone'])
   await admin(device, [A.b1Tablet, A.tenant, A.companyB, A.siteB1, A.b1Sew1, null, 'STATION', 'B1 sewing tablet'])
   mark = new Date()
   app = await buildApp(
@@ -263,7 +273,9 @@ describe('one tap from the station (MES-142, MES-143, MES-137)', () => {
     // owr-s5-ov-c1 (pin moved; BLOCKS.md C51): a tablet at no station (the line tablet) was refused NO_STATION; an andon call always reaches
     // someone now — the site's team leaders, by the first station of the caller's team's line (L1-A on L1: SEW-01), no waiting booked.
     const routed = await ok('operatorOnLine', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId() }, 201)
-    expect(routed.call).toMatchObject({ station: { id: A.sew1 }, line: { id: A.lineL1 } })
+    // It hangs on the first station of the team's line, and says the place it knows: the tablet's own line, never that station.
+    expect(routed.call).toMatchObject({ station: { id: A.sew1 }, saidPlace: { name: expect.any(String) }, line: null, note: null })
+    expect(routed.call.station.code).toBe(routed.call.saidPlace.name)
     expect(await waitingOf(routed.call.id)).toEqual([])
     expect((await ok('operatorOnLine', 'POST', `/production/calls/station/${routed.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
     // owr-ov-c5 (pin moved; BLOCKS.md C52): another station without being the team leader is the kit's passable warning (no longer a
@@ -493,5 +505,112 @@ describe('what a material call asks (B-W2b-81; MES-137)', () => {
     const id = (queued as { result: { id: string } }).result.id
     expect((await ok('operator', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === id)).toMatchObject({ reasonCode: 'MATERIAL_RECUT', requestedQuantity: '1' })
     await ok('operator', 'POST', `/production/calls/station/${id}/solve`, {})
+  })
+})
+
+describe('a call from no station: it never names the station it hangs on, and never takes the place of another call', () => {
+  const NOT_KNOWN = /^(Place not known|Luogo non noto)$/
+  const send = (session: string, typeId: string, status = 201) => ok(session, 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, status)
+  const cancel = (session: string, id: string) => ok(session, 'POST', `/production/calls/station/${id}/cancel`, {})
+  const carrierOf = async (id: string) => (await admin<{ stationId: string }>('SELECT "stationId" FROM "HelpCall" WHERE id = $1', [id]))[0]!.stationId
+  const toldOf = (id: string) => admin<{ messageKey: string; recordLabel: string; title: string }>(`SELECT DISTINCT "messageKey", "recordLabel", params->>'title' AS title FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY "messageKey"`, [id])
+  /** Every trigger off for one statement (calls that only fill the stations). */
+  const replica = async (sql: string, values: unknown[]) => {
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(sql, values)
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+  }
+
+  it('whoever stands at that station gets an own call when they press the same help; the board and the notices name the right place', async () => {
+    const typeId = andon.typeIds.material
+    await fanOutSince([])
+    const lost = await send('phone', typeId)
+    expect(lost.call).toMatchObject({ saidPlace: { name: null }, line: null })
+    expect(lost.call.station.code).toMatch(NOT_KNOWN)
+    expect(await carrierOf(lost.call.id)).toBe(A.sew1)
+
+    // At SEW-01 nothing is open: the tile is free, and one tap sends a call of its own.
+    const seen = await ok('operator', 'GET', '/production/calls/station')
+    expect(seen.open.map((row: Json) => row.id)).not.toContain(lost.call.id)
+    expect(seen.tiles.find((tile: Json) => tile.type.id === typeId).open).toBeNull()
+    const real = await send('operator', typeId)
+    expect(real).toMatchObject({ existing: false, call: { station: { id: A.sew1, code: 'SEW-01' }, line: { code: 'L1' }, saidPlace: null, note: null, waitingBooked: true } })
+    expect(real.call.id).not.toBe(lost.call.id)
+    expect(await carrierOf(real.call.id)).not.toBe(A.sew1)
+    expect(await waitingOf(real.call.id)).toMatchObject([{ status: 'OPEN', stationId: A.sew1 }])
+    // Each second tap shows the own call; nobody but its sender closes the one from no station here.
+    expect(await send('operator', typeId, 200)).toMatchObject({ existing: true, call: { id: real.call.id } })
+    expect(await send('phone', typeId, 200)).toMatchObject({ existing: true, call: { id: lost.call.id } })
+    expect(refusalOf(await no('operator', 'POST', `/production/calls/station/${lost.call.id}/solve`, {}, 409))).toBe('refusal/NOT_THIS_STATION')
+
+    // The line's board and the TV: SEW-01 calls once, the station that only carries the call does not call; the list has both calls.
+    const board = await ok('manager', 'GET', `/production/calls/board?lineId=${A.lineL1}`)
+    const states = Object.fromEntries(board.stations.map((station: Json) => [station.code, [station.state, station.calls.length]]))
+    expect(states).toMatchObject({ 'SEW-01': ['CALLING', 1], 'SEW-02': ['CLEAR', 0] })
+    expect(board.calls.map((row: Json) => row.id)).toEqual(expect.arrayContaining([lost.call.id, real.call.id]))
+    const tv = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => stationStates(client, A.lineL1))
+    expect(Object.fromEntries(tv.map((station) => [station.code, station.call]))).toMatchObject({ 'SEW-01': 'CALLING', 'SEW-02': 'CLEAR' })
+    expect((await ok('manager', 'GET', `/production/calls?siteId=${A.siteA1}&stationId=${A.sew1}&view=open`)).calls.map((row: Json) => row.id)).toEqual([real.call.id])
+
+    // The bell, the mail and the push say one text: the place, never the station a call hangs on, and no line with it.
+    await fanOutSince(['help_call.raised'])
+    const [unknown] = await toldOf(lost.call.id)
+    expect(unknown).toMatchObject({ messageKey: 'notifications.calls.raisedUnknown', title: 'Material · Seed Worker A1-1' })
+    expect(unknown!.recordLabel).toMatch(NOT_KNOWN)
+    expect(await toldOf(real.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Material · L1' }])
+
+    // The place said later is what the office hears when nobody came.
+    const [cutting] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 2`, [A.tenant])
+    const near = (await ok('phone', 'POST', `/production/calls/station/${lost.call.id}/details`, { departmentId: cutting!.id })).call.saidPlace.name
+    await runCallEscalation({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never, clock: { now: () => new Date(Date.now() + 11 * 60_000) } })
+    await fanOutSince(['help_call.escalated'])
+    expect(await toldOf(lost.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalatedNear', recordLabel: near, title: expect.stringMatching(/^Material · Seed Worker A1-1 · \d+ min$/) }]))
+    expect(await toldOf(real.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalated', recordLabel: 'SEW-01', title: expect.stringMatching(/^Material · L1 · \d+ min$/) }]))
+    await cancel('phone', lost.call.id)
+    await cancel('operator', real.call.id)
+    expect(await waitingOf(real.call.id)).toMatchObject([{ status: expect.not.stringMatching('OPEN') }])
+  })
+
+  it('two people at no station in the same moment both get through', async () => {
+    const typeId = andon.typeIds.maintenance
+    const [one, two] = await Promise.all([send('phone', typeId), send('otherPhone', typeId)])
+    expect([one!.existing, two!.existing]).toEqual([false, false])
+    expect(one!.call.id).not.toBe(two!.call.id)
+    expect(await carrierOf(one!.call.id)).not.toBe(await carrierOf(two!.call.id))
+    await cancel('phone', one!.call.id)
+    await cancel('otherPhone', two!.call.id)
+  })
+
+  it('goes on past the line while a station of the site is free; with none left it says that the call did not go out, never "already sent"', async () => {
+    const typeId = andon.typeIds.teamLeader
+    const stations = await admin<{ id: string; lineId: string | null }>(`SELECT id, "lineId" FROM "Station" WHERE "siteId" = $1 AND status = 'ACTIVE' ORDER BY ("lineId" IS NOT DISTINCT FROM $2) DESC, code, id`, [A.siteA1, A.lineL1])
+    const last = stations.at(-1)!
+    const fill = (station: { id: string; lineId: string | null }) => replica(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", status, "sentAt") VALUES ($1, $2, $3, $4, $5, $6, 'SENT', now())`, [newId(), A.tenant, A.siteA1, typeId, station.id, station.lineId])
+    for (const station of stations.slice(0, -1)) await fill(station)
+    const sent = await send('phone', typeId)
+    expect(sent.existing).toBe(false)
+    expect(await carrierOf(sent.call.id)).toBe(last.id)
+    const refused = await no('otherPhone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, 409)
+    expect(refusalOf(refused)).toBe('refusal/ALL_OPEN')
+    expect(refused.message).toContain('did not go out')
+    await replica(`DELETE FROM "HelpCall" WHERE "tenantId" = $1 AND "typeId" = $2 AND "deviceId" IS NULL`, [A.tenant, typeId])
+    // A place is free again: it goes.
+    const now = await send('otherPhone', typeId)
+    expect(now.existing).toBe(false)
+    await cancel('phone', sent.call.id)
+    await cancel('otherPhone', now.call.id)
+  })
+
+  it('words that a person at a station types never read as a place', async () => {
+    const sent = await ok('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.maintenance, clientEventId: clientId(), note: 'Where: at the back door' }, 201)
+    expect(sent.call).toMatchObject({ station: { code: 'SEW-01' }, saidPlace: null, line: { code: 'L1' } })
+    expect(sent.call.note.trim()).toBe('Where: at the back door')
+    await cancel('operator', sent.call.id)
   })
 })

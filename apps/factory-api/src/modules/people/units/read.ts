@@ -13,7 +13,8 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { fieldsOfModel, fieldsSeen, referenceWords, valuesOfRecords, type FieldRow } from '../../../platform/fields/registry'
 import { dayOrNull, may, officeOf, scopeOf, todayOf, type Placed } from '../employees/access'
-import { isLate, teamFactsOf } from '../../production/order-teams/read'
+import { orderLatesOf } from '../../production/order-teams/late'
+import { teamFactsOf } from '../../production/order-teams/read'
 import { departmentBarsOf } from '../../production/order-teams/progress'
 import { teamFaces } from '../teams/faces'
 import { serverClock } from '../../../core/time'
@@ -252,6 +253,7 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
   const bars = await departmentBarsOf(client, [...orders.values()].map((order) => ({ id: order.id, companyId: order.companyId })), now)
   const teamRows = orderIds.length === 0 ? [] : await client.orderTeam.findMany({ where: { salesOrderId: { in: orderIds }, endedAt: null }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: { salesOrderId: true, teamId: true, inCharge: true, basketShare: true } })
   const teamNames = new Map((teamRows.length === 0 ? [] : await client.team.findMany({ where: { id: { in: [...new Set(teamRows.map((row) => row.teamId))] } }, select: { id: true, name: true } })).map((team) => [team.id, team.name]))
+  const lateBy = await orderLatesOf(client, [...orders.values()], today)
   const work = seen.flatMap((row) => {
     const order = orders.get(row.salesOrderId)
     if (!order) return []
@@ -263,7 +265,7 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
         state: order.status as string,
         subject: subjects.get(order.id) ?? order.customerRef?.trim() ?? null,
         customerName: names.get(row.partyId) ?? '',
-        late: isLate(order, today),
+        late: lateBy(order.id) !== null,
         now: (bars.get(order.id) ?? []).find((step) => step.state === 'NOW')?.name ?? null,
         teams: teamRows.filter((team) => team.salesOrderId === order.id).map((team) => ({ name: teamNames.get(team.teamId) ?? '', inCharge: team.inCharge, share: team.basketShare })),
       },

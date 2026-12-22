@@ -387,7 +387,8 @@
       "NOT_EARLIER": "The basket has not reached this step yet.",
       "PACK_FIRST": "Pack it first: Packed makes it ready to ship.",
       "NOT_A_BASKET": "This is not a basket of this site.",
-      "HELD": "The basket is on hold. Ask your team leader."
+      "HELD": "The basket is on hold. Ask your team leader.",
+      "RELEASED": "The basket is released. Take the release back first, then send it back."
     },
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",
@@ -418,6 +419,8 @@
     "CHECK_ON_ITS_PAGE": "This basket is checked in Final inspection, not here.",
     "CHECK_POINTS": "A point is not looked at yet. Open the words that have no tick of yours.",
     "BASKET_RELEASED": "This basket is released already. Take the release back first.",
+    "CHECK_SIGNED": "The check of this basket is signed. The team leader sends it back first.",
+    "NOTHING_TO_CHECK": "No garment is left to pass: the counts say scrap, or rework that is not finished. Ask your team leader.",
     "RELEASE_UNDO_LATE": "Too late to undo here. Quality takes the release back in the office."
   },
   "anyway": {

@@ -2,20 +2,11 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { effectiveMoves } from '@nexus/factory-domain/production/baskets/place'
 import { standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { secondPersonReasons } from '@nexus/factory-domain/quality/release/rules'
-import { passStepOf, sentBackAt } from '@nexus/factory-domain/quality/final/tiles'
-import { standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
 import { ruleInForce } from '../../quality/final/facts'
-import { readOperationsOf, SCAN_COLUMNS, type Reader } from '../scans/store'
+import { SCAN_COLUMNS, type Reader } from '../scans/store'
 import { readMoves } from './store'
 
 /** Reads the lists of the final checks share: the phone's home (./home.ts) and the office's Quality check (./check-list.ts). */
-
-/** The check that stands for each of these baskets, signed since it was last sent back. */
-export async function standingChecksOfBaskets(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[]): Promise<Map<string, StandingCheck>> {
-  const moves = await readMoves(db, baskets.map((basket) => basket.bundleId))
-  const operations = await readOperationsOf(db, [...new Set(baskets.map((basket) => basket.workOrderId))])
-  return standingChecksOf(db, baskets.map(({ bundleId, workOrderId }) => ({ bundleId, sentBackAt: sentBackAt(moves.get(bundleId) ?? [], passStepOf(operations.get(workOrderId) ?? [])?.id) })))
-}
 
 /** Of these baskets, checked and not released, the ones a second person must release (the release's own rule: quality/release secondPersonReasons). */
 export async function needSecondPerson(db: Reader, tenantId: string, baskets: readonly { readonly bundleId: string; readonly workOrderSizeId: string; readonly workOrderId: string; readonly overridden: boolean }[]): Promise<Set<string>> {

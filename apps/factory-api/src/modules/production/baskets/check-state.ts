@@ -1,24 +1,29 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
-import { isPaperWait, releaseWaits, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
-import { secondPersonText } from '@nexus/factory-domain/quality/release/rules'
+import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
+import { garmentsAtCheck, isPaperWait, releaseWaits, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { finalReleaseGate } from '../../compliance/gates/at-steps'
 import { inspectorOf, mayOn, type FinalHeader } from '../../quality/final/access'
-import type { StandingCheck } from '../../quality/final/basket-check'
+import { netReleasedOf, type StandingCheck } from '../../quality/final/basket-check'
 import { cellGate, documentBlockers, madeAny } from '../../quality/final/facts'
 import { preRead } from '../../quality/final/releases'
 import { makersOf, readInspection } from '../../quality/final/store'
 import { whoClears } from '../../quality/final/who-clears'
 import { systemView } from '../scans/access'
-import type { Reader } from '../scans/store'
+import { bundleFlowOf } from '../bundles/flow'
+import { readBundle } from '../bundles/store'
+import { readBundleScans, readOperations, type Reader } from '../scans/store'
 import { gatedLabel } from '../serials/labels'
 import { LABEL_HEADER } from '../serials/store'
 import { needSecondPerson } from './check-list-store'
 import type { CheckStanding, CheckRights } from './check-state-contract'
+import { readEdits } from './store'
 
 /**
  * The final check of a basket as a screen shows it (the basket's page, the phone's home, the office's Quality check): what this reader may
@@ -28,8 +33,18 @@ import type { CheckStanding, CheckRights } from './check-state-contract'
 
 export const readFinalHeader = async (db: Reader, workOrderId: string): Promise<FinalHeader | null> => (isUuid(workOrderId) ? db.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } }) : null)
 
+/** The garments a press at the quality step would sign (quality/release garmentsAtCheck, as ./check-once.ts reads it), for a basket the caller has not read. */
+export async function garmentsNow(db: Reader, bundleId: string): Promise<number> {
+  const bundle = (await readBundle(db, bundleId))!
+  const operations = await readOperations(db, bundle.workOrderId)
+  const flow = await bundleFlowOf(db, bundle, operations, standingScans(await readBundleScans(db, bundleId)))
+  const route = basketRoute(operations, (await readEdits(db, [bundleId])).get(bundleId) ?? [])
+  const step = passStepOf(route)
+  return step ? Math.max(0, garmentsAtCheck(bundle, route, step.id, flow) - (await netReleasedOf(db, bundleId))) : flow.quantity
+}
+
 /** What this reader may do with a check at the quality step; `statementNeeded`: the site's records cannot tell who made the garments; `secondName`: the rule asks another person for the release. */
-export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string }): Promise<CheckRights> {
+export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string; readonly garments: number }): Promise<CheckRights> {
   const context = inspectorOf(caller)
   const mayPass = mayOn(context, QUALITY_INSPECTIONS_RECORD, header) && mayOn(context, QUALITY_GARMENTS_RELEASE, header)
   return {
@@ -37,16 +52,16 @@ export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, 
     mayOverFault: mayPass && mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header),
     statementNeeded: mayPass && (await caller.withClient((db: Reader) => makersOf(db, header.id))).unnamed,
     secondName: (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: header.id, workOrderId: header.id, workOrderSizeId: basket.workOrderSizeId, overridden: false }]))).size > 0,
+    garments: basket.garments,
   }
 }
 
 export async function checkStandingOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string }, check: StandingCheck): Promise<CheckStanding> {
   const context = inspectorOf(caller)
   const mine = (worker: string | null, user: string | null) => (context.audience === 'floor' ? worker === context.actorId : user === context.actorId)
-  const base = { inspectionId: check.inspectionId, number: check.number, passedAt: toUtcIso(check.decidedAt), mine: mine(check.inspectorWorkerId, check.inspectorUserId), faults: check.overrideReason }
+  const base = { inspectionId: check.inspectionId, passedAt: toUtcIso(check.decidedAt), mine: mine(check.inspectorWorkerId, check.inspectorUserId), garments: check.lotSize, faults: check.overrideReason }
   if (check.release) {
-    const { release } = check
-    return { ...base, release: { id: release.id, number: release.number, releasedAt: toUtcIso(release.releasedAt), mine: mine(release.releasedByWorkerId, release.releasedById) }, waits: [], secondPerson: null, mayRelease: false }
+    return { ...base, release: { id: check.release.id }, waits: [], secondPerson: null, mayRelease: false }
   }
   const now = serverClock.now()
   const inspection = (await caller.withClient((db: Reader) => readInspection(db, check.inspectionId)))!
@@ -72,7 +87,7 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
     ...base,
     release: null,
     waits: waits.map((wait) => ({ ...wait, paper: isPaperWait(wait.code), ...peopleOf(wait.code) })),
-    secondPerson: second ? { words: secondPersonText(gate.reasons), ...peopleOf('SECOND_PERSON') } : null,
+    secondPerson: second ? peopleOf('SECOND_PERSON') : null,
     mayRelease: waits.length === 0 && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
   }
 }

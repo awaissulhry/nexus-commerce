@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { createElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOCALES } from '../i18n/locales'
@@ -50,8 +51,10 @@ describe('the model', () => {
   // design's icons to 7 Design, 8 Molding, 9 Assembly; the map draws them (pencil → Pencil, droplet → Droplet, boxes → Boxes); the ids a
   // database seeded earlier holds (pen-tool, cylinder, puzzle) still draw. Stitching keeps the shirt (the design's needle: no lucide icon).
   it('owr-b-32: the design\'s icons for 7 Design (pencil), 8 Molding (droplet), 9 Assembly (boxes) — in the seed, the fixed table and the map', () => {
+    // The seed's departments are the one ready list's, icon and all (it writes no list of its own).
     const seed = readFileSync(join(HERE, '../../../../../packages/factory-db/seed/product.ts'), 'utf8')
-    const seedIcon = (no: number): string | undefined => new RegExp(`\\{ number: ${no}, [^}]*icon: '([a-z-]+)'`).exec(seed)?.[1]
+    expect(seed).toMatch(/SEED_DEPARTMENTS[^=]*= READY_DEPARTMENTS\b/)
+    const seedIcon = (no: number): string | undefined => readyDepartment(no)?.icon
     expect([7, 8, 9].map(seedIcon)).toEqual(['pencil', 'droplet', 'boxes'])
     expect(seedIcon(4)).toBe('shirt')
     // the fixed table is the seed's nine, icon for icon

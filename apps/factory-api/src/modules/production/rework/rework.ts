@@ -8,6 +8,8 @@ import { PRODUCTION_SCRAP_VIEW } from '@nexus/factory-domain/production/scrap/pe
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
+import { checkStopsParting } from '../../quality/final/basket-check'
+import { refuse as refuseChecked } from '../scans/access'
 import { assertFloorReady, printTickets, ticketPrinter, type TicketAnswer } from '../bundles/bundles'
 import { withTicketCodes } from '../bundles/codes'
 import { splitInCommand } from '../bundles/split'
@@ -166,6 +168,9 @@ async function openInCommand(tools: CommandTools, order: OrderRow, body: OpenInp
     nextReported,
   })
   if (refusal) refused(refusal)
+  // A released basket is not mended behind its release, nor one whose final check is signed: taken back, or sent back, first.
+  const checked = bundle ? await checkStopsParting(tx, { id: bundle.id, code: bundle.code, workOrderId: workOrder.id }) : null
+  if (checked) refuseChecked(checked)
 
   // A part of a bundle goes off into a child bundle of its own (not while the work order is held: the gate holds bundles).
   let carrier = bundle?.id ?? null

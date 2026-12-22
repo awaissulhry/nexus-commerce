@@ -17,8 +17,10 @@
     "first": "First",
     "problem": "Problem",
     "late": "Late",
-    "lateDays_one": "Late {count} day",
-    "lateDays_other": "Late {count} days",
+    "dayOver_other": "{count} days over",
+    "dayOver_one": "{count} day over",
+    "floorSays_one": "The floor says {count} day",
+    "floorSays_other": "The floor says {count} days",
     "pieces_one": "{count} piece",
     "pieces_other": "{count} pieces",
     "leatherNone": "Leather not decided"

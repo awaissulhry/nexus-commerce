@@ -69,7 +69,6 @@
       "reading": "Checking who to call…",
       "offline": "This tablet has no network and has not read who to call yet: ask your team leader.",
       "failed": "The office does not answer, so nobody can be called from here: ask your team leader.",
-      "noStation": "A call goes out from a station, and this tablet is at none: ask your team leader.",
       "noType": "This site has no material call yet: the office sets it (Production › Floor rules & codes).",
       "open": "A material call is already open at this station: someone has been told.",
       "waiting": "Your material call is saved on this tablet: it goes when the network is back."

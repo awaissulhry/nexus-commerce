@@ -1,6 +1,6 @@
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
-import type { AnswerStep, CallFlag, CallTypeRow, DepartmentPicked, HelpRead, Raised } from './api'
+import type { AnswerStep, CallFlag, CallTypeRow, DepartmentPicked, Raised } from './api'
 
 /**
  * owb-fl8 — the rules of a basket's problems and asks on a phone, without React or the network, so the tests hold them
@@ -9,8 +9,8 @@ import type { AnswerStep, CallFlag, CallTypeRow, DepartmentPicked, HelpRead, Rai
  *   tiles        the site's ACTIVE types of the settle-5 codes, in the design's order; a code the site lacks is not shown; none at
  *                all → a sentence, never an empty box
  *   asks         who answers is fixed by the code (askTo), no pick: one tap fewer; the tile shows the "to" chip
- *   department   a phone tells a problem only after its department pick (HelpCall.stationId stays required): one tap, offered in
- *                the window when missing; a department with no station answers in words
+ *   department   never asked before a call: it goes out at once and the basket says where it is. Only a call the site could hang on no
+ *                station at all did not go; then the window offers the pick (a department with a station of its own may take it)
  *   one tap      online: the office answers at once; a second worker's tap of the same type at the same station answers "Already
  *                told for B-0431: the team leader comes." (today's one open call per station and type); offline: saved here
  *   the card     Told → The team leader comes → Solved, with the minutes; no answer in its time → "It is at the office now";
@@ -94,9 +94,6 @@ export function tilesOf<C extends string>(types: readonly CallTypeRow[], codes: 
 
 // ---- the department pick (settle 2-3) ---------------------------------------------------------------------------------------
 
-/** A phone with no department picked tells nothing yet: the window offers the pick first. */
-export const needsDepartment = (read: Pick<HelpRead, 'here'>, pickedHere = false): boolean => (read.here?.departmentId ?? null) === null && !pickedHere
-
 export type PickOutcome = { readonly kind: 'taken' } | { readonly kind: 'choose'; readonly stations: readonly { readonly id: string; readonly name: string }[] } | { readonly kind: 'none' }
 
 /** What the pick answered: one station → taken; several → the phone lists their names once; none → words. */
@@ -116,7 +113,7 @@ export type RaiseOutcome =
    * station + type + BASKET, so another basket's problem is its own call (two red cards, P/fplus.js) and this answer names the basket.
    */
   | { readonly kind: 'already'; readonly callId: string; readonly basketCode: string }
-  /** No department picked (or a station of it): pick first. */
+  /** The site has no station the call can hang on: it did not go; a department with one of its own may take it. */
   | { readonly kind: 'department' }
   /** Saved on this phone; it goes when the network is back. */
   | { readonly kind: 'saved'; readonly clientEventId: string }

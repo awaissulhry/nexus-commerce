@@ -54,6 +54,9 @@ export const sendPayload = (type: Pick<CallType, 'id'>): Record<string, unknown>
 /** The payload of a queued close (the station's "It's solved" or "Cancel call"). */
 export const closePayload = (call: Pick<HelpCall, 'id'>, step: 'SOLVED' | 'CANCELLED'): Record<string, unknown> => ({ callId: call.id, step })
 
+/** Where the person is, is asked AFTER the call went out: only while a call sent from no station does not say it yet. */
+export const asksPlace = (call: Pick<HelpCall, 'saidPlace'>): boolean => Boolean(call.saidPlace) && call.saidPlace!.name === null
+
 export const SHOWN_STEPS = ['SENT', 'SEEN', 'ON_THE_WAY', 'SOLVED'] as const
 export type ShownStep = (typeof SHOWN_STEPS)[number]
 
@@ -143,5 +146,5 @@ export function detailsHeld(words: string, online: boolean, ask?: AskDraft | nul
 }
 
 /** The refusals this screen has its own words for; any other shows the API's. */
-export const KNOWN_REFUSALS = ['NO_STATION', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
+export const KNOWN_REFUSALS = ['NO_STATION', 'ALL_OPEN', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
 export const isKnownRefusal = (code: string): boolean => (KNOWN_REFUSALS as readonly string[]).includes(code)

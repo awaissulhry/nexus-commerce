@@ -11,6 +11,7 @@ import { useScopedT, useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
+import { lateKeyOf } from '../../../../lib/production/late'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { roomOf } from '../../../../lib/window-shell/model'
@@ -371,7 +372,7 @@ function OrderCard({ card, hasTeam, model, onGive }: { card: CardModel; hasTeam:
         {card.late ? (
           <Tag tone="danger" className={chipClassOf('danger')}>
             <Clock size={12} aria-hidden />
-            {t('card.late')}
+            {card.lateBy ? t(lateKeyOf('card', card.lateBy), { count: card.lateBy.days }) : t('card.late')}
           </Tag>
         ) : null}
         {card.share !== null ? (

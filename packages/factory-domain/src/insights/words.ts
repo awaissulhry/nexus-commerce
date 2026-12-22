@@ -76,6 +76,10 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
 
   'ORDER_PROMISE.LATE_one': 'Order {number} for {customer} is {count} day late: it was promised for {promiseDate}.',
   'ORDER_PROMISE.LATE_other': 'Order {number} for {customer} is {count} days late: it was promised for {promiseDate}.',
+  'ORDER_PROMISE.FLOOR_SAYS_one': 'The floor says order {number} for {customer} will be {count} day late. It is promised for {promiseDate}.',
+  'ORDER_PROMISE.FLOOR_SAYS_other': 'The floor says order {number} for {customer} will be {count} days late. It is promised for {promiseDate}.',
+  'ORDER_PROMISE.FLOOR_SAYS_NO_DAY_one': 'The floor says order {number} for {customer} will be {count} day late. It has no promised day.',
+  'ORDER_PROMISE.FLOOR_SAYS_NO_DAY_other': 'The floor says order {number} for {customer} will be {count} days late. It has no promised day.',
   'ORDER_PROMISE.AT_RISK_TODAY': 'Order {number} for {customer} is promised for today ({promiseDate}) and is not ready yet.',
   'ORDER_PROMISE.AT_RISK_one': 'Order {number} for {customer} is promised for tomorrow ({promiseDate}) and is not ready yet.',
   'ORDER_PROMISE.AT_RISK_other': 'Order {number} for {customer} is promised for {promiseDate} (in {count} days) and is not ready yet.',
@@ -310,10 +314,12 @@ export const whyKey = (kind: string, permission: string): string => `why.${kind}
 
 // ---- one function per kind ---------------------------------------------------------------------------------------------
 
-export function orderPromiseWords(facts: { readonly number: string; readonly customer: string; readonly state: 'LATE' | 'AT_RISK'; readonly days: number; readonly promiseDate: BusinessDate; readonly toShip: number }): RowWords {
-  const base = { number: facts.number, customer: facts.customer, promiseDate: facts.promiseDate }
-  const sentence =
-    facts.state === 'LATE'
+export function orderPromiseWords(facts: { readonly number: string; readonly customer: string; readonly state: 'LATE' | 'AT_RISK'; /** LATE because the floor says so, the day not over. */ readonly floorSays?: boolean; readonly days: number; readonly promiseDate: BusinessDate | null; readonly toShip: number }): RowWords {
+  const known = { number: facts.number, customer: facts.customer }
+  const base = facts.promiseDate === null ? known : { ...known, promiseDate: facts.promiseDate }
+  const sentence = facts.floorSays
+    ? phrase(facts.promiseDate === null ? 'ORDER_PROMISE.FLOOR_SAYS_NO_DAY' : 'ORDER_PROMISE.FLOOR_SAYS', { ...base, count: facts.days })
+    : facts.state === 'LATE'
       ? phrase('ORDER_PROMISE.LATE', { ...base, count: facts.days })
       : facts.days === 0
         ? phrase('ORDER_PROMISE.AT_RISK_TODAY', base)

@@ -23,7 +23,8 @@
     "ASK_OTHER": "Domanda: altro",
     "TEAM_PEOPLE": "Squadra: più persone oggi",
     "TEAM_OTHER_TEAM": "Squadra: un'altra squadra per un ordine",
-    "TEAM_LESS_WORK": "Squadra: troppo lavoro questa settimana"
+    "TEAM_LESS_WORK": "Squadra: troppo lavoro questa settimana",
+    "ASK_ACCESS": "Domanda: fammi lavorare su questo cesto"
   },
   "DOWNTIME": {
     "BREAKDOWN": "Guasto",

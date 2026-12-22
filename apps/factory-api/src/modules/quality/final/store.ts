@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { NOT_MAKING_KINDS } from '@nexus/factory-domain/production/scans/rules'
+import type { DecidedCheck } from '@nexus/factory-domain/quality/release/rules'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -128,41 +128,41 @@ export async function readReversals(db: Reader, where: Prisma.QualityReleaseReve
   return db.qualityReleaseReversal.findMany({ where, select: REVERSAL_COLUMNS, orderBy: [{ reversedAt: 'asc' }, { id: 'asc' }] })
 }
 
+/** The decided inspections as goods on hold read them (quality/release judgedAgain): one of a basket with the basket's cell. */
+export async function decidedChecksOf(db: Reader, rows: readonly Pick<InspectionRow, 'id' | 'status' | 'decidedAt' | 'bundleId' | 'lotSize'>[]): Promise<DecidedCheck[]> {
+  const decided = rows.filter((row) => row.decidedAt !== null && (row.status === 'PASSED' || row.status === 'FAILED'))
+  const bundleIds = [...new Set(decided.flatMap((row) => (row.bundleId ? [row.bundleId] : [])))]
+  const cells = new Map(bundleIds.length === 0 ? [] : (await db.bundle.findMany({ where: { id: { in: bundleIds } }, select: { id: true, workOrderSizeId: true } })).map((bundle) => [bundle.id, bundle.workOrderSizeId]))
+  return decided.map((row) => ({ id: row.id, status: row.status, decidedAt: row.decidedAt!, bundleId: row.bundleId, workOrderSizeId: row.bundleId ? (cells.get(row.bundleId) ?? null) : null, lotSize: row.lotSize })).sort((a, b) => a.decidedAt.getTime() - b.decidedAt.getTime())
+}
+
 // ---- who made the garments (four eyes) --------------------------------------------------------------------------------------
 
 export interface Makers {
-  /** Workers named by a cut log (not a reversal), a REPORT or CORRECTION scan of a step that works on the garment, or a bundle made on a device. */
+  /** Workers named by a cut log (not a reversal), a report, correction or part-count (its team too) of a step that works on the garment, the Done of a mended basket there, or a bundle made on a device. */
   readonly workerIds: ReadonlySet<string>
   /** Office users who made a bundle in the office by hand (not the printer of the order: Bundle.madeAtPrint). */
   readonly userIds: ReadonlySet<string>
-  /** A cut log, scan or device bundle names nobody (the site records the station, MES-278): the records cannot tell. */
+  /** One of these names nobody (the site records the station, MES-278), or a basket came back to be worked on again and a hand moved it on with nobody saying who did: the records cannot tell. */
   readonly unnamed: boolean
 }
 
 /**
- * The makers of a work order's garments, from the floor's records (the database's factory_quality_worker_made, _makers_unnamed and
- * _check_not_maker hold the same). A scan at an inspection or packing work centre (scans/rules NOT_MAKING_KINDS) is looking or
- * packing, not making; the baskets made when an order was printed make nobody a maker. Who cut, sewed or finished stays one.
+ * The makers of a work order's garments, from the floor's records: the database's own answer (factory_quality_makers; its guards of the
+ * inspection and the release read the same function, so the two never differ). Who cut, sewed or finished — alone, in a team, or a part of
+ * it —, who mended a basket that came back, who made a basket by hand. A scan at an inspection or packing work centre is looking or
+ * packing, not making; the baskets made when an order was printed make nobody a maker. At a site that names its workers nobody is unnamed,
+ * unless a mended basket was moved on by a hand that is not its mender's; a scan that was only forgotten says nothing of anybody.
  */
 export async function makersOf(db: Reader, workOrderId: string): Promise<Makers> {
-  const cuts = await db.cutLog.findMany({ where: { workOrderId, reversalOfId: null }, select: { workerId: true } })
-  const notMaking = await db.workOrderOperation.findMany({ where: { workOrderId, workCentre: { kind: { in: [...NOT_MAKING_KINDS] } } }, select: { id: true } })
-  const scans = await db.operationScan.findMany({ where: { workOrderId, kind: { in: ['REPORT', 'CORRECTION'] }, workOrderOperationId: { notIn: notMaking.map((operation) => operation.id) } }, select: { workerId: true } })
-  const bundles = await db.bundle.findMany({ where: { workOrderId, status: { not: 'VOID' }, madeAtPrint: false }, select: { createdById: true, deviceId: true } })
-  const workerIds = new Set<string>()
-  const userIds = new Set<string>()
-  let unnamed = false
-  for (const row of [...cuts, ...scans]) {
-    if (row.workerId) workerIds.add(row.workerId)
-    else unnamed = true
+  const rows = await db.$queryRaw<{ worker: string | null; officeUser: string | null }[]>`
+    SELECT k."madeBy"::text AS "worker", k."madeByUser"::text AS "officeUser"
+      FROM "factory_quality_makers"(NULLIF(current_setting('factory.tenant_id', true), '')::uuid, ${workOrderId}::uuid) k`
+  return {
+    workerIds: new Set(rows.flatMap((row) => (row.worker ? [row.worker] : []))),
+    userIds: new Set(rows.flatMap((row) => (row.officeUser ? [row.officeUser] : []))),
+    unnamed: rows.some((row) => !row.worker && !row.officeUser),
   }
-  for (const bundle of bundles) {
-    if (bundle.deviceId === null) {
-      if (bundle.createdById) userIds.add(bundle.createdById)
-    } else if (bundle.createdById) workerIds.add(bundle.createdById)
-    else unnamed = true
-  }
-  return { workerIds, userIds, unnamed }
 }
 
 /** The workers linked to an office user (Worker.userId: the office reads it, the floor may not). */

@@ -71,6 +71,7 @@ const A = {
   phone: newId(),
   phoneSession: newId(),
   sew2Tablet: newId(),
+  otherPhone: newId(),
 }
 
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
@@ -88,6 +89,7 @@ const SESSIONS: Record<string, SessionContext> = {
   companyB: office([grant(['production.calls.view', 'production.calls.answer'], [A.companyB])]),
   phone: floorAt(A.phone, A.operator, ['floor.work', 'production.scan']),
   sew2: floorAt(A.sew2Tablet, A.lead, ['floor.work']),
+  otherPhone: floorAt(A.otherPhone, A.lead, ['floor.work']),
 }
 
 type Json = Record<string, any>
@@ -156,6 +158,7 @@ beforeAll(async () => {
   // The operator's own phone (PHONE mode, their personal device) with a live session; a tablet at SEW-02.
   await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, 'Operator phone', 'HANDHELD', 'ACTIVE', now())`, [A.phone, A.tenant, A.companyA, A.siteA1, A.operator])
   await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", "stationId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, $5, 'STATION', 'Sewing tablet 2', 'TABLET', 'ACTIVE', now())`, [A.sew2Tablet, A.tenant, A.companyA, A.siteA1, A.sew2])
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, 'Leader phone', 'HANDHELD', 'ACTIVE', now())`, [A.otherPhone, A.tenant, A.companyA, A.siteA1, A.lead])
   await admin(
     `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`,
     [A.phoneSession, A.tenant, A.siteA1, A.phone, A.operator, randomBytes(32).toString('hex')],
@@ -210,7 +213,8 @@ describe('a phone raises a problem at its department pick (settles 2–4)', () =
     await pick(null, null)
     await basketWith(A.teamA)
     const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
-    expect(sent).toMatchObject({ existing: false, call: { status: 'SENT', station: { id: A.sew1 }, line: { id: A.lineL1 }, bundle: { id: A.bundle1 } } })
+    // It hangs on a station of that team's line and says where to go: to the basket (no place is known), never that station or its line.
+    expect(sent).toMatchObject({ existing: false, call: { status: 'SENT', station: { id: A.sew1, code: expect.stringMatching(/^B-/) }, saidPlace: { name: null }, line: null, bundle: { id: A.bundle1 } } })
     expect(await admin('SELECT id FROM "OffStandardEntry" WHERE "helpCallId" = $1', [sent.call.id])).toEqual([])
     expect((await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
   })
@@ -226,12 +230,15 @@ describe('a phone raises a problem at its department pick (settles 2–4)', () =
     await basketWith(night.team)
     try {
       const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
-      expect(sent.call).toMatchObject({ station: { id: night.station }, line: { id: night.line } })
+      // The department the phone picked is the place it says.
+      expect(sent.call).toMatchObject({ station: { id: night.station }, saidPlace: { name: expect.any(String) }, line: null })
+      expect((await admin<{ lineId: string }>('SELECT "lineId" FROM "HelpCall" WHERE id = $1', [sent.call.id]))[0]!.lineId).toBe(night.line)
       expect((await callRow(sent.call.id)).stationId).not.toBe(A.sew1)
       await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
       // A call about no basket: the site's team leaders by the caller's own team (or the first team with a lead): line L1.
       const general = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('MACHINE'), clientEventId: clientId(), workOrderId: A.wo1 }, 201)
-      expect(general.call).toMatchObject({ station: { id: A.sew1 }, line: { id: A.lineL1 } })
+      // It hangs there and says the place it knows: the department the phone picked, never that station or its line.
+      expect(general.call).toMatchObject({ station: { id: A.sew1 }, saidPlace: { name: expect.any(String) }, line: null, note: null })
       await ok('phone', 'POST', `/production/calls/station/${general.call.id}/cancel`, {})
     } finally {
       await basketWith(A.teamA)
@@ -500,3 +507,49 @@ describe('owr-s5-7 — the Design desk reads the floor\'s "Design not clear" pro
   })
 })
 // ---- end owr-s5-7 step 2
+
+describe('a call for help goes out at once from an own phone where no department is picked', () => {
+  const NOT_KNOWN = ['Place not known', 'Luogo non noto']
+
+  it('sends, says that the place is not known, shows the sender their call, and never answers one person with the call of another', async () => {
+    await pick(null, null)
+    const typeId = await typeOf('MACHINE')
+    const before = await ok('phone', 'GET', '/production/calls/station')
+    expect(before.station).toBeNull()
+    expect(before.tiles.length).toBeGreaterThan(0)
+
+    const sent = await ok('phone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, 201)
+    expect(sent).toMatchObject({ existing: false, call: { status: 'SENT', saidPlace: { name: null }, line: null, note: null } })
+    expect(NOT_KNOWN).toContain(sent.call.station.code)
+
+    // The sender reads their call, on its tile too; a second tap shows it.
+    const after = await ok('phone', 'GET', '/production/calls/station')
+    expect(after.open.map((row: Json) => row.id)).toEqual([sent.call.id])
+    expect(after.tiles.find((tile: Json) => tile.type.id === typeId).open.id).toBe(sent.call.id)
+    expect(await ok('phone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() })).toMatchObject({ existing: true, call: { id: sent.call.id } })
+
+    // Another person, also at no station, calls for the same help: a call of their own.
+    const other = await ok('otherPhone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, 201)
+    expect(other.existing).toBe(false)
+    expect(other.call.id).not.toBe(sent.call.id)
+    expect((await ok('otherPhone', 'GET', '/production/calls/station')).open.map((row: Json) => row.id)).toEqual([other.call.id])
+    await ok('otherPhone', 'POST', `/production/calls/station/${other.call.id}/cancel`, {})
+
+    // Where they are is told after the call went out; the office reads that place, and words added later do not take it away.
+    const told = await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/details`, { departmentId: A.sewing })
+    const place = told.call.saidPlace.name as string
+    expect(place).toBeTruthy()
+    const words = await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/details`, { note: 'Made-up: the belt is loose' })
+    expect(words.call).toMatchObject({ saidPlace: { name: place }, note: 'Made-up: the belt is loose', station: { code: place } })
+    const office = await ok('manager', 'GET', `/production/calls/${sent.call.id}`)
+    expect(office.call).toMatchObject({ saidPlace: { name: place }, station: { code: place }, note: 'Made-up: the belt is loose' })
+    await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+  })
+
+  it('a call from a station says its station; telling it a place is refused', async () => {
+    const sent = await ok('sew2', 'POST', '/production/calls/station', { typeId: await typeOf('MACHINE'), clientEventId: clientId() }, 201)
+    expect(sent.call).toMatchObject({ station: { id: A.sew2 }, saidPlace: null })
+    await no('sew2', 'POST', `/production/calls/station/${sent.call.id}/details`, { departmentId: A.sewing }, 400)
+    await ok('sew2', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+  })
+})

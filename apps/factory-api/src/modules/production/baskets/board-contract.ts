@@ -7,6 +7,7 @@ import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-da
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
 import { forYouCallView } from './contract'
+import { lateView } from '../late-view'
 
 /**
  * The Baskets board, the leader's team home and From the floor (owb- order workflow, S5 fl4; `_owb-fl-common.md` § 3 "fl2 / fl4").
@@ -83,7 +84,10 @@ export const basketCard = basketRow.extend({
   teams: z.array(teamLook),
   /** "k of n": steps of its route done, of all. */
   progress: output({ done: z.number().int(), total: notMoney(z.number().int()) }),
+  /** The floor's own "will be late", not answered yet. */
   late: output({ days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES) }).nullable(),
+  /** Late by the one rule every page asks (`flags.late` = this is not null): the promised day is over, or the floor says it will be. */
+  lateBy: lateView.nullable(),
   /**
    * owb-fl-lm11 (look rows 26, 28; P/ui.js basketCard `.bs` "customer · leather"): what the basket is made of — its cell's colourway's
    * name, as the order page says a line's Material; null: it names nothing (the card says "Leather not decided"). Never a price.

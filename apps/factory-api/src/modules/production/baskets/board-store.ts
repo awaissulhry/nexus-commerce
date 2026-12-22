@@ -1,12 +1,14 @@
 import type { Prisma } from '@nexus/factory-db'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { FLOOR_PROBLEM_CODES, minutesOpen, type LateReason, type LateState } from '@nexus/factory-domain/production/baskets/signals'
 import { basketPlace, effectiveMoves, lastMove, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, type RouteEditFact, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { departmentOfStep, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
+import { lateOf, promisedDayOf, type Late } from '@nexus/factory-domain/production/late'
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
-import { passStepOf, sentBackAt } from '@nexus/factory-domain/quality/final/tiles'
+import { checkedBasketOf } from '@nexus/factory-domain/quality/final/tiles'
 import { standingChecksOf } from '../../quality/final/basket-check'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
@@ -91,7 +93,10 @@ export interface BasketFact {
   /** When its route's last scanned step was reported (the team's "done today"); null: not yet. */
   readonly finishedAt: Date | null
   readonly first: boolean
+  /** The floor's own "will be late" that the office has not answered yet: why, and its days. */
   readonly late: { readonly id: string; readonly days: number; readonly reason: LateReason; readonly state: LateState } | null
+  /** Late by the factory's one rule (factory-domain production/late): its promised day is over, or the floor says it will be. */
+  readonly lateBy: Late | null
   readonly problem: { readonly callId: string; readonly typeCode: string; readonly minutes: number; readonly escalated: boolean } | null
   readonly team: BasketTeamLook | null
   /**
@@ -187,8 +192,8 @@ const BUNDLE = {
   workOrderId: true,
   workOrderSizeId: true,
   createdAt: true,
-  workOrder: { select: { number: true, companyId: true, partyId: true, status: true } },
-  workOrderSize: { select: { size: true, salesOrderLine: { select: { id: true, orderId: true, order: { select: { floorRestricted: true } } } } } },
+  workOrder: { select: { number: true, companyId: true, partyId: true, status: true, dueDate: true } },
+  workOrderSize: { select: { size: true, salesOrderLine: { select: { id: true, orderId: true, order: { select: { floorRestricted: true, promiseDate: true } } } } } },
 } as const satisfies Prisma.BundleSelect
 
 const SCAN = {
@@ -247,6 +252,9 @@ function sinceOf(route: readonly (OperationRow & RouteMarks)[], order: readonly 
   return times.length === 0 ? null : new Date(Math.max(...times))
 }
 
+/** A date column as its day. */
+const dayOf = (date: Date | null | undefined): string | null => (date ? date.toISOString().slice(0, 10) : null)
+
 /** A team row's look as the cards draw it. */
 const teamLookOf = (team: { readonly id: string; readonly name: string; readonly pictureKind: unknown; readonly pictureIcon: string | null; readonly pictureColour: string | null }): BasketTeamLook => ({ id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour })
 
@@ -262,6 +270,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const bundles = found.slice(0, BASKETS_MAX)
   const departments = await departmentsOf(db, bundles.map((bundle) => bundle.workOrder.companyId))
   if (bundles.length === 0) return { facts: [], departments, more }
+  const today = businessDate(now)
   const bundleIds = bundles.map((bundle) => bundle.id)
   const workOrderIds = [...new Set(bundles.map((bundle) => bundle.workOrderId))]
 
@@ -297,7 +306,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const words = await basketWordsFor(db, bundles, reads)
   const materials = await basketMaterialsFor(db, bundles)
   const changed = await designChangedOf(db, workOrderIds, now)
-  const checks = await standingChecksOf(db, bundles.map((bundle) => ({ bundleId: bundle.id, sentBackAt: sentBackAt((moves.get(bundle.id) ?? []) as BoardMove[], passStepOf(operationsOf.get(bundle.workOrderId) ?? [])?.id) })))
+  const checks = await standingChecksOf(db, bundles.map((bundle) => checkedBasketOf(bundle.id, basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[]), (moves.get(bundle.id) ?? []) as BoardMove[])))
 
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []
@@ -362,6 +371,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       finishedAt: last ? (standing.get(standingKey(bundle.id, last.id))?.serverTime ?? null) : null,
       first: flagged.has(bundle.id),
       late: late ? { id: late.id, days: late.days, reason: late.reason as LateReason, state: late.state as LateState } : null,
+      lateBy: lateOf({ finished: operationId === null, promised: promisedDayOf([dayOf(bundle.workOrderSize.salesOrderLine?.order.promiseDate)], dayOf(bundle.workOrder.dueDate)), today, floorDays: late?.days ?? null }),
       problem: problem ? { callId: problem.id, typeCode: problem.type.code, minutes: minutesOpen(problem.sentAt, now), escalated: problem.escalatedAt !== null } : null,
       team: team ? teamLookOf(team) : null,
       teams,

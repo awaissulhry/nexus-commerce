@@ -126,6 +126,8 @@ export const releaseSchema = z.object({
   /** The work order's number. */
   number: z.string(),
   workOrderSizeId: z.string(),
+  /** The one basket it released: it is taken back whole. Null or absent: garments of a lot. */
+  bundleId: z.string().nullable().optional(),
   inspectionId: z.string(),
   companyId: z.string(),
   siteId: z.string(),

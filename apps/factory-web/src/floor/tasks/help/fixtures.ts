@@ -1,4 +1,5 @@
 import { defineDesignScreen } from '../../../lib/design/design-screen'
+import type { Department } from '../../../lib/department/model'
 import { onFloor, signedInFrame } from '../../frame/fixtures'
 import type { CallType, HelpCall, HelpStation } from './api'
 import type { AskDraft } from './model'
@@ -52,6 +53,14 @@ const SEEN = call(MATERIAL, { status: 'SEEN', timeline: [{ step: 'SENT', at: AT,
 const COMING = call(MATERIAL, { status: 'ON_THE_WAY', timeline: [...SEEN.timeline, { step: 'ON_THE_WAY', at: '2026-10-31T08:45:00.000Z', by: { kind: 'WORKER', name: 'Paolo Demo' } }], coming: { step: 'ON_THE_WAY', by: { kind: 'WORKER', name: 'Paolo Demo' }, team: TEAM } })
 const OFFICE = call(MATERIAL, { status: 'ON_THE_WAY', timeline: [{ step: 'SENT', at: AT, by: null }, { step: 'ON_THE_WAY', at: '2026-10-31T08:45:00.000Z', by: { kind: 'USER', name: null } }], coming: { step: 'ON_THE_WAY', by: { kind: 'USER', name: null }, team: TEAM } })
 
+/** Sent from an own phone at no station: the place is not known yet. */
+const NOWHERE = call(SAFETY, { saidPlace: { name: null }, line: null })
+const DEPARTMENTS: readonly Department[] = [
+  { no: 2, id: 'dept-2', tone: 'orange', icon: 'scissors', name: 'Cutting', shortName: 'Cutting' },
+  { no: 4, id: 'dept-4', tone: 'cyan', icon: 'shirt', name: 'Stitching', shortName: 'Stitching' },
+  { no: 6, id: 'dept-6', tone: 'yellow', icon: 'package', name: 'Packing', shortName: 'Packing' },
+]
+
 const station = (open: readonly HelpCall[] = [], extra: Partial<HelpStation> = {}): HelpStation => ({
   station: { ...STATION, line: LINE },
   tiles: TYPES.map((entry) => ({ type: entry, open: open.find((row) => row.type.id === entry.id) ?? null })),
@@ -71,7 +80,12 @@ export const designScreen = defineDesignScreen<HelpViewModel>({
     { id: 'tiles-open', label: 'A tile with an open call: a second tap shows it, never a duplicate', model: model({ kind: 'tiles' }, station([SEEN])) },
     { id: 'tiles-saved', label: 'A call still on this tablet', model: model({ kind: 'tiles' }, station(), { queued: [{ clientEventId: 'queued-1', typeId: QUALITY.id, at: AT }] }) },
     { id: 'tiles-offline', label: 'Offline: honest, the call waits on this tablet', model: model({ kind: 'tiles' }, station(), { online: false, asOf: AT }), note: 'Design: "No network: the call waits on this tablet. Call out loud or use the line lamp."' },
-    { id: 'tiles-no-station', label: 'A tablet with no station: tiles held with the reason', model: model({ kind: 'tiles' }, station([], { station: null })) },
+    { id: 'tiles-no-station', label: 'An own phone, no department picked: every button works at once', model: model({ kind: 'tiles' }, station([], { station: null })) },
+    { id: 'call-where', label: 'Sent from no station: where are you? Asked after the call', model: model({ kind: 'call', callId: 'call-safety' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS }) },
+    { id: 'call-where-offline', label: 'The same with no network', model: model({ kind: 'call', callId: 'call-safety' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS, online: false, asOf: AT }) },
+    { id: 'call-where-failed', label: 'The place was not sent; the call is', model: model({ kind: 'call', callId: 'call-safety', placing: 'failed' }, station([NOWHERE], { station: null }), { departments: DEPARTMENTS }) },
+    { id: 'call-where-said', label: 'They know where the person is', model: model({ kind: 'call', callId: 'call-safety', done: 'place' }, station([{ ...NOWHERE, saidPlace: { name: 'Stitching' } }], { station: null }), { departments: DEPARTMENTS }) },
+    { id: 'no-network', label: 'No network and nothing kept: what to do in the hall', model: model({ kind: 'problem', problem: { kind: 'offline' } }, null, { online: false }) },
     { id: 'tiles-none', label: 'The site has no call types', model: model({ kind: 'tiles' }, station([], { tiles: [] })) },
     { id: 'loading', label: 'Loading', model: model({ kind: 'loading' }, null) },
     { id: 'call-sent', label: 'Your call: nobody yet', model: openCall(call(MATERIAL)) },

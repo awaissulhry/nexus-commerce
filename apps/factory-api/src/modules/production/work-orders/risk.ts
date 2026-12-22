@@ -1,9 +1,11 @@
+import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { HealthReasonCode } from '@nexus/factory-domain/production-brand/health'
 import { WAITING_ON, type WaitingOn } from '@nexus/factory-domain/production-brand/waiting'
-import { daysLate, OPEN_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
+import { lateOf, mostFloorDays, promisedDayOf } from '@nexus/factory-domain/production/late'
+import { OPEN_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { dayOf, type Reader } from './store'
 
 /**
@@ -11,9 +13,11 @@ import { dayOf, type Reader } from './store'
  * fix R-31): the risk of a work order on the office's list and what it waits on, computed per query from what is stored —
  * nothing here is a new column:
  *
- *   LATE      open (DRAFT, RELEASED, IN_PROGRESS, ON_HOLD) past its due date; the most days late first
- *   AT_RISK   open, not late, and its bars on the site's WORKING plan end after its due date (planning/promise/store
- *             plannedFinishesOf: the board's planned finish), or a person of the factory raised one of its orders to At risk and
+ *   LATE      open (DRAFT, RELEASED, IN_PROGRESS, ON_HOLD) and late by the one rule every page asks (factory-domain production/late):
+ *             the promised day is over (its orders' promise; its own due date when no order of it was promised), or the floor said
+ *             "will be late" and nobody answered; the most days late first
+ *   AT_RISK   open, not late, and it ends after its due date: its bars on the site's WORKING plan do (planning/promise/store
+ *             plannedFinishesOf: the board's planned finish) or that day is over while the promise is not; or a person of the factory raised one of its orders to At risk and
  *             the raise still stands (BrandOrderProduction.healthSet, B-PR-35; the keeper drops it, B-PR-17)
  *   BLOCKED   open, neither late nor at risk, and it cannot move: on hold (HOLD), or its order waits on the customer (CUSTOMER:
  *             an approval, a task, the deposit, its own pause) or on a supplier (MATERIAL) — the keeper's
@@ -47,6 +51,10 @@ export type BlockedBy = (typeof BLOCKED_BY)[number]
 export interface RiskInput {
   readonly status: WorkOrderStatus
   readonly dueDate: BusinessDate | null
+  /** The earliest promise of its orders, else its own due date; left out: its own due date. */
+  readonly promised?: BusinessDate | null
+  /** The days of the floor's "will be late" that nobody answered (the most, of several); null or left out: none. */
+  readonly floorDays?: number | null
   /** The day its last bar on the WORKING plan ends (site zone); null: not on the board. */
   readonly plannedEnd: BusinessDate | null
   /** What its order(s) wait on (null: no order kept, or finished). */
@@ -62,10 +70,12 @@ export interface RowWaiting {
 
 export interface RowRisk {
   readonly state: WorkOrderRisk
-  /** Whole days past the due date (only when LATE). */
+  /** Whole days the promised day is over (only when LATE for that). */
   readonly daysLate: number | null
+  /** LATE because the floor says so, the day not over yet: the days it says. */
+  readonly floorSays: number | null
   readonly plannedEnd: BusinessDate | null
-  /** Its planned end is after its due date. */
+  /** It ends after its due date: its planned end does, or that day is over and it is still open. */
   readonly planAfterDue: boolean
   /** A person raised its order to At risk, with this reason (it stands). */
   readonly raised: HealthReasonCode | null
@@ -84,15 +94,28 @@ export function blockedByOf(status: WorkOrderStatus, waiting: RowWaiting | null)
   return null
 }
 
+/** The open work orders that are LATE, as a `where` (the list's `late`, its count): the same rule as riskOf, asked of the database. */
+export function lateWorkWhere(today: BusinessDate): Prisma.WorkOrderWhereInput {
+  const before = { lt: new Date(`${today}T00:00:00.000Z`) }
+  const ofOrder = (promiseDate: Prisma.DateTimeNullableFilter<'SalesOrder'>): Prisma.WorkOrderSizeWhereInput => ({ salesOrderLine: { is: { order: { is: { promiseDate } } } } })
+  return {
+    status: { in: [...OPEN_STATUSES] },
+    OR: [{ sizes: { some: ofOrder(before) } }, { dueDate: before, sizes: { none: ofOrder({ not: null }) } }, { floorLateWarnings: { some: { state: 'OPEN' } } }],
+  }
+}
+
 /** The risk of one work order on `today` (null: finished, no risk). */
 export function riskOf(input: RiskInput, today: BusinessDate): RowRisk | null {
   if (!isOpen(input.status)) return null
-  const late = daysLate(input.status, input.dueDate, today) ?? 0
-  const planAfterDue = input.dueDate !== null && input.plannedEnd !== null && input.plannedEnd > input.dueDate
+  const late = lateOf({ finished: false, promised: input.promised === undefined ? input.dueDate : input.promised, today, floorDays: input.floorDays ?? null })
+  const planAfterDue = input.dueDate !== null && (today > input.dueDate || (input.plannedEnd !== null && input.plannedEnd > input.dueDate))
   const blockedBy = blockedByOf(input.status, input.waiting)
-  const state: WorkOrderRisk = late > 0 ? 'LATE' : planAfterDue || input.raised !== null ? 'AT_RISK' : blockedBy !== null ? 'BLOCKED' : 'ON_TRACK'
-  return { state, daysLate: late > 0 ? late : null, plannedEnd: input.plannedEnd, planAfterDue, raised: input.raised, blockedBy }
+  const state: WorkOrderRisk = late !== null ? 'LATE' : planAfterDue || input.raised !== null ? 'AT_RISK' : blockedBy !== null ? 'BLOCKED' : 'ON_TRACK'
+  return { state, daysLate: late?.why === 'DAY_OVER' ? late.days : null, floorSays: late?.why === 'FLOOR_SAYS' ? late.days : null, plannedEnd: input.plannedEnd, planAfterDue, raised: input.raised, blockedBy }
 }
+
+/** "Days late" of a list's row: those of its risk, 0 for an open one that is not over its day, null when it is finished or has no day. */
+export const rowDaysLate = (risk: RowRisk | null, dueDate: BusinessDate | null): number | null => (risk === null ? null : (risk.daysLate ?? (dueDate === null ? null : 0)))
 
 /** The risk's place in the risk sort: LATE 0 … ON_TRACK 3, finished 4. */
 export const riskRank = (risk: RowRisk | null): number => (risk === null ? WORK_ORDER_RISKS.length : WORK_ORDER_RISKS.indexOf(risk.state))
@@ -214,14 +237,17 @@ export async function riskFactsOf(db: Reader, rows: readonly RiskRow[], today: B
   const cells = await db.workOrderSize.findMany({
     where: { workOrderId: { in: open.map((row) => row.id) }, salesOrderLineId: { not: null } },
     distinct: ['workOrderId', 'salesOrderLineId'],
-    select: { workOrderId: true, salesOrderLine: { select: { orderId: true } } },
+    select: { workOrderId: true, salesOrderLine: { select: { orderId: true, order: { select: { promiseDate: true } } } } },
   })
   const ordersOf = new Map<string, Set<string>>()
+  const promisesOf = new Map<string, BusinessDate[]>()
   for (const cell of cells) {
     if (!cell.salesOrderLine) continue
     const orders = ordersOf.get(cell.workOrderId) ?? new Set<string>()
     orders.add(cell.salesOrderLine.orderId)
     ordersOf.set(cell.workOrderId, orders)
+    const promise = cell.salesOrderLine.order.promiseDate
+    if (promise) promisesOf.set(cell.workOrderId, [...(promisesOf.get(cell.workOrderId) ?? []), dayOf(promise)])
   }
   const orderIds = [...new Set(cells.flatMap((cell) => (cell.salesOrderLine ? [cell.salesOrderLine.orderId] : [])))].sort()
   const states =
@@ -232,6 +258,8 @@ export async function riskFactsOf(db: Reader, rows: readonly RiskRow[], today: B
           select: { salesOrderId: true, waitingOn: true, waitingSince: true, healthSet: true, healthReasonCode: true, healthSetUntil: true },
         })
   const stateOf = new Map(states.map((state) => [state.salesOrderId, state]))
+  // What the floor said will be late and nobody answered yet.
+  const warnings = await db.floorLateWarning.findMany({ where: { workOrderId: { in: open.map((row) => row.id) }, state: 'OPEN' }, select: { workOrderId: true, days: true } })
 
   for (const row of open) {
     const orders = [...(ordersOf.get(row.id) ?? [])].sort()
@@ -243,7 +271,18 @@ export async function riskFactsOf(db: Reader, rows: readonly RiskRow[], today: B
     // A raise stands until its last day (the keeper also drops it once the computed health changed).
     const raise = kept.find((state) => state.healthSet !== null && state.healthReasonCode !== null && state.healthSetUntil !== null && today < dayOf(state.healthSetUntil))
     const raised = (raise?.healthReasonCode ?? null) as HealthReasonCode | null
-    out.set(row.id, { risk: riskOf({ status: row.status, dueDate: row.dueDate, plannedEnd: plannedEnd.get(row.id) ?? null, waiting, raised }, today), waiting })
+    out.set(row.id, { risk: riskOf(
+        {
+          status: row.status,
+          dueDate: row.dueDate,
+          promised: promisedDayOf(promisesOf.get(row.id) ?? [], row.dueDate),
+          floorDays: mostFloorDays(warnings.filter((warning) => warning.workOrderId === row.id).map((warning) => warning.days)),
+          plannedEnd: plannedEnd.get(row.id) ?? null,
+          waiting,
+          raised,
+        },
+        today,
+      ), waiting })
   }
   return out
 }

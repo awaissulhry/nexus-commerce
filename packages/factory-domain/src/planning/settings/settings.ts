@@ -29,6 +29,12 @@ export const DEFAULT_PLANNING_SETTINGS: PlanningSettingsValues = Object.freeze({
   scheduledRunTime: null,
 })
 
+/**
+ * When the plan of every day runs at a new plant, and at one "Fill in the usual things" switches it on for: before the first people come, in
+ * the site's own time zone, so "what to buy" and "what to make" are worked out when they open them.
+ */
+export const USUAL_RUN_TIME = '05:00'
+
 /** The planned efficiency of a line or work centre with no row and no site settings. */
 export const DEFAULT_EFFICIENCY_PCT = '100.00'
 

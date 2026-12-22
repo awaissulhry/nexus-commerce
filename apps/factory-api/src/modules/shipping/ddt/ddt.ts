@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -42,6 +42,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-d2 (BLOCKS D43): the customer's collection is a leaving warning too.
 import { collectionChecksOf } from '../collection/collection'
+import { packagingOpenOf } from '../../quality/final/packaging-open'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
@@ -206,6 +207,8 @@ async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHead
   const checks = [
     ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: blockers.map((check) => check.message).join(' '), overridable: papers.mayPass }] : []),
     ...(await collectionChecksOf(tools, shipment)),
+    // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
+    ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),
   ]
   await passChecks(tools, checks, papers.override)
   // B-W2b-254: then the requirements that block the shipment (a refusal is a 409 in words; withGateRecords writes its GateEvent).

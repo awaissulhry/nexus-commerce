@@ -5,9 +5,10 @@
   "offline": "No network: the call waits on this tablet. Call out loud or use the line lamp.",
   "tiles": {
     "title": "Who do you need?",
-    "none": "This site has no help calls set up yet. Ask the office.",
+    "none": "This site has no help calls set up yet. Call out loud, and tell the office.",
     "oneTap": "One tap calls",
-    "waiting": "Saved on this tablet"
+    "waiting": "Saved on this tablet",
+    "placeAfter": "One tap calls at once. We ask where you are after the call."
   },
   "status": {
     "SENT": "Sent",
@@ -25,7 +26,8 @@
     "asked": "What you asked",
     "sent": "Sent at",
     "who": "Who",
-    "nobody": "Nobody yet"
+    "nobody": "Nobody yet",
+    "place": "Where you are"
   },
   "who": {
     "office": "The office",
@@ -45,7 +47,8 @@
     "title": "{type}: call saved",
     "sending": "Sending it now. It shows who is coming as soon as the office has it.",
     "refused": "The office refused this call",
-    "refusedFix": "Open Waiting to send to see why."
+    "refusedFix": "Open Waiting to send to see why.",
+    "recorded": "The office has your call."
   },
   "details": {
     "title": "Add details (optional)",
@@ -92,10 +95,10 @@
     "details": "Add details",
     "addWords": "Add words",
     "machine": "Say what is wrong with the machine",
-    "incident": "Report an incident"
+    "incident": "Report an incident",
+    "again": "Try again"
   },
   "held": {
-    "noStation": "This tablet belongs to no station: a call needs one. Ask the office.",
     "photo": "Photos on a call are not ready yet: say it in words.",
     "detailsOffline": "Details on a call need the network.",
     "details": {
@@ -106,8 +109,8 @@
   },
   "refusal": {
     "NO_STATION": {
-      "message": "This tablet belongs to no station.",
-      "fix": "Ask the office to set its station."
+      "message": "This site has no station yet, so the call cannot go out.",
+      "fix": "Call out loud now. Then tell the office."
     },
     "OTHER_STATION": {
       "message": "Only a team leader calls for another station.",
@@ -136,6 +139,23 @@
     "REQUEST_WORDS": {
       "message": "Say in a few words what you need.",
       "fix": "Add the words, then send it again."
+    },
+    "ALL_OPEN": {
+      "message": "Your call did not go out: too many calls of this kind are open.",
+      "fix": "Call out loud now, or use the line lamp. Then try again, or tap another kind of help."
     }
+  },
+  "place": {
+    "title": "Where are you?",
+    "lead": "Your call is sent. Tap your place, so that they find you.",
+    "notSaid": "Not said yet",
+    "done": "They know where you are.",
+    "offline": "No network: say it when the network is back.",
+    "failed": "Your place was not sent. Tap it again. Your call is sent.",
+    "inWords": "Your call is sent. Use “Add details” to say where you are."
+  },
+  "noNetwork": {
+    "title": "No network: nobody can be called from here now",
+    "body": "Call out loud, or use the line lamp. Then try again."
   }
 }

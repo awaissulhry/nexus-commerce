@@ -89,6 +89,7 @@ const SESSIONS: Record<string, SessionContext> = {
   otherPerson: floorAt(A.otherPhone, A.lead, ['floor.work', 'production.scan']),
   lead: floorAt(A.leadTablet, A.lead, LEADS),
   otherSiteLead: floorAt(A.otherSiteTablet, A.lead, LEADS, A.siteB1, A.companyB),
+  owner: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['companies.view', 'sites.view', 'sites.manage'], companies: 'all', sites: 'all', parties: 'all' }] },
   // owr-s5-15 (W-19 (2)): an office person who answers the floor's asks (the Design desk's reader).
   designer: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['production.calls.view', 'production.calls.answer'], companies: 'all', sites: 'all', parties: 'all' }] },
 }
@@ -223,7 +224,12 @@ describe('the data migration (…_production_ask_access_type: data only, additiv
     expect((await accessTypes()).filter((type) => type.siteId === siteId)).toHaveLength(1)
   })
 
-  it.todo('a site made by org.createSite gets its ASK_ACCESS type at once (waits the shared ask on platform/admin/org/org.ts)')
+  it('a site made on the page gets it at once, with its other help buttons', async () => {
+    const { site } = await ok('owner', 'POST', '/org/sites', { companyId: A.companyA, code: `N${run.slice(0, 4).toUpperCase()}`, name: 'Made-up new plant', kind: 'PLANT' }, 201)
+    expect((await accessTypes()).filter((type) => type.siteId === site.id)).toMatchObject([{ kind: 'OTHER', active: true, responderTeamId: null, escalateAfterMinutes: null }])
+    const codes = (await admin<{ code: string }>('SELECT code FROM "HelpCallType" WHERE "siteId" = $1', [site.id])).map((row) => row.code)
+    expect(codes).toEqual(expect.arrayContaining(['SAFETY', 'TEAM_LEADER', 'MATERIAL', 'DAMAGED', 'ASK_LOGO']))
+  })
 })
 
 describe('the Ask window keeps its five', () => {

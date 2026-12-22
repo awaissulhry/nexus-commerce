@@ -1,5 +1,6 @@
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, MAX_PATTERN_LENGTH, parsePattern, previewNumber, type Pattern } from '@nexus/factory-domain/numbering/format'
-import { defaultPattern, DOCUMENT_KINDS, isFiscalKind, isRunningKind, MAX_NUMBER, SERIES_CODE } from '@nexus/factory-domain/numbering/kinds'
+import { defaultPattern, DOCUMENT_KINDS, isFiscalKind, isRunningKind, MAX_NUMBER, MAX_YEAR, SERIES_CODE } from '@nexus/factory-domain/numbering/kinds'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { NUMBER_SERIES_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
@@ -124,7 +125,7 @@ export function patternIssue(source: string, reset: NumberReset, fiscal: boolean
   if (fiscal) {
     if (numbers[0]!.startsWith('R')) return 'docs.pattern.issue.fiscalRandom'
     try {
-      if (formatNumber(text, { value: 1, year: 2026 }).length > MAX_FISCAL_NUMBER_LENGTH) return 'docs.pattern.issue.fiscalTooLong'
+      if (formatNumber(text, { value: 1, year: MAX_YEAR }).length > MAX_FISCAL_NUMBER_LENGTH) return 'docs.pattern.issue.fiscalTooLong'
     } catch {
       return 'docs.pattern.issue.badText'
     }
@@ -173,14 +174,17 @@ export interface SeriesDraft {
 
 const DEFAULT_PREFIX = (kind: NumberKind) => (defaultPattern(kind, 'NEVER').split('-')[0] ?? 'N')
 
-export function newDraft(companyId: string, kind: NumberKind = 'INVOICE', year = 2026): SeriesDraft {
+/** The year a new series counts in: today's in Rome, as the server numbers a document (never the year of the build). */
+export const yearNow = (today: BusinessDate = businessDate(new Date())): string => today.slice(0, 4)
+
+export function newDraft(companyId: string, kind: NumberKind = 'INVOICE', today?: BusinessDate): SeriesDraft {
   const reset: NumberReset = kind === 'LOT' || kind === 'BATCH' ? 'NEVER' : 'YEARLY'
   return {
     companyId,
     kind,
     code: 'MAIN',
     reset,
-    year: String(year),
+    year: yearNow(today),
     prefix: DEFAULT_PREFIX(kind),
     separator: '-',
     yearToken: reset === 'YEARLY' ? 'YYYY' : 'none',
@@ -192,10 +196,10 @@ export function newDraft(companyId: string, kind: NumberKind = 'INVOICE', year =
   }
 }
 
-/** A draft for another document kind: the prefix and the reset follow the kind, the rest stays. */
-export function withKind(draft: SeriesDraft, kind: NumberKind, year: number): SeriesDraft {
-  const fresh = newDraft(draft.companyId, kind, Number.parseInt(draft.year, 10) || year)
-  return { ...fresh, code: draft.code }
+/** A draft for another document kind: the prefix and the reset follow the kind; the code and the year typed stay. */
+export function withKind(draft: SeriesDraft, kind: NumberKind, today?: BusinessDate): SeriesDraft {
+  const fresh = newDraft(draft.companyId, kind, today)
+  return { ...fresh, code: draft.code, year: Number.parseInt(draft.year, 10) ? draft.year : fresh.year }
 }
 
 /** The pattern the chips build: prefix · year · counter, joined by the separator. */

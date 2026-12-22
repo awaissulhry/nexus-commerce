@@ -9,11 +9,12 @@ import { goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, 
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
-import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { basketRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
 import { officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
+import { releasedBasketRefusal } from '@nexus/factory-domain/quality/release/basket'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -136,6 +137,12 @@ async function basketNow(tools: CommandTools, bundleId: string, operations: read
   return { standing, moves, route, place: basketPlace(route, standing, bundleId, moves) }
 }
 
+/** Whether the basket would go to its quality step or before it while its release stands; asked behind the basket's scan lock (a release takes it too). */
+async function behindItsRelease(tools: CommandTools, bundleId: string, operations: readonly OperationRow[], route: readonly (OperationRow & RouteMarks)[], to: string | null): Promise<boolean> {
+  const checkedStep = passStepOf(route) ?? passStepOf(operations)
+  return goesBehindItsRelease(route, to, checkedStep?.id ?? null) && (await releasedBaskets(tools.tx, [bundleId])).has(bundleId)
+}
+
 /** POST /production/baskets/move (see the file's head). */
 export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?: string): Promise<MoveAnswer & { readonly replayed: boolean }> {
   const context = floorOrOffice(caller)
@@ -171,7 +178,6 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
       operationsOf.set(workOrderId, await readOperations(tools.tx, workOrderId))
     }
-    const released = await releasedBaskets(tools.tx, rows.map((row) => row.id))
     for (const row of [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const locked = await lockBundleForScan(tools.tx, row.id)
       if (!locked || locked.bundle.status !== 'ACTIVE') {
@@ -185,7 +191,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         stays.push(stayWords('HELD', row.code))
         continue
       }
-      const now = await basketNow(tools, row.id, operationsOf.get(row.workOrderId)!)
+      const operations = operationsOf.get(row.workOrderId)!
+      const now = await basketNow(tools, row.id, operations)
       // owr-s5-ov-c4 (C41): the inspector sends back only from a quality step; anywhere else the move back stays the team leader's.
       if (byQuality && !isQualitySendBack(input, now.route.find((step) => step.id === now.place.operationId) ?? null)) throw new ForbiddenError(backWords)
       let decision: MoveDecision = moveDecision(input.kind, { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }, input.toOperationId)
@@ -199,7 +206,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         stays.push(stayWords(decision.stay, row.code))
         continue
       }
-      if (released.has(row.id) && goesBehindItsRelease(now.route, decision.to, passStepOf(operationsOf.get(row.workOrderId)!)?.id ?? null)) {
+      if (await behindItsRelease(tools, row.id, operations, now.route, decision.to)) {
         stays.push(stayWords('RELEASED', row.code))
         continue
       }
@@ -298,6 +305,12 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       }
       if (!doneFor && !holds(actor, decision.needs)) {
         stays.push(`${row.code}: someone moved it since, or another person moved it: the team leader undoes that.`)
+        continue
+      }
+      const operations = await readOperations(tools.tx, row.workOrderId)
+      if (await behindItsRelease(tools, row.id, operations, basketRoute(operations, (await readEdits(tools.tx, [row.id])).get(row.id) ?? []), decision.to)) {
+        if (doneFor) refuse(releasedBasketRefusal(row.code))
+        stays.push(stayWords('RELEASED', row.code))
         continue
       }
       const workOrder = workOrders.get(row.workOrderId)!

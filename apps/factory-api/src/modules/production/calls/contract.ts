@@ -78,7 +78,10 @@ export const callOut = output({
   status: z.enum(CALL_STATUSES),
   open: z.boolean(),
   type: output({ id: id(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
+  /** Where it was sent from; a sender who stood at no station: the place they said, or words that it is not known (`saidPlace`). */
   station: place,
+  /** null: sent from `station`. Else its sender stood at no station: the place they named since, or null: not said yet. */
+  saidPlace: output({ name: z.string().nullable() }).nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
@@ -176,8 +179,11 @@ const callAnswer = output({ call: callRecordOut, replayed: z.boolean() })
 
 export const detailsContract = defineContract({
   params: callParams,
-  /** Words, a material call's reason and quantity (B-W2b-81), or both; the words replace, the reason and quantity are told once. */
-  body: input({ version: version().optional(), note: note(CALL_LIMITS.note).optional(), ...request }).refine((body) => body.note !== undefined || body.reasonCode !== undefined || body.requestedQuantity !== undefined, { message: 'Say something: words, a reason or a quantity.' }),
+  /**
+   * Words, a material call's reason and quantity (B-W2b-81), or both; the words replace, the reason and quantity are told once.
+   * `departmentId`: where the person is, for a call sent from no station (`saidPlace`): said after the call went out, never before.
+   */
+  body: input({ version: version().optional(), note: note(CALL_LIMITS.note).optional(), departmentId: id().optional(), ...request }).refine((body) => body.departmentId !== undefined || body.note !== undefined || body.reasonCode !== undefined || body.requestedQuantity !== undefined, { message: 'Say something: words, a reason, a quantity or where you are.' }),
   response: { 200: callAnswer },
 })
 

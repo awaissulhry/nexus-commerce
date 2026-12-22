@@ -6,7 +6,7 @@ import { withActions } from '@nexus/factory-domain/insights/actions'
 import { matchesScope, sourcesFor, type AttentionItem, type Viewer } from '@nexus/factory-domain/insights/attention'
 import { attentionFor } from '@nexus/factory-domain/insights/present'
 import { supervisorMarkOf, type SupervisorMark } from '@nexus/factory-domain/production-brand/supervisor'
-import { daysLate, OPEN_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
+import { OPEN_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDER_REQUEST_KINDS, type OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -22,7 +22,7 @@ import { brandRequestWhere } from '../brand-requests/read'
 import { customerDefaultsOf, orderSupervisorsOf, workOrderSupervisorsOf } from '../supervisor/resolver'
 import { officeContextOf } from '../work-orders/access'
 import { customerFacts, type CustomerFact } from '../work-orders/customers'
-import { decodeCursor, pageOf, riskFactsOf, riskRank, type SortKey } from '../work-orders/risk'
+import { decodeCursor, pageOf, riskFactsOf, riskRank, rowDaysLate, type SortKey } from '../work-orders/risk'
 import { workOrderWhere } from '../work-orders/scope'
 import { dayOrNull, type Reader } from '../work-orders/store'
 import { progressTotalsOfMany } from '../work-orders/views'
@@ -70,6 +70,7 @@ const LIVE_EVENTS: readonly string[] = Object.freeze([
   'work_order_hold.lifted',
   'brand_production.stage_reached',
   'brand_production.health_changed',
+  'production.basket_late_told',
   'brand_production.hold_changed',
   'brand_production.urgency_changed',
   'brand_production.supervisor_changed',
@@ -309,7 +310,7 @@ export async function productionOverview(caller: CommandCaller, query: OverviewQ
         customer: row.partyId ? (pageNames.get(row.partyId) ?? null) : null,
         mixedCustomers: fact.mixed,
         dueDate,
-        daysLate: daysLate(row.status as WorkOrderStatus, dueDate, today),
+        daysLate: rowDaysLate(fact.risk, dueDate),
         pieces: fact.pieces,
         risk: fact.risk!,
         waitingOn: fact.waiting ? { on: fact.waiting.on, since: fact.waiting.since ? toUtcIso(fact.waiting.since) : null } : null,

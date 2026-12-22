@@ -20,7 +20,7 @@ import {
   type CellRequest,
   type CellTarget,
 } from '@nexus/factory-domain/production/work-orders/cells'
-import { daysLate, OPEN_STATUSES, type WorkOrderKind, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
+import { OPEN_STATUSES, type WorkOrderKind, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_MANAGE, WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 // B-OP-012 (D1): an office change carries its DRAFT work orders along for the person who may change the order.
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -59,7 +59,7 @@ import { assertUnitCells, assertUnitStarted, unitCellProfile, unitOfRequest } fr
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s2-ov2b
 // B-PR-34 (production plan, the work order list by risk): risk and waiting on per row, the risk and due sorts.
 import type { WaitingOn } from '@nexus/factory-domain/production-brand/waiting'
-import { decodeCursor, pageOf, passes, riskFactsOf, riskRank, type BlockedBy, type ListSort, type RiskRow, type RowFacts, type SortKey, type WorkOrderRisk } from './risk'
+import { decodeCursor, lateWorkWhere, pageOf, passes, riskFactsOf, riskRank, rowDaysLate, type BlockedBy, type ListSort, type RiskRow, type RowFacts, type SortKey, type WorkOrderRisk } from './risk'
 // B-PR-22b (production plan §5 "Customer urgency" column; the risk sort's tie): the customer's urgency per row.
 import { workOrderCustomerUrgency, type WorkOrderUrgency } from '../brand/urgency-of'
 // F-PR-18: the Customer urgency column's state and its filter (Urgent n / Urgent – asked / Regular / Set to regular by us).
@@ -170,7 +170,7 @@ function listWhere(context: ReturnType<typeof officeContextOf>, query: Omit<List
       query.styleId ? { styleId: query.styleId } : {},
       query.siteId ? { siteId: query.siteId } : {},
       query.salesOrderId ? { sizes: { some: { salesOrderLine: { orderId: query.salesOrderId } } } } : {},
-      query.late ? { status: { in: [...OPEN_STATUSES] }, dueDate: { lt: asDay(today) } } : {},
+      query.late ? lateWorkWhere(today) : {},
       query.due ? dueWhere(relativeRange(query.due, today)) : {},
       query.rush !== undefined ? { rush: query.rush } : {},
       // B-PR-33: made before the one-customer rule — no customer, and cells of a customer (a sample for no customer has none).
@@ -332,7 +332,7 @@ export async function listWorkOrders(caller: CommandCaller, query: ListQuery) {
   return {
     // B-PR-34: risk facts; B-PR-42a: the supervisor marks of the page; B-PR-22b: its customer urgency.
     workOrders: await caller.withClient(async (client) =>
-      listRowsOf(client, page, await riskFactsOf(client, page.map(riskRowOf), today), today, await supervisorMarksOf(client, page.map(ordersOfRow), context.actorId), await workOrderCustomerUrgency(client, page.map((row) => row.id))),
+      listRowsOf(client, page, await riskFactsOf(client, page.map(riskRowOf), today), await supervisorMarksOf(client, page.map(ordersOfRow), context.actorId), await workOrderCustomerUrgency(client, page.map((row) => row.id))),
     ),
     nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,
   }
@@ -368,7 +368,7 @@ async function listComputed(caller: CommandCaller, context: ReturnType<typeof of
     const byId = new Map(rows.map((row) => [row.id, row]))
     const ordered = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
     return {
-      workOrders: await listRowsOf(client, ordered, facts, today, await supervisorMarksOf(client, ordered.map(ordersOfRow), context.actorId), urgency ?? (await workOrderCustomerUrgency(client, ids))),
+      workOrders: await listRowsOf(client, ordered, facts, await supervisorMarksOf(client, ordered.map(ordersOfRow), context.actorId), urgency ?? (await workOrderCustomerUrgency(client, ids))),
       nextCursor: next,
     }
   })
@@ -386,7 +386,6 @@ async function listRowsOf(
   client: Reader,
   page: readonly ListRow[],
   facts: ReadonlyMap<string, RowFacts>,
-  today: BusinessDate,
   /* B-PR-42a */ marks: ReadonlyMap<string, SupervisorMark | null>,
   /* B-PR-22b */ urgency: ReadonlyMap<string, WorkOrderUrgency>,
 ) {
@@ -419,7 +418,7 @@ async function listRowsOf(
       pieces: row.sizes.reduce((sum, cell) => sum + cell.quantity, 0),
       progress: progress.get(row.id) ?? null,
       dueDate,
-      daysLate: daysLate(row.status, dueDate, today),
+      daysLate: rowDaysLate(fact?.risk ?? null, dueDate),
       priority: row.priority,
       rush: row.rush,
       splitFrom: row.splitFrom,

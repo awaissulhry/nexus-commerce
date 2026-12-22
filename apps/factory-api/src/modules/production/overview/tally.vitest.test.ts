@@ -8,7 +8,7 @@ import { groupOf, groupsOf, requestsByKind, stageShareOf, tallyOf, WIP_STAGES, t
  */
 
 const NONE = { cut: null, bundled: null, sewn: null, finished: null }
-const risk = (state: RowRisk['state'], blockedBy: RowRisk['blockedBy'] = null): RowRisk => ({ state, daysLate: state === 'LATE' ? 3 : null, plannedEnd: null, planAfterDue: false, raised: null, blockedBy })
+const risk = (state: RowRisk['state'], blockedBy: RowRisk['blockedBy'] = null): RowRisk => ({ state, daysLate: state === 'LATE' ? 3 : null, floorSays: null, plannedEnd: null, planAfterDue: false, raised: null, blockedBy })
 
 const fact = (over: Partial<OverviewFact> & Pick<OverviewFact, 'id'>): OverviewFact => ({
   group: { kind: 'CUSTOMER', partyId: 'p-b' },

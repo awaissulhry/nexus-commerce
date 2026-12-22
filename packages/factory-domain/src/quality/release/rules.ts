@@ -10,7 +10,8 @@ import type { CheckResult } from '../../core/overrides'
  *                  at once, or is refused with every open one in words (PLT-097: "says exactly what is missing"): the
  *                  work order is released, in progress or completed; the inspection PASSED; N fits the cell (its
  *                  pieces less what is released, less reversals) and the inspection's lot (its releases, reversed ones
- *                  too: a reworked garment is released again only from a new inspection); a serial-tracked cell names
+ *                  too: a reworked garment is released again only from a new inspection); a check of ONE basket still
+ *                  speaks of that basket as it is now; a serial-tracked cell names
  *                  N of its MADE, unpacked serials; the garment labels are printed (BATCH: the cell's printed labels
  *                  hold every released garment; SERIAL: each serial's label); the certificate gate covers the cell
  *                  today (QHS-051); the DoC and the leaflet of the work order's style revision are on file (PPE, the
@@ -25,8 +26,9 @@ import type { CheckResult } from '../../core/overrides'
  *   the reversal   garments of one release that no shipment holds (packed or gone) are taken back with a reason's kind
  *                  and a note; a serial-tracked release names exactly those serials, which go to MADE (rework) or VOID
  *                  (scrap). Shipped garments cannot be pulled back here: a PPE register entry follows them.
- *   on hold        (Q3 (a), before the Holds page of W2a) the newest decided inspection of a work order FAILED, or its
- *                  released garments were taken back since: its garments are on hold until a new inspection passes.
+ *   on hold        (Q3 (a), before the Holds page of W2a) an inspection FAILED, or garments it released were taken back
+ *                  since: those garments are on hold until an inspection that judges THEM passes (a check of another
+ *                  basket does not: judgedAgain).
  */
 
 export const RELEASE_STATUSES = ['RELEASED', 'IN_PROGRESS', 'COMPLETED'] as const
@@ -162,7 +164,20 @@ export interface LotOnHold {
 
 export interface ReleaseFacts {
   readonly workOrder: { readonly number: string; readonly status: string }
-  readonly inspection: { readonly label: string; readonly status: string; readonly lotSize: number; readonly releasedFrom: number } | null
+  readonly inspection: {
+    readonly label: string
+    readonly status: string
+    readonly lotSize: number
+    readonly releasedFrom: number
+    /** A check of ONE basket that no longer speaks of its garments (they went back to be worked on, were checked again, or its release was taken back): the basket. */
+    readonly outdated?: string | null | undefined
+    /**
+     * Why it carries no release, whatever the reason given: the records name its inspector among the makers (MADE; also when they came to
+     * after the signature), or nobody signed it yet and they do not name every maker (SENTENCE: a signed check was asked the sentence at
+     * its signature, and is not asked again).
+     */
+    readonly unsound?: 'MADE' | 'SENTENCE' | null | undefined
+  } | null
   readonly cell: { readonly label: string; readonly pieces: number; readonly netReleased: number }
   /** Garments asked; null: the gate as it stands (a read: how many could be released now). */
   readonly quantity: number | null
@@ -192,9 +207,11 @@ const notNeeded = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ 
 /** How many garments of the cell the inspection may still release: the cell's room and the lot's. */
 export function releasable(facts: Pick<ReleaseFacts, 'inspection' | 'cell'>): number {
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
-  if (!facts.inspection || facts.inspection.status !== 'PASSED') return 0
+  if (!facts.inspection || facts.inspection.status !== 'PASSED' || facts.inspection.outdated || facts.inspection.unsound) return 0
   return Math.min(cellRoom, Math.max(0, facts.inspection.lotSize - facts.inspection.releasedFrom))
 }
+
+const INSPECTOR_MADE_FIX = 'An inspector who made none of the garments checks them again: each basket at its quality step (the team leader sends one that went on back to it), or with a new check of the work order.'
 
 /** Every check of the release, in a fixed order (OPEN ones refuse it; the record shows them all). */
 export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
@@ -209,15 +226,20 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     !inspection
       ? open('INSPECTION', 'No final inspection is named.', 'Inspect the garments first, then release from that inspection.')
-      : inspection.status === 'PASSED'
-        ? ok('INSPECTION', `${inspection.label} PASSED.`)
-        : open(
-            'INSPECTION',
-            `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
-            inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
-            // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never.
-            inspection.status === 'OPEN' || inspection.status === 'FAILED' ? RELEASE_WITHOUT_PASSED : undefined,
-          ),
+      : inspection.outdated
+        ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, 'Check the basket again at its quality step: it is released from that new check.')
+        : inspection.status === 'PASSED'
+          ? inspection.unsound
+            ? open('INSPECTION', `${inspection.label}: the records now name its inspector among those who made garments of work order ${wo.number}.`, INSPECTOR_MADE_FIX)
+            : ok('INSPECTION', `${inspection.label} PASSED.`)
+          : open(
+              'INSPECTION',
+              `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
+              inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
+              // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never, nor one whose
+              // inspector is a maker, or that nobody signed while a maker is not named (the database refuses it, whatever the reason).
+              (inspection.status === 'OPEN' || inspection.status === 'FAILED') && !inspection.unsound ? RELEASE_WITHOUT_PASSED : undefined,
+            ),
   )
 
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
@@ -404,11 +426,14 @@ export function reversalImpact(facts: ReversalFacts): ReversalImpact {
 }
 
 /** The reversal asked, every problem at once (the serials' own problems come from the API's read). */
-export function reversalProblems(input: { readonly quantity: number; readonly impact: ReversalImpact; readonly tracking: 'BATCH' | 'SERIAL'; readonly serialIds: readonly string[]; readonly serialsTo: SerialsTo | null | undefined }): Issue[] {
+export function reversalProblems(input: { /** The release is of ONE basket: it is taken back whole (every garment of it no shipment holds), and the whole basket is checked again. */ readonly basket?: boolean; readonly quantity: number; readonly impact: ReversalImpact; readonly tracking: 'BATCH' | 'SERIAL'; readonly serialIds: readonly string[]; readonly serialsTo: SerialsTo | null | undefined }): Issue[] {
   const problems: Issue[] = []
   if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', message: 'A reversal takes back at least one garment.' })
   else if (input.quantity > input.impact.reversible) {
     problems.push({ path: 'quantity', message: `${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}` })
+  }
+  else if (input.basket === true && input.quantity < input.impact.reversible) {
+    problems.push({ path: 'quantity', message: `A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.` })
   }
   if (input.tracking === 'SERIAL') {
     if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', message: 'Each serial once.' })
@@ -423,16 +448,47 @@ export function reversalProblems(input: { readonly quantity: number; readonly im
 
 // ---- goods on hold (Owner answer Q3 (a)) -------------------------------------------------------------------------------------
 
+/** A decided check, as goods on hold read it: which garments it judged (one basket's, or a lot of the order). */
+export interface DecidedCheck {
+  readonly id: string
+  readonly status: string
+  readonly decidedAt: Date
+  /** The one basket it judged, and that basket's cell; null: a lot. */
+  readonly bundleId: string | null
+  readonly workOrderSizeId?: string | null | undefined
+  readonly lotSize: number
+}
+
+/** Garments that wait: of one basket, or of a lot (then of a cell, when it is known). */
+export interface HeldGarments {
+  readonly since: Date
+  readonly bundleId: string | null
+  readonly workOrderSizeId?: string | null | undefined
+  readonly garments: number
+}
+
 /**
- * Is this inspection's work order on hold through it? Its newest decided inspection FAILED, or garments it released were
- * taken back since (and no inspection passed after): the garments wait for rework and a new inspection.
+ * Were these garments judged again since? A check of the whole order judges everything that waits. A check of ONE basket judges that
+ * basket only: it answers for the basket's own garments, and for garments of a lot (nobody knows their baskets) one for one, within
+ * their cell. `passed`: only a check that passed lifts a hold; else any decision counts (the newer one says how they stand).
  */
-export function inspectionHold(input: { readonly status: string; readonly reversed: number; readonly newestDecided: boolean }): { readonly onHold: boolean; readonly words: string | null } {
-  if (!input.newestDecided) return { onHold: false, words: null }
+export function judgedAgain(held: HeldGarments, checks: readonly DecidedCheck[], passed = true): boolean {
+  const later = checks.filter((check) => check.decidedAt.getTime() > held.since.getTime() && (!passed || check.status === 'PASSED'))
+  if (later.some((check) => check.bundleId === null)) return true
+  if (held.bundleId !== null) return later.some((check) => check.bundleId === held.bundleId)
+  const baskets = later.filter((check) => check.status === 'PASSED' && (!held.workOrderSizeId || !check.workOrderSizeId || check.workOrderSizeId === held.workOrderSizeId))
+  // Each basket once: its newest check.
+  const garments = new Map(baskets.map((check) => [check.bundleId, check.lotSize]))
+  return held.garments > 0 && [...garments.values()].reduce((sum, count) => sum + count, 0) >= held.garments
+}
+
+/**
+ * Are the garments of this inspection on hold? It FAILED, or garments it released were taken back since — and nobody judged them again
+ * (`judgedAgain`): they wait for rework and a new inspection.
+ */
+export function inspectionHold(input: { readonly status: string; readonly reversed: number; readonly judgedAgain: boolean }): { readonly onHold: boolean; readonly words: string | null } {
+  if (input.judgedAgain) return { onHold: false, words: null }
   if (input.status === 'FAILED') return { onHold: true, words: 'FAILED: its garments are on hold until they are reworked and pass a new inspection.' }
   if (input.status === 'PASSED' && input.reversed > 0) return { onHold: true, words: `${input.reversed} released garment(s) were taken back: on hold until a new inspection passes.` }
   return { onHold: false, words: null }
 }
-
-/** A reversal's garments are on hold until an inspection of the work order passes after it. */
-export const reversalHolds = (reversedAt: Date, passedAfter: readonly Date[]): boolean => !passedAfter.some((decidedAt) => decidedAt.getTime() > reversedAt.getTime())

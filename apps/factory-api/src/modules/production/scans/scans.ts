@@ -46,6 +46,7 @@ import { endRunningBlock } from '../offstandard/writes'
 import { startOnFirstWork } from '../work-orders/moves'
 import { stationBlock } from '../../plant/checks'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
+import { checkStopsParting, releasedBaskets } from '../../quality/final/basket-check'
 // owr-s5-c15-fold (BLOCKS.md C12, C13, C19): an act of work on a passed basket declares the pass (the override kit).
 import { declarePasses } from '../baskets/pass-declare'
 import { firstPieceAt } from '../terminal/first-piece'
@@ -87,6 +88,10 @@ import { readOperationRows } from '../terminal/store'
 import { prefetchTrack, type TrackPrefetch } from '../history/track'
 // owb-fl2 (S5): the basket's own route and place in the report, and the second Done (a FORWARD move, no second scan).
 import { basketInCommand, isSecondDone, secondDone, type MovedOn } from '../baskets/second-done'
+import { readEdits } from '../baskets/store'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
+import { undoReleaseInsteadRefusal } from '@nexus/factory-domain/quality/release/basket'
 
 /**
  * The floor's scans (B-W1-42; MES-069, MES-090, MES-095, MES-096, MES-308; PLAN §4.7 stage 12-scans, risk 17; A1 §3.8;
@@ -554,6 +559,8 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
   if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
+    // Its steps are asked as at the first Done: at packing the hang tag, the paper for the user and the bag of a basket that came again.
+    await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: doneAt!, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null })
     if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override) // S5 N25 (G8)
     const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId, userId: work.officeCheck ? context.actorId : null }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
     // S5 N26: a second Done entered for a person is a hand act: DONE_FOR, its source the move it wrote.
@@ -583,6 +590,11 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   })
   if (!decision.ok) return refuse(decision.refusal)
   if (work.officeCheck && decision.operation.workCentreKind !== 'INSPECTION') throw new NotFoundError('Not a quality step of this basket.')
+  // A garment found bad behind the final check: the check (and its release) speaks of every garment of the basket, so it is taken back first.
+  if (work.counts.scrap + work.counts.rework > 0) {
+    const checked = await checkStopsParting(tx, { id: locked.bundle.id, code: locked.bundle.code, workOrderId: workOrder.id })
+    if (checked) refuse(checked)
+  }
   // B-W2b-99 hooks (terminal/first-piece.ts; QHS-039, MES-127): a run waiting for its first piece takes no other bundle's
   // report; a defect is charged to an operation of this work order only. owr-s5-c15-fold (C19): a passed run declares its passes.
   const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id })
@@ -594,7 +606,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   // owb-fl2: the guards read the basket's route; a basket moved INTO this step by hand is capped by its own garments.
   const guard = await guardReportInCommand(tools, { workOrder, bundle: { id: locked.bundle.id, code: locked.bundle.code, workOrderSizeId: work.bundle.workOrderSizeId }, quantity: flow.quantity, operations: basket.route, operation: decision.operation, standing: flow.standing, counts: work.counts, stationId: work.stationId, components: work.input.components, override: work.input.override, movedInto: movedHere === decision.operation.id })
   // B-W2b-47 hook (hooks/checklist.ts; MES-102): Finish waits for the operation's required steps.
-  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, operations, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null })
+  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null })
   // S5 N25 (G8): a team leader's entry for another team's basket or person, passed with a reason (after every hard stop above).
   if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override)
   // Who it names: the site's floor rules (the trigger checks the same).
@@ -692,6 +704,12 @@ export interface UndoneWork {
 export async function undoneInCommand(tools: CommandTools, work: UndoneWork): Promise<ScanView> {
   const { tx } = tools
   const { sender: context, target, workOrder: current, operations, note } = work
+  // A report up to the quality step stands as long as the release made after it: the release's own Undo takes both back.
+  if ((await releasedBaskets(tx, [target.bundleId])).has(target.bundleId)) {
+    const checkedAt = passStepOf(basketRoute(operations, (await readEdits(tx, [target.bundleId])).get(target.bundleId) ?? [])) ?? passStepOf(operations)
+    const step = operations.find((entry) => entry.id === target.workOrderOperationId)
+    if (checkedAt && step && step.seq <= checkedAt.seq) refuse(undoReleaseInsteadRefusal(work.bundleCode))
+  }
   const id = newId()
   await tx.operationScan.create({
     data: {

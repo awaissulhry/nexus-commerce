@@ -9,6 +9,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import type { BoardCard } from '../api'
 import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, cardWhoOf, hasProblem, isLate, type CardState } from '../model'
 import { basketNameOf } from '../../../../lib/production/basket-name'
+import { lateKeyOf } from '../../../../lib/production/late'
 import { basketTeamsOf } from '../../../../lib/production/basket-teams'
 
 /**
@@ -73,7 +74,7 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
         ) : null}
         {isLate(card) ? (
           <BoardFlag tone="red" icon={<Clock />}>
-            {card.late ? t('card.lateDays', { count: card.late.days }) : t('card.late')}
+            {card.lateBy ? t(lateKeyOf('card', card.lateBy), { count: card.lateBy.days }) : t('card.late')}
           </BoardFlag>
         ) : null}
         {card.worker?.name ? (

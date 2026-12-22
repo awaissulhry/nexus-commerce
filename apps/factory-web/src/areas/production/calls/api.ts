@@ -27,6 +27,8 @@ export const callSchema = z.object({
   open: z.boolean(),
   type: z.object({ id: z.string(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   station: place,
+  /** null: sent from `station`. Else its sender stands at no station: the place they said (null: not said yet), and `station` says it in words. */
+  saidPlace: z.object({ name: z.string().nullable() }).nullable().optional(),
   line: place.nullable(),
   workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
   bundle: z.object({ id: z.string(), code: z.string() }).nullable(),

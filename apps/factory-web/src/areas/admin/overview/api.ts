@@ -32,6 +32,9 @@ const setupSchema = z.object({
     })
     .nullable(),
   baskets: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
+  places: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), places: z.number(), missing: z.array(z.object({ kind: z.string(), name: z.string() })), may: z.boolean() })) }).nullable(),
+  morningRun: z.object({ usual: z.string(), sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), at: z.string().nullable(), may: z.boolean() })) }).nullable(),
+  helpCalls: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), calls: z.number(), missing: z.number(), may: z.boolean() })) }).nullable(),
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
 })
 export type SetupAnswer = z.infer<typeof setupSchema>
@@ -44,11 +47,14 @@ export interface FillBody {
   departments?: number[]
   workCentres?: boolean
   baskets?: string[]
+  places?: string[]
+  morningRun?: string[]
+  helpCalls?: string[]
   machines?: boolean
 }
 
 const fillAnswer = z.object({
-  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), machines: z.number() }),
+  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), helpCalls: z.number(), machines: z.number() }),
   left: z.array(z.string()),
 })
 export type FillAnswer = z.infer<typeof fillAnswer>

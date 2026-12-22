@@ -20,8 +20,8 @@
     },
     "helpDialog": {
       "title": "Help",
-      "body": "Ask your team leader, or the office.",
-      "later": "Sign in to call for help from this tablet."
+      "body": "Call out loud now, or use the line lamp.",
+      "later": "To call from this tablet: sign in, then press Help. One tap calls."
     },
     "languageDialog": {
       "title": "Language",

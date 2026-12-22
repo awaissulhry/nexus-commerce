@@ -28,8 +28,8 @@
     "later": "I modelli delle etichette arrivano in un passo successivo.",
     "pattern": {
       "aria": "Schema {pattern}",
-      "year4": "anno (2026)",
-      "year2": "anno (26)",
+      "year4": "anno",
+      "year2": "anno, 2 cifre",
       "yearOf": "anno ({year})",
       "counter_one": "numero",
       "counter_other": "numero, {count} cifre",
@@ -129,8 +129,8 @@
       "none": "Nessuno"
     },
     "yearToken": {
-      "YYYY": "2026 (quattro cifre)",
-      "YY": "26 (due cifre)",
+      "YYYY": "{year} (quattro cifre)",
+      "YY": "{year} (due cifre)",
       "none": "Senza anno"
     },
     "random": {

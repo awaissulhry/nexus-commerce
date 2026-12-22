@@ -16,10 +16,18 @@ import type { Db } from './store'
  *                        the decision counts: hides (HIDE) when it has hides, else what the receipt moved in, in its unit
  *   a workshop receipt   STYLE and CATEGORY of the work order's style, SUPPLIER the workshop, OPERATION the operations it
  *                        did, CUSTOMER the work order's customers; its size: the pieces back, good and defective (PCS)
- *   a bundle             STYLE, CATEGORY, OPERATION (the work order operation's library operation), CUSTOMER; its place
+ *   a bundle             STYLE, CATEGORY, OPERATION (the step's operation of the library: STEP_OPERATION), CUSTOMER; its place
  *                        among the bundles of its work order at the operation; the kind of the operation's work centre
  *                        (B-W2b-213: a PACKING rule follows the reports at a PACKING work centre only)
  */
+
+/**
+ * Which operation of the library a work order's step is: a step planned by the route keeps it on its routing step, a step added on the
+ * work order keeps it on itself. "Applies to: operation …" names the library's, so both are read here, never the step's own column alone.
+ */
+export const STEP_OPERATION = { operationId: true, routingOperation: { select: { operationId: true } } } as const satisfies Prisma.WorkOrderOperationSelect
+type StepOperation = Prisma.WorkOrderOperationGetPayload<{ select: typeof STEP_OPERATION }>
+export const libraryOperationsOf = (steps: readonly StepOperation[]): string[] => [...new Set(steps.flatMap((step) => step.routingOperation?.operationId ?? step.operationId ?? []))]
 
 export type Subject = LotSubject | WorkshopSubject | BundleSubject
 
@@ -141,7 +149,7 @@ export async function workshopSubject(db: Db, receiptId: string): Promise<Worksh
   const pieces = lines.reduce((sum, line) => sum + line.goodQuantity + line.defectiveQuantity, 0)
   if (!order || pieces === 0) return null
   const steps = await db.subcontractOperation.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.subcontractOperationId))] } }, select: { workOrderOperationId: true } })
-  const operations = await db.workOrderOperation.findMany({ where: { id: { in: steps.map((step) => step.workOrderOperationId) } }, select: { operationId: true } })
+  const operations = await db.workOrderOperation.findMany({ where: { id: { in: steps.map((step) => step.workOrderOperationId) } }, select: STEP_OPERATION })
   const work = (await workOrderFacts(db, [receipt.workOrderId])).get(receipt.workOrderId)
   if (!work) return null
   return {
@@ -161,7 +169,7 @@ export async function workshopSubject(db: Db, receiptId: string): Promise<Worksh
       STYLE: [work.styleId],
       CATEGORY: work.productType ? [work.productType] : [],
       SUPPLIER: [order.partyId],
-      OPERATION: operations.flatMap((operation) => (operation.operationId ? [operation.operationId] : [])),
+      OPERATION: libraryOperationsOf(operations),
       CUSTOMER: [...work.customerIds],
     },
   }
@@ -176,13 +184,13 @@ const factOf = (scan: ScanRow): ScanFact => ({ id: scan.id, workOrderId: scan.wo
 const NOT_WORK = new Set(['UNDO', 'CORRECTION'])
 
 interface BundleBits {
-  readonly operations: ReadonlyMap<string, { readonly code: string; readonly operationId: string | null; readonly workCentre: { readonly kind: string } }>
+  readonly operations: ReadonlyMap<string, StepOperation & { readonly code: string; readonly workCentre: { readonly kind: string } }>
   readonly bundles: ReadonlyMap<string, { readonly code: string; readonly quantity: number }>
   readonly orders: ReadonlyMap<string, WorkOrderFacts>
 }
 
 async function bundleBits(db: Db, occurrences: readonly ScanOccurrence[]): Promise<BundleBits> {
-  const operations = new Map((await db.workOrderOperation.findMany({ where: { id: { in: [...new Set(occurrences.map((o) => o.workOrderOperationId))] } }, select: { id: true, code: true, operationId: true, workCentre: { select: { kind: true } } } })).map((row) => [row.id, row] as const))
+  const operations = new Map((await db.workOrderOperation.findMany({ where: { id: { in: [...new Set(occurrences.map((o) => o.workOrderOperationId))] } }, select: { id: true, code: true, ...STEP_OPERATION, workCentre: { select: { kind: true } } } })).map((row) => [row.id, row] as const))
   const bundles = new Map((await db.bundle.findMany({ where: { id: { in: [...new Set(occurrences.map((o) => o.bundleId))] } }, select: { id: true, code: true, quantity: true } })).map((row) => [row.id, row] as const))
   return { operations, bundles, orders: await workOrderFacts(db, occurrences.map((o) => o.workOrderId)) }
 }
@@ -208,7 +216,7 @@ function bundleSubjectOf(occurrence: ScanOccurrence, bits: BundleBits, others: n
     othersAtOperation: others,
     styleId: work.styleId,
     customerIds: work.customerIds,
-    facts: { STYLE: [work.styleId], CATEGORY: work.productType ? [work.productType] : [], OPERATION: operation.operationId ? [operation.operationId] : [], CUSTOMER: [...work.customerIds] },
+    facts: { STYLE: [work.styleId], CATEGORY: work.productType ? [work.productType] : [], OPERATION: libraryOperationsOf([operation]), CUSTOMER: [...work.customerIds] },
   }
 }
 

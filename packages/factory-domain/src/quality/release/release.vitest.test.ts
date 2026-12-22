@@ -3,6 +3,7 @@ import {
   fourEyesInForce,
   inspectionHold,
   isFourEyesLoosening,
+  judgedAgain,
   lotHolds,
   openChecks,
   releasable,
@@ -12,10 +13,10 @@ import {
   releaseRefusalIssues,
   releaseStops,
   releaseSummary,
-  reversalHolds,
   reversalImpact,
   reversalProblems,
   secondPersonReasons,
+  type DecidedCheck,
   type ReleaseFacts,
 } from './rules'
 
@@ -82,6 +83,27 @@ describe('the release gate', () => {
     expect(releasable(facts({ inspection: { label: 'WO-0007 · inspection 1', status: 'FAILED', lotSize: 6, releasedFrom: 0 } }))).toBe(0)
     expect(releasable(facts({ inspection: null }))).toBe(0)
     expect(open(facts({ inspection: null }))).toEqual(['INSPECTION', 'QUANTITY'])
+  })
+
+  it('a check of ONE basket that no longer speaks of it releases nothing, and nobody passes that with a reason', () => {
+    const outdated = facts({ inspection: { label: 'INS-7', status: 'PASSED', lotSize: 6, releasedFrom: 0, outdated: 'B-0007' } })
+    expect(releasable(outdated)).toBe(0)
+    const check = releaseChecks(outdated).find((entry) => entry.code === 'INSPECTION')
+    expect(check).toMatchObject({ state: 'OPEN', message: expect.stringContaining('no longer counts for basket B-0007') })
+    expect(releaseStops([check!], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
+  })
+
+  it('a passed check whose inspector the records name as a maker since releases nothing: it says why, and who checks again', () => {
+    const signed = (unsound: 'MADE' | 'SENTENCE', status: string) => facts({ inspection: { label: 'INS-8', status, lotSize: 6, releasedFrom: 0, unsound } })
+    const check = releaseChecks(signed('MADE', 'PASSED')).find((entry) => entry.code === 'INSPECTION')!
+    expect(check).toMatchObject({ state: 'OPEN', message: expect.stringMatching(/now name its inspector among those who made garments of work order WO-0007/), fix: expect.stringMatching(/^An inspector who made none of the garments checks them again/) })
+    expect(releaseStops([check], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
+    expect(releasable(signed('MADE', 'PASSED'))).toBe(0)
+    // Nobody signed it yet: "sign it first" is the way out, and no reason passes over it.
+    for (const why of ['MADE', 'SENTENCE'] as const) {
+      const unsigned = releaseChecks(signed(why, 'OPEN')).find((entry) => entry.code === 'INSPECTION')!
+      expect([unsigned.fix, unsigned.override]).toEqual(['Sign the inspection first.', undefined])
+    }
   })
 
   it('owr-ov-d (BLOCKS D9, D11): an OPEN or FAILED inspection and overs above the cell are warnings for who may pass them; the lot cap and a CANCELLED inspection stay stops', () => {
@@ -169,16 +191,46 @@ describe('the reversal', () => {
 })
 
 describe('goods on hold (Owner answer Q3 (a))', () => {
-  it('the newest decided inspection FAILED, or its released garments were taken back; a lot not released holds its garments', () => {
-    expect(inspectionHold({ status: 'FAILED', reversed: 0, newestDecided: true }).onHold).toBe(true)
-    expect(inspectionHold({ status: 'FAILED', reversed: 0, newestDecided: false }).onHold).toBe(false)
-    expect(inspectionHold({ status: 'PASSED', reversed: 2, newestDecided: true })).toEqual({ onHold: true, words: '2 released garment(s) were taken back: on hold until a new inspection passes.' })
-    expect(inspectionHold({ status: 'PASSED', reversed: 0, newestDecided: true }).onHold).toBe(false)
-    const reversedAt = new Date('2026-11-02T10:00:00Z')
-    expect(reversalHolds(reversedAt, [new Date('2026-11-01T10:00:00Z')])).toBe(true)
-    expect(reversalHolds(reversedAt, [new Date('2026-11-03T10:00:00Z')])).toBe(false)
+  it('an inspection that FAILED, or whose released garments were taken back, holds them until THEY are judged again', () => {
+    expect(inspectionHold({ status: 'FAILED', reversed: 0, judgedAgain: false }).onHold).toBe(true)
+    expect(inspectionHold({ status: 'FAILED', reversed: 0, judgedAgain: true }).onHold).toBe(false)
+    expect(inspectionHold({ status: 'PASSED', reversed: 2, judgedAgain: false })).toEqual({ onHold: true, words: '2 released garment(s) were taken back: on hold until a new inspection passes.' })
+    expect(inspectionHold({ status: 'PASSED', reversed: 0, judgedAgain: false }).onHold).toBe(false)
+  })
+
+  it('a material lot not released holds the garments made from it', () => {
     expect(lotHolds({ qualityStatus: 'RELEASED', crViStatus: 'PASS' })).toBe(false)
     expect(lotHolds({ qualityStatus: 'QUARANTINE', crViStatus: 'PENDING' })).toBe(true)
     expect(lotHolds({ qualityStatus: 'RELEASED', crViStatus: 'FAIL' })).toBe(true)
+  })
+
+  it('a check of the whole order lifts every hold; a check of one basket only its own', () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 10, n, 10))
+    const check = (id: string, n: number, more: Partial<DecidedCheck> = {}): DecidedCheck => ({ id, status: 'PASSED', decidedAt: day(n), bundleId: null, lotSize: 4, ...more })
+    const basket = { since: day(2), bundleId: 'b1', garments: 1 }
+    expect(judgedAgain(basket, [check('i1', 1)])).toBe(false)
+    expect(judgedAgain(basket, [check('i1', 3)])).toBe(true)
+    expect(judgedAgain(basket, [check('i1', 3, { bundleId: 'b2', lotSize: 1 })])).toBe(false)
+    expect(judgedAgain(basket, [check('i1', 3, { bundleId: 'b1', lotSize: 1 })])).toBe(true)
+    // It failed again: the older hold is over (the new one says how it stands), but nothing passed.
+    const failed = [check('i1', 3, { bundleId: 'b1', status: 'FAILED' })]
+    expect([judgedAgain(basket, failed), judgedAgain(basket, failed, false)]).toEqual([false, true])
+    // Garments of a lot name no basket: as many garments of the same cell, basket by basket (each once).
+    const lot = { since: day(2), bundleId: null, workOrderSizeId: 'c1', garments: 2 }
+    const one = check('i1', 3, { bundleId: 'b1', workOrderSizeId: 'c1', lotSize: 1 })
+    expect(judgedAgain(lot, [one])).toBe(false)
+    expect(judgedAgain(lot, [one, check('i2', 4, { bundleId: 'b1', workOrderSizeId: 'c1', lotSize: 1 })])).toBe(false)
+    expect(judgedAgain(lot, [one, check('i2', 4, { bundleId: 'b9', workOrderSizeId: 'c2', lotSize: 1 })])).toBe(false)
+    expect(judgedAgain(lot, [one, check('i2', 4, { bundleId: 'b2', workOrderSizeId: 'c1', lotSize: 1 })])).toBe(true)
+  })
+
+  it('the release of one basket is taken back whole, or what no shipment holds of it', () => {
+    const impact = reversalImpact({ released: 5, reversed: 0, cell: { netReleased: 5, onDraft: 0, packed: 0, shipped: 0 } })
+    const asked = (quantity: number, basket: boolean) => reversalProblems({ basket, quantity, impact, tracking: 'BATCH', serialIds: [], serialsTo: null })
+    expect(asked(1, false)).toEqual([])
+    expect(asked(1, true)).toEqual([{ path: 'quantity', message: expect.stringContaining('taken back whole: 5') }])
+    expect(asked(5, true)).toEqual([])
+    const rest = reversalImpact({ released: 5, reversed: 0, cell: { netReleased: 5, onDraft: 0, packed: 0, shipped: 2 } })
+    expect(reversalProblems({ basket: true, quantity: 3, impact: rest, tracking: 'BATCH', serialIds: [], serialsTo: null })).toEqual([])
   })
 })

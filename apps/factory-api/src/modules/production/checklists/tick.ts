@@ -3,14 +3,16 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { effectiveMoves } from '@nexus/factory-domain/production/baskets/place'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { noPhotoCheck, nothingTickedRefusal, openSteps, photoNeededRefusal, pointsRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
-import { sentBackAt, tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
+import { tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
 import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { readMoves } from '../baskets/store'
+import { readEdits, readMoves } from '../baskets/store'
 import { lockBundleForScan, readBundleByCode } from '../bundles/store'
 import { floorOf, refuse as refuseScan } from '../scans/access'
 import { refuseIfHeld } from '../scans/scans'
@@ -168,16 +170,17 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   const operation = operations.find((entry) => entry.id === input.workOrderOperationId)
   if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the bundle again and pick one of its operations.', final: true })
   const moves = (await readMoves(tx, [locked.bundle.id])).get(locked.bundle.id) ?? []
-  const at = await basketStepsAt(tx, { workOrder, operations, operationId: operation!.id, bundleId: locked.bundle.id, moves })
+  const route = basketRoute(operations, (await readEdits(tx, [locked.bundle.id])).get(locked.bundle.id) ?? [])
+  const at = await basketStepsAt(tx, { workOrder, route, operationId: operation!.id, bundleId: locked.bundle.id, moves })
   const steps = at.steps
   const step = steps.find((entry) => entry.code === input.stepCode)
   if (!step) refuseScan(stepUnknownRefusal(input.stepCode))
   const off = input.outcome === 'TAKEN_OFF'
   const points = pointsOf(step!, input, at.way === null)
   if (points.problem) refuseScan(pointsRefusal(points.problem))
-  // Reported: its steps are closed — unless the basket was sent back since, where the final check asks a new round of ticks.
+  // Reported: its steps are closed — unless a hand put the basket back since (whatever for), where the final check may ask a new round of ticks.
   const reported = standingScans(await readBundleScans(tx, locked.bundle.id)).get(standingKey(locked.bundle.id, operation!.id))
-  const back = sentBackAt(moves)
+  const back = effectiveMoves(moves).filter((move) => move.kind !== 'FORWARD').at(-1)?.serverTime ?? null
   if (reported && !(at.tiles.length > 0 && back !== null && back.getTime() > reported.serverTime.getTime())) refuseScan(stepsClosedRefusal(locked.bundle.code))
   // owb-fl-f1a: a step proved by a photo takes no plain tick (DONE nor NOT_APPLICABLE): its photo comes through the basket's QC
   // photo route (baskets/photo.ts), which writes the tick with it.

@@ -270,7 +270,7 @@ export function healthCellOf(row: Pick<WorkOrderRow, 'risk' | 'dueDate' | 'statu
   const risk = row.risk
   if (risk === null) return { kind: 'none' }
   if (risk.state === 'BLOCKED') return { kind: 'blocked', by: risk.blockedBy }
-  if (risk.state === 'LATE') return { kind: 'health', input: { computed: 'LATE', daysLate: risk.daysLate } }
+  if (risk.state === 'LATE') return { kind: 'health', input: { computed: 'LATE', daysLate: risk.daysLate, floorSays: risk.floorSays } }
   if (risk.state === 'AT_RISK') return { kind: 'health', input: { computed: risk.planAfterDue ? 'AT_RISK' : 'ON_TIME', raised: risk.raised ? { reason: risk.raised } : null, plan: risk.plannedEnd, promise: row.dueDate } }
   return { kind: 'health', input: { computed: row.dueDate ? 'ON_TIME' : 'NOT_PROMISED' } }
 }
@@ -298,7 +298,7 @@ export function boardMarksOf(row: WorkOrderRow, now: number): Array<{ readonly w
   const marks: Array<{ words: Phrase[]; tone: Tone }> = []
   const health = healthCellOf(row)
   if (health.kind === 'blocked') marks.push({ words: [{ key: 'risk.BLOCKED' }], tone: 'warning' })
-  if (health.kind === 'health' && row.risk?.state === 'LATE') marks.push({ words: [row.risk.daysLate ? { key: 'parts.health.lateBy', params: { count: row.risk.daysLate } } : { key: 'parts.health.LATE' }], tone: 'danger' })
+  if (health.kind === 'health' && row.risk?.state === 'LATE') marks.push({ words: [row.risk.daysLate ? { key: 'parts.health.lateBy', params: { count: row.risk.daysLate } } : row.risk.floorSays ? { key: 'parts.health.floorSays', params: { count: row.risk.floorSays } } : { key: 'parts.health.LATE' }], tone: 'danger' })
   if (health.kind === 'health' && row.risk?.state === 'AT_RISK') marks.push({ words: [{ key: 'parts.health.AT_RISK' }], tone: 'warning' })
   const waiting = waitingInputOf(row)
   if (waiting.who) {
