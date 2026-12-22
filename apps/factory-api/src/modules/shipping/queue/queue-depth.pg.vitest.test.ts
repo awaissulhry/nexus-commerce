@@ -307,9 +307,12 @@ describe('split one order into several shipments (LOG-005)', () => {
     await promise(ids.blkLine, '54', plusDays(today(), 10))
     const preview = await ok('viewer', 'GET', `/shipping/shipments/${ids.s1}/split`)
     expect(preview.rules[0]).toMatchObject({ rule: 'PROMISE_DATE', stays: plusDays(today(), 3), shipments: [expect.objectContaining({ shipBy: plusDays(today(), 10), garments: 1 })] })
+    // Box labels (2026-12-22): the values typed for its label go with the garments, by the rule too.
+    await admin(`UPDATE "Shipment" SET "markValues" = '{"season": "SS27"}' WHERE id = $1`, [ids.s1])
     const split = await ok('warehouse', 'POST', `/shipping/shipments/${ids.s1}/split-by-rule`, { rule: 'PROMISE_DATE' }, 201)
     expect(split.shipments).toHaveLength(1)
     ids.s1b = split.shipments[0].id
+    expect(await admin(`SELECT "markValues" FROM "Shipment" WHERE id = ANY($1::uuid[])`, [[ids.s1, ids.s1b]])).toEqual([{ markValues: { season: 'SS27' } }, { markValues: { season: 'SS27' } }])
     expect(split.shipments[0].lines.map((line: Json) => line.size)).toEqual(['54'])
     expect(split.from.lines.map((line: Json) => line.size)).toEqual(['52'])
     await refusedFor('warehouse', 'POST', `/shipping/shipments/${ids.s1}/split-by-rule`, { rule: 'PROMISE_DATE' }, 'ONE_DAY')

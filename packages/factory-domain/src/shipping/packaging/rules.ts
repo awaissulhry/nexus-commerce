@@ -330,6 +330,11 @@ export function markValueProblems(rows: readonly MarkTemplateRow[], values: read
   })
 }
 
+/** The values of a shipment that takes garments over from another: its own stay, and one it does not have comes along. */
+export function takenOverMarkValues(own: Readonly<Record<string, string>>, from: Readonly<Record<string, string>>): { readonly values: Record<string, string>; readonly taken: string[] } {
+  return { values: { ...from, ...own }, taken: Object.keys(from).filter((id) => !Object.hasOwn(own, id)) }
+}
+
 /** The stored values with the typed ones over them (an empty one is taken away), and the rows whose value changed. */
 export function mergedMarkValues(before: Readonly<Record<string, string>>, typed: readonly MarkValueInput[]): { readonly values: Record<string, string>; readonly changed: string[] } {
   const values = { ...before }
