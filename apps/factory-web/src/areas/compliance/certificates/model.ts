@@ -431,6 +431,9 @@ export function draftProblems(draft: CertificateDraft): Partial<Record<DraftFiel
   return out
 }
 
+/** The last day a certificate of this first day may have (null: no first day yet). */
+export const fiveYearsAfter = (validFrom: string): string | null => (isBusinessDate(validFrom) ? addYears(validFrom, MAX_VALIDITY_YEARS) : null)
+
 /** The order the fields are asked in (the first problem holds Create). */
 export const DRAFT_FIELDS: readonly DraftField[] = ['standard', 'ppeClass', 'number', 'notifiedBodyName', 'notifiedBodyNumber', 'holder', 'modelReference', 'validFrom', 'validTo', 'note']
 

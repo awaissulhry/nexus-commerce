@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCheck, Eye, EyeOff, MoreHorizontal, Plus } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
@@ -33,15 +33,15 @@ export type { IncidentsPageActions, IncidentsPageModel } from '../view-model'
  * first; the names live in the page's state only), Mark seen N, Export N. One view model, nothing fetched; the page fills the
  * main area (no max-width); every word from the catalogues; every held button says why.
  */
-export function IncidentsView({ model, actions }: { model: IncidentsPageModel; actions?: IncidentsPageActions }) {
+export function IncidentsView({ model, actions, calls }: { model: IncidentsPageModel; actions?: IncidentsPageActions; /** The calls for a hurt person without a report (../hurt-calls). */ calls?: ReactNode }) {
   return (
     <WithMessages namespaces={INCIDENT_NAMESPACES}>
-      <Page model={model} actions={actions} />
+      <Page model={model} actions={actions} calls={calls} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions }: { model: IncidentsPageModel; actions?: IncidentsPageActions | undefined }) {
+function Page({ model, actions, calls }: { model: IncidentsPageModel; actions?: IncidentsPageActions | undefined; calls?: ReactNode }) {
   const t = useWords()
   const [keysOpen, setKeysOpen] = useState(model.keysOpen ?? false)
   const [heldSaid, setHeldSaid] = useState(false)
@@ -108,6 +108,8 @@ function Page({ model, actions }: { model: IncidentsPageModel; actions?: Inciden
       </div>
 
       {heldSaid && reportHeld && <Banner tone="info" title={t(reportHeld)} onDismiss={() => setHeldSaid(false)} />}
+
+      {calls}
 
       {model.notice && (
         <Banner

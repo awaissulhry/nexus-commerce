@@ -754,7 +754,10 @@
       "languageOn": "{language} is switched on for {site}",
       "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
       "languageLetter": "Open the letter…",
-      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language."
+      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language.",
+      "sameName": "A staff record is called {name} too",
+      "sameNameBody": "It has no floor sign-in, so it is most likely the same person. Until the two are joined, “Leaves…” on that record does not stop this badge.",
+      "join": "Join the two"
     },
     "bulk": {
       "suspend_one": "Suspend {count}",
@@ -990,8 +993,10 @@
       },
       "lost": {
         "title": "Mark {name}'s badge lost?",
-        "body": "The badge and the PIN stop at once, and every tablet signs them out. Issue a new badge when they need it: it is a new PIN too.",
-        "go": "Mark lost"
+        "body": "The badge and the PIN stop at once, and every tablet signs them out. How do they work on?",
+        "go": "Only stop it for now",
+        "badge": "Print a new badge",
+        "pin": "No printer here: tell them a PIN"
       },
       "deactivate": {
         "title": "Deactivate {name}?",

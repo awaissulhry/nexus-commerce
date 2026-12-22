@@ -165,6 +165,7 @@ export const incidentSchema = z.object({
   ...where,
   immediateAction: z.string().nullable(),
   maintenanceRequest: z.object({ id: z.string(), status: z.string(), unsafe: z.boolean() }).nullable(),
+  fromCall: z.object({ id: z.string(), calledAt: z.string() }).nullable(),
   severity: z.enum(INCIDENT_SEVERITIES).nullable(),
   status: z.enum(INCIDENT_STATUSES),
   reportedVia: z.enum(REPORTED_VIA),
@@ -268,6 +269,8 @@ export interface ReportBody {
   readonly place?: string
   readonly immediateAction?: string
   readonly people?: readonly PersonBody[]
+  readonly helpCallId?: string
+  readonly callerHurt?: boolean
 }
 
 const reportOut = z.object({ incident: z.object({ id: z.string(), number: z.string(), kind: z.enum(INCIDENT_KINDS), status: z.literal('OPEN'), anonymous: z.boolean(), version: z.number().int() }), replayed: z.boolean() })

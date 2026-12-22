@@ -163,7 +163,7 @@ export const RULE_HELD_WORDS: Readonly<Record<RuleHeld, string>> = Object.freeze
  * all"), UNVERIFIED until the privacy consultant confirms it: a rule for it starts from this, and only reports until a person
  * switches it on. Inquiry: the prospects of closed requests, 24 months after the close.
  */
-export const SUGGESTED_KEEP_MONTHS = Object.freeze({ Inquiry: 24 } as const)
+export const SUGGESTED_KEEP_MONTHS = Object.freeze({ Inquiry: 24, HelpCall: 120 } as const)
 
 /** Every period here is made up until the privacy paperwork is signed (GATE-PRIVACY): the screen says UNVERIFIED. */
 export const PERIODS_UNVERIFIED = true

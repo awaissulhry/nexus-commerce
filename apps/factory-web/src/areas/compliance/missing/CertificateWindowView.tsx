@@ -7,7 +7,7 @@ import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { DateField, FileDropzone, Modal } from '../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { draftProblems, grantedClass, STANDARD_SUGGESTIONS, type CertificateDraft, type DraftField } from '../certificates/model'
-import { dateLocale, useProblemWords } from '../certificates/view/parts'
+import { dateLocale, FiveYears, useProblemWords } from '../certificates/view/parts'
 import { windowHeld, type CertificateWindow } from './certificate'
 import { NS, type MissingModel, type OnMissing } from './model'
 
@@ -72,9 +72,12 @@ export function CertificateWindowView({ window: open, model, onAction }: { reado
           <Field label={t('certificate.from')} required error={error('validFrom')}>
             <DateField value={draft.validFrom} onChange={(value) => change({ draft: { ...draft, validFrom: value }, touched: [...new Set([...open.touched, 'validFrom' as const])] })} locale={dateLocale(locale)} />
           </Field>
-          <Field label={t('certificate.to')} required error={error('validTo')}>
-            <DateField value={draft.validTo} onChange={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} min={draft.validFrom || undefined} locale={dateLocale(locale)} />
-          </Field>
+          <div>
+            <Field label={t('certificate.to')} required error={error('validTo')}>
+              <DateField value={draft.validTo} onChange={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} min={draft.validFrom || undefined} locale={dateLocale(locale)} />
+            </Field>
+            <FiveYears from={draft.validFrom} to={draft.validTo} onPick={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} />
+          </div>
         </div>
         <div className="fw-missing-papers-fields">
           <Field label={t('certificate.standard')} required hint={granted ? t('certificate.class', { class: granted }) : undefined}>

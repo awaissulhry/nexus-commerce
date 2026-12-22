@@ -8,6 +8,7 @@ import { can, scopeWhere, type Permission, type ScopeColumns, type ScopedRecord 
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { opensCallFiles } from './call-files'
 import { LIVE_FILE_STATUS } from './live' // s3-files (N11)
 import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31)
 import { actorOf, type RequestContext } from '../../core/context'
@@ -261,6 +262,8 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   }
   // B-TH-029: and its record's own scope (the same 404: a file of a record out of reach is as unknown as a wrong id).
   if (office && !throughModule && !(await officeReachesRecord(caller, row))) throw new NotFoundError('File not found.')
+  // The photos and voice notes of a closed call for a person who is hurt: safety and the caller only (the same 404).
+  if (!(await opensCallFiles(caller, context, row))) throw new NotFoundError('File not found.')
   // owr-s1-2 (D2 a): a chat group's file outside the office only for the group's people and the customer's buyer (the same 404).
   if (!office && !(await outsideReachesGroupFile(caller, row))) throw new NotFoundError('File not found.')
   // s2-draft-files: a draft's file outside the office only for who reads that draft (the same 404).
@@ -1007,6 +1010,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   if (readsThroughModule(record.recordType)) return []
   // B-TH-029: an office list asks the record's own scope first (a record out of reach lists nothing).
   if (!(await officeReachesRecord(caller, record))) return []
+  // A closed call for a person who is hurt: its files are for safety and the caller (else nothing).
+  if (!(await opensCallFiles(caller, context, record))) return []
   // owr-s1-2 (D2 a): a chat group's files outside the office only for the group's people and the customer's buyer (else nothing).
   if (!(await outsideReachesGroupFile(caller, record))) return []
   // s2-draft-files: a draft's files outside the office only for who reads that draft (else nothing).

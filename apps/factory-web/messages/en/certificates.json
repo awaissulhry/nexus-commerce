@@ -209,7 +209,8 @@
       "duplicate": "This notified body already has a certificate with this number in the register.",
       "invalid": "The register refused the certificate as it is.",
       "failed": "The certificate was not created. Try again."
-    }
+    },
+    "fiveYearsPress": "5 years: {day}"
   },
   "field": {
     "standard": "Standard",

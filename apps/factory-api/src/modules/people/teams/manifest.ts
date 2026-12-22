@@ -11,6 +11,8 @@ export const manifest = defineManifest({
   'GET /people/teams/mine': { audiences: ['office'], permission: 'people.team.view', scope: 'record' },
   'GET /people/teams/:teamId': { audiences: ['office'], permission: 'people.view', scope: 'record' },
   'POST /people/teams': { audiences: ['office'], permission: 'people.teams.manage', scope: 'record' },
+  'POST /people/teams/with-people': { audiences: ['office'], permission: 'people.teams.manage', scope: 'record' },
+  'POST /people/teams/:teamId/people': { audiences: ['office'], permission: 'people.teams.manage', scope: 'record' },
   'PATCH /people/teams/:teamId': { audiences: ['office'], permission: 'people.teams.manage', scope: 'record' },
   'POST /people/teams/:teamId/archive': { audiences: ['office'], permission: 'people.teams.manage', scope: 'record' },
   'PUT /people/teams/:teamId/lead': { audiences: ['office'], permission: 'people.teams.manage', scope: 'record' },

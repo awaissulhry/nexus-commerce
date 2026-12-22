@@ -209,7 +209,8 @@
       "duplicate": "Questo organismo notificato ha già un certificato con questo numero nel registro.",
       "invalid": "Il registro ha rifiutato il certificato così com’è.",
       "failed": "Il certificato non è stato creato. Riprova."
-    }
+    },
+    "fiveYearsPress": "5 anni: {day}"
   },
   "field": {
     "standard": "Norma",

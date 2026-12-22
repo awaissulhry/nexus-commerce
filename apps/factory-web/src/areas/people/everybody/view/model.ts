@@ -67,7 +67,7 @@ export type EverybodyAction =
   /** The window's own button: the page sends what stands in the window. */
   | { readonly type: 'send' }
   /** Acts of one press. */
-  | { readonly type: 'now'; readonly now: 'stays' | 'pauseFloor' | 'pauseOffice' | 'openFloor' | 'openOffice' | 'sendAgain' | 'undoComeBack'; readonly person: Person }
+  | { readonly type: 'now'; readonly now: 'stays' | 'pauseFloor' | 'pauseOffice' | 'closeOffice' | 'openFloor' | 'openOffice' | 'sendAgain' | 'undoComeBack'; readonly person: Person }
   | { readonly type: 'officePin'; readonly person: Person }
   | { readonly type: 'closePapers' }
   | { readonly type: 'retry' }

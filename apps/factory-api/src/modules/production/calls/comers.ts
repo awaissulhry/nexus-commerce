@@ -5,7 +5,7 @@ import { sentAtOf, stepRefusal, type CallKind, type CallMove, type CallStatus } 
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { contextOf, refuse } from './access'
 import { ringInCommand } from './ring'
-import { callRecord, lockCall, readCall, scopeOfCall, statusOf } from './store'
+import { callForReceipt, callAfter, callRecord, lockCall, readCall, scopeOfCall, statusOf } from './store'
 
 /**
  * Who comes to a person hurt (factory-domain calls/ring; HelpCallComer). Several people may; nobody is refused because somebody else said it
@@ -54,9 +54,9 @@ export async function comeToHurt(caller: CommandCaller, callId: string, move: Co
       })
       // The last one who came cannot come: everybody hears it again now, not in two minutes.
       if (move === 'NOT_COMING' && after.comers.length === 0) await ringInCommand(tools, after, 'WITHDREW')
-      return { call: await callRecord(tx, (await readCall(tx, callId))!, context, now) }
+      return { call: await callForReceipt(tx, (await readCall(tx, callId))!, context, now) }
     })
-    return { ...result, replayed }
+    return { ...(await callAfter(caller, context, result)), replayed }
   } catch (error) {
     if (error instanceof SaidAlready) return asItIs()
     throw error

@@ -350,7 +350,7 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
                 <span className="fw-tm-col-sub">{team.leader ? t('column.leader', { name: team.leader.name }) : t('column.noLeader')}</span>
               </span>
             </Link>
-            {model.rights.newTeam ? (
+            {model.rights.editTeam ? (
               <Button size="sm" variant="quiet" className="icon" onClick={() => actions?.onEditTeam(team.id)} aria-label={t('column.edit', { team: team.name })} title={t('column.edit', { team: team.name })}>
                 <Pencil size={16} aria-hidden />
               </Button>

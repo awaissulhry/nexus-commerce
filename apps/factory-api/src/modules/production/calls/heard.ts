@@ -17,7 +17,7 @@ import { siteTimeZone } from '../scans/store'
 import { floorOf, mayCall } from './access'
 import { designerHeard } from './designer-asks'
 import { placeReaderOf } from './place-words'
-import { CALL_COLUMNS, codeWordsOf, placeLocalesOf, readCall, statusOf, wordsOf, type CallRow, type Reader } from './store'
+import { CALL_COLUMNS, codeWordsOf, placeLocalesOf, readCall, statusOf, wordsOf, type CallRow, type Reader, readsHealth } from './store'
 
 /**
  * Who hears an open help call now (the rule: factory-domain calls/hearers), read from the site's people:
@@ -270,8 +270,9 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           hurt: isPerPersonCode(row.type.code),
           place: { told: place.told, name: place.told === 'STATION' ? stationShown(placeOfStation(row.station), said.place, said.locale) : place.told === 'NEAR' ? said.place : null },
           basket,
-          note: row.note,
-          by: row.workerId ? (names.get(row.workerId) ?? null) : null,
+          // Closed a moment ago for who was coming: its words and the name are for safety from now on.
+          note: readsHealth(context, row) ? row.note : null,
+          by: row.workerId && readsHealth(context, row) ? (names.get(row.workerId) ?? null) : null,
           sentAt: toUtcIso(row.sentAt),
           minutes: minutesOpen(row.sentAt, now),
           escalated: row.escalatedAt !== null,

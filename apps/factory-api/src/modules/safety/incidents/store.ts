@@ -45,6 +45,7 @@ export const INCIDENT_SELECT = {
   station: { select: { id: true, code: true, name: true } },
   machine: { select: { id: true, assetNumber: true } },
   site: { select: { id: true, code: true, name: true } },
+  helpCall: { select: { id: true, sentAt: true } },
 } as const satisfies Prisma.IncidentSelect
 export type IncidentRow = Prisma.IncidentGetPayload<{ select: typeof INCIDENT_SELECT }>
 

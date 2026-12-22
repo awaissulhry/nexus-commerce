@@ -1,0 +1,92 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import en from '../../../../../messages/en/plant-incidents.json'
+import it_ from '../../../../../messages/it/plant-incidents.json'
+import { NO_REPORT_REASONS } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { draftFromCall, reportBody, reportHeld } from '../model'
+import { INCIDENT_NAMESPACES } from '../view/parts'
+import type { HurtCall } from './api'
+import { HurtCallsView } from './HurtCallsView'
+
+const call: HurtCall = {
+  id: 'call-1',
+  companyId: 'company-1',
+  site: { id: 'site-1', code: 'S1', name: 'Seed plant' },
+  calledAt: '2026-12-01T09:42:00.000Z',
+  closedAt: '2026-12-01T09:55:00.000Z',
+  station: { id: 'station-1', code: 'ST-3', name: 'Stitching 3' },
+  place: null,
+  dueAt: '2026-12-02T09:42:00.000Z',
+  law: 'DPR 1124/1965 art. 53',
+  callerKnown: true,
+  closedByNobody: false,
+  calledOff: false,
+  came: [
+    { name: 'Sara Seed', office: false, at: '2026-12-01T09:43:00.000Z', here: '2026-12-01T09:45:00.000Z', withdrew: false },
+    { name: null, office: false, at: '2026-12-01T09:44:00.000Z', here: null, withdrew: false },
+    { name: 'Omar Seed', office: true, at: '2026-12-01T09:44:00.000Z', here: null, withdrew: true },
+  ],
+  reports: [{ id: 'inc-1', number: 'INC-2026-0012', kind: 'INJURY', occurredAt: '2026-12-01T09:40:00.000Z', version: 1 }],
+  canReport: true,
+  canAnswer: true,
+}
+const draw = (over: Partial<HurtCall> = {}, now = '2026-12-01T10:00:00.000Z', calls: HurtCall[] = [{ ...call, ...over }]) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'lists', 'records']) }, createElement(WithMessages, { namespaces: INCIDENT_NAMESPACES, children: createElement(HurtCallsView, { model: { calls, more: false, busy: null, problem: null, now } }) }))).replace(/<!-- -->/g, '')
+
+describe('the calls for a hurt person without a report', () => {
+  it('say when, where and until when, with the three ways on', () => {
+    const html = draw()
+    for (const words of ['Stitching 3', 'Seed plant', 'DPR 1124/1965 art. 53', 'It is INC-2026-0012', 'Make the report…', 'No report…']) expect(html).toContain(words)
+    expect(html).not.toContain('Late')
+    expect(draw({}, '2026-12-03T00:00:00.000Z')).toContain('Late')
+    // Nothing waits: nothing stands there.
+    expect(draw({}, undefined, [])).toBe('')
+  })
+
+  it('say who came, with their times; never the one who could not come, and no name the site does not show', () => {
+    const html = draw()
+    expect(html).toMatch(/Came: Sara Seed \d\d:43 \(there \d\d:45\), somebody of the floor \d\d:44/)
+    expect(html).not.toContain('Omar Seed')
+    expect(html).not.toContain('Nobody closed it')
+    expect(draw({ closedByNobody: true, came: [] })).toContain('Nobody closed it')
+    expect(draw({ calledOff: true })).toContain('Somebody else closed it as a mistake')
+    expect(draw({})).not.toContain('as a mistake')
+  })
+
+  it('outside Italy the time is the factory’s own rule; who may only report has no other button', () => {
+    expect(draw({ law: null })).toContain('own rule')
+    const html = draw({ canAnswer: false })
+    expect(html).toContain('Make the report…')
+    expect(html).not.toMatch(/No report…|INC-2026-0012/)
+  })
+
+  it('has every word in both languages', () => {
+    for (const words of [en, it_]) for (const reason of NO_REPORT_REASONS) expect(words.hurtCall.reason[reason]).toBeTruthy()
+    expect(Object.keys(en.hurtCall)).toEqual(Object.keys(it_.hurtCall))
+  })
+})
+
+describe('the report made of a call', () => {
+  it('opens as an injury with the time and the place of the call; only what happened is left to say', () => {
+    const draft = draftFromCall(call)
+    expect(draft).toMatchObject({ kind: 'INJURY', occurredAt: call.calledAt, stationId: 'station-1', place: '', callId: 'call-1' })
+    const now = new Date('2026-12-01T10:00:00.000Z')
+    expect(reportHeld(draft, now)).toBe('held.report.what')
+    expect(draft.immediateAction).toBe('')
+    expect(draftFromCall(call, 'Came to help: Sara Seed 09:43.').immediateAction).toBe('Came to help: Sara Seed 09:43.')
+    const said = { ...draft, what: 'A made-up cut', callerHurt: true }
+    expect(reportHeld(said, now)).toBeNull()
+    expect(reportBody(said, { companyId: 'company-1', siteId: 'site-1' })).toMatchObject({ helpCallId: 'call-1', callerHurt: true, stationId: 'station-1' })
+    // A near miss hurt nobody: the one who called does not go into it.
+    expect(reportBody({ ...said, kind: 'NEAR_MISS' }, { companyId: 'company-1', siteId: 'site-1' })).not.toHaveProperty('callerHurt')
+  })
+
+  it('a call from somewhere else brings the words of the place, and asks where when it said none', () => {
+    expect(draftFromCall({ ...call, station: null, place: 'The yard' })).toMatchObject({ stationId: null, place: 'The yard' })
+    const none = { ...draftFromCall({ ...call, station: null }), what: 'A made-up fall' }
+    expect(reportHeld(none, new Date('2026-12-01T10:00:00.000Z'))).toBe('refusal.WHERE_MISSING')
+  })
+})

@@ -24,7 +24,8 @@ export interface WorkerRecordActions {
   onDialog?: (dialog: WorkerDialog | null) => void
   onSaveProfile?: (draft: WorkerProfileDraft) => Promise<boolean>
   onIssueBadge?: () => Promise<boolean>
-  onMarkLost?: (status: 'LOST' | 'REVOKED') => Promise<boolean>
+  /** The badge is lost: it stops with its PIN, and what the person works on with is made in the same press (`none`: later). */
+  onLost?: (then: 'badge' | 'pin' | 'none') => Promise<boolean>
   onResetPin?: () => Promise<boolean>
   onSaveRoles?: (roleIds: string[]) => Promise<boolean>
   onStatus?: (action: 'deactivate' | 'reactivate', reason: string) => Promise<boolean>
@@ -362,8 +363,10 @@ function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel
   if (!dialog || dialog === 'roles') return null
   const name = model.worker?.displayName ?? ''
   const run = () =>
-    dialog === 'badge' ? actions?.onIssueBadge?.() : dialog === 'pin' ? actions?.onResetPin?.() : dialog === 'lost' ? actions?.onMarkLost?.('LOST') : actions?.onStatus?.(dialog, reason.trim())
-  const danger = dialog === 'lost' || dialog === 'deactivate'
+    dialog === 'badge' ? actions?.onIssueBadge?.() : dialog === 'pin' ? actions?.onResetPin?.() : dialog === 'lost' ? undefined : actions?.onStatus?.(dialog, reason.trim())
+  const danger = dialog === 'deactivate'
+  const lost = dialog === 'lost'
+  const saving = model.busy ? t('common.saving') : null
   return (
     <Modal
       open
@@ -374,9 +377,15 @@ function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} heldReason={model.busy ? t('common.saving') : null} onClick={() => void run()}>
-            {t(`worker.confirm.${dialog}.go`)}
-          </Button>
+          {lost ? (
+            <Button variant="primary" heldReason={saving} onClick={() => void actions?.onLost?.('badge')}>
+              {t('worker.confirm.lost.badge')}
+            </Button>
+          ) : (
+            <Button variant={danger ? 'danger' : 'primary'} heldReason={saving} onClick={() => void run()}>
+              {t(`worker.confirm.${dialog}.go`)}
+            </Button>
+          )}
         </>
       }
     >
@@ -387,6 +396,16 @@ function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel
           <Field label={t('common.reason')} hint={t('common.reasonHint')}>
             <Textarea rows={2} limit={500} value={reason} onChange={(event) => setReason(event.target.value)} />
           </Field>
+        )}
+        {lost && (
+          <div className="fw-adm-lost">
+            <Button heldReason={saving} onClick={() => void actions?.onLost?.('pin')}>
+              {t('worker.confirm.lost.pin')}
+            </Button>
+            <Button variant="link" heldReason={saving} onClick={() => void actions?.onLost?.('none')}>
+              {t('worker.confirm.lost.go')}
+            </Button>
+          </div>
         )}
         {(dialog === 'badge' || dialog === 'pin') && <p className="fw-adm-hint">{t('worker.confirm.stepUp')}</p>}
       </div>

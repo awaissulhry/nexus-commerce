@@ -4,8 +4,10 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { isPerPersonCode, placeLocaleOf, placeShown, stationShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
 import { hereSince, hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
-import type { CommandTx } from '../../../core/command'
+import type { CommandCaller, CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
+import { actorOf } from '../../../core/context'
+import { readsHealthOfCall } from '../../safety/incidents/call-health'
 import type { CallContext } from './access'
 import { placeReaderOf } from './place-words'
 import type { HeardWords } from './heard'
@@ -58,6 +60,8 @@ export const CALL_COLUMNS = {
   rungAt: true,
   rungCount: true,
   lapsedAt: true,
+  // Erased after its term (platform/privacy/retention/rules/hurt-calls).
+  healthErasedAt: true,
   comers: { where: { endedAt: null }, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } },
   // owb-fl3: where on the basket picture the problem is (0–8; HelpCall.spot, owb-fl0); never in a list's answer.
   spot: true,
@@ -82,6 +86,10 @@ export const statusOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'seenAt' | 
 /** Who is on the way and since when: an open call for a person hurt: the first who comes now. */
 export const onTheWayOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'onTheWayAt' | 'onTheWayById' | 'comers'>): { readonly at: Date | null; readonly by: string | null } =>
   row.perPerson && isOpenCall(row.status) ? { at: row.comers[0]?.comingAt ?? null, by: row.comers[0]?.personId ?? null } : { at: row.onTheWayAt, by: row.onTheWayById }
+
+/** The health in a call for a person hurt (its words, its answer, who called): once it is closed only safety and the caller read it (safety/incidents/hurt-calls). */
+export const readsHealth = (context: CallContext, row: Pick<CallRow, 'siteId' | 'station' | 'status' | 'workerId' | 'type'>): boolean =>
+  readsHealthOfCall(actorOf(context), scopeOfCall(row), { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)
 
 /** A call's company and site, for can(). */
 export const scopeOfCall = (row: Pick<CallRow, 'siteId' | 'station'>) => ({ companyId: row.station.companyId, siteId: row.siteId })
@@ -401,6 +409,7 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
     const said = row.standsElsewhere ? read : null
     const team = row.type.responderTeamId ? (teams.get(row.type.responderTeamId) ?? null) : null
     const seenBy = row.seenById ? (people.get(row.seenById) ?? null) : null
+    const health = readsHealth(context, row)
     return {
       id: row.id,
       version: row.version,
@@ -414,15 +423,18 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       /** The last sign of life of a call for a person hurt: of the caller, or of who saw it or comes. */
       aliveAt: row.perPerson ? toUtcIso(lifeOf(row, row.comers)) : null,
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
-      // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet.
-      station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: read ? stationShown(row.station.name, read.place, read.locale) : row.station.name }) },
+      // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet. Where a person hurt
+      // went from their station is told as their words are.
+      station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: read && health ? stationShown(row.station.name, read.place, read.locale) : row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
-      calledBy: callers && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
+      calledBy: callers && health && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
       line: row.line && !row.standsElsewhere ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,
       responderTeam: team ? { id: team.id, code: team.code, name: team.name } : null,
-      note: row.note,
+      note: health ? row.note : null,
+      /** A closed call for a person hurt keeps words this reader does not read: only the safety people do. */
+      healthHidden: !health && row.healthErasedAt === null,
       reasonCode: row.reasonCode,
       requestedQuantity: row.requestedQuantity === null ? null : decimalText(row.requestedQuantity.toString()),
       sentAt: toUtcIso(row.sentAt),
@@ -449,6 +461,9 @@ const TIMELINE = [
   ['CANCELLED', 'cancelledAt', 'cancelledById'],
 ] as const
 
+/** Everybody who said they come to a person hurt, in the order they said it; with how it ended (they cannot come, or the call closed). */
+export const cameOf = (db: Reader, callId: string) => db.helpCallComer.findMany({ where: { callId }, orderBy: [{ comingAt: 'asc' }, { id: 'asc' }], select: { personId: true, comingAt: true, hereAt: true, ended: true, endedAt: true } })
+
 /**
  * One call (the office's DetailModal, the floor's "Your call" card): its timeline with who took each step, the caller
  * where the site names workers, who is coming ("Seed Worker · Line 1 team · on the way"), the waiting block.
@@ -461,19 +476,54 @@ export async function callRecord(db: Reader, row: CallRow, context: CallContext,
   // A person hurt: the first who comes stands in the timeline as the one taker of every other kind does.
   const way = onTheWayOf(row)
   const shown = { ...row, onTheWayAt: way.at, onTheWayById: way.by }
-  const timeline = TIMELINE.filter(([, at]) => shown[at] !== null).map(([step, at, by]) => ({ step, at: toUtcIso(shown[at]!), by: by ? personOf(shown[by]) : null }))
+  const health = readsHealth(context, row)
+  // Who closed their own call for a person hurt is that person: named only to who reads the rest of it.
+  const stepBy = (id: string | null) => (row.perPerson && !health && id !== null && id === row.workerId ? { kind: 'WORKER' as const, name: null } : personOf(id))
+  const timeline = TIMELINE.filter(([, at]) => shown[at] !== null).map(([step, at, by]) => ({ step, at: toUtcIso(shown[at]!), by: by ? stepBy(shown[by]) : null }))
   const comingId = way.by ?? row.seenById
+  // A person hurt: everybody who came, also who came no more and who was on the way when it closed (`comers` holds who comes now).
+  const everybody = row.perPerson ? await cameOf(db, row.id) : []
+  const names = everybody.length > 0 ? await peopleOf(db, context, everybody.map((one) => one.personId), true) : people
+  const came = everybody.map((one) => ({ by: names.get(one.personId) ?? { kind: 'USER' as const, name: null }, at: toUtcIso(one.comingAt), here: iso(one.hereAt), ended: one.ended, endedAt: iso(one.endedAt) }))
   return {
     ...view!,
-    caller: row.workerId ? personOf(row.workerId) : null,
+    caller: row.workerId && health ? personOf(row.workerId) : null,
     timeline,
     /** A person hurt: everybody who comes, since when, and who is there. `me`: the reader. */
     comers: row.comers.map((comer) => ({ by: personOf(comer.personId), me: comer.personId === context.actorId, at: toUtcIso(comer.comingAt), here: iso(hereSince(row, comer)) })),
     coming: isOpenCall(row.status) && (way.at || row.seenAt) ? { step: way.at ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
-    resolutionNote: row.resolutionNote,
+    resolutionNote: health ? row.resolutionNote : null,
+    /** The accident's report that was made of it (the office: the floor reads no report). */
+    report: context.audience === 'office' && row.perPerson ? await db.incident.findFirst({ where: { helpCallId: row.id }, select: { id: true, number: true } }) : null,
+    came,
     heard,
-    waiting: block ? { blockId: block.id, code: block.code, status: block.status, startedAt: toUtcIso(block.startedAt), endedAt: iso(block.endedAt) } : null,
+    // The booked time says whose it is: no way from a closed call for a person hurt to their name.
+    waiting: block && health ? { blockId: block.id, code: block.code, status: block.status, startedAt: toUtcIso(block.startedAt), endedAt: iso(block.endedAt) } : null,
     bookWaiting: row.type.offStandardCodeId !== null,
+  }
+}
+
+/**
+ * The record as a command answers it. A command keeps its answer for a press that comes again (its receipt, which nobody erases): so the
+ * health of a call for a person hurt never goes into it; the reader gets it from a read after the command (`callAfter`).
+ */
+export async function callForReceipt(tx: CommandTx, row: CallRow, context: CallContext, now: Date): ReturnType<typeof callRecord> {
+  const record = await callRecord(tx, row, context, now)
+  if (!row.perPerson) return record
+  return { ...record, note: null, calledBy: null, caller: null, resolutionNote: null, waiting: null, timeline: record.timeline.map((step) => ({ ...step, by: step.by && { ...step.by, name: null } })) }
+}
+
+/** The answer of a command with the call as this reader sees it now; a read that fails leaves what the command said. */
+export async function callAfter<Answer extends { readonly call: Awaited<ReturnType<typeof callRecord>> }>(caller: CommandCaller, context: CallContext, answer: Answer): Promise<Answer> {
+  if (!isPerPersonCode(answer.call.type.code)) return answer
+  try {
+    const call = await caller.withClient(async (db) => {
+      const row = await readCall(db, answer.call.id)
+      return row ? callRecord(db, row, context, new Date()) : null
+    })
+    return call ? { ...answer, call } : answer
+  } catch {
+    return answer
   }
 }
 
