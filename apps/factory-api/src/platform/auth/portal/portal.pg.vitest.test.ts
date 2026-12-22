@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { solveChallenge } from '@nexus/factory-domain/abuse/pow'
+import { PORTAL_CODE } from '@nexus/factory-domain/auth/portal/codes'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { SESSION_COOKIE } from '../sessions/cookies'
-import { AUTH_RATE_LIMITS } from '../sessions/office-auth'
+import { AUTH_RATE_LIMITS, type AuthRateLimits } from '../sessions/office-auth'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { PORTAL_COOKIE } from './cookies'
 import { purgePortalCodes } from './purge'
@@ -491,8 +492,44 @@ describe('bot and brute-force protection (PLT-066)', { timeout: SLOW_TEST_TIMEOU
   })
 })
 
-describe('eight o’clock at a customer’s house, with the real numbers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+describe('the day’s number of codes for one e-mail', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('thirty typed codes in a day, over all codes and from anywhere; then the link of the mail signs in, and the next day a code again', async () => {
+    const email = 'dora@brand-alpha.example'
+    await addPartner(h, world, email)
+    const codeOf = async () => {
+      const browser = await portalBrowser(h)
+      expect(await askCode(h, browser, 'portal-a', email)).toBe(200)
+      return mailedCode(h, email)!
+    }
+    const type = async (code: string) => (await portalBrowser(h)).post('/portal/signin/code', { tenant: 'portal-a', email, code })
+    const other = (code: string) => (code === '111111' ? '222222' : '111111')
+    for (let mail = 0; mail < PORTAL_CODE.triesADay / PORTAL_CODE.maxTries; mail++) {
+      const { code } = await codeOf()
+      for (let n = 0; n < PORTAL_CODE.maxTries; n++) expect((await type(other(code))).body.error.issues[0].path).toMatch(/^code(\/TRIED_OUT)?$/)
+      h.clock.advance(16 * 60_000)
+    }
+    const last = await codeOf()
+    const held = await type(last.code)
+    expect([held.status, held.body.error.issues[0].path]).toEqual([401, 'code/USE_LINK'])
+    // An e-mail nobody has here is told the same: nothing is learned from it.
+    const nobody = async () => (await (await portalBrowser(h)).post('/portal/signin/code', { tenant: 'portal-a', email: 'nobody-of-the-day@brand-alpha.example', code: '111111' })).body.error.issues[0].path
+    for (let n = 0; n < PORTAL_CODE.triesADay; n++) {
+      if (n % PORTAL_CODE.maxTries === 0) h.clock.advance(16 * 60_000)
+      expect(await nobody()).toMatch(/^code(\/TRIED_OUT)?$/)
+    }
+    h.clock.advance(16 * 60_000)
+    expect(await nobody()).toBe('code/USE_LINK')
+    const fresh = await codeOf()
+    expect((await (await portalBrowser(h)).post('/portal/signin/link', { token: fresh.token })).status).toBe(200)
+    h.clock.advance(PORTAL_CODE.dayMs)
+    expect((await type((await codeOf()).code)).status).toBe(200)
+  })
+})
+
+describe('eight o’clock at a customer’s house, with the real numbers', { timeout: 4 * SLOW_TEST_TIMEOUT_MS }, () => {
   const PEOPLE = 60
+  /** The numbers of a minute, held for as long as the test runs: solving sixty checks one after the other takes most of a minute here. */
+  const A_MINUTE: AuthRateLimits = { ...AUTH_RATE_LIMITS, signIn: { ...AUTH_RATE_LIMITS.signIn, timeWindowMs: 60 * 60_000 }, linkUse: { ...AUTH_RATE_LIMITS.linkUse, timeWindowMs: 60 * 60_000 } }
   /** One step as the page does it: when a short check is asked for, it is solved and the step is sent again. Says who is held, by what. */
   async function step(browser: Browser, url: string, policy: string, body: object): Promise<string | null> {
     let answer = await browser.post(url, body)
@@ -509,8 +546,7 @@ describe('eight o’clock at a customer’s house, with the real numbers', { tim
     ['types the code', '/portal/signin/code', 'portal.signin.code', { code: '123456' }],
     ['types the password', '/portal/signin/password', 'portal.signin.password', { password: 'not-the-password-at-all' }],
   ])('everybody %s in the same minute, from one address, and nobody is held', async (_what, url, policy, more) => {
-    const app = await h.app2(AUTH_RATE_LIMITS)
-    const from = Date.now()
+    const app = await h.app2(A_MINUTE)
     const held: (string | null)[] = []
     for (let n = 0; n < PEOPLE; n++) {
       const browser = new Browser(app)
@@ -518,8 +554,6 @@ describe('eight o’clock at a customer’s house, with the real numbers', { tim
       held.push(await step(browser, url, policy, { tenant: 'portal-a', email: `eight-${n}@house.example`, ...more }))
     }
     expect(held.filter((why) => why !== null)).toEqual([])
-    // Within one minute, or the numbers of a minute would say nothing.
-    expect(Date.now() - from).toBeLessThan(60_000)
   })
 })
 
