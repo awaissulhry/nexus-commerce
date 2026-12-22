@@ -266,7 +266,8 @@ export async function returnToCustomer(caller: CommandCaller, body: CustomerRetu
     const lineIssues: Issue[] = []
     body.lines.forEach((line, index) => {
       const lot = lots.find((entry) => entry.id === line.lotId)
-      if (!lot || lot.siteId !== site.id) lineIssues.push({ path: `body/lines/${index}/lotId`, message: 'A lot of this site.' })
+      // Another customer's own lot is not said: it answers as a lot nobody knows.
+      if (!lot || lot.siteId !== site.id || (lot.ownerPartyId !== null && lot.ownerPartyId !== party.id)) lineIssues.push({ path: `body/lines/${index}/lotId`, message: `Choose a lot of ${party.legalName}'s own material at this site.` })
       else if (lot.ownerPartyId !== party.id) lineIssues.push({ path: `body/lines/${index}/lotId`, message: `Lot ${lot.code} is not ${party.legalName}'s own material: only its own lots go back to it.` })
     })
     if (lineIssues.length > 0) throw invalid(lineIssues)

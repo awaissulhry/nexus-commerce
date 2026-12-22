@@ -325,14 +325,18 @@ describe('give to an order', { timeout: 120_000 }, () => {
 
   it('THE WALL: what became of another customer’s act is not said: open or taken back, it answers as an act nobody knows', async () => {
     const done = await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '1' }))
-    const answers = async () => {
-      const theirs = await refused('otherBrand', 'POST', `/inventory/now/acts/${done.actId}/back`, {}, 404)
+    const answers = async (actId: string) => {
+      const theirs = await refused('otherBrand', 'POST', `/inventory/now/acts/${actId}/back`, {}, 404)
       const unknown = await refused('otherBrand', 'POST', `/inventory/now/acts/${newId()}/back`, {}, 404)
       expect([theirs.error.code, theirs.error.message, theirs.paths]).toEqual([unknown.error.code, unknown.error.message, unknown.paths])
     }
-    await answers()
+    await answers(done.actId)
     await back(done.actId)
-    await answers()
+    await answers(done.actId)
+    // Of no work at all: a move from shelf to shelf asks for the whole warehouse, and says no more.
+    const moved = await ok('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: A.bin, quantity: '1' })
+    await answers(moved.actId)
+    await back(moved.actId)
   })
 
   it('who gave it takes it back alone for some minutes; later it needs the right to reverse', async () => {
