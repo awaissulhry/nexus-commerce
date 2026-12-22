@@ -283,7 +283,8 @@
     "nobodyHeld": "Pick who.",
     "noWords": "Write what you ask.",
     "nobodyBuy": "Nobody else here may order. The owner gives this right under Admin › Users.",
-    "nobodySales": "Nobody else here may change a promised day. The owner gives this right under Admin › Users."
+    "nobodySales": "Nobody else here may change a promised day. The owner gives this right under Admin › Users.",
+    "wordsBuy": "Please buy {thing} for the stock."
   },
   "ordered": {
     "nothing": "Nothing is on order.",

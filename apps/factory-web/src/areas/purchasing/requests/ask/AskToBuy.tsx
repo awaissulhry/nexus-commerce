@@ -13,7 +13,8 @@ import { AskDialog } from './view/AskDialog'
  * buy") and Planning › What to buy & make ("Short on open work orders": a line asked, or drafted at once by a buyer). It
  * reads what the dialog offers (GET /purchasing/ask-to-buy/options, again when the site changes), keeps the draft and ONE
  * Idempotency-Key per opening (a resend answers the same), sends, and says what happened. `onAsked` lets the page read its
- * list again. `reasonFor` gives a shortage's default reason in the person's language.
+ * list again. `reasonFor` gives a shortage's default reason in the person's language. `open(null, start)`:
+ * a page that shows one material opens the window with it filled in.
  */
 export function useAskToBuy(input: { api: ApiClient; prefix: string; permissions: readonly string[]; onAsked?: () => void; reasonFor?: (line: ShortageLine) => string; timeZone?: string }) {
   const { api, prefix, permissions, onAsked, reasonFor } = input
@@ -52,12 +53,12 @@ export function useAskToBuy(input: { api: ApiClient; prefix: string; permissions
   )
 
   const open = useCallback(
-    (shortage: ShortageLine | null = null) => {
+    (shortage: ShortageLine | null = null, start: Partial<Pick<AskDraft, 'siteId' | 'itemId' | 'itemColourId' | 'quantity' | 'uom'>> = {}) => {
       key.current = newIdempotencyKey()
       const today = todayIn(timeZone)
-      const draft = shortage ? shortageDraft(shortage, today, reasonFor?.(shortage) ?? '', can.draft) : newDraft(today, null)
+      const draft = shortage ? shortageDraft(shortage, today, reasonFor?.(shortage) ?? '', can.draft) : { ...newDraft(today, null), ...start }
       setState({ draft, shortage, options: { status: 'loading' }, busy: false, problem: null, done: null })
-      void loadOptions(shortage?.siteId ?? null)
+      void loadOptions(draft.siteId)
     },
     [can.draft, loadOptions, reasonFor, timeZone],
   )

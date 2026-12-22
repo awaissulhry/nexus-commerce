@@ -283,7 +283,8 @@
     "nobodyHeld": "Scegli chi.",
     "noWords": "Scrivi che cosa chiedi.",
     "nobodyBuy": "Qui nessun altro può ordinare. Il titolare dà questo diritto in Sistema › Utenti.",
-    "nobodySales": "Qui nessun altro può cambiare un giorno promesso. Il titolare dà questo diritto in Sistema › Utenti."
+    "nobodySales": "Qui nessun altro può cambiare un giorno promesso. Il titolare dà questo diritto in Sistema › Utenti.",
+    "wordsBuy": "Per favore compra {thing} per il magazzino."
   },
   "ordered": {
     "nothing": "Nulla in ordine.",

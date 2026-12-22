@@ -330,5 +330,324 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
+  },
+  "todayAt": "today {time}",
+  "howMany": "How many",
+  "onHold": "on hold",
+  "col": {
+    "what": "What",
+    "where": "Where",
+    "there": "There",
+    "forOrders": "For orders",
+    "free": "Free"
+  },
+  "now": {
+    "find": "Type or scan: material, place, suit…",
+    "count": "Count…",
+    "countIt": "Count it…",
+    "give": "Give to an order…",
+    "move": "Move…",
+    "always": "You want … always…",
+    "buy": {
+      "ORDER": "Buy…",
+      "ASK": "Ask to buy…",
+      "TELL": "Tell the buyer…"
+    },
+    "labels": "Place labels",
+    "longList": "Every column and filter",
+    "hides": "Hides, one by one",
+    "lots": "Lots and their tests",
+    "places": "Places",
+    "pane": "The chosen thing",
+    "nothing": "Nothing in stock yet.",
+    "nothingBody": "What comes in stands here, with its place.",
+    "nothingMissing": "Nothing is missing. Every order has what it needs.",
+    "nothingHeld": "Nothing is on hold.",
+    "nowhere": "none is here",
+    "missing": "{quantity} missing",
+    "ofCustomer": "belongs to {name}",
+    "lot": "lot {code}",
+    "lotCount": "{count} lots",
+    "morePlaces_one": "and {count} more place",
+    "morePlaces_other": "and {count} more places",
+    "show": {
+      "all": "All",
+      "missing": "Missing",
+      "hold": "On hold",
+      "leather": "Leather",
+      "fabric": "Fabric",
+      "trims": "Trims",
+      "finished": "Finished pieces"
+    },
+    "group": {
+      "TRIMS": "Trims",
+      "LEATHER": "Leather",
+      "FABRIC": "Fabric",
+      "FINISHED": "Finished pieces"
+    },
+    "beyond": {
+      "title": "Found elsewhere",
+      "hide": "Hide {code}",
+      "openHide": "Open the hide",
+      "basket": "basket {name}",
+      "openBasket": "Open the basket",
+      "ready": "ready to send",
+      "since": "since {when}",
+      "box_one": "{number} · {count} box",
+      "box_other": "{number} · {count} boxes",
+      "openBox": "Open",
+      "left": "left {when}",
+      "status": {
+        "DRAFT": "Being packed",
+        "PACKED": "Packed",
+        "SHIPPED": "On the way",
+        "DELIVERED": "Arrived",
+        "RETURNED": "Came back",
+        "CANCELLED": "Cancelled"
+      }
+    }
+  },
+  "pane": {
+    "from": "bought from {name}",
+    "usual": "last order {quantity}",
+    "always": "{quantity} wanted always",
+    "here": "It is here",
+    "there": "there",
+    "needed": "needed",
+    "missing": "missing",
+    "free": "free",
+    "needs": "Order {order} needs it on {day}.",
+    "needsStep": "Order {order} needs it at {step} on {day}.",
+    "comes": "{quantity} come on {day} ({order}).",
+    "late": "{quantity} should have come on {day} ({order}).",
+    "nothingComes": "Nothing is on its way.",
+    "ofCustomers": "{quantity} more lie here and belong to a customer: only for their own orders.",
+    "happened": "What happened",
+    "nothingYet": "Nothing yet.",
+    "all": "Everything that happened",
+    "material": "The material’s own page"
+  },
+  "hold": {
+    "TEST_FAILED": "On hold: its test is not good",
+    "TEST_WAITS": "On hold: its test is not here yet",
+    "REJECTED": "On hold: it was refused",
+    "HOLD": "On hold: Quality put it aside",
+    "NOT_GOOD": "On hold: something is not good",
+    "CHECK": "On hold: nobody looked at it yet"
+  },
+  "place": {
+    "type": "type or scan the place",
+    "hint": "Its code, for example A3-2.",
+    "none": "No place of this plant fits.",
+    "another": "Another place"
+  },
+  "give": {
+    "title": "Give to an order",
+    "sub": "{thing} · {quantity} there",
+    "press": "Give {quantity}",
+    "pressPlain": "Give",
+    "order": "Order",
+    "needs": "needs {quantity}",
+    "hasAll": "has all it needs",
+    "which": "Which hides",
+    "together": "{hides} · {quantity} together",
+    "why": "It is more than the order needs. Why?",
+    "whyHint": "One short sentence. It stays with the order’s cost.",
+    "whyExample": "for example: two broke",
+    "shade": "These hides are of another dye batch than the order has. Why is it right?",
+    "onHold": "{quantity} more lie here on hold: nobody can give them out.",
+    "nobody": "No open work needs it.",
+    "nobodyHint": "An order can take it once its work is printed and its list of materials names it.",
+    "done": "{quantity} {thing} given to order {order}.",
+    "held": {
+      "order": "Choose the order.",
+      "hides": "Choose the hides.",
+      "amount": "Say how many: a number above 0.",
+      "there": "So much is not there.",
+      "over": "It is more than order {order} needs. Ask a colleague who may give more.",
+      "why": "Say in a word why the order gets more.",
+      "shade": "Say why another dye batch is right."
+    },
+    "problem": {
+      "NOT_ENOUGH": "Only {free} can go to this order now: the rest is held for other orders.",
+      "NOT_ENOUGH_HOLD": "Only {free} can go to this order now. {hold} more are on hold.",
+      "MORE_THAN_NEEDED": "The order needs only {needs} more. Type less, or say why it gets more.",
+      "ON_HOLD": "One of these hides is on hold now. Take it off.",
+      "NOT_HERE": "One of these hides is not here any more. Look at the list again.",
+      "NO_WORK": "This order has no open work that needs it.",
+      "SHADE_LOT": "These hides are of another dye batch than the order has. Say why it is right, or choose others.",
+      "OUT_OF_SHADE": "The colour of one of these hides is not right for the order. Say why it is right, or choose others.",
+      "RESERVED_FOR_OTHER": "It is held for another order. Give less, or let that order go first.",
+      "NOT_OPEN": "The work of this order is not open for material any more."
+    }
+  },
+  "move": {
+    "title": "Move",
+    "sub": "{thing} · {quantity} on {place}",
+    "press": "Move",
+    "from": "From place",
+    "to": "To place",
+    "lot": "Which lot",
+    "everyLot": "every lot there",
+    "which": "Which hides",
+    "chosen": "{count} of {all} go.",
+    "all": "All of it: {quantity}.",
+    "onHold": "It is on hold: it goes only to another hold place.",
+    "done": "{quantity} {thing} moved to {to}.",
+    "stop": {
+      "HOLD_PLACE": "It lies on hold at {from}. On an open place it is stock again and everybody can use it."
+    },
+    "held": {
+      "nothing": "Nothing of it lies here.",
+      "rolls": "It lies there in rolls with their own tags: each roll moves by its tag.",
+      "to": "Say where it goes.",
+      "hides": "Choose the hides.",
+      "amount": "Say how many: a number above 0.",
+      "there": "So much does not lie there."
+    },
+    "problem": {
+      "NOTHING_THERE": "It does not lie there any more. Look at the list again.",
+      "NOT_ENOUGH": "So much does not lie there any more.",
+      "SAME_PLACE": "It is there already.",
+      "HOLD_ONLY": "It is on hold: until Quality says it is good it goes only to a hold place.",
+      "IN_ROLLS": "It lies there in rolls with their own tags: each roll moves by its tag.",
+      "HOLD_PLACE": "It is on hold there. Only Quality can say that it is good."
+    }
+  },
+  "count": {
+    "title": "Count",
+    "titlePlace": "Count place {place}",
+    "titleThing": "Count {thing}",
+    "sub": "you count, the app writes",
+    "which": "Which place?",
+    "says": "The app says",
+    "you": "You count",
+    "difference": "Difference",
+    "howMany": "How many you count of {thing}",
+    "isHere": "Hide {thing} is here",
+    "here": "it is here",
+    "isSame": "same",
+    "noNumber": "no number",
+    "less": "{quantity} less",
+    "moreBy": "{quantity} more",
+    "press": "Write the count",
+    "big": "A big difference asks a second person.",
+    "other": "A colleague who may correct the stock says yes to a difference.",
+    "differences_one": "{count} difference",
+    "differences_other": "{count} differences",
+    "empty": "The app says: nothing lies here.",
+    "more": "Something else lies here",
+    "morePlace": "It lies at another place too",
+    "moreHint": "A lot or a hide that was found is added on the page of the count.",
+    "type": "type the material",
+    "noThing": "Nothing of this name can be added here.",
+    "found": "the app did not know",
+    "remove": "Take off",
+    "openCounts": "Open the counts",
+    "done_one": "{name} is counted: {count} difference is written.",
+    "done_other": "{name} is counted: {count} differences are written.",
+    "same": "{name} is counted: everything is there.",
+    "waits": {
+      "SECOND_PERSON": "Count {number} waits for a second person: the difference is big. It stands under Counts.",
+      "CORRECTION": "Count {number} waits for a colleague who may correct the stock. It stands under Counts."
+    },
+    "held": {
+      "place": "Say which place.",
+      "other": "Count {number} is not finished and counts some of it. Finish that one first.",
+      "many": "Too much lies here for one press. Count a smaller place, or make a count on its own page.",
+      "number": "Say how many you count of {thing}: a number, or 0.",
+      "nothing": "There is nothing to count here."
+    },
+    "problem": {
+      "CHANGED": "Something here was moved or used while you counted. The numbers are new: look at them again.",
+      "TOO_MANY": "Too much lies here for one press. Count a smaller place.",
+      "NOTHING": "Nothing lies here and nothing was found here.",
+      "BEING_COUNTED": "Another count is counting some of it now. Finish that one first."
+    }
+  },
+  "undo": {
+    "undo": "Undo",
+    "undoOf": "Undo: {what}",
+    "takeBack": "Take back…",
+    "takeBackOf": "Take back: {what}",
+    "delivery": "Open the delivery",
+    "title": "Take it back",
+    "press": "Take back",
+    "act": "The stock is again as it was before.",
+    "whole_one": "The whole count goes back: {count} difference. The stock is again as it was before.",
+    "whole_other": "The whole count goes back: {count} differences. The stock is again as it was before.",
+    "why": "Why?",
+    "whyMay": "Only if you want.",
+    "done": "Taken back. The stock is as it was before.",
+    "doneCount": "Count {number} is taken back. The stock is as it was before.",
+    "isBack": "taken back",
+    "cut": "cut already",
+    "taken": "was taken back",
+    "signed": "the year is signed",
+    "problem": {
+      "used": "It can not go back: some of it was used or moved since. Look at what happened after it.",
+      "IS_BACK": "This is a way back itself. Do it again instead.",
+      "TAKEN_BACK": "It was taken back already.",
+      "ITS_PAGE": "Its own page takes it back.",
+      "CUT": "Something is cut from it already: it does not come back to the shelf.",
+      "SIGNED": "The inventory of the year is signed: its numbers stay.",
+      "MAY_NOT": "You can take it back yourself only in the first minutes. Ask a colleague of the warehouse."
+    }
+  },
+  "problem": {
+    "lost": "No answer. Press again: it is never written twice.",
+    "forbidden": "You may not do this. Ask a colleague of the warehouse.",
+    "changed": "Somebody moved or used some of it just now. The numbers are new: look at them again.",
+    "blocked": "This place is closed for moves now. Choose another one, or open it under Places.",
+    "other": "It could not be written. Look at the numbers and try again."
+  },
+  "act": {
+    "GIVEN": {
+      "order_one": "to order {orders}",
+      "order_other": "to orders {orders}",
+      "work": "to work {work}",
+      "plain": "given out"
+    },
+    "BROUGHT_BACK": {
+      "order_one": "back from order {orders}",
+      "order_other": "back from orders {orders}",
+      "work": "back from work {work}",
+      "plain": "brought back"
+    },
+    "MOVED": "from {from} to {to}",
+    "COUNTED": {
+      "place": "count of place {place}",
+      "plain": "count"
+    },
+    "CORRECTED": "corrected by hand",
+    "THROWN_AWAY": "thrown away",
+    "CAME": {
+      "name": "from {name}",
+      "plain": "came in"
+    },
+    "TO_SUPPLIER": {
+      "name": "back to {name}",
+      "plain": "back to the supplier"
+    },
+    "MADE": "made here",
+    "LEFT": "left with a box",
+    "FROM_CUSTOMER": "back from a customer",
+    "BETWEEN_PLANTS": "between two plants",
+    "START": "there from the start"
+  },
+  "history": {
+    "find": "Material, place, lot, note…",
+    "what": "What happened",
+    "longList": "Every single move, with filters",
+    "oneThing": "Only one thing is shown",
+    "nothing": "Nothing happened yet.",
+    "more": "Show more",
+    "show": {
+      "all": "All",
+      "given": "Given to orders",
+      "moved": "Moved",
+      "counted": "Counted",
+      "came": "Came in"
+    }
   }
 }

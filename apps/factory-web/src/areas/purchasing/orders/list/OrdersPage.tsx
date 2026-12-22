@@ -12,6 +12,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { findSuppliers, listSites, type SiteOption } from '../../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
+import { stayLong } from '../../../_shared/stay-long'
 import { buyingCan, csvOf, phrase, readProblem, writeProblem } from '../../../_shared/buying/model'
 import { createOrder, listOrders, listSupplierReplies, sendChecks, sendMany, type OrderRow, type OrderSummary, type WaitingReply } from '../api'
 import { sendManyBody } from '../daily-model'
@@ -83,7 +84,7 @@ function OrdersContainer() {
 
   const address = useCallback((next: Partial<OrdersAddress>) => `${pathname}${ordersAddressText({ view, q, f, ...next })}`, [pathname, view, q, f])
   // N33: a pick in the bar keeps the page where it is.
-  const go = (next: Partial<OrdersAddress>) => router.replace(address(next), { scroll: false })
+  const go = (next: Partial<OrdersAddress>) => router.replace(stayLong(address(next)), { scroll: false })
 
   const load = useCallback(async () => {
     if (!can.poView) return

@@ -330,5 +330,324 @@
     "ROLL": "rotoli",
     "CONE": "coni",
     "BOX": "scatole"
+  },
+  "todayAt": "oggi {time}",
+  "howMany": "Quanti",
+  "onHold": "bloccato",
+  "col": {
+    "what": "Che cosa",
+    "where": "Dove",
+    "there": "C’è",
+    "forOrders": "Per gli ordini",
+    "free": "Libero"
+  },
+  "now": {
+    "find": "Scrivi o scansiona: materiale, posto, tuta…",
+    "count": "Conta…",
+    "countIt": "Contalo…",
+    "give": "Dai a un ordine…",
+    "move": "Sposta…",
+    "always": "Ne vuoi sempre …",
+    "buy": {
+      "ORDER": "Compra…",
+      "ASK": "Chiedi di comprare…",
+      "TELL": "Avvisa chi compra…"
+    },
+    "labels": "Etichette dei posti",
+    "longList": "Tutte le colonne e i filtri",
+    "hides": "Pelli, una per una",
+    "lots": "Lotti e prove",
+    "places": "Posti",
+    "pane": "L’articolo scelto",
+    "nothing": "Ancora niente a magazzino.",
+    "nothingBody": "Ciò che arriva resta qui, con il suo posto.",
+    "nothingMissing": "Non manca nulla. Ogni ordine ha ciò che serve.",
+    "nothingHeld": "Niente è bloccato.",
+    "nowhere": "qui non ce n’è",
+    "missing": "ne mancano {quantity}",
+    "ofCustomer": "è di {name}",
+    "lot": "lotto {code}",
+    "lotCount": "{count} lotti",
+    "morePlaces_one": "e {count} altro posto",
+    "morePlaces_other": "e altri {count} posti",
+    "show": {
+      "all": "Tutto",
+      "missing": "Mancano",
+      "hold": "Bloccati",
+      "leather": "Pelle",
+      "fabric": "Tessuti",
+      "trims": "Accessori",
+      "finished": "Capi finiti"
+    },
+    "group": {
+      "TRIMS": "Accessori",
+      "LEATHER": "Pelle",
+      "FABRIC": "Tessuti",
+      "FINISHED": "Capi finiti"
+    },
+    "beyond": {
+      "title": "Trovati altrove",
+      "hide": "Pelle {code}",
+      "openHide": "Apri la pelle",
+      "basket": "cesta {name}",
+      "openBasket": "Apri la cesta",
+      "ready": "pronto da spedire",
+      "since": "da {when}",
+      "box_one": "{number} · {count} collo",
+      "box_other": "{number} · {count} colli",
+      "openBox": "Apri",
+      "left": "partito {when}",
+      "status": {
+        "DRAFT": "In imballaggio",
+        "PACKED": "Imballato",
+        "SHIPPED": "In viaggio",
+        "DELIVERED": "Arrivato",
+        "RETURNED": "Tornato indietro",
+        "CANCELLED": "Annullato"
+      }
+    }
+  },
+  "pane": {
+    "from": "comprato da {name}",
+    "usual": "ultimo ordine {quantity}",
+    "always": "sempre almeno {quantity}",
+    "here": "È qui",
+    "there": "c’è",
+    "needed": "serve",
+    "missing": "manca",
+    "free": "libero",
+    "needs": "L’ordine {order} ne ha bisogno il {day}.",
+    "needsStep": "L’ordine {order} ne ha bisogno in {step} il {day}.",
+    "comes": "{quantity} in arrivo il {day} ({order}).",
+    "late": "{quantity} dovevano arrivare il {day} ({order}).",
+    "nothingComes": "Niente è in arrivo.",
+    "ofCustomers": "Altri {quantity} sono qui e sono di un cliente: solo per i suoi ordini.",
+    "happened": "Che cosa è successo",
+    "nothingYet": "Ancora niente.",
+    "all": "Tutto ciò che è successo",
+    "material": "La pagina del materiale"
+  },
+  "hold": {
+    "TEST_FAILED": "Bloccato: la prova non è buona",
+    "TEST_WAITS": "Bloccato: la prova non c’è ancora",
+    "REJECTED": "Bloccato: è stato rifiutato",
+    "HOLD": "Bloccato: la Qualità lo ha messo da parte",
+    "NOT_GOOD": "Bloccato: qualcosa non va bene",
+    "CHECK": "Bloccato: nessuno lo ha ancora controllato"
+  },
+  "place": {
+    "type": "scrivi o scansiona il posto",
+    "hint": "Il suo codice, per esempio A3-2.",
+    "none": "Nessun posto di questa sede corrisponde.",
+    "another": "Un altro posto"
+  },
+  "give": {
+    "title": "Dai a un ordine",
+    "sub": "{thing} · {quantity} qui",
+    "press": "Dai {quantity}",
+    "pressPlain": "Dai",
+    "order": "Ordine",
+    "needs": "ne servono {quantity}",
+    "hasAll": "ha già tutto",
+    "which": "Quali pelli",
+    "together": "{hides} · {quantity} in tutto",
+    "why": "È più di quanto serve all’ordine. Perché?",
+    "whyHint": "Una breve frase. Resta con il costo dell’ordine.",
+    "whyExample": "per esempio: due si sono rotti",
+    "shade": "Queste pelli sono di un altro bagno di tintura rispetto all’ordine. Perché vanno bene?",
+    "onHold": "Altri {quantity} sono qui ma bloccati: nessuno può darli.",
+    "nobody": "Nessun lavoro aperto ne ha bisogno.",
+    "nobodyHint": "Un ordine può prenderlo quando il suo lavoro è stampato e la sua distinta lo contiene.",
+    "done": "{quantity} {thing} dati all’ordine {order}.",
+    "held": {
+      "order": "Scegli l’ordine.",
+      "hides": "Scegli le pelli.",
+      "amount": "Di’ quanti: un numero sopra 0.",
+      "there": "Non ce n’è così tanto.",
+      "over": "È più di quanto serve all’ordine {order}. Chiedi a un collega che può darne di più.",
+      "why": "Di’ in una parola perché l’ordine ne riceve di più.",
+      "shade": "Di’ perché un altro bagno va bene."
+    },
+    "problem": {
+      "NOT_ENOUGH": "Ora a questo ordine possono andare solo {free}: il resto è tenuto per altri ordini.",
+      "NOT_ENOUGH_HOLD": "Ora a questo ordine possono andare solo {free}. Altri {hold} sono bloccati.",
+      "MORE_THAN_NEEDED": "All’ordine ne servono solo altri {needs}. Scrivi di meno, o di’ perché ne riceve di più.",
+      "ON_HOLD": "Una di queste pelli ora è bloccata. Toglila.",
+      "NOT_HERE": "Una di queste pelli non è più qui. Guarda di nuovo l’elenco.",
+      "NO_WORK": "Questo ordine non ha lavoro aperto che ne abbia bisogno.",
+      "SHADE_LOT": "Queste pelli sono di un altro bagno di tintura rispetto all’ordine. Di’ perché va bene, o scegline altre.",
+      "OUT_OF_SHADE": "Il colore di una di queste pelli non è giusto per l’ordine. Di’ perché va bene, o scegline altre.",
+      "RESERVED_FOR_OTHER": "È tenuto per un altro ordine. Danne di meno, o fai passare prima quell’ordine.",
+      "NOT_OPEN": "Il lavoro di questo ordine non è più aperto ai materiali."
+    }
+  },
+  "move": {
+    "title": "Sposta",
+    "sub": "{thing} · {quantity} in {place}",
+    "press": "Sposta",
+    "from": "Dal posto",
+    "to": "Al posto",
+    "lot": "Quale lotto",
+    "everyLot": "tutti i lotti che ci sono",
+    "which": "Quali pelli",
+    "chosen": "Vanno {count} di {all}.",
+    "all": "Tutto: {quantity}.",
+    "onHold": "È bloccato: va solo in un altro posto per la merce bloccata.",
+    "done": "{quantity} {thing} spostati in {to}.",
+    "stop": {
+      "HOLD_PLACE": "È bloccato in {from}. In un posto aperto torna a magazzino e tutti possono usarlo."
+    },
+    "held": {
+      "nothing": "Qui non ce n’è.",
+      "rolls": "È lì in rotoli con la loro etichetta: ogni rotolo si sposta con la sua etichetta.",
+      "to": "Di’ dove va.",
+      "hides": "Scegli le pelli.",
+      "amount": "Di’ quanti: un numero sopra 0.",
+      "there": "Lì non ce n’è così tanto."
+    },
+    "problem": {
+      "NOTHING_THERE": "Non è più lì. Guarda di nuovo l’elenco.",
+      "NOT_ENOUGH": "Lì non ce n’è più così tanto.",
+      "SAME_PLACE": "È già lì.",
+      "HOLD_ONLY": "È bloccato: finché la Qualità non dice che va bene, va solo in un posto per la merce bloccata.",
+      "IN_ROLLS": "È lì in rotoli con la loro etichetta: ogni rotolo si sposta con la sua etichetta.",
+      "HOLD_PLACE": "Lì è bloccato. Solo la Qualità può dire che va bene."
+    }
+  },
+  "count": {
+    "title": "Conta",
+    "titlePlace": "Conta il posto {place}",
+    "titleThing": "Conta {thing}",
+    "sub": "tu conti, l’app scrive",
+    "which": "Quale posto?",
+    "says": "L’app dice",
+    "you": "Tu conti",
+    "difference": "Differenza",
+    "howMany": "Quanti ne conti di {thing}",
+    "isHere": "La pelle {thing} è qui",
+    "here": "è qui",
+    "isSame": "uguale",
+    "noNumber": "manca il numero",
+    "less": "{quantity} in meno",
+    "moreBy": "{quantity} in più",
+    "press": "Scrivi il conteggio",
+    "big": "Una differenza grande chiede una seconda persona.",
+    "other": "Un collega che può correggere il magazzino conferma le differenze.",
+    "differences_one": "{count} differenza",
+    "differences_other": "{count} differenze",
+    "empty": "L’app dice: qui non c’è nulla.",
+    "more": "Qui c’è anche altro",
+    "morePlace": "È anche in un altro posto",
+    "moreHint": "Un lotto o una pelle trovati si aggiungono nella pagina del conteggio.",
+    "type": "scrivi il materiale",
+    "noThing": "Con questo nome non si può aggiungere nulla qui.",
+    "found": "l’app non lo sapeva",
+    "remove": "Togli",
+    "openCounts": "Apri i conteggi",
+    "done_one": "{name} è contato: {count} differenza registrata.",
+    "done_other": "{name} è contato: {count} differenze registrate.",
+    "same": "{name} è contato: c’è tutto.",
+    "waits": {
+      "SECOND_PERSON": "Il conteggio {number} attende una seconda persona: la differenza è grande. È in Conteggi.",
+      "CORRECTION": "Il conteggio {number} attende un collega che può correggere il magazzino. È in Conteggi."
+    },
+    "held": {
+      "place": "Di’ quale posto.",
+      "other": "Il conteggio {number} non è finito e ne conta una parte. Finisci prima quello.",
+      "many": "Qui c’è troppo per una volta sola. Conta un posto più piccolo, o fai un conteggio nella sua pagina.",
+      "number": "Di’ quanti ne conti di {thing}: un numero, oppure 0.",
+      "nothing": "Qui non c’è nulla da contare."
+    },
+    "problem": {
+      "CHANGED": "Qualcosa qui è stato spostato o usato mentre contavi. I numeri sono nuovi: guardali di nuovo.",
+      "TOO_MANY": "Qui c’è troppo per una volta sola. Conta un posto più piccolo.",
+      "NOTHING": "Qui non c’è nulla e non è stato trovato nulla.",
+      "BEING_COUNTED": "Un altro conteggio ne sta contando una parte. Finisci prima quello."
+    }
+  },
+  "undo": {
+    "undo": "Annulla",
+    "undoOf": "Annulla: {what}",
+    "takeBack": "Riporta indietro…",
+    "takeBackOf": "Riporta indietro: {what}",
+    "delivery": "Apri la consegna",
+    "title": "Riporta indietro",
+    "press": "Riporta indietro",
+    "act": "Il magazzino torna com’era prima.",
+    "whole_one": "Tutto il conteggio torna indietro: {count} differenza. Il magazzino torna com’era prima.",
+    "whole_other": "Tutto il conteggio torna indietro: {count} differenze. Il magazzino torna com’era prima.",
+    "why": "Perché?",
+    "whyMay": "Solo se vuoi.",
+    "done": "Annullato. Il magazzino è com’era prima.",
+    "doneCount": "Il conteggio {number} è annullato. Il magazzino è com’era prima.",
+    "isBack": "riportato indietro",
+    "cut": "già tagliato",
+    "taken": "è stato annullato",
+    "signed": "l’anno è firmato",
+    "problem": {
+      "used": "Non può tornare indietro: una parte è stata usata o spostata dopo. Guarda che cosa è successo dopo.",
+      "IS_BACK": "Questo è già un annullamento. Rifallo invece.",
+      "TAKEN_BACK": "È già stato annullato.",
+      "ITS_PAGE": "Si annulla dalla sua pagina.",
+      "CUT": "Ne è già stato tagliato un pezzo: non torna sullo scaffale.",
+      "SIGNED": "L’inventario dell’anno è firmato: i suoi numeri restano.",
+      "MAY_NOT": "Puoi annullarlo da solo solo nei primi minuti. Chiedi a un collega del magazzino."
+    }
+  },
+  "problem": {
+    "lost": "Nessuna risposta. Premi di nuovo: non viene mai scritto due volte.",
+    "forbidden": "Non puoi farlo tu. Chiedi a un collega del magazzino.",
+    "changed": "Qualcuno ne ha appena spostato o usato una parte. I numeri sono nuovi: guardali di nuovo.",
+    "blocked": "Questo posto ora è chiuso agli spostamenti. Scegline un altro, o riaprilo in Posti.",
+    "other": "Non è stato possibile registrare. Controlla i numeri e riprova."
+  },
+  "act": {
+    "GIVEN": {
+      "order_one": "all’ordine {orders}",
+      "order_other": "agli ordini {orders}",
+      "work": "al lavoro {work}",
+      "plain": "dato"
+    },
+    "BROUGHT_BACK": {
+      "order_one": "tornato dall’ordine {orders}",
+      "order_other": "tornato dagli ordini {orders}",
+      "work": "tornato dal lavoro {work}",
+      "plain": "riportato"
+    },
+    "MOVED": "da {from} a {to}",
+    "COUNTED": {
+      "place": "conteggio del posto {place}",
+      "plain": "conteggio"
+    },
+    "CORRECTED": "corretto a mano",
+    "THROWN_AWAY": "buttato via",
+    "CAME": {
+      "name": "da {name}",
+      "plain": "arrivato"
+    },
+    "TO_SUPPLIER": {
+      "name": "reso a {name}",
+      "plain": "reso al fornitore"
+    },
+    "MADE": "fatto qui",
+    "LEFT": "partito con un collo",
+    "FROM_CUSTOMER": "tornato da un cliente",
+    "BETWEEN_PLANTS": "tra due sedi",
+    "START": "c’era dall’inizio"
+  },
+  "history": {
+    "find": "Materiale, posto, lotto, nota…",
+    "what": "Che cosa è successo",
+    "longList": "Ogni singolo movimento, con i filtri",
+    "oneThing": "Solo un articolo è mostrato",
+    "nothing": "Ancora niente è successo.",
+    "more": "Mostra altro",
+    "show": {
+      "all": "Tutto",
+      "given": "Dati agli ordini",
+      "moved": "Spostati",
+      "counted": "Contati",
+      "came": "Arrivati"
+    }
   }
 }

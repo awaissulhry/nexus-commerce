@@ -15,6 +15,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { listSites, type SiteOption } from '../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
+import { stayLong } from '../../_shared/stay-long'
 import { csvOf, phrase, readProblem, todayIn, writeProblem } from '../../_shared/buying/model'
 import { convertRequests, getRequest, listRequests, previewConversion, rejectPlanLines, requestCounts, type BuyRequest, type RequestCounts } from './api'
 import {
@@ -119,7 +120,7 @@ function QueueContainer() {
     }
   }, [])
 
-  const go = useCallback((nextView: RequestsView, nextFilters: Filters, nextOpen: string | null) => router.replace(requestsAddress(base, nextView, nextFilters, nextOpen), { scroll: false }), [base, router])
+  const go = useCallback((nextView: RequestsView, nextFilters: Filters, nextOpen: string | null) => router.replace(stayLong(requestsAddress(base, nextView, nextFilters, nextOpen)), { scroll: false }), [base, router])
 
   const loadCounts = useCallback(async () => {
     if (!can.view) return
