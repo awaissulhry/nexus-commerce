@@ -7,14 +7,14 @@ import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/co
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, manualMethodRefusal, isOwnReference, normaliseBankReference, ownReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { markDepositPaid } from '../sales/deposits/deposits'
-import { lockAll, lockMoney } from './locks'
+import { lockAll, lockMoney, tenantOf } from './locks'
 import { answerNoticeWith } from './notices'
 import { refundedOf } from './refunds'
 import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff } from './write-offs/sums'
@@ -188,6 +188,8 @@ export interface CheckedPayment {
   readonly externalRef: string
   readonly method: PaymentMethod
   readonly internalNote: string | null
+  /** Written without the bank's words and not said to be other money: the same money is asked about once more under its lock. */
+  readonly askSame?: boolean
 }
 
 /**
@@ -197,7 +199,7 @@ export interface CheckedPayment {
  * and amount instead: the same three booked already is asked about first (409, `body/externalRef/SAME_MONEY`), so two people who book one
  * envelope book it once.
  */
-export async function checkPayment(caller: CommandCaller, body: Omit<RecordPaymentInput, 'allocations'>): Promise<CheckedPayment> {
+export async function checkPayment(caller: CommandCaller, body: Omit<RecordPaymentInput, 'allocations'>, again = false): Promise<CheckedPayment> {
   const method = body.method ?? 'BANK_TRANSFER'
   const refusal = manualMethodRefusal(method)
   if (refusal) throw new ValidationError(PAYMENT_REFUSALS[refusal], [{ path: `body/method/${refusal}`, message: PAYMENT_REFUSALS[refusal] }])
@@ -219,9 +221,11 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
     if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     const currency = body.currency ?? company.currency
     if (currency !== 'EUR') throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', message: 'Expected EUR.' }])
+    // `again`: the same press after a lost answer; what is booked already is its own money.
+    if (again) return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
     if (bankWords !== null) await refuseCountedReference(client, company.id, externalRef)
     else if (!body.notTheSame) await refuseSameMoney(client, { companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn })
-    return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
+    return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote), askSame: bankWords === null && !body.notTheSame }
   })
 }
 
@@ -248,6 +252,11 @@ export async function insertPayment(tools: CommandTools, payment: CheckedPayment
   await honourPeriodLocks(tools, [
     { companyId: payment.companyId, day: payment.receivedOn, refused: `the payment received on ${dayWords(payment.receivedOn)} (${isOwnReference(payment.externalRef) ? payment.externalRef : `bank reference ${payment.externalRef}`}) is not recorded`, path: 'body/receivedOn', record: { type: 'Payment', id } },
   ], periodLockOverride)
+  if (payment.askSame) {
+    // Two people with one envelope in the same second: the second waits here, then reads the first one's payment.
+    await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.money.same', ${tenantOf(tools.context)}::uuid, ${payment.companyId}::uuid, ${payment.partyId}::uuid, ${payment.receivedOn}::text, ${payment.amount}::text), 0))`
+    await refuseSameMoney(tools.tx, payment)
+  }
   await tools.tx.payment.create({
     data: { id, companyId: payment.companyId, partyId: payment.partyId, method: payment.method, amount: payment.amount, currency: payment.currency, receivedOn: dateValue(payment.receivedOn), externalRef: payment.externalRef, internalNote: payment.internalNote, createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) },
     select: { id: true },
@@ -271,7 +280,7 @@ export async function recordingCommand<Result>(work: () => Promise<Result>): Pro
 export async function recordPayment(caller: CommandCaller, body: RecordPaymentInput, idempotencyKey?: string): Promise<{ payment: PaymentDetail }> {
   const context = officeContextOf(caller)
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
-  const checked = await checkPayment(caller, body)
+  const checked = await checkPayment(caller, body, await answeredBefore(caller, 'payments.record', idempotencyKey))
   return recordingCommand(async () => {
     const { result } = await command(caller, { name: 'payments.record', idempotencyKey, input: body }, async (tools) => {
       const payment = await insertPayment(tools, checked, body.periodLockOverride)

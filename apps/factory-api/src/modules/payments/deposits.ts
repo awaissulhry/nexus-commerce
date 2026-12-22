@@ -5,7 +5,7 @@ import { depositInvoiceDecision, depositRuleNow, type DepositInvoiceDecision } f
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import type { PaymentMethod } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
-import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import type { FilesRuntime } from '../../platform/files/service'
 import { insertDepositDraft, readDepositRequest } from '../invoicing/drafts'
@@ -72,8 +72,10 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   const request = await caller.withClient((client) => readDepositRequest(client, body.depositRequestId))
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, request ? { companyId: request.companyId, partyId: request.partyId } : null, 'Deposit request')
   const current = request!
-  if (current.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
-  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote })
+  // The same press after a lost answer gets the first answer again, not "it is paid".
+  const again = await answeredBefore(caller, 'payments.depositReceived', idempotencyKey)
+  if (current.status !== 'OPEN' && !again) throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
+  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote }, again)
 
   // The plan, without a lock: what the payment will pay on the request, and whether a TD02 follows.
   const plan = await caller.withClient(async (client) => {
@@ -84,7 +86,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
     return { paidAmount, decision, ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
   })
-  if (plan.paidAmount <= 0) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.')
+  if (plan.paidAmount <= 0 && !again) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.')
   const issuing = plan.decision.required && body.issueDepositInvoice !== false
   if (issuing) {
     if (!mayOn(context, INVOICES_ISSUE, { companyId: current.companyId, partyId: current.partyId })) {

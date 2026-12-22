@@ -210,6 +210,7 @@
     "who": "A chi va l’e-mail",
     "why": {
       "BOUNCED": "Non inviata: questo indirizzo è già tornato indietro. Correggilo sul cliente.",
+      "CAME_BACK": "L’e-mail è tornata indietro: questo indirizzo non la accetta. Correggilo dal cliente e inviala di nuovo.",
       "NO_CONTACT": "Non inviata: il cliente non ha una persona con indirizzo e-mail.",
       "NO_MAILBOX": "Non inviata: nessuna casella e-mail è ancora collegata.",
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",

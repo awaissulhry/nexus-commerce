@@ -564,6 +564,15 @@ describe('what the queue lost', () => {
     expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE', outcome: { mail: { state: 'QUEUED' } } })
     expect((await invoice(mine.id)).number).toMatch(/^FT-/)
     expect(await mails(mine.id)).toHaveLength(1)
+    // Days later the mail comes back: the invoice stands in To do until one goes.
+    const open = async () => (await as('GET', '/invoicing/presses')).presses.find((row: Json) => row.recordId === mine.id)
+    expect(await open()).toBeUndefined()
+    await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+    await admin(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE "recordId" = $1`, [mine.id])
+    expect(await open()).toMatchObject({ status: 'DONE', mail: { state: 'NOT_SENT', problem: 'CAME_BACK' } })
+    await admin(`UPDATE "EmailOutbound" SET status = 'SENT' WHERE "recordId" = $1`, [mine.id])
+    await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
+    expect(await open()).toBeUndefined()
   })
 
   it('killed between the number and the mail: the sweep finishes it with one mail', async () => {

@@ -123,7 +123,7 @@ export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WA
 /** A stop said at once, with the place that repairs it. */
 export const stopWords = (problem: PressProblem): { readonly key: string; readonly fix: ReturnType<typeof checkOf>['fix'] } => checkOf(problem)
 
-const MAIL_PROBLEMS = ['NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
+const MAIL_PROBLEMS = ['CAME_BACK', 'NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
 const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'DAY_CHANGED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
 /** What holds a reminder, as a press names it (HOLD_<REASON>): said in the words of the late invoice's side. */

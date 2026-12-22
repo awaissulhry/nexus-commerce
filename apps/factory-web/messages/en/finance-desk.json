@@ -210,6 +210,7 @@
     "who": "Who gets the mail",
     "why": {
       "BOUNCED": "Not sent: this address came back before. Correct it at the customer.",
+      "CAME_BACK": "The mail came back: this address does not take it. Correct it at the customer and send it again.",
       "NO_CONTACT": "Not sent: the customer has no person with an e-mail address.",
       "NO_MAILBOX": "Not sent: no mailbox is connected yet.",
       "NO_PAPER": "Not sent: the PDF is not made yet.",
