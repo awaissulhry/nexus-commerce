@@ -3,9 +3,9 @@ import { defineContract, id, input, output } from '@nexus/factory-domain/core/co
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { PACKAGING_KINDS } from '@nexus/factory-domain/shipping/packaging/rules'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
-import type { CommandCaller } from '../../../core/command'
 import { mayOn, shippingContextOf } from '../access'
-import { benchView } from '../cartons/store'
+import { benchView, pdfPrintedBoxes } from '../cartons/store'
+import type { PackCallers } from '../cells'
 import { SHIPMENT_HEADER } from '../store'
 import { statusSchema } from '../views'
 
@@ -74,7 +74,8 @@ export const cartonScanContract = defineContract({
 })
 
 /** shipping.pack: the carton whose marks carry `code`, as the floor sees it. */
-export async function cartonOfCode(caller: CommandCaller, code: string) {
+export async function cartonOfCode(callers: PackCallers, code: string) {
+  const { caller } = callers
   const context = shippingContextOf(caller)
   const parts = cartonCodeParts(code)
   if (!parts) throw new NotFoundError('No carton has this code.')
@@ -85,7 +86,8 @@ export async function cartonOfCode(caller: CommandCaller, code: string) {
   const visible = candidates.filter((shipment) => mayOn(context, SHIPPING_PACK, shipment))
   const shipment = visible.find((entry) => entry.siteId === own || entry.companyId === own) ?? visible[0]
   if (!shipment) throw new NotFoundError('No carton has this code.')
-  const bench = await caller.withClient((client) => benchView(client, shipment))
+  const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
+  const bench = await caller.withClient((client) => benchView(client, shipment, pdfPrinted))
   const carton = bench.cartons.find((entry) => entry.seq === parts.seq)
   if (!carton) throw new NotFoundError('No carton has this code.')
   return {

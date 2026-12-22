@@ -1,6 +1,7 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { SHIPPING_UNRELEASED_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import { refusalPath } from '@nexus/factory-domain/shipping/cartons/rules'
 import { beyondReleased, netReleased, SHIP_UNRELEASED, unreleasedCheck, type CellCount } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import { passChecks } from '../../platform/overrides/overrides'
@@ -105,11 +106,17 @@ export async function passStoredUnreleased(tools: CommandTools, shipmentId: stri
   if (!count || !isBeyond(count)) return
   const reason = tools.context.audience === 'floor' ? (floorReason ?? '') : await storedReason(tools.tx, shipmentId)
   const words = `Only released garments ship: this line's garments are beyond their releases (${netReleased(count)} released, less reversals; ${count.onShipments} on shipments).`
-  if (reason.length < 3) throw new ConflictError(`${words} No reason on this shipment passed them: ask quality to release them first.`)
+  if (reason.length < 3) {
+    const message = `${words} No reason on this shipment passed them: ask quality to release them first.`
+    throw new DomainError('conflict', message, [{ path: refusalPath('BEYOND_RELEASE'), message }])
+  }
   await passChecks(tools, [{ code: SHIP_UNRELEASED, words, overridable: true }], { reason, codes: [SHIP_UNRELEASED] })
 }
 
 const isBeyond = (count: CellCount): boolean => count.onShipments > netReleased(count)
+
+/** Whether every garment of these cells on a shipment is released by quality (the bench says so only then). */
+export const allReleased = async (db: CommandTx, cellIds: readonly string[]): Promise<boolean> => ![...(await cellCounts(db, cellIds)).values()].some(isBeyond)
 
 /** The shipment's own last passed SHIP_UNRELEASED: its reason, and nothing else of the audit ('' when it has none). */
 async function storedReason(tx: CommandTx, shipmentId: string): Promise<string> {

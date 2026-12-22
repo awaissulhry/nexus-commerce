@@ -58,5 +58,5 @@ export default defineRoutes('shipping.packing', manifest, async (app) => {
   )
 
   // B-W2b-387: a carton by the code its marks carry (Scan anything's card; the bench opens its shipment).
-  app.get('/shipping/cartons/scan', { schema: cartonScanContract }, async (request) => cartonOfCode(request, request.query.code))
+  app.get('/shipping/cartons/scan', { schema: cartonScanContract }, async (request) => cartonOfCode({ caller: request, system: systemCallerOf(request) }, request.query.code))
 })

@@ -45,7 +45,7 @@ export function panelOf(read: { readonly manage: boolean; readonly label: BoxLab
 /** Why the rows were not read; null: this person may not see them (nothing to say, no panel). */
 export const unreadWords = (error: unknown): Words | null => (isApiError(error) && error.kind === 'forbidden' ? null : readWords(error))
 
-export type LabelledBox = Pick<Carton, 'seq' | 'closed' | 'garments' | 'marksCurrent' | 'marksPrintedAt'>
+export type LabelledBox = Pick<Carton, 'seq' | 'closed' | 'garments' | 'marksCurrent' | 'marksPrintedBefore' | 'marksPrintedAt'>
 /**
  * Why some or all labels cannot be printed now (factory-domain labelPrintable; the API's `due` names those that can): no box, boxes the
  * bench has begun and not closed, boxes with nothing in them; or that all are printed. Null: nothing to say, or nothing known of the boxes.
@@ -97,16 +97,19 @@ export const madeOutdated = (before: BoxLabel, after: BoxLabel, already: readonl
   const was = new Set(before.due.map((box) => box.number))
   return after.due.map((box) => box.number).filter((number) => already.includes(number) || !was.has(number))
 }
-/** True: every due box was printed before a change made here (else some may never have been printed). */
-export const allOutdated = (model: Pick<BoxLabelModel, 'label' | 'outdated'>): boolean => model.label.due.every((box) => model.outdated.includes(box.number))
+/** True: every due box was printed once, so its label is out of date (else some may never have been printed). */
+export function allOutdated(model: Pick<BoxLabelModel, 'label' | 'outdated' | 'boxes'>): boolean {
+  const printed = new Set([...model.outdated, ...(model.boxes ?? []).filter((box) => box.marksPrintedBefore).map((box) => box.seq)])
+  return model.label.due.every((box) => printed.has(box.number))
+}
 
 /**
- * What the panel says of the labels to print: printed before a change made here; of boxes the office packed in a draft (they stay to be
- * printed, for what is in them may still change); or not printed yet or out of date.
+ * What the panel says of the labels to print: all printed once and out of date since; not printed yet, of boxes the office packed in a
+ * draft (a label printed now stays good after "Mark packed" unless something on it changes); or not printed yet or out of date.
  */
 export function dueKind(model: Pick<BoxLabelModel, 'label' | 'outdated' | 'boxes'>): 'before' | 'draft' | 'other' {
   if (allOutdated(model)) return 'before'
-  const open = new Set((model.boxes ?? []).filter((box) => !box.closed).map((box) => box.seq))
+  const open = new Set((model.boxes ?? []).filter((box) => !box.closed && !box.marksPrintedBefore).map((box) => box.seq))
   return model.label.shipment.status === 'DRAFT' && model.label.due.every((box) => open.has(box.number)) ? 'draft' : 'other'
 }
 

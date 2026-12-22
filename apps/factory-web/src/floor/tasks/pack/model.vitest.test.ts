@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
+import urduRefusals from '../../../../messages/ur/floor-pack-depth.json'
 import { FLOOR_NAMESPACES } from '../routes'
 import { designScreen } from './fixtures'
 import { readScan } from '../../scan/scan-model'
@@ -144,5 +145,22 @@ describe('a TEST label says it is a test and not charged, never bought', () => {
     expect(html('done-test-office', 'it')).toContain('le etichette di prova le fa l&#x27;ufficio')
     expect(html('done-test-office', 'it')).not.toContain('compra')
     expect(html('done', 'en')).not.toContain('TEST labels')
+  })
+})
+
+// Box labels (fix, 2026-12-22): garments beyond their release that the office gave no reason for.
+describe('garments quality has not released', () => {
+  const View = designScreen.view as ComponentType<{ model: unknown }>
+  const html = (id: string, locale: 'en' | 'it') =>
+    renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, FLOOR_NAMESPACES) }, createElement(View, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+  it('a refused scan says why and whom to ask; "Released by quality" stands only while it is true', () => {
+    const en = html('refused-beyond-release', 'en')
+    expect(en).toContain('These garments are not released by quality yet: ask quality or the office.')
+    expect(en).toContain('Quality has not released every garment on this shipment yet.')
+    expect(en).not.toContain('Released by quality')
+    expect(en).not.toContain('The office refused it')
+    expect(html('refused-beyond-release', 'it')).toContain('non sono ancora rilasciati dalla qualità')
+    expect(urduRefusals.refusal.BEYOND_RELEASE).toContain('کوالٹی یا دفتر سے پوچھیں')
+    expect(html('refused-style', 'en')).toContain('Released by quality')
   })
 })

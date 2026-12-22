@@ -20,7 +20,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
-import { settleBoxes } from '../cartons/store'
+import { draftLabelsDue, settleBoxes } from '../cartons/store'
 import { lockCells, mayShipUnreleased, releaseCap, tenantOf, type ReleaseCap } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
@@ -668,6 +668,7 @@ export async function removeLine(caller: CommandCaller, shipmentId: string, line
     await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
     await unpackSerialsOf(tools, current, line.serials.map((serial) => ({ ...serial, lineId: line.id })))
     await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
+    if (line.parcelId !== null) await draftLabelsDue(tools.tx, { shipmentId: current.id, parcelIds: [line.parcelId] })
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { shipmentId: current.id, workOrderSizeId: line.workOrderSizeId, quantity: line.quantity, parcelId: line.parcelId } })
     changed(tools, current, current.status, 'lines')
     // B-OP-040: an order leaves with its last line (the first order stays the shipment's).
@@ -725,6 +726,7 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
     }
     const before = { shipToAddressId: current.shipToAddressId, transportBy: current.transportBy, carrierCode: current.carrierCode, carrierName: current.carrierName, serviceCode: current.serviceCode, internalNote: current.internalNote, ...(body.transportMode !== undefined ? { transportMode: modeBefore } : {}) }
     await tools.tx.shipment.update({ where: { id: current.id }, data, select: { id: true } })
+    if (body.shipToAddressId) await draftLabelsDue(tools.tx, { shipmentId: current.id }) // the label says where it goes
     const after = (await readShipment(tools.tx, current.id))!
     tools.audit({
       recordType: 'Shipment',
