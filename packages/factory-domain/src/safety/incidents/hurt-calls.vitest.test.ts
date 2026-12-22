@@ -28,7 +28,7 @@ describe('the report of a call for a person who is hurt', () => {
     const back = { ...solved, status: 'CANCELLED', closedById: 'a' }
     expect(asksForReport(solved)).toBe(true)
     expect(asksForReport(back)).toBe(false)
-    expect([asksForReport({ ...back, helped: true }), takenBackWithHelp({ ...back, helped: true }), calledOffByAnother({ ...back, helped: true })]).toEqual([true, true, false])
+    expect([asksForReport({ ...back, helped: true }), takenBackWithHelp({ ...back, helped: true }), calledOffByAnother(back)]).toEqual([true, true, false])
     // Somebody else, the system, or nobody known.
     expect([asksForReport({ ...back, closedById: 'b' }), takenBackWithHelp({ ...back, closedById: 'b', helped: true })]).toEqual([true, false])
     expect(asksForReport({ ...back, lapsed: true })).toBe(true)
