@@ -138,6 +138,8 @@ export interface BoxRow extends PackageBox {
   readonly status: ShipmentStatus
   /** When it left for the customer (from our warehouse: when it was sent on); null: it did not. */
   readonly leftAt: Date | null
+  /** What it charges for the transport, minor units (money: never shown as it is). */
+  readonly freightCharge: number | null
   /** Who has it open to pack it: a user or a worker. */
   readonly packer: { readonly userId: string | null; readonly workerId: string | null; readonly since: Date } | null
   readonly lines: readonly { readonly id: string; readonly parcelId: string | null; readonly workOrderSizeId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
@@ -150,6 +152,7 @@ const BOX_SELECT = {
   salesOrderId: true,
   status: true,
   shippedAt: true,
+  freightCharge: true,
   packageId: true,
   packerUserId: true,
   packerWorkerId: true,
@@ -185,6 +188,7 @@ export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[
       salesOrderId: row.salesOrderId,
       status: row.status,
       leftAt: fromWarehouse ? (row.warehouseLeg?.forwardedAt ?? null) : row.shippedAt,
+      freightCharge: row.freightCharge,
       packer: row.packerSince === null ? null : { userId: row.packerUserId, workerId: row.packerWorkerId, since: row.packerSince },
       place: fromWarehouse ? 'OUR_WAREHOUSE' : 'FACTORY',
       boxed: row.lines.reduce((sum, line) => sum + (line.parcelId === null ? 0 : line.quantity), 0),

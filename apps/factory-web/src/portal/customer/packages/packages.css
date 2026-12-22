@@ -135,7 +135,11 @@
   border-top: 1px solid var(--nds-border-subtle);
 }
 .fw-ppk-row {
-  grid-template-columns: 24px auto minmax(0, 1.3fr) minmax(0, 1fr) auto minmax(96px, auto);
+  /* Every row is a grid of its own: only the name's column gives, so the others stand in line from row to row. */
+  grid-template-columns: 24px 44px minmax(0, 1fr) 150px 190px 132px;
+}
+.fw-ppk-row.is-box {
+  grid-template-columns: 24px auto minmax(0, 1fr) 150px 190px 132px;
 }
 .fw-ppk-row.is-picked {
   background: var(--nds-primary-soft);
@@ -174,7 +178,7 @@
   white-space: nowrap;
 }
 .fw-ppk-pack {
-  grid-template-columns: minmax(140px, auto) minmax(0, 1.2fr) minmax(0, 1fr) minmax(150px, auto) auto;
+  grid-template-columns: 164px minmax(0, 1.2fr) minmax(0, 1fr) 150px 210px;
 }
 .fw-ppk-pack.is-asking {
   background: var(--nds-warning-soft);
@@ -396,17 +400,33 @@
   gap: var(--nds-space-10);
   width: 100%;
   min-height: 44px;
-  padding: var(--nds-space-10);
-  border: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
-  background: transparent;
+  background: var(--nds-surface);
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
+.fw-ppk-places li + li {
+  margin-top: var(--nds-space-8);
+}
 .fw-ppk-places li button:hover {
+  border-color: var(--nds-primary);
   background: var(--nds-surface-hover);
+}
+.fw-ppk-places li button[aria-current] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-ppk-places li button > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-ppk-places li button > svg {
+  flex: none;
+  align-self: center;
 }
 .fw-ppk-places li button:focus-visible {
   outline: 2px solid var(--nds-primary);
@@ -554,7 +574,8 @@
 
 /* ── a phone ── */
 @media (max-width: 760px) {
-  .fw-ppk-row {
+  .fw-ppk-row,
+  .fw-ppk-row.is-box {
     grid-template-columns: 24px auto minmax(0, 1fr) auto;
   }
   .fw-ppk-row > .fw-ppk-whose,
@@ -587,7 +608,12 @@
     justify-self: center;
     transform: rotate(90deg);
   }
+  .fw-ppk-bar {
+    column-gap: var(--nds-space-6);
+  }
   .fw-ppk-bar-words {
-    font-size: var(--nds-font-size-xs-plus);
+    font-size: var(--nds-font-size-xs);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
   }
 }

@@ -7,6 +7,7 @@ import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { shippingPapersHeld } from '../../brand-privacy/papers'
 import { packageHandlers } from './handlers'
+import { PACKAGE_NOTICE_RULES } from './notices'
 import { askOf, packagesWorld, type Json, type World } from './testing/world'
 
 /**
@@ -249,7 +250,7 @@ describe('goods leave while a change waits for the customer', { timeout: SLOW_TE
     const read = (await portal('get', `/portal/packages/${id}`)).package
     expect([read.change, read.may.answer, read.pieces, read.transport.price, await charged(id)]).toEqual([null, false, 2, PRICE, PRICE])
     expect((await world.office('answerer', 'POST', `/shipping/packages/${id}/undo`, { stepId: after.steps.at(-1).id })).status).toBe(409)
-    const [row] = await world.admin<Json>(`SELECT after -> 'overridden' AS note FROM "AuditEvent" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after ->> 'status' = 'SHIPPED' ORDER BY id DESC LIMIT 1`, [draft!.id])
+    const [row] = await world.admin<Json>(`SELECT after -> 'overridden' AS note FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after ->> 'status' = 'SHIPPED' ORDER BY id DESC LIMIT 1`, [draft!.id])
     expect(row!.note.codes).toContain('PACKAGE_CHANGE_WAITS')
   })
 
@@ -309,6 +310,38 @@ describe('one of two shipments is cancelled by hand', { timeout: SLOW_TEST_TIMEO
   })
 })
 
+describe('the price of the transport is on no shipment', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** What the office hears of the newest act: who sees prices and who does not, both may answer packages. */
+  const heard = async (): Promise<Json[]> => {
+    const event = await world.lastEvent('package.moved')
+    const grant = { permissions: ['home.view', 'shipping.plan'], companies: 'all', sites: 'all', parties: 'all' }
+    const actors: Json = { sees: { audience: 'office', tenantId: world.tenantId, grants: [{ ...grant, permissions: [...grant.permissions, 'money.price'] }] }, blind: { audience: 'office', tenantId: world.tenantId, grants: [grant] } }
+    return world.system.withClient(async (client) => [...(await PACKAGE_NOTICE_RULES[0]!.drafts({ tx: client, people: async () => Object.keys(actors), reader: async (id: string) => ({ actor: actors[id] }) } as never, event.payload))] as unknown as Json[])
+  }
+
+  it('the shipment that carried it is cancelled when the others left: the card says the sum, and who sees prices hears of it', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: two, size: '52', quantity: 1 }])
+    const [first, second] = await live(id)
+    expect([first!.charge, second!.charge, (await cardOf(id)).unbilled]).toEqual([PRICE, 0, 0])
+    await leave(second!.id)
+    await office('POST', `/shipping/shipments/${first!.id}/cancel`, { reason: 'Made-up: the box was damaged.' })
+    await handle('shipping.packagesFollow', 'shipment.status_changed', { shipmentId: first!.id, to: 'CANCELLED' })
+    expect(await charged(id)).toBe(0)
+    expect((await cardOf(id)).unbilled).toBe(PRICE)
+    expect((await world.office('planner', 'GET', `/shipping/packages/${id}`)).body.package).not.toHaveProperty('unbilled')
+    expect((await heard()).map((draft) => [draft.userId, draft.messageKey, draft.params.netAmount])).toEqual([['sees', 'notifications.packages.unbilled', { $money: 'price', value: { minor: PRICE, currency: 'EUR' } }]])
+  })
+
+  it('nothing is lost while a shipment is here to take it: nobody hears of money', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: two, size: '52', quantity: 1 }])
+    const [first] = await live(id)
+    await office('POST', `/shipping/shipments/${first!.id}/cancel`, { reason: 'Made-up: the box was damaged.' })
+    await handle('shipping.packagesFollow', 'shipment.status_changed', { shipmentId: first!.id, to: 'CANCELLED' })
+    expect([await charged(id), (await cardOf(id)).unbilled]).toEqual([PRICE, 0])
+    expect(await heard()).toEqual([])
+  })
+})
+
 describe('what the customer is offered and reads', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('a released piece that quality holds again is not ready, for the customer and for the yes', async () => {
     const holdId = newId()
@@ -323,6 +356,14 @@ describe('what the customer is offered and reads', { timeout: SLOW_TEST_TIMEOUT_
     await world.force(`DELETE FROM "QualityHold" WHERE id = $1`, [holdId])
     expect(lineOf(await cardOf(pack.id), two).ready).toBe(1)
     await portal('post', `/portal/packages/${pack.id}/take-back`, {})
+  })
+
+  it('a promised day that is over is no day: the piece is still offered, without it', async () => {
+    const soon = async () => ((await portal('get', '/portal/packages/pieces')).rows as Json[]).find((row) => row.salesOrderLineId === red && row.sizeKey === '52' && row.state === 'SOON')
+    for (const [day, says] of [['2099-01-15', '2099-01-15'], ['2026-12-01', null]] as const) {
+      await world.force(`UPDATE "SalesOrderLine" SET "promiseDate" = $2::date WHERE id = $1`, [red, day])
+      expect((await soon())?.readyOn, day).toBe(says)
+    }
   })
 
   it('words that name a price are held once, without repeating them; a day and a count are not', async () => {

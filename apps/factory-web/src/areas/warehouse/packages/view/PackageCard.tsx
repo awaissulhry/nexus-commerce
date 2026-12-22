@@ -6,7 +6,7 @@ import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, waysOf, type Choices } from '../model'
-import { courierWords, placeShort, transportWords, wayWords, type OfficeWords } from '../words'
+import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
  * One package a customer asked for, as the office reads it: who, what, where to, with whom; what is not ready and what the app would send;
@@ -53,6 +53,7 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
   const missing = missingLines(pack)
   const allReady = pack.pieces.ready >= pack.pieces.asked
   const going = goingOf(pack)
+  const lost = unbilledWords(words, pack)
   const customer = pack.party.name
   const held = busy ? t('held.busy') : null
   const asked = pack.askedBy ? t('card.asked', { name: pack.askedBy.name, at: at(pack.askedAt) }) : t('card.askedNobody', { at: at(pack.askedAt) })
@@ -97,6 +98,13 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
             </Pill>
           </li>
         ))}
+        {lost ? (
+          <li>
+            <Pill tone="danger" icon={<AlertTriangle size={13} aria-hidden />}>
+              {lost}
+            </Pill>
+          </li>
+        ) : null}
       </ul>
       {pack.news ? <News words={words} news={pack.news} /> : null}
       {kind === 'BENCH' && pack.proposal ? <Bench words={words} pack={pack} /> : null}

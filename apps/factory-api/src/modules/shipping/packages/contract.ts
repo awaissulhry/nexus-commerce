@@ -267,6 +267,8 @@ const officePackage = output({
   answer: output({ words: z.string().nullable(), by: person, at: instant() }).nullable(),
   refusal,
   pieces: output({ asked: z.number().int(), ready: z.number().int() }),
+  /** The part of the agreed transport price that is on no shipment and that none can take any more: the office bills it by hand. 0: none. */
+  unbilled: money.price(amountMinor()),
   orders: z.array(output({ id: id(), number: z.string() })),
   lines: z.array(
     output({
