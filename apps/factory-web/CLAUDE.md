@@ -875,6 +875,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   contact (`ContactMenu`), the cards over the box, "Pass to <designer>" (`areas/_shared/record-thread/use-designer-wall.tsx`), every open
   contact (`OpenContacts`, People by customer). A design reaches a customer ONE way: `areas/_shared/design-look/` "Look and send…", then
   "Send to <customer>"; no page sends one without the look.
+- "Chat" beside a worker's question (`lib/record-frame/chat-start.ts` `startOnFloor(record, ask)`): the box opens on "For the floor" and holds the
+  question (`ComposerDraft.ask`); Send answers it on its basket (`areas/_shared/record-thread/api.ts answerFloorAsk`), never "Which work order?".
 - An answer to a message for the floor in an order's chat goes to the floor (`composer/model` answersFloor; POST …/floor-notes with
   `replyToMessageId`: the server finds the work order and the basket); `message.floor.open` false: Send waits, said before the press.
 

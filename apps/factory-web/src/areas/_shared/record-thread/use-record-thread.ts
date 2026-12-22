@@ -14,7 +14,7 @@ import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1
 import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // session 5 N23
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
-import { heldReason, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
+import { heldReason, startDraft, switchMode, withAsk, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
 // owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
@@ -36,7 +36,7 @@ import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { postPortalReplyKeyed, takeBackMail, type MessageLinks } from './api'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
-import { announceVoice, postFloorNote } from './api'
+import { announceVoice, answerFloorAsk, postFloorNote } from './api'
 import { deletedHere, floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import type { VoiceTake } from '../../../lib/voice'
@@ -59,7 +59,8 @@ import { wallChanged } from '../../../lib/designer-contact/bus'
 import { readFileShare } from './file-acts-api'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
-import { untouchedStart } from './state' // owr-s1-13
+import { emptyBox, untouchedStart } from './state' // owr-s1-13
+import { onFloorStart, takeFloorStart, type AskToAnswer } from '../../../lib/record-frame/chat-start'
 // B-TH-229: the person's own read mark (B-TH-027).
 import { markThreadRead } from './api'
 import { readMarker } from './state'
@@ -181,6 +182,19 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [tellsCustomer, passesOn, work.draft.mode])
   // owr-s1-13: the column said it stands in the chat panel (onChatStart): Discard starts the box there again on "Customer sees it".
   const inChat = useRef(false)
+  // The chat was opened beside a worker's question: an empty box turns to "For the floor" and answers that question (typed words keep who
+  // they are for; words for the floor answer it too).
+  const toFloorRef = useRef<() => void>(() => undefined)
+  toFloorRef.current = () => {
+    const start = takeFloorStart(key)
+    if (!start) return
+    inChat.current = true
+    setWork((now) => {
+      if (emptyBox(now)) return { ...now, draft: startDraft(context, { chat: true, floor: true, ask: start.ask }), notes: [] }
+      return start.ask && now.draft.forFloor && !now.draft.link ? { ...now, draft: withAsk(now.draft, start.ask) } : now
+    })
+  }
+  useEffect(() => onFloorStart(key, () => toFloorRef.current()), [key])
   const [sending, setSending] = useState(false)
   // owr-s1-5 (5.5): an order with several open work orders — the floor note waits for "Which work order?".
   const [floorPick, setFloorPick] = useState<{ readonly options: readonly WorkOrderChoice[]; readonly body: string; readonly attachments: readonly string[] } | null>(null)
@@ -912,6 +926,23 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       setSending(false)
     }
   }
+  // The answer to a worker's question: on the basket it was asked for (one press for one answer: pressed again after a lost answer, one thing).
+  const askKey = useRef<{ readonly of: Work; readonly key: string } | null>(null)
+  const sendAnswer = async (now: Work, ask: AskToAnswer) => {
+    if (askKey.current?.of !== now) askKey.current = { of: now, key: newIdempotencyKey() }
+    setSending(true)
+    try {
+      await answerFloorAsk(api, key.id, ask.callId, { answer: now.draft.body.trim(), fileIds: sendable(now.files).map((file) => file.fileId as string) }, askKey.current.key)
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))
+      forgetDraft()
+      setNotice({ ns: 'record-thread-composer', key: ask.basket ? 'ask.sent' : 'ask.sentPlain', params: { basket: ask.basket ?? '' }, tone: 'success' })
+      void loadThread()
+    } catch (error) {
+      setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+    } finally {
+      setSending(false)
+    }
+  }
   // ---- owr-s1-5 (5.2; S1-contract § 4): a voice note — announced on the chat's voice route (its length only for the server's check, never
   // stored; the audience is the chip's), stored, completed, then sent as an office note or in the portal with the file alone.
   const sendVoice = async (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => {
@@ -959,6 +990,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       return
     }
     // owr-s1-5 (5.5): For the floor on an order chat → its work order's floor notes.
+    if (key.type === 'SalesOrder' && now.draft.mode === 'note' && now.draft.forFloor && now.draft.ask) {
+      void sendAnswer(now, now.draft.ask)
+      return
+    }
     if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {
       void sendFloor(bodyWithAbout(now.draft), sendable(now.files).map((file) => file.fileId as string), undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)
       return
@@ -1225,6 +1260,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onChatStart: () => {
       inChat.current = true
       setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))
+      toFloorRef.current()
     },
     onReopen: async () => {
       if (!server.thread) return

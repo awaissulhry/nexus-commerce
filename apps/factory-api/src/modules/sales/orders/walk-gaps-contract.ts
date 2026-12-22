@@ -85,6 +85,16 @@ export const customerAnswerContract = defineContract({
   response: { 200: output({ callId: id(), done: z.literal(true) }) },
 })
 
+/**
+ * POST /sales/orders/:orderId/floor-asks/:callId/answer { answer, fileIds } — a worker's question answered from the order's chat: the words and
+ * the pictures stand on the BASKET that was asked for (./floor-ask-answer.ts), and in the order's chat as an office note.
+ */
+export const answerFloorAskContract = defineContract({
+  params: input({ orderId: id(), callId: id() }),
+  body: input({ answer: z.string().trim().min(1).max(CALL_LIMITS.resolutionNote), fileIds: z.array(id()).max(3).default([]) }),
+  response: { 200: output({ callId: id(), done: z.literal(true) }) },
+})
+
 // ---- G2 -------------------------------------------------------------------------------------------------------------------------
 
 /**

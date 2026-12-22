@@ -55,7 +55,8 @@
   },
   "answer": {
     "title": "Una risposta per te",
-    "prefix": "Risposta:"
+    "prefix": "Risposta:",
+    "picture": "Foto con la risposta"
   },
   "window": {
     "loading": "Apertura…",

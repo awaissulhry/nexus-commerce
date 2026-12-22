@@ -58,7 +58,7 @@ export interface HelpRead {
     readonly problem: CallFlag | null
     readonly ask: CallFlag | null
     /** owr-s5-14: `callId` — the ask it answers (absent: an older server). */
-    readonly answer: { readonly callId?: string; readonly words: string; readonly at: string } | null
+    readonly answer: { readonly callId?: string; readonly words: string; readonly at: string; readonly pictures?: readonly { readonly fileId: string; readonly src: string }[] } | null
   }
   readonly notes: readonly { readonly at: string; readonly words: string; readonly fileIds: readonly string[] }[]
 }
