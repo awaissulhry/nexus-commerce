@@ -281,6 +281,11 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await customerReads()).find((message) => message.body === words)!.author.name).toBeTruthy()
     expect((await designer.get(`/threads/Party/${world.p1}`)).status).toBe(404)
     expect(text((await ok(sales.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages)).toContain(words)
+    // Their design goes to the customer's portal at once — never by mail to an address they type, never with a link in their hands — and the office reads it.
+    const design = await ok(designer.post('/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: 'Made-up: is this one right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [R.picture], send: true, email: 'someone@brand-made-up.example', language: 'en' }, key()), 201)
+    expect(design).toMatchObject({ request: { id: expect.any(String) }, url: null, delivery: null })
+    expect(text((await ok(sales.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages)).toContain('sent the design to the customer')
+    expect(text(await customerReads())).not.toContain('sent the design to the customer')
     await ok(onThis('NONE'))
     // Stopped: the next word is refused, and the customer reads no name of theirs any more.
     expect((await designer.post(`/threads/SalesOrder/${R.order}/replies`, { body: words }, key())).status).toBe(403)

@@ -48,6 +48,9 @@ export const PASS_WORDS = Object.freeze({
   NOT_A_CUSTOMER_WORD: { en: 'Only a word of the customer is passed on.', it: 'Si passa solo una parola del cliente.' },
 } satisfies Record<string, ContactWords>)
 
+/** The line the office reads when a designer who may write sent a design to the customer. */
+export const designSentLine = (name: string): string => `${name} ha mandato la grafica al cliente · ${name} sent the design to the customer`
+
 /**
  * The line the office and the designer read in the conversation when the contact changes (both of the office's languages, as its other lines):
  * who did it (`by` null: it ended by itself, the design was approved), whose contact, what it is now, until when.

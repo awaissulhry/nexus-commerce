@@ -4,7 +4,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { mayHandOver, mayUndoPass, PASS_WORDS, type DesignerPassKind, type DesignerPassState } from '@nexus/factory-domain/threads/designer/passes'
+import { designSentLine, mayHandOver, mayUndoPass, PASS_WORDS, type DesignerPassKind, type DesignerPassState } from '@nexus/factory-domain/threads/designer/passes'
 import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -17,7 +17,7 @@ import { onlyOffice } from '../designer-wall'
 import { orderWallHolds } from '../order-wall'
 import { designerStepOf, mayOnThread, wallScopeOf, type WallScope } from '../records'
 import { postPortalReply } from '../replies'
-import { attachmentProblems, contextOf, ensureThread, visibleAttachments } from '../threads'
+import { attachmentProblems, contextOf, ensureThread, visibleAttachments, writeMessage } from '../threads'
 import type { PassView } from './contract'
 import { mayContact, orderPlaceOf, type OrderType } from './office-contacts'
 
@@ -463,6 +463,14 @@ export async function designSent(tools: CommandTools, at: Place, requestId: stri
     const moved = await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'SENT', approvalRequestId: requestId, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
     if (moved.count > 0) tools.emit({ type: 'thread.designer_answered', subject: row.recordId, payload: { passId: row.id, kind: 'DESIGN', state: 'SENT', recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
   }
+}
+
+/** A designer the office lets write sent a design to the customer: the office reads it in the order's chat, and who follows the order is told. */
+export async function designerSentDesign(tools: CommandTools, at: Place, designerId: string): Promise<void> {
+  const { thread } = await ensureThread(tools, at, null)
+  if (thread.status !== 'OPEN') return
+  const name = (await tools.tx.user.findUnique({ where: { id: designerId }, select: { displayName: true } }))?.displayName ?? ''
+  await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: designSentLine(name), alreadyTold: [designerId] })
 }
 
 /** The ask was taken back before the customer answered: the design that went with it waits for the office again. */
