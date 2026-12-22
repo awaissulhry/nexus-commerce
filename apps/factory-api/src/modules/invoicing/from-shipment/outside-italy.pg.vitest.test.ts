@@ -26,6 +26,7 @@ import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { issuedInvoiceOf } from '../invoice-files'
 import { dressAsIssued } from '../paper-kept'
+import { autoCarryHandler } from '../../payments/auto-carry'
 import { goPress } from '../presses/go'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -387,6 +388,16 @@ describe('one press', () => {
     const got = await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 10_000, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
     expect(got.depositInvoice).toMatchObject({ required: false })
     expect(await admin(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02'`)).toEqual(before)
+  })
+
+  it('a deposit paid goes onto the invoice of the goods by itself: only the rest stays open', async () => {
+    const requestId = newId()
+    await force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status) VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 20, 'EUR', 20000, now(), 'NONE', 'COMPANY_OUTSIDE_ITALY', 'OPEN')`, [requestId, A.tenant, A.companyA, A.brand, issued.salesOrderId])
+    await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 20_000, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    const open = async () => (await as('GET', `/invoicing/invoices/${issued.id}`)).invoice.openAmount as number
+    const before = await open()
+    await autoCarryHandler().handle({ eventId: newId(), type: 'invoice.issued', version: 1, tenantId: A.tenant, payload: { invoiceId: issued.id } } as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 })
+    expect(await open()).toBe(before - 20_000)
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {
