@@ -25,6 +25,7 @@ import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
+import { toMeasureOf } from './to-measure'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { voicesOf } from './handover-voice-read'
@@ -168,13 +169,14 @@ export async function teamHome(caller: CommandCaller) {
       return row && name ? { name, mine: row.workerId === context.actorId, assignmentId: row.id, version: row.version, wholeStep: row.bundleIds.length === 0, at: when ? toUtcIso(when.at) : null, by: when?.byWorkerId ? (names.get(when.byWorkerId) ?? null) : null } : null
     }
     const heads = await orderHeadsOf(db, facts.flatMap((fact) => (fact.salesOrderId ? [fact.salesOrderId] : [])))
+    const measured = await toMeasureOf(db, facts)
     const byOrder = new Map<string | null, typeof facts>()
     for (const fact of facts) byOrder.set(fact.salesOrderId, [...(byOrder.get(fact.salesOrderId) ?? []), fact])
     const orders = [...byOrder.entries()].map(([salesOrderId, baskets]) => ({
       salesOrderId,
       customerCode: baskets[0]?.customerCode ?? null,
       picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null,
-      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId) })),
+      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact), measured), givenTo: givenNameOf(fact.bundleId) })),
       subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
       number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
       due: salesOrderId ? (heads.get(salesOrderId)?.due ?? null) : null,

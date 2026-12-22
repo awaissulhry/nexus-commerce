@@ -89,6 +89,8 @@ export function lookOf(card: FloorBoardCard, ready: boolean, locale: string): Ro
     // owb-fl-lm8 (G6): what the basket is, a new design, "Mine".
     label: card.label ?? null,
     pieces: card.pieces ?? null,
+    size: card.size ?? null,
+    toMeasure: Boolean(card.toMeasure),
     newDesign: Boolean(card.flags?.newDesign),
     mine: Boolean(card.worker?.mine),
     // owr-s5-6 (F5): the Restricted and On hold chips.

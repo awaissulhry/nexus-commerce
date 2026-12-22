@@ -17,6 +17,7 @@ import { workOrderWhere } from '../work-orders/scope'
 import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
 import { leaderTeam } from './team'
+import { toMeasureOf, type ToMeasure } from './to-measure'
 
 /**
  * The Baskets board (owb- order workflow, S5 fl4 step 2; `_owb-fl-common.md` § 3 "fl4"; design § 2 "Boards: a column for each
@@ -128,7 +129,7 @@ const departmentLookOf = (department: NonNullable<BasketFact['next']>) => ({ id:
  * One basket as a row (the team home) and as a card (the board). owb-fl-lm8 (G6): what it is (`label`, `pieces`), a changed
  * design (`flags.newDesign`) and who holds it now (`worker`: the name the caller may show, `mine` for the reader's own).
  */
-export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef>, worker: { readonly name: string; readonly mine: boolean } | null = null) {
+export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef>, worker: { readonly name: string; readonly mine: boolean } | null, measured: ReadonlyMap<string, ToMeasure>) {
   return {
     bundleId: fact.bundleId,
     code: fact.code,
@@ -140,6 +141,7 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef
     salesOrderId: fact.salesOrderId,
     label: fact.label,
     size: fact.size,
+    toMeasure: measured.get(fact.workOrderSizeId) ?? null,
     pieces: fact.pieces,
     worker,
     // owr-s5-6 (F5): the Restricted chip and ONE On hold chip in the place of the state.
@@ -203,12 +205,13 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     // owr-a-f8s (F8 row 30; S5's rule 1): who set a step by hand — named for the OFFICE reader only. The floor reads no `hand` at all: an
     // office person is "Office" there, never a name (platform/threads/floor/rules floorFaceOf), and P draws "Set by hand" in the office alone.
     const handNames = context.audience === 'office' ? await officeNamesOf(db, facts.flatMap((fact) => [...(fact.hand ? [fact.hand.userId] : []), ...(fact.qualitySkipped?.userId ? [fact.qualitySkipped.userId] : [])])) : new Map<string, string>()
+    const measured = await toMeasureOf(db, facts)
     const cards = facts.map((fact) => {
       const name = namer.name(fact)
       // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
       const mine = context.audience === 'floor' && fact.workerId !== null && fact.workerId === context.actorId
       return {
-        ...rowOf(fact, pictures, name ? { name, mine } : null),
+        ...rowOf(fact, pictures, name ? { name, mine } : null, measured),
         customer: { code: fact.customerCode, name: fact.partyId ? (parties.get(fact.partyId) ?? null) : null },
         team: fact.team,
         // owr-s5-f4 (look18 N11; P ui.js:105 basketTeamBadges): every team the basket is with (two teams together: both marks).

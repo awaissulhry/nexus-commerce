@@ -6,7 +6,7 @@ import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/bask
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
-import { forYouCallView } from './contract'
+import { forYouCallView, toMeasureView } from './contract'
 import { lateView } from '../late-view'
 
 /**
@@ -50,6 +50,8 @@ export const basketRow = output({
   label: z.string().nullable(),
   /** The size of its garments. */
   size: z.string(),
+  /** Made to measure (./to-measure.ts): said in the place of its size, which is only the one the pattern starts from; null: a standard size. */
+  toMeasure: toMeasureView.nullable(),
   /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
   pieces: z.number().int().nullable(),
   /**
@@ -69,7 +71,9 @@ export const basketRow = output({
  * `wholeStep`: the give names no basket, it is taken back whole), `at` when (null: before the history began) and `by` the worker who gave
  * it (null: the office). null: given to nobody today.
  */
-export const teamBasketRow = basketRow.extend({ givenTo: output({ name: z.string(), mine: z.boolean(), assignmentId: id(), version: z.number().int(), wholeStep: z.boolean(), at: instant().nullable(), by: z.string().nullable() }).nullable() })
+export const teamBasketRow = basketRow.extend({
+  givenTo: output({ name: z.string(), mine: z.boolean(), assignmentId: id(), version: z.number().int(), wholeStep: z.boolean(), at: instant().nullable(), by: z.string().nullable() }).nullable(),
+})
 
 /** One basket as a board card: the row and its customer, team, progress and late warning (the worker is the row's). */
 export const basketCard = basketRow.extend({

@@ -13,7 +13,7 @@ import { ReleasedTodayPart } from '../../check/ReleasedToday'
 import type { BasketRow, ForYouItem, ReleasedToday } from '../../api'
 import { basketNameOf, deptOf, myNextOf, type DoneFlash, type HomeLists } from '../../model'
 import { BASKET_NS, BasketPic, StepName } from '../../parts'
-import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
+import { BasketSub, RowSize, subLineOf, usePiecesWord } from '../../row-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
@@ -199,7 +199,10 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
                 <li key={row.bundleId} className="fw-next-row">
                   <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="line" now={model.readAt} />
                   <span className="fw-next-text">
-                    <bdi className="fw-bk-code">{basketNameOf(row.code)}</bdi>
+                    <span className="fw-rw-codeline">
+                      <bdi className="fw-bk-code">{basketNameOf(row.code)}</bdi>
+                      <RowSize size={row.size} toMeasure={Boolean(row.toMeasure)} />
+                    </span>
                     {sub ? <BasketSub sub={sub} className="fw-next-sub" /> : null}
                   </span>
                   <StepName dept={deptOf(row.step.department, model.locale)} name="" />

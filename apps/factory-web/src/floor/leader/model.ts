@@ -109,6 +109,8 @@ export function rowLookOf(row: TeamRow, locale: string, worker: string | null = 
     dept: deptOf(row.step.department, locale),
     label: row.label ?? null,
     pieces: row.pieces ?? null,
+    size: row.size ?? null,
+    toMeasure: Boolean(row.toMeasure),
     newDesign: row.flags.newDesign ?? false,
     mine: row.worker?.mine ?? false,
     // owr-s5-6 (F5): the Restricted and On hold chips.

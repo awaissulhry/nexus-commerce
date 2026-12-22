@@ -11,7 +11,7 @@ import { useT } from '../../../lib/i18n/provider'
 import type { HandPersonRow } from '../../../lib/team-hand/model'
 import type { BasketPicture, WorkState } from '../../basket/api'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
-import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../basket/row-words'
+import { BasketSub, RowSize, subLineOf, usePiecesWord, WorkerMark } from '../../basket/row-words'
 import '../leader.css'
 
 /**
@@ -37,6 +37,9 @@ export interface RowLook {
   /** owb-fl-lm8 (look G6; P/fsteps.js lbRow `fLab(b)`): what the basket is and its pieces when not one garment (the sub-line). */
   readonly label?: string | null
   readonly pieces?: number | null
+  /** The size of its garments, beside its number: the first thing a worker asks for. Made to measure is said in its place. */
+  readonly size?: string | null
+  readonly toMeasure?: boolean
   /** owb-fl-lm8: the basket's design changed lately ("New design"). */
   readonly newDesign?: boolean
   /** owb-fl-lm8: the reader holds it ("Mine" in place of the name). */
@@ -56,6 +59,14 @@ function RowSub({ look }: { readonly look: RowLook }) {
   const sub = subLineOf({ label: look.label ?? null, pieces: look.pieces ?? null }, usePiecesWord())
   return sub ? <BasketSub sub={sub} /> : null
 }
+
+/** Its number, and its size beside it. */
+const RowCode = ({ look, big = false }: { readonly look: RowLook; readonly big?: boolean }) => (
+  <span className="fw-rw-codeline">
+    <bdi className={big ? 'fw-ld-code is-big' : 'fw-ld-code'}>{basketNameOf(look.code)}</bdi>
+    <RowSize size={look.size} toMeasure={look.toMeasure} />
+  </span>
+)
 
 /** The colour of a row: its department's tone; Ready to ship emerald; a step of no department slate. */
 export const rowToneOf = (look: Pick<RowLook, 'dept' | 'state'>): DepartmentTone => (look.state === 'READY' ? 'emerald' : (look.dept?.tone ?? 'slate'))
@@ -205,7 +216,7 @@ export function LeadRow({ look, now, stepLabel, readyWord, onOpen, onStep }: { r
       <FloorButton className="fw-ld-row-main" onClick={onOpen}>
         <BasketPic id={look.key} code={look.code} picture={look.picture} size="lineLarge" now={now} />
         <span className="fw-ld-row-text">
-          <bdi className="fw-ld-code">{basketNameOf(look.code)}</bdi>
+          <RowCode look={look} />
           <RowSub look={look} />
           <RowChips look={look} />
         </span>
@@ -227,7 +238,7 @@ export function BasketCardRow({ look, now, label, onOpen, held }: { readonly loo
     <FloorButton className={`fw-ld-card ${departmentToneClass(rowToneOf(look))}`} data-problem={look.problem || undefined} aria-label={label} heldReason={held ?? null} onClick={onOpen}>
       <BasketPic id={look.key} code={look.code} picture={look.picture} size="board" now={now} />
       <span className="fw-ld-row-text">
-        <bdi className="fw-ld-code is-big">{basketNameOf(look.code)}</bdi>
+        <RowCode look={look} big />
         <RowSub look={look} />
         <RowChips look={look} />
       </span>
