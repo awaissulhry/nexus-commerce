@@ -15,7 +15,7 @@ import { drawnCard, pressCard, savedCard, soundFor, ticksOf, type Cards, type Ca
 /** Read again on this beat while the screen is in view: a hint can be missed, and who hears a call changes with who is signed in. */
 const REREAD_MS = 30_000
 const NONE: readonly CallForMe[] = []
-const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed'])
+const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.rung'])
 
 type Pressed = Readonly<Record<string, { readonly step: HurtStep; readonly clientEventId: string }>>
 

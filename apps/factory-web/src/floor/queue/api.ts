@@ -91,13 +91,13 @@ export async function sendQueue(api: ApiClient, body: { sentAt: string; events: 
   }
 }
 
-/** A call for a person hurt by the device alone (nobody is signed in, or the session ended): its own route takes only this. */
+/** A call for a person hurt by the device alone (nobody is signed in, or the session ended): its own route takes only this. With the device's clock at the send, so the office puts a wrong clock right. */
 export async function sendDeviceHurt(api: ApiClient, body: { readonly clientEventId: string; readonly occurredAt: string }, limitMs: number): Promise<{ readonly call: { readonly id: string } }> {
   const limit = new AbortController()
   const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
   try {
     await api.get('/auth/csrf', { signal: limit.signal })
-    return await api.post('/production/calls/device/hurt', { body, idempotencyKey: newIdempotencyKey(), schema: z.object({ call: z.object({ id: z.string() }) }), signal: limit.signal })
+    return await api.post('/production/calls/device/hurt', { body: { ...body, sentAt: new Date().toISOString() }, idempotencyKey: newIdempotencyKey(), schema: z.object({ call: z.object({ id: z.string() }) }), signal: limit.signal })
   } finally {
     clearTimeout(timer)
   }

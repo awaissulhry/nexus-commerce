@@ -328,7 +328,9 @@ async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string,
     const result = await sendCall(caller, body.value, key, { workerId: event.workerId ?? null, at: pressedAt(event.occurredAt, sentAt) })
     return { status: result.replayed || result.existing ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
   }
-  const body = parsed(queuedAnswerBody, { ...event.payload, ...occurredAt })
+  // By the server's clock: "I am here" said before the person called again must not count as said after it.
+  const saidAt = pressedAt(event.occurredAt, sentAt)
+  const body = parsed(queuedAnswerBody, { ...event.payload, ...(saidAt ? { occurredAt: saidAt.toISOString() } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
   const { callId, step, ...rest } = body.value
   const context = caller.factoryContext

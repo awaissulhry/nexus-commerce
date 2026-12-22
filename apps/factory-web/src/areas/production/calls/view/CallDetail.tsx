@@ -12,7 +12,7 @@ import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { CallRecord } from '../api'
 import { callAskWords } from '../../../../lib/line-board/model'
-import { ackHeld, callTitleParts, closeHeld, comeHeld, jobHeld, offersJob, personPhrase, RESOLUTIONS, type StepState } from '../model'
+import { ackHeld, callTitleParts, closeHeld, comeHeld, isMoved, jobHeld, offersJob, personPhrase, RESOLUTIONS, type StepState } from '../model'
 import type { CallsActions, CallsModel } from './CallsView'
 import { Duration, say, StatusPill, TypeCell, useCallsT, WaitingTag } from './parts'
 
@@ -79,7 +79,7 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
       meta={
         call ? (
           <>
-            <StatusPill status={call.status} lapsed={call.lapsed} />
+            <StatusPill status={call.status} lapsed={call.lapsed} moved={isMoved(call)} />
             {call.waitingBooked && <WaitingTag />}
           </>
         ) : undefined
@@ -102,7 +102,7 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
             {mine ? (
               <>
                 {mine.here ? null : (
-                  <Button size="sm" heldReason={come ? t(come) : null} onClick={() => actions?.onHere?.(call.id)}>
+                  <Button size="sm" heldReason={come ? t(come) : null} onClick={() => actions?.onDialog?.({ kind: 'here', id: call.id })}>
                     <MapPinCheck size={14} aria-hidden /> {t('detail.here')}
                   </Button>
                 )}

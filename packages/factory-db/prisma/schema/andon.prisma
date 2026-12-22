@@ -80,6 +80,7 @@ model HelpCall {
   standsElsewhere   Boolean        @default(false)
   /// Where the sender is, as they or their phone said it (a department, a line, a station's code and name; one line); told
   /// when it is sent or while the call is open. null: not said yet, or (standsElsewhere false) the station is the place.
+  /// At a station only for a person hurt: where they may be since (called again from a phone whose department was picked before).
   place             String?
   /// One open call per PERSON, also at one station: two people hurt at one station are two calls. True for the SAFETY type; the
   /// database sets it (HelpCall_place), whoever writes the call.
