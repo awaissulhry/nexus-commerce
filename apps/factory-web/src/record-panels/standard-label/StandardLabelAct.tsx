@@ -29,10 +29,12 @@ export function StandardLabelAct(props: ActProps) {
 interface ActProps {
   readonly styleId: string
   readonly orderId?: string | null
+  /** The page says itself which papers are missing: they are not said twice. */
+  readonly papersSaid?: boolean
   readonly onMade: () => void
 }
 
-function Act({ styleId, orderId = null, onMade }: ActProps) {
+function Act({ styleId, orderId = null, papersSaid = false, onMade }: ActProps) {
   const t = useT(STANDARD_LABEL_NS)
   const { toast } = useToast()
   const api = useOfficeApi()
@@ -101,7 +103,7 @@ function Act({ styleId, orderId = null, onMade }: ActProps) {
         href: labelsHref(prefix, styleId),
         languages: plan?.languages ?? null,
         extra,
-        asks: plan ? askLines(plan.asks, prefix, styleId, askRightsOf(session.permissions)) : [],
+        asks: plan ? askLines(papersSaid ? plan.asks.filter((ask) => ask.kind !== 'PAPER') : plan.asks, prefix, styleId, askRightsOf(session.permissions)) : [],
         products: 1 + (plan?.others.length ?? 0),
         fillFailed,
       }}

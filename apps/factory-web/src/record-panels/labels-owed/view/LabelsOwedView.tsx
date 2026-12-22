@@ -88,7 +88,7 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
   const wait = model.waits.find((one) => one.workOrderSizeId === line.workOrderSizeId) ?? null
   const way = wait ? wayOf(wait, line.style.id, model.prefix, model.rights) : null
   const draft = model.draft?.cellId === line.workOrderSizeId ? model.draft : null
-  const said = [line.owed > 0 ? t('owed', { count: line.owed }) : null, line.owed > 0 && line.printerFailed ? t('printerFailed') : null, line.left > 0 ? t('left', { count: line.left }) : null].filter(Boolean)
+  const said = [line.owed > 0 ? t('owed', { count: line.owed }) : null, line.owed > 0 && line.printerFailed ? t('printerFailed', { count: line.owed }) : null, line.left > 0 ? t('left', { count: line.left }) : null].filter(Boolean)
   return (
     <li>
       <span className="fw-owed-name">{lineName(line)}</span>

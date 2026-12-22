@@ -67,7 +67,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                 <span className="fw-fo-sub">
                   <bdi>{`${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`}</bdi>
                 </span>
-                {line.printerFailed ? <span className="fw-fo-sub">{t('printerFailed')}</span> : null}
+                {line.printerFailed ? <span className="fw-fo-sub">{t('printerFailed', { count: line.owed })}</span> : null}
                 {wait ? (
                   <span role="alert" className="fw-fo-sub">
                     {t(`wait.${wait.label}`, { size: line.size })}

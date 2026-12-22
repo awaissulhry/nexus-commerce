@@ -80,6 +80,11 @@ function QualityCheckContainer() {
     setChosen(next)
     setLabelReason(null)
     setDraft((current) => draftFor(current, before, next))
+    // The piece stands in the address: back from the page that solves what it waits for, it is still the one chosen.
+    const url = new URL(window.location.href)
+    if (next.length === 1) url.searchParams.set('open', next[0]!)
+    else url.searchParams.delete('open')
+    window.history.replaceState(null, '', url)
   }, [])
 
   // ---- the lists ----
@@ -298,7 +303,7 @@ function QualityCheckContainer() {
           // Garments released before their label was on them: of the whole company, said above the lists until it is printed.
           labelsOwed: <LabelsOwed on={{ ...(session.company ? { companyId: session.company.id } : {}) }} guard={guard} version={now.getTime()} />,
           // The label made, the lists and the piece are read again: the wait is gone.
-          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderOf(rows)} onMade={() => void load()} />,
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderOf(rows)} papersSaid={(baskets.value ?? []).some(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((wait) => wait.code === 'DOCUMENTS'))} onMade={() => void load()} />,
           mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage') },
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}

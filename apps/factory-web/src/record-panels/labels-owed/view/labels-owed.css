@@ -21,6 +21,10 @@
   align-items: end;
   gap: var(--nds-space-8);
 }
+.fw-owed-own {
+  justify-self: stretch;
+  max-width: 36rem;
+}
 .fw-owed-own > :first-child {
   flex: 1 1 14rem;
 }
