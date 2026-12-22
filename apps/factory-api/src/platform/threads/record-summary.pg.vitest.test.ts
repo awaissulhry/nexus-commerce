@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { RECORD_TYPE_WORDS, stateWordsOf } from '@nexus/factory-domain/threads/summary'
@@ -38,7 +39,7 @@ let beta: Browser
 let brandB = ''
 const NS = 'th076sum'
 const ids = { order: '', shipment: '', repair: '', rma: '', workOrder: '' }
-const office = { all: newId(), betaOnly: newId() }
+const office = { all: newId(), betaOnly: newId(), inspector: newId() }
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
@@ -52,6 +53,8 @@ const one = async <T = Json>(sql: string, values: unknown[]): Promise<T> => {
 const READS: Permission[] = ['threads.read', 'orders.view', 'shipping.view', 'sales.returns.view']
 const sessions = (): Record<string, SessionContext> => ({
   all: { audience: 'office', tenantId: world.tenantId, actorId: office.all, grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: 'all' }] },
+  // The ready-made role of who checks the quality: sees deliveries, sees no orders.
+  inspector: { audience: 'office', tenantId: world.tenantId, actorId: office.inspector, grants: [{ permissions: templateOf('quality_inspector')!.permissions, companies: 'all', sites: 'all', parties: 'all' }] },
   betaOnly: { audience: 'office', tenantId: world.tenantId, actorId: office.betaOnly, grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: [brandB] }] },
 })
 const asOffice = async (who: keyof typeof office, type: string, id: string) => {
@@ -126,6 +129,16 @@ describe('B-TH-076: the office’s summary row', { timeout: SLOW_TEST_TIMEOUT_MS
       state: { code: 'SHIPPED', words: { it: 'Spedito', en: 'Shipped' } },
       parent: { recordType: 'SalesOrder', recordId: ids.order, type: { en: 'Sales order' }, label: 'SEED-SO-0002' },
     })
+  })
+
+  it('who sees deliveries but no orders (a quality inspector) reads the delivery whole; only the order it is of, its number and its link, stays away', async () => {
+    const { permissions } = templateOf('quality_inspector')!
+    expect([permissions.includes('shipping.view'), permissions.includes('orders.view')]).toEqual([true, false])
+    const answer = await asOffice('inspector', 'Shipment', ids.shipment)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body.summary).toMatchObject({ recordType: 'Shipment', recordId: ids.shipment, label: 'SEED-SH-0001', state: { code: 'SHIPPED' }, parent: null })
+    expect(JSON.stringify(answer.body)).not.toMatch(new RegExp(`SEED-SO-0002|${ids.order}`))
+    neutral404(await asOffice('inspector', 'SalesOrder', ids.order), 'SEED-SO-0002')
   })
 
   it('a repair from a return line names that return as its parent; an order with no quote, request or catalogue order has none', async () => {
