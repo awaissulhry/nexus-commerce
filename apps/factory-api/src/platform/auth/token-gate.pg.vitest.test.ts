@@ -303,6 +303,31 @@ describe('a tablet and a call for help', () => {
     }
   }, 120_000)
 
+  it('when the number of a whole house is used up, the reports of a tablet still arrive, with every step on their way', async () => {
+    const [floor, first, second] = [await tablet('house-full'), await officePerson('house-one@example.com'), await officePerson('house-two@example.com')]
+    const app = await buildApp(
+      { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, webOrigin: 'http://localhost:3200', rateLimit: { max: 100, perAddressMax: 20, houseMax: 30, timeWindowMs: 60_000 } },
+      { database: h.database, officeAuth: h.auth, clock: h.clock, routesRoot: fileURLToPath(new URL('../..', import.meta.url)) },
+    )
+    try {
+      const address = '203.0.113.31'
+      // Who brings nothing stops at the number of the address, and what stops there does not count for the house.
+      for (let i = 0; i < 60; i++) await app.inject({ method: 'GET', url: '/health', remoteAddress: address })
+      expect((await from(first, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(200)
+      for (const browser of [first, second]) for (let i = 0; i < 10; i++) await from(browser, address, 'GET', HOME.office, undefined, app)
+      expect((await from(second, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(429)
+      // What the tablet does for each of them: the page, the token of every write, its queue, and the report itself.
+      const syncs = { events: [] }
+      for (const [method, url, body] of [['GET', HOME.floor], ['GET', '/floor/device'], ['GET', '/auth/csrf'], ['POST', '/floor/sync', syncs], ['POST', REPORT.call, {}], ['POST', REPORT.floor, {}]] as const) {
+        expect((await from(floor, address, method, url, body, app)).statusCode, url).toBeLessThan(429)
+      }
+      expect((await from(first, address, 'GET', '/auth/csrf', undefined, app)).statusCode).toBe(200)
+      expect((await from(first, address, 'POST', REPORT.office, {}, app)).statusCode).toBe(400)
+    } finally {
+      await app.close()
+    }
+  }, 120_000)
+
   it('a screen where nobody signs in gets the proof too', async () => {
     const tv = await asBefore(() => tablet('line-tv'))
     tv.cookies.delete(FLOOR_COOKIE)

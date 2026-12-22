@@ -15,6 +15,9 @@ import { POW } from './pow'
  * The difficulty grows with the traffic: `bits` at the threshold, one more bit per doubling above it, up to POW.maxBits.
  * Every counter lives in the API's abuse store (Redis, keyed by HMACs: no address or e-mail is stored in clear).
  *
+ * A customer's house signs in at the same hour from one network: `perNetwork` of the sign-in steps lets sixty people through, each with
+ * a second try (`challengeAfter` is the page's own short check, solved without the person).
+ *
  * The policies of steps to come are declared here so their routes only name them: `links.renew` (B-W2b-163, ask for a new
  * link) and `public.lookup` (B-W2b-166 the public DoC by code, B-W2b-170 the tracking search by order reference and
  * postcode).
@@ -33,18 +36,18 @@ const MINUTE = 60_000
 
 export const ABUSE_POLICIES = Object.freeze({
   /** POST /portal/signin/start: a sign-in e-mail (design: 3 per address in 10 minutes). */
-  'portal.signin.start': { windowMs: 10 * MINUTE, perSubject: 3, perNetwork: 30, challengeAfter: { hits: 6, failures: 1_000 }, bits: 15 },
+  'portal.signin.start': { windowMs: 10 * MINUTE, perSubject: 3, perNetwork: 120, challengeAfter: { hits: 6, failures: 1_000 }, bits: 15 },
   /** POST /portal/signin/code: a typed 6-digit code (5 tries per code; a few codes per window). */
-  'portal.signin.code': { windowMs: 15 * MINUTE, perSubject: 12, perNetwork: 60, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
+  'portal.signin.code': { windowMs: 15 * MINUTE, perSubject: 12, perNetwork: 240, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
   /** POST /portal/signin/link[/preview]: the e-mailed link (a 256-bit token: no guessing, only noise to slow down). */
-  'portal.signin.link': { windowMs: 15 * MINUTE, perSubject: 10, perNetwork: 60, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
+  'portal.signin.link': { windowMs: 15 * MINUTE, perSubject: 10, perNetwork: 240, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
   /**
    * POST /portal/invitation/{preview,accept} and /portal/password/{preview,set}: a link by hand (a 256-bit token: no guessing). The page asks once more for
    * each language and each refused first try, so the subject may knock a little more often than an e-mailed link.
    */
-  'portal.invitation': { windowMs: 15 * MINUTE, perSubject: 30, perNetwork: 60, challengeAfter: { hits: 40, failures: 6 }, bits: 15 },
+  'portal.invitation': { windowMs: 15 * MINUTE, perSubject: 30, perNetwork: 240, challengeAfter: { hits: 40, failures: 6 }, bits: 15 },
   /** POST /portal/signin/password: an e-mail and a password (the account's own lock comes after 5 wrong ones, auth/lockout). */
-  'portal.signin.password': { windowMs: 15 * MINUTE, perSubject: 20, perNetwork: 60, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
+  'portal.signin.password': { windowMs: 15 * MINUTE, perSubject: 20, perNetwork: 240, challengeAfter: { hits: 20, failures: 6 }, bits: 15 },
   /** POST /portal/signin/ask: "I need a new link" (the same answer for every address). */
   'portal.signin.ask': { windowMs: 60 * MINUTE, perSubject: 3, perNetwork: 20, challengeAfter: { hits: 6, failures: 1_000 }, bits: 15 },
   /** POST /portal/step-up/password: the own password typed again. */
