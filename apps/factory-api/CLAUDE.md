@@ -1383,7 +1383,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   domain>`, else In-Reply-To/References against OUTBOUND Message-IDs; the sender known to the thread: a contact of its
   party, a recipient of its mail, or at a contact's company domain; else the one party the sender is a contact of and
   its `Party` thread) → factory-domain `sortMail`: virus or duplicate Message-ID → REJECTED; DMARC FAIL or spam → HELD;
-  thread + unknown sender → HELD; closed thread → HELD; thread without party → TRIAGE; else MATCHED: `writeMessage`
+  thread + unknown sender → HELD; closed thread → HELD; thread without party, or of a company that was put away (ARCHIVED; the view says `putAway`) → TRIAGE; else MATCHED: `writeMessage`
   INBOUND EMAIL (sanitised HTML, the mail's Message-ID) with the files on the thread's RECORD shared with its party; a
   known contact without a thread joins its party's thread only with DMARC PASS and a `Party` thread resolver (the parties
   module's; none in W0: TRIAGE with the party suggested). HELD and TRIAGE keep their files on the mail (office only).

@@ -270,14 +270,14 @@ export interface SortFacts {
   /** Its Message-ID is already a message of a thread (our own mail coming back, or the same mail again). */
   readonly duplicate: boolean
   /** The thread its reply token (TOKEN) or its In-Reply-To / References (HEADERS) named, if any. */
-  readonly thread: { readonly id: string; readonly status: 'OPEN' | 'CLOSED'; readonly partyId: string | null; readonly by: 'TOKEN' | 'HEADERS' } | null
+  readonly thread: { readonly id: string; readonly status: 'OPEN' | 'CLOSED'; readonly partyId: string | null; readonly by: 'TOKEN' | 'HEADERS'; /** Its company was put away: nobody looks there. */ readonly putAway?: boolean } | null
   /** The sender, as the thread knows it (`knownSender`); null when it does not, or there is no thread. */
   readonly senderKnown: 'CONTACT' | 'PARTICIPANT' | 'DOMAIN' | null
   /**
    * Without a thread: the one party the sender is a contact of, and that party's own thread (its record's thread: null
    * when the party has no thread record type yet). Null when the sender is no contact, or one of several parties.
    */
-  readonly senderParty: { readonly partyId: string; readonly thread: { readonly id: string | null; readonly status: 'OPEN' | 'CLOSED' } | null } | null
+  readonly senderParty: { readonly partyId: string; readonly thread: { readonly id: string | null; readonly status: 'OPEN' | 'CLOSED'; readonly putAway?: boolean } | null } | null
 }
 
 /** Where a mail goes. */
@@ -295,10 +295,11 @@ export type SortOutcome =
  *        the thread has no party (nobody to share a reply with) → TRIAGE;
  *        the sender is not known to the thread (no contact of its party, not a recipient of its mail, not at a contact's
  *        company domain) → HELD (UNKNOWN_SENDER): a forwarded reply address, or a spoofed "new bank details" mail;
+ *        its company was put away → TRIAGE, with the thread it named: nobody would see it there;
  *        the thread is CLOSED → HELD (THREAD_CLOSED);
  *        else → MATCHED (TOKEN, HEADERS);
  *   4. no thread: the sender is a contact of exactly one party, DMARC passed (the address is all there is to go by), and
- *      the party has a thread (its record's) → MATCHED (SENDER), or HELD when that thread is CLOSED;
+ *      the party has a thread (its record's) → MATCHED (SENDER), TRIAGE when its company was put away, HELD when it is CLOSED;
  *   5. else → TRIAGE ("mail to sort"; the party, when one is known, is suggested).
  * `threadId` on HELD and TRIAGE is the thread found: a release writes there.
  */
@@ -312,11 +313,13 @@ export function sortMail(facts: SortFacts): SortOutcome {
   if (thread) {
     if (thread.partyId === null) return { status: 'TRIAGE', threadId: thread.id }
     if (facts.senderKnown === null) return { status: 'HELD', reason: 'UNKNOWN_SENDER', threadId: thread.id }
+    if (thread.putAway) return { status: 'TRIAGE', threadId: thread.id }
     if (thread.status === 'CLOSED') return { status: 'HELD', reason: 'THREAD_CLOSED', threadId: thread.id }
     return { status: 'MATCHED', by: thread.by, threadId: thread.id }
   }
   const party = facts.senderParty
   if (party?.thread && verdicts.dmarc === 'PASS') {
+    if (party.thread.putAway) return { status: 'TRIAGE', threadId: party.thread.id }
     if (party.thread.status === 'CLOSED') return { status: 'HELD', reason: 'THREAD_CLOSED', threadId: party.thread.id }
     return { status: 'MATCHED', by: 'SENDER', threadId: party.thread.id }
   }

@@ -931,6 +931,10 @@
         "body": "It answers a thread that was closed. Release it to put it in that thread anyway, or assign it to another record."
       }
     },
+    "putAway": {
+      "short": "Company put away",
+      "body": "It answers one of our threads, but this company is put away: nobody looks there. Assign it to a record of another company, open the company again, or throw the mail away."
+    },
     "whyTitle": {
       "TRIAGE": "No record found",
       "HELD": "Held for you",

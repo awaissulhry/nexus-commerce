@@ -810,6 +810,7 @@
     "fewer": "One day less",
     "more": "One day more",
     "resendNote": "Sending again withdraws the older link of each address.",
+    "againNote": "A new link stops the older one of the same address.",
     "go_one": "Send to {count} address",
     "go_other": "Send to {count} addresses",
     "make_one": "Make the link",

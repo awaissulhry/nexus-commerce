@@ -931,6 +931,10 @@
         "body": "Risponde a una conversazione chiusa. Sbloccala per metterla comunque in quella conversazione, oppure assegnala a un altro record."
       }
     },
+    "putAway": {
+      "short": "Società messa via",
+      "body": "Risponde a una nostra conversazione, ma questa società è messa via: lì nessuno guarda. Assegnala a un record di un’altra società, riapri la società, o butta l’email."
+    },
     "whyTitle": {
       "TRIAGE": "Nessun record trovato",
       "HELD": "Trattenuta per te",

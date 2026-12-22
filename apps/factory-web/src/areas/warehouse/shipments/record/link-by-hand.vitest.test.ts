@@ -42,7 +42,7 @@ describe('the link given by hand', () => {
   it('is made by the same window: no "Send", what to do with it, and it stands there once with Copy', () => {
     const asks = draw(modelOf('link-dialog'), NOTHING)
     for (const words of ['Give the link to the papers', 'No mail can go now', 'send it with WhatsApp', 'Make the link']) expect(asks, words).toContain(words)
-    expect(asks).not.toMatch(/Send to \d/)
+    expect(asks).not.toMatch(/Send to \d|Sending again/)
     expect(draw(modelOf('link-dialog'), WORKS)).toMatch(/Send to \d/)
     const made = { links: [{ linkId: 'l-1', email: null, expiresAt: '2027-12-22T10:00:00.000Z', maxUses: 100, delivery: 'BY_HAND', url: 'http://localhost:3200/l#token=made-up' }], skipped: [], attached: 0, documents: modelOf('link-dialog').documents.value! } as unknown as SentLinks
     const done = draw(modelOf('link-dialog', { sent: made }), NOTHING)

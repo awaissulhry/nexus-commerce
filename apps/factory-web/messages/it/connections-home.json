@@ -382,7 +382,7 @@
     "tested": "Email di prova {at}",
     "notTested": "Mai provata",
     "day": "{used} di {limit} email in 24 ore",
-    "dayLine": "Le ultime {kept} restano per inviti e link di accesso.",
+    "dayLine": "{kept} restano per inviti, link e codici.",
     "nearlyFull": "La giornata di email è quasi piena: alza il limite",
     "nearlyFullLine": "Poi i documenti aspettano fino a domani. Codici e inviti partono ancora.",
     "raise": "Alza a {limit}",

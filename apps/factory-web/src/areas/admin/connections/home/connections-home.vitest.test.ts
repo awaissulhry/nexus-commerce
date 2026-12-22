@@ -241,7 +241,7 @@ describe('what waited', () => {
     // Only a confirmation: no link moves, so nothing is said of one.
     expect(draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(['o1']), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))).not.toContain('One you gave by hand stops')
     const card = draw(createElement(MailCard, { model: { state: BOX, waited, now: NOW, busy: false } }))
-    for (const words of ['Vera Volta, Lars Apex, Sara Sales and 3 more', '12 of 400 mails in 24 hours', 'The last 60 are kept for invitations', 'the app does not read it']) expect(card, words).toContain(words)
+    for (const words of ['Vera Volta, Lars Apex, Sara Sales and 3 more', '12 of 400 mails in 24 hours', '60 of them are kept for invitations', 'the app does not read it']) expect(card, words).toContain(words)
   })
 })
 

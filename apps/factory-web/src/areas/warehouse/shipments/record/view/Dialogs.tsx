@@ -640,7 +640,7 @@ function SendLinkDialog({ shipment, model, actions }: DialogProps) {
       <Field label={t('link.days')} hint={t('link.daysHint', { max: LINK_EXPIRY_DAYS })}>
         <NumberStepper size="sm" min={1} max={LINK_EXPIRY_DAYS} value={days} onChange={setDays} decrementLabel={t('link.fewer')} incrementLabel={t('link.more')} />
       </Field>
-      <p className="fw-sh-hint">{t('link.resendNote')}</p>
+      <p className="fw-sh-hint">{t(byHand ? 'link.againNote' : 'link.resendNote')}</p>
     </Frame>
   )
 }

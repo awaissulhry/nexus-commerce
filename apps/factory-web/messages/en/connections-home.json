@@ -382,7 +382,7 @@
     "tested": "Test mail {at}",
     "notTested": "Never tested",
     "day": "{used} of {limit} mails in 24 hours",
-    "dayLine": "The last {kept} are kept for invitations and sign-in links.",
+    "dayLine": "{kept} of them are kept for invitations, links and codes.",
     "nearlyFull": "Your day of mails is nearly full: raise it",
     "nearlyFullLine": "Then papers wait until tomorrow. Codes and invitations still go.",
     "raise": "Raise to {limit}",
