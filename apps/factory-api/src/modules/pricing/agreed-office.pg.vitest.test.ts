@@ -419,7 +419,39 @@ describe('a new price waits, the one agreed before counts until the customer say
     expect(await at()).toMatchObject({ price: '390', state: 'AGREED', ask: null })
     expect((await ok('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [askId] })).undone).toBe(1)
     expect(await at()).toMatchObject({ price: before.price, state: 'AGREED', standing: null, ask: { id: askId, wish: '390' } })
+    // Asked while an offer of ours stood on an older agreed price: both are there again, the older one with its own yes.
+    await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [askId] })
+    await type('412', (await at()).version)
+    const waiting = newId()
+    await planted(388, waiting)
+    const offer = await at()
+    expect(offer).toMatchObject({ price: '412', state: 'OFFER', standing: '390' })
+    const yesOf = async () => (await admin<Json>(`SELECT "standingAgreedAt" AS at, "standingAgreedById" AS by FROM "AgreedPrice" WHERE "partyId" = $1 AND "unitPrice" = 412`, [P1]))[0]
+    const yes = await yesOf()
+    // A price that stood before is only taken over from the agreed one (the rule every writer keeps).
+    await admin(`CREATE FUNCTION test_only_taken_over() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW."standingPrice" IS NOT NULL AND (NEW."standingPrice", NEW."standingAgreedAt", NEW."standingAgreedById") IS DISTINCT FROM (OLD."standingPrice", OLD."standingAgreedAt", OLD."standingAgreedById")
+         AND (OLD."state"::text <> 'AGREED' OR (NEW."standingPrice", NEW."standingAgreedAt", NEW."standingAgreedById") IS DISTINCT FROM (OLD."unitPrice", OLD."agreedAt", OLD."agreedById")) THEN
+        RAISE EXCEPTION 'a price that stood before comes from nowhere';
+      END IF;
+      RETURN NULL; END $$`)
+    await admin('CREATE TRIGGER test_only_taken_over AFTER UPDATE ON "AgreedPrice" FOR EACH ROW EXECUTE FUNCTION test_only_taken_over()')
+    await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [waiting] })
+    expect(await at()).toMatchObject({ price: '388', state: 'AGREED', standing: null })
+    await ok('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [waiting] })
+    expect(await at()).toMatchObject({ price: '412', state: 'OFFER', standing: '390', ask: { id: waiting } })
+    expect(await yesOf()).toEqual(yes)
+    await admin('DROP TRIGGER test_only_taken_over ON "AgreedPrice"')
+    // Ten minutes later the customer counts on our yes: a new price is an offer then.
+    await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [waiting] })
+    await admin('ALTER TABLE "AgreedPriceAsk" DISABLE TRIGGER USER')
+    await admin(`UPDATE "AgreedPriceAsk" SET "answeredAt" = "answeredAt" - interval '11 minutes' WHERE id = $1`, [waiting])
+    await admin('ALTER TABLE "AgreedPriceAsk" ENABLE TRIGGER USER')
+    expect((await no('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [waiting] }, 409)).message).toContain('older than ten minutes')
     // Something newer on the price: the way back is over.
+    await admin('ALTER TABLE "AgreedPriceAsk" DISABLE TRIGGER USER')
+    await admin(`UPDATE "AgreedPriceAsk" SET state = 'OPEN', "answeredAt" = NULL, "answeredById" = NULL WHERE id = $1`, [askId])
+    await admin('ALTER TABLE "AgreedPriceAsk" ENABLE TRIGGER USER')
     await ok('owner', 'POST', '/pricing/agreed/asks/accept', { partyId: P1, askIds: [askId] })
     await type('395', (await at()).version)
     await no('owner', 'POST', '/pricing/agreed/asks/undo', { partyId: P1, askIds: [askId] }, 409)
