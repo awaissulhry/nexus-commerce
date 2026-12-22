@@ -170,7 +170,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
         ) : null}
       </Step>
 
-      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT' || facts.papers.customs.fromSaid === false) ? (
+      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT' || facts.papers.customs.fromSaid === false || facts.papers.customs.other) ? (
         <section className="fw-pww-step">
           <h3>{t(openPapers(facts.papers).some((row) => row.stops) ? 'papers.stops' : 'papers.title')}</h3>
           <PapersList papers={facts.papers} rows={openPapers(facts.papers)} prefix={model.prefix ?? ''} shipmentId={facts.shipment?.id ?? null} busy={model.asking === true} onAsk={(row) => actions.onAsk?.(row)} />

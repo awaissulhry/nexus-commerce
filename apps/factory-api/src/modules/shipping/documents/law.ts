@@ -2,7 +2,7 @@ import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
 import type { CommandTx } from '../../../core/command'
-import { countryOf } from '../customs/facts'
+import { countryOf, shipToPlace } from '../customs/facts'
 import { askedAddressOf } from '../packages/store'
 import type { ShipmentHeader } from '../store'
 import { legOf } from '../warehouse-leg/store'
@@ -14,7 +14,7 @@ import { shipmentDocumentBlockers } from './read'
  * come lies where that law holds: a warehouse of ours outside the EU never takes it off goods for a customer inside it. A place whose country
  * nobody said counts as inside.
  */
-export const lawHoldsAt = (...addresses: readonly unknown[]): boolean => addresses.some((address) => euLawHolds(countryOf(address)))
+export const lawHoldsAt = (...addresses: readonly unknown[]): boolean => addresses.some((address) => euLawHolds(countryOf(address), shipToPlace(address)))
 
 /** Whether the law holds for the goods of this shipment: at the place they are sent to and, behind our warehouse, at the customer's. */
 export async function lawHoldsFor(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'shipTo' | 'salesOrderId'>): Promise<boolean> {
