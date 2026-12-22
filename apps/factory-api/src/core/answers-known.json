@@ -36,7 +36,6 @@
   "GET /link/quote · links/quote-accept/api.ts readLinkQuote · .deposit.kind is CAPARRA_PENITENZIALE: does not know that word",
   "GET /link/quote · links/quote-accept/api.ts readLinkQuote · .quote.deposit.kind is CAPARRA_PENITENZIALE: does not know that word",
   "GET /link/quote · links/quote-accept/api.ts readLinkQuote · .quote.lines[].discountPct is left out: wants string",
-  "GET /people/attendance/days/:dayId/corrections · areas/people/reports/api.ts getDay · .corrections[].by is null: wants string",
   "GET /people/myday · floor/tasks/myday/api.ts readMyDay · .pay.periodEarnings is left out: wants number",
   "GET /people/myday · floor/tasks/myday/api.ts readMyDay · .pay.statement.bonus.amount is left out: wants number",
   "GET /people/myday · floor/tasks/myday/api.ts readMyDay · .pay.statement.earningsAmount is left out: wants number",
