@@ -4,6 +4,7 @@ import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/call
 import { TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, type TaskOutcome } from '../tasks/shared/task-api'
+import { heardSchema } from './heard'
 
 /**
  * The open calls the person signed in here hears (`GET /production/calls/for-me`, floor.work: a first aider hears a person hurt whatever their role): a person hurt first, then the
@@ -36,6 +37,16 @@ const callForMe = z.object({
   closed: z.enum(CALL_CLOSERS).nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>
-export const callsForMeSchema = z.object({ calls: z.array(callForMe) })
+/** My own open call for a person hurt: who has it, who comes, who is there. */
+const ownHurt = z.object({
+  id: z.string(),
+  status: z.enum(CALL_STATUSES),
+  sentAt: z.string(),
+  heard: heardSchema.nullable(),
+  seenBy: z.string().nullable(),
+  comers: z.array(z.object({ by: z.object({ kind: z.enum(['USER', 'WORKER']), name: z.string().nullable() }).nullable(), at: z.string(), here: z.string().nullable() })),
+})
+export type OwnHurt = z.infer<typeof ownHurt>
+export const callsForMeSchema = z.object({ calls: z.array(callForMe), own: z.array(ownHurt).default([]) })
 
 export const readCallsForMe = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof callsForMeSchema>>> => floorRead(api, '/production/calls/for-me', { schema: callsForMeSchema })

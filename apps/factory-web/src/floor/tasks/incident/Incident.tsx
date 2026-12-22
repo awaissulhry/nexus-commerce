@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { saysOwnCall } from '../../frame/view/FloorFrameView'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { useDepartments } from '../../../lib/department/use-departments'
@@ -590,5 +591,5 @@ export function FloorIncident() {
       break
   }
 
-  return <IncidentView model={{ frame, online, step, emergency }} onAction={onAction} onFrame={onFrame} />
+  return <IncidentView model={{ frame: helpButton.kind === 'open' ? saysOwnCall(frame) : frame, online, step, emergency }} onAction={onAction} onFrame={onFrame} />
 }

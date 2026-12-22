@@ -23,6 +23,11 @@
   /* The place under the bar, measured: the pad fits itself into it, whatever stands above, in every language and with Large words. */
   .fw-floor-pad > .nds-floor-frame-main { container: fw-pad / size; }
   .fw-floor-pad .nds-floor-header-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* One row, whatever the bar says of a call: its words take two lines before Help goes under them. */
+  .fw-floor-pad :is(.nds-floor-header, .nds-floor-header-end) { flex-wrap: nowrap; }
+  .fw-floor-pad .nds-floor-header-start { flex: none; }
+  .fw-floor-pad .nds-floor-header-end { flex: 1 1 0; }
+  .fw-floor-pad .nds-floor-header-end > .nds-floor-btn { flex: none; }
   .fw-pinstep { grid-template-columns: minmax(0, 1fr); }
   .fw-pinstep-first { display: flex; flex-direction: column; gap: var(--nds-space-12); width: 100%; min-width: 0; max-height: 100cqh; }
   .fw-pinstep-say { flex: none; gap: var(--nds-space-4); }

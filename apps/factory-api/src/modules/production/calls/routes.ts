@@ -29,6 +29,7 @@ import {
 import { deviceHurtContract, deviceHurtMistakeContract, deviceHurtPlaceContract, deviceHurtSendContract } from './contract'
 import { deviceHurt, placeOfDeviceCall, sendHurtFromDevice, takeBackDeviceCall } from './device-call'
 import { callsForMe } from './heard'
+import { ownHurtCalls } from './own-hurt'
 import { callAlone, comeAlone } from './phone-ring/come'
 import { phoneAloneContract, phoneComeContract, phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './phone-ring/contract'
 import { openedCall, phoneState, tellPhoneState, testPhone, turnPhoneOn } from './phone-ring/phone'
@@ -72,7 +73,10 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   // ---- the station (floor.help) ----
   app.get('/production/calls/station', { schema: stationStateContract }, async (request) => stationState(request))
 
-  app.get('/production/calls/for-me', { schema: forMeContract }, async (request) => callsForMe(request))
+  app.get('/production/calls/for-me', { schema: forMeContract }, async (request) => {
+    const [heard, own] = await Promise.all([callsForMe(request), ownHurtCalls(request)])
+    return { ...heard, own }
+  })
 
   app.post('/production/calls/station', { schema: sendContract }, async (request, reply) => {
     const answer = await sendCall(request, request.body)

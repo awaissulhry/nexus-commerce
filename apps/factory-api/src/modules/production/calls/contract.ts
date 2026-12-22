@@ -299,6 +299,8 @@ export const forMeContract = defineContract({
           closed: z.enum(CALL_CLOSERS).nullable(),
         }),
       ),
+      /** The reader's own open calls for a person hurt, with who has them and who comes (./own-hurt.ts). */
+      own: z.array(output({ id: id(), status: z.enum(CALL_STATUSES), sentAt: z.string(), heard: heardOut.nullable(), seenBy: z.string().nullable(), comers: z.array(output({ by: person.nullable(), at: z.string(), here: z.string().nullable() })) })),
     }),
   },
 })

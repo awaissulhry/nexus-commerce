@@ -440,6 +440,29 @@ describe('the usual things were filled in: one station for each kind of work, an
     })
   }
 
+  it('who called reads on every page how their own call stands, until it is closed; nobody else reads it as theirs', async () => {
+    await quiet()
+    const own = async (who: string) => (await ok(who, 'GET', '/production/calls/for-me')).own as Json[]
+    expect(await own('caller')).toEqual([])
+    const hurt = await send('caller', SAFETY_CODE)
+    const [sent] = await own('caller')
+    expect(sent).toMatchObject({ id: hurt.id, status: 'SENT', comers: [], heard: { at: 'FLOOR' } })
+    for (const who of ['red', 'aider']) expect(await own(who), who).toEqual([])
+    await ok('red', 'POST', `/production/calls/${hurt.id}/on-the-way`, {})
+    expect((await own('caller'))[0]!.comers).toEqual([{ by: expect.objectContaining({ kind: 'WORKER' }), at: expect.any(String), here: null }])
+    await ok('red', 'POST', `/production/calls/${hurt.id}/here`, {})
+    expect((await own('caller'))[0]!.comers[0].here).toEqual(expect.any(String))
+    // Closed (not solved: a press of before it, kept on a phone, would be answered by it in the tests after this one).
+    await ok('caller', 'POST', `/production/calls/station/${hurt.id}/cancel`, {})
+    expect(await own('caller')).toEqual([])
+    // Another kind is no call for a person hurt.
+    await send('caller', 'MACHINE')
+    expect(await own('caller')).toEqual([])
+    // Who was coming reads for five minutes that it is closed: here it was long ago, for the tests after this one.
+    await replica(`UPDATE "HelpCallComer" SET "comingAt" = "comingAt" - interval '1 hour', "hereAt" = "hereAt" - interval '1 hour', "endedAt" = "endedAt" - interval '1 hour' WHERE "callId" = $1`, [hurt.id])
+    await quiet()
+  })
+
   it('they go to another department: who comes to a person hurt reads the new place at once, and the bell says it; a call for a machine stays where the machine is', async () => {
     await pickHere(pattern.id)
     const hurt = await send('caller', SAFETY_CODE)
@@ -1062,7 +1085,7 @@ describe('the walls', () => {
     await onShift('red', 'aider')
     await send('caller', SAFETY_CODE)
     await send('red', 'MATERIAL')
-    expect(await ok('aider', 'GET', '/production/calls/for-me')).toEqual({ calls: [] })
+    expect(await ok('aider', 'GET', '/production/calls/for-me')).toEqual({ calls: [], own: [] })
     expect((await call('manager', 'GET', '/production/calls/for-me')).statusCode).toBe(403)
   })
 

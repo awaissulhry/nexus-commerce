@@ -23,13 +23,14 @@ import { isTheBigOne } from '../../alarm/model'
 import type { AloneNotice } from '../../alarm/use-alone'
 import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
-import type { CallForMe } from '../../calls/api'
+import type { CallForMe, OwnHurt } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
 import type { DeviceHurt } from '../../calls/use-device-hurt'
 import { CallsStrip } from '../../calls/view/CallsStrip'
 import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
 import { DeviceHurtSaid } from '../../calls/view/DeviceHurtSaid'
+import { OwnHurtLines } from '../../calls/view/OwnHurtLines'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import '../../floor.css'
 
@@ -110,7 +111,7 @@ export interface FrameModel {
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; /** Their own open calls for a person hurt; none on the page that shows the call itself. */ readonly own?: readonly OwnHurt[]; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
 }
 
 export type FrameAction =
@@ -139,6 +140,8 @@ export type FrameAction =
   | { type: 'call'; callId: string; word: CardWord }
   | { type: 'call-drawn'; callId: string }
   | { type: 'call-basket'; code: string }
+  /** The line of their own call for a person hurt: it opens the call. */
+  | { type: 'call-own'; callId: string }
   /** owb-fl-lm1: a page of the phone's bar or tab row; the head's Back. */
   | { type: 'nav'; page: PhonePage }
   | { type: 'back' }
@@ -152,6 +155,9 @@ export interface FloorFrameViewProps {
   lead?: ReactNode
   children?: ReactNode
 }
+
+/** The frame of a page that shows the person's own call for a person hurt itself: not said twice. */
+export const saysOwnCall = (frame: FrameModel): FrameModel => (frame.calls ? { ...frame, calls: { ...frame.calls, own: [] } } : frame)
 
 export function FloorFrameView({ frame, onFrame, actions, lead, children }: FloorFrameViewProps) {
   const t = useT('floor')
@@ -172,7 +178,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const department = phone && !all && !warehouse ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
   // Somebody calls this person, or their own call for a person hurt has not reached the office: said on every page.
-  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null) ? frame.calls : null
+  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null || (frame.calls.own ?? []).length > 0) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
@@ -214,12 +220,12 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     }
   }, [skipWords])
 
-  // The pad opens at its top, also after a long list of names that was scrolled down.
+  // The pad opens at its top, also after a long list of names that was scrolled down, and after a language was picked under it.
   const pad = Boolean(frame.pad)
   useEffect(() => {
     const place = pad ? document.getElementById('main-content')?.closest('.nds-floor-frame-main') : null
     if (place) place.scrollTop = 0
-  }, [pad])
+  }, [pad, locale])
 
   const start = frame.operator ? (
     <>
@@ -348,6 +354,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {frame.pad ? null : languages}
         {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} onceMore={calls.onceMore ?? null} unsent={calls.unsent} /> : null}
+        {calls && !frame.pad ? <OwnHurtLines own={calls.own ?? []} onOpen={(callId) => send({ type: 'call-own', callId })} /> : null}
         {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">

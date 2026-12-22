@@ -10,12 +10,13 @@ import { useFloorDeviceSettings } from '../me/settings'
 import type { KeepsActions } from '../queue/online-first'
 import type { QueueSnapshot } from '../queue/queue'
 import { queuedView } from '../tasks/shared/queued'
-import { readCallsForMe, type CallForMe } from './api'
+import { readCallsForMe, type CallForMe, type OwnHurt } from './api'
 import { drawnCard, firstOf, openedCard, pressCard, pressedTooSoon, savedCard, soundFor, ticksOf, type Cards, type CardWord, type SentAnswer, type SentAnswers } from './model'
 
 /** Read again on this beat while the screen is in view: a hint can be missed, and who hears a call changes with who is signed in. */
 const REREAD_MS = 30_000
 const NONE: readonly CallForMe[] = []
+const NO_OWN: readonly OwnHurt[] = []
 const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.rung'])
 
 type Pressed = Readonly<Record<string, { readonly step: HurtStep; readonly clientEventId: string }>>
@@ -26,6 +27,8 @@ const answersOf = (pressed: Pressed, snapshot: QueueSnapshot, calls: readonly Ca
 
 export interface CallsForMe {
   readonly calls: readonly CallForMe[]
+  /** The open calls for a person hurt that this person sent themselves. */
+  readonly own: readonly OwnHurt[]
   readonly sent: SentAnswers
   /** How far this person is with each card (./model.ts pressCard). */
   readonly cards: Cards
@@ -55,7 +58,7 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
   const { sound: loud } = useFloorDeviceSettings()
   const play = useConfirmFeedback()
   const feedback = useCallback((kind: FeedbackKind) => void (loud ? play(kind) : undefined), [loud, play])
-  const [read, setRead] = useState<{ readonly person: string; readonly calls: readonly CallForMe[] } | null>(null)
+  const [read, setRead] = useState<{ readonly person: string; readonly calls: readonly CallForMe[]; readonly own: readonly OwnHurt[] } | null>(null)
   const [pressed, setPressed] = useState<Pressed>({})
   const [cards, setCards] = useState<Cards>({})
   const [onceMore, setOnceMore] = useState<string | null>(null)
@@ -90,7 +93,7 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
     const sound = soundFor(last.current?.person === person ? last.current.calls : null, answer.value.calls)
     if (sound) feedback(sound)
     last.current = { person, calls: answer.value.calls }
-    setRead(last.current)
+    setRead({ person, calls: answer.value.calls, own: answer.value.own })
     if (taken.size > 0) keepPressed(Object.fromEntries(Object.entries(pressedNow.current).filter(([callId]) => !taken.has(callId))))
   }, [api, person, feedback, keepPressed, sessionEnded])
 
@@ -165,7 +168,8 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
   )
 
   const heard = person !== null && read?.person === person ? read.calls : NONE
+  const own = person !== null && read?.person === person ? read.own : NO_OWN
   const calls = useMemo(() => firstOf(heard, tapped), [heard, tapped])
   const sent = useMemo<SentAnswers>(() => answersOf(pressed, snapshot, calls), [pressed, snapshot, calls])
-  return useMemo(() => ({ calls, sent, cards, press, drawn, onceMore, opened, closeOpened }), [calls, sent, cards, press, drawn, onceMore, opened, closeOpened])
+  return useMemo(() => ({ calls, own, sent, cards, press, drawn, onceMore, opened, closeOpened }), [calls, own, sent, cards, press, drawn, onceMore, opened, closeOpened])
 }
