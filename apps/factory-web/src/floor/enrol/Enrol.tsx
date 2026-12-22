@@ -128,7 +128,7 @@ export function FloorEnrol() {
     if (answer.ok) setKioskRows(answer.value.rows)
   }
 
-  const onAction = async (action: EnrolAction) => {
+  const onAction = async (action: EnrolAction): Promise<unknown> => {
     switch (action.type) {
       case 'code':
         return trade(action.code)
@@ -140,7 +140,7 @@ export function FloorEnrol() {
         return setStep({ kind: 'scan' })
       case 'continue':
         if (!binding) return
-        if (step.kind === 'binding') return setStep({ kind: 'install', binding, install, checks })
+        if (step.kind === 'binding') return binding.deviceMode === 'PHONE' ? onAction({ type: 'sign-in' }) : setStep({ kind: 'install', binding, install, checks })
         if (step.kind === 'install' && binding.kiosk) return setStep({ kind: 'kiosk', binding, check: kioskView })
         if (step.kind === 'kiosk') void report(homeTest)
         return setStep({ kind: 'done', binding })
@@ -179,6 +179,6 @@ export function FloorEnrol() {
             : null,
   })
 
-  const shown: EnrolStep = step.kind === 'install' ? { ...step, install, checks } : step.kind === 'kiosk' ? { ...step, check: kioskView } : step
+  const shown: EnrolStep = step.kind === 'binding' && step.binding.deviceMode === 'PHONE' ? { ...step, app: install.app } : step.kind === 'install' ? { ...step, install, checks } : step.kind === 'kiosk' ? { ...step, check: kioskView } : step
   return <EnrolView model={{ step: shown, frame }} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
 }

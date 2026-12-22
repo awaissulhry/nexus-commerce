@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, BadgeCheck, CircleAlert, CircleHelp, Clock, IdCard, Info, KeyRound, UserPlus, Users, X } from 'lucide-react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { FloorButton, FloorTile, FloorTileGrid, PinPad, ScanInput, operatorInitials } from '@nexus/ui/floor'
+import { FloorButton, FloorTile, FloorTileGrid, PinPad, ScanInput, operatorInitials, type CameraScanner } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
@@ -61,6 +61,8 @@ export interface SignInViewModel {
    * step (the warnings' codes only: the person's badge and PIN never reach the view).
    */
   anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
+  /** A person's own phone where they have no PIN yet: their badge, once, and then they choose it. There is no name to pick. */
+  phoneFirst?: boolean
 }
 
 export type SignInAction =
@@ -82,9 +84,11 @@ export interface SignInViewProps {
   model: SignInViewModel
   onAction?: (action: SignInAction) => void
   onFrame?: (action: FrameAction) => void
+  /** A phone has no hand scanner: it reads the badge with its camera (only its own person's badge opens it). None on a shared tablet. */
+  camera?: CameraScanner | undefined
 }
 
-export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
+export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps) {
   const t = useT('floor')
   const send = (action: SignInAction) => onAction?.(action)
   const { step } = model
@@ -98,20 +102,23 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             <IdCard />
           </div>
           <h1 className="fw-floor-section-title fw-floor-center-text">{model.crewStep === 'join' ? t('signIn.crew.title') : t('signIn.badge.title')}</h1>
-          <p className="fw-floor-lead fw-floor-center-text">{model.crewStep === 'join' ? t('signIn.crew.body') : model.badgeOnly ? t('signIn.badge.alone') : t('signIn.badge.withPin')}</p>
+          <p className="fw-floor-lead fw-floor-center-text">{model.crewStep === 'join' ? t('signIn.crew.body') : model.phoneFirst ? t('signIn.badge.phoneFirst') : model.badgeOnly ? t('signIn.badge.alone') : t('signIn.badge.withPin')}</p>
           <ScanInput
             label={t('signIn.badge.label')}
             hideLabel
             acceptTyped={false}
             scannedLabel={() => t('signIn.badge.read')}
-            hint={t('signIn.badge.scanOnly')}
+            hint={camera ? undefined : t('signIn.badge.scanOnly')}
             disabled={model.busy || Boolean(model.anyway)}
+            camera={camera ? { scanner: camera, startLabel: t('scan.camera.start'), stopLabel: t('scan.camera.stop'), errorLabel: t('scan.camera.error') } : undefined}
             onScan={(code) => send({ type: 'badge', code })}
           />
           <div className="fw-floor-row-actions">
-            <FloorButton size="md" variant="secondary" icon={<Users />} onClick={() => send({ type: 'names' })}>
-              {t('signIn.badge.noBadge')}
-            </FloorButton>
+            {model.phoneFirst ? null : (
+              <FloorButton size="md" variant="secondary" icon={<Users />} onClick={() => send({ type: 'names' })}>
+                {t('signIn.badge.noBadge')}
+              </FloorButton>
+            )}
             {model.clock ? (
               <FloorButton size="md" variant="secondary" icon={<Clock />} heldReason={model.clock.closed ? t('signIn.clock.closed') : null} onClick={() => send({ type: 'clock' })}>
                 {t('signIn.clock.button')}

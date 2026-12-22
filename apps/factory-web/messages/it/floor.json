@@ -199,7 +199,8 @@
       "label": "Badge",
       "read": "Badge letto",
       "scanOnly": "Scansionalo: un badge digitato a mano non vale.",
-      "noBadge": "Senza badge? Scegli il tuo nome"
+      "noBadge": "Senza badge? Scegli il tuo nome",
+      "phoneFirst": "Scansiona il tuo badge una volta, poi scegli il tuo PIN. Senza badge? Lo stampa l’ufficio."
     },
     "names": {
       "title": "Scegli il tuo nome",
