@@ -34,12 +34,14 @@ export type NowSentence =
   /** owr-gh-s2-flow-words (glitch hunt T6): printed, no basket yet — this site makes the basket cards at cutting (basketsAtPrint off). */
   | { readonly kind: 'atCutting' }
   | { readonly kind: 'allReady' }
+  /** Every basket is past its last step and the order is not Ready: a quality release is missing. */
+  | { readonly kind: 'waitsRelease' }
   | { readonly kind: 'lead'; readonly dept: string; readonly next: NextOfLead; readonly since: string | null }
   | { readonly kind: 'none' }
 
 /**
  * The sentence of Production now: before the yes "Not followed yet"; confirmed with no basket "No basket yet. Print and start the work";
- * every basket ready "Every piece is ready."; else the department of the basket furthest behind (the least of its steps done) → the next
+ * every basket ready "Every piece is ready." (in production still: a quality release is missing, and the sentence says so); else the department of the basket furthest behind (the least of its steps done) → the next
  * department of THAT basket's route (owr-a-f8b, W6 part 2: S5's card `next`, never the brand stage) · since the newest move of the order's
  * baskets (the newest card `since`; none: no "since"). Baskets not read (null): no sentence (never "Not followed yet" on an order in
  * production, M-3). `locale` names the next department (its short name in the page's language, as the board's columns).
@@ -55,7 +57,7 @@ export function nowSentenceOf(input: { readonly status: string; readonly baskets
   const lead = leadEntryOf(input.baskets)
   // owr-a-f15b (F15): baskets only at an outside step (leadOf: nothing to say) — never "Every piece is ready.": no sentence.
   if (!lead) return { kind: 'none' }
-  if (lead.kind === 'ready') return { kind: 'allReady' }
+  if (lead.kind === 'ready') return { kind: input.status === 'IN_PRODUCTION' ? 'waitsRelease' : 'allReady' }
   const next = lead.entry.card.next
   return { kind: 'lead', dept: lead.entry.dept.shortName, next: next === undefined ? null : next === null ? { kind: 'ready' } : { kind: 'dept', short: departmentOfAnswer(next, input.locale).shortName }, since: newestSinceOf(input.baskets) }
 }
@@ -107,6 +109,12 @@ export function leadOf(baskets: Baskets): BasketLead | null {
   const lead = leadEntryOf(baskets)
   return lead?.kind === 'dept' ? { kind: 'dept', dept: lead.entry.dept } : lead
 }
+
+/** A basket is still in a department (on an order quality released: it is being packed). */
+export const stillPacking = (baskets: Baskets): boolean => leadOf(baskets)?.kind === 'dept'
+
+/** The baskets whose check is signed and whose release waits (a paper, a second person): the Quality check page has them. */
+export const waitingReleaseOf = (baskets: Baskets): number => (baskets ?? []).filter((entry) => entry.card.waitsRelease === true).length
 
 /**
  * owr-s2-16 (look round 2 S2-14; prototype rec.js:441 `passed`): "Passed:" per department of THIS order's route — how many baskets went past
@@ -175,11 +183,18 @@ export type BasketProblem = NonNullable<NonNullable<BasketCard['flags']>['proble
 
 /**
  * owr-a-f8b (W16 part 2; P rec.js:458-460 `qc` of `n`): "Quality check: {done} of {n} passed." — of the baskets whose route has a quality step
- * (S5's card `qualityDone` not null), how many passed it; none such (or not read): null (no sentence).
+ * (S5's card `qualityDone` not null), how many passed it; none such (or not read): null (no sentence). `skipped`: the baskets a hand took past
+ * the step with no check there, and who did, where this reader may see the name.
  */
-export function qualityOf(baskets: Baskets): { readonly done: number; readonly of: number } | null {
+export function qualityOf(baskets: Baskets): { readonly done: number; readonly of: number; readonly skipped: { readonly count: number; readonly by: readonly string[] } | null } | null {
   const checked = (baskets ?? []).filter((entry) => entry.card.qualityDone === true || entry.card.qualityDone === false)
-  return checked.length > 0 ? { done: checked.filter((entry) => entry.card.qualityDone === true).length, of: checked.length } : null
+  if (checked.length === 0) return null
+  const skipped = checked.flatMap((entry) => (entry.card.qualitySkipped ? [entry.card.qualitySkipped.by] : []))
+  return {
+    done: checked.filter((entry) => entry.card.qualityDone === true).length,
+    of: checked.length,
+    skipped: skipped.length > 0 ? { count: skipped.length, by: [...new Set(skipped.filter((name): name is string => !!name))] } : null,
+  }
 }
 
 /**

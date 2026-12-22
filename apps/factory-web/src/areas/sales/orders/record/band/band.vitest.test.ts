@@ -154,7 +154,7 @@ describe('owr-a-f15 (W1; prototype ui.js:33-37 lifeChip0): the band chip of an o
   it('in production: the department chip; every basket at Ready → Ready to ship; baskets not read or none → In production', () => {
     expect(inProduction).toEqual({ life: 'IN_PRODUCTION', note: null })
     expect(bandChipOf(inProduction, [basket('B-1', stitching, 4), basket('B-2', patch, 1)])).toEqual({ kind: 'dept', dept: patch })
-    expect(bandChipOf(inProduction, [basket('B-1', null, 6)])).toEqual({ kind: 'life', life: 'READY_TO_SHIP', note: null })
+    expect(bandChipOf(inProduction, [basket('B-1', null, 6)])).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: { kind: 'WAITS_FOR_RELEASE' } })
     expect(bandChipOf(inProduction, null)).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
     expect(bandChipOf(inProduction, [])).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
   })
@@ -170,7 +170,12 @@ describe('owr-a-f15 (W1; prototype ui.js:33-37 lifeChip0): the band chip of an o
 
   it('any other life: today\'s life chip, unchanged, even with baskets read', () => {
     const baskets = [basket('B-1', patch, 1)]
-    for (const life of ORDER_LIFE.filter((entry) => entry !== 'IN_PRODUCTION')) expect(bandChipOf({ life, note: null }, baskets), life).toEqual({ kind: 'life', life, note: null })
+    for (const life of ORDER_LIFE.filter((entry) => entry !== 'IN_PRODUCTION' && entry !== 'READY_TO_SHIP')) expect(bandChipOf({ life, note: null }, baskets), life).toEqual({ kind: 'life', life, note: null })
+    // quality released it all: with a basket still at a step it is being packed, with none (or none read) it is ready to ship
+    const ready = { life: 'READY_TO_SHIP', note: null } as const
+    expect(bandChipOf(ready, baskets)).toEqual({ kind: 'life', life: 'READY_TO_SHIP', note: { kind: 'BEING_PACKED' } })
+    expect(bandChipOf(ready, [basket('B-1', null, 6)])).toEqual({ kind: 'life', ...ready })
+    expect(bandChipOf(ready, null)).toEqual({ kind: 'life', ...ready })
     const partly = lifeOfOrder(order('PARTLY_SHIPPED'))
     expect(bandChipOf(partly, baskets)).toEqual({ kind: 'life', life: 'SHIPPED', note: partly.note })
   })
@@ -183,11 +188,11 @@ describe('owr-a-f15 (W1; prototype ui.js:33-37 lifeChip0): the band chip of an o
       expect(dept, locale).toContain('Patch &amp; print')
       expect(dept, locale).toContain('title="Patchwork &amp; printing"')
       expect(dept, locale).not.toContain('data-life=')
-      expect(html(locale, [basket('B-1', null, 6)]), locale).toContain('data-life="READY_TO_SHIP"')
+      expect(html(locale, [basket('B-1', null, 6)]), locale).toContain('data-life="IN_PRODUCTION"')
       expect(html(locale, null), locale).toContain('data-life="IN_PRODUCTION"')
     }
-    expect(html('en', [basket('B-1', null, 6)])).toContain('Ready to ship')
-    expect(html('it', [basket('B-1', null, 6)])).toContain('Pronto per la spedizione')
+    expect(html('en', [basket('B-1', null, 6)])).toContain('Waits for the quality release')
+    expect(html('it', [basket('B-1', null, 6)])).toContain('Attende il rilascio della qualità')
     expect(html('en', null)).toContain('In production')
   })
 })

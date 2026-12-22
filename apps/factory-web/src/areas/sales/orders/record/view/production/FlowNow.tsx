@@ -18,7 +18,7 @@ import { healthInputOf, orderWaitingOf, readOf, say } from '../../overview/model
 import { whereStripsOf } from '../../overview/where' // owr-a-f8a (W6): Problems & holds' own count, for "Nothing stops this order."
 import { gatesOf } from '../../links/model'
 import { healthWhyOf, nowStateOf, rushFlagsOf, urgencyOf, type HealthWhy } from '../../production/now'
-import { basketsFailedOf, flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, type FlowWhy } from '../../production/flow-now' // FR-10: + basketsFailedOf
+import { basketsFailedOf, flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, waitingReleaseOf, type FlowWhy } from '../../production/flow-now' // FR-10: + basketsFailedOf
 import { PartFailed } from '../../../../../../lib/record-sections/Kit' // FR-10 (R2 #10): a failed baskets read says so
 import { useFlowWords } from '../../flow-words'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
@@ -124,6 +124,7 @@ export function FlowNow({ order, model, actions }: { readonly order: Order; read
   const basketsFailed = basketsFailedOf(model.flow) // FR-10 (R2 #10)
   const sentence = nowSentenceOf({ status: order.status, baskets, locale, printed: printedOnceOf(order.chain) /* owr-gh-s2-flow-words (T6) */ })
   const ready = readyOfBaskets(baskets)
+  const waitsRelease = waitingReleaseOf(baskets)
   const hasBaskets = !!baskets && baskets.length > 0
   const passed = passedOf(model.flow.departments, baskets)
   const onIt = onItNamesOf(baskets)
@@ -141,6 +142,8 @@ export function FlowNow({ order, model, actions }: { readonly order: Order; read
         return f('owr.now.atCutting') // owr-gh-s2-flow-words (T6)
       case 'allReady':
         return <b>{f('owr.now.allReady')}</b>
+      case 'waitsRelease':
+        return <b>{f('owr.now.waitsRelease')}</b>
       case 'lead': {
         const since = sentence.since ? ` · ${f('owr.dates.since', { date: formatDayTime(sentence.since, { locale }).slice(0, 5) })}` : ''
         const mark = '\u0000'
@@ -164,6 +167,15 @@ export function FlowNow({ order, model, actions }: { readonly order: Order; read
         {said ? <span>{said}</span> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
         {whyWords ? <span className="fw-pt-sub">{whyWords}</span> : null}
       </p>
+      {/* A piece that waits for its release says so, with the way to it (the Quality check page). */}
+      {sentence.kind === 'waitsRelease' || waitsRelease > 0 ? (
+        <p className="fw-pt-hint">
+          {waitsRelease > 0 ? `${f('owr.now.releases', { count: waitsRelease })} ` : null}
+          <a className="fw-pt-link" href={`${model.prefix}/quality/check`}>
+            {f('owr.now.openCheck')}
+          </a>
+        </p>
+      ) : null}
       {basketsFailed ? <PartFailed part={f('owr.baskets.title')} problem={basketsFailed} onRetry={() => actions?.flow?.onBaskets?.()} /> : null}
       {/* owr-s2-16 (look round 2 S2-14; prototype rec.js:443 `n ? deptStrip : ''`, `passed`): the route's departments as tiles and
           "Passed:" per department + "Ready k of n" — only once the order has baskets (no basket: the sentence says it). owr-s2-tiles: only the

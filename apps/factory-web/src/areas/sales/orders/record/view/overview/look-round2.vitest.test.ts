@@ -58,6 +58,8 @@ describe('the six steps to shipping (prototype rec.js stepsLine)', () => {
     expect(done('CONFIRMED', true)).toEqual(['CONFIRMED', 'PRINTED'])
     expect(done('IN_PRODUCTION')).toEqual(['CONFIRMED', 'PRINTED', 'IN_PRODUCTION'])
     expect(done('READY_TO_SHIP')).toEqual(['CONFIRMED', 'PRINTED', 'IN_PRODUCTION', 'QUALITY', 'PACKED'])
+    // quality released it and a basket is still being packed: not packed yet
+    expect(shipStepsOf('READY_TO_SHIP', true, true).filter((step) => step.done).map((step) => step.id)).toEqual(['CONFIRMED', 'PRINTED', 'IN_PRODUCTION', 'QUALITY'])
     expect(done('DELIVERED')).toHaveLength(6)
   })
   it('drawn as chips with the design\'s words, in it and en', () => {

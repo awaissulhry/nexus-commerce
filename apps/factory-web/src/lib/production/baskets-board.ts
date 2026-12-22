@@ -64,6 +64,10 @@ export const basketCardSchema = z
     since: z.string().nullable().optional(),
     /** owr-a-f8b (W16 "Quality check: n of m passed."; S5's card `qualityDone`): its route's quality step passed; null: its route has none. */
     qualityDone: z.boolean().nullable().optional(),
+    /** Taken past its quality step by hand, with no check there; `by`: who, where this reader may see it. */
+    qualitySkipped: z.object({ by: z.string().nullable() }).nullable().optional(),
+    /** Its check is signed and its release waits. */
+    waitsRelease: z.boolean().optional(),
   })
   .passthrough()
 export type BasketCard = z.infer<typeof basketCardSchema>

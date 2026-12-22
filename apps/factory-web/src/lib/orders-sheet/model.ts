@@ -140,6 +140,8 @@ export interface OrdersSheetOrder {
   where: { stage: string | null; health: string | null; held: boolean } | null
   /** N16 (owner round 2026-12-17, Session 3; additive): the life shown was set by hand — the facts' own life (the Where chip draws the hand chip). */
   byHand?: { factsLife: OrderLife } | null
+  /** Quality released every piece and a basket is still being packed: the chip says "Checked, being packed". */
+  beingPacked?: boolean | undefined
   picture: { fileId: string; contentType: string; small: boolean } | null
   /**
    * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else its first line's page with "+n"): the pair the row's

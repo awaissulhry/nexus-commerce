@@ -96,6 +96,8 @@ const sheetRow = output({
   life,
   /** N16 (owner round 2026-12-17): ORDER only — the life shown was set by hand (the chip says "set by hand"; the facts' own life beside it). */
   byHand: output({ factsLife: life }).nullable().default(null),
+  /** ORDER only: quality released every piece and a basket is still being packed ("Checked, being packed", not yet "Ready to ship"). */
+  beingPacked: z.boolean().default(false),
   /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
   factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: businessDate().nullable(),

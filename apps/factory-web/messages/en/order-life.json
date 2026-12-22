@@ -17,7 +17,9 @@
     "QUOTE": "A quote",
     "WAITS_FOR_APPROVAL": "Waits for approval",
     "WAITS_FOR_PRINT": "Confirmed: waits for the print",
-    "PRINTED": "Printed"
+    "PRINTED": "Printed",
+    "BEING_PACKED": "Checked, being packed",
+    "WAITS_FOR_RELEASE": "Waits for the quality release"
   },
   "tail": {
     "PARTLY_SHIPPED": "{shipped} of {total}"

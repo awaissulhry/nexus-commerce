@@ -157,7 +157,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
     // owr-s2-16 (pin added to the design's rule, rec.js:440): an order in production with no basket says the same sentence.
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], locale: 'en' })).toEqual({ kind: 'allReady' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], locale: 'en' })).toEqual({ kind: 'waitsRelease' })
     // owr-a-f8b (pin moved; W6 part 2, P rec.js:440): the lead basket's next DEPARTMENT (S5's card `next`), never the brand stage; an older
     // answer without it says no next; no move yet: no "since"
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', stitching, 4), basket('B-2', cutting, 1)], locale: 'en' })).toEqual({ kind: 'lead', dept: 'Cutting', next: null, since: null })

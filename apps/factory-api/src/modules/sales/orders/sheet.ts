@@ -35,6 +35,7 @@ import { designerFollowed } from './designer-helps' // owr-s2-2: "With the desig
 // owb-of2: the customer's own columns only through S1's ONE reader.
 import { ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
 import { lateWhere } from './orders'
+import { ordersStillPacking } from '../../production/baskets/board-store'
 import { orderProductionColumns, type ProductionColumns } from './production-columns'
 import type { OrderSheetQuery, SheetLineView, SheetRowView } from './sheet-contract'
 import { rowPairOf, sheetPairFiles, sheetPairs, type PairFiles, type PairLine } from './sheet-pairs' // owr-s2-40 (D3 a): the front + back pair
@@ -346,6 +347,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         party,
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
+        beingPacked: facts.beingPacked,
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
@@ -445,6 +447,7 @@ interface OrderFacts {
   readonly life: OrderLife
   /** N16: the facts' own life while a hand step stands (the row's chip says "set by hand"); null: the life is the facts'. */
   readonly factsLife: OrderLife | null
+  readonly beingPacked: boolean
   readonly printed: boolean
   readonly pieces: number
   readonly label: 'RECEIVED' | 'WAITS' | null
@@ -477,6 +480,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   // Our warehouse way: a leg that arrived and was not sent on (life AT_OUR_WAREHOUSE; the label received or awaited).
   const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: { salesOrderId: { in: ids } }, arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { salesOrderId: true } } } })
   const production = await orderProductionColumns(client, actor, context.actorId, rows.map((row) => ({ id: row.id, companyId: row.companyId, partyId: row.partyId, status: row.status as SalesOrderStatus })), today)
+  // A READY order whose baskets are not all packed yet: its word says so.
+  const packing = await ordersStillPacking(client, rows.flatMap((row) => (row.status === 'READY' ? [row.id] : [])))
   // N16: the standing hand steps of the page (the office reads every one).
   const standing = await standingStepsOf(client, ids)
   // The customer's open asks (CHANGE and CANCEL: the sheet's amber values), oldest first, with the names of what they ask.
@@ -526,6 +531,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     of.set(row.id, {
       life,
       factsLife: hand ? factsLifeOf : null,
+      beingPacked: packing.has(row.id),
       printed: printed.has(row.id),
       pieces,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',

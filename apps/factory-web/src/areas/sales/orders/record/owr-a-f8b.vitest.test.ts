@@ -121,7 +121,10 @@ describe('rows 26, 29, 30: the baskets that wait for a decision (P rec.js:47 pro
     expect(flow).toContain("return f('owr.now.why.problems', { count: why.count })")
   })
   it('Quality check: of the baskets whose route has a quality step, how many passed; none such: no sentence (P rec.js:460)', () => {
-    expect(qualityOf([{ card: card({ bundleId: 'a', qualityDone: true }), dept: null }, { card: card({ bundleId: 'b', qualityDone: false }), dept: STITCH }, { card: card({ bundleId: 'c', qualityDone: null }), dept: CUT }])).toEqual({ done: 1, of: 2 })
+    expect(qualityOf([{ card: card({ bundleId: 'a', qualityDone: true }), dept: null }, { card: card({ bundleId: 'b', qualityDone: false }), dept: STITCH }, { card: card({ bundleId: 'c', qualityDone: null }), dept: CUT }])).toEqual({ done: 1, of: 2, skipped: null })
+    // taken past the step by hand: not passed; who did, once, where the reader may see the name
+    const skipped = (bundleId: string, by: string | null) => ({ card: card({ bundleId, qualityDone: false, qualitySkipped: { by } }), dept: null })
+    expect(qualityOf([skipped('a', 'Sam Example'), skipped('b', 'Sam Example'), skipped('c', null)])).toEqual({ done: 0, of: 3, skipped: { count: 3, by: ['Sam Example'] } })
     expect(qualityOf([{ card: card({ bundleId: 'c', qualityDone: null }), dept: CUT }])).toBeNull()
     expect(qualityOf(null)).toBeNull()
   })

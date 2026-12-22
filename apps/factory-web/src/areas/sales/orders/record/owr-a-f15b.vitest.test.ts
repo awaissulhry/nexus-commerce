@@ -90,6 +90,7 @@ describe('a basket at an outside step is never ready (basketsOf · Production no
     expect(readyOfBaskets(baskets)).toEqual({ ready: 1, of: 2 })
     // every basket ready: as before
     const ready = basketsOf({ ...board, elsewhere: [] } as unknown as OrderBasketsBoard, 'en')
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: ready, locale: 'en' })).toEqual({ kind: 'allReady' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: ready, locale: 'en' })).toEqual({ kind: 'waitsRelease' })
+    expect(nowSentenceOf({ status: 'READY', baskets: ready, locale: 'en' })).toEqual({ kind: 'allReady' })
   })
 })

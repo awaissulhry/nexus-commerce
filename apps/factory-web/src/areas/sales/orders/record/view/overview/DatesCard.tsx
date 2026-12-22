@@ -36,6 +36,7 @@ import { gateDatesOf, gateMovesOf, gateMovesShown, planningGateHref, type GateDa
 import { say as sayWords } from '../../overview/model'
 import { waitDatesOf, type WaitDate } from '../../overview/dates'
 import { printedOnceOf } from '../../print/model' // owr-s2-reprint: the Printed step reads the ONE first-print fact
+import { stillPacking } from '../../production/flow-now'
 // ---- end F-OO-146
 
 /**
@@ -218,7 +219,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
               ))}
             </ul>
           ) : null}
-          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={printedOnceOf(order.chain)} />
+          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={printedOnceOf(order.chain)} packing={order.status === 'READY' && stillPacking(model.flow?.baskets ?? null)} />
         </>
       ) : (
       <div className="fw-so-dates-grid">

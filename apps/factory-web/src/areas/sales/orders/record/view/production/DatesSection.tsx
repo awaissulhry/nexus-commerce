@@ -31,6 +31,7 @@ import { Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { PromiseHistory } from './PromiseHistory'
 import { StepsBlock } from './StepsBlock'
 import { printedOnceOf } from '../../print/model' // owr-s2-reprint: the Printed step reads the ONE first-print fact
+import { stillPacking } from '../../production/flow-now'
 
 /**
  * F-PT-201 … F-PT-204 (order PRODUCTION tab, 10-design §5) — "Dates & plan" (#dates): Dates, Milestones and Promise moves in ONE
@@ -175,7 +176,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
               <dd>{sees.kind === 'days' ? t('productionTab.dates.seesDays', { cut: sees.cut ? day(sees.cut) : '—', sew: sees.sew ? day(sees.sew) : '—', finish: sees.finish ? day(sees.finish) : '—' }) : keys.promised ? day(keys.promised.date) : '—'}</dd>
             </div>
           </dl>
-          <ShipSteps life={lifeOfOrder(order, model.flow?.legs ?? null).life} printed={printedOnceOf(order.chain)} />
+          <ShipSteps life={lifeOfOrder(order, model.flow?.legs ?? null).life} printed={printedOnceOf(order.chain)} packing={order.status === 'READY' && stillPacking(model.flow?.baskets ?? null)} />
         </>
       ) : null}
       {!flow ? <div className="fw-pt-tiles">
