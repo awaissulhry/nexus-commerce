@@ -405,7 +405,8 @@
         "RETURNED": "Came back",
         "CANCELLED": "Cancelled"
       }
-    }
+    },
+    "away": "{quantity} more away"
   },
   "pane": {
     "from": "bought from {name}",
@@ -425,7 +426,8 @@
     "happened": "What happened",
     "nothingYet": "Nothing yet.",
     "all": "Everything that happened",
-    "material": "The material’s own page"
+    "material": "The material’s own page",
+    "away": "{quantity} more are away: {where}. They are in no number here."
   },
   "hold": {
     "TEST_FAILED": "On hold: its test is not good",
@@ -478,7 +480,8 @@
       "SHADE_LOT": "These hides are of another dye batch than the order has. Say why it is right, or choose others.",
       "OUT_OF_SHADE": "The colour of one of these hides is not right for the order. Say why it is right, or choose others.",
       "RESERVED_FOR_OTHER": "It is held for another order. Give less, or let that order go first.",
-      "NOT_OPEN": "The work of this order is not open for material any more."
+      "NOT_OPEN": "The work of this order is not open for material any more.",
+      "NOT_ENOUGH_ROLLS": "Only {free} can go to this order now. {rolls} more lie in rolls with their own tags: a roll is given by its tag."
     }
   },
   "move": {

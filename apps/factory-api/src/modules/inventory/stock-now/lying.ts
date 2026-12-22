@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { balancesFromSums, type Balance } from '@nexus/factory-domain/inventory/ledger/moves'
-import { holdWhyOf, type HoldWhy } from '@nexus/factory-domain/inventory/stock-now/rows'
+import { holdWhyOf, isAway, type HoldWhy } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { reasonWords } from '../../../platform/reasons/service'
 import { activeHoldsOf } from '../../quality/holds/checks'
 import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
@@ -14,7 +14,7 @@ import type { Reader } from '../issue/store'
 
 export interface Lying {
   readonly balance: Balance
-  readonly place: { readonly id: string; readonly code: string; readonly name: string; readonly kind: string; readonly blocked: boolean }
+  readonly place: { readonly id: string; readonly code: string; readonly name: string; readonly kind: string; readonly blocked: boolean; /** Outside the house: at a workshop, a customer, on a lorry. */ readonly away: boolean }
   readonly lot: { readonly id: string; readonly code: string; readonly receivedAt: string | null; readonly ownerPartyId: string | null; readonly supplierId: string | null } | null
   readonly hide: { readonly id: string; readonly code: string } | null
   /** Null: it may be used. `words` = the reason of a quality hold in both languages, `note` = what somebody wrote about the lot. */
@@ -58,7 +58,7 @@ export async function lyingAt(client: Reader, siteId: string, narrow: Prisma.Sto
     return [
       {
         balance,
-        place: { id: place.id, code: place.code, name: place.name, kind: place.kind, blocked: place.blockedAt !== null && (place.blockedUntil === null || place.blockedUntil.getTime() + 86_400_000 > today.getTime()) },
+        place: { id: place.id, code: place.code, name: place.name, kind: place.kind, away: isAway(place.kind), blocked: place.blockedAt !== null && (place.blockedUntil === null || place.blockedUntil.getTime() + 86_400_000 > today.getTime()) },
         lot: lot ? { id: lot.id, code: lot.code, receivedAt: lot.receivedAt ? toUtcIso(lot.receivedAt) : null, ownerPartyId: lot.ownerPartyId, supplierId: lot.supplierId } : null,
         hide: balance.hideId ? (hides.get(balance.hideId) ?? null) : null,
         hold: why === null ? null : { why, words: reason ? { it: reason.labelIt, en: reason.labelEn } : null, note: lot?.qualityNote ?? null },

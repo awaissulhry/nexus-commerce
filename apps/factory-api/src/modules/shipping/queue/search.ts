@@ -26,6 +26,8 @@ import { shipmentBarWhere } from '../shipments/filters' // N33
 export interface SearchQuery {
   readonly q?: string | undefined
   readonly siteId?: string | undefined
+  /** Only this company's (a page that works in one company). */
+  readonly companyId?: string | undefined
   readonly status?: ShipmentStatus | undefined
   /** The days it left (Europe/Rome), both included. */
   readonly shippedFrom?: BusinessDate | undefined
@@ -73,6 +75,7 @@ export async function searchShipments(caller: CommandCaller, query: SearchQuery)
       term ? matchWhere(term) : {},
       await shipmentBarWhere(caller, query.f),
       query.siteId ? { siteId: query.siteId } : {},
+      query.companyId ? { companyId: query.companyId } : {},
       query.status ? { status: query.status } : {},
       shipped ? { shippedAt: shipped } : {},
       query.cursor && isUuid(query.cursor) ? { id: { lt: query.cursor } } : {},

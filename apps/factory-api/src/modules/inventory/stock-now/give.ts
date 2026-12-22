@@ -85,6 +85,13 @@ export async function stillNeeds(db: Reader, work: Pick<GiveWork, 'id' | 'siteId
   return new Dec(planned._sum.baseQuantity?.toString() ?? '0').minus(given)
 }
 
+/** What of the usable lots lies in rolls with their own tags: a roll is given by its tag, never by a quantity. */
+async function inRolls(db: Reader, usable: readonly Lying[], baseUom: string): Promise<Decimal> {
+  const lots = [...new Set(usable.flatMap((part) => (part.balance.lotId ? [part.balance.lotId] : [])))]
+  const rolls = lots.length === 0 ? [] : await db.fabricRoll.findMany({ where: { lotId: { in: lots }, locationId: { not: null } }, select: { lengthLeft: true, uom: true } })
+  return rolls.reduce<Decimal>((sum, roll) => sum.plus(leftInBase(roll, lengthUom(baseUom))), ZERO)
+}
+
 /** What of the usable stock a work order may take, the oldest lot first: less what other work holds. */
 async function freeFor(tools: CommandTools, work: GiveWork, baseUom: string, itemId: string, itemColourId: string | null, usable: readonly Lying[]): Promise<GiveStock[]> {
   const { tx } = tools
@@ -136,7 +143,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       if (!item) throw new NotFoundError('Material not found.')
       if (item.tracking === 'HIDE' && hideIds.length === 0) throw new ValidationError('This leather is given hide by hide: choose the hides.', [{ path: 'body/hideIds', message: 'Choose the hides.' }])
       if (item.tracking !== 'HIDE' && hideIds.length > 0) throw new ValidationError('This material is not kept hide by hide.', [{ path: 'body/hideIds', message: 'Give a quantity.' }])
-      const lying = await lyingAt(tx, site.id, { itemId: item.id, itemColourId })
+      const lying = (await lyingAt(tx, site.id, { itemId: item.id, itemColourId })).filter((entry) => !entry.place.away)
       let part = 0
       let given = ZERO
       let over = ZERO
@@ -205,7 +212,8 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
         if (left.gt(0)) {
           const there = asked!.minus(left)
           const onHold = lying.filter((entry) => entry.hold !== null).reduce<Decimal>((sum, entry) => sum.plus(entry.balance.onHand), ZERO)
-          throw giveRefused('NOT_ENOUGH', `Only ${quantityText(there)} ${item.baseUom} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold) })
+          const rolls = await inRolls(tx, usable, item.baseUom)
+          throw giveRefused('NOT_ENOUGH', `Only ${quantityText(there)} ${item.baseUom} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold), inRolls: quantityText(rolls) })
         }
       }
       tools.audit({ action: 'inventory.gaveToOrder', recordType: 'Item', recordId: item.id, companyId: site.companyId, siteId: site.id, after: { orderId: body.orderId ?? null, workOrderIds: [...new Set(moves.map((move) => move.workOrderId))], itemColourId, given: quantityText(given), over: quantityText(over), hides: hideIds.length, moveIds: moves.map((move) => move.id) }, ...(reason ? { reason } : {}) })

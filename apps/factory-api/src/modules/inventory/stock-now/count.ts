@@ -7,6 +7,7 @@ import { differs, quantityProblem } from '@nexus/factory-domain/inventory/counts
 import { locatedKeyOf, quantityText, type LocatedKey } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ADJUST } from '@nexus/factory-domain/inventory/permissions'
 import { COUNT_NOW, stillSays } from '@nexus/factory-domain/inventory/stock-now/count'
+import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -76,7 +77,7 @@ export async function countWindow(caller: CommandCaller, scope: CountScope) {
     if (scope.locationId && !locations.has(scope.locationId)) throw new NotFoundError('Place not found.')
     const inside = scope.locationId ? subtreeOf(locations, scope.locationId) : null
     const narrow: Prisma.StockMoveWhereInput = scope.itemId ? { itemId: scope.itemId } : {}
-    const every = (await lyingAt(client, site.id, narrow)).filter((part) => inside === null || inside.has(part.place.id))
+    const every = (await lyingAt(client, site.id, narrow)).filter((part) => !part.place.away && (inside === null || inside.has(part.place.id)))
     const mine = scope.itemColourId === undefined ? every : every.filter((part) => part.balance.itemColourId === scope.itemColourId)
     const items = new Map((await client.item.findMany({ where: { id: { in: [...new Set([...mine.map((part) => part.balance.itemId), ...(scope.itemId ? [scope.itemId] : [])])] } }, select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true } })).map((row) => [row.id, row]))
     const colours = new Map((await client.itemColour.findMany({ where: { id: { in: [...new Set(mine.flatMap((part) => (part.balance.itemColourId ? [part.balance.itemColourId] : [])))] } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
@@ -135,8 +136,9 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
       const issued = await countNumber(tools, site.companyId, id, null)
       const draft = await insertCount(tools, { id, companyId: site.companyId, siteId: site.id, number: issued.formatted, kind: 'CYCLE', locationId: body.locationId ?? null, itemId: body.itemId ?? null, lotId: null, itemKind: null, inventoryDate: null, countTeam: null, note: body.note?.trim().slice(0, COUNT_NOW.note) || null, createdById: context.actorId, freezeMoves: false })
       changed(tools, draft, 'CREATED', null, 0)
-      // One colour of a material: only its stock is on the count, so nothing is written as counted that nobody saw.
-      const started = await startInCommand(tools, draft, null, body.itemColourId === undefined ? null : (key) => key.itemColourId === body.itemColourId)
+      // One colour of a material, and never what is outside the house: nothing is written as counted that nobody saw.
+      const away = new Set((await tx.location.findMany({ where: { siteId: site.id, kind: { in: [...AWAY_PLACES] as Prisma.EnumLocationKindFilter['in'] } }, select: { id: true } })).map((place) => place.id))
+      const started = await startInCommand(tools, draft, null, (key) => (body.itemColourId === undefined || key.itemColourId === body.itemColourId) && !away.has(key.locationId))
       const lines = await readLines(tx, started.id)
       const codes = await adjustmentCodes(tx)
       const reasonCode = DEFAULT_REASONS.find((code) => codes.has(code)) ?? [...codes].sort()[0] ?? null

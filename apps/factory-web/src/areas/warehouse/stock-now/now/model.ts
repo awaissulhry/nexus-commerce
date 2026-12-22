@@ -62,9 +62,10 @@ export interface Source {
   /** Its rolls move by their own tags. */
   readonly inRolls: boolean
 }
+/** What lies in the house; what is at a workshop or on a lorry is moved by its own page. */
 export function sourcesOf(lying: readonly LyingPart[]): Source[] {
   const parts = new Map<string, LyingPart[]>()
-  for (const part of lying) {
+  for (const part of lying.filter((entry) => !entry.place.away)) {
     const key = `${part.place.id}|${part.hold === null ? 'ok' : 'hold'}`
     parts.set(key, [...(parts.get(key) ?? []), part])
   }
@@ -86,6 +87,8 @@ export function sourcesOf(lying: readonly LyingPart[]): Source[] {
     })
     .sort((a, b) => Number(a.onHold) - Number(b.onHold) || compareDecimals(b.quantity, a.quantity) || a.code.localeCompare(b.code))
 }
+/** Where of it is outside the house, each place once. */
+export const awayOf = (lying: readonly LyingPart[]): string[] => [...new Set(lying.filter((part) => part.place.away).map((part) => part.place.name))]
 /** The reasons it is on hold, each once, for the panel's note. */
 export const holdsOf = (lying: readonly LyingPart[]) => [...new Map(lying.flatMap((part) => (part.hold ? [[`${part.hold.why}|${part.hold.note ?? ''}`, { ...part.hold, place: part.place.code, lot: part.lot }] as const] : []))).values()]
 
@@ -104,8 +107,8 @@ export interface GiveDraft {
 }
 export const needKey = (need: OrderNeed): string => need.orderId ?? need.workOrderId ?? ''
 /** Usable leather, hide by hide: a customer's own is given like the rest (the server refuses it to another customer). */
-export const giveHides = (item: StockItem): LyingPart[] => item.lying.filter((part) => part.hide !== null && part.hold === null && !part.place.blocked)
-export const usableOf = (item: StockItem): string => sumDecimals(item.lying.filter((part) => part.hold === null && !part.place.blocked).map((part) => asDecimal(part.quantity)))
+export const giveHides = (item: StockItem): LyingPart[] => item.lying.filter((part) => part.hide !== null && part.hold === null && !part.place.blocked && !part.place.away)
+export const usableOf = (item: StockItem): string => sumDecimals(item.lying.filter((part) => part.hold === null && !part.place.blocked && !part.place.away).map((part) => asDecimal(part.quantity)))
 const amountFor = (item: StockItem, need: OrderNeed | undefined, comma: boolean): string => {
   if (!need || item.item.tracking === 'HIDE') return ''
   const amount = smaller(asDecimal(need.needs), usableOf(item))
@@ -324,6 +327,7 @@ export function problemOf(window: ActWindow, error: unknown, say: (quantity: str
   if (error.kind === 'unavailable') return { key: 'problem.lost' }
   const refusal = refusalOf(error)
   const code = refusal?.codes.find((entry) => KNOWN[window].includes(entry))
+  if (code === 'NOT_ENOUGH' && window === 'give' && !zero(refusal!.facts['inRolls'] ?? '0')) return { key: 'give.problem.NOT_ENOUGH_ROLLS', params: { free: say(refusal!.facts['free'] ?? '0'), rolls: say(refusal!.facts['inRolls']!) } }
   if (code === 'NOT_ENOUGH' && window === 'give') return zero(refusal!.facts['onHold'] ?? '0') ? { key: 'give.problem.NOT_ENOUGH', params: { free: say(refusal!.facts['free'] ?? '0') } } : { key: 'give.problem.NOT_ENOUGH_HOLD', params: { free: say(refusal!.facts['free'] ?? '0'), hold: say(refusal!.facts['onHold']!) } }
   if (code === 'MORE_THAN_NEEDED') return { key: 'give.problem.MORE_THAN_NEEDED', params: { needs: say(refusal!.facts['needs'] ?? '0') } }
   if (code === 'LOCATION_BLOCKED') return { key: 'problem.blocked' }

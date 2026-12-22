@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ACT_BACK_COMMAND, actBackOf, actKindOf, actPrefixOf, GIVE_COMMAND, partPrefixOf, type ActFacts } from './acts'
 import { countDifference, stillSays } from './count'
 import { shareGive } from './give'
-import { holdWhyOf, stockGroupOf } from './rows'
+import { LOCATION_KIND_PROFILES } from '../locations-depth/kinds'
+import { AWAY_PLACES, holdWhyOf, stockGroupOf } from './rows'
 
 describe('an act is all the moves one press made', () => {
   it('reads the shared front of the keys', () => {
@@ -86,5 +87,11 @@ describe('rows', () => {
     expect(holdWhyOf(lot({ qualityStatus: 'BLOCKED' }), none)).toBe('CHECK')
     expect(holdWhyOf(null, { byHold: false, atHoldPlace: true })).toBe('NOT_GOOD')
     expect(holdWhyOf(null, none)).toBe(null)
+  })
+})
+
+describe('what is away', () => {
+  it('is what lies outside the house: every outside and transit place, no other', () => {
+    expect([...AWAY_PLACES].sort()).toEqual(Object.values(LOCATION_KIND_PROFILES).filter((place) => place.group === 'OUTSIDE' || place.group === 'TRANSIT').map((place) => place.kind).sort())
   })
 })

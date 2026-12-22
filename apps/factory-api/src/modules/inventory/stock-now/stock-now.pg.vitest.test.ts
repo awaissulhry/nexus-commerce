@@ -72,6 +72,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Kept to a party that is not the order's customer. */
   otherBrand: office([grantOf(WAREHOUSE, [A.supplier])]),
   otherSite: office([grantOf(WAREHOUSE, 'all', [A.siteB1])]),
+  /** Reaches both companies and works in the first one now (the company in the page's address). */
+  inA: { ...office([grantOf(WAREHOUSE)]), companyId: A.companyA } as SessionContext,
   floor: floor(A.operator),
   floorLead: floor(A.lead),
 }
@@ -176,6 +178,22 @@ describe('where is it, how much, and for whom', { timeout: 120_000 }, () => {
     expect(orderHits.some((hit) => hit.kind === 'BASKET' && hit.orderNumber === 'SEED-SO-0002')).toBe(true)
     // Without the right to see work or shipping nothing of them is named.
     expect(((await list('SEED-SO-0002', 'viewer')).beyond as Json[]).filter((hit) => hit.kind !== 'HIDE')).toEqual([])
+  })
+
+  it('with no plant named it is the company the page works in, also for a person of two companies', async () => {
+    const [shelf] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'BIN' AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [A.siteB1])
+    const place = shelf?.id ?? newId()
+    if (!shelf) await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) SELECT $1, "tenantId", "companyId", id, 'T-B', 'rack B', 'BIN' FROM "Site" WHERE id = $2`, [place, A.siteB1])
+    const there = await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteB1, itemId: ZIP, locationId: place, direction: 'IN', quantity: '7', note: 'Made-up stock of the other company.' })
+    const both = await ok('warehouse', 'GET', '/inventory/now')
+    expect(both.sites.map((site: Json) => site.id)).toContain(A.siteB1)
+    const own = await ok('inA', 'GET', '/inventory/now?q=zip')
+    expect(own.sites.map((site: Json) => site.id)).toContain(A.siteA1)
+    expect([...own.sites.map((site: Json) => site.id), ...own.rows.map((row: Json) => row.siteId)]).not.toContain(A.siteB1)
+    const acts = (await ok('inA', 'GET', `/inventory/now/history?itemId=${ZIP}&limit=100`)).acts as Json[]
+    expect(acts.length).toBeGreaterThan(0)
+    expect(acts.map((act) => act.siteId)).not.toContain(A.siteB1)
+    await back(there.move?.id ?? there.id)
   })
 
   it('REFUSED: a person who does not reach every customer, another site, no right', async () => {
@@ -314,6 +332,26 @@ describe('move', { timeout: 120_000 }, () => {
     expect((await refused('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: RACK }, 409)).paths).toContain('refusal/SAME_PLACE')
   })
 
+  it('what is at a workshop is ours but away: in no number, no count and no move of this page', async () => {
+    const shop = newId()
+    await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind, "partyId") VALUES ($1, $2, $3, $4, 'WS-1', 'Made-up workshop', 'SUBCONTRACTOR', $5)`, [shop, A.tenant, A.companyA, A.siteA1, A.supplier])
+    const before = rowOf(await list(), ZIP, null)!
+    const sent = await ok('warehouse', 'POST', '/inventory/transfers', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: shop, quantity: '5' })
+    const row = rowOf(await list(), ZIP, null)!
+    expect([Number(row.there), row.away]).toEqual([Number(before.there) - 5, '5.0000'])
+    expect(Number(row.free)).toBeLessThanOrEqual(Number(before.free))
+    const panel = await item(ZIP, null)
+    expect(panel.numbers).toMatchObject({ there: row.there, away: '5.0000', free: row.free })
+    expect(panel.lying.find((part: Json) => part.place.code === 'WS-1').place.away).toBe(true)
+    // It is not on the count, and a count of the rest is not disturbed by it.
+    const seen = await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&itemId=${ZIP}&itemColourId=none`)
+    expect(seen.lines.map((line: Json) => line.place)).not.toContain('WS-1')
+    const counted = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, itemId: ZIP, noColour: true, lines: (seen.lines as Json[]).map((line) => ({ locationId: line.locationId, itemId: ZIP, itemColourId: null, lotId: null, hideId: null, says: line.says, counted: line.says })) })
+    expect(counted.differences).toBe(0)
+    expect((await refused('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: shop, toLocationId: RACK }, 409)).paths).toContain('refusal/NOTHING_THERE')
+    await ok('warehouse', 'POST', `/inventory/moves/${sent.move?.id ?? sent.id}/reverse`, { note: 'Back from the workshop (made-up).' })
+  })
+
   it('a lot on hold goes only to a hold place', async () => {
     const lot = (await admin<{ lotId: string }>(`SELECT "lotId" FROM "Hide" WHERE id = $1`, [A.hide2]))[0]!.lotId
     await admin(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
@@ -383,13 +421,16 @@ describe('count', { timeout: 120_000 }, () => {
   })
 
   it('a move in between is never written as a difference; what was found where none was is', async () => {
+    const countsOf = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StockCount" WHERE "itemId" = $1`, [ZIP]))[0]!.n
+    const written = await countsOf()
     const seen = await window(`itemId=${ZIP}&itemColourId=none`)
     const other = await ok('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: A.bin, quantity: '1' })
     const changed = await refused('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, itemId: ZIP, noColour: true, lines: linesOf(seen) }, 409)
     expect(changed.paths[0]).toBe('refusal/CHANGED')
     // The shelf it left says less than the window did; the one it came to is new in the count.
     expect(changed.paths.filter((path) => path.endsWith('/says') || path.startsWith('changed/'))).toHaveLength(2)
-    expect(await admin(`SELECT count(*)::int AS n FROM "StockCount" WHERE "itemId" = $1`, [ZIP])).toEqual([{ n: 0 }])
+    // Nothing of the refused count stays.
+    expect(await countsOf()).toBe(written)
     await back(other.actId)
     const found = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, itemId: ZIP, noColour: true, lines: [...linesOf(await window(`itemId=${ZIP}&itemColourId=none`)), { locationId: A.store, itemId: ZIP, says: '0', counted: '2' }] })
     expect(found).toMatchObject({ differences: 1, waits: null })

@@ -213,7 +213,8 @@ export async function stockHistory(caller: CommandCaller, query: HistoryQuery) {
   const where: Prisma.StockMoveWhereInput = {
     AND: [
       scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockMoveWhereInput,
-      query.siteId ? { siteId: query.siteId } : {},
+      // No plant named: every plant of the company the screen works in, never another company's.
+      query.siteId ? { siteId: query.siteId } : context.companyId ? { companyId: context.companyId } : {},
       query.itemId ? { itemId: query.itemId } : {},
       query.itemColourId ? { itemColourId: query.itemColourId === 'none' ? null : query.itemColourId } : {},
       query.kind ? { reason: { in: [...REASONS_OF[query.kind]] as Prisma.EnumStockMoveReasonFilter['in'] } } : {},

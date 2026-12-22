@@ -66,7 +66,7 @@ export async function moveStock(caller: CommandCaller, body: MoveBody, idempoten
       if (to.id === body.fromLocationId) throw refused('SAME_PLACE', `It is in ${to.code} already.`)
       if (to.status !== 'ACTIVE') throw new ValidationError(`${to.code} is not in use any more.`, [{ path: 'body/toPlace', message: 'Not in use any more.' }])
       const lying = (await lyingAt(tx, site.id, { itemId: body.itemId, itemColourId, ...(body.lotId ? { lotId: body.lotId } : {}) }))
-        .filter((part) => part.place.id === body.fromLocationId && (part.hold !== null) === (body.onHold === true) && (hideIds.length === 0 || (part.balance.hideId !== null && hideIds.includes(part.balance.hideId))))
+        .filter((part) => part.place.id === body.fromLocationId && !part.place.away && (part.hold !== null) === (body.onHold === true) && (hideIds.length === 0 || (part.balance.hideId !== null && hideIds.includes(part.balance.hideId))))
         .sort(oldestFirst)
       if (lying.length === 0 || (hideIds.length > 0 && lying.length !== hideIds.length)) throw refused('NOTHING_THERE', 'It does not lie there any more. Look at the list again.')
       // A lot on hold goes only to another hold place; a material without lots says the same in the ledger (or lets Quality pass).

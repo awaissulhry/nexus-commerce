@@ -33,6 +33,7 @@ const rowSchema = z.object({
   place: place.nullable(),
   places: z.number(),
   there: z.string(),
+  away: z.string().nullable(),
   hides: z.number().nullable(),
   lots: z.number(),
   lot: z.object({ id: z.string(), code: z.string() }).nullable(),
@@ -82,7 +83,7 @@ const itemSchema = z.object({
   supplier: z.object({ id: z.string(), name: z.string(), usualDays: z.number().nullable() }).nullable(),
   usualOrder: z.object({ quantity: z.string(), uom }).nullable(),
   always: z.string().nullable(),
-  numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable() }),
+  numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), away: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable() }),
   short: z
     .object({
       orderId: z.string(),
@@ -96,7 +97,7 @@ const itemSchema = z.object({
     .nullable(),
   lying: z.array(
     z.object({
-      place: place.extend({ blocked: z.boolean(), forHold: z.boolean() }),
+      place: place.extend({ blocked: z.boolean(), forHold: z.boolean(), away: z.boolean() }),
       lot: z.object({ id: z.string(), code: z.string(), receivedAt: z.string().nullable(), supplier: z.string().nullable() }).nullable(),
       hide: z.object({ id: z.string(), code: z.string() }).nullable(),
       owner: z.string().nullable(),

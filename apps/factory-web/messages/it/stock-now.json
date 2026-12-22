@@ -405,7 +405,8 @@
         "RETURNED": "Tornato indietro",
         "CANCELLED": "Annullato"
       }
-    }
+    },
+    "away": "altri {quantity} fuori"
   },
   "pane": {
     "from": "comprato da {name}",
@@ -425,7 +426,8 @@
     "happened": "Che cosa è successo",
     "nothingYet": "Ancora niente.",
     "all": "Tutto ciò che è successo",
-    "material": "La pagina del materiale"
+    "material": "La pagina del materiale",
+    "away": "Altri {quantity} sono fuori: {where}. Non sono in nessun numero qui."
   },
   "hold": {
     "TEST_FAILED": "Bloccato: la prova non è buona",
@@ -478,7 +480,8 @@
       "SHADE_LOT": "Queste pelli sono di un altro bagno di tintura rispetto all’ordine. Di’ perché va bene, o scegline altre.",
       "OUT_OF_SHADE": "Il colore di una di queste pelli non è giusto per l’ordine. Di’ perché va bene, o scegline altre.",
       "RESERVED_FOR_OTHER": "È tenuto per un altro ordine. Danne di meno, o fai passare prima quell’ordine.",
-      "NOT_OPEN": "Il lavoro di questo ordine non è più aperto ai materiali."
+      "NOT_OPEN": "Il lavoro di questo ordine non è più aperto ai materiali.",
+      "NOT_ENOUGH_ROLLS": "Ora a questo ordine possono andare solo {free}. Altri {rolls} sono in rotoli con la loro etichetta: un rotolo si dà con la sua etichetta."
     }
   },
   "move": {

@@ -51,6 +51,8 @@ export const nowContract = defineContract({
           place: place.nullable(),
           places: z.number().int(),
           there: decimal,
+          /** Ours too, but outside the house: at a workshop, on a lorry. */
+          away: decimal.nullable(),
           hides: z.number().int().nullable(),
           lots: z.number().int(),
           lot: output({ id: id(), code: z.string() }).nullable(),
@@ -122,7 +124,7 @@ export const itemContract = defineContract({
       usualOrder: output({ quantity: decimal, uom }).nullable(),
       /** The number that is wanted always. */
       always: decimal.nullable(),
-      numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable() }),
+      numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, /** Outside the house. */ away: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable() }),
       short: output({
         orderId: id(),
         orderNumber: z.string(),
@@ -136,7 +138,7 @@ export const itemContract = defineContract({
       /** The oldest lot first. */
       lying: z.array(
         output({
-          place: output({ id: id(), code: z.string(), name: z.string(), blocked: z.boolean(), forHold: z.boolean() }),
+          place: output({ id: id(), code: z.string(), name: z.string(), blocked: z.boolean(), forHold: z.boolean(), away: z.boolean() }),
           lot: output({ id: id(), code: z.string(), receivedAt: instant().nullable(), supplier: z.string().nullable() }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
           owner: z.string().nullable(),

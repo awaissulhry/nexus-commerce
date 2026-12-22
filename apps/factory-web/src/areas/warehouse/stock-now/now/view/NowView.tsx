@@ -231,10 +231,10 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
         {row.place ? (
           <>
             <b className="fw-sn-code">{row.place.code}</b>
-            <span className="fw-bn-hint">{[row.place.name === row.place.code ? null : row.place.name, row.places > 1 ? t('now.morePlaces', { count: row.places - 1 }) : null, model.manySites ? row.siteCode : null].filter(Boolean).join(' · ')}</span>
+            <span className="fw-bn-hint">{[row.place.name === row.place.code ? null : row.place.name, row.places > 1 ? t('now.morePlaces', { count: row.places - 1 }) : null, row.away ? t('now.away', { quantity: say.amount(row.away, uom) }) : null, model.manySites ? row.siteCode : null].filter(Boolean).join(' · ')}</span>
           </>
         ) : (
-          <span className="fw-bn-hint">{t('now.nowhere')}</span>
+          <span className="fw-bn-hint">{[t('now.nowhere'), row.away ? t('now.away', { quantity: say.amount(row.away, uom) }) : null].filter(Boolean).join(' · ')}</span>
         )}
       </td>
       <td className="fw-bn-num" data-label={t('col.there')}>
