@@ -1,4 +1,3 @@
-import type { FactoryClient } from '@nexus/factory-db'
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'

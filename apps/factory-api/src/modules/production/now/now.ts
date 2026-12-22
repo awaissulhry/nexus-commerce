@@ -16,9 +16,9 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { teamFaces } from '../../people/teams/faces'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { orderPictures } from '../baskets/board'
 import type { BasketFact, BoardDepartment } from '../baskets/board-store'
 import { basketNameOfCode } from '../baskets/name'
+import { orderPicturesOf, pictureViews } from '../baskets/pictures'
 import { callWall, officeOf } from '../calls/access'
 import { CALL_COLUMNS, callViews, placeLocalesOf } from '../calls/store'
 import { orderLatesOf } from '../order-teams/late'
@@ -88,7 +88,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const names = await workerNames(db, [...facts.map((fact) => fact.workerId), ...[...hands.givenOf.values()].map((give) => give.workerId), ...calls.map((call) => call.workerId), ...warnings.map((warning) => warning.workerId)])
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
     const parties = await partiesOf(db, [...orders.map((order) => order.partyId), ...facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : []))])
-    const pictures = await orderPictures(caller, db, orders.map((order) => ({ salesOrderId: order.id, siteId: siteIds[0]! })), 'office')
+    const pictures = await pictureViews(systemView(caller), await orderPicturesOf(db, orders.map((order) => order.id)))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))
     const teamFacts = await teamFactsOf(db, faces, today)
@@ -183,6 +183,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
       const holdRows = standing.filter((hold) => (hold.workOrderId ? workIds.has(hold.workOrderId) : hold.bundleIds.some((bundleId) => own.some((fact) => fact.bundleId === bundleId))))
       const partyId = order?.partyId ?? own[0]?.partyId ?? null
       const party = partyId ? (parties.get(partyId) ?? null) : null
+      const picture = order ? pictures.get(order.id) : undefined
       const readsOrder = order !== null && can(actor, ORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })
       const subject = readsOrder ? order.portalOrderRequests[0]?.subject?.trim() || order.customerRef?.trim() || null : null
       const places = new Map<string | null, number>()
@@ -195,7 +196,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         number: order?.number ?? own[0]?.workOrderNumber ?? null,
         title: subject ?? own[0]?.label ?? order?.lines[0]?.style.name ?? null,
         customer: party ? { code: party.code, name: party.name } : null,
-        picture: order ? (pictures.get(order.id) ?? null) : null,
+        picture: picture ? { fileId: picture.fileId, src: picture.src } : null,
         due,
         late,
         ...read,

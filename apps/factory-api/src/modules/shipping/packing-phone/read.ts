@@ -10,8 +10,8 @@ import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/facto
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { floorOrderPicture } from '../../sales/orders/floor-picture'
-import { linePictureKey, pictureAddresses, portalLinePictureFiles } from '../../product/images/small-pictures'
+import { basketPicturesOf } from '../../production/baskets/pictures'
+import { filePictures, linePictureKey, portalLinePictureFiles } from '../../product/images/small-pictures'
 import { departmentLooks, hereOfDevice } from '../../production/baskets/store'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { getBench } from '../cartons/cartons'
@@ -115,7 +115,7 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
     }
     return { codes, scanned, promised, packers: new Map([...packers].map(([row, view]) => [row.id, view])), names, holds, papers, files: await pictureFiles(db, shipments, names) }
   })
-  const addresses = await pictureAddresses(system, [...new Map([...read.files.values()].map((file) => [file.id, file])).values()])
+  const addresses = await filePictures(system, [...new Map([...read.files.values()].map((file) => [file.id, file])).values()])
 
   return shipments.map((shipment) => {
     const pack = shipment.packageId ? (packageOf.get(shipment.id) ?? null) : null
@@ -173,12 +173,13 @@ async function paperOf(db: Reader, shipment: ShipmentRow, who: WhoHolds): Promis
 const FILE = { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } as const
 
 /**
- * The picture of each kind of piece: a garment made to measure shows its order's design (each one is drawn), any other the picture of its
+ * The picture of each kind of piece: a garment made to measure shows its own design (each one is drawn), any other the picture of its
  * product and colour; what is missing is taken from the other side.
  */
 async function pictureFiles(db: Reader, shipments: readonly ShipmentRow[], names: ReadonlyMap<string, Awaited<ReturnType<typeof pieceNames>>>) {
   const out = new Map<string, { readonly id: string; readonly contentType: string; readonly originalName: string; readonly storeAccountId: string; readonly thumbnailKey: string | null; readonly storageKey: string; readonly status: string }>()
-  const ofOrder = new Map<string, string | null>()
+  // The design of each piece's own line, else the order's picture: only what the floor of its site has.
+  const designs = await basketPicturesOf(db, shipments.flatMap((shipment) => shipment.lines.map((line) => line.workOrderSizeId)), 'floor')
   const wanted = new Map<string, string>()
   for (const shipment of shipments) {
     const own = names.get(shipment.partyId)!
@@ -186,8 +187,8 @@ async function pictureFiles(db: Reader, shipments: readonly ShipmentRow[], names
     const products = await portalLinePictureFiles(db, shipment.partyId, lines.map((line) => ({ styleId: line.name.styleId, colourwayId: line.name.colourwayId })))
     for (const line of lines) {
       if (wanted.has(line.workOrderSizeId)) continue
-      if (!ofOrder.has(line.name.orderId)) ofOrder.set(line.name.orderId, (await floorOrderPicture(db, { salesOrderId: line.name.orderId, siteId: shipment.siteId }))?.fileId ?? null)
-      const design = ofOrder.get(line.name.orderId) ?? null
+      const drawn = designs.get(line.workOrderSizeId)
+      const design = drawn && drawn.of !== 'PRODUCT' ? drawn.fileId : null
       const product = products.get(linePictureKey(line.name))?.id ?? null
       const chosen = line.name.madeToMeasure ? (design ?? product) : (product ?? design)
       if (chosen) wanted.set(line.workOrderSizeId, chosen)

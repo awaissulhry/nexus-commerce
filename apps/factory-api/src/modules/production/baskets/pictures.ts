@@ -76,6 +76,20 @@ async function linePicturesOf(db: Reader, lineIds: readonly string[]): Promise<M
   )
 }
 
+/** Of orders as a whole, for the office: the newest version of the picture chosen for each. An order without one is left out. */
+export async function orderPicturesOf(db: Reader, orderIds: readonly string[]): Promise<Map<string, BasketPicture>> {
+  const orders = orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderIds)] }, pictureFileId: { not: null } }, select: { id: true, pictureFileId: true } })
+  const current = await currentPictures(db, orders.map((order) => order.pictureFileId!))
+  const files = new Map((current.size === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: [...current.values()] } }, select: { id: true, contentType: true } })).map((file) => [file.id, file.contentType]))
+  return new Map(
+    orders.flatMap((order) => {
+      const fileId = current.get(order.pictureFileId!)
+      const contentType = fileId ? files.get(fileId) : undefined
+      return fileId && contentType ? [[order.id, { fileId, contentType, of: 'ORDER', since: null }] as const] : []
+    }),
+  )
+}
+
 /**
  * These pictures with an address of this moment each (a photo's small one, a PDF's own; `whole`: a photo's full size), at most `limit` files; one that no browser draws is left out. `caller`:
  * the tenant's system view for the floor. Never a file's name: it can hold a customer's.
