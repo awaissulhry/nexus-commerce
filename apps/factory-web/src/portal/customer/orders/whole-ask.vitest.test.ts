@@ -5,7 +5,9 @@ import { ORDER_PAGE_NS } from './page-words'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { changeRequestSchema } from './api'
 import type { AskChoice } from './ask-model'
+import { requestsOf } from './design-data'
 import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, goesAtOnce, ownAddressLines, leftAlready, TYPED_ID, wholeAskOf } from './whole-ask'
 import { WholeAskBody, type WholeAskModel } from './view/WholeAskWindow'
 
@@ -71,5 +73,13 @@ describe('the window', () => {
     for (const words of ['Seed depot', 'Seed shop', 'Seed road 9, 00000 Seedville, DE', 'These lines keep their own address: 2.', '3 pieces have left already, to the old address.']) expect(draw({}), words).toContain(words)
     for (const locale of ['en', 'it'] as const) for (const id of ['DAY', 'ADDRESS'] as const) expect(draw({ id, moved: 3 }, locale)).not.toMatch(/wholeAsk\.|askFactory\./)
     expect(draw({ id: 'DAY', moved: 3 })).toContain('3 days later than')
+  })
+})
+
+describe('the answer to a typed address', () => {
+  it('is read, though the address is in no address book: it was sent, so nothing says that it was not', () => {
+    const typedAsk = { ...requestsOf()[0]!, shipTo: { id: null, label: 'Seed shop, Seed road 9, 00000 Seedville (DE)' } }
+    expect(changeRequestSchema.parse(typedAsk).shipTo).toEqual(typedAsk.shipTo)
+    expect(changeRequestSchema.parse({ ...typedAsk, shipTo: { id: 'address-1', label: 'Seed Racing workshop' } }).shipTo?.id).toBe('address-1')
   })
 })

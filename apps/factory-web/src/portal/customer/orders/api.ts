@@ -602,7 +602,8 @@ export const changeRequestSchema = z.object({
     .catch(undefined),
   wholeOrder: z.boolean(),
   requestedDate: z.string().nullable(),
-  shipTo: address.nullable(),
+  /** `id` null: an address typed for this order alone; it is in no address book. */
+  shipTo: address.extend({ id: z.string().nullable() }).nullable(),
   reasonCode: z.string().nullable(),
   reasonWords: words.nullable(),
   note: z.string().nullable(),
