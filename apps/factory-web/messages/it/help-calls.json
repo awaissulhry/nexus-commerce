@@ -68,7 +68,8 @@
     "ON_THE_WAY": "In arrivo",
     "SOLVED": "Risolta",
     "CANCELLED": "Annullata",
-    "LAPSED": "Chiusa da nessuno"
+    "LAPSED": "Chiusa da nessuno",
+    "MOVED": "Chiamata di nuovo da un altro posto"
   },
   "chart": {
     "title": "Chiamate per ora · {site}",
@@ -253,7 +254,8 @@
     "MaintenanceJob": "Un intervento di manutenzione",
     "MaintenanceRequest": "Una richiesta per la macchina",
     "Nonconformance": "Una non conformità (NC)",
-    "Task": "Un'attività"
+    "Task": "Un'attività",
+    "HelpCall": "La nuova chiamata"
   },
   "solve": {
     "title": "Segna la chiamata risolta",
@@ -270,6 +272,12 @@
     "do": "Segna risolta",
     "doN_one": "Segna {count} risolta",
     "doN_other": "Segna {count} risolte"
+  },
+  "here": {
+    "title": "Sei accanto alla persona ferita adesso?",
+    "body": "Dopo “Sì” la chiamata non suona più, finché la persona non chiama di nuovo.",
+    "no": "No, non ancora",
+    "do": "Sì, sono con la persona"
   },
   "cancel": {
     "title": "Annullare questa chiamata?",

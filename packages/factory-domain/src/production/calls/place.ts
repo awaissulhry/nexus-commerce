@@ -25,7 +25,7 @@ export function readerLocaleOf(locale: string | null | undefined, company: Place
 export interface CallPlaceFacts {
   /** The sender does not stand at the station the call hangs on. */
   readonly standsElsewhere: boolean
-  /** The place they said; null: not said yet (or they stand at the station). */
+  /** The place they said; null: not said yet (or they stand at the station). A person hurt at a station: where they may be since (stationShown). */
   readonly place: string | null
 }
 
@@ -43,11 +43,11 @@ export const placeOfStation = (station: { readonly code: string; readonly name: 
 export const placeOfDepartment = (department: string, picked: { readonly code: string; readonly name: string } | null = null): string => placeText(picked ? `${department}${BEHIND}${placeOfStation(picked)}` : department)!
 
 /** What a call shows in the place of a station: its short name and its line under it. */
-const SHOWN: Readonly<Record<ReaderLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string }>> = Object.freeze({
-  en: { unknown: 'Place not known', ask: 'Ask the person', said: 'Said by the person', basket: 'With the basket' },
-  it: { unknown: 'Luogo non noto', ask: 'Chiedi alla persona', said: 'Detto dalla persona', basket: 'Con il cesto' },
+const SHOWN: Readonly<Record<ReaderLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string; readonly maybe: string }>> = Object.freeze({
+  en: { unknown: 'Place not known', ask: 'Ask the person', said: 'Said by the person', basket: 'With the basket', maybe: 'called again from a phone: maybe near {place}' },
+  it: { unknown: 'Luogo non noto', ask: 'Chiedi alla persona', said: 'Detto dalla persona', basket: 'Con il cesto', maybe: 'ha richiamato da un telefono: forse vicino a {place}' },
   // Draft words: a native reader checks them.
-  ur: { unknown: 'جگہ معلوم نہیں', ask: 'اس شخص سے پوچھیں', said: 'اس شخص نے بتایا', basket: 'ٹوکری کے ساتھ' },
+  ur: { unknown: 'جگہ معلوم نہیں', ask: 'اس شخص سے پوچھیں', said: 'اس شخص نے بتایا', basket: 'ٹوکری کے ساتھ', maybe: 'فون سے دوبارہ بلایا: شاید {place} کے پاس' },
 })
 
 /** A department with its names: the place a sender tapped is one of them, in the language the company keeps. */
@@ -85,6 +85,12 @@ export function placeShown(place: string | null, locale: ReaderLocale, basket: s
   return basket === null ? { code: words.unknown, name: words.ask } : { code: basket, name: words.basket }
 }
 
+/**
+ * The station of a call sent from it. A person hurt who called again from a phone whose department was picked before may still be there, or may
+ * not: nobody can know, so both are said (`maybe`: that department, in the reader's language).
+ */
+export const stationShown = (station: string, maybe: string | null, locale: ReaderLocale): string => (maybe === null ? station : `${station}${BEHIND}${SHOWN[locale].maybe.replace('{place}', maybe)}`)
+
 // ---- how it is told where no page shows it: the bell, the mail, the push ----------------------------------------------------------
 
 /** STATION: "from station SEW-01"; NEAR: "near Stitching"; BASKET: "about basket B-0431"; TEAM: "of team A"; UNKNOWN: "place not known". */
@@ -97,7 +103,7 @@ export type ToldPlace = (typeof TOLD_PLACES)[number]
  */
 export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: ReaderLocale): { readonly told: ToldPlace; readonly label: string } {
   if (call.team !== null) return { told: 'TEAM', label: call.team }
-  if (!call.standsElsewhere) return { told: 'STATION', label: call.stationCode }
+  if (!call.standsElsewhere) return { told: 'STATION', label: stationShown(call.stationCode, call.place, locale) }
   if (call.place !== null) return { told: 'NEAR', label: call.place }
   return call.basket === null ? { told: 'UNKNOWN', label: placeShown(null, locale).code } : { told: 'BASKET', label: call.basket }
 }

@@ -17,9 +17,11 @@
     "BASKET": "Con il cesto {name}",
     "UNKNOWN": "Posto non ancora detto"
   },
+  "moved": "Adesso è in un altro posto. Non è più qui: {name}.",
   "act": {
     "coming": "Arrivo",
     "here": "Sono qui",
+    "withThem": "Sì, sono con la persona",
     "cannot": "Non posso venire",
     "ok": "OK",
     "solved": "Risolto",
@@ -30,8 +32,10 @@
   },
   "youCome": "Chi chiama legge: stai arrivando.",
   "youHere": "Chi chiama legge: sei qui.",
+  "again": "Ha chiamato di nuovo. Sei lì? Premi ancora “Sono qui”.",
   "youTook": "Chi chiede legge: lo hai preso tu.",
   "notKnownYet": "Chi chiama non sa ancora che stai arrivando.",
+  "askHere": "Sei accanto alla persona ferita adesso?",
   "askHelped": "La persona è stata aiutata?",
   "helpedMeans": "Dopo “Sì” non viene più nessuno.",
   "nobodyCame": "Non è ancora arrivato nessuno.",

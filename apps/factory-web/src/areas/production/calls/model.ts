@@ -222,6 +222,9 @@ export function closeHeld(call: Pick<Call, 'open'>, state: StepState): string | 
   return state.busy ? 'held.busy' : null
 }
 
+/** The person hurt called again from another place: this call was closed by the system, and led to the new one. */
+export const isMoved = (call: Pick<Call, 'outcome'>): boolean => call.outcome?.recordType === 'HelpCall'
+
 /** Why "Open a maintenance job" is held for a machine call, or null; it is offered on machine and maintenance calls. */
 export function jobHeld(record: Pick<CallRecord, 'outcome' | 'type'>, canNameOutcome: boolean, can: Pick<CallsCan, 'plantJobs' | 'answer'>, busy: boolean): string | null {
   if (!can.answer) return 'held.noAnswer'

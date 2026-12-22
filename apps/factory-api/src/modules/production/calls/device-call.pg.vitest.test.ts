@@ -10,6 +10,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { DEVICE_COOKIE } from '../../../platform/auth/floor/cookies'
 import { floorHash, mintSiteToken } from '../../../platform/auth/floor/tokens'
 import { Browser, startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { runCallEscalation } from './escalation'
 
 /**
  * A person is hurt and nobody is signed in on the device: the enrolled device calls by itself, through the app's real routes and with its
@@ -60,7 +61,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await h?.close()
 })
-beforeEach(() => replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() - interval '2 hours', "sentAt" = "sentAt" - interval '3 hours' WHERE "tenantId" = $1 AND status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [T]))
+const closeAll = () => replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() - interval '2 hours', "sentAt" = "sentAt" - interval '3 hours' WHERE "tenantId" = $1 AND status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [T])
+beforeEach(closeAll)
 
 describe('nobody is signed in, and a person is hurt', () => {
   it('the device calls by itself: the call names nobody, is of its own site, and stands where the device stands', async () => {
@@ -87,7 +89,7 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect(await open()).toHaveLength(1)
     expect(await admin(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1`, [sent.body.call.id])).toEqual([{ cause: 'PRESSED' }])
     // An old one that nobody closed gives way to a new call.
-    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '4 days', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = $1`, [sent.body.call.id])
+    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '4 days', "createdAt" = now() - interval '4 days', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = $1`, [sent.body.call.id])
     const today = await tablet.post(URL, press())
     expect(today.status).toBe(201)
     expect((await open()).map((call) => call.id)).toEqual([today.body.call.id])
@@ -105,9 +107,27 @@ describe('nobody is signed in, and a person is hurt', () => {
     const then = await placeOf((await tablet.post(URL, { ...press(), occurredAt: ago(15).toISOString() })).body.call.id)
     expect(department!.names).toContain(then.place)
     expect(then.workerId).toBeNull()
-    // Closed two hours ago: one closed just now is told on the page, also in the steps after this one.
-    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() - interval '2 hours', "sentAt" = "sentAt" - interval '3 hours' WHERE "deviceId" = $1 AND status = 'SENT'`, [devices.loose])
+    await closeAll()
     expect((await placeOf((await tablet.post(URL, press())).body.call.id)).place).toBeNull()
+  })
+
+  it('a tablet whose clock is twenty minutes slow: every press rings, and nobody there rings every two minutes', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const slow = () => new Date(Date.now() - 20 * 60_000).toISOString()
+    const pressSlow = () => tablet.post(URL, { ...press(), occurredAt: slow(), sentAt: slow() })
+    const { id } = (await pressSlow()).body.call
+    const [row] = await admin<{ late: number }>(`SELECT extract(epoch FROM now() - "sentAt")::int AS late FROM "HelpCall" WHERE id = $1`, [id])
+    expect(row!.late).toBeLessThan(60)
+    const rings = async () => (await admin<{ cause: string }>(`SELECT payload->>'cause' AS cause FROM "OutboxEvent" WHERE type = 'help_call.rung' AND subject = $1 ORDER BY "occurredAt", id`, [id])).map((event) => event.cause)
+    const back = () => replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '3 minutes', "createdAt" = "createdAt" - interval '3 minutes', "rungAt" = "rungAt" - interval '3 minutes', "pressedAgainAt" = "pressedAgainAt" - interval '3 minutes' WHERE id = $1`, [id])
+    for (let time = 1; time < 5; time++) {
+      await back()
+      expect(await pressSlow()).toMatchObject({ status: 200, body: { call: { id } } })
+      expect(await rings()).toEqual(Array.from({ length: time }, () => 'PRESSED'))
+    }
+    await back()
+    await runCallEscalation({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never })
+    expect((await rings()).at(-1)).toBe('TIME')
   })
 
   it('ten presses of ten devices in one moment, and two of one: each device has its one call', async () => {

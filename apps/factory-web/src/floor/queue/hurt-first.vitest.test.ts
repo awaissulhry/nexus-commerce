@@ -18,8 +18,10 @@ function office(how: (sent: Sent) => 'answers' | 'hangs' | 'fails' | 'signedOut'
   const alone: string[] = []
   const request = async <T,>(method: HttpMethod, path: string, options: RequestOptions<T> = {}): Promise<T> => {
     if (path === '/production/calls/device/hurt' && method === 'POST') {
-      const { clientEventId } = options.body as { clientEventId: string }
-      expect(Object.keys(options.body as object).sort()).toEqual(['clientEventId', 'occurredAt'])
+      const { clientEventId, sentAt } = options.body as { clientEventId: string; sentAt: string }
+      expect(Object.keys(options.body as object).sort()).toEqual(['clientEventId', 'occurredAt', 'sentAt'])
+      // The clock of this device now: the office puts a wrong one right.
+      expect(sentAt).toBe(new Date().toISOString())
       alone.push(clientEventId)
       return { call: { id: `call-${clientEventId}` } } as T
     }
