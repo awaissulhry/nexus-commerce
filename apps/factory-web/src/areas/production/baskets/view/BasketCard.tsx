@@ -1,13 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Clock, Hourglass, Package, Pause, Pin, Play, TriangleAlert } from 'lucide-react'
+import { CalendarDays, Clock, Hourglass, Package, Pause, Pin, Play, TriangleAlert, UserX } from 'lucide-react'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BoardCard } from '../api'
-import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, cardWhoOf, hasProblem, isLate, type CardState } from '../model'
+import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, cardWhatWithSize, cardWhoOf, hasProblem, isLate, nearDayOf, type CardState } from '../model'
 import { basketNameOf } from '../../../../lib/production/basket-name'
 import { lateKeyOf } from '../../../../lib/production/late'
 import { basketTeamsOf } from '../../../../lib/production/basket-teams'
@@ -44,7 +45,8 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
   const look = STATE_LOOK[state]
   const tone: DepartmentTone = ready ? 'emerald' : departmentToneOf(card.step?.department?.tone)
   const picture = cardPictureOf(card.code, card.bundleId, card.picture)
-  const what = cardWhatOf(card, (count) => t('card.pieces', { count }))
+  const what = cardWhatWithSize(cardWhatOf(card, (count) => t('card.pieces', { count })), card.size, (size) => t('card.size', { size }))
+  const near = nearDayOf(card, businessDate(new Date()))
   return (
     <button type="button" className={`fw-bb-card ${departmentToneClass(tone)}`} data-problem={hasProblem(card) || undefined} onClick={() => onOpen(card)} aria-label={t('card.open', { code: basketNameOf(card.code) })}>
       <RecordPicture source="basket" recordId={card.bundleId} number={card.code} picture={picture?.picture ?? null} held={picture?.held ?? null} size="line" />
@@ -72,8 +74,19 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
             {t('card.problem')}
           </BoardFlag>
         ) : null}
+        {/* The day is over (red) and "the floor says it will be late" (yellow) are two things, in two colours and two words. */}
+        {card.nobody ? (
+          <BoardFlag tone="yellow" icon={<UserX />}>
+            {t('card.nobody')}
+          </BoardFlag>
+        ) : null}
+        {near ? (
+          <BoardFlag tone="yellow" icon={<CalendarDays />}>
+            {t(`card.${near}`)}
+          </BoardFlag>
+        ) : null}
         {isLate(card) ? (
-          <BoardFlag tone="red" icon={<Clock />}>
+          <BoardFlag tone={card.lateBy?.why === 'FLOOR_SAYS' ? 'yellow' : 'red'} icon={<Clock />}>
             {card.lateBy ? t(lateKeyOf('card', card.lateBy), { count: card.lateBy.days }) : t('card.late')}
           </BoardFlag>
         ) : null}

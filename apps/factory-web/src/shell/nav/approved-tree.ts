@@ -200,6 +200,8 @@ export const OFFICE: readonly TreeArea[] = [
         pages: [
           // owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): the order workflow prototype's four first, in its order
           // (Baskets board · Teams · Order structures · Chains; Order structures moved up from Settings), then the rest as before.
+          // Production's four tabs open with Now (what waits, why, who has it).
+          { id: 'production.now', title: 'Now', titleIt: 'Adesso', wave: 'owr', href: '/production/now' },
           { id: 'production.baskets', title: 'Baskets board', titleIt: 'Tabellone dei cesti', wave: 'owb', href: '/production/baskets' },
           { id: 'production.teams', title: 'Teams', titleIt: 'Squadre', wave: 'owb', href: '/production/teams' },
           { id: 'production.orderStructures', title: 'Order structures', titleIt: 'Strutture d’ordine', wave: 'owb', href: '/production/order-structures' },

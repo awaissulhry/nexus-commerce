@@ -9,6 +9,7 @@ import { departmentToneClass } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../list-frame/filters/model'
+import { ProductionTabs } from '../../_shared/view/ProductionTabs'
 import type { BoardCard } from '../api'
 import { BASKETS_NAMESPACE, type BoardColumn } from '../model'
 import { PageBand } from '../parts/PageBand'
@@ -52,6 +53,8 @@ export function BoardView({ model, actions }: { model: BoardModel; actions: Boar
   return (
     <div className="fw-bb-page">
       <PageBand title={t('board.title')} line={t('board.line')} info={<InfoTip tip={t('board.keys')} />} />
+
+      <ProductionTabs active="baskets" count={model.state === 'ready' && model.f === '' ? model.columns.reduce((sum, column) => sum + column.cards.length, 0) : null} />
 
       <ListFilterBar filter={bar} />
 

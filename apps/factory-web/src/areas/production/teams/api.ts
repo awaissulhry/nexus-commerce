@@ -74,8 +74,8 @@ const seg = (value: string): string => encodeURIComponent(value)
 
 export const getOrderTeams = (api: ApiClient, orderId: string, signal?: AbortSignal) => api.get(`/production/orders/${seg(orderId)}/teams`, { schema: orderTeamsSchema, signal })
 
-export const putOrderTeams = (api: ApiClient, orderId: string, body: { version: number; rows: readonly OrderTeamPut[]; why?: string }) =>
-  api.request('PUT', `/production/orders/${seg(orderId)}/teams`, { body, schema: orderTeamsSchema, idempotencyKey: newIdempotencyKey() })
+export const putOrderTeams = (api: ApiClient, orderId: string, body: { version: number; rows: readonly OrderTeamPut[]; why?: string }, key: string = newIdempotencyKey()) =>
+  api.request('PUT', `/production/orders/${seg(orderId)}/teams`, { body, schema: orderTeamsSchema, idempotencyKey: key })
 
 /** owr-s3-fin2 (finish audit row 17; teams.js:152): ONE press — no why. */
 export const askAnotherTeam = (api: ApiClient, orderId: string) =>

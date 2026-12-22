@@ -14,6 +14,7 @@ import { rightRef } from '../../../../lib/i18n/rights'
 import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { useListSearch } from '../../../../list-frame/search/use-list-search'
+import { ProductionTabs } from '../../_shared/view/ProductionTabs'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { HistoryRow } from '../api'
 import { ACT_TONE, actWords, basketWords, byWords, departmentOf, hiddenSites, HISTORY_NAMESPACE, HISTORY_RIGHT, historyWord, isTeamAct, noteWords, personWords, shortNamesOf, type ShortNames } from '../model'
@@ -84,6 +85,7 @@ export function HistoryView({ model, actions }: { readonly model: HistoryModel; 
   return (
     <div className="fw-wh">
       <PageBand title={t('head.title')} line={t('head.line')} />
+      <ProductionTabs active="history" />
       {model.cut ? <Banner tone="warning" title={t('list.cut')} /> : null}
       <ListFrame<HistoryRow>
         label={t('list.table')}

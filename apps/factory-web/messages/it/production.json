@@ -1477,9 +1477,9 @@
     }
   },
   "late": {
-    "dayOver_one": "{count} giorno oltre",
-    "dayOver_other": "{count} giorni oltre",
-    "floorSays_one": "Il reparto dice {count} giorno",
-    "floorSays_other": "Il reparto dice {count} giorni"
+    "dayOver_one": "{count} giorno di ritardo",
+    "dayOver_other": "{count} giorni di ritardo",
+    "floorSays_one": "sarà in ritardo: {count} giorno",
+    "floorSays_other": "sarà in ritardo: {count} giorni"
   }
 }

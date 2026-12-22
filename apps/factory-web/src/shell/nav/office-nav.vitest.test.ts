@@ -89,7 +89,7 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
       ['home', ['home-today', 'home-approvals', 'home-tasks', 'home-notifications']],
       // owb-: Baskets board, Teams, Order structures and Chains read workorders.view too, built in the lane; owb-fl-lm9 (LM look row 28):
       // they come first, in the prototype's order, and the other pages follow in today's order.
-      ['production', ['production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
+      ['production', ['production-now', 'production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
     ])
   })
 

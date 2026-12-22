@@ -523,6 +523,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W2b-56: Production › Dispatch (SCR-138) and its print window (a new tab, no navigation row).
   '/production/dispatch',
   // owb- S5 (fl9): Production › Baskets board and Chains (flipped from DECLARED_PAGES at the land).
+  '/production/now',
   '/production/baskets',
   '/production/chains',
   '/production/history', // S5 N26

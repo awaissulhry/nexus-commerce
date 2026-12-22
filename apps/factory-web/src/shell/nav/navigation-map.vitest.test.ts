@@ -244,6 +244,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/production/bundles': 'production.bundles.view', // GET /production/bundles (B-W2b-59)
       '/production/dispatch': 'production.dispatch.view', // GET /production/dispatch/board (B-W2b-56)
       '/production/history': 'production.dispatch.view', // GET /production/history (S5 N26)
+      '/production/now': 'workorders.view', // GET /production/now
       '/production/baskets': 'workorders.view', // GET /production/baskets/board (owb-fl4, fl9)
       '/production/chains': 'workorders.view', // GET /production/chains (owb-fl4, fl9)
       '/production/teams': 'workorders.view', // GET /production/teams/board (owb-ss7)
@@ -975,13 +976,13 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
 
 // ── owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): Production's menu opens with the prototype's four ──
 describe('Production opens with the order workflow prototype\'s four; Baskets board declares its number (owb-fl-lm9)', () => {
-  it('Baskets board · Teams · Order structures · Chains first, every other page after them; the first three carry a badge (owr-b-4)', () => {
+  it('Now, then Baskets board · Teams · Order structures · Chains first, every other page after them; the first three carry a badge (owr-b-4)', () => {
     const production = OFFICE_NAV.areas.find((area) => area.id === 'production')!
     const rows = production.sections!.flatMap((section) => section.items)
-    expect(rows.slice(0, 4).map((item) => item.id)).toEqual(['production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
-    expect(production.sections![0]!.items.slice(4).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch', 'production-history'])
+    expect(rows.slice(0, 5).map((item) => item.id)).toEqual(['production-now', 'production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
+    expect(production.sections![0]!.items.slice(5).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch', 'production-history'])
     // Nothing is lost (plan § 5 E): every page of the area keeps its row.
-    expect(rows).toHaveLength(17)
+    expect(rows).toHaveLength(18)
     // owr-b-4 (prototype pageCount 'board', 'teams', 'rules'): Teams = no team yet, Order structures = rules never used; Chains none.
     expect(rows.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
       ['production-baskets', 'production.baskets.onBoard'],

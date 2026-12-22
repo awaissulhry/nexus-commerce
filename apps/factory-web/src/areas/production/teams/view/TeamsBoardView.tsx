@@ -19,6 +19,7 @@ import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFil
 import { listFilter } from '../../../../list-frame/filters/model'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip'
 import { PageBand } from '../../../people/structure/parts/PageBand'
+import { ProductionTabs } from '../../_shared/view/ProductionTabs'
 import type { BoardDept } from '../api'
 import { BOARD_NS, markToneOf, markWordsOf, orderHref, type BoardModel, type CardModel, type ColumnModel, type Mark, type MarkCode, type MemberModel, type TeamsRights, type Words } from '../model'
 import '../../../../lib/department/department.css'
@@ -102,6 +103,7 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
   return (
     <div className="fw-tm" ref={room.ref}>
       <PageBand title={t('head.title')} meta={<span>{t('head.subtitle')}</span>} />
+      <ProductionTabs active="teams" />
 
       <div className={`fw-fs-ans ${board && board.noTeam > 0 ? 't-yellow' : 't-emerald'}`}>
         <span className="fw-fs-ans-i" aria-hidden>
