@@ -290,7 +290,7 @@ const officePackage = output({
   warnings: z.array(output({ code: z.enum(PACKAGE_WARNINGS), order: output({ id: id(), number: z.string() }).nullable(), value: z.string().nullable() })),
   /** What the main button does now (a change goes with every way the app proposes, unless the office takes one off): yes as asked, yes with the app's pick, or a change the customer must agree to. */
   main: z.enum(['YES', 'YES_WITH', 'SEND_CHANGE', 'PICK']).nullable(),
-  shipments: z.array(output({ shipmentId: id(), number: z.string(), status: z.string(), place: z.enum(PACKAGE_PLACES), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), packer: packer.nullable(), boxes: officeBoxesView.nullable() })),
+  shipments: z.array(output({ shipmentId: id(), number: z.string(), status: z.string(), place: z.enum(PACKAGE_PLACES), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), boxed: z.number().int(), packer: packer.nullable(), boxes: officeBoxesView.nullable() })),
   /** The packing bench proposes something else for a line. */
   proposal: output({ stepId: id(), by: z.string().nullable(), byHidden: z.boolean(), words: z.string().nullable(), at: instant(), lines: z.array(output({ lineId: id(), ...answerOut })) }).nullable(),
   /** The customer changed its ask after the last answer: only what is new. */

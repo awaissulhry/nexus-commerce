@@ -160,9 +160,9 @@ describe('a package', () => {
     expect(picksOf(pack(), { hoodie: 'never offered' })).toEqual([])
   })
   it('the invoice has what leaves: said when another piece goes instead, not when the customer waits', () => {
-    expect(invoiceNote(pack(), {})).toEqual({ sent: 'Club jacket, L', later: 'Team hoodie, L' })
+    expect(invoiceNote(pack(), {})).toEqual({ sent: 'Club jacket Black, L', later: 'Team hoodie Black, L' })
     expect(invoiceNote(pack(), { hoodie: 'way-wait' })).toBeNull()
-    expect(invoiceNote(agreed(), {})).toEqual({ sent: 'Club jacket, L', later: 'Team hoodie, L' })
+    expect(invoiceNote(agreed(), {})).toEqual({ sent: 'Club jacket Black, L', later: 'Team hoodie Black, L' })
   })
   it('one act for each state', () => {
     const base = agreed()
@@ -225,7 +225,7 @@ describe('drawn', () => {
     const html = views('en').changed!
     expect(html).toContain('The factory changed 1 thing')
     expect(html.match(/type="radio"/g)).toHaveLength(3)
-    expect(html).toContain('Each piece keeps its price. The next invoice has the Club jacket, L, the Team hoodie, L come later.')
+    expect(html).toContain('Each piece keeps its price. The next invoice has the Club jacket Black, L, the Team hoodie Black, L come later.')
     expect(html).not.toContain('nothing on your invoice')
   })
   const page = (value: ReturnType<typeof pack>) => draw(createElement(PackageView, { words: wordsFor('en'), prefix: '/p/SEED', pack: value, chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')

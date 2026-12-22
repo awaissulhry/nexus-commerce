@@ -415,7 +415,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     }),
     warnings: open ? warningsOf(fact, own, lines) : [],
     main: pack.state !== 'ASKED' ? null : mainAct(outlooks),
-    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
+    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed, packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
     proposal: proposal?.picture
       ? { stepId: proposal.id, ...(({ name, hidden }) => ({ by: name, byHidden: hidden }))(byOf(proposal)), words: proposal.words, at: toUtcIso(proposal.at), lines: proposal.picture.lines.filter((line) => line.answeredBy === 'FLOOR' && line.answer !== null && changedByBench(line, lines)).map((line) => ({ lineId: line.id, ...answerView(line) })) }
       : null,

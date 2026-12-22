@@ -105,7 +105,9 @@
     "BENCH": "{name} lo propone al banco di imballaggio.",
     "BENCH_hidden": "Lo propone il banco di imballaggio.",
     "noRight": "Chiedi a Vendite, al responsabile di produzione o al magazzino di rispondere.",
-    "packRight": "Chiedi al magazzino di prepararlo."
+    "packRight": "Chiedi al magazzino di prepararlo.",
+    "PART_one": "{count} scatola su {all} è imballata.",
+    "PART_other": "{count} scatole su {all} sono imballate."
   },
   "bench": {
     "title": "Il banco di imballaggio propone altro",

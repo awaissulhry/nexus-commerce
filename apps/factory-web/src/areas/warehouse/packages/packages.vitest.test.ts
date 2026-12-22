@@ -125,6 +125,17 @@ describe('drawn', () => {
     expect(card(toPack({ ...lost, unbilled: 0 }))).not.toContain('on no shipment')
     expect(card(toPack())).not.toContain('on no shipment')
   })
+  it('says it is packed only while somebody has it open or a piece lies in the box; a label alone packs nothing', () => {
+    const [box] = toPack().shipments
+    const at = (more: object) => card(toPack({ stage: 'PACKING', shipments: [{ ...box!, status: 'DRAFT', stage: 'PACKING', packer: null, boxed: 0, ...more }] }))
+    expect(at({})).toContain('Nothing is packed yet.')
+    expect(at({})).not.toContain('it is packed now')
+    expect(at({ boxed: 1 })).toContain('it is packed now')
+    expect(at({ packer: { name: null, hidden: true, mine: false } })).toContain('it is packed now')
+    expect(at({ packer: { name: 'Pia Seed', hidden: false, mine: false } })).toContain('Pia Seed packs it')
+    const two = card(toPack({ stage: 'PACKING', shipments: [{ ...box!, status: 'PACKED', stage: 'PACKING', packer: null, boxed: 2 }, { ...box!, shipmentId: 'other', status: 'DRAFT', stage: 'WAITS', packer: null, boxed: 0 }] }))
+    expect(two).toContain('1 of 2 boxes is packed.')
+  })
   it('a picture of a stored file is drawn through this app, never by its bare address', () => {
     const [suit] = pack().lines
     const html = card(pack({ lines: [{ ...suit!, piece: { ...suit!.piece, picture: { url: '/local-files?token=seed', expiresAt: '2027-01-01T00:00:00.000Z' } } }] }))
