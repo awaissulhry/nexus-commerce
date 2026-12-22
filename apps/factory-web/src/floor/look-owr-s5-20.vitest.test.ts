@@ -115,23 +115,16 @@ describe('step 3 — the chat list: the search box a filled grey pill; on the ph
   })
 })
 
-describe('step 4 — the composer: "Write a message" on ONE line at 390; the @ drawn pressed while its choice is open (S5-3 (3), S5-5 (1))', () => {
+describe('step 4 — the composer: "Write a message" on ONE line at 390; four controls', () => {
   const css = src('./chat/chat.css')
-  const model = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', mention: null, floorKind: null, replyTo: null, roles: false, online: true, busy: false, said: null, ...extra })
+  const model = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', replyTo: null, online: true, busy: false, said: null, ...extra })
   const drawComposer = (extra: Partial<ComposerModel>) => draw(createElement(Composer, { model: model(extra), t: chatWords().t, onAction: () => undefined }), ['floor-chat', 'record-thread-composer', 'chat-panel'])
 
-  it('the @ says it is pressed while the choice is open (and while one is picked); plain otherwise', () => {
-    expect(drawComposer({ roles: true })).toMatch(/fw-fchat-atb"[^>]*aria-pressed="true"/)
-    expect(drawComposer({ mention: 'DESIGNER' })).toMatch(/fw-fchat-atb"[^>]*aria-pressed="true"/)
-    expect(drawComposer({})).toMatch(/fw-fchat-atb"[^>]*aria-pressed="false"/)
-  })
-
-  // Pin moved (owr-s5-24 steps 10 + 10b, to the new truth): the pressed look written straight from P v2.css:802-803 on DS tokens; the DS
-  // chip's `--nds-fchip-on-*` are re-pointed by the portal and the office kit only (BASE's pin portal/shell/pressed-chip.vitest).
-  it('the pressed look is the prototype\'s (primary soft ground, primary line and colour, a 3 px ring), one class above S1\'s plain round button', () => {
-    expect(css).toContain(".fw-fchat .fw-fchat-kinds > .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
-    expect(css).not.toContain('--nds-fchip-on-')
-    expect(css).not.toContain(".fw-fchat .fw-fchat-atb[aria-pressed='true'] {")
+  it('nobody chooses a kind of message or a person first: the camera, the words, the hand, the voice', () => {
+    const html = drawComposer({})
+    expect(html).not.toMatch(/fw-fchat-atb|fw-fchat-kinds/)
+    expect(html.match(/fw-fchat-round/g)).toHaveLength(2)
+    expect(css).not.toContain('fw-fchat-atb')
   })
 
   it('"Write a message" never wraps (one line, cut with …); the phone\'s chat page keeps 8 px round it so the box is not narrowed', () => {

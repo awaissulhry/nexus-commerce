@@ -98,25 +98,19 @@
     "fileHeld": "The file is not ready yet.",
     "openFile": "Open the file: {type}",
     "waitsOffice": "Waits for the office",
-    "paperWaits": "This paper waits for the office. The customer gets it after the office checks it."
+    "paperWaits": "This paper waits for the office. The customer gets it after the office checks it.",
+    "speed": "Speed {speed}×. Press for {next}×"
   },
   "composer": {
     "box": "Write a message",
     "send": "Send",
     "photo": "Send a photo",
     "voice": "Record a voice message",
-    "mention": "Mention the designer or the team leader",
-    "noMention": "No mention",
     "photoTitle": "A photo for {chat}",
     "needsNetwork": "Needs the network",
     "empty": "Write something first",
     "waiting": "No network: the message is saved here and goes when the network is back.",
     "sent": "Sent.",
-    "asked": {
-      "DESIGNER": "Sent. The designer is asked.",
-      "TEAM_LEADER": "Sent. The team leader is asked."
-    },
-    "askedAlready": "Sent. The ask was open already.",
     "failed": "It could not be sent. Try again.",
     "busy": "Sending… wait a moment.",
     "recording": "Recording…",
@@ -125,12 +119,12 @@
     "micFailed": "The microphone could not be used. Allow it in the browser and try again.",
     "voiceOffline": "No network: a voice message needs the network.",
     "boxShort": "Write…",
-    "kindLabel": "What it is",
     "file": "Send a file",
     "fileOffline": "No network: a file needs the network.",
     "replyTo": "Reply to {who}",
     "noReply": "Do not reply to it",
-    "closed": "The office closed this chat. You can still read it."
+    "closed": "The office closed this chat. You can still read it.",
+    "hand": "Ask for help"
   },
   "role": {
     "DESIGNER": "Designer",
@@ -166,8 +160,24 @@
     "TEXT": "Text"
   },
   "kind": {
-    "MESSAGE": "Message",
     "UPDATE": "Update",
     "QUESTION": "Question"
+  },
+  "answer": {
+    "label": "Answer with one tap",
+    "ok": "OK",
+    "later": "Later",
+    "problem": "Problem",
+    "saidOK": "You said OK.",
+    "saidLATER": "You said later.",
+    "undo": "Undo",
+    "failed": "It could not be said. Try again."
+  },
+  "del": {
+    "ask": "Delete your message for everyone?",
+    "yes": "Delete",
+    "no": "Keep it",
+    "done": "Your message is deleted.",
+    "failed": "It could not be deleted. Try again."
   }
 }

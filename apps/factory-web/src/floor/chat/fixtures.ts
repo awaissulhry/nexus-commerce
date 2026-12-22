@@ -60,7 +60,7 @@ export const ROWS: FloorChatRow[] = [
 const SEEN = { everybody: { at: ago(30), id: null }, [BASKET_ID]: { at: ago(20), id: null } }
 const COUNTED = { everybody: { lastAt: ago(12), count: 2 }, [BASKET_ID]: { lastAt: ago(4), count: 1 } }
 
-const composer = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', mention: null, floorKind: null, replyTo: null, roles: false, online: true, busy: false, said: null, ...extra })
+const composer = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', replyTo: null, online: true, busy: false, said: null, ...extra })
 
 /** Session 5 (design floor-chats): two chats with the brand (one the office closed), the team's room, the factory's. */
 export const ALL_ROWS: FloorChatRow[] = [
@@ -140,6 +140,9 @@ function FloorChatCaseView({ model }: { model: FloorChatCase }) {
   return createElement(I18nProvider, { locale: 'en', messages: messagesFor('ur', ['floor', 'floor-chat', 'floor-help2', 'floor-machine', ...SHARED_NAMESPACES]) }, createElement('div', { dir: 'rtl', lang: 'ur' }, view))
 }
 
+/** The team leader asks for something: the newest message is somebody else's. */
+const ASKED: FloorMessage[] = [...TALK, message(13, { at: ago(1), face: 'WORKER', name: 'Tilde Demo', text: 'Finish it first, please. It leaves today.' })]
+
 export const CASES = {
   list: page(),
   empty: page({ rows: [chatRow('EVERYBODY')], seen: {}, counted: {} }),
@@ -167,9 +170,13 @@ export const CASES = {
   mention: page({
     chat: chat({
       messages: [...TALK, message(12, { face: 'YOU', text: 'Is the logo on the front or on the back?', mention: 'DESIGNER' })],
-      composer: composer({ roles: true, mention: 'TEAM_LEADER', text: 'The basket needs a second pair of hands.' }),
+      composer: composer({ text: 'The basket needs a second pair of hands.' }),
     }),
   }),
+  // Somebody else spoke last: OK · Later · Problem; then "You said OK." with Undo, and one's own message asked about before it is deleted.
+  answers: page({ chat: chat({ messages: ASKED, since: null }) }),
+  saidOk: page({ chat: chat({ messages: ASKED.map((one) => (one.id === ASKED[ASKED.length - 1]!.id ? { ...one, oks: { ok: 2, later: 1, mine: 'OK' as const } } : one)), since: null, composer: composer({ said: { tone: 'success', words: 'You said OK.', undoOk: ASKED[ASKED.length - 1]!.id } }) }) }),
+  deleting: page({ chat: chat({ since: null, composer: composer({ deleting: TALK[TALK.length - 1]!.id }) }) }),
   offline: page({
     chat: chat({
       waiting: [{ clientEventId: 'demo-waiting-0001', key: BASKET_ID, text: 'Sleeves are done, the basket goes to stitching.', mention: null, at: ago(1) }],
@@ -188,8 +195,8 @@ export const CASES = {
   findVoice: page({ chat: chat({ find: { q: '', kind: 'VOICE', from: null }, search: { for: searchKeyOf({ q: '', kind: 'VOICE' }, BASKET_ID), state: 'ready', results: FOUND_VOICE } }) }),
   // Session 5 (N23 N24)
   parts: page({ rows: ALL_ROWS, seen: { ...SEEN, [BRIDGE_KEY]: { at: ago(30), id: null } }, counted: { ...COUNTED, [BRIDGE_KEY]: { lastAt: ago(3), count: 2 } } }),
-  brand: page({ rows: ALL_ROWS, chat: chat({ key: BRIDGE_KEY, messages: BRAND_TALK, since: null, composer: composer({ floorKind: 'UPDATE' }) }) }),
-  brandReply: page({ rows: ALL_ROWS, chat: chat({ key: BRIDGE_KEY, messages: BRAND_TALK, since: null, composer: composer({ floorKind: 'QUESTION', text: 'On the left side too?', replyTo: { id: BRAND_TALK[0]!.id, face: 'CUSTOMER', name: 'Bianca Demo', text: BRAND_TALK[0]!.text } }) }) }),
+  brand: page({ rows: ALL_ROWS, chat: chat({ key: BRIDGE_KEY, messages: BRAND_TALK, since: null, composer: composer() }) }),
+  brandReply: page({ rows: ALL_ROWS, chat: chat({ key: BRIDGE_KEY, messages: BRAND_TALK, since: null, composer: composer({ text: 'On the left side too?', replyTo: { id: BRAND_TALK[0]!.id, face: 'CUSTOMER', name: 'Bianca Demo', text: BRAND_TALK[0]!.text } }) }) }),
   brandClosed: page({ rows: ALL_ROWS, chat: chat({ key: CLOSED_BRIDGE_KEY, messages: BRAND_TALK.slice(0, 2), since: null }) }),
   team: page({ rows: ALL_ROWS, chat: chat({ key: TEAM_KEY, messages: [message(40, { at: ago(40), face: 'YOU', text: 'Line 2 starts with the small sizes.', floorKind: 'UPDATE' }), message(41, { at: ago(18), face: 'WORKER', name: 'Omar Demo', text: 'Molding is free now' })], since: null }) }),
 } satisfies Record<string, FloorChatViewModel>
@@ -206,7 +213,10 @@ export const designScreen = defineDesignScreen<FloorChatCase>({
     { id: 'everybody', label: 'Floor · everybody: no Open the basket', model: { view: CASES.everybody } },
     { id: 'voice', label: 'A voice message (its length, 0:06), and one still checked (held)', model: { view: CASES.voice }, note: 'owr-s5-9: the bubble says the length the store kept until the sound loads its own (prototype chat.js:56).' },
     { id: 'photo', label: 'A photo with words, and one still checked (held)', model: { view: CASES.photo } },
-    { id: 'mention', label: '@ Designer on a bubble; the @ list open, @ Team leader picked', model: { view: CASES.mention }, note: 'From a basket\'s chat the @ also sends today\'s ask; on Floor · everybody it is the chip alone.' },
+    { id: 'mention', label: '@ Designer on an older bubble; words in the box: Send stands where the voice stood', model: { view: CASES.mention } },
+    { id: 'answers', label: 'Somebody else spoke last: OK · Later · Problem, one tap each', model: { view: CASES.answers } },
+    { id: 'said-ok', label: '"You said OK." with Undo; "OK · 2" and "Later" under the bubble, nobody named', model: { view: CASES.saidOk } },
+    { id: 'deleting', label: 'One\'s own message: asked before it is deleted for everyone', model: { view: CASES.deleting } },
     { id: 'offline', label: 'No network: a text waits on the phone; the camera is held (needs the network), the microphone says so on a tap', model: { view: CASES.offline } },
     { id: 'find', label: 'Search in this chat: "thread" (the server finds over the whole chat)', model: { view: CASES.find } },
     { id: 'recording', label: 'A voice message records: the strip in the row\'s place (red dot, Recording…, bars, ×, Send)', model: { view: CASES.recording }, note: 'Prototype chat.js:140. 2 taps: the microphone, then Send. × or Esc deletes it.' },
@@ -218,13 +228,14 @@ export const designScreen = defineDesignScreen<FloorChatCase>({
     { id: 'older', label: 'A chat with older messages: no line about them; scrolling to the top reads them, the place stays', model: { view: CASES.older }, note: 'owr-s5-8: GET …/messages?before=. A jump to an old message reads older pages until it is there (at most 10).' },
     { id: 'gate-off', label: 'The gate OFF: a link from before says it is not on here (no tab, the basket keeps Notes)', model: { view: CASES.off } },
     { id: 'parts', label: 'Session 5: the list in three parts — brand chats (one closed), my team, the factory', model: { view: CASES.parts }, note: 'Design floor-chats. A chat with the brand says the customer CODE, never the name.' },
-    { id: 'brand', label: 'Session 5: a chat with the brand — the banner, Update · Question, a paper waits for the office', model: { view: CASES.brand }, note: 'Design floor-bridge. The brand\'s paper says only that there is one until the office shares it.' },
-    { id: 'brand-reply', label: 'Session 5: a reply in a chat with the brand, "Question" picked', model: { view: CASES.brandReply } },
+    { id: 'brand', label: 'Session 5: a chat with the brand — the banner, a paper in the hand\'s place, a paper waits for the office', model: { view: CASES.brand }, note: 'Design floor-bridge. The brand\'s paper says only that there is one until the office shares it.' },
+    { id: 'brand-reply', label: 'Session 5: a reply in a chat with the brand', model: { view: CASES.brandReply } },
     { id: 'brand-closed', label: 'Session 5: a chat the office closed: read, not written in', model: { view: CASES.brandClosed } },
-    { id: 'team', label: 'Session 5: the team\'s room (no @: the team reads it)', model: { view: CASES.team } },
+    { id: 'team', label: 'Session 5: the team\'s room (a paper in the hand\'s place)', model: { view: CASES.team } },
     { id: 'ur-brand', label: 'Session 5, Urdu: a chat with the brand, right to left', model: { view: CASES.brand, ur: true } },
     { id: 'ur-parts', label: 'Session 5, Urdu: the list in three parts', model: { view: CASES.parts, ur: true } },
     { id: 'ur', label: 'Urdu: right to left — the list, the bubbles (mine on the left), the quote, the composer, the back chevron', model: { view: CASES.chat, ur: true } },
+    { id: 'ur-answers', label: 'Urdu: the three big answers and the box, right to left', model: { view: CASES.answers, ur: true } },
     { id: 'ur-recording', label: 'Urdu: the recording strip in the floor\'s words, right to left', model: { view: CASES.recording, ur: true } },
   ],
 })

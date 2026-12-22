@@ -92,7 +92,7 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     // Pin moved (session 5 of the round 12-17, design floor-bridge): the box says "Write…"; a screen reader still hears "Write a message".
     expect(html).toContain('placeholder="Write…"')
     expect(html).toContain('aria-label="Write a message"')
-    expect(html).toContain('aria-label="Send a file"')
+    expect(html).toContain('aria-label="Ask for help"')
     expect(html).toContain('aria-label="Send a photo"')
     expect(html).toContain('aria-label="Record a voice message"')
     // The mic stands where Send stands while the box is empty (prototype v2.css :549); typing shows Send.
@@ -114,14 +114,44 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     expect(photo).toContain('The photo is not ready yet.')
   })
 
-  it('the @: the flag on a bubble, the role list (Designer · Team leader), the picked @ as ONE bar', () => {
-    const html = draw({ view: CASES.mention }, 'en')
-    expect(html).toContain('@ Designer')
-    expect(html).toContain('@ Team leader')
-    expect(html).toContain('fw-fchat-at')
-    expect(html).toContain('aria-label="No mention"')
-    expect(html).toContain('aria-label="Send"')
-    expect(html).not.toContain('fw-rt-cx-mic')
+  it('four controls: the camera, the words, the hand, the voice; Send once something is written; no kind to choose first', () => {
+    const html = draw({ view: CASES.chat }, 'en')
+    for (const label of ['Send a photo', 'Ask for help', 'Record a voice message']) expect(html).toContain(`aria-label="${label}"`)
+    expect(html).not.toContain('aria-label="Send a file"')
+    expect(html).not.toContain('fw-fchat-kinds')
+    const typed = draw({ view: CASES.mention }, 'en')
+    expect(typed).toContain('@ Designer') // an older message that called the designer still says so
+    expect(typed).toContain('aria-label="Send"')
+    expect(typed).not.toContain('fw-rt-cx-mic')
+    // A chat that calls nobody: a paper goes from the hand's place.
+    const team = draw({ view: CASES.team }, 'en')
+    expect(team).toContain('aria-label="Send a file"')
+    expect(team).not.toContain('aria-label="Ask for help"')
+  })
+
+  it('somebody else spoke last: OK · Later · Problem; answered, or while something is written: they are gone', () => {
+    const html = draw({ view: CASES.answers }, 'en')
+    expect(html.match(/fw-fchat-answer /g)).toHaveLength(3)
+    expect(html).toContain('aria-label="Answer with one tap"')
+    const said = draw({ view: CASES.saidOk }, 'en')
+    expect(said).not.toContain('fw-fchat-answer ')
+    expect(said).toContain('You said OK.')
+    expect(said).toContain('Undo')
+    expect(said).toContain('OK · 2')
+    // Counted, never who.
+    expect(said).toContain('aria-label="You said OK. Press to take it back · 2 said OK"')
+    expect(draw({ view: CASES.mention }, 'en')).not.toContain('fw-fchat-answer ')
+    // The chat with the brand and the team's room call nobody: no Problem there.
+    expect(draw({ view: CASES.team }, 'en').match(/fw-fchat-answer /g)).toHaveLength(2)
+    expect(draw({ view: CASES.brandClosed }, 'en')).not.toContain('fw-fchat-answer ')
+    expect(draw({ view: CASES.answers, ur: true }, 'en')).toContain('بعد میں')
+  })
+
+  it('one’s own message has the bin; it is asked before it is deleted for everyone', () => {
+    const html = draw({ view: CASES.deleting }, 'en')
+    expect(html).toContain('Delete your message for everyone?')
+    expect(html).toContain('Keep it')
+    expect(html).toContain('fw-rt-quick is-bin')
   })
 
   it('no network: the waiting text as the reader\'s own, "Waiting"; the camera held with why; the microphone still there (a tap says why)', () => {
@@ -330,7 +360,7 @@ describe('session 5 — the list in three parts, a chat with the brand, Update �
     expect(draw({ view: CASES.list }, 'en')).not.toContain('fw-fchat-part')
   })
 
-  it('a chat with the brand: the banner, who in words, what a message is, a paper by its type and what waits; no @', () => {
+  it('a chat with the brand: the banner, who in words, a paper by its type and what waits; it calls nobody', () => {
     const html = draw({ view: CASES.brand }, 'en')
     expect(html).toContain('The office opened this chat and reads all of it. No prices here.')
     expect(html).toContain('Bianca · Customer')
@@ -339,9 +369,9 @@ describe('session 5 — the list in three parts, a chat with the brand, Update �
     expect(html.match(/Waits for the office/g)).toHaveLength(2)
     expect(html).toContain('aria-label="Open the file: PDF"')
     expect(html).toContain('Customer · Office · you')
-    expect(html).not.toContain('aria-label="Mention the designer or the team leader"')
-    expect(html).toMatch(/aria-pressed="true"[^>]*><span class="t"><svg(?:(?!<\/svg>)[^])*<\/svg>Update</)
-    expect(html.match(/fw-rt-quick/g)!.length).toBe(6)
+    expect(html).not.toContain('aria-label="Ask for help"')
+    // Reply on every message, the bin on one's own two.
+    expect(html.match(/class="fw-rt-quick" aria-label="Reply/g)!.length).toBe(6)
     expect(html).not.toContain('fw-rt-msg-more')
   })
 
@@ -384,10 +414,11 @@ describe('right to left: logical properties only; the back chevron flips', () =>
     const css = readFileSync(new URL('./chat.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-fchat-play \{[^}]*inline-size: 56px;[^}]*block-size: 56px;/)
     expect(css).toMatch(/\.fw-fchat-chip,\n\.fw-fchat-from \{\n {2}min-block-size: 48px;/)
-    expect(css).toMatch(/\.fw-fchat-atr \{[^}]*min-block-size: 56px;/)
+    expect(css).toMatch(/\.fw-fchat-answers \.fw-fchat-answer \{[^}]*min-block-size: 56px;/)
+    expect(css).toMatch(/\.fw-fchat-said \.nds-btn,\n\.fw-fchat-sure \.nds-btn \{\n {2}min-block-size: 48px;/)
     // Session 5: the paper's row and the Reply button 48
     expect(css).toMatch(/\.fw-fchat-paper-open \{[^}]*min-block-size: 48px;/)
-    expect(css).toMatch(/\.fw-fchat \.fw-rt-tools \.fw-rt-quick \{[^}]*inline-size: 48px;\n {2}block-size: 48px;/)
+    expect(css).toMatch(/@media \(hover: hover\) \{[^@]*\.fw-fchat \.fw-rt-tools \.fw-rt-quick \{[^}]*inline-size: 48px;\n {4}block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat-q \{\n {2}min-block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat \.fw-rt-pinbar \{\n {2}min-block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat \.fw-rt-cx-row\.is-recording \{\n {2}min-block-size: 56px;/)

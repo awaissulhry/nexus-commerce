@@ -14,11 +14,10 @@ import {
   countNew,
   feedItemsOf,
   finding,
+  handIn,
   hasNew,
   listRowsOf,
   MANY,
-  mentionAsks,
-  mentionsIn,
   mergeMessages,
   needsCount,
   NO_FIND,
@@ -29,6 +28,7 @@ import {
   saidAfterSend,
   sectionsOf,
   seenAfter,
+  toAnswer,
   totalUnread,
   unreadOf,
   whoOf,
@@ -148,8 +148,7 @@ describe('session 5 (N23 N24): the new chats, who writes in them, the parts of t
     expect(chatKeyFrom(TEAM_KEY)).toBe(TEAM_KEY)
     expect(chatKeyFrom('bridge:../me')).toBeNull()
     expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(chatKindOf)).toEqual(['EVERYBODY', 'BRIDGE', 'TEAM', 'BASKET'])
-    expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(mentionsIn)).toEqual([true, false, false, true])
-    expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(mentionAsks)).toEqual([false, false, false, true])
+    expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(handIn)).toEqual([true, false, false, true])
   })
 
   it('the parts in the design\'s order; the factory\'s alone: no heading', () => {
@@ -198,7 +197,7 @@ describe('session 5 (N23 N24): the new chats, who writes in them, the parts of t
 
   it('a post says what it is and what it answers; a paper in a chat with the brand: the line says it waits', () => {
     expect(postBodyOf({ clientEventId: 'demo-event-0003', text: 'Hi', floorKind: 'UPDATE', replyToMessageId: 'm-1' })).toEqual({ clientEventId: 'demo-event-0003', text: 'Hi', floorKind: 'UPDATE', replyToMessageId: 'm-1' })
-    expect(t(saidAfterSend(null, null, true))).toBe('This paper waits for the office. The customer gets it after the office checks it.')
+    expect(t(saidAfterSend(true))).toBe('This paper waits for the office. The customer gets it after the office checks it.')
   })
 })
 
@@ -242,14 +241,21 @@ describe('the search bars\' query (what it finds: search.vitest.test.ts, the ser
   })
 })
 
-describe('the @: on both chats (walk 29); an ask only from a basket\'s chat', () => {
-  it('asks from a basket, the chip alone on everybody; the line after a send says who is asked', () => {
-    expect(mentionAsks(BASKET_ID)).toBe(true)
-    expect(mentionAsks(EVERYBODY)).toBe(false)
-    expect(saidAfterSend(null, null)).toBe('composer.sent')
-    expect(saidAfterSend('DESIGNER', null)).toBe('composer.sent')
-    expect(saidAfterSend('DESIGNER', { existing: false })).toBe('composer.asked.DESIGNER')
-    expect(saidAfterSend('TEAM_LEADER', { existing: true })).toBe('composer.askedAlready')
+describe('after a send, and what is still to answer', () => {
+  it('the line after a send; nobody is chosen before a message any more', () => {
+    expect(saidAfterSend()).toBe('composer.sent')
+  })
+
+  it('OK · Later · Problem: only while the newest message is somebody else’s and I said nothing under it', () => {
+    const mine = new Set(['m-mine'])
+    const theirs = message(90, { face: 'WORKER', name: 'Omar Demo', text: 'Finish it first' })
+    expect(toAnswer([...TALK, theirs], mine)?.id).toBe(theirs.id)
+    expect(toAnswer([], mine)).toBeNull()
+    expect(toAnswer([theirs, { ...theirs, id: 'm-mine' }], mine)).toBeNull()
+    expect(toAnswer([theirs, { ...theirs, id: 'm-2', face: 'YOU' }], mine)).toBeNull()
+    expect(toAnswer([{ ...theirs, erased: true }], mine)).toBeNull()
+    expect(toAnswer([{ ...theirs, oks: { ok: 1, later: 0, mine: 'OK' } }], mine)).toBeNull()
+    expect(toAnswer([{ ...theirs, oks: { ok: 1, later: 0, mine: null } }], mine)?.id).toBe(theirs.id)
   })
 
   it('what a post sends: only the fields given; the message\'s own id', () => {

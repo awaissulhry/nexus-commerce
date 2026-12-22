@@ -82,11 +82,8 @@ export function chatKeyFrom(raw: string | null | undefined): string | null {
 /** The words of one message (owr-s5-1 FLOOR_CHAT_LIMITS.text: the floor's own read limit). */
 export const FLOOR_TEXT_MAX = 1000
 
-/** The @ also sends today's ask only from a basket's chat; on "Floor · everybody" it is the chip alone (owr-s5-1 step 3, walk 29). */
-export const mentionAsks = (key: string): boolean => chatKindOf(key) === 'BASKET'
-
-/** Session 5: the @ calls the floor's own people — "Floor · everybody" and a basket's chat; a chat with the brand and a team's room have none. */
-export const mentionsIn = (key: string): boolean => {
+/** The hand asks the floor's own people for help: in "Floor · everybody" and a basket's chat; a chat with the brand and a team's room send a paper there. */
+export const handIn = (key: string): boolean => {
   const kind = chatKindOf(key)
   return kind === 'EVERYBODY' || kind === 'BASKET'
 }
@@ -352,12 +349,16 @@ export const REFUSAL_CODES = ['FLOOR_PRICE', 'EMPTY', 'NO_ASK_TILE', 'CHAT_CLOSE
 export const refusalKey = (code: string | null | undefined, chatKey?: string | null): string | null =>
   code === 'CHAT_CLOSED' && chatKey && chatKindOf(chatKey) !== 'BASKET' ? 'refusal.CHAT_CLOSED_HERE' : code && (REFUSAL_CODES as readonly string[]).includes(code) ? `refusal.${code}` : null
 
-/** The line after a send: "Sent."; with an @ on a basket's chat, who is asked (or that the ask was open already). */
-export function saidAfterSend(mention: Mention | null, ask: { readonly existing: boolean } | null, paperWaits = false): string {
-  // Session 5 N23: a paper in a chat with the brand waits for the office (the customer gets it after the office checks it).
-  if (paperWaits) return 'feed.paperWaits'
-  if (!mention || !ask) return 'composer.sent'
-  return ask.existing ? 'composer.askedAlready' : `composer.asked.${mention}`
+/** The line after a send: "Sent."; session 5 N23: a paper in a chat with the brand waits for the office (the customer gets it after the office checks it). */
+export const saidAfterSend = (paperWaits = false): string => (paperWaits ? 'feed.paperWaits' : 'composer.sent')
+
+/**
+ * The three big answers stand only when somebody else spoke last and this person has not answered: "OK" and "Later" mark that message, "Problem" opens
+ * the help window. Null: nothing to answer.
+ */
+export function toAnswer(messages: readonly FloorMessage[], mine: ReadonlySet<string>): FloorMessage | null {
+  const last = messages[messages.length - 1]
+  return last && !last.erased && !last.oks?.mine && last.face !== 'YOU' && !mine.has(last.id) ? last : null
 }
 
 const NO_FILES: CardFiles = { photos: [], others: [], held: [], more: 0, hidden: 0, sheets: 0 }
@@ -409,6 +410,7 @@ export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWord
     files: NO_FILES,
     replyTo: message.quote && !message.erased ? quoteLinkOf(message.quote, options.quotedAt ?? message.at, words.t) : null,
     pending: options.waiting === true,
+    ...(message.oks ? { oks: message.oks } : {}),
   }
 }
 
