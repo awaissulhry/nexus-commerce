@@ -10,7 +10,7 @@ import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } fr
  *
  * While `SHORT_MENU` is false the office draws the rows of today.
  */
-export const SHORT_MENU: boolean = true
+export const SHORT_MENU: boolean = false
 
 /** A tab: a row of today, by its id. With a `part`: only when the company uses it. `label`: another word than the row's own. */
 interface ShortTab {
