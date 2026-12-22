@@ -11,7 +11,7 @@ import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { customerNumberOfParcel, customerUrlOfParcel } from '../../sales/portal-orders/shipments'
 import type { LinePicture } from '../../sales/portal-orders/line-pictures'
-import type { MadeFor, PiecePicture } from './made-for'
+import type { CustomerPicture, MadeFor } from './made-for'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
 import { packersOf, type PackerView } from './packer'
@@ -92,7 +92,7 @@ const readyOf = (pack: Pick<PackageRow, 'state'>, line: PackageLineFacts): numbe
 export interface PortalFacts {
   readonly names: Names
   /** The picture of a piece, by its order line: its own design first (./made-for.ts). */
-  readonly pictures: ReadonlyMap<string, PiecePicture>
+  readonly pictures: ReadonlyMap<string, CustomerPicture>
   /** The lines made to measure, and for whom. */
   readonly madeFor: ReadonlyMap<string, MadeFor>
   /** The packages that wait for our answer while nobody chose who pays their transport (./rule.ts). */

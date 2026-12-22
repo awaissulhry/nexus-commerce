@@ -59,7 +59,7 @@ export async function madeForOf(db: Reader, partyId: string, lineIds: readonly s
 const FILES_MOST = 200
 
 /** The picture of a piece on the customer's pages. */
-export type PiecePicture = { readonly url: string; readonly expiresAt: string }
+export type CustomerPicture = { readonly url: string; readonly expiresAt: string }
 
 /**
  * The picture of each piece, by its order line: the newest design of this very line that the customer may open (never a priced file), else the
@@ -70,7 +70,7 @@ export async function customerPicturesOf(
   system: CommandCaller,
   partyId: string,
   names: ReadonlyMap<string, Omit<PieceOf, 'size'>>,
-): Promise<Map<string, PiecePicture>> {
+): Promise<Map<string, CustomerPicture>> {
   const lineIds = [...names.keys()]
   if (lineIds.length === 0) return new Map()
   const read = await inTenant(async (client) => {
@@ -84,8 +84,8 @@ export async function customerPicturesOf(
     const walled = files.length === 0 ? new Set<string>() : await contentWalledFor(client, partyId, files.map((file) => file.id))
     return { fileOf, files: files.filter((file) => !walled.has(file.id)) }
   })
-  const own = read.files.length === 0 ? new Map<string, PiecePicture>() : await filePictures(system, read.files)
-  const out = new Map<string, PiecePicture>()
+  const own = read.files.length === 0 ? new Map<string, CustomerPicture>() : await filePictures(system, read.files)
+  const out = new Map<string, CustomerPicture>()
   for (const [lineId, fileId] of read.fileOf) if (own.has(fileId)) out.set(lineId, own.get(fileId)!)
   const rest = [...names.values()].filter((name) => !out.has(name.salesOrderLineId))
   const products = await linePicturesFor(inTenant, system, partyId, rest.map((name) => ({ id: name.salesOrderLineId, styleId: name.styleId, colourwayId: name.colourwayId })))
