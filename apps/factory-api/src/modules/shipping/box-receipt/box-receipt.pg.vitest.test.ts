@@ -12,17 +12,19 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { labelContentsOf, readBench } from '../cartons/store'
 
 /**
  * Boxes received one by one, the office's door, with the app's real routes: a throwaway PostgreSQL 17 database from the migrations (the
  * runtime login: row-level security, the column grants and the shipping guards are real) and the factory-db shipping seed — SEED-SH-0001
  * left in two labelled boxes (a black 50 in the first, a red 52 in the second), SEED-SH-0002 is being packed. Every name and number is
- * made up. WRITTEN, NOT RUN (Owner rule: tests at the end). Run with `node scripts/factory/run-pg-tests.mjs box-receipt/box-receipt`.
+ * made up. Run with `node scripts/factory/run-pg-tests.mjs box-receipt/box-receipt`.
  * The cases run in order on the one shipment: each starts where the one before left it.
  *
  *   lookup    the code of a label; a wrong code, another tenant's box: the same 404; no price, address or note in the answer
  *   received  one box with its person, a double press, two people at once, Undo; the last box delivers; a refusal in words
  *   arrived   through our warehouse: the last box arrives there; from Send on the boxes are open again and the last one delivers
+ *   half      a box scanned in part at the bench: what is placed in it, as its label says
  *   refused   a reader, a shipment that has not left, a floor session
  */
 
@@ -136,6 +138,30 @@ describe('who may, and when', () => {
     expect((await ok('anna', 'GET', base(draft))).may).toEqual({ receive: true, held: 'NOT_LEFT', undoHeld: 'NOT_LEFT' })
     await refusedFor('anna', `${base(draft)}/${await parcelOf(1, draft)}/received`, 'NOT_LEFT')
     await refusedFor('anna', `${base(draft)}/received`, 'NOT_LEFT')
+  })
+
+  it('a box scanned in part at the bench: the garments placed in it, and the count of its printed label', async () => {
+    const draft = seedA.draftShipmentId
+    const [line] = await admin<{ id: string; quantity: number }>(`SELECT l.id, l.quantity FROM "ShipmentLine" l JOIN "Parcel" p ON p.id = l."parcelId" WHERE l."shipmentId" = $1 AND p.seq = 1`, [draft])
+    const { id, quantity } = line!
+    try {
+      await force(`UPDATE "ShipmentLine" SET quantity = 3 WHERE id = $1`, [id])
+      await force(
+        `INSERT INTO "ParcelLine" ("id", "tenantId", "siteId", "partyId", "shipmentId", "parcelId", "shipmentLineId", "size", "quantity", "updatedAt")
+         SELECT $2, "tenantId", "siteId", "partyId", "shipmentId", "parcelId", "id", "size", 1, now() FROM "ShipmentLine" WHERE id = $1`,
+        [id, newId()],
+      )
+      const box = (await ok('anna', 'GET', base(draft))).boxes.find((entry: Json) => entry.seq === 1)
+      const bench = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: ANNA }, (client) => client.$transaction((tx) => readBench(tx, draft)))
+      const label = labelContentsOf(bench, box.parcelId)
+      expect(bench.contents.reduce((sum, content) => sum + content.quantity, 0)).toBe(1)
+      expect(box.pieces).toBe(3)
+      expect(box.pieces).toBe(label.reduce((sum, content) => sum + content.quantity, 0))
+      expect(box.contents[0].products[0].sizes).toEqual(label.map(({ size, quantity: count }) => ({ size, quantity: count })))
+    } finally {
+      await force(`DELETE FROM "ParcelLine" WHERE "shipmentLineId" = $1`, [id])
+      await force(`UPDATE "ShipmentLine" SET quantity = $2 WHERE id = $1`, [id, quantity])
+    }
   })
 
   it('a box of another shipment is no box of this one', async () => {
