@@ -304,7 +304,6 @@ function Overview({ model, value, actions, manage, place }: { model: MachineReco
                   { label: t('machine.workCentre'), value: machine.workCentre ? `${machine.workCentre.code} · ${machine.workCentre.name}` : '—' },
                   ...(model.can.parties ? [{ label: t('machine.supplier'), value: machine.supplier ? `${machine.supplier.code} · ${machine.supplier.name}` : '—' }] : []),
                   ...(model.can.cost ? [{ label: t('machine.cost'), value: <Cost minor={machine.purchaseCost} /> }] : []),
-                  { label: t('record.criticality'), value: t('record.criticalityLater') },
                   { label: t('machine.note'), value: machine.note ?? '—' },
                 ]}
               />

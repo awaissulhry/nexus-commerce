@@ -150,7 +150,6 @@ function HorizonForm({ model, read, actions, t, ts }: { model: HorizonModel; rea
                 </span>
               </Field>
             </div>
-            <p className="fw-pp-later">{t('pp.horizon.fencesLater')}</p>
           </div>
         </Card>
       </div>

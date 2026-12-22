@@ -250,7 +250,7 @@
     "minutesAll": "Standard minutes, every piece",
     "minutes": "{minutes} min",
     "override": "Released with material short: {reason}",
-    "frozenHint": "A different spec is a new work order (a change request comes later).",
+    "frozenHint": "A different spec is a new work order.",
     "facts": "Work order facts",
     "edit": "Edit",
     "style": "Style",

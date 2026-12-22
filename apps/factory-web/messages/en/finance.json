@@ -83,7 +83,7 @@
     "DEBIT_NOTE_OFF": "Debit notes wait for the accountant: their switch is off (Finance settings › Tax set-up).",
     "DEBIT_NOTE_TARGET": "The invoice this debit note adds to cannot take one.",
     "SELF_INVOICE_OFF": "Self-invoices wait for the accountant: their switch is off (Finance settings › Tax set-up).",
-    "SELF_INVOICE_KIND": "This kind of self-invoice is not built yet.",
+    "SELF_INVOICE_KIND": "The app cannot make this kind of self-invoice.",
     "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad."
   },
   "checks": {
@@ -629,7 +629,7 @@
     "copyReference": "Copy the reference",
     "left": "Left to place",
     "loading": "Loading the payment…",
-    "noBankLine": "No bank line linked: bank import comes later.",
+    "noBankLine": "No bank line linked.",
     "nothing": {
       "body": "Place it on the customer’s deposits and invoices.",
       "title": "Not placed yet",
@@ -736,7 +736,7 @@
       "reference": "This bank reference was recorded already: a transfer counts once.",
       "signed_out": "Your session ended: sign in again.",
       "state": "Its state does not allow this now: it is read again.",
-      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "step_up": "A fresh authenticator code is needed.",
       "unavailable": "The server did not answer: try again in a moment."
@@ -1052,7 +1052,7 @@
       },
       "explain": "Invoices reach SDI through an accredited intermediary, one connection per company.",
       "intermediary": "The intermediary is still to be chosen with the accountant; until then answers are simulated.",
-      "intermediaryNone": "No SDI connection yet: the intermediary is still to be chosen with the accountant, and Nexus support connects it. Until then nothing is sent to SDI and nothing is simulated; invoices are issued with their number and PDF.",
+      "intermediaryNone": "The tax office (SDI) is not connected. Nothing is sent to SDI and nothing is simulated. Invoices get their number and PDF; your bookkeeper sends the e-invoices.",
       "mode": {
         "FAKE": "Simulated (nothing leaves)",
         "LIVE": "Live",

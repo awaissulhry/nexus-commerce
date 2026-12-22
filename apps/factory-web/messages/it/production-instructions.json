@@ -518,7 +518,7 @@
       "tooBig": "Il file supera i 25 MB.",
       "type": "Solo foto (JPEG, PNG, WebP, HEIC) e video (MP4, WebM, MOV)."
     },
-    "markupGap": "Disegnare su una foto arriverà più avanti; nel frattempo indica il punto nella didascalia."
+    "markupGap": "Su una foto non si può disegnare: indica il punto nella didascalia."
   },
   "versions": {
     "revision": "La revisione del ciclo",
@@ -578,8 +578,6 @@
       "gate": "Un nome compare solo dove il sito ha registrato la base giuridica; mai un dato per persona"
     },
     "failed": "Non è stato possibile leggere le conferme",
-    "remind": "Ricorda (invia al reparto)",
-    "remindHeld": "Non ancora disponibile: il reparto non ha un messaggio per il promemoria. Il tablet apre da solo una nuova versione all’Avvio.",
     "paper": "Registra una conferma su carta",
     "current": "Versione {number} in vigore",
     "noCurrent": "Nessuna versione in vigore",

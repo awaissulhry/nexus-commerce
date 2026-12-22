@@ -288,7 +288,6 @@ export function NewCompanyModal({ open, taken, busy, problem, onClose, onCreate 
         <Field label={t('org.field.country')} error={shown('country')}>
           <Input value={draft.country} maxLength={2} onChange={(event) => setDraft({ ...draft, country: event.target.value.toUpperCase() })} />
         </Field>
-        <p className="fw-adm-hint">{t('org.viesLater')}</p>
       </form>
     </Modal>
   )

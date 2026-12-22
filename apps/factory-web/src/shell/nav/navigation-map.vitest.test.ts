@@ -550,7 +550,8 @@ describe('record links and list addresses (lib/records/record-links.ts)', () => 
   // Built record pages that are a record type's SECOND page: the supplier side of a party (its first is the customer
   // record) and a lot's tests & release (its first is Warehouse › Lots & traceability, which links it).
   // B-W2a-60: a cut (/production/cutting/[id]) is a work order's cutting, a second page of the WorkOrder (no record type of its own in W2a).
-  const SECOND_PAGES = new Set(['/purchasing/suppliers/[partyId]', '/compliance/tests/[id]', '/production/cutting/[id]'])
+  // A paper's look in the designer (/admin/documents/templates/[templateId]) is a setting of the papers, not a record.
+  const SECOND_PAGES = new Set(['/purchasing/suppliers/[partyId]', '/compliance/tests/[id]', '/production/cutting/[id]', '/admin/documents/templates/[templateId]'])
   const shape = (address: string) => address.split('?')[0]!.replace(/\[[^\]/]+\]/g, '[id]')
 
   it('every record type with a built page is in RECORD_PAGES, and every RECORD_PAGES line is a built page in the map', () => {

@@ -92,7 +92,7 @@
     "overdue_one": "LUL due by {date} · {count} day late",
     "overdue_other": "LUL due by {date} · {count} days late",
     "payroll": "Go to Payroll export",
-    "payrollLater": "Comes with the Payroll export page.",
+    "payrollLater": "There is no pay page to open.",
     "seal": "Seal the calendar",
     "sealClock": "Nexus server clock",
     "sealTitle": "LUL calendar · {month}",

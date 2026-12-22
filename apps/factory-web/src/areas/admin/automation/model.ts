@@ -8,22 +8,17 @@ import type { ApprovalRulesModel } from './approval-rules/model'
 
 /**
  * Admin › Platform › Approvals, automation & AI (SCR-167, the W2a part; design admin.automation, PLT-100): the ONE view
- * model the page draws and its pure rules. "One page for every rule engine": the five lists in a segmented control in the
- * address (`?view=`, keys 1–5) — W2a builds Reminders & timers (the DATE exception rules of B-W2a-33 and their timers);
- * Approval rules are W2b, Automation, Run log and AI are W3 (drawn held, with when). The reminders the modules keep
+ * model the page draws and its pure rules: the two lists in a segmented control in the address (`?view=`, keys 1 and 2) —
+ * Approval rules, and Reminders & timers (the DATE exception rules of B-W2a-33 and their timers). The reminders the modules keep
  * themselves (the payment reminder ladder) are named with where they are kept: no rule of this page sets them.
  */
 
 export const NAMESPACE = 'admin-automation'
 
-export const VIEWS = ['approvals', 'timers', 'automation', 'runs', 'ai'] as const
+export const VIEWS = ['approvals', 'timers'] as const
 export type AutomationView = (typeof VIEWS)[number]
 
-/** The lists built so far (B-W2b-307: + Approval rules); the others are held with the wave that brings them. */
-export const BUILT: ReadonlySet<AutomationView> = new Set(['timers', 'approvals'])
-export const LATER: Readonly<Record<Exclude<AutomationView, 'timers' | 'approvals'>, 'W2b' | 'W3'>> = Object.freeze({ automation: 'W3', runs: 'W3', ai: 'W3' })
-
-export const viewOf = (value: string | null | undefined): AutomationView => (BUILT.has(value as AutomationView) ? (value as AutomationView) : 'timers')
+export const viewOf = (value: string | null | undefined): AutomationView => (VIEWS.includes(value as AutomationView) ? (value as AutomationView) : 'timers')
 
 export interface AutomationControls {
   readonly view: AutomationView
@@ -43,12 +38,11 @@ export function automationAddress(controls: AutomationControls): string {
   return text ? `?${text}` : ''
 }
 
-/** Keys 1–5 switch the list: the view of a digit, when it is built. */
+/** Keys 1 and 2 switch the list: the view of a digit. */
 export function viewOfKey(key: string): AutomationView | null {
   const index = Number(key) - 1
   if (!Number.isInteger(index) || index < 0 || index >= VIEWS.length) return null
-  const view = VIEWS[index]!
-  return BUILT.has(view) ? view : null
+  return VIEWS[index]!
 }
 
 /** A date rule (fires relative to a record's date through its timers): the rows of Reminders & timers. */

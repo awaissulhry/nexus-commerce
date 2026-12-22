@@ -380,7 +380,6 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
           )}
         </>
       )}
-      <p className="fw-adm-hint">{t('users.later')}</p>
       {/* B-W2b-55 (design admin.users conn "People › Employees (W2b) for HR data"): this page keeps the sign-in identity. */}
       <p className="fw-adm-hint">
         {t('users.hrData')} <Link href={`${model.prefix}/people/employees`}>{t('users.hrDataLink')}</Link>

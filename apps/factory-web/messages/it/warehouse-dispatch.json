@@ -666,7 +666,7 @@
       "NO_SETTINGS": "Il sito non ha ancora le impostazioni di spedizione: impostale prima sopra.",
       "ALREADY_LIVE": "Il sito acquista già etichette reali.",
       "ALREADY_TEST": "Il sito è già in modalità test.",
-      "NO_CARRIER_ACCOUNT": "L'azienda non ha ancora una connessione vettore utilizzabile (la collega l'assistenza Nexus): non si potrebbe acquistare nulla. Fino ad allora prenota tu un corriere e inserisci il suo numero di tracciamento (Come viaggia)."
+      "NO_CARRIER_ACCOUNT": "L’azienda non ha un account corriere utilizzabile: non si può acquistare nulla. Prenota tu un corriere e inserisci il suo numero di tracciamento (Come viaggia)."
     },
     "held": {
       "noRight": "Il tuo ruolo non può cambiare le impostazioni di spedizione.",

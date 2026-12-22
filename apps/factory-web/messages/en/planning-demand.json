@@ -50,7 +50,7 @@
     "hint": "{sources} · {late} late · {after} after the horizon",
     "later": {
       "BRANDS": "Not known yet: brand demand arrives with the Nexus Commerce brands",
-      "FORECAST": "Not known yet: the forecast comes later"
+      "FORECAST": "There is no forecast"
     }
   },
   "tile": {
@@ -77,7 +77,7 @@
     "quotesNote": "Quotes are not won yet: never bought for and never in the firm total.",
     "held": {
       "BRANDS": "Brand demand is not known yet: it arrives with the Nexus Commerce brands.",
-      "FORECAST": "The forecast is not known yet: it comes later."
+      "FORECAST": "There is no forecast."
     }
   },
   "layerCount": {

@@ -414,7 +414,7 @@
       "intro": "Per tipo di scheda: per quanto si conserva, poi cancella, rendi anonimo o archivia, con il motivo di legge (art. 5(1)(e) GDPR).",
       "gate": {
         "title": "Nulla viene cancellato da solo",
-        "body": "Una regola fa solo un rapporto di ciò che farebbe finché una persona non la attiva per applicarla, con un nuovo codice (GATE-PRIVACY). Ogni periodo è NON VERIFICATO finché il consulente privacy non lo fissa.",
+        "body": "Una regola fa solo un rapporto di ciò che farebbe finché una persona non la attiva, con un nuovo codice. Nessun periodo è verificato finché il consulente privacy non lo fissa.",
         "schedule": "La pulizia gira ogni notte alle 02:50 (ora di Roma)."
       },
       "new": "Aggiungi una regola",
@@ -437,7 +437,7 @@
         "all": "Ogni società"
       },
       "unverified": "NON VERIFICATO",
-      "unverifiedLong": "NON VERIFICATO: un periodo di prova finché il consulente privacy non lo fissa (GATE-PRIVACY). La regola fa solo un rapporto finché una persona non la attiva.",
+      "unverifiedLong": "Non verificato: questo periodo è solo un esempio finché il consulente privacy non lo fissa. La regola fa solo un rapporto finché una persona non la attiva.",
       "period": {
         "years_one": "1 anno",
         "years_other": "{count} anni",

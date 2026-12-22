@@ -22,7 +22,6 @@ import {
   accountState,
   CONNECTION_TILES,
   isTestMode,
-  LATER_SERVICES,
   MODE_TONE,
   modeShown,
   PROVIDER_ORDER,
@@ -383,7 +382,6 @@ function Connections({ model, actions, errorQueue }: { model: ConnectionsViewMod
       {model.mail ? <MailDomainSection model={model.mail} actions={actions?.mail} prefix={model.prefix} /> : <Banner tone="info" title={t('mail.noRight')} />}
       {model.delivery && <DeliverySection model={model.delivery} actions={actions?.delivery} prefix={model.prefix} />}
       <Residency model={model} />
-      <p className="fw-adm-hint">{t('conn.later')}</p>
       <ConnectModal open={!!model.connect} accounts={live} onClose={() => actions?.onConnect?.(false)} />
       <SwitchConfirm confirm={model.confirm ?? null} account={confirming} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onConfirm?.(null)} onSwitch={actions?.onSwitch} />
       <BulkSwitchConfirm model={model} rows={rows} actions={actions} />
@@ -450,7 +448,6 @@ function Residency({ model }: { model: ConnectionsViewModel }) {
         state={rows.length === 0 ? <EmptyState title={t('conn.residency.none')} /> : undefined}
       />
       {help}
-      <p className="fw-adm-hint">{t('conn.residency.later')}</p>
     </section>
   )
 }
@@ -507,7 +504,7 @@ function BulkSwitchConfirm({ model, rows, actions }: { model: ConnectionsViewMod
   )
 }
 
-/** The "Connect a service" catalogue (design `connect`): what each service is for, which are connected, and — honestly — that adding one is not possible from this page yet. */
+/** The "Connect a service" catalogue (design `connect`): what each service is for, which are connected, and that connecting one is done on the server. */
 export function ConnectModal({ open, accounts, onClose }: { open: boolean; accounts: readonly IntegrationAccount[]; onClose: () => void }) {
   const t = useT('admin-connections')
   const tAdmin = useT('admin')
@@ -530,18 +527,7 @@ export function ConnectModal({ open, accounts, onClose }: { open: boolean; accou
               </div>
             )
           })}
-          {LATER_SERVICES.map((service) => (
-            <div key={service} className="fw-adm-conn-service" role="listitem">
-              <span className="fw-adm-name">{t(`conn.laterService.${service}`)}</span>
-              <span className="fw-adm-tags">
-                <Tag>{t('conn.connect.later')}</Tag>
-              </span>
-            </div>
-          ))}
         </div>
-        <Button size="sm" variant="primary" heldReason={t('conn.connect.held')}>
-          {t('conn.connect.go')}
-        </Button>
       </div>
     </Modal>
   )

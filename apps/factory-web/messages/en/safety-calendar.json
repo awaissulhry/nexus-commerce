@@ -189,7 +189,7 @@
   "kept": {
     "here": "This page",
     "short": "{page}, coming with its step",
-    "notice": "Kept on {page}: that page comes with its own step, so there is nothing to open here yet."
+    "notice": "Kept on {page}. You cannot open that page."
   },
   "parent": {
     "Machine": "Open the machine",

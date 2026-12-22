@@ -21,8 +21,6 @@
     "intro": "New requests and RFQs from mail, the portal, the phone, a fair or a visit, until they become a quote. The oldest waiting first.",
     "new": "New request",
     "more": "More",
-    "rulesLater": "Assignment rules",
-    "rulesLaterHint": "Comes later: requests are given by hand for now",
     "tableLabel": "Requests",
     "search": "Search number, customer, request…",
     "rows": "Rows",

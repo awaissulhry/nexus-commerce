@@ -189,7 +189,7 @@
   "kept": {
     "here": "Questa pagina",
     "short": "{page}, arriva con il suo passo",
-    "notice": "Gestita in {page}: quella pagina arriva con il suo passo, quindi per ora qui non c'è nulla da aprire."
+    "notice": "Gestita in {page}. Non puoi aprire quella pagina."
   },
   "parent": {
     "Machine": "Apri la macchina",

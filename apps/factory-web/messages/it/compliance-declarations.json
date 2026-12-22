@@ -43,7 +43,7 @@
     "signedFile": "È un file firmato: il suo testo è il PDF caricato sul modello.",
     "notDraft": "Non è più una bozza.",
     "checkedEdit": "Questa traduzione è verificata: rimandala prima al traduttore (Lingue).",
-    "gate": "Un documento generato resta bozza finché un consulente DPI non verifica il suo modello (GATE-PPE-TEXTS). Carica invece il PDF firmato sul modello.",
+    "gate": "Quello che l’app prepara resta bozza finché un consulente DPI non ne controlla il testo. Carica invece il PDF firmato sul modello.",
     "issuedAlready": "Questo documento firmato è già emesso.",
     "signedRoute": "Un documento firmato è emesso quando il suo PDF viene caricato sul modello.",
     "signedWithdraw": "Un documento firmato si sostituisce caricandone uno nuovo sul modello, non si ritira qui.",
@@ -81,7 +81,7 @@
     },
     "drafts": {
       "label": "Bozze",
-      "hint": "Le bozze generate restano bozze fino a GATE-PPE-TEXTS"
+      "hint": "Restano bozze finché un consulente DPI non controlla il testo"
     },
     "languagesMissing": {
       "label": "Lingue mancanti per i mercati di vendita",
@@ -163,7 +163,7 @@
     "noNumber": "Ancora senza numero",
     "translation": "Traduzione",
     "original": "Originale",
-    "draftUntilChecked": "Bozza fino alla verifica (GATE-PPE-TEXTS)",
+    "draftUntilChecked": "Bozza finché un consulente DPI non la controlla",
     "checkedBy": "da {name}",
     "toType_one": "{count} punto da scrivere",
     "toType_other": "{count} punti da scrivere",
@@ -184,7 +184,7 @@
     "noneFiltered": "Nessuna dichiarazione corrisponde",
     "noneFilteredHint": "Cambia o togli i filtri.",
     "emptyTitle": "Ancora nessuna dichiarazione",
-    "empty": "W1 tiene la DoC firmata come file sul modello (Prodotti › Prodotti › Conformità); qui prepari bozze dai dati e vedi ogni lingua.",
+    "empty": "La dichiarazione firmata è un file sul modello (Prodotti › Prodotti › Conformità). Qui prepari bozze dai dati e vedi ogni lingua.",
     "col": {
       "style": "Modello",
       "kind": "Tipo",
@@ -211,7 +211,7 @@
   },
   "gate": {
     "title": "Dichiarazioni e istruzioni generate sono bozze fino alla verifica",
-    "body": "Un consulente DPI verifica una volta ogni modello generato (GATE-PPE-TEXTS). Fino ad allora nulla di generato qui viene emesso: il PDF firmato caricato sul modello resta la dichiarazione in vigore e accompagna la merce.",
+    "body": "Un consulente DPI controlla ogni testo una volta. Fino ad allora nulla di preparato qui viene emesso: il PDF firmato sul modello è la dichiarazione in vigore e accompagna la merce.",
     "signedRoute": "Carica il PDF firmato sul modello (Prodotti › Prodotti › Conformità)",
     "signedRouteWhere": "Il PDF firmato si carica su ogni modello: Prodotti › Prodotti › Conformità."
   },
@@ -303,7 +303,7 @@
     "title": "Nuova dichiarazione",
     "create_one": "Crea bozza ({count} lingua)",
     "create_other": "Crea bozza ({count} lingue)",
-    "draftNote": "Quello che prepari qui è una bozza finché un consulente DPI non verifica il suo modello (GATE-PPE-TEXTS). Il PDF firmato resta la via valida.",
+    "draftNote": "Quello che prepari qui è una bozza finché un consulente DPI non ne controlla il testo. Vale il PDF firmato.",
     "style": "Modello",
     "noStyles": "Ancora nessun modello DPI in produzione.",
     "styleHint": "Modelli DPI; la bozza si prepara per la revisione corrente del modello.",
@@ -362,7 +362,7 @@
     "start_other": "Avvia {count} traduzioni",
     "body": "Ogni lingua si compone prima dalla libreria frasi. Le parole che la libreria non ha restano quelle dell'originale e aspettano un traduttore, che le scrive qui.",
     "languages": "Lingue da aggiungere",
-    "check": "Una seconda persona — mai chi l'ha avviata o ne ha scritto il testo — verifica ogni traduzione. Resta bozza fino a GATE-PPE-TEXTS."
+    "check": "Una seconda persona controlla ogni traduzione, mai chi l’ha avviata o ne ha scritto il testo. Resta bozza finché un consulente DPI non controlla il testo."
   },
   "check": {
     "title": "Controllo lingue",
@@ -386,7 +386,7 @@
   },
   "unrecorded": {
     "title": "Lotti spediti senza versione registrata",
-    "body": "Spedizioni partite con DPI la cui versione di DoC e istruzioni non è registrata per il lotto (PRD-295). La registrazione prende i documenti firmati scelti dalla spedizione e conserva il dato per 10 anni.",
+    "body": "Spedizioni partite con DPI la cui versione di DoC e istruzioni non è registrata per il lotto. La registrazione prende i documenti firmati scelti dalla spedizione e conserva il dato per 10 anni.",
     "failed": "L'elenco non si è potuto leggere",
     "noneTitle": "Ogni lotto è registrato",
     "none": "Ogni lotto DPI partito ha registrata la sua versione di DoC e istruzioni.",
@@ -639,12 +639,12 @@
     "everyMarket": "Ogni mercato",
     "thisOne": "Mostrata",
     "open": "Apri",
-    "checkedNote": "Verificata da una seconda persona; resta bozza fino a GATE-PPE-TEXTS.",
+    "checkedNote": "Controllata da una seconda persona. Resta bozza finché un consulente DPI non controlla il testo.",
     "undoCheck": "Rimanda al traduttore"
   },
   "packs": {
     "title": "Pacchetti lingua per mercato",
-    "sub": "Per mercato: le lingue delle istruzioni che richiede e il loro stato per questa revisione (PRD-351).",
+    "sub": "Per mercato: le lingue delle istruzioni che richiede e il loro stato per questa revisione.",
     "col": {
       "market": "Mercato",
       "languages": "Lingue",
@@ -657,7 +657,7 @@
   },
   "batches": {
     "title": "Versioni per lotto",
-    "sub": "Quale revisione è andata con quale lotto e quale spedizione (PRD-295, PRD-352). Conservate 10 anni.",
+    "sub": "Quale revisione è andata con quale lotto e quale spedizione. Conservate 10 anni.",
     "noneTitle": "Ancora nessun lotto registrato",
     "none": "Quando una spedizione porta questo modello, registrare cosa ha viaggiato indica la revisione firmata di ogni lotto.",
     "revision_one": "Revisione {revision} · {count} lotto",
@@ -684,7 +684,7 @@
     "openLabels": "Etichette e marcature di questo modello",
     "portal": "I clienti vedono nei Documenti del portale la DoC firmata dei modelli ricevuti.",
     "packsTitle": "Pacchetti di conformità inviati",
-    "packsSub": "Spedizioni che hanno portato questo documento (PRD-300). Ogni pacchetto si controlla e si condivide per destinatario.",
+    "packsSub": "Spedizioni che hanno portato questo documento. Ogni pacchetto si controlla e si condivide per destinatario.",
     "noShipments": "Ancora nessuna spedizione registrata.",
     "openPack": "Apri il pacchetto"
   },
@@ -692,7 +692,7 @@
     "title": "Emetti la revisione {revision}",
     "do": "Emetti la revisione {revision}",
     "gateTitle": "Non si emette qui: un documento generato resta bozza",
-    "gateBody": "Un consulente DPI verifica una volta ogni modello generato (GATE-PPE-TEXTS, decisione del titolare). Fino ad allora stampa o esporta questa bozza per la firma e carica il PDF firmato sul modello: è quel caricamento che emette la dichiarazione.",
+    "gateBody": "Un consulente DPI controlla ogni testo una volta. Fino ad allora stampa o esporta questa bozza, falla firmare e carica il PDF firmato sul modello: è quel caricamento che emette la dichiarazione.",
     "review": "Controllo prima della firma",
     "freeze": "Quando si carica il PDF firmato della revisione {revision}, i lotti già spediti conservano la versione registrata; i nuovi lotti portano la revisione {revision}.",
     "signedBody": "Il PDF firmato sul modello è la dichiarazione in vigore. Una nuova versione si carica lì.",
@@ -707,7 +707,7 @@
       "records": "Nulla nei dati la rifiuta.",
       "recordsRefuse_one": "{count} cosa nei dati la rifiuta.",
       "recordsRefuse_other": "{count} cose nei dati la rifiutano.",
-      "gate": "Un consulente DPI ha verificato questo modello (GATE-PPE-TEXTS): non ancora."
+      "gate": "Un consulente DPI ha controllato questo testo: non ancora."
     }
   },
   "withdraw": {
@@ -724,7 +724,7 @@
     "title": "Verifica la traduzione {language}",
     "do": "Segna come verificata",
     "body": "Leggila rispetto all'originale ({original}): ogni punto dice la stessa cosa in questa lingua.",
-    "stillDraft": "Verificata, resta comunque bozza fino a GATE-PPE-TEXTS.",
+    "stillDraft": "Dopo questo controllo resta bozza, finché un consulente DPI non controlla il testo.",
     "openOriginal": "Apri l'originale in una nuova scheda"
   },
   "refresh": {
@@ -735,7 +735,7 @@
     "edited": "Bozza salvata. L'anteprima la mostra.",
     "refreshed": "Ricomposta dai dati di oggi; il testo scritto a mano è rimasto.",
     "withdrawn": "Ritirata.",
-    "checked": "Traduzione verificata. Resta bozza fino a GATE-PPE-TEXTS.",
+    "checked": "Traduzione controllata. Resta bozza finché un consulente DPI non controlla il testo.",
     "backToTranslator": "Rimandata al traduttore."
   },
   "window": {
@@ -749,7 +749,7 @@
     "loading": "Lettura delle dichiarazioni…",
     "retry": "Riprova",
     "notPpe": "Non DPI: non serve una dichiarazione.",
-    "intro": "Revisione {revision}, per ogni lingua richiesta dai mercati. Le bozze generate restano bozze fino a GATE-PPE-TEXTS.",
+    "intro": "Revisione {revision}, in ogni lingua richiesta dai mercati. Quello che l’app prepara resta bozza finché un consulente DPI non controlla il testo.",
     "none": "Nessun mercato chiede ancora una lingua per questo modello.",
     "col": {
       "language": "Lingua"

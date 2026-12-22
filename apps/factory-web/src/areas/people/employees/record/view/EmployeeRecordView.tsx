@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowRightLeft, ExternalLink, IdCard, LogOut, Pencil, Upload } from 'lucide-react'
+import { ArrowRightLeft, ExternalLink, IdCard, LogOut, Pencil } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Input, Pill, Select, SegmentedControl, Tag } from '@nexus/ui/primitives'
@@ -577,7 +577,7 @@ function Documents({ model, value, place }: { model: EmployeeRecordModel; value:
   const acknowledged = value.floorSignIns.filter((signIn) => signIn.notice.state === 'ACKNOWLEDGED')
   const leaving = value.leaving
   return (
-    <Card padded header={t('documents.title')} headingLevel={2} description={t('documents.why')} headerAction={<Button size="sm" heldReason={t('documents.uploadHeld')}><Upload size={13} aria-hidden /> {t('documents.upload')}</Button>}>
+    <Card padded header={t('documents.title')} headingLevel={2} description={t('documents.why')}>
       <div className="fw-pp-card-body">
         {acknowledged.length === 0 && !leaving ? (
           <p className="fw-pp-hint">{t('documents.none')}</p>
@@ -609,7 +609,6 @@ function Documents({ model, value, place }: { model: EmployeeRecordModel; value:
           />
         )}
         <p className="fw-pp-hint">{t('documents.noPayslips')}</p>
-        <p className="fw-pp-hint">{t('documents.later')}</p>
       </div>
     </Card>
   )

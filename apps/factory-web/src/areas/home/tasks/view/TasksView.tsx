@@ -269,14 +269,12 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
         size="sm"
         wrap
         value={model.scope}
-        onChange={(value) => value !== 'TEAM' && actions?.onScope?.(value as TasksScope)}
+        onChange={(value) => actions?.onScope?.(value as TasksScope)}
         options={[
           { value: 'MINE', label: t('scope.MINE') },
-          { value: 'TEAM', label: t('scope.TEAM'), disabled: true, title: t('scope.teamHeld') },
           { value: 'CREATED', label: t('scope.CREATED') },
         ]}
       />
-      <InfoTip tip={t('scope.teamHeld')} />
     </div>
   )
 

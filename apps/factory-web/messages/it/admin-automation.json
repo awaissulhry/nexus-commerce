@@ -7,8 +7,6 @@
     "label": "Approvazioni, automazioni e IA",
     "reading": "Lettura…",
     "more": "Altro",
-    "runLog": "Registro esecuzioni",
-    "aiOff": "Spegni tutta l'IA",
     "keys": "Scorciatoie da tastiera",
     "new": "Nuova regola"
   },
@@ -17,18 +15,10 @@
     "live": "In diretta",
     "offline": "Offline"
   },
-  "later": {
-    "W2b": "Arriva presto.",
-    "W3": "Arriva più avanti."
-  },
   "views": {
     "label": "Elenchi di regole",
     "approvals": "Regole di approvazione",
-    "timers": "Promemoria e timer",
-    "automation": "Automazioni",
-    "runs": "Registro esecuzioni",
-    "ai": "IA",
-    "later": "Le automazioni, il loro registro e gli agenti IA arrivano più avanti."
+    "timers": "Promemoria e timer"
   },
   "timers": {
     "title": "Promemoria e timer",

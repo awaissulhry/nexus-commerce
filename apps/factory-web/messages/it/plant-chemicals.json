@@ -18,9 +18,7 @@
     "add": "Aggiungi sostanza",
     "more": "Altre azioni",
     "export": "Esporta registro",
-    "exportHint": "Da Esporta ▾ nella barra del registro: le righe che vedi, in CSV o Excel.",
-    "requests": "Richieste SDS",
-    "requestsLater": "Più avanti: chiedere ai fornitori una scheda più recente arriva in un'ondata successiva."
+    "exportHint": "Da Esporta ▾ nella barra del registro: le righe che vedi, in CSV o Excel."
   },
   "tile": {
     "title": "Cosa aggiornare",
@@ -59,7 +57,6 @@
       "ARCHIVED": "Archiviati",
       "all": "In uso e archiviati"
     },
-    "wasteLater": "I registri dei rifiuti arrivano più avanti.",
     "noSupplier": "Fornitore non indicato",
     "col": {
       "name": "Prodotto · fornitore",

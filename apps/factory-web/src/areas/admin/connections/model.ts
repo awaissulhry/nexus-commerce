@@ -26,7 +26,6 @@ export const AWAITING_SPEND: ReadonlySet<IntegrationProvider> = new Set(['CLAMAV
 /** One account per company (the SDI intermediary, the carrier); the others are tenant-wide (the environment's). */
 export const PER_COMPANY: ReadonlySet<IntegrationProvider> = new Set(['SDI', 'SENDCLOUD'])
 /** Services the design names for later waves (shown in the catalogue as "later"). */
-export const LATER_SERVICES = ['payroll', 'edi', 'ai'] as const
 
 export const CONNECTION_TILES = ['working', 'failing', 'test', 'paused', 'waiting'] as const
 export type ConnectionTile = (typeof CONNECTION_TILES)[number]

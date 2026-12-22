@@ -2,10 +2,7 @@
   "head": {
     "intro": "I modelli di controllo per ogni fase, i profili AQL per cliente e modello, le regole che creano le ispezioni da sole e un calcolatore del campione di un lotto.",
     "more": "Altre azioni",
-    "reload": "Rileggi",
-    "import": "Importa piani",
-    "export": "Esporta piani",
-    "later": "Arriva più avanti"
+    "reload": "Rileggi"
   },
   "tab": {
     "label": "Sezioni di Piani di controllo e AQL",

@@ -543,7 +543,7 @@
     },
     "asks": {
       "title": "Richieste di produzione che può fare",
-      "rules": "«Urgente – richiesto» arriva con gli ordini urgenti. Modifiche e annullamenti seguono le scadenze dell'azienda, non questo elenco.",
+      "rules": "Modifiche e annullamenti seguono le scadenze dell’azienda, non questo elenco.",
       "open": "Il suo menu Chiedi offre ora: {list}.",
       "openNone": "Il suo menu Chiedi ora non offre richieste di produzione."
     },

@@ -106,7 +106,6 @@ function Security({ model, actions, stepUp, jobs }: { model: SecurityViewModel; 
       {model.priceHolders && <PriceHoldersCard read={model.priceHolders} prefix={model.prefix} canMakeRole={model.canMakeRole ?? false} onRetry={actions?.onRetryPrices} />}
       {model.depth && <SecurityDepth model={model.depth} actions={actions?.depth} />}
       <BackupsCard model={model} actions={actions} />
-      <p className="fw-adm-hint">{t('sec.later')}</p>
       {model.dialog.kind === 'drill' && <DrillDialog dialog={model.dialog} actions={actions} />}
       {model.dialog.kind === 'twoFactor' && model.twoFactor.state === 'ok' && <TwoFactorDialog dialog={model.dialog} roles={model.twoFactor.value.roles} actions={actions} />}
       <StepUp model={stepUp} onSubmit={actions?.onStepUpSubmit} onClose={actions?.onStepUpClose} />

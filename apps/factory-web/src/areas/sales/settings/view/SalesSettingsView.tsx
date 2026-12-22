@@ -306,7 +306,6 @@ function ApprovalCard({ model, actions }: { model: SalesSettingsModel; actions?:
                     <p className="fw-ss-sentence">{say(t, ruleSentence({ marginFloorPct: row.marginFloorPct ?? '', discountLimitPct: row.discountLimitPct }, model.can.margin))}</p>
                   </>
                 )}
-                <p className="fw-q-hint">{t('approval.later')}</p>
               </div>
             )}
           </ReadFirst>
@@ -364,7 +363,6 @@ function QuoteCard({ model, actions }: { model: SalesSettingsModel; actions?: Sa
                     ]}
                   />
                 )}
-                <p className="fw-q-hint">{t('quote.later')}</p>
               </div>
             )}
           </ReadFirst>

@@ -289,7 +289,6 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 <Spinner size={12} /> {t('intake.uploading')}
               </p>
             )}
-            <p className="fw-q-hint">{t('intake.markupLater')}</p>
           </div>
         </Section>
         <Section title={t('intake.history')} sub={t('intake.historySub')}>

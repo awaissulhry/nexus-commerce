@@ -425,7 +425,7 @@
     },
     "held": {
       "notice": "Prima leggi l'informativa",
-      "coming": "In arrivo"
+      "coming": "Questa pagina non si apre qui"
     },
     "machine": "Guasto macchina",
     "clock": "Timbratura",
@@ -470,7 +470,6 @@
     "action": {
       "cut": "Taglia questa pelle",
       "workOrder": "Apri al taglio",
-      "move": "Sposta qui",
       "report": "Segnala un guasto"
     },
     "hide": {

@@ -112,7 +112,6 @@ function Page({ model, actions }: { model: ChemicalsPageModel; actions?: Chemica
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
               { id: 'export', label: t('band.export'), description: t('band.exportHint'), onSelect: () => goTo(registerRef) },
-              { id: 'requests', label: t('band.requests'), description: t('band.requestsLater'), disabled: true },
               { id: 'keys', label: t('keys.title'), onSelect: () => setKeysOpen(true) },
             ]}
           />

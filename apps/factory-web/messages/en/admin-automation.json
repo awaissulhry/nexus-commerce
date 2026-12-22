@@ -7,8 +7,6 @@
     "label": "Approvals, automation & AI",
     "reading": "Reading…",
     "more": "More",
-    "runLog": "Run log",
-    "aiOff": "Turn all AI off",
     "keys": "Keyboard shortcuts",
     "new": "New rule"
   },
@@ -17,18 +15,10 @@
     "live": "Live",
     "offline": "Offline"
   },
-  "later": {
-    "W2b": "Comes soon.",
-    "W3": "Comes later."
-  },
   "views": {
     "label": "Rule lists",
     "approvals": "Approval rules",
-    "timers": "Reminders & timers",
-    "automation": "Automation",
-    "runs": "Run log",
-    "ai": "AI",
-    "later": "Automation rules, their run log and AI agents come later."
+    "timers": "Reminders & timers"
   },
   "timers": {
     "title": "Reminders & timers",

@@ -403,7 +403,7 @@
   },
   "range": {
     "title": "Certified range check",
-    "sub": "Whether a made-to-measure unit of this rider stays inside the certified basic model (PRD-288).",
+    "sub": "Whether a made-to-measure unit of this rider stays inside the certified basic model.",
     "style": "Style",
     "stylePick_one": "Pick an MTM style ({count})",
     "stylePick_other": "Pick an MTM style ({count})",

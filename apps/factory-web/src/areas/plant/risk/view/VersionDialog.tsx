@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { FileCheck2, Lock } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { DocumentSeal } from '@nexus/ui/components/DocumentSeal/index'
 import { Button, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
@@ -188,9 +188,6 @@ export function VersionDialog({ frame, state, assessments, fixed, actions }: { f
             <FileDropzone onFiles={(files) => actions?.onVersionFile?.(files[0] ?? null)} accept=".pdf" maxBytes={MAX_DVR_BYTES} disabled={state.busy || (!record && !fixed)} hint={t('version.pdfHint')} />
           )}
           {error('fileId') && <p className="fw-rk-warn">{error('fileId')}</p>}
-          <p className="fw-rk-muted">
-            <FileCheck2 size={13} aria-hidden /> {t('version.hazardsLater')}
-          </p>
         </section>
 
         <section className="fw-rk-step" aria-labelledby="fw-rk-v3">

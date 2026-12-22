@@ -236,7 +236,6 @@ function Languages({ model, actions, partners }: { model: LanguagesViewModel; ac
         )}
       </div>
 
-      <p className="fw-adm-hint">{t('langs.later')}</p>
 
       {changes.length > 0 && (
         <EditModeBar

@@ -25,11 +25,7 @@
     "printSheets": "Print role sheets",
     "printSheetsHint": "One page per role, given to the worker at induction.",
     "printPlan": "Improvement plan (print)",
-    "printPlanHint": "For the periodic safety meeting.",
-    "inspectorPack": "Inspector pack",
-    "inspectorPackLater": "Comes later.",
-    "export": "Export",
-    "exportHint": "Not available yet: print the plan or the role sheets instead."
+    "printPlanHint": "For the periodic safety meeting."
   },
   "tile": {
     "title": "What the assessment still owes",
@@ -179,7 +175,7 @@
     "scan": "The signed paper",
     "signHere": "Sign here",
     "paper": "Record paper signature",
-    "floorLater": "Signing on a tablet with badge and PIN is not available yet: sign here or on paper."
+    "floorLater": "Sign here or on paper. Nobody can sign it on a floor tablet."
   },
   "signed": {
     "OFFICE": "Signed here on {date} ({person})",
@@ -242,7 +238,6 @@
     "fingerprinting": "Computing the fingerprint on this device…",
     "otherFile": "Choose another file",
     "pdfHint": "The PDF exactly as the consultant delivered it (up to 50 MB). Its fingerprint is computed here before it is sent.",
-    "hazardsLater": "Building a version from structured hazards comes later.",
     "label": "Version label",
     "labelHint": "As the document says (\"Rev. 5\"); optional.",
     "effectiveOn": "Effective date",

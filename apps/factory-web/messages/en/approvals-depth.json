@@ -11,9 +11,6 @@
   "approve": "Approve",
   "approveAs": "Approve as '{meaning}'",
   "reject": "Reject",
-  "later": {
-    "W3": "Comes later."
-  },
   "meaning": {
     "REVIEWED": "Reviewed",
     "APPROVED": "Approved",
@@ -88,7 +85,6 @@
   "waitingForYou": "{count} waiting for you",
   "offline": "Offline",
   "band": {
-    "outOfOffice": "Out of office…",
     "more": "More",
     "rules": "Approval rules",
     "keys": "Keyboard shortcuts"
@@ -399,7 +395,7 @@
     "error": "Couldn't read the approval rules.",
     "kindsError": "Couldn't read what a rule may check.",
     "everyCompany": "Every company",
-    "notRegistered": "not checked yet: comes with its own step",
+    "notRegistered": "the app does not ask for this yes",
     "thresholdHeld": "a threshold you cannot see",
     "switch": "Switch the rule {rule} on or off",
     "on": "On",
@@ -411,7 +407,6 @@
       "sentence": "Rule",
       "area": "Area",
       "approver": "Approver",
-      "delegation": "Delegation",
       "meaning": "Signature",
       "fired": "Fired in 30 days",
       "active": "On / off"
@@ -476,8 +471,7 @@
       "dueHoursHint": "After it the request is overdue.",
       "noDue": "No time limit",
       "stepUp": "Ask a fresh authenticator code with the signature",
-      "stepUpHeld": "Pick a signature meaning first.",
-      "delegationLater": "Delegation (out of office) comes later."
+      "stepUpHeld": "Pick a signature meaning first."
     },
     "test": {
       "title": "Test",

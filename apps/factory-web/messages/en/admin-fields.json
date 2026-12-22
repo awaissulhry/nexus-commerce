@@ -2,17 +2,12 @@
   "band": {
     "label": "Fields & lists",
     "reading": "Reading…",
-    "more": "More actions",
-    "export": "Export configuration",
     "add": "Add field"
   },
   "live": {
     "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline"
-  },
-  "later": {
-    "W3": "Comes in a later release"
   },
   "pick": {
     "title": "For which record",
@@ -24,11 +19,7 @@
   "tabs": {
     "label": "What to edit",
     "fields": "Custom fields",
-    "picklists": "Picklists",
-    "statuses": "Statuses",
-    "tags": "Tags",
-    "validation": "Validation",
-    "later": "Statuses, tags and validation come in a later release."
+    "picklists": "Picklists"
   },
   "recordType": {
     "CUSTOMER": "Customer",

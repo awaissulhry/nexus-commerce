@@ -308,7 +308,6 @@ function Devices({ model, actions }: { model: DevicesViewModel; actions?: Device
           }}
         />
       )}
-      <p className="fw-adm-hint">{t('devices.later')}</p>
 
       <EnrolWizard model={model.enrol} sites={model.sites} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onEnrol?.(false)} onCreate={actions?.onCreateDevice} onRenew={actions?.onRenew} people={model.people} peopleHeld={model.peopleHeld} onPeople={actions?.onPeople} />
       <PrinterModal dialog={model.printer} printers={printers ?? []} sites={model.sites} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onPrinter?.(null)} onSave={actions?.onSavePrinter} />

@@ -682,7 +682,6 @@
     "returnedAt": "Returned",
     "notYet": "Not yet",
     "notDelivered": "Not delivered yet",
-    "podLater": "The carrier's signature and photo come in a later release.",
     "expectedAt": "Expected delivery",
     "trackOnCarrier": "Track on the carrier's site",
     "trackOnCarrierOf": "Track parcel {seq} on the carrier's site"

@@ -121,7 +121,7 @@
     "upload": {
       "intro": "Scegli cosa contiene il foglio e per quale società, poi il file. Il passo successivo mostra cosa cambierebbe.",
       "template": "Parti dal modello:",
-      "openingReports": "Un foglio che cita rapporti di prova sul cromo VI richiede prima il caricamento di quei PDF; il caricamento arriverà con la pagina delle giacenze. Senza rapporti, i lotti che richiedono la prova restano in quarantena.",
+      "openingReports": "Un foglio che cita rapporti di prova sul cromo VI richiede che quei PDF siano già nell’app. Senza rapporti, i lotti che richiedono la prova restano in quarantena.",
       "remove": "Rimuovi",
       "safe": "Il controllo non scrive nulla. Le righe errate vengono rifiutate con il motivo; le altre aspettano che tu le applichi."
     },

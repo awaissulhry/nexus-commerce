@@ -51,8 +51,6 @@
     "openAtLeast_one": "almeno {count} aperto",
     "openAtLeast_other": "almeno {count} aperti",
     "more": "Altro",
-    "noise": "Rapporto sul rumore",
-    "noiseLater": "Arriva più avanti: quali regole scattano troppo spesso e cosa cambiare.",
     "keys": "Scorciatoie da tastiera",
     "rules": "Regole"
   },

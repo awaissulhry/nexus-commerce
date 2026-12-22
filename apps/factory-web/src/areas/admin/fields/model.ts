@@ -24,9 +24,8 @@ export const FIELDS_NS = 'admin-fields'
 // ── the address ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The tabs of the design's segmented control; Statuses, Tags and Validation are W3 (held with when). */
-export const TABS = ['fields', 'picklists', 'statuses', 'tags', 'validation'] as const
+export const TABS = ['fields', 'picklists'] as const
 export type FieldsTab = (typeof TABS)[number]
-export const BUILT_TABS: ReadonlySet<FieldsTab> = new Set(['fields', 'picklists'])
 
 export interface FieldsAddress {
   /** The record type (`?type=ORDER`); null: the API's first. */

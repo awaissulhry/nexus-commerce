@@ -127,8 +127,7 @@
     "export_one": "Export {count}",
     "export_other": "Export {count}",
     "showMore": "Show more",
-    "foot": "Pattern revision and strokes per die come later.",
-    "footCost": "The cost shows only with the cost grain. Pattern revision and strokes per die come later."
+    "footCost": "Only people who may see costs see the cost."
   },
   "keys": {
     "title": "Keyboard shortcuts",

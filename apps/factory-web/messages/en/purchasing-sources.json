@@ -82,7 +82,7 @@
     "noMatch": "No source matches the search",
     "empty": {
       "title": "No items yet",
-      "body": "Add what this supplier sells us: the material, their code, unit, price, minimum, multiple and lead time. Importing a price list comes later."
+      "body": "Add what this supplier sells us: the material, their code, unit, price, minimum, multiple and lead time."
     },
     "emptyView": {
       "archived": "No archived source",

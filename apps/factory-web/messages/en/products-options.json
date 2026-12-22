@@ -357,7 +357,6 @@
     "held_one": "{count} rule to fix first.",
     "held_other": "{count} rules to fix first.",
     "tooMany": "At most {max} rules per group.",
-    "later": "Allowed-combination tables, rules that hide or lock an option, and a test bench come later.",
     "empty": {
       "title": "No rules yet",
       "body": "Add a rule: an option that requires or excludes another one.",
@@ -410,7 +409,6 @@
     "rowMenu": "Actions for an effect of {code}",
     "hint": "Quantities and minutes save per cell (a comma or a point). Material, operation and section change with Edit…; the kind never changes.",
     "noPriceGrain": "Price surcharges need the price grain: their rows say the price moves, not by how much.",
-    "costLater": "An option's cost comes with costing (FIN-018): not counted yet.",
     "scale": "Quantities per size",
     "scaleHint": "Pick a size scale to type quantities per size.",
     "noScale": "No sizes",
@@ -425,7 +423,6 @@
       "perSize": "Per size ({scale})",
       "note": "Note",
       "price": "Price",
-      "cost": "Cost",
       "amount": "Amount"
     },
     "empty": {

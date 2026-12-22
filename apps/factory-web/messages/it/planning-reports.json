@@ -24,8 +24,6 @@
     "arrange": "Disponi",
     "print": "Stampa",
     "more": "Altre azioni del report",
-    "monthly": "Mandamelo per e-mail ogni mese",
-    "monthlyHeld": "Non ancora: le e-mail dei report arrivano con le iscrizioni ai report in una fase successiva.",
     "csv": {
       "adherence": "Esporta il rispetto del piano (CSV)",
       "utilisation": "Esporta l'andamento dell'utilizzo (CSV)",

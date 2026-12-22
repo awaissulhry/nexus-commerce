@@ -24,8 +24,6 @@
     "arrange": "Arrange",
     "print": "Print",
     "more": "More report actions",
-    "monthly": "E-mail me this every month",
-    "monthlyHeld": "Not yet: report e-mails come with the report subscriptions in a later wave.",
     "csv": {
       "adherence": "Export schedule adherence (CSV)",
       "utilisation": "Export the utilisation trend (CSV)",

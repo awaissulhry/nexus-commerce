@@ -617,7 +617,7 @@
       "OPEN": "The renewal window is open: ask the notified body by {closes} (it opened on {opens}; the certificate ends on {date}).",
       "CLOSED": "The renewal window closed on {closes}: the certificate ends on {date}. Whether a late application is still taken is the notified body's decision.",
       "ENDED": "The certificate ended on {date}: a renewal is a new certificate from the notified body.",
-      "law": "12 to 6 months before the end, as PRD-283 reads Reg. (EU) 2016/425 Annex V; your notified body's own dates win."
+      "law": "12 to 6 months before the end, as Nexus reads Reg. (EU) 2016/425 Annex V; your notified body's own dates win."
     },
     "stages": {
       "title": "Expiry alerts",

@@ -121,7 +121,7 @@
     "upload": {
       "intro": "Choose what the sheet holds and for which company, then the file. The next step shows what would change.",
       "template": "Start from the template:",
-      "openingReports": "A sheet that names chromium VI test reports needs those PDFs uploaded first; uploading them comes with the stock page. Without reports, lots that need the test wait in quarantine.",
+      "openingReports": "A sheet that names chromium VI test reports needs those PDFs in the app first. Without reports, lots that need the test wait in quarantine.",
       "remove": "Remove",
       "safe": "Checking writes nothing. Rows that are wrong are refused with their reason; the others wait for you to apply them."
     },

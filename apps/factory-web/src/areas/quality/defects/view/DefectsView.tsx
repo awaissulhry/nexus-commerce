@@ -10,8 +10,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { Freshness, NoAccess, PageHead, QualityMessages } from '../../_shared/parts'
 import type { Cause, DefectCode, Disposition, Grade } from '../api'
 import {
-  BUILT_TABS,
-  findCode,
+    findCode,
   libraryRows,
   manageHeld,
   queryOf,
@@ -137,11 +136,10 @@ function Defects({ model, actions }: { model: DefectsModel; actions?: DefectsAct
   if (!model.canView) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
   const tabs: TabItem[] = TABS.map((tab) => {
-    const built = (BUILT_TABS as readonly string[]).includes(tab)
     return {
       id: tab,
       label: t(`tab.${tab}`),
-      ...(built ? { href: `${model.prefix}/quality/defects${queryOf({ tab: tab as BuiltTab })}` } : { disabled: true, badge: t('tab.later') }),
+      href: `${model.prefix}/quality/defects${queryOf({ tab: tab as BuiltTab })}`,
       count:
         tab === 'defects'
           ? library
@@ -164,7 +162,6 @@ function Defects({ model, actions }: { model: DefectsModel; actions?: DefectsAct
   })
 
   const moreItems: MenuItemDef[] = [
-    { id: 'import', label: t('head.import'), disabled: true, description: t('head.importHeld') },
     {
       id: 'export',
       label: t('head.export'),

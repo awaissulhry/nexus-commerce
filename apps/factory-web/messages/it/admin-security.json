@@ -7,7 +7,6 @@
     "cancel": "Annulla",
     "open": "Apri",
     "stillLoading": "Ancora in caricamento…",
-    "later": "L’accesso con Microsoft o Google non è ancora disponibile.",
     "noAccess": {
       "title": "Non puoi aprirla",
       "body": "Sicurezza e stato del sistema richiede il permesso di vederla. Chiedi a un amministratore della tua società."
@@ -108,7 +107,7 @@
         "secrets": "Le password dei servizi esterni e le chiavi dei webhook sono sigillate una per una; {count} sigillate ora.",
         "bank": "Gli IBAN cambiano solo con un codice nuovo e sono nascosti al reparto e ai clienti; non sono ancora sigillati campo per campo.",
         "headers": "Intestazioni rigorose su ogni risposta: niente incorporamenti, niente tipi indovinati, isolamento della stessa origine.",
-        "virusScan": "I caricamenti non sono ancora controllati: l'antivirus arriva con il sì del titolare."
+        "virusScan": "I file non sono controllati contro i virus. Apri solo file di persone che conosci."
       },
       "hintOwn": {
         "atRest": "Sul disco di questo server: protetto a riposo solo se la cifratura del disco della macchina è attiva. Nexus non la verifica."

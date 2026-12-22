@@ -92,7 +92,7 @@
     "overdue_one": "LUL entro il {date} · in ritardo di {count} giorno",
     "overdue_other": "LUL entro il {date} · in ritardo di {count} giorni",
     "payroll": "Vai all'export paghe",
-    "payrollLater": "Arriva con la pagina Export paghe.",
+    "payrollLater": "Non c’è una pagina paghe da aprire.",
     "seal": "Sigilla il calendario",
     "sealClock": "Orologio del server Nexus",
     "sealTitle": "Calendario LUL · {month}",

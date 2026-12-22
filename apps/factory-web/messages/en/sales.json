@@ -926,7 +926,7 @@
     "droppedTitle_one": "{count} part was left out",
     "droppedTitle_other": "{count} parts were left out",
     "dropped": {
-      "mtm": "Line {line}: made-to-measure comes later, the unit is not copied.",
+      "mtm": "Line {line}: the made-to-measure unit is not copied.",
       "size": "Line {line}: size {size} is no longer offered in its colourway.",
       "noSizes": "Line {line}: none of its sizes is offered any more.",
       "other": "Line {line}: its style or colourway is no longer offered."

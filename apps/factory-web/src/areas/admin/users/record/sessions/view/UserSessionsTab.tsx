@@ -100,7 +100,6 @@ function Sessions({ model, actions }: { model: UserSessionsModel; actions?: User
           />
         )}
       </Card>
-      <p className="fw-ses-hint">{t('person.historyLater')}</p>
       <BulkConfirm
         open={!!model.confirm}
         title={t('person.confirm.title', { name: model.name })}

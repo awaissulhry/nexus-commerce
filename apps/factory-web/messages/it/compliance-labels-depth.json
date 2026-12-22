@@ -97,7 +97,7 @@
     "title": "Avvertenze di classe",
     "none": "Questa etichetta non richiede avvertenze di classe.",
     "draftTitle": "Non ancora stampate: le avvertenze attendono il consulente DPI",
-    "draftBody": "Le parole vengono dalla libreria delle frasi e restano bozze finché un consulente DPI non approva i testi di questa etichetta (GATE-PPE-TEXTS).",
+    "draftBody": "Le parole vengono dalla libreria delle frasi e restano bozze finché un consulente DPI non approva i testi di questa etichetta.",
     "draft": "Bozza",
     "languages": "Le loro traduzioni: la scheda Lingue"
   },
@@ -260,7 +260,6 @@
     "introApproved": "La bozza approvata viene stampata; una nuova attende una seconda persona.",
     "introNone": "Nessuna bozza è ancora approvata: dove un requisito chiede una grafica approvata, l'etichetta non si stampa.",
     "add": "Aggiungi una bozza",
-    "send": "Invia al marchio",
     "empty": "Ancora nessuna bozza",
     "emptyBody": "Aggiungi la bozza dell'etichetta come PDF o immagine: una seconda persona la approva.",
     "emptyBodyView": "La bozza la aggiunge chi gestisce le etichette.",
@@ -342,7 +341,7 @@
   },
   "held": {
     "busy": "Attendi: l'ultima modifica è in salvataggio.",
-    "brandLater": "L'approvazione del marchio tramite il portale arriverà più avanti; registra il sì scritto del marchio nella nota della bozza.",
+    "brandLater": "Il marchio dice sì fuori dall’app: scrivi il suo sì nella nota della bozza.",
     "noFile": "Il file della bozza non è più leggibile.",
     "noOperator": "Nessuna riga degli operatori economici indica il fabbricante: aggiungila in Regole e mercati › Operatori.",
     "sameContact": "Il contatto dice già questo.",

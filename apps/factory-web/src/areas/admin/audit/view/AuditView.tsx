@@ -236,7 +236,6 @@ function Audit({ model, actions }: { model: AuditViewModel; actions?: AuditActio
       )}
       {items && items.length > 0 && !model.nextBefore && !model.older?.problem && <p className="fw-adm-hint">{t('audit.end')}</p>}
       {model.reads && <WhoLookedCard model={model.reads} actions={actions?.reads} />}
-      <p className="fw-adm-hint">{t('audit.later')}</p>
 
       <EntryModal model={model} entries={shown} actions={actions} />
     </div>

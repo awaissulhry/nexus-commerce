@@ -46,9 +46,7 @@
     "stock": "Valore di magazzino",
     "stockHint": "Ogni movimento valorizzato · Report amministrazione",
     "unvalued_one": "{count} movimento senza valore · Report amministrazione",
-    "unvalued_other": "{count} movimenti senza valore · Report amministrazione",
-    "wip": "Valore WIP",
-    "wipLater": "Arriva in una versione successiva"
+    "unvalued_other": "{count} movimenti senza valore · Report amministrazione"
   },
   "noCost": {
     "title": "Gli importi richiedono il permesso sui costi",

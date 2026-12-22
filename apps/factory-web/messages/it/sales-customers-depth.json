@@ -157,7 +157,7 @@
       "rule": "Regola",
       "ruleHint": "Come deve essere letta: “Due cartellini per giacca, etichetta taglia nel collo.”",
       "shownOn": "Mostrata su",
-      "shownOnHint": "Oggi solo una regola di spedizione arriva su carta: le note del documento di trasporto. Le altre schermate leggeranno le regole in un lavoro successivo.",
+      "shownOnHint": "Solo una regola di spedizione sta su un documento: nelle note del documento di trasporto. Le altre schermate non mostrano le regole.",
       "appliesTo": "Vale per",
       "styles": "Modelli",
       "stylesPick": "Scegli i modelli",

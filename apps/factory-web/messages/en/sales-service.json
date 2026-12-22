@@ -166,8 +166,6 @@
     "intro": "Warranty claims and service cases by garment or batch: which guarantee applies, said in words, and what the case opened.",
     "new": "New case",
     "more": "More",
-    "termsLater": "Warranty terms",
-    "termsLaterHint": "Comes later: the warranty terms per product family.",
     "failed": "Couldn't load service cases",
     "noMatch": "No rows match these filters",
     "noMatchBody": "Clear a filter, or all of them.",
@@ -185,7 +183,7 @@
     "copied_one": "{count} number copied",
     "copied_other": "{count} numbers copied",
     "showMore": "Show more",
-    "foot": "No amount on a case: a repair's cost and a credit's value are on their own records. Cause codes and the SLA come later."
+    "foot": "No amount on a case: a repair’s cost and a credit’s value are on their own records."
   },
   "noAccess": {
     "title": "You don't have access to service cases",
@@ -497,7 +495,6 @@
     "intro": "What the case opens for {customer} and the garment {garment}: each record links back here.",
     "introNoCustomer": "A repair or a return needs a customer of ours: name the customer on the Case tab first.",
     "noGarment": "(none named)",
-    "later": "An exchange and a visit come later.",
     "repair": {
       "title": "Repair",
       "creates": "Opens a repair of the garment, with the case's problem: it waits for the goods, or starts now when the customer brought them.",

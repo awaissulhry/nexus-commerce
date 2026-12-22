@@ -52,7 +52,6 @@ export function ActionsTab({ model, record, actions }: { model: ServiceRecordMod
           </Card>
         ))}
       </div>
-      <p className="fw-svc-hint">{t('actions.later')}</p>
     </div>
   )
 }

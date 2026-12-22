@@ -57,7 +57,6 @@
     },
     "older": "Show older",
     "end": "That is the first entry: there is nothing older.",
-    "later": "How long the log is kept comes in a later step.",
     "count": "{shown} entries shown of {total} read",
     "why": "why: {reason}",
     "deviceTime": "(tablet {time})",

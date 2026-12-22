@@ -195,7 +195,7 @@
     "noPeople": "The name search needs the right to see employees.",
     "sheetReason": "Say why you open this person's day.",
     "pickPerson": "Pick a person first.",
-    "noPayroll": "People › Payroll export is not built yet."
+    "noPayroll": "There is no payroll page to open."
   },
   "select": {
     "oneByOne": "Decided on its own: open it.",

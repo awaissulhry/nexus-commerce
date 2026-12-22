@@ -448,7 +448,7 @@
       "en": "Inglese"
     },
     "open": "Apri",
-    "hint": "Il rapporto non mostra mai un costo, un operaio o la deroga del cliente. La condivisione con un fornitore o un cliente arriva con il portale.",
+    "hint": "Il rapporto non mostra mai un costo, un operaio o la deroga del cliente. Lo invii tu: l’app non lo condivide.",
     "kept": "La versione {version} del rapporto è conservata.",
     "same": "Il rapporto non è cambiato: resta in vigore la versione {version}.",
     "notKept": "Non è stato possibile conservare il rapporto."
@@ -512,7 +512,7 @@
     "saveNew": "Aggiungi la riga",
     "total": "Totale",
     "chargeTitle": "Addebito al fornitore",
-    "chargeBody": "La nota di addebito al fornitore arriva con la Finanza. Oggi il reclamo al fornitore di una decisione \"Reso al fornitore\" chiede un accredito.",
+    "chargeBody": "L’app non fa note di addebito a un fornitore. Il reclamo al fornitore di una decisione \"Reso al fornitore\" chiede un accredito.",
     "charge": "Addebita al fornitore",
     "chargeHeld": "Le note di addebito non ci sono ancora: apri il reclamo al fornitore da una decisione \"Reso al fornitore\" per chiedere un accredito.",
     "foot": "La manodopera mostra solo il totale, mai una tariffa. Gli importi non arrivano mai in reparto, a un fornitore o a un cliente.",
@@ -534,7 +534,7 @@
   },
   "concession": {
     "title": "Deroga chiesta al cliente",
-    "body": "Chiedi al cliente di accettare uno scostamento; registra la sua risposta scritta con il file. La sua pagina dedicata arriva con il portale.",
+    "body": "Chiedi al cliente di accettare uno scostamento; registra la sua risposta scritta con il file.",
     "ask": "Chiedi una deroga…",
     "none": "Nessuna deroga chiesta.",
     "foot": "Da qui non si invia nulla al cliente: chiediglielo per posta o nella conversazione, poi registra la sua risposta.",

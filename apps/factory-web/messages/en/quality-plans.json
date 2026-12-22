@@ -2,10 +2,7 @@
   "head": {
     "intro": "Checklist templates for every stage, the AQL profiles per customer and style, the rules that create inspections by themselves, and a calculator for the sample of a lot.",
     "more": "More actions",
-    "reload": "Read again",
-    "import": "Import plans",
-    "export": "Export plans",
-    "later": "Comes later"
+    "reload": "Read again"
   },
   "tab": {
     "label": "Sections of Inspection plans & AQL",

@@ -331,7 +331,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
         onHelp={() => setHelp(true)}
         state={state}
       />
-      <p className="fw-pl-hint">{t(model.can.cost ? 'dies.footCost' : 'dies.foot')}</p>
+      {model.can.cost && <p className="fw-pl-hint">{t('dies.footCost')}</p>}
 
       <DieDialogs model={model} actions={actions} />
       {help && <KeysModal own={ownKeys} onClose={() => setHelp(false)} />}

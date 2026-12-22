@@ -57,7 +57,6 @@
     },
     "older": "Mostra le più vecchie",
     "end": "Questa è la prima voce: non c'è nulla di più vecchio.",
-    "later": "La durata di conservazione del registro arriverà in un passaggio successivo.",
     "count": "{shown} voci mostrate su {total} lette",
     "why": "motivo: {reason}",
     "deviceTime": "(tablet {time})",

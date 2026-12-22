@@ -565,7 +565,6 @@
     "discOf": "{count} ({open} open)",
     "days_one": "{count} day",
     "days_other": "{count} days",
-    "scoreLater": "The scorecard (on time in full, quality, responsiveness) comes later.",
     "col": {
       "receipt": "Receipt",
       "received": "Received",

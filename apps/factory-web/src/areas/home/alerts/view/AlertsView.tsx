@@ -185,7 +185,6 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
           align="right"
           triggerProps={{ 'aria-label': t('band.more') }}
           items={[
-            { id: 'noise', label: t('band.noise'), disabled: true, description: t('band.noiseLater') },
             { id: 'keys', label: t('band.keys'), onSelect: () => actions?.onDialog?.({ kind: 'help' }) },
           ]}
         />

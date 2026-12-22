@@ -517,7 +517,7 @@
       "classStarts": "A class count starts at once: its materials are taken when it starts.",
       "classNoItem": "A class count names no single material or lot.",
       "freeze": "Freeze moves of the counted lines",
-      "freezeHint": "Until each line is counted, nothing of its item moves at its place (SCM-226)."
+      "freezeHint": "Until each line is counted, nothing of its item moves at its place."
     },
     "lines": {
       "freezes": "Freezes moves",

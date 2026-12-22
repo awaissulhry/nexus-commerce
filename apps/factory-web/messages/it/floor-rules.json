@@ -259,13 +259,13 @@
         "baskets": "Cesti creati alla stampa: {state}"
       },
       "same": {
-        "title": "Uguali in ogni sito, per ora",
+        "title": "Uguali in ogni sito",
         "undo": "Annulla sul tablet: {seconds} secondi dopo una registrazione, o fino alla scansione successiva.",
         "idle": "Uscita dopo {minutes} minuti senza uso (impostazioni dei tablet di questo sito).",
         "clock": "Un orologio del tablet sfasato di oltre {minutes} minuti viene mostrato; oltre {hours} ore viene segnalato sulla registrazione.",
         "offlineNone": "Offline: un tablet conserva ogni azione finché torna la rete; ricevimenti, controlli, rilasci ed etichette dei capi richiedono la rete. Ancora nessun limite in ore o azioni.",
         "offline": "Offline: al massimo {hours} ore o {actions} azioni attendono su un tablet.",
-        "where": "L'uscita per inattività si cambia nella scheda Calendari del sito (Sistema › Società e stabilimenti); le altre regole per sito arrivano con una versione successiva."
+        "where": "L’uscita per inattività si cambia nella scheda Calendari del sito (Sistema › Società e stabilimenti). Le altre sono fisse."
       }
     },
     "coupons": {
@@ -430,7 +430,7 @@
       "title": "Instradamento chiamate",
       "titleAt": "Instradamento chiamate · {site}",
       "intro": "Ogni tipo di chiamata va a un gruppo del sito: notifiche e tablet la ricevono subito. L'attesa può andare su un codice fuori standard, così non pesa mai su chi lavora.",
-      "hint": "I minuti di sollecito si salvano ora; il sollecito automatico arriva con una versione successiva.",
+      "hint": "Se nessuno arriva entro questi minuti, l’app avvisa da sola l’ufficio.",
       "noAccess": {
         "title": "Il tuo ruolo non può vedere l'instradamento delle chiamate",
         "body": "Il tuo ruolo non può leggere l'instradamento delle chiamate di aiuto."

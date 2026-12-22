@@ -127,8 +127,7 @@
     "export_one": "Esporta {count}",
     "export_other": "Esporta {count}",
     "showMore": "Mostra altre",
-    "foot": "Revisione del cartamodello e colpi per fustella arriveranno più avanti.",
-    "footCost": "Il costo si vede solo con il permesso sui costi. Revisione del cartamodello e colpi per fustella arriveranno più avanti."
+    "footCost": "Il costo lo vede solo chi può vedere i costi."
   },
   "keys": {
     "title": "Scorciatoie da tastiera",

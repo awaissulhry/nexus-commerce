@@ -36,11 +36,6 @@
       "hint": "Not usable until a person approves them"
     }
   },
-  "views": {
-    "label": "Views",
-    "claims": "Claims",
-    "custodyLater": "Chain of custody · comes later"
-  },
   "held": {
     "company": "Open a company first: a claim belongs to one company.",
     "manage": "Only a role that keeps the claims register can do this.",

@@ -175,8 +175,8 @@ describe('every design case draws in both languages with no key left on screen',
   it('the cost column is the owner\'s only, and New die is held for the floor supervisor', () => {
     const one = (id: string) => render(designScreen as unknown as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === id)!.model, 'en')
     // The grid draws its rows in the browser: the server draws the foot, which says whether the cost shows.
-    expect(one('owner-cost')).toContain('The cost shows only with the cost grain.')
-    expect(one('maintenance')).not.toContain('The cost shows only with the cost grain.')
+    expect(one('owner-cost')).toContain('Only people who may see costs see the cost.')
+    expect(one('maintenance')).not.toContain('Only people who may see costs see the cost.')
     expect(one('supervisor')).toContain('Your role does not keep the register')
     expect(one('empty')).toContain('No dies registered.')
     expect(one('sales')).not.toContain('FD-0001')

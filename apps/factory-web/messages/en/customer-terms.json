@@ -455,7 +455,7 @@
       "searchStylesHint": "This customer's styles and our own collection, searched on the server",
       "info": {
         "what": "Requirements: the brand's own rules for packing, labels, documents, shipping, quality and invoicing. A rule is never edited: a change ends the old one and starts a new version in one step.",
-        "where": "Today only the shipping rules reach a paper (the delivery note's remarks). The quote, order, pick & pack, checklist and invoice screens will read them in a later job.",
+        "where": "Only the shipping rules stand on a paper: in the notes of the delivery note. The quote, the order, packing and the invoice do not show the rules: read them here.",
         "styles": "A rule names styles of this customer or of our own collection only."
       }
     },

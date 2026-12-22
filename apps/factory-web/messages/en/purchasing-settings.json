@@ -84,7 +84,6 @@
     },
     "facts": "A rule may check: {facts}.",
     "firstDecides": "Several rules may hold for one order: the first one whose approver is not the person asking decides.",
-    "comesLater": "Comes later: approving from a link in the e-mail, and two approvers one after the other.",
     "inbox": "The orders waiting for a yes are in",
     "inboxLink": "Home › Approvals",
     "failed": "Couldn’t load PO approval"

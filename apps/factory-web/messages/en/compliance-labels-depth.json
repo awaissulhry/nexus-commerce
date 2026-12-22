@@ -97,7 +97,7 @@
     "title": "Class warnings",
     "none": "This label needs no class warning.",
     "draftTitle": "Not printed yet: the warnings wait for the PPE consultant",
-    "draftBody": "Their words come from the phrase library and stay drafts until a PPE consultant says yes to this label's texts (GATE-PPE-TEXTS).",
+    "draftBody": "Their words come from the phrase library and stay drafts until a PPE consultant says yes to this label’s texts.",
     "draft": "Draft",
     "languages": "Their translations: the Languages tab"
   },
@@ -260,7 +260,6 @@
     "introApproved": "The approved proof prints; a new one waits for a second person.",
     "introNone": "No proof is approved yet: where a requirement asks for approved artwork, the label does not print.",
     "add": "Add a proof",
-    "send": "Send to the brand",
     "empty": "No proof yet",
     "emptyBody": "Add the label's proof as a PDF or a picture: a second person approves it.",
     "emptyBodyView": "A person who keeps labels adds the proof.",
@@ -342,7 +341,7 @@
   },
   "held": {
     "busy": "Wait: the last change is being saved.",
-    "brandLater": "Brand approval through the portal comes later; record the brand's written yes in the proof's note.",
+    "brandLater": "The brand says yes outside the app: write their yes in the note of the proof.",
     "noFile": "The proof's file can no longer be read.",
     "noOperator": "No economic operator row names the manufacturer: add one in Rules & markets › Operators.",
     "sameContact": "The contact already says this.",

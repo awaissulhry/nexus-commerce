@@ -270,7 +270,6 @@
     "ownerYou": "{name} (tu)",
     "acknowledged": "Presa in carico",
     "record": "Riguarda",
-    "chainLater": "L’intera catena delle cause, passo per passo fino al fornitore, arriva in una fase successiva.",
     "fixes": "Come risolvere",
     "noFix": "Nessun record da aprire per questa: risolvila con una nota quando è gestita.",
     "fixHint": "Ogni soluzione apre il suo record; ⌘-clic tiene aperta questa coda."

@@ -101,7 +101,6 @@ function Rules({ model, actions }: { model: ApprovalRulesModel; actions?: Approv
       { colId: 'sentence', headerName: t('rules.col.sentence'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? said(params.data.sentence, locale) : ''), cellRenderer: SentenceCell },
       { colId: 'area', headerName: t('rules.col.area'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? said(params.data.kindLabel, locale) : '') },
       { colId: 'approver', headerName: t('rules.col.approver'), flex: 1, minWidth: 150, valueGetter: (params) => (params.data ? `${params.data.approver.name}${params.data.approver.kind === 'PERSON' ? ` (${t('rules.named')})` : ''}` : '') },
-      { colId: 'delegation', headerName: t('rules.col.delegation'), flex: 1, minWidth: 120, valueGetter: () => t('later.W3') },
       { colId: 'meaning', headerName: t('rules.col.meaning'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data?.signatureMeaning ? `${t(`meaning.${params.data.signatureMeaning}`)}${params.data.requireStepUp ? ` · ${t('rules.withCode')}` : ''}` : '—') },
       { colId: 'fired', headerName: t('rules.col.fired'), flex: 0.8, minWidth: 110, type: 'rightAligned', valueGetter: (params) => params.data?.fired30Days ?? 0 },
       {

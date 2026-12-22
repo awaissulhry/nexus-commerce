@@ -315,7 +315,6 @@
       "weeksTo_other": "{count} weeks to {to}",
       "months_one": "{count} month to {to}",
       "months_other": "{count} months to {to}",
-      "fencesLater": "Time fences (frozen, firming, forecast, capacity) come in a later version.",
       "fixFirst_one": "Fix {count} field first.",
       "fixFirst_other": "Fix {count} fields first.",
       "failed": "Couldn't load horizon & fences",

@@ -99,7 +99,6 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
 
   const head = (
     <SectionHead id="fw-ch-register" title={t('register.title')} note={<LawRef law={answer?.law.register ?? REGISTER_LAW} plain={t('law.register')} labels={ds.lawRef} />}>
-      <span className="fw-ch-muted">{t('register.wasteLater')}</span>
       <ScopeSiteChip model={scope} />
     </SectionHead>
   )

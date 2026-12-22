@@ -94,7 +94,7 @@
     "crViLotsNone": "Nessun lotto con test del cromo VI obbligatorio è stato prelevato nel periodo",
     "crViTarget": "Dovrebbe essere 100 %",
     "held": {
-      "board": "L'elenco dei blocchi arriva con la pagina del quadro di stato",
+      "board": "Trovi l’elenco nel quadro di stato",
       "noList": "Il suo elenco non è nel tuo ruolo"
     }
   },
@@ -121,7 +121,7 @@
     "markets": "Mercati",
     "blocking": "Bloccano",
     "requirements": "Requisiti",
-    "boardHint": "Ogni barra apre la pagina dove si chiude la lacuna; il quadro di stato, con ogni modello e mercato filtrato, arriva con la sua pagina.",
+    "boardHint": "Ogni barra apre la pagina dove si chiude la lacuna.",
     "boardOpen": "Ogni barra apre il quadro di stato filtrato per il suo tipo."
   },
   "gap": {

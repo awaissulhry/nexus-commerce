@@ -25,11 +25,7 @@
     "printSheets": "Stampa schede mansione",
     "printSheetsHint": "Una pagina per mansione, consegnata al lavoratore all'ingresso.",
     "printPlan": "Programma di miglioramento (stampa)",
-    "printPlanHint": "Per la riunione periodica di sicurezza.",
-    "inspectorPack": "Fascicolo per l'ispettore",
-    "inspectorPackLater": "Arriva più avanti.",
-    "export": "Esporta",
-    "exportHint": "Non ancora disponibile: stampa il programma o le schede mansione."
+    "printPlanHint": "Per la riunione periodica di sicurezza."
   },
   "tile": {
     "title": "Cosa manca ancora alla valutazione",
@@ -179,7 +175,7 @@
     "scan": "Il foglio firmato",
     "signHere": "Firma qui",
     "paper": "Registra firma su carta",
-    "floorLater": "La firma sul tablet con badge e PIN non è ancora disponibile: firma qui o su carta."
+    "floorLater": "Firma qui o su carta. Sul tablet di reparto non si può firmare."
   },
   "signed": {
     "OFFICE": "Firmato qui il {date} ({person})",
@@ -242,7 +238,6 @@
     "fingerprinting": "Calcolo dell'impronta su questo dispositivo…",
     "otherFile": "Scegli un altro file",
     "pdfHint": "Il PDF così come l'ha consegnato il consulente (fino a 50 MB). La sua impronta si calcola qui prima dell'invio.",
-    "hazardsLater": "Costruire una versione dai pericoli strutturati arriva più avanti.",
     "label": "Etichetta della versione",
     "labelHint": "Come dice il documento (\"Rev. 5\"); facoltativa.",
     "effectiveOn": "In vigore dal",

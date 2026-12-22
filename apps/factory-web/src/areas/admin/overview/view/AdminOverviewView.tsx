@@ -48,7 +48,6 @@ export function AdminOverviewView({ model, actions, children }: { model: Overvie
 }
 
 function Overview({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
-  const t = useT('admin')
   const { done, total } = doneCount(model.lists)
   const allDone = done === total
   const [open, setOpen] = useState(model.showAll || !allDone)
@@ -63,7 +62,6 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
       </div>
       {model.logins && <LoginsDoor prefix={model.prefix} mayMake={model.logins.mayMake} maySee={model.logins.maySee} />}
       {model.attention && <AttentionSection attention={model.attention} prefix={model.prefix} onRetry={actions?.onAttentionRetry} onOpen={actions?.onOpen} />}
-      <p className="fw-adm-hint">{t('overview.later')}</p>
     </div>
   )
 }

@@ -36,11 +36,6 @@
       "hint": "Non utilizzabili finché una persona non le approva"
     }
   },
-  "views": {
-    "label": "Viste",
-    "claims": "Dichiarazioni",
-    "custodyLater": "Catena di custodia · in arrivo"
-  },
   "held": {
     "company": "Aprite prima un'azienda: una dichiarazione appartiene a una sola azienda.",
     "manage": "Solo un ruolo che tiene il registro delle dichiarazioni può farlo.",

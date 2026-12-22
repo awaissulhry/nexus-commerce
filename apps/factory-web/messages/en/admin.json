@@ -224,7 +224,6 @@
     "no": "Not allowed"
   },
   "overview": {
-    "later": "Search across every setting, feature switches and the history of settings come later."
   },
   "status": {
     "ACTIVE": "Active",
@@ -291,7 +290,6 @@
       "title": "Add your first company",
       "body": "Legal name and VAT number are enough to start."
     },
-    "viesLater": "The VAT check with VIES for a company comes with Connections; for customers and suppliers it is on their record.",
     "col": {
       "name": "Name",
       "code": "Code",
@@ -727,7 +725,6 @@
       "floor": "Add the floor workers",
       "floorBody": "No e-mail needed: a name, a site, a badge and a PIN."
     },
-    "later": "AI agents, giving a role to many people, printing badges and resending invites in one go come later.",
     "hrData": "HR data (team, line, contract, leaving) is kept in People › Employees: this page keeps the sign-in.",
     "hrDataLink": "Open People › Employees",
     "worker": {
@@ -858,7 +855,7 @@
       "action": "Deactivate",
       "confirm": "Deactivate {name}?",
       "consequence": "Ends every session now, blocks sign-in and clears their credentials; their name stays on history.",
-      "handover": "Their open work (tasks, approvals, records they own) is handed over in a later step; check it first."
+      "handover": "Their open tasks, approvals and records stay in their name. Give them to somebody else first."
     },
     "held": {
       "self": "Not on your own account.",
@@ -1230,7 +1227,7 @@
       "failedPrinters": "Printers with failed jobs"
     },
     "tileHint": {
-      "failedPrinters": "A list of the failed jobs is not available here yet."
+      "failedPrinters": "At least one print did not come out."
     },
     "mode": {
       "label": "List",
@@ -1278,7 +1275,6 @@
       "title": "No tablets yet",
       "body": "Enrol one: it takes a minute with the QR code."
     },
-    "later": "A list of every label sent to a printer, with its tries and Retry, is not available here yet.",
     "step": {
       "where": "Where will it work?",
       "scan": "Scan this on the tablet",
@@ -1404,8 +1400,7 @@
       "height": "Label height",
       "dpi": "Pick 203, 300 or 600 dpi.",
       "dpiLabel": "Resolution",
-      "statusHint": "Paused: jobs wait. Archived: for good.",
-      "testLater": "\"Print a test label\" is not available yet."
+      "statusHint": "Paused: jobs wait. Archived: for good."
     },
     "done": {
       "added": "Printer added.",

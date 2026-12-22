@@ -141,10 +141,10 @@ describe('every design case draws in both languages with no key left on screen',
     expect(text).not.toMatch(/€|EUR/)
   })
 
-  it('no key hint above the list: the footer holds the keys icon; My team’s is drawn and held with its reason', () => {
+  it('no key hint above the list: the footer holds the keys icon; no scope is drawn that cannot be picked', () => {
     const html = render(designScreen.cases.find((entry) => entry.id === 'mine')!.model, 'en')
     expect(html.slice(0, html.indexOf('fw-list'))).not.toMatch(/<kbd/i)
-    expect(html).toContain('My team&#x27;s')
+    expect(html).not.toContain('My team&#x27;s')
     expect(html).toContain('Keyboard keys of this list')
   })
 

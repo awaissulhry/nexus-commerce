@@ -599,7 +599,7 @@
     "old": "Revisione vecchia",
     "new": "Revisione nuova",
     "releasedAt": "Rilasciata il",
-    "choiceLater": "La scelta della revisione per ordine arriverà più avanti; per ora gli ordini aperti restano sulla revisione con cui sono nati.",
+    "choiceLater": "Gli ordini aperti restano sulla revisione con cui sono nati.",
     "requestHint": "L’ordine di modifica che la porta indica la nuova revisione."
   },
   "photos": {

@@ -445,7 +445,7 @@
     "LAYOUTS": "Apri il formato",
     "PIECE_RATES": "Apri Cottimi",
     "PRODUCTION_LABOUR": "Apri Manodopera e rettifiche",
-    "notBuilt": "{place}: questa pagina non è ancora disponibile."
+    "notBuilt": "{place}: non c’è una pagina da aprire."
   },
   "preview": {
     "changedPeople": "Persone cambiate",

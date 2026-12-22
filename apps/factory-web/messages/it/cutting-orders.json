@@ -332,7 +332,7 @@
     "garments_other": "{count} capi",
     "plies": "Strati",
     "none": "Nessun piazzamento per ora: un ordine di taglio di tessuto si rilascia con il suo piazzamento.",
-    "cad": "Il piazzamento si scrive a mano (nome, lunghezza, altezza); l’importazione del file CAD arriva più avanti."
+    "cad": "Il piazzamento si scrive a mano: nome, lunghezza, altezza. Un file CAD non si può importare."
   },
   "lays": {
     "title": "Materassi",

@@ -150,7 +150,7 @@
   },
   "plan": {
     "title": "Il piano di collaudo",
-    "lead": "Si controllano tutti i capi del lotto, nessun difetto accettato. Se il piano del cliente accetta difetti, cambia i numeri prima di aprire (il campionamento con le tabelle AQL arriverà più avanti).",
+    "lead": "Si controllano tutti i capi del lotto, nessun difetto accettato. Se il piano del cliente accetta difetti, cambia i numeri prima di aprire.",
     "hundred_one": "Lotto: {count} capo, tutti controllati",
     "hundred_other": "Lotto: {count} capi, tutti controllati",
     "acceptMajor_one": "Difetti maggiori accettati: {count}",

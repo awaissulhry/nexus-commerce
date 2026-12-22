@@ -270,7 +270,6 @@
     "ownerYou": "{name} (you)",
     "acknowledged": "Acknowledged",
     "record": "About",
-    "chainLater": "The whole chain of causes, step by step to the supplier, comes in a later wave.",
     "fixes": "Fixes",
     "noFix": "No record to open for this one: resolve it with a note once it is handled.",
     "fixHint": "Each fix opens its record; ⌘-click keeps this queue open."
