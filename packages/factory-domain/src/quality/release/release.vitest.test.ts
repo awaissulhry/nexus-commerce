@@ -84,6 +84,14 @@ describe('the release gate', () => {
     expect(open(facts({ inspection: null }))).toEqual(['INSPECTION', 'QUANTITY'])
   })
 
+  it('a check of ONE basket that no longer speaks of it releases nothing, and nobody passes that with a reason', () => {
+    const outdated = facts({ inspection: { label: 'INS-7', status: 'PASSED', lotSize: 6, releasedFrom: 0, outdated: 'B-0007' } })
+    expect(releasable(outdated)).toBe(0)
+    const check = releaseChecks(outdated).find((entry) => entry.code === 'INSPECTION')
+    expect(check).toMatchObject({ state: 'OPEN', message: expect.stringContaining('no longer counts for basket B-0007') })
+    expect(releaseStops([check!], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
+  })
+
   it('owr-ov-d (BLOCKS D9, D11): an OPEN or FAILED inspection and overs above the cell are warnings for who may pass them; the lot cap and a CANCELLED inspection stay stops', () => {
     const inspection = (status: string) => ({ label: 'WO-0007 · inspection 1', status, lotSize: 6, releasedFrom: 0 })
     const all = { papers: false, labelsOutside: false, unpassed: true, overCell: true }

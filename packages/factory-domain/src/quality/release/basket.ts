@@ -46,6 +46,9 @@ const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanR
 
 export const notAtTheCheckRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} is not at the quality check now.`, 'Open the basket again: it shows the step it is at.')
 
+/** Something happened to the basket between the look and the signature: what was looked at is not what would be signed. */
+export const changedMeanwhileRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} changed a moment ago: somebody moved it, counted it or checked it.`, 'Open the basket again: it shows what stands now.')
+
 /** Why the garments are checked on the check's own page and not on the basket's. */
 export const PAGE_WHYS = ['PLAN', 'OPEN_CHECK', 'PASSED_CHECK', 'PART'] as const
 export type PageWhy = (typeof PAGE_WHYS)[number]

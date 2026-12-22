@@ -10,7 +10,8 @@ import type { CheckResult } from '../../core/overrides'
  *                  at once, or is refused with every open one in words (PLT-097: "says exactly what is missing"): the
  *                  work order is released, in progress or completed; the inspection PASSED; N fits the cell (its
  *                  pieces less what is released, less reversals) and the inspection's lot (its releases, reversed ones
- *                  too: a reworked garment is released again only from a new inspection); a serial-tracked cell names
+ *                  too: a reworked garment is released again only from a new inspection); a check of ONE basket still
+ *                  speaks of that basket as it is now; a serial-tracked cell names
  *                  N of its MADE, unpacked serials; the garment labels are printed (BATCH: the cell's printed labels
  *                  hold every released garment; SERIAL: each serial's label); the certificate gate covers the cell
  *                  today (QHS-051); the DoC and the leaflet of the work order's style revision are on file (PPE, the
@@ -162,7 +163,14 @@ export interface LotOnHold {
 
 export interface ReleaseFacts {
   readonly workOrder: { readonly number: string; readonly status: string }
-  readonly inspection: { readonly label: string; readonly status: string; readonly lotSize: number; readonly releasedFrom: number } | null
+  readonly inspection: {
+    readonly label: string
+    readonly status: string
+    readonly lotSize: number
+    readonly releasedFrom: number
+    /** A check of ONE basket that no longer speaks of its garments (they went back to be worked on, were checked again, or its release was taken back): the basket. */
+    readonly outdated?: string | null | undefined
+  } | null
   readonly cell: { readonly label: string; readonly pieces: number; readonly netReleased: number }
   /** Garments asked; null: the gate as it stands (a read: how many could be released now). */
   readonly quantity: number | null
@@ -192,7 +200,7 @@ const notNeeded = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ 
 /** How many garments of the cell the inspection may still release: the cell's room and the lot's. */
 export function releasable(facts: Pick<ReleaseFacts, 'inspection' | 'cell'>): number {
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
-  if (!facts.inspection || facts.inspection.status !== 'PASSED') return 0
+  if (!facts.inspection || facts.inspection.status !== 'PASSED' || facts.inspection.outdated) return 0
   return Math.min(cellRoom, Math.max(0, facts.inspection.lotSize - facts.inspection.releasedFrom))
 }
 
@@ -209,15 +217,17 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     !inspection
       ? open('INSPECTION', 'No final inspection is named.', 'Inspect the garments first, then release from that inspection.')
-      : inspection.status === 'PASSED'
-        ? ok('INSPECTION', `${inspection.label} PASSED.`)
-        : open(
-            'INSPECTION',
-            `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
-            inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
-            // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never.
-            inspection.status === 'OPEN' || inspection.status === 'FAILED' ? RELEASE_WITHOUT_PASSED : undefined,
-          ),
+      : inspection.outdated
+        ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, 'Check the basket again at its quality step: it is released from that new check.')
+        : inspection.status === 'PASSED'
+          ? ok('INSPECTION', `${inspection.label} PASSED.`)
+          : open(
+              'INSPECTION',
+              `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
+              inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
+              // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never.
+              inspection.status === 'OPEN' || inspection.status === 'FAILED' ? RELEASE_WITHOUT_PASSED : undefined,
+            ),
   )
 
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)

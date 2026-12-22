@@ -1,5 +1,6 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
+import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { packPointsCheck, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
 import type { CommandTools } from '../../../../core/command'
@@ -26,13 +27,14 @@ export async function checklistHoldInCommand(
     readonly bundleCode: string
     readonly operationId: string
     readonly workOrder: ScanHeader
-    readonly operations: readonly OperationRow[]
+    /** The basket's own route. */
+    readonly route: readonly (OperationRow & RouteMarks)[]
     readonly moves: readonly MoveFact[]
     /** Entered for a person by a team leader or the office: the kit's reason, when one was given. */
     readonly hand: { readonly override: OverrideInput | undefined } | null
   },
 ): Promise<void> {
-  const at = await basketStepsAt(tools.tx, { workOrder: report.workOrder, operations: report.operations, operationId: report.operationId, bundleId: report.bundleId, moves: report.moves })
+  const at = await basketStepsAt(tools.tx, { workOrder: report.workOrder, route: report.route, operationId: report.operationId, bundleId: report.bundleId, moves: report.moves })
   if (at.steps.length === 0) return
   const ticks = ticksThatCount(at, await readTicks(tools.tx, report.bundleId, report.operationId))
   const own = at.steps.filter((step) => !step.tile)

@@ -202,7 +202,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'serial'
+type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'serial'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -256,6 +256,9 @@ const pressOffice = async (person: Person, basket: Json, body: Json = {}, status
   await stepped(person)
   return as(person.browser, 'POST', passUrl(basket), { clientEventId: press(), points: POINTS, ...body }, status)
 }
+/** The team leader (in the office) moves a basket by hand. */
+const leaderMoves = (name: Orders, basket: Json, seq: number, kind: 'BACK' | 'FORWARD' | 'TAKEN_HERE') =>
+  as(supervisor.browser, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf(name, seq), kind, ...(kind === 'BACK' ? { reason: 'REDO', note: 'Zips' } : {}), clientEventId: press() }, 201, freshKey())
 const inspectionsOf = (basket: Json) => admin<Json>('SELECT id::text, status::text, checklist, "lotSize", "overrideReason", "inspectorWorkerId"::text AS worker, "inspectorUserId"::text AS "user" FROM "Inspection" WHERE "bundleId" = $1 ORDER BY "createdAt"', [basket.id])
 const releasesOf = (basket: Json) => admin<Json>('SELECT id::text, quantity, "releasedByWorkerId"::text AS worker, "releasedById"::text AS "user", "secondPersonReasons"::text[] AS reasons FROM "QualityRelease" WHERE "bundleId" = $1 ORDER BY "releasedAt"', [basket.id])
 const reversalsOf = (basket: Json) => admin<Json>('SELECT v.* FROM "QualityReleaseReversal" v JOIN "QualityRelease" r ON r.id = v."releaseId" WHERE r."bundleId" = $1', [basket.id])
@@ -273,7 +276,7 @@ beforeAll(async () => {
   await seedQuality({ db: h.database, namespace: ns })
   await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE provider = 'R2'`)
   await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }))
-  await addLot('BIG', ['H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H07'])
+  await addLot('BIG', ['H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H07', 'H08'])
   for (const [deviceId, stationId, name] of [
     [A.sew1, A.sew1Station, 'Sewing tablet 1'],
     [A.pack, A.packStation, 'Packing tablet'],
@@ -295,6 +298,7 @@ beforeAll(async () => {
   await sewnOrder('faults', line, 2, 'H04')
   await sewnOrder('printed', line, 2, 'H05')
   await sewnOrder('way', line, 2, 'H06')
+  await sewnOrder('back', line, 5, 'H08')
   inspector1 = await signedIn('check.one@example.com', 'quality_inspector')
   inspector2 = await signedIn('check.two@example.com', 'quality_inspector')
   maker = await signedIn('check.maker@example.com', 'quality_inspector')
@@ -396,9 +400,8 @@ describe('at the bench: tick, tick, passed and released', () => {
     const second = await bench.send('POST', passUrl(basket), { clientEventId: press() })
     expect([second.status, pathsOf(second.body.error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
     expect([(await inspectionsOf(basket)).length, (await releasesOf(basket)).length, await labelsOf('floor')]).toEqual([1, 1, labels + 1])
-    // A released basket is not sent back before its release is taken back.
-    const back = await as(bench, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf('floor', 20), kind: 'BACK', reason: 'REDO', note: 'Zips', clientEventId: press() }, 409, freshKey())
-    expect(JSON.stringify(back)).toMatch(/is released/)
+    // A released basket is not sent back before its release is taken back, not by the team leader either.
+    expect(await leaderMoves('floor', basket, 20, 'BACK')).toMatchObject({ moved: 0, stay: 1, stayWords: [expect.stringMatching(/is released/)] })
   })
 
   it('the quick undo: from the floor, no reason, no entry in the safety register; the basket waits at the check again and passes again', async () => {
@@ -515,6 +518,78 @@ describe('at the bench: tick, tick, passed and released', () => {
       expect(await pressBench(basket)).toMatchObject({ released: true, waits: [] })
     } finally {
       await standsIn(step!.departmentId)
+    }
+  })
+})
+
+// ---- a check speaks of the basket as it was looked at -----------------------------------------------------------------------------------
+
+describe('a signed check stands only while its basket is as it was looked at', () => {
+  /** Passed over a small fault by the bench: signed, and it waits for a second person. */
+  async function signedAndWaiting(basket: Json): Promise<string> {
+    await tickAll(basket, ['ZIPS'])
+    const answer = await pressBench(basket, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(answer).toMatchObject({ released: false, waits: [expect.objectContaining({ code: 'SECOND_PERSON' })] })
+    return answer.inspection.id
+  }
+  /** Release on the check's own page, as the office did before: what stops it. */
+  async function stopsOnItsPage(inspectionId: string): Promise<string[]> {
+    await stepped(inspector2)
+    const answer = await inspector2.browser.post('/quality/releases', { inspectionId, workOrderSizeId: cellOf('back'), quantity: 1 })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409)
+    return pathsOf(answer.body.error)
+  }
+
+  it('sent back while it waits: no page releases it any more; the move undone, the same check stands again', async () => {
+    const basket = BASKETS.back[0]!
+    const inspectionId = await signedAndWaiting(basket)
+    expect(await stopsOnItsPage(inspectionId)).not.toContain('checks/INSPECTION')
+    const back = await leaderMoves('back', basket, 20, 'BACK')
+    expect(back).toMatchObject({ moved: 1 })
+    expect(await stopsOnItsPage(inspectionId)).toContain('checks/INSPECTION')
+    expect((await basketRead(bench, basket)).check.standing).toBeNull()
+    expect(pathsOf((await pressOffice(inspector2, basket, {}, 409)).error)[0]).toBe('refusal/CHECK_NOT_HERE')
+    await as(supervisor.browser, 'POST', `/production/baskets/moves/${back.groupId}/undo`, { clientEventId: press() }, 201, freshKey())
+    expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true, inspection: { id: inspectionId } })
+  })
+
+  it('"Take it here" at Stitching says the same; mended, it is looked at again; the quick undo of that is in the basket\'s history', async () => {
+    const basket = BASKETS.back[1]!
+    const inspectionId = await signedAndWaiting(basket)
+    expect(await leaderMoves('back', basket, 20, 'TAKEN_HERE')).toMatchObject({ moved: 1 })
+    expect(await stopsOnItsPage(inspectionId)).toContain('checks/INSPECTION')
+    await report('sew1', 'back', basket, 20)
+    const again = await basketRead(bench, basket)
+    expect(again.check).toMatchObject({ way: { way: 'TILES' }, standing: null })
+    expect((again.quality.steps as Json[]).some((step) => step.done)).toBe(false)
+    await tickAll(basket)
+    const answer = await pressBench(basket)
+    expect(answer).toMatchObject({ released: true, resumed: false })
+    expect(answer.inspection.id).not.toBe(inspectionId)
+    // Its step was reported in the first round: the press moved it on, and the quick undo takes that move back.
+    await as(bench, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: answer.release.id }, 201)
+    expect(await admin(`SELECT "toOperationId"::text AS "to", reason FROM "BasketTrack" WHERE "bundleId" = $1 AND act = 'MOVE_UNDONE'`, [basket.id])).toEqual([{ to: opOf('back', 30), reason: expect.stringMatching(/before the next step/) }])
+    expect((await basketRead(bench, basket)).quality).toMatchObject({ atQuality: true })
+  })
+
+  it('released, it goes behind its check by no hand: not back, and not by the undo of an older move', async () => {
+    const basket = BASKETS.back[2]!
+    await leaderMoves('back', basket, 20, 'BACK')
+    const on = await leaderMoves('back', basket, 30, 'FORWARD')
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true })
+    expect(await leaderMoves('back', basket, 20, 'TAKEN_HERE')).toMatchObject({ moved: 0, stayWords: [expect.stringMatching(/is released/)] })
+    const undone = await as(supervisor.browser, 'POST', `/production/baskets/moves/${on.groupId}/undo`, { clientEventId: press() }, 201, freshKey())
+    expect(undone).toMatchObject({ undone: 0, stay: 1, stayWords: [expect.stringMatching(/is released/)] })
+  })
+
+  it('a press and a move back at the same moment: released and here, or back and not released, never both', async () => {
+    for (const basket of [BASKETS.back[3]!, BASKETS.back[4]!]) {
+      await tickAll(basket)
+      await pin(bench)
+      const [pressed, moved] = await Promise.all([bench.send('POST', passUrl(basket), { clientEventId: press() }), leaderMoves('back', basket, 20, 'BACK')])
+      const released = (await releasesOf(basket)).length
+      expect([pressed!.status, released, moved!.moved]).toEqual(pressed!.status === 201 ? [201, 1, 0] : [409, 0, 1])
     }
   })
 })

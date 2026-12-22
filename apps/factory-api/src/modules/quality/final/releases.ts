@@ -26,6 +26,8 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { readCells, type LabelHeader } from '../../production/serials/store'
+import { lockBundleForScan } from '../../production/bundles/store'
+import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
 import { holdOnRelease } from '../holds/checks'
 import { releaseBar } from '../inspections-bar' // N33
 import { benchHolds } from './bench-hold'
@@ -59,6 +61,7 @@ import {
  * design ins-release, dec-sod, dec-release, floor.final release). quality.garments.release over the work order: the
  * office (step-up) or the site's floor inspector (PIN); ONE command():
  *
+ *   the basket's scan lock, when the inspection is of ONE basket (does the check still speak of it: basket-check.ts) →
  *   the work order's release lock (the triggers take it too: two releases of one work order read the caps in turn) →
  *   the serials named, FOR UPDATE (a SERIAL style) → the gate (facts.ts cellGate: the cell and lot caps, the serials,
  *   the garment labels, the certificate gate today, the DoC and leaflet, the material lots on hold, who made the
@@ -175,6 +178,14 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
   const { context, header, pre, may } = work
   const serialIds = [...new Set(body.serialIds ?? [])]
   const { tx, now } = tools
+  // A check of ONE basket is judged behind the basket's own lock (the scans' lock order, before the release's): a move back of it in
+  // this moment is waited for, and the gate below then reads that the check no longer speaks of it.
+  const judged = (await readInspection(tx, body.inspectionId))!
+  if (judged.bundleId) {
+    await scanWorkOrderLock(tx, context.tenantId, header.id)
+    await lockBundleForScan(tx, judged.bundleId)
+    await lockBundleScans(tx, context.tenantId, header.siteId, judged.bundleId)
+  }
   await lockRelease(tx, context.tenantId, header.id)
   if (serialIds.length > 0) await lockSerials(tx, serialIds)
   // B-W2a-F1 hook (quality/holds checks.ts): a hold of the work order or of a serial named, or the work order ON_HOLD, in

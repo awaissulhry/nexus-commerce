@@ -13,6 +13,7 @@ import type { CommandTools } from '../../../core/command'
 import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/numbering/allocate'
 import { scanProgressOf } from '../../production/scans/progress'
 import { aqlPlanFor } from '../aql/chain'
+import { standingChecksOfBaskets } from '../final/basket-check'
 import { releasedPerCell } from '../final/store'
 import { holdOnInspection } from '../holds/checks'
 import type { BundleSubject, LotSubject, Subject, WorkshopSubject } from './facts'
@@ -273,9 +274,10 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
   const finished = progress.length === 0 ? 0 : progress.some((value) => value === null) ? null : progress.reduce<number>((sum, value) => sum + (value ?? 0), 0)
   const released = [...(await releasedPerCell(tx, cells.map((cell) => cell.id))).values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)
   // Garments judged already wait for no inspection: those of an open one, and a basket passed whose release waits (a paper, a second person).
-  const inOpen = (
-    await tx.inspection.findMany({ where: { workOrderId: order.id, OR: [{ status: 'OPEN' }, { status: 'PASSED', bundleId: { not: null }, releases: { none: {} } }] }, select: { lotSize: true } })
-  ).reduce((sum, row) => sum + row.lotSize, 0)
+  // A basket that went back since its check waits for a new one: its check does not count here (quality/final/basket-check.ts).
+  const judged = await tx.inspection.findMany({ where: { workOrderId: order.id, OR: [{ status: 'OPEN' }, { status: 'PASSED', bundleId: { not: null }, releases: { none: {} } }] }, select: { id: true, status: true, bundleId: true, lotSize: true } })
+  const standing = await standingChecksOfBaskets(tx, [...new Set(judged.flatMap((row) => (row.status === 'PASSED' && row.bundleId ? [row.bundleId] : [])))].map((bundleId) => ({ bundleId, workOrderId: order.id })))
+  const inOpen = judged.reduce((sum, row) => sum + (row.status === 'OPEN' || standing.get(row.bundleId!)?.inspectionId === row.id ? row.lotSize : 0), 0)
   const waiting = garmentsToInspect({ finished, released, inOpenInspections: inOpen })
   if (waiting < 1) return skip(tools, opening, subject, 'NOTHING_WAITING')
   const version = await versionNow(tx, opening.plan)

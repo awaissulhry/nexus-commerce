@@ -13,7 +13,7 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
 import { SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
-import { passStepOf, pointsTicked, sentBackAt, stepDone } from '@nexus/factory-domain/quality/final/tiles'
+import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
@@ -239,10 +239,10 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const timing = place.operationId ? stateView(timingRows, subject, await readMembers(db, timingRows.map((row) => row.id))) : null
     // The quality check of the step it is at: its steps and what stands of them (a tick carries its photo: TICK's fileId).
     // The final check's points are tiles among them (checklists/tiles.ts); the ticks that count are those since it was last sent back.
-    const at = place.operationId && header ? await basketStepsAt(db, { workOrder: { id: workOrderId, styleId: header.styleId, companyId: header.companyId }, operations, operationId: place.operationId, bundleId, moves }) : null
+    const at = place.operationId && header ? await basketStepsAt(db, { workOrder: { id: workOrderId, styleId: header.styleId, companyId: header.companyId }, route, operationId: place.operationId, bundleId, moves }) : null
     const steps = at?.steps ?? []
     const ticks = at && place.operationId && steps.length > 0 ? ticksThatCount(at, await readTicks(db, bundleId, place.operationId)) : []
-    const standingCheck = own.part === null ? ((await standingChecksOf(db, [{ bundleId, sentBackAt: sentBackAt(moves, passStepOf(operations)?.id) }])).get(bundleId) ?? null) : null
+    const standingCheck = own.part === null ? ((await standingChecksOf(db, [checkedBasketOf(bundleId, route, moves)])).get(bundleId) ?? null) : null
     const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).

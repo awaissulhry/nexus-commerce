@@ -1,15 +1,16 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { capAt, standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
-import { checkAnswers, NOT_ON_IT, passStepOf, pointsTicked, sentBackAt, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
+import { checkAnswers, checkedBasketOf, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
 import {
+  changedMeanwhileRefusal,
   isPaperWait,
   notAtTheCheckRefusal,
   onItsPageRefusal,
@@ -33,12 +34,12 @@ import { preRead, releaseInCommand, type PreRead, type ReleaseMay } from '../../
 import { lockRelease, makersOf, readInspection } from '../../quality/final/store'
 import { whoClears } from '../../quality/final/who-clears'
 import { bundleFlowOf } from '../bundles/flow'
-import { readBundle, type BundleRow } from '../bundles/store'
+import { lockBundleForScan, readBundle, type BundleRow } from '../bundles/store'
 import { readTicks } from '../checklists/store'
 import { basketStepsAt, ticksThatCount, type BasketStep } from '../checklists/tiles'
 import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
-import { deviceStationOf, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
+import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
 import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
 import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
 import { readCells, type LabelPrinterRow } from '../serials/store'
@@ -55,6 +56,8 @@ import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
  *                   release garments; no right to move baskets), the basket at the quality step, the nine points answered by the person
  *                   who signs (their own ticks since the basket was last sent back; in the office the points of the request), who made
  *                   the garments. Goods on a sampling plan, or with a check of the whole order under way, are finished on its page.
+ *   behind the lock the basket is read again (one scan, move or route edit of a basket at a time): where it stands, its newest move, its
+ *                   garments and the check that stands must be what was looked at, else nothing is written and the words say so.
  *   all fine        released. A paper, a label or the second person a rule asks for is missing: the step's report and the signed check
  *                   stand, nothing is released, and the answer says what is missing and who can clear it. Nothing half-done: the next
  *                   press on the basket (theirs or another's) does the labels and the release from the signed check.
@@ -75,7 +78,23 @@ const keyOf = (context: Inspector, clientEventId: string): string => (context.au
 /** One part of the press, audited under the name its own command has. */
 const partOf = (tools: CommandTools, action: string): CommandTools => ({ ...tools, audit: (entry) => tools.audit({ action, ...entry }) })
 
+/** The basket as it stands: its own route, its place, its garments, the check that still speaks of it. Read by the look, and again behind the lock. */
+async function basketNow(db: Reader, header: Pick<FinalHeader, 'id'>, bundle: BundleRow) {
+  const operations = await readOperations(db, header.id)
+  const flow = await bundleFlowOf(db, bundle, operations, standingScans(await readBundleScans(db, bundle.id)))
+  const moves = (await readMoves(db, [bundle.id])).get(bundle.id) ?? []
+  const route = basketRoute(operations, (await readEdits(db, [bundle.id])).get(bundle.id) ?? [])
+  const place = basketPlace(route, flow.standing, bundle.id, moves)
+  const checked = checkedBasketOf(bundle.id, route, moves)
+  return { flow, moves, route, place, passStepId: checked.passStepId, check: (await standingChecksOf(db, [checked])).get(bundle.id) ?? null, released: (await releasedBaskets(db, [bundle.id])).has(bundle.id) }
+}
+type BasketNow = Awaited<ReturnType<typeof basketNow>>
+
+/** What must be the same behind the lock as it was in the look. */
+const markOf = (now: BasketNow): string => JSON.stringify([now.place.operationId, now.passStepId, lastMove(now.moves)?.id ?? null, now.flow.quantity, now.check?.inspectionId ?? null, now.check?.release?.id ?? null, now.released])
+
 interface Looked {
+  readonly mark: string
   readonly context: Inspector
   readonly header: FinalHeader
   readonly bundle: BundleRow
@@ -122,18 +141,10 @@ function lookedAt(steps: readonly BasketStep[], answers: PointAnswers, faults: R
 async function look(caller: CommandCaller, context: Inspector, bundleId: string, body: PassAndReleaseBody): Promise<Looked> {
   const { bundle, header } = await reached(caller, context, bundleId)
   const facts = await caller.withClient(async (db: Reader) => {
-    const operations = await readOperations(db, header.id)
-    const standing = standingScans(await readBundleScans(db, bundle.id))
-    const flow = await bundleFlowOf(db, bundle, operations, standing)
-    const moves = (await readMoves(db, [bundle.id])).get(bundle.id) ?? []
-    const route = basketRoute(operations, (await readEdits(db, [bundle.id])).get(bundle.id) ?? [])
-    const place = basketPlace(route, flow.standing, bundle.id, moves)
-    const passStep = passStepOf(operations)
-    const check = (await standingChecksOf(db, [{ bundleId: bundle.id, sentBackAt: sentBackAt(moves, passStep?.id) }])).get(bundle.id) ?? null
-    return { operations, flow, moves, route, place, passStep, check, released: await releasedBaskets(db, [bundle.id]), makers: await makersOf(db, header.id), stationId: context.audience === 'floor' ? await deviceStationOf(db, context.deviceId) : null, timeZone: await siteTimeZone(db, header.siteId) }
+    return { ...(await basketNow(db, header, bundle)), makers: await makersOf(db, header.id), stationId: context.audience === 'floor' ? await deviceStationOf(db, context.deviceId) : null, timeZone: await siteTimeZone(db, header.siteId) }
   })
   if (facts.check?.release) refuse(releasedAlreadyRefusal(bundle.code))
-  if (facts.released.has(bundle.id)) refuse(releasedBasketRefusal(bundle.code))
+  if (facts.released) refuse(releasedBasketRefusal(bundle.code))
 
   const inspection = facts.check ? await caller.withClient((db: Reader) => readInspection(db, facts.check!.inspectionId)) : null
   const pre = await preRead(caller, header, inspection)
@@ -148,9 +159,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     garments = inspection.lotSize
   } else {
     if (!mayOn(context, QUALITY_INSPECTIONS_RECORD, header) || (context.audience === 'floor' && !mayScan(context, PRODUCTION_SCAN, header))) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.")
-    const operationId = facts.passStep?.id
+    const operationId = facts.passStepId
     if (!operationId || facts.place.operationId !== operationId || (body.workOrderOperationId !== undefined && body.workOrderOperationId !== operationId)) return refuse(notAtTheCheckRefusal(bundle.code))
-    const at = await caller.withClient((db: Reader) => basketStepsAt(db, { workOrder: header, operations: facts.operations, operationId, bundleId: bundle.id, moves: facts.moves }))
+    const at = await caller.withClient((db: Reader) => basketStepsAt(db, { workOrder: header, route: facts.route, operationId, bundleId: bundle.id, moves: facts.moves }))
     if (at.way?.way !== 'TILES') return refuse(onItsPageRefusal(bundle.code, at.way?.way === 'PAGE' ? at.way.why : 'PLAN'))
     const ticks = ticksThatCount(at, await caller.withClient((db: Reader) => readTicks(db, bundle.id, operationId)))
     const answered = context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? [])
@@ -186,7 +197,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     if (open.length > 0) throw new ReleaseRefusedError(gate.checks.filter((check) => open.some((entry) => entry.code === check.code)))
     if (compliance.refusal) throw compliance.refusal
   }
-  return { context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, compliance: { wait, pending } }
+  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, compliance: { wait, pending } }
 }
 
 interface Passed {
@@ -255,13 +266,17 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
   const { tx, now } = tools
   const { context, header, bundle, garments, identity, stage } = seen
   await scanWorkOrderLock(tx, context.tenantId, header.id)
+  const locked = await lockBundleForScan(tx, bundle.id)
+  if (!locked || locked.bundle.status !== 'ACTIVE') return refuse(notAtTheCheckRefusal(bundle.code))
+  await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, bundle.id)
+  const stands = await basketNow(tx, header, (await readBundle(tx, bundle.id))!)
+  if (stands.released) refuse(releasedAlreadyRefusal(bundle.code))
+  if (markOf(stands) !== seen.mark) refuse(changedMeanwhileRefusal(bundle.code))
   let inspectionId: string
   let scanId: string | null = null
   if (stage.kind === 'PASS') ({ inspectionId, scanId } = await passInCommand(tools, seen, stage, body))
   else inspectionId = stage.check.inspectionId
   await lockRelease(tx, context.tenantId, header.id)
-  // Read again behind the lock: somebody else released it in this moment.
-  if ((await releasedBaskets(tx, [bundle.id])).has(bundle.id)) refuse(releasedAlreadyRefusal(bundle.code))
 
   const inspection = (await readInspection(tx, inspectionId))!
   const pre: PreRead = stage.kind === 'PASS' ? { ...seen.pre, inspector: identity } : seen.pre
