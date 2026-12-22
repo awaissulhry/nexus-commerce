@@ -1122,6 +1122,26 @@ span.fw-pband-pic {
     max-width: 16ch;
   }
 
+  /* The chat, the bell and the person's own menu keep their room at 360 px, whatever the logo's width: the logo gets smaller and the
+     customer's name takes a second line before it is cut (a wide logo pushed the person's menu out of the screen). */
+  .fw-ptop-left {
+    min-width: 0;
+  }
+
+  .fw-ptop-logo {
+    max-width: min(84px, 20vw);
+  }
+
+  .fw-ptop-left > .fw-ptop-party {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--nds-font-size-sm);
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .fw-ptop-search {
     flex: 0 0 auto;
     margin-left: auto;

@@ -46,7 +46,7 @@ function Rows() {
         {changed.map((pack) => {
           const line = changedLines(pack)[0]
           const to = pack.to && !isHidden(pack.to) ? t('home.to', { place: pack.to.name }) : null
-          const swap = line?.instead ? `${line.quantity} × ${pieceName(line.piece)} → ${line.instead.quantity} × ${pieceName(line.instead.piece)}` : null
+          const swap = line?.instead ? `${line.quantity} × ${pieceName(t, line.piece)} → ${line.instead.quantity} × ${pieceName(t, line.instead.piece)}` : null
           return (
             <li key={pack.id}>
               {line ? <PiecePicture piece={line.piece} /> : null}

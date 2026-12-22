@@ -106,7 +106,7 @@ const Group = ({ icon, title, note, children }: { readonly icon: ReactNode; read
 
 function PieceTick({ words, prefix, row, picked, onPick, nameOf, mayPick }: { readonly words: PackageWords; readonly prefix: string; readonly row: PieceRow; readonly picked: number; readonly onPick: ReadyViewProps['onPick']; readonly nameOf: ReadyViewProps['nameOf']; readonly mayPick: boolean }) {
   const { t, day } = words
-  const name = pieceName(row.piece)
+  const name = pieceName(t, row.piece)
   const open = canTick(row)
   const forWhom = nameOf(row.piece.order.id)
   return (
@@ -144,14 +144,14 @@ function PieceTick({ words, prefix, row, picked, onPick, nameOf, mayPick }: { re
 function BoxTick({ words, prefix, box, place, picked, order, onBox, mayPick }: { readonly words: PackageWords; readonly prefix: string; readonly box: WarehouseRow; readonly place: string; readonly picked: boolean; readonly order: string | null; readonly onBox: ReadyViewProps['onBox']; readonly mayPick: boolean }) {
   const { t } = words
   const held = boxHeld(box, order)
-  const names = [...new Set(box.shares.map((share) => pieceName(share.piece)))]
+  const names = [...new Set(box.shares.map((share) => pieceName(t, share.piece)))]
   const orders = [...new Map(box.shares.map((share) => [share.piece.order.id, share.piece.order])).values()]
   return (
     <li className={`fw-ppk-row is-box${picked ? ' is-picked' : ''}${held ? ' is-shut' : ''}`}>
       <span className="fw-ppk-tick">{!held && mayPick ? <Checkbox checked={picked} aria-label={t('ready.tick', { name: names.join(', ') })} onChange={(event) => onBox(box, event.target.checked)} /> : null}</span>
       <Pictures shares={box.shares} />
       <span className="fw-ppk-what">
-        <strong>{names.join(' · ')}</strong>
+        <strong>{names.join(', ')}</strong>
         <span>{held === 'OTHER_ORDERS' ? t('ready.partOther') : t('ready.whole')}</span>
       </span>
       <span className="fw-ppk-whose">{orders.length === 1 ? <Link href={orderHref(prefix, orders[0]!.id)}>{orderName(t, orders[0]!)}</Link> : ordersName(t, orders)}</span>
