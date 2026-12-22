@@ -332,7 +332,7 @@ export async function listWorkOrders(caller: CommandCaller, query: ListQuery) {
   return {
     // B-PR-34: risk facts; B-PR-42a: the supervisor marks of the page; B-PR-22b: its customer urgency.
     workOrders: await caller.withClient(async (client) =>
-      listRowsOf(client, page, await riskFactsOf(client, page.map(riskRowOf), today), today, await supervisorMarksOf(client, page.map(ordersOfRow), context.actorId), await workOrderCustomerUrgency(client, page.map((row) => row.id))),
+      listRowsOf(client, page, await riskFactsOf(client, page.map(riskRowOf), today), await supervisorMarksOf(client, page.map(ordersOfRow), context.actorId), await workOrderCustomerUrgency(client, page.map((row) => row.id))),
     ),
     nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,
   }
@@ -368,7 +368,7 @@ async function listComputed(caller: CommandCaller, context: ReturnType<typeof of
     const byId = new Map(rows.map((row) => [row.id, row]))
     const ordered = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
     return {
-      workOrders: await listRowsOf(client, ordered, facts, today, await supervisorMarksOf(client, ordered.map(ordersOfRow), context.actorId), urgency ?? (await workOrderCustomerUrgency(client, ids))),
+      workOrders: await listRowsOf(client, ordered, facts, await supervisorMarksOf(client, ordered.map(ordersOfRow), context.actorId), urgency ?? (await workOrderCustomerUrgency(client, ids))),
       nextCursor: next,
     }
   })
@@ -386,7 +386,6 @@ async function listRowsOf(
   client: Reader,
   page: readonly ListRow[],
   facts: ReadonlyMap<string, RowFacts>,
-  today: BusinessDate,
   /* B-PR-42a */ marks: ReadonlyMap<string, SupervisorMark | null>,
   /* B-PR-22b */ urgency: ReadonlyMap<string, WorkOrderUrgency>,
 ) {

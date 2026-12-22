@@ -84,10 +84,10 @@ export async function basketChecks(caller: CommandCaller) {
     }
 
     // How many of a basket are checked: fewer than it was made with where a count says so (scrap, rework, a part of it that left).
-    const made = new Map(waiting.map((fact) => [fact.bundleId, fact.quantity]))
-    const counts = await db.operationScan.findMany({ where: { bundleId: { in: [...made.keys()] }, kind: { in: ['REPORT', 'CORRECTION'] } }, select: { bundleId: true, goodQuantity: true } })
-    const takenBack = await db.qualityRelease.findMany({ where: { bundleId: { in: [...made.keys()] }, reversals: { some: {} } }, select: { bundleId: true } })
-    const fewer = new Set([...counts.filter((scan) => scan.goodQuantity < made.get(scan.bundleId)!).map((scan) => scan.bundleId), ...takenBack.map((release) => release.bundleId!)])
+    const madeWith = new Map(waiting.map((fact) => [fact.bundleId, fact.quantity]))
+    const counts = await db.operationScan.findMany({ where: { bundleId: { in: [...madeWith.keys()] }, kind: { in: ['REPORT', 'CORRECTION'] } }, select: { bundleId: true, goodQuantity: true } })
+    const takenBack = await db.qualityRelease.findMany({ where: { bundleId: { in: [...madeWith.keys()] }, reversals: { some: {} } }, select: { bundleId: true } })
+    const fewer = new Set([...counts.filter((scan) => scan.goodQuantity < madeWith.get(scan.bundleId)!).map((scan) => scan.bundleId), ...takenBack.map((release) => release.bundleId!)])
     const garments = new Map<string, number>()
     for (const bundleId of fewer) garments.set(bundleId, await garmentsNow(db, bundleId))
 
