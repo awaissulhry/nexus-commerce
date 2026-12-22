@@ -18,12 +18,12 @@ import type { ScanRefusal } from '../scans/rules'
  * W2b-4 replaces only `stepsOfInstructions` (one call in the API's checklists/store.ts).
  *
  * A wrong tick is never removed (append-only): the latest tick of a step stands, so a step ticked DONE by mistake is ticked
- * NOT_APPLICABLE and both stay on the record. The same outcome again writes nothing. After the bundle's report at the
- * operation the steps are closed. Both outcomes satisfy a required step — but a photo step only by a tick WITH its photo
+ * NOT_APPLICABLE, or taken off (TAKEN_OFF: the step is open again), and both stay on the record. The same outcome again writes
+ * nothing. After the bundle's report at the operation the steps are closed. DONE and NOT_APPLICABLE satisfy a required step — but a photo step only by a tick WITH its photo
  * (`fileId`, the basket's QC photo route); a plain tick on it is refused in words, so the report waits for the photos.
  */
 
-export const CHECKLIST_OUTCOMES = ['DONE', 'NOT_APPLICABLE'] as const
+export const CHECKLIST_OUTCOMES = ['DONE', 'NOT_APPLICABLE', 'TAKEN_OFF'] as const
 export type ChecklistOutcome = (typeof CHECKLIST_OUTCOMES)[number]
 
 export const STEP_CODE = /^[A-Z0-9][A-Z0-9_-]{0,39}$/
@@ -56,9 +56,10 @@ export interface StepTick {
   readonly serverTime: Date
 }
 
-/** The tick that stands for each step: the latest one. */
-export function standingTicks<Tick extends Pick<StepTick, 'stepCode'>>(ticks: readonly Tick[]): Map<string, Tick> {
-  return new Map(ticks.map((tick) => [tick.stepCode, tick]))
+/** The tick that stands for each step: the latest one; none when the latest took the tick off again. */
+export function standingTicks<Tick extends Pick<StepTick, 'stepCode'> & { readonly outcome?: ChecklistOutcome }>(ticks: readonly Tick[]): Map<string, Tick> {
+  const latest = new Map(ticks.map((tick) => [tick.stepCode, tick]))
+  return new Map([...latest].filter(([, tick]) => tick.outcome !== 'TAKEN_OFF'))
 }
 
 /** A tick as the steps read it: its step, its photo when it carries one (OperationChecklistResult.fileId), and its outcome. */
@@ -79,6 +80,12 @@ export function openSteps(steps: readonly ChecklistStep[], ticks: readonly StepT
 }
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string, final: boolean): ScanRefusal => ({ code, message, fix, final })
+
+/** Nothing to take off: the step has no tick now. */
+export const nothingTickedRefusal = (step: Pick<ChecklistStep, 'words'>): ScanRefusal => refused('CHECKLIST_NOT_TICKED', `${step.words}: this step has no tick to take off.`, 'Open the basket again.', true)
+
+/** A tick on a tile of the final check that does not name the points that stood on the screen (quality/final/tiles tilePointsProblem). */
+export const pointsRefusal = (message: string): ScanRefusal => refused('CHECKLIST_POINTS', message, 'Open the word and look at each point, then tick it.', true)
 
 /** Finish is held while a required step is open; not final: it passes once they are ticked (a photo step: photographed). */
 export function checklistHold(open: readonly ChecklistStep[], place: { readonly bundleCode: string }): ScanRefusal | null {

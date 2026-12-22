@@ -1,0 +1,91 @@
+import type { Permission } from '../../core/permissions'
+import type { ScanRefusal } from '../../production/scans/rules'
+import { openChecks, type ReleaseCheck, type ReleaseCheckCode } from './rules'
+
+/**
+ * One basket passed and released in ONE press at the quality step (pure; API modules/production/baskets/check-once.ts). The press looks
+ * first, then does: the step's report, the signed check, the garment labels, the release — all of it, or, when something the presser
+ * cannot give is missing (a paper, a label, the second person a rule asks for), the report and the signed check only: the check is kept
+ * and the basket waits for its release. `releaseWaits` says what it waits for and who can clear it.
+ *
+ * The quick undo (`quietUndoRefusal`): the releaser's own release, before the next step is reported, with no reason and no entry in the
+ * safety register — a slip of the finger is no corrective action. Later, or for another person's release, the office takes it back with
+ * a reason (quality/release reversal), as before.
+ */
+
+/** What the release of a checked basket waits for. */
+export interface ReleaseWait {
+  readonly code: ReleaseCheckCode | 'COMPLIANCE'
+  readonly message: string
+  readonly fix: string
+}
+
+/** The right of the person who can clear it: the paper's keeper, or whoever may release. */
+const CLEARED_BY: Readonly<Partial<Record<ReleaseWait['code'], Permission>>> = Object.freeze({
+  DOCUMENTS: 'compliance.declarations.manage' satisfies Permission,
+  CERTIFICATE: 'compliance.certificates.manage' satisfies Permission,
+  COMPLIANCE: 'compliance.certificates.manage' satisfies Permission,
+  LOTS: 'quality.lots.release' satisfies Permission,
+})
+const RELEASE: Permission = 'quality.garments.release' satisfies Permission
+export const clearedBy = (code: ReleaseWait['code']): Permission => CLEARED_BY[code] ?? RELEASE
+
+export const isPaperWait = (code: ReleaseWait['code']): boolean => code === 'DOCUMENTS' || code === 'CERTIFICATE' || code === 'COMPLIANCE'
+
+/**
+ * The open checks as what the release waits for. The labels and serials are not among them: the press prints what is missing (a label that
+ * could not be printed is named by its own refusal). The maker's own check stops the press itself, before the signature.
+ */
+export const releaseWaits = (checks: readonly ReleaseCheck[]): ReleaseWait[] =>
+  openChecks(checks)
+    .filter((check) => check.code !== 'LABELS' && check.code !== 'SERIALS')
+    .map((check) => ({ code: check.code, message: check.message, fix: check.fix ?? '' }))
+
+const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: true })
+
+export const notAtTheCheckRefusal = (basket: string): ScanRefusal => refused('CHECK_NOT_HERE', `Basket ${basket} is not at the quality check now.`, 'Open the basket again: it shows the step it is at.')
+
+/** Why the garments are checked on the check's own page and not on the basket's. */
+export const PAGE_WHYS = ['PLAN', 'OPEN_CHECK', 'PASSED_CHECK', 'PART'] as const
+export type PageWhy = (typeof PAGE_WHYS)[number]
+const PAGE_WORDS: Readonly<Record<PageWhy, string>> = {
+  PLAN: 'its garments are checked on a sampling plan',
+  OPEN_CHECK: 'a check of the whole order is open',
+  PASSED_CHECK: 'a check of the whole order passed, and garments of it wait for their release',
+  PART: 'it holds parts, not whole garments',
+}
+export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', `Basket ${basket}: ${PAGE_WORDS[why]}.`, why === 'PART' ? 'Press Done: the garment is checked when it is whole.' : 'Finish it on the page of the check.')
+
+export const pointsOpenRefusal = (basket: string, message: string, fix: string): ScanRefusal => refused('CHECK_POINTS', `Basket ${basket}: ${message}`, fix)
+
+export const statementRefusal = (basket: string): ScanRefusal =>
+  refused('CHECK_POINTS', `Basket ${basket}: this site records the station, not the worker, so nobody can tell from the records who made it.`, "Say 'I did not make these garments', then pass it.")
+
+export const releasedAlreadyRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is passed and released already.`, 'Nothing to do: it goes on to Packing.')
+
+/** A basket whose release stands is not sent back: the record would say released of garments that are being changed. */
+export const releasedBasketRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is released: its garments passed their final check.`, 'Take the release back first (Undo, or Quality check › Released in the office). Then send the basket back.')
+
+export interface QuietUndoFacts {
+  readonly basket: string
+  /** The release is the asker's own (the floor: the signed-in inspector; the office: the user). */
+  readonly own: boolean
+  /** Taken back already. */
+  readonly reversed: boolean
+  /** A step after the quality step is reported for the basket, or a hand move took it on. */
+  readonly movedOn: boolean
+  /** Garments of the release are on a shipment, or went into finished goods. */
+  readonly gone: boolean
+}
+
+export function quietUndoRefusal(facts: QuietUndoFacts): ScanRefusal | null {
+  const later = 'Ask quality in the office: Quality check › Released › Take back.'
+  if (facts.reversed) return refused('RELEASE_UNDO_LATE', `The release of basket ${facts.basket} is taken back already.`, 'Nothing to do.')
+  if (!facts.own) return refused('NOT_YOURS', `Someone else released basket ${facts.basket}: only they undo it here.`, later)
+  if (facts.movedOn) return refused('RELEASE_UNDO_LATE', `Basket ${facts.basket} went on after its check: it is too late to undo the release here.`, later)
+  if (facts.gone) return refused('RELEASE_UNDO_LATE', `Garments of basket ${facts.basket} are in finished goods or on a shipment: it is too late to undo the release here.`, later)
+  return null
+}
+
+/** The fixed words on the record of a quick undo. */
+export const QUIET_UNDO_WORDS = 'Taken back by the person who released it, before the next step.'

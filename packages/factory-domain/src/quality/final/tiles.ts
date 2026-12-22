@@ -1,0 +1,180 @@
+import type { CheckResult } from '../../core/overrides'
+import { standingTicks, stepMet, type ChecklistOutcome, type ChecklistStep, type StepTickFact } from '../../production/checklists/rules'
+import { effectiveMoves, type MoveFact } from '../../production/baskets/place'
+import { checkedOperationOf, scannedOperations, type ScanOperation } from '../../production/scans/rules'
+import { CHECKLIST_ITEMS, checklistOf, CHECK_ITEMS, NOTE_MAX, PACK_POINTS_NOT_TICKED, PACKING_ITEMS, SOFT_CHECKLIST_CODES, type ChecklistAnswer, type ChecklistCode } from './rules'
+
+/**
+ * The final check on the basket's own page: the tiles that ask the points of the checklist, and the answers the ticks give (pure).
+ *
+ *   a tile      one word on the phone with the points behind it. The person sees the points before they tick, and the tick carries
+ *               the codes of the points that stood on the screen (OperationChecklistResult.points). A tick without its points (made
+ *               before, or by an older phone) says only its own word: it answers no point of the check.
+ *   where       CHECK_TILES at the quality step (the nine points a garment shows before it is packed), PACKING_TILES at packing (the
+ *               hang tag, the user information and the bag: there they are put on). A tile whose code the routing's own steps have
+ *               already is that step, with the points; the others come after the routing's steps.
+ *   who, when   the signed check says what ONE person looked at: a point counts for the person who ticked it, and only since the
+ *               basket last came to the step (a basket sent back is looked at again).
+ *   the answers a point ticked is `ok`, or not on this garment; a soft point that is not quite good is named with a note (a fault the
+ *               check is passed over: ./rules.ts CHECKLIST_NOT_OK); a point nobody answered stays open, and the check is not signed.
+ */
+
+export type TileWords = { readonly en: string; readonly it: string; readonly ur: string }
+export interface PointTile {
+  readonly code: string
+  readonly words: TileWords
+  readonly points: readonly ChecklistCode[]
+}
+
+const codesOf = (group: string): ChecklistCode[] => CHECKLIST_ITEMS.filter((item) => item.group === group).map((item) => item.code)
+
+export const CHECK_TILES: readonly PointTile[] = Object.freeze([
+  { code: 'ZIPS', words: { en: 'Zips', it: 'Cerniere', ur: 'زپ' }, points: codesOf('GARMENT') },
+  { code: 'LABELS', words: { en: 'Labels', it: 'Etichette', ur: 'لیبل' }, points: codesOf('LABELS') },
+  { code: 'ARMOUR', words: { en: 'Armour', it: 'Protezioni', ur: 'آرمر' }, points: codesOf('ARMOUR') },
+])
+
+export const PACKING_TILES: readonly PointTile[] = Object.freeze([
+  { code: 'HANGTAGS', words: { en: 'Hang tag', it: 'Cartellino', ur: 'ہینگ ٹیگ' }, points: ['HANGTAGS'] },
+  { code: 'USER_INFORMATION', words: { en: 'Paper for the user', it: 'Foglio per chi la usa', ur: 'صارف کا پرچہ' }, points: ['USER_INFORMATION'] },
+  { code: 'PACKAGING', words: { en: 'Bag', it: 'Busta', ur: 'تھیلا' }, points: ['PACKAGING'] },
+])
+
+/** A step of the checklist with the points of the final check its tick answers (none: a plain step); `tile`: not one of the routing's own. */
+export type TileStep<Step extends ChecklistStep = ChecklistStep> = Step & { readonly points?: readonly ChecklistCode[]; readonly tile?: true }
+
+/**
+ * The routing's steps with the tiles of the final check among them. A step proved by a photo keeps its own code (its camera is
+ * another act), so its tile stands beside it. `words` picks the reader's language.
+ */
+export function withTiles<Step extends ChecklistStep>(steps: readonly Step[], tiles: readonly PointTile[], language: string | null | undefined): (TileStep<Step> | TileStep)[] {
+  const lang = language === 'it' || language === 'ur' ? language : 'en'
+  const at = new Map(tiles.map((tile) => [tile.code, tile]))
+  const plain = new Set(steps.filter((step) => step.photo !== true).map((step) => step.code))
+  const taken = new Set(steps.map((step) => step.code))
+  return [
+    ...steps.map((step) => (step.photo !== true && at.has(step.code) ? { ...step, points: at.get(step.code)!.points } : step)),
+    ...tiles.filter((tile) => !plain.has(tile.code)).map((tile) => ({ code: taken.has(tile.code) ? `${tile.code}_POINTS` : tile.code, words: tile.words[lang], required: true, points: tile.points, tile: true as const })),
+  ]
+}
+
+/** A tick as the tiles read it (a row of OperationChecklistResult). */
+export interface TileTick {
+  readonly stepCode: string
+  readonly outcome: ChecklistOutcome
+  readonly points: readonly string[]
+  readonly workerId: string | null
+  readonly serverTime: Date
+}
+
+/**
+ * Since when the ticks at a step count: the last time the basket was sent back (null: it never was). `stepId`: put back to that very step
+ * by mistake (a release taken back at once) changes nothing of the garment: what was looked at there still counts.
+ */
+export function sentBackAt(moves: readonly MoveFact[], stepId?: string): Date | null {
+  const back = effectiveMoves(moves).filter((move) => move.kind === 'BACK' && !(stepId !== undefined && move.toOperationId === stepId && move.reason === 'MISTAKE'))
+  return back.at(-1)?.serverTime ?? null
+}
+
+/** The ticks made since the basket last came to the step. */
+export const freshTicks = <Tick extends { readonly serverTime: Date }>(ticks: readonly Tick[], since: Date | null): Tick[] => ticks.filter((tick) => since === null || tick.serverTime.getTime() > since.getTime())
+
+/**
+ * How a tick writes a point: its code (good), or the code with this in front (there is no such thing on this garment: a textile suit
+ * has no leather to declare). OperationChecklistResult.points holds these.
+ */
+export const NOT_ON_IT = 'NA_'
+export const notOnIt = (code: string): string => `${NOT_ON_IT}${code}`
+const codeOfMark = (mark: string): string => (mark.startsWith(NOT_ON_IT) ? mark.slice(NOT_ON_IT.length) : mark)
+
+/** Points answered: good (true), or not on this garment (null). */
+export type PointAnswers = ReadonlyMap<string, true | null>
+
+/**
+ * The points a person's ticks answer at a step: of each tile's standing tick, when it is DONE and theirs (`workerId`; a tick that names
+ * no worker is of a site that records stations: whoever signs answers for it). `workerId` null: of whoever ticked — packing, where the
+ * points are no signed check.
+ */
+export function pointsTicked(tiles: readonly TileStep[], ticks: readonly TileTick[], workerId: string | null): PointAnswers {
+  const standing = standingTicks(ticks)
+  return new Map(
+    tiles.flatMap((tile) => {
+      const tick = tile.points ? standing.get(tile.code) : undefined
+      if (!tick || (workerId !== null && tick.workerId !== null && tick.workerId !== workerId)) return []
+      // "Does not apply" on a tile that is one point: there is no such thing on this garment. On a tile of several it says nothing of any.
+      if (tick.outcome !== 'DONE') return tick.outcome === 'NOT_APPLICABLE' && tile.points!.length === 1 ? [[tile.points![0] as string, null] as const] : []
+      return tick.points.filter((mark) => (tile.points as readonly string[]).includes(codeOfMark(mark))).map((mark) => [codeOfMark(mark), mark.startsWith(NOT_ON_IT) ? null : true] as const)
+    }),
+  )
+}
+
+/** The tile is done: every one of its points is among the points answered. */
+export const tileDone = (tile: TileStep, answered: PointAnswers): boolean => (tile.points ?? []).length > 0 && tile.points!.every((point) => answered.has(point))
+
+/** The step is done: a tile by its points, another step by the tick that stands (a photo step by its photo). */
+export const stepDone = (step: TileStep, standing: ReadonlyMap<string, StepTickFact>, answered: PointAnswers): boolean => (step.points ? tileDone(step, answered) : stepMet(step, standing.get(step.code)))
+
+/** A tick on a tile answers at least one of its points, each once, and nothing else: what stood on the screen. Null: it may be written. */
+export function tilePointsProblem(tile: TileStep, marks: readonly string[]): string | null {
+  if (!tile.points) return marks.length === 0 ? null : `${tile.words}: this step asks no points of the final check.`
+  if (marks.length === 0) return `${tile.words}: open the word, look at its points, then tick it.`
+  const codes = marks.map(codeOfMark)
+  return codes.every((code, index) => (tile.points as readonly string[]).includes(code) && codes.indexOf(code) === index) ? null : `${tile.words}: these are not its points.`
+}
+
+/** A point that is not quite good: the check is passed over it, in words (soft points only). */
+export interface PointFault {
+  readonly code: string
+  readonly note: string
+}
+
+export type CheckAnswers =
+  | { readonly ok: true; readonly answers: { code: string; ok: boolean | null; note: string | null }[]; readonly faults: readonly PointFault[] }
+  | { readonly ok: false; readonly code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS'; readonly message: string; readonly fix: string; readonly open: readonly string[] }
+
+const wordsOf = (codes: readonly string[]): string => codes.map((code) => CHECKLIST_ITEMS.find((item) => item.code === code)?.words ?? code).join(', ')
+
+/**
+ * The answers of a signed check at the quality step: every one of its nine points either answered by the person who signs (good, or
+ * not on this garment), or named as a fault with their words. Nothing is filled in: an open point stops the check, by its name.
+ */
+export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[]): CheckAnswers {
+  const refused = (code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS', message: string, fix: string, open: readonly string[] = []): CheckAnswers => ({ ok: false, code, message, fix, open })
+  const hard = faults.map((fault) => fault.code).filter((code) => !CHECK_ITEMS.some((item) => item.code === code) || !(SOFT_CHECKLIST_CODES as readonly string[]).includes(code))
+  if (hard.length > 0) return refused('FAULT_NOT_SOFT', `Nobody passes a garment over this: ${wordsOf(hard)}.`, 'Press Not good: the basket goes back to be put right.', hard)
+  const faulty = new Map(faults.map((fault) => [fault.code, fault.note.trim()]))
+  if ([...faulty.values()].some((note) => note.length < 3 || note.length > NOTE_MAX)) return refused('FAULT_WORDS', 'A point that is not quite good says what is wrong.', 'Write a few words on the point.')
+  const open = CHECK_ITEMS.map((item) => item.code).filter((code) => !answered.has(code) && !faulty.has(code))
+  if (open.length > 0) return refused('POINTS_OPEN', `Not looked at yet: ${wordsOf(open)}.`, 'Open the words that have no tick, look at the points, then tick them.', open)
+  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
+  return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
+}
+
+/** The packing points nobody ticked, when a team leader or the office enters the Done for someone: a warning, passed with a reason. */
+export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): CheckResult => ({
+  code: PACK_POINTS_NOT_TICKED,
+  words: `Nobody ticked: ${open.map((step) => step.words).join(', ')}. Look at the garment, or say why it is packed without.`,
+  overridable: true,
+})
+
+/** The check says something about the packaging already (one signed with all twelve answers): packing asks nothing again. */
+export const answersPackaging = (checklist: readonly { readonly code: string }[]): boolean => checklist.some((answer) => PACKING_ITEMS.some((item) => item.code === answer.code))
+
+/**
+ * The quality step at which a basket is passed AND released in one act: the checked step, when it is an inspection step and the
+ * garments are packed at a later one (there the packaging points are ticked). Null on any other routing: its garments are checked and
+ * released on the inspection's own page.
+ */
+export function passStepOf<Op extends ScanOperation>(operations: readonly Op[]): Op | null {
+  const checked = checkedOperationOf(operations)
+  if (!checked || checked.workCentreKind !== 'INSPECTION') return null
+  return scannedOperations(operations).some((operation) => operation.seq > checked.seq && operation.workCentreKind === 'PACKING') ? checked : null
+}
+
+/**
+ * Whether a decision on a LOT (a check that names no basket) must answer the packaging too. The three points are left to packing only
+ * while the lot's garments are still to be packed; garments packed already are looked at whole, as before.
+ */
+export function lotAsksPackaging(input: { readonly checkedBeforePacking: boolean; readonly packedNotReleased: number; readonly lotSize: number }): boolean {
+  return !input.checkedBeforePacking || input.packedNotReleased >= input.lotSize
+}

@@ -143,6 +143,15 @@ export const SCAN_REFUSALS = [
   'CHECKLIST_REPORTED',
   // owb-fl-f1a: a plain tick on a step proved by a photo (`[p]`).
   'CHECKLIST_PHOTO_NEEDED',
+  // The final check's tiles: a tick that does not name its points; a tick to take off that is not there.
+  'CHECKLIST_POINTS',
+  'CHECKLIST_NOT_TICKED',
+  // "Passed and release" of one basket and its quick undo (quality/release/basket).
+  'CHECK_NOT_HERE',
+  'CHECK_ON_ITS_PAGE',
+  'CHECK_POINTS',
+  'BASKET_RELEASED',
+  'RELEASE_UNDO_LATE',
   // B-W2b-82 (MES-086): an unplanned operation counts good garments only.
   'UNPLANNED_GOOD_ONLY',
   // B-W2b-99 (QHS-039, MES-127; quality/inprocess): the run waits for its first piece; a defect charged to an operation of
@@ -222,6 +231,27 @@ export function nextScanned<Op extends ScanOperation>(operations: readonly Op[],
 /** The final operation: the last scanned one (B-W1-14 finalStepOf). Its good garments are finished. */
 export function finalOperationOf<Op extends ScanOperation>(operations: readonly Op[]): Op | null {
   return scannedOperations(operations).at(-1) ?? null
+}
+
+/** Work centres where nobody works ON the garment: it is looked at (INSPECTION) or put in its bag (PACKING). */
+export const NOT_MAKING_KINDS: readonly WorkCentreKind[] = Object.freeze(['INSPECTION', 'PACKING'])
+
+/**
+ * The checked operation: the quality step whose good garments are made, so their label prints and the final check judges them.
+ * It is the LAST scanned step at an inspection work centre, when nothing but looking and packing comes after it; on any other
+ * routing (no quality step, or work on the garment after it) it is the final operation. Never null while there is a scanned step.
+ */
+export function checkedOperationOf<Op extends ScanOperation>(operations: readonly Op[]): Op | null {
+  const scanned = scannedOperations(operations)
+  const at = scanned.map((operation) => operation.workCentreKind).lastIndexOf('INSPECTION')
+  if (at === -1) return scanned.at(-1) ?? null
+  return scanned.slice(at + 1).every((operation) => NOT_MAKING_KINDS.includes(operation.workCentreKind)) ? scanned[at]! : scanned.at(-1)!
+}
+
+/** The scanned steps from the checked one to the last: a garment good at the latest of them it was reported at is a checked garment. */
+export function stepsFromChecked<Op extends ScanOperation>(operations: readonly Op[]): Op[] {
+  const checked = checkedOperationOf(operations)
+  return checked ? scannedOperations(operations).filter((operation) => operation.seq >= checked.seq) : []
 }
 
 /** The sewn operation: the last scanned one whose work centre sews (SEWING, ASSEMBLY), or null. Its good garments are sewn. */

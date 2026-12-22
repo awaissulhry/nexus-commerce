@@ -242,7 +242,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
     const wanted = asked ?? Math.min(room, facts.serials.available)
     if (facts.serials.problems.length > 0) checks.push(open('SERIALS', facts.serials.problems.join(' '), 'Scan or pick the serials of these garments again.'))
     else if (asked !== null && facts.serials.named !== asked) checks.push(open('SERIALS', `Name exactly ${asked} serial(s) of ${facts.cell.label}: ${facts.serials.named} named.`, 'Name one serial per garment released.'))
-    else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, 'Print the garment labels at the final operation first.'))
+    else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, 'Print the garment labels first.'))
     else checks.push(ok('SERIALS', `${asked === null ? facts.serials.available : wanted} serial(s) of ${facts.cell.label} ready.`))
   } else {
     checks.push(notNeeded('SERIALS', 'The style traces its garments by batch: no serial is named.'))
@@ -256,13 +256,13 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
         : open(
             'LABELS',
             `${facts.cell.label} has ${facts.labels.printed} garment label(s) printed and ${facts.cell.netReleased} garment(s) released: ${asked === null ? 'no more' : `${asked}`} can be released until ${need - facts.labels.printed} more label(s) are printed (QHS-051: labels before packing).`,
-            'Print the garment labels at the final operation first.',
+            'Print the garment labels first.',
           ),
     )
   } else {
     checks.push(
       asked !== null && facts.labels.printed < facts.serials.named
-        ? open('LABELS', `${facts.serials.named - facts.labels.printed} of the serials named have no garment label printed.`, 'Print the garment labels at the final operation first.')
+        ? open('LABELS', `${facts.serials.named - facts.labels.printed} of the serials named have no garment label printed.`, 'Print the garment labels first.')
         : ok('LABELS', 'Each serial has its garment label printed.'),
     )
   }
