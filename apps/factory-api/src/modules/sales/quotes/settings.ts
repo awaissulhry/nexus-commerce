@@ -149,6 +149,9 @@ export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSe
 /**
  * A company's own sales settings made inside another command, with everything it followed until now as it is: the quote rules and the
  * reminders in force, and the fee of a cancel. The caller has asked the right to change them, and writes its own fields on the row.
+ *
+ * From here on a change of the settings for every company does not reach this one any more. So the copied values are written into the history,
+ * with who made the company its own row, and the card says it before the save.
  */
 export async function ownSettingsInCommand(tools: CommandTools, companyId: string): Promise<void> {
   const { tx, now, context } = tools
@@ -156,18 +159,21 @@ export async function ownSettingsInCommand(tools: CommandTools, companyId: strin
   const rules = rulesInForce(rows, companyId)
   const reminders = await reminderSwitchesFor(tx, null)
   const tenant = await tx.salesSettings.findFirst({ where: { companyId: null }, select: { cancelFeePct: true } })
+  const copied = {
+    marginFloorPct: String(rules.marginFloorPct),
+    discountLimitPct: String(rules.discountLimitPct),
+    defaultValidityDays: rules.defaultValidityDays,
+    defaultDepositPct: rules.defaultDepositPct === null ? null : String(rules.defaultDepositPct),
+    quoteRemindersEnabled: reminders.quoteRemindersEnabled,
+    fittingRemindersEnabled: reminders.fittingRemindersEnabled,
+    cancelFeePct: tenant?.cancelFeePct ?? null,
+  }
   await tx.salesSettings
     .create({
       data: {
         id: companyId,
         companyId,
-        marginFloorPct: String(rules.marginFloorPct),
-        discountLimitPct: String(rules.discountLimitPct),
-        defaultValidityDays: rules.defaultValidityDays,
-        defaultDepositPct: rules.defaultDepositPct === null ? null : String(rules.defaultDepositPct),
-        quoteRemindersEnabled: reminders.quoteRemindersEnabled,
-        fittingRemindersEnabled: reminders.fittingRemindersEnabled,
-        cancelFeePct: tenant?.cancelFeePct ?? null,
+        ...copied,
         createdAt: now,
         updatedAt: now,
         createdById: context.audience === 'office' ? context.actorId : null,
@@ -178,6 +184,13 @@ export async function ownSettingsInCommand(tools: CommandTools, companyId: strin
       if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.')
       throw error
     })
+  tools.audit({
+    action: 'sales.ownSettingsMade',
+    recordType: 'SalesSettings',
+    recordId: companyId,
+    companyId,
+    after: { companyId, ...copied, marginFloorPct: markMoney('margin', copied.marginFloorPct), cancelFeePct: copied.cancelFeePct === null ? null : String(copied.cancelFeePct), copiedFrom: 'EVERY_COMPANY' },
+  })
 }
 
 // ---- B-W2b-F38: the reminder switches ----------------------------------------------------------------------------------

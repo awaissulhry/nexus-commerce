@@ -7,6 +7,7 @@ import { permissionCheck } from '../../../lib/session/session'
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { FACTORY_RULES, RULE_IDS, type RuleId } from '@nexus/factory-domain/org/rules'
+import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
@@ -17,7 +18,7 @@ import { findTexts } from '../../../shell/palette/find-words'
 import { RULES_OPENED_BY } from '../nav'
 import { cardOf, changedBySetting, RULE_PAGES } from './cards'
 import { demoFacts, designScreen } from './fixtures'
-import { ALWAYS, answersOf, answerWords, changedRows, historyOf, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
+import { ALWAYS, answersOf, answerWords, asksWords, changedRows, historyOf, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
 
 const words = (locale: 'en' | 'it') => ({ t: createTranslator(locale, CATALOGUE[locale]['rules-list']!), f: createTranslator(locale, CATALOGUE[locale]['find']!) })
 /** Every answer a rule with words of its own can have, from the code that keeps it. */
@@ -179,5 +180,16 @@ describe('changed by us', () => {
     expect(historyOf({ changed: true, times: 1, changedAt: '2026-12-12T10:00:00Z', changedBy: by }, t, 'en')).toBe('Finn Demo · 12/12/2026')
     expect(historyOf({ changed: false, fromStart: true, times: 0, changedAt: null, changedBy: null }, t, 'en')).toBe('So from the start')
     expect(historyOf({ changed: false, times: 0, changedAt: null, changedBy: null }, t, 'en')).toBe('Never changed')
+  })
+})
+
+describe('a rule that gets softer', () => {
+  it('asks why in its row: the person’s own words; the button waits for them', () => {
+    const base = designScreen.cases.find((entry) => entry.id === 'rules-changed')!.model
+    const draw = (asks: { id: string; undo: boolean } | null) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view, { model: { ...base, back: { undoable: new Set<string>(), busy: null, problem: null, asks } } })))
+    expect(draw({ id: 'backDays', undo: false })).toContain('This makes the rule softer. Why?')
+    expect(draw(null)).not.toContain('This makes the rule softer. Why?')
+    expect(asksWords(new ApiError('invalid', 400, 'validation', 'A looser rule needs the reason.', 'r', [{ path: 'body/reason', message: 'Say why.' }]))).toBe(true)
+    expect(asksWords(new ApiError('conflict', 409, 'conflict', 'Changed meanwhile.', 'r', []))).toBe(false)
   })
 })

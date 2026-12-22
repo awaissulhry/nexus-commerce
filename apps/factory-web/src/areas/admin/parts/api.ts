@@ -8,6 +8,8 @@ const partSchema = z.object({
   part: z.enum(PARTS),
   on: z.boolean(),
   inUse: z.boolean(),
+  /** Switched off with this much work of it not finished yet. */
+  open: z.number().optional(),
   chosen: z.boolean().nullable(),
   version: z.number(),
   changedAt: z.string().nullable(),

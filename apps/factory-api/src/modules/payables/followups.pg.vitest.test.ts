@@ -15,11 +15,13 @@ import { seed as seedSourcing, type SourcingSeed } from '../../../../../packages
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { FakeSdi } from '../../adapters/sdi/fake'
 import { buildApp } from '../../core/app'
-import { testAuthenticator, type SessionContext } from '../../core/context'
+import { callerFor } from '../../core/command'
+import { testAuthenticator, type RequestContext, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { startHarness, type Harness } from '../../platform/auth/sessions/testing/harness'
 import { createGateway } from '../../platform/gateway/gateway'
 import { createPayablesSdi, usePayablesSdi } from './sdi'
+import { putPayablesSettings } from './settings'
 
 /**
  * B-W2b-21 — payables follow-ups on the local stack, through the app's real routes (a throwaway PostgreSQL 17 database
@@ -148,7 +150,12 @@ describe('the payables settings (Z8:03)', () => {
   })
 
   it('a price tolerance the accountant agreed lets the seeded 2.4 % rise pass at the next match', async () => {
-    const made = await ok('finance', 'PUT', '/payables/settings', { companyId: A.company, quantityTolerancePct: '0', priceTolerancePct: '2.5', differenceToleranceAmount: 0, billingBasis: 'RECEIVED' })
+    // A limit that goes up asks for a fresh code: the route has nobody here who could give one, so nothing is saved.
+    expect((await call('finance', 'PUT', '/payables/settings', { companyId: A.company, priceTolerancePct: '2.5' })).statusCode).toBeGreaterThanOrEqual(400)
+    expect((await ok('finance', 'GET', `/payables/settings?companyId=${A.company}`)).company).toBeNull()
+    let codes = 0
+    const made: Json = await putPayablesSettings(callerFor(h.database, { ...SESSIONS.finance!, requestId: newId() } as RequestContext), { companyId: A.company, quantityTolerancePct: '0', priceTolerancePct: '2.5', differenceToleranceAmount: 0, billingBasis: 'RECEIVED' }, { stepUp: () => void (codes += 1) })
+    expect(codes).toBe(1)
     expect(made).toMatchObject({ company: { version: 1, priceTolerancePct: '2.5000' }, effective: { priceTolerancePct: '2.5000', decided: true, source: { priceTolerancePct: 'COMPANY' } } })
     let { invoice } = await ok('finance', 'GET', url(accounting.supplierInvoiceId))
     ;({ invoice } = await ok('finance', 'POST', url(accounting.supplierInvoiceId, '/match'), { version: invoice.version }))

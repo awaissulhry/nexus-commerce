@@ -347,6 +347,30 @@ describe('the partner session', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await browser.get('/portal/me')).status).toBe(401)
   })
 
+  it('a company put away closes its portal at once: an open session, a link that waits and a new code; opened again, all as before', async () => {
+    const email = 'ilaria@brand-alpha.example'
+    await addPartner(h, world, email)
+    const browser = await signedIn(email)
+    expect((await browser.get('/portal/me')).status).toBe(200)
+    h.clock.advance(61_000)
+    const other = await portalBrowser(h)
+    await askCode(h, other, 'portal-a', email)
+    const { token } = mailedCode(h, email)!
+    const mails = mailCount(h, email)
+    await h.db.admin.query(`UPDATE "Company" SET status = 'ARCHIVED' WHERE id = $1`, [world.companyId])
+    try {
+      expect((await browser.get('/portal/me')).status).toBe(401)
+      const link = await new Browser(h.app).post('/portal/signin/link/preview', { token })
+      expect(link.status, JSON.stringify(link.body)).toBeGreaterThanOrEqual(400)
+      h.clock.advance(61_000)
+      await askCode(h, other, 'portal-a', email)
+      expect(mailCount(h, email)).toBe(mails)
+    } finally {
+      await h.db.admin.query(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = $1`, [world.companyId])
+    }
+    expect((await browser.get('/portal/me')).status).toBe(200)
+  })
+
   it('is bound to its party and never opens an office route; an office cookie never opens a partner route', async () => {
     await addPartner(h, world, 'mia@brand-alpha.example')
     const browser = await signedIn('mia@brand-alpha.example')

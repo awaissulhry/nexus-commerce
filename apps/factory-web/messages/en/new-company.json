@@ -216,7 +216,15 @@
     "supplierInvoices_one": "{count} supplier bill we did not pay yet",
     "supplierInvoices_other": "{count} supplier bills we did not pay yet",
     "draftInvoices_one": "{count} invoice not finished yet",
-    "draftInvoices_other": "{count} invoices not finished yet"
+    "draftInvoices_other": "{count} invoices not finished yet",
+    "customerOrders_one": "{count} order a customer sent, not answered",
+    "customerOrders_other": "{count} orders customers sent, not answered",
+    "requests_one": "{count} open request",
+    "requests_other": "{count} open requests",
+    "complaints_one": "{count} open complaint",
+    "complaints_other": "{count} open complaints",
+    "afterSales_one": "{count} open case or repair after the sale",
+    "afterSales_other": "{count} open cases and repairs after the sale"
   },
   "bank": {
     "title": "Bank account of {name}",

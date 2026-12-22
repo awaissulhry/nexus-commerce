@@ -35,7 +35,7 @@ export function OrderCutoffsView({ card, may }: { readonly card: Card<CutoffsRea
     </Field>
   )
   return (
-    <OwnCard id="cutoffs" ready={draft !== null} failed={card.failed} note={read && read.source !== 'COMPANY' ? t('own.cutoffs.followed') : undefined} count={card.count} wrong={Object.keys(problems).length > 0} busy={card.busy} saved={card.saved} problem={card.problem} onSave={card.save} onDiscard={card.discard}>
+    <OwnCard id="cutoffs" ready={draft !== null} failed={card.failed} note={read && read.source !== 'COMPANY' ? t('own.cutoffs.followed') : undefined} before={read && read.row === null ? t('own.cutoffs.leaves') : undefined} count={card.count} wrong={Object.keys(problems).length > 0} busy={card.busy} saved={card.saved} problem={card.problem} onSave={card.save} onDiscard={card.discard}>
       {draft && (
         <>
           {until('cancel', 'cancelUntil')}

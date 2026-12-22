@@ -104,5 +104,5 @@ export const siteNameOf = (company: string, city: string): string => (city.trim(
 // ---- putting a company away ---------------------------------------------------------------------------------------------------------------
 
 /** What keeps a company from being put away, in the order a person reads it: work and money not finished, then what stands at its sites. */
-export const COMPANY_STANDING = ['orders', 'quotes', 'returns', 'workOrders', 'outsideWork', 'purchaseOrders', 'supplierInvoices', 'invoices', 'draftInvoices', 'stock', 'workers', 'devices', 'printers', 'stations'] as const
+export const COMPANY_STANDING = ['orders', 'customerOrders', 'requests', 'quotes', 'returns', 'complaints', 'afterSales', 'workOrders', 'outsideWork', 'purchaseOrders', 'supplierInvoices', 'invoices', 'draftInvoices', 'stock', 'workers', 'devices', 'printers', 'stations'] as const
 export type CompanyStanding = (typeof COMPANY_STANDING)[number]

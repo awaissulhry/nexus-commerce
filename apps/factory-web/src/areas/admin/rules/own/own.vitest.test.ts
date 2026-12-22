@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CUTOFF_STATUSES } from '@nexus/factory-domain/sales/change-requests/rules'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { messagesFor } from '../../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { UNTIL, type CutoffsRead, type InvoicesRead } from './api'
 import { InvoiceToleranceView } from './InvoiceTolerance'
@@ -51,6 +51,11 @@ describe('the cards in both languages', () => {
     const invoices = draw(createElement(InvoiceToleranceView, { card: card(INVOICES, invoicesDraft(INVOICES, 2), { saved: true }), currency: 'EUR' }))
     for (const html of [cutoffs, invoices]) expect(html).not.toMatch(/>(?:own|setting|is|none|refused)\.[a-zA-Z.]+</)
     expect(cutoffs).toContain('nds-actionbar')
+    // The company follows the group until now: before the save the card says what the save does besides.
+    const leaves = CATALOGUE[locale]['rules-list']!['own.cutoffs.leaves']!
+    expect(cutoffs).toContain(leaves)
+    expect(draw(createElement(OrderCutoffsView, { card: card(CUTOFFS, cutoffsDraft(CUTOFFS)), may: true }))).not.toContain(leaves)
+    expect(draw(createElement(OrderCutoffsView, { card: card({ ...CUTOFFS, source: 'COMPANY' as const, row: { version: 2 } }, cutoffsDraft(CUTOFFS), { count: 1 }), may: true }))).not.toContain(leaves)
     expect(invoices).toContain('value="1.50"')
     const read = draw(createElement(InvoiceToleranceView, { card: card({ ...INVOICES, mayManage: false }, invoicesDraft(INVOICES, 2)), currency: 'EUR' }))
     expect(read.match(/readonly/gi)?.length).toBe(3)

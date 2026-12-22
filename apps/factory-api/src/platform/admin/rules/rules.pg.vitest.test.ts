@@ -12,6 +12,8 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { putPayablesSettings } from '../../../modules/payables/settings'
+import { saveCutoffs } from '../../../modules/sales/change-requests/settings'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
 import { backToUsual } from './back'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -50,6 +52,8 @@ async function ok(who: string, method: 'GET' | 'POST' | 'PUT', url: string, payl
   expect(answer.statusCode, `${method} ${url} ${answer.body.slice(0, 700)}`).toBeLessThan(300)
   return answer.json()
 }
+/** The limits of a supplier's invoice; a higher one asks for a fresh code (softer.pg.vitest.test.ts). */
+const limits = (who: string, body: Json) => putPayablesSettings(callerFor(h.database, { ...sessions[who]!, requestId: newId() } as RequestContext), body as never, { stepUp: () => {} })
 const list = (who: string, companyId = A, at: string | null = site) => ok(who, 'GET', `/admin/rules?companyId=${companyId}${at ? `&siteId=${at}` : ''}`)
 const rule = (answer: Json, id: string): Json => answer.rules.find((entry: Json) => entry.id === id)
 
@@ -195,14 +199,14 @@ describe('the list says what the work does', () => {
   it('who changed it: only in the row the answer comes from, not a later change for every company', async () => {
     const asked = `/payables/settings?companyId=${A}`
     const own = (await ok('owner', 'GET', asked)).company
-    await ok('finance', 'PUT', '/payables/settings', { companyId: A, ...(own ? { version: own.version } : {}), quantityTolerancePct: '3' })
+    await limits('finance', { companyId: A, ...(own ? { version: own.version } : {}), quantityTolerancePct: '3' })
     const group = (await ok('owner', 'GET', asked)).tenant
-    await ok('owner', 'PUT', '/payables/settings', { companyId: null, ...(group ? { version: group.version } : {}), quantityTolerancePct: '9' })
+    await limits('owner', { companyId: null, ...(group ? { version: group.version } : {}), quantityTolerancePct: '9' })
     expect(rule(await list('owner'), 'invoiceQuantity')).toMatchObject({ now: '3.0000', changed: true, changedBy: { name: 'Seed finance' }, times: 1 })
     // The other company follows the one for every company, and that is the owner's.
     expect(rule(await list('owner', B, otherSite), 'invoiceQuantity')).toMatchObject({ now: '9.0000', changed: true, changedBy: { name: 'Seed owner' }, mayGoBack: false })
     const { version } = (await ok('owner', 'GET', asked)).tenant
-    await ok('owner', 'PUT', '/payables/settings', { companyId: null, version, quantityTolerancePct: null })
+    await limits('owner', { companyId: null, version, quantityTolerancePct: null })
   })
 
   it('a role, a carrier or a kind of material with another answer is said, with how many', async () => {
@@ -220,8 +224,16 @@ describe('the list says what the work does', () => {
 describe('back to the usual', () => {
   let codes = 0
   const how = () => ({ stepUp: () => void (codes += 1), key: newId() })
-  const press = (who: string, ruleId: string, undo: boolean, companyId = B, at = otherSite) =>
-    backToUsual(callerFor(h.database, { ...sessions[who]!, requestId: newId() } as RequestContext), { rule: ruleId as RuleId, companyId, siteId: at, undo }, how())
+  const press = (who: string, ruleId: string, undo: boolean, companyId = B, at = otherSite, reason?: string) =>
+    backToUsual(callerFor(h.database, { ...sessions[who]!, requestId: newId() } as RequestContext), { rule: ruleId as RuleId, companyId, siteId: at, undo, reason }, how())
+  // The press as the page makes it: where the rule's own part asks why, the person's words go with the second one.
+  const asked = new Set<string>()
+  const pressed = async (ruleId: string, undo: boolean) =>
+    press('owner', ruleId, undo).catch((error: { issues?: { path: string }[] }) => {
+      if (!error.issues?.some((issue) => issue.path === 'body/reason')) throw error
+      asked.add(`${ruleId} ${undo ? 'undo' : 'back'}`)
+      return press('owner', ruleId, undo, B, otherSite, 'Seed words of why')
+    })
 
   it('every rule the list may take back gets the usual answer through its own part, and Undo gives the one before', async () => {
     // Company B gave every rule another answer, in its own rows.
@@ -248,10 +260,10 @@ describe('back to the usual', () => {
     expect(able.length).toBeGreaterThan(35)
     for (const id of able) {
       const before = rule(await list('owner', B, otherSite), id)
-      const gone = await press('owner', id, false)
+      const gone = await pressed(id, false)
       expect(gone, id).toMatchObject({ changed: false, mayGoBack: false })
       expect(sameAnswer(gone.now, before.usual), id).toBe(true)
-      const again = await press('owner', id, true)
+      const again = await pressed(id, true)
       expect(again, `undo ${id}`).toMatchObject({ changed: true, changedBy: { name: 'Seed owner' } })
       expect(sameAnswer(again.now, before.now), `undo ${id}: ${JSON.stringify(again.now)}`).toBe(true)
     }
@@ -261,7 +273,32 @@ describe('back to the usual', () => {
     expect(answers(end)).toEqual(answers(start))
     // A safety rule or a switch that lets more through asked for a fresh code, as on its page.
     expect(codes).toBeGreaterThan(5)
+    // The rules of law and safety that got softer by it asked the person's words, whichever way that was; the app never gave its own.
+    expect([...asked].sort()).toEqual(['backDays back', 'leatherReport back', 'smallestGroup back', 'whoLetsGo undo', 'whoReleases back'])
+    expect(await admin(`SELECT reason FROM "AuditLog" WHERE reason ILIKE '%usual%' OR reason ILIKE '%undo%'`)).toEqual([])
   }, 240_000)
+
+  it('one of two safety switches back to the usual: the other one keeps its own words; Undo brings the old words back', async () => {
+    const now = async () => (await admin(`SELECT "counterNotApprover" AS count, "receiverNotMatcher" AS receive, "separationOffReason" AS words FROM "InventorySettings" WHERE id = $1`, [B]))[0]
+    expect(await now()).toEqual({ count: false, receive: false, words: 'One person at night' })
+    await press('owner', 'countYes', false)
+    expect(await now()).toEqual({ count: true, receive: false, words: 'One person at night' })
+    await press('owner', 'receiveYes', false)
+    expect(await now()).toEqual({ count: true, receive: true, words: null })
+    // The undo of the second one: its words had gone with it, and come back with it.
+    await press('owner', 'receiveYes', true)
+    expect(await now()).toEqual({ count: true, receive: false, words: 'One person at night' })
+    await admin(`UPDATE "InventorySettings" SET "counterNotApprover" = false WHERE id = $1`, [B])
+  })
+
+  it('an answer somebody else gave since the list was read is not taken away unseen', async () => {
+    const ask = { rule: 'overtimeSteps', companyId: B, siteId: otherSite }
+    const seen = rule(await list('owner', B, otherSite), 'overtimeSteps').now
+    expect((await call('owner', 'POST', '/admin/rules/back', { ...ask, seen: Number(seen) + 1 })).statusCode).toBe(409)
+    expect(rule(await list('owner', B, otherSite), 'overtimeSteps').now).toBe(seen)
+    expect((await ok('owner', 'POST', '/admin/rules/back', { ...ask, seen })).rule).toMatchObject({ changed: false })
+    await ok('owner', 'POST', '/admin/rules/back', { ...ask, undo: true })
+  })
 
   it('over the route: who may only read is refused; nobody takes back the press of another person, or an old answer', async () => {
     const ask = { rule: 'lateMinutes', companyId: B, siteId: otherSite }
@@ -278,5 +315,31 @@ describe('back to the usual', () => {
     const n = await trail()
     await ok('owner', 'POST', '/admin/rules/back', { rule: 'planWeekly', companyId: A, siteId: site })
     expect(await trail()).toBe(n)
+  })
+})
+
+describe('a first own rule', () => {
+  it('a company that gets its first own selling rule leaves the group’s: the copied answers are in the history, with who did it', async () => {
+    const C = newId()
+    await admin(`INSERT INTO "Company" (id, "tenantId", code, "legalName", country, currency, timezone, locale, "updatedAt") SELECT $1, "tenantId", 'NEW', 'Seed New', country, currency, timezone, locale, now() FROM "Company" WHERE id = $2`, [C, A])
+    const settings = (over: Record<string, unknown>) => ({ marginFloorPct: '24', discountLimitPct: '12', defaultValidityDays: 21, defaultDepositPct: null, ...over })
+    const group = await ok('owner', 'PUT', '/sales/settings', settings({}))
+    const before = await list('owner', C, null)
+    expect(rule(before, 'quoteMargin')).toMatchObject({ margin: { nowPct: '24' }, changedBy: { name: 'Seed owner' } })
+    // Finance sets only the fee of a cancel in the new company.
+    const cutoffs = { companyId: C, version: 0, cancelCutoffStatus: null, cancelCutoffDays: null, changeCutoffStatus: null, cancelFeePct: '10' }
+    const keeper = officeRoles.find((role) => role.key !== 'owner' && role.permissions.includes('sales.settings.manage' as never) && (role.grains as readonly string[]).includes('margin'))
+    await saveCutoffs(callerFor(h.database, { ...sessions[keeper!.key]!, requestId: newId() } as RequestContext), cutoffs, undefined, { now: () => new Date() })
+    const who = { name: `Seed ${keeper!.key}` }
+    const own = await list('owner', C, null)
+    expect(rule(own, 'cancelFee')).toMatchObject({ changed: true, changedBy: who })
+    // The answers it followed are its own now: each says so, and by whom; none reads "from the start".
+    expect(rule(own, 'quoteMargin')).toMatchObject({ margin: { nowPct: '24' }, changed: true, fromStart: false, changedBy: who })
+    expect(rule(own, 'quoteDays')).toMatchObject({ now: 21, changed: true, fromStart: false, changedBy: who })
+    // A later answer for every company does not reach it any more: the card says that before the save.
+    await ok('owner', 'PUT', '/sales/settings', settings({ version: group.settings?.version ?? group.version, marginFloorPct: '30' }))
+    expect(rule(await list('owner', C, null), 'quoteMargin')).toMatchObject({ margin: { nowPct: '24' } })
+    const [row] = await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after ->> 'copiedFrom' = 'EVERY_COMPANY'`, [C])
+    expect(row!.after).toMatchObject({ discountLimitPct: expect.stringMatching(/^12/), marginFloorPct: { $money: 'margin' } })
   })
 })
