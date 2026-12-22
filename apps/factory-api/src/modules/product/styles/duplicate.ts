@@ -28,7 +28,7 @@ import {
 } from '@nexus/factory-domain/product/styles/copy'
 import { generatePlan } from '@nexus/factory-domain/product/styles/matrix'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
-import { newStyle, type StyleInput } from '@nexus/factory-domain/product/styles/rules'
+import { newStyle, type ProductType, type StyleInput } from '@nexus/factory-domain/product/styles/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { readLines } from '../bom/store'
@@ -223,7 +223,14 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
  * The copy, inside a command that is open already (the caller checked who may: duplicateStyle above, or ../new-product/make.ts, which releases
  * the copy in the same press). The pictures are copied after the command (copyPicturesOfCopy): their files move in the store first.
  */
-export async function duplicateInCommand(tools: CommandTools, context: ReturnType<typeof contextOf>, styleId: string, body: DuplicateStyleBody, options: { /** Whoever may write a DRAFT may copy the parts into one (../new-product); the Duplicate dialog asks each part's own right. */ readonly asDraft?: boolean } = {}) {
+export async function duplicateInCommand(tools: CommandTools, context: ReturnType<typeof contextOf>, styleId: string, body: DuplicateStyleBody, options: {
+    /** Whoever may write a DRAFT may copy the parts into one (../new-product); the Duplicate dialog asks each part's own right. */
+    readonly asDraft?: boolean
+    /** Another kind of the factory's own than the source's (active, checked by the caller). */
+    readonly kind?: { readonly id: string; readonly productType: ProductType } | undefined
+    /** false: the source's colours stay behind, and with them the materials of one colour only. */
+    readonly colours?: boolean
+  } = {}) {
   const actor = actorOf(context)
   const parts = [...new Set(body.parts)] as CopyablePart[]
   const { tx, now } = tools
@@ -245,7 +252,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   const scaleSizes = await readScaleSizes(tx, source.sizeScaleId)
   const range = copiedRange(fieldsOf(source), scaleSizes)
   const typed = { code: body.code, name: body.name, season: body.season, brandPartyId: body.brandPartyId }
-  const outcome = newStyle(copiedFields(fieldsOf(source), typed, parts, range) as StyleInput, scaleSizes)
+  const outcome = newStyle({ ...copiedFields(fieldsOf(source), typed, parts, range), ...(options.kind ? { productType: options.kind.productType } : {}) } as StyleInput, scaleSizes)
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style
   // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).
@@ -258,7 +265,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
 
   // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).
   const sourceTypeId = (await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { productTypeProfileId: true } })).productTypeProfileId
-  const keptType = sourceTypeId === null ? null : await tx.productTypeProfile.findFirst({ where: { id: sourceTypeId, status: 'ACTIVE', productType: style.productType }, select: { id: true } })
+  const keptType = options.kind ? { id: options.kind.id } : sourceTypeId === null ? null : await tx.productTypeProfile.findFirst({ where: { id: sourceTypeId, status: 'ACTIVE', productType: style.productType }, select: { id: true } })
   const notes: CopyNote[] = []
   if (range.dropped.length > 0) notes.push(leftOutNote('SIZES_ARCHIVED', { sizes: range.dropped }))
   const id = newId()
@@ -273,7 +280,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
 
   // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them). s2-lines-tabs (the brand wall, D7): a
   // colour made for one customer comes along only in that customer's own copy; its pictures and material lines stay behind with it.
-  const colourways = (await tx.colourway.findMany({ where: { styleId, OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
+  const colourways = options.colours === false ? [] : (await tx.colourway.findMany({ where: { styleId, OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
   const archived = await tx.colourway.count({ where: { styleId, status: 'ARCHIVED' } })
   if (archived > 0) notes.push(leftOutNote('COLOURWAYS_ARCHIVED', { count: archived }))
   const ofCustomers = await tx.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: { not: null }, ...(style.brandPartyId ? { NOT: { brandPartyId: style.brandPartyId } } : {}) } })

@@ -629,6 +629,7 @@
     "chipsLabel": "Filtra i prodotti",
     "chip": {
       "open": "Aperti",
+      "orders": "Nuovi dagli ordini",
       "drafts": "Bozze",
       "waiting": "Pronti per il rilascio",
       "active": "Attivi",
@@ -636,7 +637,11 @@
     },
     "sizesBase": "{range}, base {base}",
     "oneSize": "Taglia unica",
-    "none": "Nessun prodotto qui."
+    "none": "Nessun prodotto qui.",
+    "fill": "Compilalo…",
+    "fillAria": "Compila {name} da un prodotto simile",
+    "noneOrders": "Nessun prodotto di un ordine aspetta.",
+    "noneOrdersLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato."
   },
   "completeness": {
     "colourways": "Manca: varianti",
@@ -662,23 +667,9 @@
     "class": "Classe"
   },
   "newStyle": {
-    "title": "Un nuovo prodotto",
-    "intro": "Nasce come bozza. Lo rilascia il responsabile di produzione o il titolare, o chi ha quel diritto.",
     "everyCompany": "Ogni azienda",
-    "create": "Crea la bozza",
-    "noScales": "Nessuna scala taglie: prima si crea una scala in Taglie e misure.",
     "refused": "Il server ha rifiutato questo valore.",
-    "held": {
-      "code": "Dagli un nome con lettere o cifre: il suo codice nasce dal nome.",
-      "name": "Scrivi prima il nome del prodotto.",
-      "scale": "Scegli una scala taglie."
-    },
-    "name": "Il suo nome",
-    "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
-    "whoFor": "Per chi è",
-    "cancel": "Annulla",
-    "type": "Tipo",
-    "nameAria": "Il nome del prodotto"
+    "whoFor": "Per chi è"
   },
   "compliance": {
     "upload": {

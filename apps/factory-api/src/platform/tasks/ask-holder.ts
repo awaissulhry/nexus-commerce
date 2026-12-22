@@ -1,3 +1,4 @@
+import type { FactoryClient } from '@nexus/factory-db'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
@@ -27,25 +28,39 @@ export interface HolderAsk {
 
 const OWNER = 'owner'
 
+/** Everybody who holds a right over the company (and the customer), in the order they are asked. */
+async function holdersOf(db: FactoryClient, ask: { readonly permission: Permission; readonly roleFirst: string | null; readonly companyId: string | null; readonly partyId: string | null }, now: Date): Promise<string[]> {
+  const holders = await db.roleAssignment.findMany({
+    where: {
+      ...liveAssignment(now),
+      user: { status: 'ACTIVE' },
+      role: { audience: 'OFFICE', permissions: { has: ask.permission } },
+      AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, ...(ask.partyId ? [{ OR: [{ partyIds: { isEmpty: true } }, { partyIds: { has: ask.partyId } }] }] : [])],
+    },
+    orderBy: [{ userId: 'asc' }],
+    select: { userId: true, role: { select: { key: true } } },
+    take: 200,
+  })
+  const rank = (key: string | null): number => (key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
+  return [...new Set([...holders].sort((a, b) => rank(a.role.key) - rank(b.role.key)).map((row) => row.userId))]
+}
+
+/** The name of the first person who holds a right ("Otto fills it in"); null: nobody does. Never the person who reads. */
+export async function holderNamed(caller: CommandCaller, ask: { readonly permission: Permission; readonly roleFirst: string | null; readonly companyId: string | null; readonly partyId: string | null }): Promise<string | null> {
+  const context = officeOf(caller)
+  return caller.withClient(async (db) => {
+    const first = (await holdersOf(db, ask, serverClock.now())).find((userId) => userId !== context.actorId)
+    return first ? ((await db.user.findUnique({ where: { id: first }, select: { displayName: true } }))?.displayName ?? null) : null
+  })
+}
+
 export async function askHolder(caller: CommandCaller, ask: HolderAsk, idempotencyKey?: string): Promise<{ readonly task: { readonly id: string; readonly version: number }; readonly asked: string | null }> {
   const context = officeOf(caller)
   const now = serverClock.now()
   const { companyId, partyId } = ask.scope
   const answerer = await caller.withClient(async (db) => {
-    const holders = await db.roleAssignment.findMany({
-      where: {
-        ...liveAssignment(now),
-        user: { status: 'ACTIVE' },
-        role: { audience: 'OFFICE', permissions: { has: ask.permission } },
-        AND: [{ OR: [{ allCompanies: true }, { companyIds: { has: companyId } }] }, ...(partyId ? [{ OR: [{ partyIds: { isEmpty: true } }, { partyIds: { has: partyId } }] }] : [])],
-      },
-      orderBy: [{ userId: 'asc' }],
-      select: { userId: true, role: { select: { key: true } } },
-      take: 200,
-    })
-    const may = new Set(holders.map((row) => row.userId))
-    const rank = (key: string | null): number => (key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
-    const rest = [...holders].sort((a, b) => rank(a.role.key) - rank(b.role.key)).map((row) => row.userId)
+    const rest = await holdersOf(db, { permission: ask.permission, roleFirst: ask.roleFirst, companyId, partyId }, now)
+    const may = new Set(rest)
     for (const userId of new Set([...ask.first, ...rest])) {
       if (userId === context.actorId || !may.has(userId)) continue
       if (await mayBeAssigned(db, context.tenantId, userId, ask.scope, ask.record !== null, now, ask.record?.type)) return userId

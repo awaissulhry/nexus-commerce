@@ -14,6 +14,7 @@ import { mayWrite } from '../materials/store'
 import { mainPictures } from '../images/main-picture'
 import { contextOf, STYLE_SCOPE } from '../styles/store'
 import { mayReleaseOpen } from './release'
+import { WAITING_DESIGN } from './waiting'
 
 /**
  * GET /product/new-product?designId=&find= — what "A new product" shows, in one read: the products made already (the ones ordered last first,
@@ -48,14 +49,12 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     const ordered = new Map<string, Date>()
     for (const row of lines) if (row.at > (ordered.get(row.styleId) ?? new Date(0))) ordered.set(row.styleId, row.at)
 
-    // The drafts nobody filled yet: made for a customer (an order's Confirm, the portal), never in use, no material and no step.
-    const drafts = await db.style.findMany({ where: { AND: [reach, { status: 'DRAFT', brandPartyId: { not: null }, revisions: { every: { status: 'DRAFT' } } }] }, select: { ...columns, salesOrderLines: { select: { order: { select: { id: true, number: true } } }, orderBy: { id: 'asc' }, take: 1 } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 200 })
-    const draftIds = drafts.map((draft) => draft.id)
-    const filled = new Set([
-      ...(await db.bomLine.groupBy({ by: ['styleId'], where: { styleId: { in: draftIds } } })).map((row) => row.styleId),
-      ...(await db.routingOperation.groupBy({ by: ['styleId'], where: { styleId: { in: draftIds } } })).map((row) => row.styleId),
-    ])
-    const designs = drafts.filter((draft) => !filled.has(draft.id))
+    // The drafts nobody filled yet (./waiting.ts), oldest first; the one asked for stands among them whatever its place.
+    const waiting = { AND: [reach, WAITING_DESIGN] }
+    const designColumns = { ...columns, salesOrderLines: { select: { order: { select: { id: true, number: true } } }, orderBy: { id: 'asc' }, take: 1 } } as const satisfies Prisma.StyleSelect
+    const oldest = await db.style.findMany({ where: waiting, select: designColumns, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: DESIGNS_MAX })
+    const asked = query.designId && !oldest.some((draft) => draft.id === query.designId) ? await db.style.findFirst({ where: { AND: [waiting, { id: query.designId }] }, select: designColumns }) : null
+    const designs = asked ? [asked, ...oldest] : oldest
     const design = query.designId ? (designs.find((draft) => draft.id === query.designId) ?? null) : null
     if (query.designId && !design) throw new NotFoundError('Style not found.')
 
@@ -80,7 +79,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     const guessed = guess && !listed.some((style) => style.id === guess) ? active.filter((style) => style.id === guess) : []
     const products = [...guessed, ...listed]
 
-    const shown = [...products, ...designs.slice(0, DESIGNS_MAX)]
+    const shown = [...products, ...designs]
     const colours = await db.colourway.findMany({ where: { styleId: { in: products.map((style) => style.id) }, status: 'ACTIVE', brandPartyId: null }, select: { styleId: true, name: true }, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
     const pictures = new Map((await db.styleImage.groupBy({ by: ['styleId'], where: { styleId: { in: shown.map((style) => style.id) } }, _count: { _all: true } })).map((row) => [row.styleId, row._count._all]))
     const mains = await mainPictures(db, shown.map((style) => style.id))
@@ -97,6 +96,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
       name: style.name,
       productType: style.productType as ProductType,
       kind: style.productTypeProfile?.name ?? null,
+      kindId: style.productTypeProfileId,
       customer: style.brandPartyId ? { id: style.brandPartyId, name: style.brandParty?.tradeName ?? style.brandParty?.legalName ?? '' } : null,
       picture: pictureOf(style.id),
     })
@@ -111,7 +111,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
         certificates: [...new Set(coverage.filter((row) => row.styleId === style.id).map((row) => row.certificate.number))],
         needsCertificate: style.ppeCategory === 'CATEGORY_II' || style.ppeCategory === 'CATEGORY_III',
       })),
-      designs: designs.slice(0, DESIGNS_MAX).map((style) => ({ ...face(style), order: style.salesOrderLines[0]?.order ?? null, madeOn: dayOf(style.createdAt), files: pictures.get(style.id) ?? 0 })),
+      designs: designs.map((style) => ({ ...face(style), order: style.salesOrderLines[0]?.order ?? null, madeOn: dayOf(style.createdAt), files: pictures.get(style.id) ?? 0 })),
       guess,
       may: { release: mayReleaseOpen(context, null) || active.some((style) => mayReleaseOpen(context, style.companyId)), certificate: active.some((style) => mayWrite(actor, CERTIFICATES_MANAGE, style.companyId)) },
     }

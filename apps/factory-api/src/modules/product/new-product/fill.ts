@@ -1,5 +1,5 @@
 import { ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
-import { FILL_REFUSALS, fillRefusal, matchColours, type NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
+import { FILL_REFUSALS, fillRefusal, matchColours, partsToCopy, type NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
 import { copyNoteWords, type CopyNote } from '@nexus/factory-domain/product/styles/copy'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -9,6 +9,7 @@ import { chosenRevision, copyPartsInCommand, partOffers, revisionsOf } from '../
 import { copyPicturesOfCopy } from '../styles/duplicate-pictures'
 import { createRevisionInCommand } from '../styles/revisions'
 import { contextOf, findStyleRow, lockStyle, readStyle } from '../styles/store'
+import { askInTheSamePress, type ProductAsk } from './ask'
 import { assertMayCover } from './make'
 import { mayReleaseOpen, releaseOpenInCommand } from './release'
 
@@ -23,13 +24,13 @@ import { mayReleaseOpen, releaseOpenInCommand } from './release'
  *                         a material line of a colour it does not have is left out and said
  *   the wall              the source is one the person reaches; a colour the source has for another customer never comes along
  */
-export async function fillFrom(caller: CommandCaller, styleId: string, body: { readonly fromStyleId: string; readonly parts: readonly NewProductPart[]; readonly certificate?: boolean | undefined }, idempotencyKey?: string) {
+export async function fillFrom(caller: CommandCaller, styleId: string, body: { readonly fromStyleId: string; readonly parts: readonly NewProductPart[]; readonly certificate?: boolean | undefined; readonly asks?: readonly ProductAsk[] | undefined }, idempotencyKey?: string) {
   const context = contextOf(caller)
   const target = await readStyle(caller, styleId)
   const source = await readStyle(caller, body.fromStyleId)
   assertMayEditDraft(context, target.companyId, 'DRAFT')
   if (body.certificate) assertMayCover(context, target.companyId)
-  const wanted = body.parts.filter((part) => part !== 'PICTURES')
+  const wanted = partsToCopy(body.parts)
   const { result } = await command(caller, { name: 'product.fillFrom', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const locked = await lockStyle(tx, styleId)
@@ -82,8 +83,11 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       notes: notes.map(copyNoteWords),
     }
   })
-  if (!body.parts.includes('PICTURES')) return result
+  const asked = await askInTheSamePress(caller, styleId, (body.asks ?? []).filter((one) => one.what !== 'RELEASE' || !result.released), idempotencyKey)
+  // What was filled into the customer's draft is changed on its own page: there is no one press that empties it again.
+  const answer = { ...result, ...asked, mayUndo: false }
+  if (!body.parts.includes('PICTURES')) return answer
   // Its own pictures stay; the source's come only when it has none (copyPicturesOfCopy).
   const pictures = await copyPicturesOfCopy(caller, { sourceStyleId: source.id, copyStyleId: styleId, copyCode: result.product.code, companyId: target.companyId, sourceRevisionId: result.from.revisionId, copyRevisionId: result.revisionId }, idempotencyKey)
-  return { ...result, copied: { ...result.copied, pictures: pictures.copied } }
+  return { ...answer, copied: { ...answer.copied, pictures: pictures.copied } }
 }

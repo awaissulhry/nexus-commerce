@@ -3,20 +3,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { CalendarRange, Check, Download, ImageOff, Lock, Plus, Shirt } from 'lucide-react'
+import { CalendarRange, Download, ImageOff, Lock, Plus, Shirt } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
+import { Button, FilterChip, Pill } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
-import { settlePpe } from '../../forms'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_VIEWS, KIND_CHIPS, codeFromName, isStyleCode, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type NewStyleModel, type TypeChip, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // N33: the filter bar above the table and the phone's cards.
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
@@ -74,11 +73,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (event.metaKey || event.ctrlKey || event.altKey || model.newStyle || dialog) return
+      if (event.metaKey || event.ctrlKey || event.altKey || model.newWindow || dialog) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') || target.isContentEditable)) return
       if (event.key === 'c' && (model.can.manage || model.can.draftsEdit)) {
         event.preventDefault()
-        actions?.onNewStyle?.(true)
+        actions?.onNewStyle?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -102,6 +101,8 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   // owb-pd4 (step 4.1; design § 5q, prodList): picture · product · type and family · status (+ "n things before release") · revision ·
   // sizes · protection · orders · agreed price (price grain) · margin (margin grain, where it comes from) · ⋯. Money columns are absent
   // without their grain (never "0", never a blank column).
+  // "New from orders": the row's own act fills it from a product like it (who may write a draft).
+  const fills = model.filters.view === 'orders' && mayCreate
   const columns = useMemo<ColDef<ProductRow>[]>(() => {
     const PictureCell = ({ data }: ICellRendererParams<ProductRow>) => {
       if (!data) return null
@@ -142,7 +143,13 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       return (
         <span className="fw-st-cell">
           <StatusPill status={data.status} ready={ready} label={ready ? t('list.readyToRelease') : t(`status.${data.status}`)} />
-          {things !== null && things > 0 ? <span className="fw-st-row-sub">{t('list.things', { count: things })}</span> : null}
+          {fills && data.status === 'DRAFT' ? (
+            <Button size="sm" onClick={() => actions?.onFill?.(data.id)} aria-label={t('list.fillAria', { name: data.name })}>
+              {t('list.fill')}
+            </Button>
+          ) : things !== null && things > 0 ? (
+            <span className="fw-st-row-sub">{t('list.things', { count: things })}</span>
+          ) : null}
         </span>
       )
     }
@@ -199,7 +206,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 74, flex: 0.5, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }
     return productColumns(model.grains).map((column) => ({ ...DEFS[column], ...NO_MENU }))
-  }, [t, tg, locale, recordHref, gate, looks, model.grains])
+  }, [t, tg, locale, recordHref, gate, looks, model.grains, fills, actions])
 
   // N33: ONE bar above the table and the phone's cards (`drawn`): a pick never closes its menu.
   const bar = listFilter(STYLE_FILTERS, {
@@ -218,7 +225,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
     // N33: filters of the bar that are no chip leave with Clear.
-    model.filters.f ? <NoRowsWithFilters filter={bar} /> : <EmptyState title={t('list.none')} />
+    model.filters.f ? <NoRowsWithFilters filter={bar} /> : model.filters.view === 'orders' ? <EmptyState title={t('list.noneOrders')} description={t('list.noneOrdersLine')} /> : <EmptyState title={t('list.none')} />
   ) : undefined
 
   // owr-s4-11 (look SP-2; prototype prodList bulkBar): the ticked rows bring the design's two acts — "Export the list" (download) and,
@@ -282,7 +289,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     </div>
   )
   const newButton = mayCreate ? (
-    <Button variant="primary" onClick={() => actions?.onNewStyle?.(true)} aria-keyshortcuts="c">
+    <Button variant="primary" onClick={() => actions?.onNewStyle?.()} aria-keyshortcuts="c">
       <Plus size={14} aria-hidden /> {t('list.new')}
     </Button>
   ) : null
@@ -369,7 +376,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       )}
       </ListCard>
 
-      {model.newStyle && <NewStyleDialog model={model.newStyle} types={model.types} actions={actions} />}
+      {model.newWindow}
       {dialog === 'archive' && <ArchiveManyDialog rows={picked} busy={model.busy} actions={actions} onDone={() => setSelected([])} onClose={() => setDialog(null)} />}
       {/* B-W2b-237 */}
       {dialog === 'season' && (
@@ -520,100 +527,4 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
     />
   )
   return slot.element ? createPortal(head, slot.element) : head
-}
-
-/**
- * owb-pd-lm1 (look match A2, prototype productModal "pnew"): A new product — its name, its type and who it is for, then "Make the draft".
- * owb-pd-wf1 (walk O11): nothing else, as the prototype's window — no Code field (the code is made from the name, the server's must;
- * Product facts › Change gives it another while it has no SKU) and no "start from" foot (a copy starts from a product's own ⋯ ›
- * Duplicate; a Nexus Commerce export from Admin › Import). The sizes, the protection and the season are set later on the product's own
- * tabs (one path each); the size scale is the first of the company's until the Sizes tab changes it.
- * owr-s4-11 (BASE's window round, look O1; prototype prod.js:153-159 + app.js prodNew): the pink shirt tile, the design's line "It starts
- * as a draft. The owner releases it." (video PR-2, 2026-12-20: the production manager releases too — products.json newStyle.intro), the name without a star (60 characters, as the design), the type and who chips 34 px high (the
- * design's `.mfield .pchip`), and "Make the draft" (one check) SOLID from the start — a press with something missing says why on the
- * spot (the name field, else one line), as the design's sayBad; only a running write holds it. The width is the frame's `md` (560):
- * the closest of the window frame's sizes to the design's 520 (none is 520; never a hand-fixed width).
- */
-function NewStyleDialog({ model, types, actions }: { model: NewStyleModel; types: readonly TypeChip[] | null | undefined; actions?: StylesListActions }) {
-  const t = useT('products')
-  const draft = model.draft
-  const [tried, setTried] = useState(false)
-  const set = (patch: Partial<typeof draft>) => actions?.onNewDraft?.({ ...draft, ...patch })
-  const problem =
-    draft.name.trim() === ''
-      ? 'newStyle.held.name'
-      : !isStyleCode(codeFromName(draft.name))
-        ? 'newStyle.held.code'
-        : !draft.range.sizeScaleId
-          ? model.scales && model.scales.length === 0
-            ? 'newStyle.noScales'
-            : 'newStyle.held.scale'
-          : null
-  const create = () => {
-    if (model.busy) return
-    if (problem) {
-      setTried(true)
-      return
-    }
-    actions?.onCreate?.()
-  }
-  const refused = (path: string) => (model.refused.some((entry) => entry === path || entry.startsWith(`${path}/`)) ? t('newStyle.refused') : undefined)
-  const nameProblem = tried && (problem === 'newStyle.held.name' || problem === 'newStyle.held.code') ? t(problem) : undefined
-  const chip = (pressed: boolean, label: ReactNode, onClick: () => void, key?: string) => (
-    <FilterChip key={key} pressed={pressed} onClick={onClick}>
-      {label}
-    </FilterChip>
-  )
-  return (
-    <Modal
-      open
-      onClose={() => actions?.onNewStyle?.(false)}
-      icon={Shirt}
-      tone="pink"
-      title={t('newStyle.title')}
-      subtitle={t('newStyle.intro')}
-      // owr-s4-17 (BASE owr-b-18): the design's width — prototype js/prod.js:156 `modal paymodal` = 520 px (css/v2.css:852), not the DS md 560
-      width={520}
-      footer={
-        <>
-          <Button onClick={() => actions?.onNewStyle?.(false)}>{t('newStyle.cancel')}</Button>
-          <Button variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={create} aria-keyshortcuts="Meta+Enter Control+Enter">
-            <Check size={14} aria-hidden /> {t('newStyle.create')}
-          </Button>
-        </>
-      }
-    >
-      <div
-        className="fw-st-dialog"
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-            event.preventDefault()
-            create()
-          }
-        }}
-      >
-        <Field label={t('newStyle.name')} error={refused('name') ?? nameProblem}>
-          <Input value={draft.name} maxLength={60} autoFocus placeholder={t('newStyle.namePlaceholder')} aria-label={t('newStyle.nameAria')} onChange={(event) => set({ name: event.target.value })} />
-        </Field>
-        <Field label={t('newStyle.type')}>
-          <span className="fw-stl-chips fw-st-winchips" role="group" aria-label={t('newStyle.type')}>
-            {/* owr-s4-f1 (finish row 1): the factory's own product types; the API's kinds only while it has none. */}
-            {types && types.length > 0
-              ? types.map((type) => chip(draft.productTypeProfileId === type.id, type.name, () => set({ productTypeProfileId: type.id, productType: type.productType, ppe: settlePpe(draft.ppe, type.productType) }), type.id))
-              : KIND_CHIPS.map((type) => chip(draft.productTypeProfileId === null && draft.productType === type, t(`productType.${type}`), () => set({ productTypeProfileId: null, productType: type, ppe: settlePpe(draft.ppe, type) }), type))}
-          </span>
-        </Field>
-        {model.brands && (
-          <Field label={t('newStyle.whoFor')}>
-            <span className="fw-stl-chips fw-st-winchips" role="group" aria-label={t('newStyle.whoFor')}>
-              {chip(draft.brandPartyId === null, t('family.ourRange'), () => set({ brandPartyId: null }))}
-              {model.brands.map((brand) => chip(draft.brandPartyId === brand.id, brand.tradeName ?? brand.legalName, () => set({ brandPartyId: brand.id }), brand.id))}
-            </span>
-          </Field>
-        )}
-        {tried && problem && !nameProblem && <Banner tone="warning" title={t(problem)} />}
-        {model.problem && <Banner tone="danger" title={t(model.problem)} />}
-      </div>
-    </Modal>
-  )
 }

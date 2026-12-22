@@ -300,7 +300,7 @@ export function editableRevision(style: Pick<StyleView, 'status'>, revision: Pic
 // ---- the list (SCR-040) -----------------------------------------------------------------------------------------------
 
 /** The list's saved filters; the tiles are the same filters (one filter model). */
-export const STYLE_VIEWS = ['open', 'drafts', 'waiting', 'active', 'archived', 'all'] as const
+export const STYLE_VIEWS = ['open', 'orders', 'drafts', 'waiting', 'active', 'archived', 'all'] as const
 export type StyleListView = (typeof STYLE_VIEWS)[number]
 
 export function viewOf(value: string | null | undefined): StyleListView {
@@ -312,8 +312,11 @@ export function viewOf(value: string | null | undefined): StyleListView {
  * 'ready'`, :37 a draft with no gap is ready): Drafts and Ready for release are disjoint — the drafts with things before release, the
  * drafts without (the server reads each draft's release gate).
  */
-export function viewQuery(view: StyleListView): { status: 'OPEN' | 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'ALL'; ready?: boolean } {
+export function viewQuery(view: StyleListView): { status: 'OPEN' | 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'ALL'; ready?: boolean; fromOrders?: boolean } {
   switch (view) {
+    // "New from orders": the empty drafts that an order or the portal made.
+    case 'orders':
+      return { status: 'DRAFT', fromOrders: true }
     case 'drafts':
       return { status: 'DRAFT', ready: false }
     case 'waiting':

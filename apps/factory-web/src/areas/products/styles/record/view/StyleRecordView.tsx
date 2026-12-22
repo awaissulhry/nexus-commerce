@@ -29,6 +29,7 @@ import { SizesTab } from './SizesTab'
 import { TabBody } from './TabBody'
 // B-W2b-245: Versions & changes, Compare revisions, and the Release modal on B-W2b-231's gate.
 import { VersionsTab } from '../../versions/view/VersionsTab'
+import { NEW_NS } from '../../new/model'
 import { CompareDialog } from '../../versions/view/CompareDialog'
 // owr-s4-6 (follow-up of owr-s4-8): the Versions & changes tab's count of open asks (design prodTabs).
 import { askedCountOf } from '../../versions/asks-model'
@@ -68,6 +69,7 @@ export function StyleRecordView({
   fields,
   techPack,
   depth,
+  stillOpen,
   costSheets,
 }: {
   model: StyleRecordViewModel
@@ -79,12 +81,14 @@ export function StyleRecordView({
   techPack?: ReactNode
   /** B-W2b-237: the depth's parts (the container builds them from one model). */
   depth?: StyleDepthSlots
+  /** "What is still open", drawn by its own container: the first card of the first tab. */
+  stillOpen?: ReactNode
   /** B-W2b-430: the Cost tab's cost sheets (W2b steps, versions and approval, target price, cost by size), after W1's sheet. */
   costSheets?: ReactNode
 }) {
   return (
-    <WithMessages namespaces={['products', /* owb-pd4 */ PRODUCT_NS, 'orders', 'records', 'lists', 'products-prepacks', /* B-W2b-243 */ 'products-techpack', /* B-W2b-261 */ 'products-samples', /* B-W2b-242 */ 'products-options', /* B-W2b-244 */ 'products-changes', /* B-W2b-237 */ 'products-styles-depth', /* B-W2b-245 */ 'products-versions', /* B-W2b-283 */ 'products-followups-w2b4']}>
-      <StyleRecord model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
+    <WithMessages namespaces={['products', NEW_NS, /* owb-pd4 */ PRODUCT_NS, 'orders', 'records', 'lists', 'products-prepacks', /* B-W2b-243 */ 'products-techpack', /* B-W2b-261 */ 'products-samples', /* B-W2b-242 */ 'products-options', /* B-W2b-244 */ 'products-changes', /* B-W2b-237 */ 'products-styles-depth', /* B-W2b-245 */ 'products-versions', /* B-W2b-283 */ 'products-followups-w2b4']}>
+      <StyleRecord model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} stillOpen={stillOpen} costSheets={costSheets} />
     </WithMessages>
   )
 }
@@ -96,10 +100,12 @@ interface BodyProps {
   fields?: ReactNode // B-TH-280
   techPack?: ReactNode
   depth?: StyleDepthSlots
+  /** "What is still open", drawn by its own container: the first card of the first tab. */
+  stillOpen?: ReactNode
   costSheets?: ReactNode
 }
 
-function StyleRecord({ model, actions, thread, fields, techPack, depth, costSheets }: BodyProps) {
+function StyleRecord({ model, actions, thread, fields, techPack, depth, stillOpen, costSheets }: BodyProps) {
   const t = useT('products')
   const listHref = `${model.prefix}/products/styles`
   const loaded = model.style
@@ -151,10 +157,10 @@ function StyleRecord({ model, actions, thread, fields, techPack, depth, costShee
       </RecordFrame>
     )
   }
-  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
+  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} stillOpen={stillOpen} costSheets={costSheets} />
 }
 
-function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
+function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, stillOpen, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
   // B-W2b-261: the band's links to the style's sample rounds.
   const ts = useT('products-samples')
@@ -433,7 +439,7 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, c
           {tab === 'overview' ? (
             // owb-pd4 (step 4.3): the Overview in the section kit — its last, closed section "Variants and markets" holds Sketches and
             // pictures, the colourways and the SKU matrix (B-W2b-236 + B-TH-261: every action kept).
-            <OverviewTab style={style} model={model} actions={actions} depth={depth /* B-W2b-237 */} />
+            <OverviewTab style={style} model={model} actions={actions} depth={depth /* B-W2b-237 */} stillOpen={stillOpen} />
           ) : tab === 'sizes' ? (
             // owb-pd4 (step 4.4; design § 5r): Sizes & measurements in the section kit — sizes, size table (B-W2b-240's spec), riders'
             // sheets, how to measure, protectors (B-W2b-233), prepacks.

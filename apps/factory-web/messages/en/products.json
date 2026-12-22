@@ -629,6 +629,7 @@
     "chipsLabel": "Filter the products",
     "chip": {
       "open": "Open",
+      "orders": "New from orders",
       "drafts": "Drafts",
       "waiting": "Ready for release",
       "active": "Active",
@@ -636,7 +637,11 @@
     },
     "sizesBase": "{range}, base {base}",
     "oneSize": "One size",
-    "none": "No product here."
+    "none": "No product here.",
+    "fill": "Fill it…",
+    "fillAria": "Fill {name} from a product like it",
+    "noneOrders": "No product of an order waits.",
+    "noneOrdersLine": "A new product that a customer asks for stands here as soon as its order is confirmed."
   },
   "completeness": {
     "colourways": "Missing: colourways",
@@ -662,23 +667,9 @@
     "class": "Class"
   },
   "newStyle": {
-    "title": "A new product",
-    "intro": "It starts as a draft. The production manager or the owner releases it, or anyone given that right.",
     "everyCompany": "Every company",
-    "create": "Make the draft",
-    "noScales": "No size scale yet: a scale is created in Sizes & measurements first.",
     "refused": "The server refused this value.",
-    "held": {
-      "code": "Give it a name with letters or digits: its code is made from the name.",
-      "name": "Type the name of the product first.",
-      "scale": "Choose a size scale."
-    },
-    "name": "Its name",
-    "namePlaceholder": "For example: Race suit 2027, blue",
-    "whoFor": "Who it is for",
-    "cancel": "Cancel",
-    "type": "Type",
-    "nameAria": "The name of the product"
+    "whoFor": "Who it is for"
   },
   "compliance": {
     "upload": {

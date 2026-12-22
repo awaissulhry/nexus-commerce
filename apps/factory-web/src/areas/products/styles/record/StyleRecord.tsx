@@ -112,6 +112,8 @@ import { useStyleDepth } from './overview/use-style-depth'
 // B-W2b-430: the Cost tab's cost sheets (a container of its own, mounted while the tab is open).
 import { CostSheets } from '../cost/versions/CostSheets'
 import { depthSlots } from './overview/slots'
+import { NEW_NS } from '../new/model'
+import { useStillOpen } from '../new/use-still-open'
 // B-W2b-283 (FU1:01): the markets the style is sold in, on the Overview.
 import { useStyleMarkets } from './overview/markets/use-style-markets'
 import { MarketsCard } from './overview/markets/view/MarketsCard'
@@ -138,7 +140,7 @@ import { readGate, type GateView } from '../release/api' // owr-s4-14b (look C4)
  */
 export function StyleRecord({ styleId }: { styleId: string }) {
   return (
-    <WithMessages namespaces={['products', 'records']}>
+    <WithMessages namespaces={['products', 'records', NEW_NS]}>
       <StyleRecordContainer styleId={styleId} />
     </WithMessages>
   )
@@ -879,10 +881,28 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const fields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'Style', id: value.id }} title={value.code} /> : null
   // ---- end B-TH-280
 
+  // "What is still open": read again when the product, its draft or its papers move.
+  const openCard = useStillOpen({
+    styleId,
+    name: value?.name ?? '',
+    version: value && tab === 'overview' ? `${value.version}:${value.revisions.map((row) => `${row.id}.${row.status}`).join(',')}` : null,
+    prefix,
+    companyId: value?.companyId ?? session.company?.id ?? null,
+    mayFill: can.manage || can.draftsEdit,
+    brands: can.brands,
+    onRelease: () => {
+      const draft = value?.revisions.find((row) => row.status === 'DRAFT')
+      if (draft && draft.id !== revisionId) router.replace(hrefFor('overview', draft.id))
+      setDialog({ kind: 'release' })
+    },
+    onChanged: reloadAll,
+  })
+
   return (
     <>
       <StyleRecordView
         model={model}
+        stillOpen={value && value.status !== 'ARCHIVED' ? openCard : null}
         thread={thread}
         fields={fields /* B-TH-280 */}
         depth={

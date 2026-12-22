@@ -3,7 +3,7 @@ import type { CopyablePart } from '../styles/copy'
 /**
  * A new product, in one press (apps/factory-api product/new-product; the window of Products › New product). Pure.
  *
- *   LIKE     a copy of a product that is made already: its sizes and colours come along, and the parts that are ticked
+ *   LIKE     a copy of a product that is made already: its sizes come along, and the parts that are ticked
  *   DESIGN   the draft that a customer's order or the portal made, filled from a product like it: never one more product
  *   EMPTY    a name and a kind; everything else later
  *
@@ -11,10 +11,12 @@ import type { CopyablePart } from '../styles/copy'
  * what the law asks, or what is plainly wrong, keeps it a draft and is said in words.
  */
 
-export const NEW_PRODUCT_PARTS = ['ROUTING', 'BOM', 'LABELS', 'MEASUREMENTS', 'PICTURES'] as const satisfies readonly CopyablePart[]
+export const NEW_PRODUCT_PARTS = ['COLOURS', 'ROUTING', 'BOM', 'LABELS', 'MEASUREMENTS', 'PICTURES'] as const
 export type NewProductPart = (typeof NEW_PRODUCT_PARTS)[number]
-/** What is ticked when the window opens: everything but the pictures (the new design comes later). */
-export const PARTS_TICKED: readonly NewProductPart[] = Object.freeze(['ROUTING', 'BOM', 'LABELS', 'MEASUREMENTS'])
+/** What is ticked when the window opens: everything but the pictures (the new design comes later). The sizes always come along. */
+export const PARTS_TICKED: readonly NewProductPart[] = Object.freeze(['COLOURS', 'ROUTING', 'BOM', 'LABELS', 'MEASUREMENTS'])
+/** The parts the copy itself takes: the colours stand on the product (left out on their own), the pictures move in the file store after it. */
+export const partsToCopy = (parts: readonly NewProductPart[]): CopyablePart[] => parts.filter((part): part is Exclude<NewProductPart, 'COLOURS' | 'PICTURES'> => part !== 'COLOURS' && part !== 'PICTURES')
 
 /**
  * What may be missing at a release and stops nobody: materials, their amounts and colours, a route, the minutes of a step. A tick passes each

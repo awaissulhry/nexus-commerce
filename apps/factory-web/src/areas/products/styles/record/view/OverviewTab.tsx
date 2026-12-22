@@ -107,7 +107,7 @@ function applyDesignDraft(base: Identity, patch: StylePatch): Partial<Identity> 
  * at the bottom with today's colourways and sizes, SKUs and GTINs, markets, pictures, names per language, private label and
  * lifecycle (S4 settle 12: short pages, nothing lost). A pair never leaves an empty half: a section without its partner takes the row.
  */
-export function OverviewTab({ style, model, actions, depth }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; depth?: StyleDepthSlots }) {
+export function OverviewTab({ style, model, actions, depth, stillOpen }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; depth?: StyleDepthSlots; /** "What is still open", its own container's card. */ stillOpen?: ReactNode }) {
   const sections = overviewSectionsFor(model.can, { orders: model.orders !== undefined })
   const has = (section: (typeof sections)[number]) => sections.includes(section)
   // owb-pd-lm2 (look match A4, prototype prodBody): Design wide → Product facts │ Sizes → Before release │ Agreed prices → How it is made
@@ -116,6 +116,7 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
   return (
     <div className="fw-pt fw-pd-ov">
       <ProductAnswer style={style} model={model} />
+      {stillOpen}
       <DesignSection style={style} model={model} actions={actions} />
       <div className="fw-pt-pairs">
         <FactsSection style={style} model={model} actions={actions} />

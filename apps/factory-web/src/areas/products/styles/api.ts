@@ -65,6 +65,8 @@ export interface StyleQuery {
   draftRevision?: boolean
   /** owr-s4-14b (look SP-2): only drafts — true: would release now ("Ready for release"); false: with things before release ("Drafts"). */
   ready?: boolean
+  /** "New from orders": only the drafts that an order or the portal made and nobody filled yet. */
+  fromOrders?: boolean
   /** owr-s4-f1 (finish row 1): only the products of this product type of the factory's own. */
   productTypeProfileId?: string
   ppeCategory?: string
@@ -93,6 +95,7 @@ export function listStyles(api: ApiClient, query: StyleQuery): Promise<StylePage
       status: query.status ?? 'OPEN',
       draftRevision: query.draftRevision === undefined ? undefined : String(query.draftRevision),
       ready: query.ready === undefined ? undefined : String(query.ready),
+      fromOrders: query.fromOrders === undefined ? undefined : String(query.fromOrders),
       productTypeProfileId: query.productTypeProfileId || undefined,
       ppeCategory: query.ppeCategory || undefined,
       brandPartyId: query.brandPartyId || undefined,
