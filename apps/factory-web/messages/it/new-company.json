@@ -216,7 +216,15 @@
     "supplierInvoices_one": "{count} fattura fornitore non ancora pagata",
     "supplierInvoices_other": "{count} fatture fornitori non ancora pagate",
     "draftInvoices_one": "{count} fattura non ancora finita",
-    "draftInvoices_other": "{count} fatture non ancora finite"
+    "draftInvoices_other": "{count} fatture non ancora finite",
+    "customerOrders_one": "{count} ordine inviato da un cliente, senza risposta",
+    "customerOrders_other": "{count} ordini inviati dai clienti, senza risposta",
+    "requests_one": "{count} richiesta aperta",
+    "requests_other": "{count} richieste aperte",
+    "complaints_one": "{count} reclamo aperto",
+    "complaints_other": "{count} reclami aperti",
+    "afterSales_one": "{count} pratica o riparazione aperta dopo la vendita",
+    "afterSales_other": "{count} pratiche e riparazioni aperte dopo la vendita"
   },
   "bank": {
     "title": "Conto bancario di {name}",

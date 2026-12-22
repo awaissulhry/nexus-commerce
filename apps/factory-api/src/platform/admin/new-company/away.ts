@@ -54,8 +54,9 @@ export async function putCompanyAway(caller: CommandCaller, companyId: string, b
     const { tx, audit } = tools
     await lock(tools)
     // An order (a bill, a worker …) being written for it right now is finished first, and then stands in the way as any other.
-    // The other half stays open: one that read the company as in use and is written only after this press still lands in the closed company.
-    // It is not lost: "Open it again" brings the company back with it.
+    // The other half stays open for a moment: one that read the company as in use and is written only after this press still lands in the closed
+    // company. From then on no door leads in: the office asks at every request, the portal and the mail door too. Nothing is lost: "Open it
+    // again" brings the company back with it.
     await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${companyId}::uuid FOR UPDATE`
     const before = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: ROW })
     if (before.status !== 'ACTIVE') throw new InvalidStateError('The company is put away already.')

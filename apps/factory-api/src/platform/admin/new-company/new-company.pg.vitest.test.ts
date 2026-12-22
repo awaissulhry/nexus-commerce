@@ -270,6 +270,9 @@ describe('the way back', () => {
       ['outsideWork', 'SubcontractOrder', `status NOT IN ('CLOSED', 'CANCELLED')`],
       ['returns', 'ReturnAuthorisation', `status IN ('REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED')`],
       ['draftInvoices', 'Invoice', `status = 'DRAFT'`],
+      ['customerOrders', 'PortalOrderRequest', `status = 'SENT'`],
+      ['requests', 'Inquiry', `status IN ('NEW', 'ASSIGNED', 'NEED_INFO')`],
+      ['complaints', 'Complaint', `status <> 'CLOSED'`],
       ['quotes', 'Quote', `status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT')`],
     ]
     for (const [what, table, where] of OPEN) expect(first[what]?.count ?? 0, what).toBe((await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE "companyId" = $1 AND ${where}`, [FIRST]))[0]!.n)
