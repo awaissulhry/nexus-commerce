@@ -6,7 +6,7 @@ import { Banner, ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../i18n/provider'
 import type { Box, BoxAct, BoxDoor, Boxes } from '../api'
-import { actKey, allButton, BOX_NS, contentLines, failureWords, heldWords, LINES_SHOWN, receivedLine, rowAct, type BoxFailure } from '../model'
+import { allButton, BOX_NS, contentLines, failureWords, heldWords, LINES_SHOWN, receivedLine, rowAct, type BoxFailure } from '../model'
 import '../box-receipt.css'
 
 export interface BoxListProps {
