@@ -248,13 +248,13 @@ describe('every kind of call reaches a person, on every way of calling', () => {
     }, 300_000)
   }
 
-  it('about a basket: the same people; the designer\'s questions stand on the Design desk, and the caller reads that', async () => {
+  it('about a basket: the same people; the designer\'s questions stand on the Design desk, and with no designer on the order the caller reads that the office has them', async () => {
     await noTeamNamed()
     await onShift('red', 'line', 'green', 'inspector', 'technician')
     for (const [code, who] of Object.entries(HEARS)) {
       const sent = await send('caller', code, BASKET)
       if (DESK.includes(code)) {
-        expect(sent.heard, code).toEqual({ at: 'DESIGN_DESK', now: false, names: [] })
+        expect(sent.heard, code).toEqual({ at: 'OFFICE', now: false, names: [] })
         expect(await screensOf(sent.id), code).toEqual([])
         expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
         // The worker picked the team leader for the same question: it is on the floor.

@@ -8,9 +8,12 @@ import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { postFactoryMessage } from '../../../platform/threads/factory-message'
 import { answerCall } from '../../production/calls/answer'
 import { ASK_ANSWERED } from '../../production/calls/asks'
+import { designersOfCompany, designersOn } from '../../production/calls/designer-asks'
+import { customersDesigners } from './designer'
 import { mayOnThread, readsCustomerWords, wallScopeOf, type WallScope } from '../../../platform/threads/records' // owr-s3-asks
 import { onlyOffice } from '../../../platform/threads/designer-wall'
 import { openTaskInCommand } from '../../../platform/portal/tasks/store' // owr-s3-asks
@@ -31,7 +34,9 @@ import { basketNameOfCode } from '../../production/baskets/name'
  * a worker's question passed to the customer, on the order page's Production › Problems & holds.
  *
  *   GET  /sales/orders/:orderId/floor-asks                        the order's OPEN floor asks (help calls of the five ask codes on its
- *                                                                 baskets or work orders), oldest first; the order's wall first
+ *                                                                 baskets or work orders), oldest first; the order's wall first;
+ *                                                                 `noDesigner`: a question to the designer that no designer sees, with
+ *                                                                 whom this reader may give the order to
  *   POST …/floor-asks/:callId/ask-customer                        "Ask the customer": ONE command — the call marked asked of the customer
  *                                                                 (BASE's HelpCall.customerAskedAt / customerAskedById: once, an open call,
  *                                                                 an active office person: its guard) and ONE factory message in the
@@ -146,7 +151,24 @@ async function repliesOf(db: Reader, context: OfficeContext, order: Pick<OrderRo
   return new Map([...messageOf].flatMap(([callId, id]) => { const found = messages.find((row) => row.id === id); return found ? [[callId, { messageId: found.id, text: found.bodyText.slice(0, 2000), at: toUtcIso(found.at) }] as const] : [] }))
 }
 
-function viewOf(row: CallRow, may: { readonly ask: boolean; readonly answer: boolean }, picture: AskPicture | null = null, customerReply: CustomerReply | null = null): FloorAskView {
+/** At most this many designers are offered beside a question nobody hears. */
+const GIVE_TO_MAX = 3
+
+/**
+ * No designer is on the order, so none of them sees its questions (calls/designer-asks.ts): whom this reader may put on it — the
+ * customer's own designer when it has one, else the company's designers by name; null: a designer is on it.
+ */
+async function noDesignerOf(db: Reader, context: OfficeContext, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, now: Date): Promise<NoDesigner> {
+  if ((await designersOn(db, [order], now)).has(order.id)) return null
+  if (!mayOn(context, ORDERS_MANAGE, order)) return { giveTo: [] }
+  const all = await designersOfCompany(db, order.companyId, now)
+  const own = (await customersDesigners(db, [order.partyId])).get(order.partyId)
+  const theirs = all.filter((person) => person.id === own)
+  return { giveTo: (theirs.length > 0 ? theirs : all).slice(0, GIVE_TO_MAX) }
+}
+type NoDesigner = { readonly giveTo: readonly { readonly id: string; readonly name: string }[] } | null
+
+function viewOf(row: CallRow, may: { readonly ask: boolean; readonly answer: boolean }, picture: AskPicture | null = null, customerReply: CustomerReply | null = null, noDesigner: NoDesigner = null): FloorAskView {
   const code = row.type.code as FloorAskCode
   const withCustomer = row.customerAskedAt !== null
   return {
@@ -162,6 +184,7 @@ function viewOf(row: CallRow, may: { readonly ask: boolean; readonly answer: boo
     may: { askCustomer: may.ask && !withCustomer, giveAnswer: may.answer && withCustomer },
     picture, // owr-s2-9c
     customerReply, // owr-s3-asks
+    noDesigner: noDesigner && askTo(code, row.askTo) === 'DESIGNER' && row.status !== 'ON_THE_WAY' && !withCustomer ? { giveTo: [...noDesigner.giveTo] } : null,
   }
 }
 
@@ -173,7 +196,8 @@ export async function orderFloorAsks(caller: CommandCaller, orderId: string): Pr
   const rows = (await caller.withClient((db) => readAsks(db, order))).filter((row) => isFloorAskCode(row.type.code))
   const pictures = await picturesOf(caller, context, rows) // owr-s2-9c
   const replies = await caller.withClient((db) => repliesOf(db, context, order, rows)) // owr-s3-asks
-  return { asks: rows.map((row) => viewOf(row, may, pictures.get(row.id) ?? null, replies.get(row.id) ?? null)) }
+  const noDesigner = rows.some((row) => askTo(row.type.code, row.askTo) === 'DESIGNER') ? await caller.withClient((db) => noDesignerOf(db, context, order, serverClock.now())) : null
+  return { asks: rows.map((row) => viewOf(row, may, pictures.get(row.id) ?? null, replies.get(row.id) ?? null, noDesigner)) }
 }
 
 /** The question the customer reads, in its language: about what, which ask (never who asked, a worker or a basket number). */
