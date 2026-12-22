@@ -114,17 +114,13 @@ export function overdueOf(steps: readonly PlanStep[], coverage: ReadonlyMap<stri
 // ---- undo a payment --------------------------------------------------------------------------------------------------------
 
 /** Why a payment on a deposit request is not undone here (PR S2's POST /payments/:paymentId/undo refuses the same). */
-export const UNDO_HELD = ['CARRIED', 'PAID', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'WRITE_OFF', 'HARD_LOCKED'] as const
+export const UNDO_HELD = ['CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'WRITE_OFF', 'HARD_LOCKED'] as const
 export type UndoHeld = (typeof UNDO_HELD)[number]
 
 export const UNDO_HELD_WORDS: Readonly<Record<UndoHeld, Words>> = Object.freeze({
   CARRIED: {
-    en: "This deposit issues no deposit invoice and is paid: its money is carried onto the order's invoice, not undone.",
-    it: "Questo acconto non emette fattura d'acconto ed è pagato: il suo importo passa sulla fattura dell'ordine, non si annulla.",
-  },
-  PAID: {
-    en: 'This deposit is paid in full: its payments stay (a refund is a credit note and a refund, in Finance).',
-    it: 'Questo acconto è pagato per intero: i suoi pagamenti restano (un rimborso è una nota di credito e un rimborso, in Finanza).',
+    en: "This deposit's money lies on the order's invoice now: take it off that invoice first.",
+    it: "I soldi di questo acconto sono ora sulla fattura dell'ordine: prima toglili da quella fattura.",
   },
   DEPOSIT_INVOICE_ISSUED: {
     en: 'A deposit invoice was issued for this deposit: a credit note first, in Finance.',
@@ -156,6 +152,8 @@ export interface UndoFacts {
   readonly writeOffStanding: boolean
   /** The payment's day is inside a HARD period lock. */
   readonly hardLocked: boolean
+  /** The deposit's money was carried onto the order's invoice and lies there now. */
+  readonly carried?: boolean | undefined
   /**
    * B-OM-027 (order money tab W-14): the number of the TD02 issued for THIS payment (issued, not rejected, not credited in full),
    * when the reader may read it (invoices.view): the held words then name it. Absent or null: the plain words.
@@ -182,8 +180,7 @@ export interface UndoVerdict {
 export function undoVerdictOf(facts: UndoFacts): UndoVerdict {
   if (!facts.mayAct) return { may: false, why: null, code: null }
   const held = (code: UndoHeld): UndoVerdict => ({ may: false, why: UNDO_HELD_WORDS[code], code })
-  if (facts.request.status === 'PAID' && facts.request.fiscalDocument === 'NONE') return held('CARRIED')
-  if (facts.request.status === 'PAID') return held('PAID')
+  if (facts.carried) return held('CARRIED')
   if (facts.depositInvoiceIssued) return facts.depositInvoiceNumber ? { may: false, why: heldByDepositInvoiceWords(facts.depositInvoiceNumber), code: 'DEPOSIT_INVOICE_ISSUED' } : held('DEPOSIT_INVOICE_ISSUED') // B-OM-027
   if (facts.depositInvoiceDraft) return held('DEPOSIT_INVOICE_DRAFT')
   if (facts.writeOffStanding) return held('WRITE_OFF')

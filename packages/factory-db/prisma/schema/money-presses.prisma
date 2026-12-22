@@ -1,0 +1,71 @@
+// A press of a person about money that waits on the server before it is final (modules/invoicing/presses). "Invoice and send" and
+// "Send the reminder" cannot be taken back once they are done: the number is in the series for good, the mail is at the customer. So
+// the press is kept here for some seconds first; it can be taken back until the worker acts on it, also when the person closed the page
+// or lost the network, and it is acted on all the same when nobody takes it back. Office only.
+//
+//   WAITING     kept; the worker acts at `goesAt`, as the person who pressed, with the rights they hold then
+//   TAKEN_BACK  nothing happened: a draft made for the press is gone again (`madeRecord`)
+//   REFUSED     the act was refused when its time came (`problem` says why, in codes); nothing final happened
+//   ACTED       the final act is done (the number is taken, the reminder is out); what follows (the paper, the tax office, the mail) is
+//               under way
+//   DONE        all that was asked is done, or said in `outcome` why a part of it is not (no mailbox, no address …)
+
+model MoneyPress {
+  id            String           @id @db.Uuid
+  tenantId      String           @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId     String           @db.Uuid
+  /// The customer it is about.
+  partyId       String           @db.Uuid
+  kind          MoneyPressKind
+  /// The draft invoice or the reminder. A plain id, no foreign key: a draft made for the press goes with its undo.
+  recordId      String           @db.Uuid
+  /// The record's version when it was pressed: a record that changed since is not what the person saw.
+  recordVersion Int
+  /// The record was made by this very press (a draft from goods that left): its undo takes the record away again.
+  madeRecord    Boolean          @default(false)
+  /// What was asked: { "mail": true, "contactId": "…", "taxOffice": false, … }; for a reminder also the text the person sent.
+  /// Never answered as it is: the API answers its parts.
+  asked         Json
+  status        MoneyPressStatus @default(WAITING)
+  /// When the worker acts.
+  goesAt        DateTime         @db.Timestamptz(3)
+  /// Set exactly when TAKEN_BACK.
+  takenBackAt   DateTime?        @db.Timestamptz(3)
+  takenBackById String?          @db.Uuid
+  /// Set from ACTED on.
+  actedAt       DateTime?        @db.Timestamptz(3)
+  /// Set exactly when DONE.
+  doneAt        DateTime?        @db.Timestamptz(3)
+  /// Set exactly when REFUSED: [{ "code": "PERIOD_LOCKED", "path": "issueDate", "message": "…" }].
+  problem       Json?
+  /// What became of each part from ACTED on: { "number": "…", "mail": { "state": "QUEUED", … }, "taxOffice": { "state": "SENT" } }.
+  outcome       Json?
+  version       Int              @default(1)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime         @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The person who pressed.
+  createdById   String           @db.Uuid
+
+  company Company @relation("MoneyPressCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  party   Party   @relation("MoneyPressParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // The open ones of a company; one record's presses, the newest first. One WAITING press for each record: the guards.
+  @@index([tenantId, companyId, status])
+  @@index([tenantId, recordId])
+  @@index([tenantId, partyId])
+}
+
+enum MoneyPressKind {
+  /// The number for a draft invoice, then its paper, the tax office and the mail to the customer.
+  INVOICE_SEND
+  /// A reminder approved and sent.
+  REMINDER_SEND
+}
+
+enum MoneyPressStatus {
+  WAITING
+  TAKEN_BACK
+  REFUSED
+  ACTED
+  DONE
+}

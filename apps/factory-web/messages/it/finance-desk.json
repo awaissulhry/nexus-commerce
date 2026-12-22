@@ -1,0 +1,366 @@
+{
+  "bar": {
+    "both": "Fattura {invoices} e sollecita {reminders}",
+    "clear": "Nessuna",
+    "count_one": "1 scelta",
+    "count_other": "{count} scelte",
+    "final": "Una fattura per cliente. 10 secondi per annullare, poi ognuna ha il suo numero.",
+    "invoices_one": "Fattura e invia",
+    "invoices_other": "Fattura e invia {count}",
+    "label": "Quello che hai scelto",
+    "reminders_one": "Invia il sollecito",
+    "reminders_other": "Invia {count} solleciti"
+  },
+  "by": {
+    "customer": "Per cliente",
+    "invoice": "Per fattura",
+    "label": "Una riga per"
+  },
+  "day": {
+    "today": "oggi",
+    "yesterday": "ieri"
+  },
+  "done": {
+    "invoiceBoth": "{number} va a {customer} e al fisco.",
+    "invoiceMail": "{number} va a {customer}.",
+    "invoiceOnly": "{number} per {customer} prende il suo numero.",
+    "invoiceTax": "{number} va al fisco.",
+    "invoices": "{count} fatture stanno partendo.",
+    "reminder": "Il sollecito va a {customer}.",
+    "reminders": "{count} solleciti stanno partendo."
+  },
+  "draft": {
+    "somebody": "qualcuno",
+    "started": "iniziata {day} da {name}"
+  },
+  "empty": {
+    "body": "Tutta la merce ha la sua fattura e nessuno è in ritardo.",
+    "title": "Niente in attesa"
+  },
+  "find": {
+    "all": "Tutti in un file",
+    "by": "Cerca per ordine, cliente, il loro numero o numero di fattura.",
+    "byDdt": "DDT {number}",
+    "byInvoice": "fattura {number}",
+    "failed": "I documenti non sono stati letti",
+    "label": "Trova i documenti di un ordine",
+    "look": "Guarda {name}",
+    "mail": "Invia {name} al cliente",
+    "mailed": "{name} va a {to}.",
+    "more": "Ce ne sono altri. Scrivi più cifre del numero.",
+    "noPapers": "Questo ordine non ha ancora documenti",
+    "none": "Nessun risultato per “{q}”",
+    "papersOf": "Documenti dell’ordine {number}",
+    "papers_one": "1 documento dell’ordine {number}",
+    "papers_other": "{count} documenti dell’ordine {number}",
+    "placeholder": "Ordine, cliente o numero…",
+    "save": "Scarica {name}",
+    "theirs": "il loro numero {number}",
+    "which": "Cosa è stato trovato"
+  },
+  "fix": {
+    "company": "Apri Impostazioni › Soldi",
+    "draft": "Apri la bozza",
+    "party": "Apri il cliente"
+  },
+  "front": {
+    "again": "Inviala di nuovo…",
+    "againLine": "Lo stesso documento, a un’altra persona",
+    "before": "Prima che parta",
+    "cameIn": "Entrati il {day}",
+    "close": "Chiudi",
+    "credited": "Restituito",
+    "deposit": "Acconto scalato",
+    "did": {
+      "late": "I soldi sono in ritardo",
+      "mail": "Inviata a {to}",
+      "mailBack": "L’e-mail a {to} è tornata indietro",
+      "noMail": "Non ancora inviata al cliente",
+      "number": "Ha preso il suo numero: {number}",
+      "paid": "Pagata",
+      "taxDrawer": "Il fisco ce l’ha; il cliente la trova nel suo cassetto fiscale",
+      "taxNo": "Il fisco ha detto no",
+      "taxNot": "Non ancora inviata al fisco",
+      "taxWaits": "È dal fisco, aspetta la risposta",
+      "taxYes": "Il fisco l’ha presa",
+      "waits": "Aspetta i soldi"
+    },
+    "give": "Restituisci soldi…",
+    "giveLine": "Una nota di credito: tutto, alcune righe o un importo",
+    "goesTo": "A chi va",
+    "going": "{number} parte tra pochi secondi.",
+    "happened": "Cosa è successo",
+    "language": "Lingua",
+    "languages": {
+      "de": "Tedesco",
+      "en": "Inglese",
+      "es": "Spagnolo",
+      "fr": "Francese",
+      "it": "Italiano"
+    },
+    "left": "Merce partita",
+    "lines": "Cambia le righe…",
+    "look": "Guarda…",
+    "message": "Una parola per loro",
+    "money": "Soldi",
+    "more": "Chiedi di più…",
+    "moreLine": "Un secondo documento per quello che mancava",
+    "noPaper": "Il documento arriva quando la fattura ha l’indirizzo del cliente.",
+    "none": "nessuno",
+    "notGone": "Non è partita",
+    "off": {
+      "back": "I soldi sono di nuovo sulla fattura.",
+      "body": "{amount} si toglie da {number}. I soldi restano al cliente, liberi per un’altra fattura.",
+      "done": "I soldi non sono più su questa fattura.",
+      "go": "Togli",
+      "noWord": "Tolti a mano",
+      "title": "Togli questi soldi dalla fattura",
+      "why": "Perché (resta nella storia)"
+    },
+    "ok": {
+      "party": "Cliente e partita IVA",
+      "price_one": "{count} pezzo, con prezzo",
+      "price_other": "Tutti i {count} pezzi hanno un prezzo"
+    },
+    "open": "Aperto",
+    "order": "Ordine",
+    "payBy": "Da pagare entro",
+    "ready": "Pronta da inviare",
+    "sentAgain": "Va a {to}.",
+    "takeBack": "Togli…",
+    "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
+    "until": "entro il {day}",
+    "words": "Aggiungi parole…",
+    "wrong": "C’è qualcosa di sbagliato?"
+  },
+  "go": {
+    "credit": "Fai e invia",
+    "creditOnly": "Fai la nota di credito",
+    "final": "10 secondi per annullare. Dopo ha il suo numero per sempre, e la corregge solo una nota di credito.",
+    "finalCredit": "10 secondi per annullare. Dopo ha il suo numero per sempre.",
+    "only": "Fai la fattura",
+    "send": "Fattura e invia"
+  },
+  "goods": {
+    "left": "partita {day}",
+    "noPrice": "senza prezzo",
+    "noPriceWhy": "Una riga dell’ordine non ha prezzo. Scrivilo prima, poi la fattura può partire.",
+    "setPrice": "Scrivi il prezzo…"
+  },
+  "group": {
+    "draft": "Bozze, non inviate · {count}",
+    "goods": "Merce partita, senza fattura · {count}",
+    "late": "In ritardo · {count}",
+    "more_one": "E un’altra. Arriva quando queste sono fatte.",
+    "more_other": "E altre {count}. Arrivano quando queste sono fatte.",
+    "press": "In partenza · {count}",
+    "refused": "Il fisco ha detto no · {count}",
+    "said": "Dicono: ho pagato · {count}",
+    "unsent": "Ha il numero, l’e-mail non è partita · {count}"
+  },
+  "held": {
+    "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
+    "issue": "Il tuo ruolo non dà il numero alle fatture. Chiedi ad Amministrazione o al titolare.",
+    "manage": "Questa fattura la fa Amministrazione.",
+    "remind": "Il tuo ruolo non invia solleciti. Chiedi ad Amministrazione o al titolare.",
+    "repair": "Fai prima quello che sta sopra il documento."
+  },
+  "late": {
+    "approved": "Qualcuno ha detto sì a questo sollecito. Parte quando i solleciti sono accesi.",
+    "call": "Il prossimo passo è una telefonata. Scrivi cosa hanno detto nella pagina dei solleciti.",
+    "days_one": "1 giorno di ritardo",
+    "days_other": "{count} giorni di ritardo",
+    "held": "È fermo: guarda prima questo",
+    "letter": "Il prossimo passo è una lettera: stampala nella pagina dei solleciti.",
+    "money": "Sono entrati soldi…",
+    "never": "mai sollecitata",
+    "none": "Nessun sollecito è pronto per questa fattura.",
+    "open": "{amount} aperti",
+    "ready": "Il sollecito è pronto. Puoi cambiare le parole.",
+    "reminded_one": "sollecitata il {day}",
+    "reminded_other": "sollecitata {count} volte, l’ultima il {day}",
+    "send": "Invia il sollecito",
+    "text": "Le parole del sollecito",
+    "undo": "10 secondi per annullare. Dopo l’e-mail è partita.",
+    "why": {
+      "CHANGED": "L’importo aperto è cambiato da quando è stato scritto.",
+      "CREDIT_NOTE_DRAFT": "Una nota di credito per questa fattura è in bozza.",
+      "DEPOSIT_TO_CARRY": "Un acconto di questo ordine non è ancora scalato.",
+      "NO_CONTACT": "Il cliente non ha una persona con indirizzo e-mail.",
+      "PAYMENT_PROCESSING": "Un pagamento è in lavorazione.",
+      "RIBA_IN_COLLECTION": "La incassa la banca (Ri.Ba.).",
+      "STOP_CREDIT_PENDING": "Solleciti fermi: arriva una nota di credito.",
+      "STOP_DISPUTE": "Solleciti fermi: contestano la fattura.",
+      "STOP_PAYMENT_PROCESSING": "Solleciti fermi: un pagamento è in arrivo.",
+      "STOP_PROMISE_TO_PAY": "Solleciti fermi: hanno promesso un giorno.",
+      "SWITCHED_OFF": "I solleciti sono spenti.",
+      "UNPLACED_PAYMENT": "Soldi di questo cliente non sono ancora messi su una fattura."
+    },
+    "write": "Scrivi un sollecito"
+  },
+  "mail": {
+    "noMailbox": "Nessuna casella e-mail è ancora collegata. La fattura prende il numero, e qui copi il link, la scarichi o usi WhatsApp.",
+    "nobody": "E-mail al cliente",
+    "to": "E-mail a {name}",
+    "who": "A chi va l’e-mail",
+    "why": {
+      "BOUNCED": "Non inviata: questo indirizzo è già tornato indietro. Correggilo sul cliente.",
+      "NO_CONTACT": "Non inviata: il cliente non ha una persona con indirizzo e-mail.",
+      "NO_MAILBOX": "Non inviata: nessuna casella e-mail è ancora collegata.",
+      "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
+      "NO_RIGHT": "Il tuo ruolo non invia e-mail.",
+      "REFUSED": "Non inviata: l’e-mail non è stata accettata."
+    },
+    "withPdf": "con il PDF"
+  },
+  "more": {
+    "customer": "Apri {name}",
+    "keepDraft": "Tienila come bozza e aprila",
+    "label": "Altro sulle fatture",
+    "limit": "Quanto possono dovere…",
+    "order": "Apri l’ordine {number}",
+    "stop": "Ferma i solleciti fino a un giorno…"
+  },
+  "notice": {
+    "some_one": "1 non è potuta partire",
+    "some_other": "{count} non sono potute partire"
+  },
+  "numbers": {
+    "cameIn": "entrati questo mese",
+    "label": "Come stanno i conti",
+    "late_one": "di cui in ritardo · 1 cliente",
+    "late_other": "di cui in ritardo · {count} clienti",
+    "owed": "I clienti ci devono",
+    "toPay": "da pagare questa settimana",
+    "notLate": "niente in ritardo"
+  },
+  "orders": {
+    "many": "{first} e altri {count}"
+  },
+  "owing": {
+    "acts": "Cosa fare",
+    "customer": "Cliente",
+    "failed": "L’elenco non è stato letto",
+    "late": "In ritardo",
+    "more": "Altro per {customer}",
+    "none": "Nessuno ti deve soldi",
+    "noneBody": "Ogni fattura è pagata.",
+    "notLate": "niente in ritardo",
+    "open": "Tutto aperto",
+    "send": "Invia un elenco…",
+    "sent": "L’elenco è andato a {to}."
+  },
+  "pieces_one": "{shown} pezzo",
+  "pieces_other": "{shown} pezzi",
+  "press": {
+    "invoice": "{number} sta partendo",
+    "late": "Ci mette più del dovuto. Si riprova da solo.",
+    "now": "adesso",
+    "reminder": "Un sollecito sta partendo",
+    "soon": "tra pochi secondi"
+  },
+  "refused": {
+    "again": "da rinviare",
+    "error": "Il file non è arrivato",
+    "go": "Correggi e rinvia…",
+    "keeps": "Mantiene il suo numero e la sua data.",
+    "no": "Il fisco ha detto no",
+    "until": "da rinviare entro il {day}"
+  },
+  "remind": {
+    "off_one": "1 fattura è in ritardo e i solleciti sono spenti. Puoi scriverne uno a mano.",
+    "off_other": "{count} fatture sono in ritardo e i solleciti sono spenti. Puoi scriverne uno a mano.",
+    "switch": "Accendili…"
+  },
+  "said": {
+    "back": "Indietro",
+    "book": "Registra i soldi…",
+    "day": "pagato il {day}",
+    "file": "Hanno mandato una prova: sta nei file dell’ordine.",
+    "final": "Il cliente legge la tua risposta. Si dà una volta sola.",
+    "how": "Come: {how}",
+    "line": "Ordine {order} · pagato il {day}",
+    "no": "Non è arrivato…",
+    "order": "Apri i soldi dell’ordine",
+    "tellNo": "Di’ che non è arrivato",
+    "title": "{customer} dice: ho pagato",
+    "when": "detto {day}",
+    "words": "Una parola al cliente (senza importi)",
+    "yes": "È arrivato e registrato"
+  },
+  "side": {
+    "back": "Torna alla lista",
+    "credit": "Nota di credito per {customer}",
+    "draft": "Apri come bozza",
+    "first": "Prima questo, poi può partire",
+    "invoice": "Fattura per {customer}",
+    "more": "Altro",
+    "noNumber": "Nessuna serie di numeri per quest’anno",
+    "noPrice": "Il tuo ruolo non mostra i prezzi, quindi il documento non si vede qui.",
+    "number": "Prenderà il numero {number}",
+    "open": "Apri",
+    "openInvoice": "Apri la fattura",
+    "paper": "La fattura per {customer} come apparirà",
+    "payBy": "da pagare entro il {day}",
+    "reading": "Lettura…",
+    "title": "La riga scelta",
+    "total": "Totale"
+  },
+  "tab": {
+    "all": "Tutte",
+    "label": "Quali fatture",
+    "paid": "Pagate",
+    "todo": "Da fare",
+    "unpaid": "Non pagate"
+  },
+  "tax": {
+    "file": "il file della fattura elettronica",
+    "name": "Fisco",
+    "none": "Nessun collegamento con il fisco. Il file della fattura elettronica lo invia il commercialista: lo trovi sulla fattura.",
+    "practice": "solo prova: non parte niente"
+  },
+  "tick": {
+    "all": "Scegli tutte",
+    "none": "Nessuna",
+    "one": "Scegli {name}"
+  },
+  "undo": {
+    "done_one": "Troppo tardi: {numbers} ha il suo numero. Ora la corregge solo una nota di credito.",
+    "done_other": "Troppo tardi: {numbers} hanno i loro numeri. Ora le corregge solo una nota di credito.",
+    "go": "Annulla",
+    "gone": "Non c’è più niente da annullare.",
+    "said": "Annullato. Nessun numero è stato usato.",
+    "saidReminder": "Annullato. Non è partito niente."
+  },
+  "unsent": {
+    "copied": "Link copiato",
+    "copy": "Copia il link",
+    "download": "Scarica",
+    "line": "Ha il suo numero. L’e-mail al cliente non è partita.",
+    "message": "Ecco la nostra fattura {number}: {link}",
+    "send": "Inviala a {name}",
+    "stands": "{number} resta valida. Dalla al cliente in un altro modo, o invia l’e-mail quando può partire.",
+    "state": "non inviata",
+    "whatsapp": "WhatsApp"
+  },
+  "until": {
+    "day": "entro il {day}",
+    "month": "una per il mese, entro il {day}",
+    "over": "scaduta il {day}"
+  },
+  "why": {
+    "ALREADY": "Qualcuno l’ha già fatto.",
+    "CHANGED": "È cambiata dopo il tuo clic. Guardala di nuovo.",
+    "FINAL": "È già partito o è chiuso.",
+    "GONE": "Non c’è più.",
+    "NOT_PREPARED": "Qualcuno ha già detto sì.",
+    "NO_CONTACT": "Il cliente non ha una persona con indirizzo e-mail.",
+    "NO_MAILBOX": "Nessuna casella e-mail è ancora collegata.",
+    "NO_RIGHT": "Chi ha premuto non può più farlo.",
+    "PRESSED_ALREADY": "Qualcuno l’ha appena premuta: sta partendo.",
+    "PRICE_TO_FOLLOW": "Una riga non ha ancora il prezzo.",
+    "SOFT_LOCKED": "Il mese è chiuso. Apri la bozza e scrivi perché ci entra.",
+    "SWITCHED_OFF": "I solleciti sono spenti.",
+    "VERSION": "Qualcuno l’ha appena cambiata. Guardala di nuovo."
+  }
+}

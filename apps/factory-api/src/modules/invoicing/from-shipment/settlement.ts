@@ -1,4 +1,5 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { taxOfficeOf } from '../tax-office'
 import { orderSettlement, type OrderSettlement, type SettlementFacts } from '@nexus/factory-domain/invoicing/from-shipment/settlement'
 import { invoicePaymentStateOf } from '@nexus/factory-domain/invoicing/from-shipment/settlement' // B-OM-023
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -125,7 +126,9 @@ export async function settlementOf(db: Reader, orderId: string): Promise<OrderSe
   const sum = <T>(rows: readonly T[], value: (row: T) => number) => rows.reduce((total, row) => total + value(row), 0)
   const refundedOn = (invoiceId: string) => sum(refunds.filter((refund) => credits.some((credit) => credit.id === refund.creditNoteId && credit.creditOfId === invoiceId)), (refund) => refund.amount)
 
+  const way = await taxOfficeOf(db, order.companyId)
   const facts: SettlementFacts = {
+    taxOffice: way !== null && way !== 'none',
     order: { id: order.id, number: order.number, status: order.status, currency: order.currency },
     lines: lines.map((line) => ({
       salesOrderLineId: line.id,

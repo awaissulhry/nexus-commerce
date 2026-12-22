@@ -5,7 +5,7 @@ import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-d
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type Clock } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { strangeAccounts, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
@@ -113,7 +113,7 @@ const withDesign = (view: LookView, row: LookRow): LookWithDesign => ({ ...view,
 const allVersions = (db: Reader, companyId: string): Promise<VersionRow[]> => db.documentLook.findMany({ where: { companyId, scope: { not: 'PAPER' } }, select: LOOK_VERSION, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5000 })
 
 /** What stands on every paper of the company whatever its look. */
-async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
+export async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
   const legal = await companyLegalOf(caller, companyId)
   return caller.withClient(async (db) => {
     const company = (await db.company.findUnique({ where: { id: companyId }, select: { version: true, tradeName: true, legalName: true, documentFooter: true } }))!

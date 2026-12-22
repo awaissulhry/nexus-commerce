@@ -873,6 +873,9 @@ export const closeContract = defineContract({
   response: { 200: one },
 })
 
+/** A closed order opened again, with why. */
+export const openAgainContract = defineContract({ params: orderParams, body: input({ version, reason }), response: { 200: one } })
+
 // ── B-SA-011 (sales page plan N8): the small pictures of a page of orders in ONE read (modules/product/images/small-pictures.ts) ──
 export const orderPicturesReadContract = defineContract({ body: input({ orderIds: pictureIds() }), response: { 200: smallPicturesView } })
 // ── end B-SA-011 ──

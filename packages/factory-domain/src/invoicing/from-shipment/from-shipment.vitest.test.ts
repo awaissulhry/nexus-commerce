@@ -306,6 +306,9 @@ describe('the order settled: shipped, invoiced, delivered by SDI, paid (PLAN §4
     expect(gaps(facts({ shipped: [{ salesOrderLineId: L1, size: '52', quantity: 1 }], invoiced: [{ salesOrderLineId: L1, size: '52', quantity: '1.0000' }] }))).toEqual(['NOT_SHIPPED'])
     expect(gaps(facts({ invoiced: [] }))).toEqual(['NOT_INVOICED'])
     expect(gaps(facts({ invoices: [{ id: 'inv-1', docType: 'TD24', number: 'FT-2026-00005', status: 'SENT', grossTotal: 72480, creditedGross: 0, paid: 72480 }] }))).toEqual(['AT_SDI'])
+    // A company without a way to the tax office: an issued document is final, a draft or a refused one still is not.
+    for (const [status, taxOffice, expected] of [['ISSUED', false, []], ['ISSUED', true, ['AT_SDI']], ['REJECTED', false, ['AT_SDI']]] as const)
+      expect(gaps(facts({ taxOffice, invoices: [{ id: 'inv-1', docType: 'TD24', number: 'FT-2026-00005', status, grossTotal: 72480, creditedGross: 0, paid: 72480 }] })), `${status} ${taxOffice}`).toEqual(expected)
     expect(orderSettlement(facts({ invoices: [{ id: 'inv-1', docType: 'TD24', number: 'FT-2026-00005', status: 'DELIVERED', grossTotal: 72480, creditedGross: 0, paid: 50000 }] })).missing).toEqual([{ code: 'BALANCE_DUE', message: "224.80 EUR is still to be paid on the order's invoices." }])
     expect(gaps(facts({ depositInvoices: [{ id: 'td02-1', depositRequestId: 'r1', number: 'FT-2026-00004', status: 'DELIVERED', netTotal: 24590, grossTotal: 30000, creditedNet: 0, creditedGross: 0, deductedNet: 0 }] }))).toEqual(['DEPOSIT_NOT_DEDUCTED'])
     expect(gaps(facts({ order: { id: 'o1', number: 'SO-0003', status: 'CANCELLED', currency: 'EUR' } }))).toEqual(['ORDER_CANCELLED'])

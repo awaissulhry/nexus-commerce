@@ -106,7 +106,7 @@ describe('the office types bank transfers only (B-W2b-F7)', () => {
     const unnamed = (await ok('POST', '/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: today(), externalRef: 'TRN-W2BF7-BANK-2' }, 201)).payment
     expect([named.method, unnamed.method]).toEqual(['BANK_TRANSFER', 'BANK_TRANSFER'])
     expect((await recordedEvents(named.id)).map((row) => row.payload.method)).toEqual(['BANK_TRANSFER'])
-    const unknown = await refused('/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: today(), externalRef: 'TRN-W2BF7-CASH', method: 'CASH' })
+    const unknown = await refused('/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: today(), externalRef: 'TRN-W2BF7-GOLD', method: 'GOLD' })
     expect(unknown.issues.map((issue: Json) => issue.path)).toEqual(['body/method'])
   })
 })

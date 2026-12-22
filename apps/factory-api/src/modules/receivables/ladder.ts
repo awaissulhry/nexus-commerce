@@ -149,6 +149,7 @@ export async function preparedText(db: Reader, scope: CustomerScope, planned: Pl
     interestMode: settings.lateInterestMode,
     recoveryChargeAmount: settings.recoveryChargeAmount,
     iban,
+    ownText: planned.ownText ?? null,
   })
   return { language, ...text }
 }

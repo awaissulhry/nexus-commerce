@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -17,7 +17,7 @@ import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { designOf } from '../../platform/documents/looks/in-use'
-import { changeableLook, companyWearing, draftForInvoice, putIntoUse, readableLook, refuseLook, strangeAccountsIn } from '../../platform/documents/looks/looks'
+import { basicsOf, changeableLook, companyWearing, draftForInvoice, putIntoUse, readableLook, refuseLook, strangeAccountsIn } from '../../platform/documents/looks/looks'
 import { lookRefused } from '../../platform/documents/looks/rights'
 import { renderDocumentPdf } from '../../platform/documents/pdf'
 import { onDraft } from './drafts'
@@ -33,6 +33,7 @@ import { mayOn, officeContextOf, officeInvoice, readLines, type InvoiceRow } fro
  *                                                   and issued ones the person may see
  *   GET    /invoicing/invoices/:invoiceId/paper     what its paper says, as data: the designer draws the paper from it. Its amounts
  *                                                   are the price grain: a person without it gets none of it (a made-up paper then)
+ *   GET    /invoicing/paper-frame?companyId&lookId  the company's facts and the look a screen draws it with
  *   GET    …/paper-preview?lookId&language          the PDF of it in a look, with the "sample" banner; stored nowhere
  *   PUT    …/paper-words                            a person's own words in the look's own columns, line by line (a draft only)
  *   POST   …/look                                   a draft of a look for this one invoice, from the one it would get
@@ -116,6 +117,18 @@ export async function invoicePaper(caller: CommandCaller, invoiceId: string, que
     document: asMoney('price', paper ? (JSON.parse(JSON.stringify(paper.document)) as Record<string, unknown>) : null),
     mayChange: invoice.status === 'DRAFT' && mayOn(officeContextOf(caller), INVOICES_MANAGE, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }),
   }
+}
+
+/**
+ * GET /invoicing/paper-frame: what a screen draws an invoice's paper with beside its words: the company's facts and, when one is named, the
+ * look (absent: the paper as it was before there were looks). For who may see invoices of the company; a customer's own look over that customer.
+ */
+export async function paperFrame(caller: CommandCaller, query: { readonly companyId: string; readonly lookId?: string | undefined }) {
+  const context = officeContextOf(caller)
+  if (!can(actorOf(context), INVOICES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
+  const look = query.lookId ? await caller.withClient((db) => db.documentLook.findUnique({ where: { id: query.lookId! }, select: { companyId: true, partyId: true, design: true } })) : null
+  if (query.lookId && (!look || look.companyId !== query.companyId || (look.partyId !== null && !mayOn(context, INVOICES_VIEW, { companyId: look.companyId, partyId: look.partyId })))) throw new NotFoundError('Look not found.')
+  return { basics: await basicsOf(caller, query.companyId), design: look ? designOf(look.design) : null }
 }
 
 /** GET …/paper-preview: the PDF in a look, with the "sample" banner. Its amounts are on it: only for a person who sees prices. */

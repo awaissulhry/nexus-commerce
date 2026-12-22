@@ -11,7 +11,7 @@
   "bank": {
     "bic": "BIC",
     "edit": "Modifica",
-    "explain": "Stampato su ogni fattura e sulla pagina di acconto del cliente.",
+    "explain": "È sulle tue fatture e sulla pagina di acconto del cliente.",
     "holder": "Intestatario",
     "iban": "IBAN",
     "name": "Banca",
@@ -168,7 +168,10 @@
     "textHint": "Stampato dopo il motivo nella nota di credito",
     "title": "Nota di credito per {number}",
     "unitPrice": "Prezzo unitario",
-    "unitPriceHint": "Il prezzo fatturato o meno"
+    "unitPriceHint": "Il prezzo fatturato o meno",
+    "goSend": "Fai e invia",
+    "keepDraft": "Tienila come bozza",
+    "afterSend": "10 secondi per annullare. Dopo la nota di credito ha il suo numero per sempre e va al cliente."
   },
   "creditReason": {
     "BILLING_ERROR": "Errore di fatturazione",
@@ -698,7 +701,9 @@
     "method": {
       "BANK_TRANSFER": "Bonifico bancario",
       "CARD": "Carta",
-      "SEPA_DEBIT": "Addebito diretto SEPA"
+      "SEPA_DEBIT": "Addebito diretto SEPA",
+      "CASH": "Contanti",
+      "BY_HAND": "Arrivato in altro modo"
     },
     "nothingPlaced": "Non ancora collocato",
     "rowMenu": "Altro per {reference}",
@@ -960,6 +965,7 @@
     "titleAgain": "Inviare di nuovo {number}?"
   },
   "settings": {
+    "topics": "Che cosa è impostato",
     "accountant": {
       "explain": "Questi punti sono una nostra lettura, non ancora confermata. Le fatture li seguono già; la risposta del commercialista cambia un’impostazione, non il codice.",
       "point": {
@@ -1030,7 +1036,7 @@
       },
       "title": "Acconti"
     },
-    "explain": "Ciò che serve a ogni fattura, per azienda, letto dove lo legge la fatturazione.",
+    "explain": "Tutto ciò che si imposta una volta sola sui soldi. L’elenco dice che cosa è pronto e che cosa manca.",
     "failed": "Impossibile caricare le impostazioni contabilità",
     "loading": "Caricamento delle impostazioni contabilità…",
     "missing": {
@@ -1186,10 +1192,11 @@
       "wrong": "Codice non accettato: scrivi quello più recente."
     },
     "sentence": {
-      "bank": "Il conto bancario è stampato su ogni fattura: scrivi il codice della tua app di autenticazione.",
+      "bank": "Questo conto va sulle tue fatture: scrivi il codice della tua app di autenticazione.",
       "costing": "La scelta del metodo di costo per questa società è una decisione del commercialista: scrivi il codice della tua app di autenticazione.",
       "fix": "Correggere una fattura scartata e reinviarla: scrivi il codice della tua app di autenticazione.",
       "issue": "Emettere una fattura le assegna il numero per sempre: scrivi il codice della tua app di autenticazione.",
+      "reminders": "Da ora i tuoi clienti possono ricevere solleciti: scrivi il codice della tua app di autenticazione.",
       "sdi": "Inviare una fattura allo SDI la rende valida: scrivi il codice della tua app di autenticazione.",
       "td02": "Emettere la fattura di acconto le assegna il numero per sempre: scrivi il codice della tua app di autenticazione."
     },
@@ -1201,7 +1208,8 @@
     "money": "Acconti e incassi",
     "rejected": "Scartata dallo SDI",
     "sdi": "Stato SDI",
-    "sdiDocuments": "SDI e documenti"
+    "sdiDocuments": "SDI e documenti",
+    "documentsOnly": "File"
   },
   "tile": {
     "atSdi": "In attesa presso lo SDI",
