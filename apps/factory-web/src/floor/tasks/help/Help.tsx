@@ -23,7 +23,6 @@ import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, de
 import { callToFollow, followTaken, SEEN_CALLS } from './follow'
 import { keepHelp, keptHelp } from './kept'
 import { hurtWaiting, pressHurt } from './hurt'
-import { hurtCallOf } from '../incident/model'
 import { asksVoice, helpOffer } from './six'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
@@ -238,12 +237,11 @@ export function FloorHelp() {
     setStep({ kind: 'media', callId, media })
   }
 
-  /** A person is hurt: the call goes out with this press (one that is out already is not sent again), then the page with the number to call. */
+  /** A person is hurt: every press sends the call, whatever stands open already (an old call never swallows today's press); then the page with
+   * the number to call. */
   const callHurt = async () => {
-    if (!hurtCallOf(station?.value ?? null, new Date())) {
-      const pressed = await pressHurt({ api, queue, waiting: hurtWaiting(queuedCalls(queueSnapshot.items), workerId, station?.value ?? null) })
-      feedback(pressed.kind === 'failed' ? 'error' : 'success')
-    }
+    const pressed = await pressHurt({ api, queue, waiting: hurtWaiting(queuedCalls(queueSnapshot.items), workerId, station?.value ?? null) })
+    feedback(pressed.kind === 'failed' ? 'error' : 'success')
     router.push(TASK_ROUTES.incident)
   }
 
