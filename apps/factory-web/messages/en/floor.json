@@ -219,7 +219,8 @@
       "clear": "Clear",
       "backspace": "Back",
       "notYou": "Not you?",
-      "forgot": "Forgot your PIN?"
+      "forgot": "Forgot your PIN?",
+      "none": "Never had a PIN? Ask the office for one."
     },
     "forgot": {
       "title": "Forgot your PIN?",

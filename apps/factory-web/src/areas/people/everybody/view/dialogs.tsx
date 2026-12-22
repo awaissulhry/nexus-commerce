@@ -279,7 +279,7 @@ function BadgesWindow({ dialog, model, onAction }: Of<'badges'>) {
       icon={<Printer size={14} aria-hidden />}
       act={t('badges.go', { count: dialog.chosen.length })}
       held={dialog.chosen.length === 0 ? t('badges.held') : dialog.chosen.length > 100 ? t('badges.heldMany') : null}
-      foot={stops > 0 ? t('badges.stops', { count: stops }) : undefined}
+      foot={stops > 0 ? `${t('badges.stops', { count: stops })} ${t('badges.pinStops', { count: stops })}` : undefined}
     >
       {all.length === 0 ? <p>{t('badges.nobody')}</p> : null}
       {group(t('badges.without'), without)}

@@ -961,7 +961,7 @@
       "hint": "What they do on a tablet; at most wages and their own pay of money.",
       "change": "Change roles",
       "dialog": "Floor roles of {name}",
-      "stepUp": "Changing floor roles may ask for a fresh code."
+      "stepUp": "Changing floor roles may ask for a fresh code. Who starts to sign with the PIN gets a new one: you see it once, tell it to them."
     },
     "deactivate": {
       "title": "Deactivate",
@@ -986,7 +986,7 @@
       },
       "lost": {
         "title": "Mark {name}'s badge lost?",
-        "body": "The badge stops working at once; issue a new one when they need it.",
+        "body": "The badge and the PIN stop at once, and every tablet signs them out. Issue a new badge when they need it: it is a new PIN too.",
         "go": "Mark lost"
       },
       "deactivate": {
@@ -1003,11 +1003,12 @@
     },
     "done": {
       "saved": "Saved.",
-      "lost": "Badge marked lost.",
+      "lost": "Badge marked lost. The PIN stopped too.",
       "roles": "Floor roles saved.",
       "revealed": "Done. The code is no longer shown anywhere.",
       "deactivate": "Worker deactivated.",
-      "reactivate": "Worker reactivated."
+      "reactivate": "Worker reactivated.",
+      "rolesNoPin": "Floor roles saved. They sign with the PIN now, so the old one stopped. Somebody who keeps PINs tells them a new one."
     }
   },
   "roles": {

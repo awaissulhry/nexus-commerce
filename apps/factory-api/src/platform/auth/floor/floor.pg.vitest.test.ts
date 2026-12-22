@@ -695,8 +695,11 @@ describe('revocation ends sessions', () => {
     expect(revoked.body).toMatchObject({ status: 'LOST' })
     expect(await sessionRow(second!)).toMatchObject({ reason: 'BADGE_REVOKED' })
     expect((await me(device)).status).toBe(401)
-    // Name + PIN still works for the worker (the badge was lost, not the person).
-    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: max.pin })).status).toBe(200)
+    // The PIN went with the badge, also by name: who found one may have seen the other. The office tells a new one, and that works.
+    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: max.pin })).status).toBe(401)
+    await stepped(office)
+    const told = await office.post(`/auth/floor/workers/${max.id}/pin-reset`)
+    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: told.body.pin })).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
   })
 
   it('a deactivated worker: sessions end, no sign-in until reactivated', async () => {

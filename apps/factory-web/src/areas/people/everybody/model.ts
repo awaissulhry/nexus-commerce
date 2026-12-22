@@ -61,7 +61,7 @@ export const KEEPER: Readonly<Record<PersonAct, 'badges' | 'records' | 'logins'>
 }
 
 /** Needs that the chips of "Signs in with" already say; the others get their own line. */
-export const SAID_BY_CHIPS: readonly PersonNeed[] = ['PIN_LOCKED', 'BADGE', 'BADGE_OLD', 'NOT_YET_IN', 'INVITED', 'INVITE_OVER', 'SIGN_IN']
+export const SAID_BY_CHIPS: readonly PersonNeed[] = ['PIN_LOCKED', 'BADGE', 'PIN', 'BADGE_OLD', 'NOT_YET_IN', 'INVITED', 'INVITE_OVER', 'SIGN_IN']
 
 export const hrefs = (prefix: string) => ({
   record: (id: string) => `${prefix}/people/employees/${encodeURIComponent(id)}`,

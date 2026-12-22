@@ -106,7 +106,7 @@ export function EverybodyView({ model, onAction }: { readonly model: EverybodyMo
         </Modal>
       ) : null}
       <Dialogs model={model} onAction={onAction} />
-      {model.papers ? <BadgePapers papers={model.papers.badges} locale={model.papers.locale} onClose={() => onAction({ type: 'closePapers' })} /> : null}
+      {model.papers ? <BadgePapers papers={model.papers.badges} locale={model.papers.locale} signs={model.papers.signs} onClose={() => onAction({ type: 'closePapers' })} /> : null}
       <StepUp model={model.stepUp} onSubmit={(code) => onAction({ type: 'code', code })} onClose={() => onAction({ type: 'cancelCode' })} />
     </div>
   )
@@ -190,6 +190,7 @@ function Ways({ person, onOpen }: { readonly person: Person; readonly onOpen: ()
     if (floor.lockedUntil) chips.push({ id: 'pin', icon: Lock, text: t('way.pinLocked'), bad: true })
     else if (floor.pin === 'CHOSEN') chips.push({ id: 'pin', icon: Lock, text: t('way.pin'), bad: false })
     else if (floor.pin === 'OFFICE') chips.push({ id: 'pin', icon: Lock, text: t('way.pinOffice'), bad: false })
+    else if (person.needs.includes('PIN')) chips.push({ id: 'pin', icon: AlertTriangle, text: t('way.noPin'), bad: true })
   }
   if (office && office.status !== 'DEACTIVATED') chips.push({ id: 'office', icon: Mail, text: t(office.status === 'SUSPENDED' ? 'way.officePaused' : 'way.office'), bad: false })
   return (

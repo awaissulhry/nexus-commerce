@@ -71,6 +71,8 @@ export async function chooseFirstPin(auth: OfficeAuth, request: FastifyRequest, 
   const pinHash = await hashPin(body.newPin, auth.pins)
   // The tablet is the actor: nobody is proved yet, the badge only opens this one choice.
   await floorCommand(auth, floorContext(request, place.device, place.device.id), { name: 'floor.firstPin', input: { workerId: badge.worker.id, badgeId: badge.id } }, async ({ tx, now, audit }) => {
+    // The worker's row first, then what the badge may do: a role or a lost badge of the same moment is either seen here, or waits.
+    await tx.$queryRaw`SELECT 1 FROM "Worker" WHERE "id" = ${badge.worker.id}::uuid FOR UPDATE`
     const still = await tx.badge.findUnique({ where: { id: badge.id }, select: BADGE_FACTS })
     if (!still || !chooses(still, now)) throw notNow()
     // Two tablets at once: the first PIN stands, the second finds one there.

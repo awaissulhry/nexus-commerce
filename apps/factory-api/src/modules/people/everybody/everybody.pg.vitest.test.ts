@@ -245,8 +245,56 @@ describe('the first PIN is the worker’s own', () => {
     const plain = await ok(add(owner, [['Percy', 'Promoted']]), 201)
     expect(plain.pins).toEqual([])
     await stepped(owner)
-    await ok(owner.put(`/auth/floor/workers/${plain.people[0].workerId}/roles`, { roleIds: [technician] }))
+    const promoted = await ok(owner.put(`/auth/floor/workers/${plain.people[0].workerId}/roles`, { roleIds: [technician] }))
+    expect(promoted).toMatchObject({ startsToSign: true, pin: expect.stringMatching(/^\d{6}$/) })
+    expect(await rowOf(owner, 'Percy Promoted')).toMatchObject({ floor: { pin: 'OFFICE', signs: true } })
     expect((await tablet.post('/floor/first-pin', { badgeCode: plain.badges[0].code, newPin: PIN })).status).toBe(401)
+  })
+
+  it('who starts to sign gets a new PIN: the one chosen with the badge alone signs nothing from then on', async () => {
+    const [technician, operator, leader] = [await roleId('technician'), await roleId('operator'), await roleId('team_leader')]
+    await stepped(owner)
+    const made = await ok(add(owner, [['Rita', 'Rises'], ['Nora', 'Nopin']]), 201)
+    const [rita, nora] = made.badges
+    // Whoever holds the badge chooses the PIN; it works, and stands on a tablet right now.
+    for (const badge of [rita, nora]) await ok(tablet.post('/floor/first-pin', { badgeCode: badge.code, newPin: PIN }))
+    expect((await tablet.post('/floor/sign-in', { badgeCode: rita.code, pin: PIN })).body).toMatchObject({ status: 'signed_in' })
+    const roles = (workerId: string, roleIds: string[], who = owner) => who.put(`/auth/floor/workers/${workerId}/roles`, { roleIds })
+
+    await stepped(owner)
+    const answer = await ok(roles(rita.workerId, [operator, technician]))
+    expect(answer).toMatchObject({ startsToSign: true, pin: expect.stringMatching(/^\d{6}$/), hasPin: true, pinMustChange: true })
+    // The session that ran is over, the old PIN is dead, the told one works and must be changed at once.
+    expect((await tablet.get('/floor/me')).status).toBe(401)
+    expect((await tablet.post('/floor/sign-in', { badgeCode: rita.code, pin: PIN })).status).toBe(401)
+    expect((await tablet.post('/floor/sign-in', { badgeCode: rita.code, pin: answer.pin })).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
+    await tablet.post('/floor/sign-out')
+    const [kept] = await admin(`SELECT count(*)::int AS n FROM "AuditLog" t WHERE t::text LIKE '%"' || $1 || '"%'`, [answer.pin])
+    expect(kept!.n).toBe(0)
+
+    // Who signs already keeps the PIN: another signing role, or one role less, asks for none.
+    await stepped(owner)
+    expect(await ok(roles(rita.workerId, [technician, leader]))).toMatchObject({ startsToSign: false, pin: null })
+    expect(await ok(roles(rita.workerId, [operator]))).toMatchObject({ startsToSign: false, pin: null })
+
+    // Without a PIN and with a role that signs, the row says what is true: not "too old", a PIN has to be told.
+    await stepped(owner)
+    await ok(roles(nora.workerId, [technician]))
+    await admin(`UPDATE "Worker" SET "pinHash" = NULL, "pinMustChange" = false WHERE "id" = $1`, [nora.workerId])
+    expect(await rowOf(owner, 'Nora Nopin')).toMatchObject({ needs: expect.arrayContaining(['PIN']), act: 'NEW_PIN', floor: { pin: 'NONE', signs: true } })
+  })
+
+  it('a lost badge takes the PIN with it, also for a sign-in made by name', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Lola', 'Lostbadge']]), 201)
+    const [badge] = made.badges
+    await ok(tablet.post('/floor/first-pin', { badgeCode: badge.code, newPin: PIN }))
+    expect((await tablet.post('/floor/sign-in', { badgeCode: badge.code, pin: PIN })).body).toMatchObject({ status: 'signed_in' })
+    const [row] = await admin(`SELECT "id" FROM "Badge" WHERE "workerId" = $1 AND "status" = 'ACTIVE'`, [badge.workerId])
+    await stepped(owner)
+    await ok(owner.post(`/auth/floor/badges/${row!.id}/revoke`, { status: 'LOST' }))
+    expect((await tablet.get('/floor/me')).status).toBe(401)
+    expect(await rowOf(owner, 'Lola Lostbadge')).toMatchObject({ needs: expect.arrayContaining(['BADGE']), floor: { badge: null, pin: 'NONE' } })
   })
 
   it('"they lost the badge too" stops the badge with the PIN: it opens nothing and clocks nobody in', async () => {

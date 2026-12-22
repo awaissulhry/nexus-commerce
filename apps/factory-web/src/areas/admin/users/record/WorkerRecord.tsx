@@ -146,7 +146,18 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
             null,
           )
         },
-        onSaveRoles: (roleIds) => (worker ? change('stepUp.sentence.workerRoles', () => setWorkerRoles(api, worker.id, roleIds), 'worker.done.roles') : Promise.resolve(false)),
+        onSaveRoles: async (roleIds) => {
+          if (!worker) return false
+          let answer: Awaited<ReturnType<typeof setWorkerRoles>> | null = null
+          const saved = await change('stepUp.sentence.workerRoles', async () => (answer = await setWorkerRoles(api, worker.id, roleIds)), 'worker.done.roles')
+          const { startsToSign, pin } = answer ?? { startsToSign: false, pin: null }
+          // They sign with the PIN from now on: the old one stopped, the new one is told here, once.
+          if (saved && startsToSign && pin) {
+            setNotice(null)
+            setReveal({ kind: 'pin', value: pin, owner: worker.displayName })
+          } else if (saved && startsToSign) setNotice({ key: 'worker.done.rolesNoPin', tone: 'warning' })
+          return saved
+        },
         onStatus: (action, reason) => (worker ? change('stepUp.sentence.default', () => setWorkerStatus(api, worker.id, action, { version: worker.version, ...(reason ? { reason } : {}) }), `worker.done.${action}`) : Promise.resolve(false)),
         onRevealClose: () => {
           // A new badge is a new PIN: who signs with it hears theirs right after the badge.

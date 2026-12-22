@@ -219,7 +219,8 @@
       "clear": "Cancella",
       "backspace": "Indietro",
       "notYou": "Non sei tu?",
-      "forgot": "Hai dimenticato il PIN?"
+      "forgot": "Hai dimenticato il PIN?",
+      "none": "Non hai mai avuto un PIN? Chiedilo in ufficio."
     },
     "forgot": {
       "title": "Hai dimenticato il PIN?",

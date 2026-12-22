@@ -144,7 +144,7 @@ export const designScreen = defineDesignScreen<EverybodyModel>({
     { id: 'all', label: 'Everybody', model: model() },
     { id: 'side', label: 'One person open', model: model({ openKey: 'carla' }) },
     { id: 'left', label: 'Who left', model: model({ show: 'left', openKey: 'willa' }) },
-    { id: 'papers', label: 'The badges on paper', model: model({ papers: { locale: 'ur', badges: ['Wes Worker', 'Wade Worker'].map((name, index) => ({ workerId: `w${index}`, name, place: 'Seed plant A1', hint: '7KQ2', code: 'DEMOBADGE00000000000000000', printed: 'DEMO-BADG-E000-0000-0000-0000-00' })) } }) },
+    { id: 'papers', label: 'The badges on paper', model: model({ papers: { locale: 'ur', signs: ['w1'], badges: ['Wes Worker', 'Wade Worker'].map((name, index) => ({ workerId: `w${index}`, name, place: 'Seed plant A1', hint: '7KQ2', code: 'DEMOBADGE00000000000000000', printed: 'DEMO-BADG-E000-0000-0000-0000-00' })) } }) },
     { id: 'empty', label: 'Nobody yet', model: model({ all: everybody([]) }) },
     { id: 'reading', label: 'Reading', model: model({ all: null }) },
     { id: 'failed', label: 'Could not be read', model: model({ all: null, problem: 'problem.read' }) },

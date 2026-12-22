@@ -48,7 +48,8 @@ export interface EverybodyModel {
   readonly dialogProblem: string | null
   readonly options: AddOptions | null
   readonly officeRoles: readonly OfficeRole[] | null
-  readonly papers: { readonly badges: readonly BadgePaper[]; readonly locale: string } | null
+  /** `signs`: the workers whose paper sends them to the office for the PIN; the badge chooses none for them. */
+  readonly papers: { readonly badges: readonly BadgePaper[]; readonly locale: string; readonly signs: readonly string[] } | null
   readonly stepUp: StepUpModel
   readonly timeZone: string
   /** Which of the register's other tabs the reader has. */

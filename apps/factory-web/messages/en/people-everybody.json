@@ -60,7 +60,8 @@
     "office": "Mail",
     "officePaused": "Mail, paused",
     "closed": "Closed",
-    "none": "No way to sign in"
+    "none": "No way to sign in",
+    "noPin": "No PIN"
   },
   "state": {
     "WORKS": "Works",
@@ -151,7 +152,8 @@
     "since": "since {day}",
     "pinOwnAt": "Their own · chosen {day}, {time} at {tablet}",
     "pinOwnOn": "Their own · chosen {day}, {time}",
-    "ownerOnly": "They see money you do not see: only the Owner gives a new phone."
+    "ownerOnly": "They see money you do not see: only the Owner gives a new phone.",
+    "pinToTell": "None. They sign with the PIN: make one and tell it to them"
   },
   "office": {
     "INVITED": "Invited",
@@ -218,7 +220,9 @@
     "held": "Tick who gets a badge.",
     "heldMany": "At most 100 on one sheet.",
     "stops_one": "{count} badge that works now will stop.",
-    "stops_other": "{count} badges that work now will stop."
+    "stops_other": "{count} badges that work now will stop.",
+    "pinStops_one": "The PIN of that person stops too: print when you can hand it out.",
+    "pinStops_other": "Their PINs stop too: print when you can hand them out."
   },
   "badge": {
     "title": "New badge for {name}",
@@ -347,7 +351,7 @@
     "badge": "{name} has a new badge.",
     "badges_one": "{count} new badge.",
     "badges_other": "{count} new badges.",
-    "pin": "{name} chooses a new PIN at the next scan.",
+    "pin": "{name} chooses a new PIN at the next scan. It is open for one day.",
     "leaves": "{name} leaves on {day}.",
     "left": "{name} left on {day}.",
     "stays": "{name} stays. The last day is gone.",

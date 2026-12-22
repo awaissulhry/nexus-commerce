@@ -317,6 +317,7 @@ const floorFacts = (floor: NonNullable<PersonRow['floor']>): FloorFacts => ({
   pinMustChange: floor.pin === 'OFFICE',
   locked: floor.lockedUntil !== null,
   choosesPin: floor.pin === 'TO_CHOOSE',
+  signs: floor.signs,
   everIn: floor.everIn,
 })
 

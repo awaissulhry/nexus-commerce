@@ -245,6 +245,8 @@ export async function editRole(auth: OfficeAuth, request: FastifyRequest, roleId
       const before = staffRole(await tx.role.findUnique({ where: { id: roleId }, select: ROLE_SELECT }))
       if (!before) throw new NotFoundError('Role not found.')
       if (before.system) throw new InvalidStateError('A system role follows its template and cannot be edited; copy it into a custom role.')
+      // No floor role is made by hand, so none gains a right to sign here: who starts to sign gets a new PIN (floor/workers.ts setWorkerRoles).
+      if (before.audience === 'FLOOR') throw new InvalidStateError('A floor role follows its template and cannot be edited.')
       // B-W2b-404: in words before anything else (the database refuses it too: 409 roles/ROLE_ARCHIVED).
       if (before.archivedAt !== null) throw new DomainError('conflict', CUSTOM_ROLE_REFUSALS.archived, [{ path: ROLE_REFUSAL_ISSUES.archived, message: CUSTOM_ROLE_REFUSALS.archived }])
       const held = await heldRoles(tx, context.actorId, now)

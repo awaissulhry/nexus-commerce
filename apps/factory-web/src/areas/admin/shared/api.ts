@@ -371,7 +371,11 @@ export const editWorker = (api: ApiClient, workerId: string, body: { version: nu
 export const setWorkerStatus = (api: ApiClient, workerId: string, action: 'deactivate' | 'reactivate', body: { version?: number; reason?: string }) =>
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/${action}`, { body, schema: workerSchema })
 export const setWorkerRoles = (api: ApiClient, workerId: string, roleIds: string[]) =>
-  api.request('PUT', `/auth/floor/workers/${encodeURIComponent(workerId)}/roles`, { body: { roleIds }, schema: workerSchema })
+  api.request('PUT', `/auth/floor/workers/${encodeURIComponent(workerId)}/roles`, {
+    body: { roleIds },
+    // Who starts to sign with the PIN gets a new one with the role: `pin` tells it once (null: another person keeps the PINs).
+    schema: workerSchema.extend({ startsToSign: z.boolean(), pin: z.string().nullable() }),
+  })
 export const issueBadge = (api: ApiClient, workerId: string, idempotencyKey: string) =>
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/badges`, {
     body: {},

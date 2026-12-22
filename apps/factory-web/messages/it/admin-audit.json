@@ -238,7 +238,9 @@
       "quality_toldPutAway": "ha letto quello che dice il reparto:",
       "quality_toldBroughtBack": "ha rimesso nella lista quello che dice il reparto:",
       "quality_decideHoldInNcr": "ha legato un blocco a",
-      "other": "ha modificato"
+      "other": "ha modificato",
+      "users_newPhone": "ha dato un nuovo telefono a",
+      "users_signInLink": "ha creato un link di accesso per"
     },
     "area": {
       "auth": "Accesso e sicurezza",

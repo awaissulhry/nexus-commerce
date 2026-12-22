@@ -238,7 +238,9 @@
       "quality_toldPutAway": "read what the floor said:",
       "quality_toldBroughtBack": "brought back what the floor said:",
       "quality_decideHoldInNcr": "tied a hold to",
-      "other": "changed"
+      "other": "changed",
+      "users_newPhone": "gave a new phone to",
+      "users_signInLink": "made a sign-in link for"
     },
     "area": {
       "auth": "Sign-in and security",

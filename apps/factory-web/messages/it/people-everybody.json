@@ -60,7 +60,8 @@
     "office": "E-mail",
     "officePaused": "E-mail, in pausa",
     "closed": "Chiuso",
-    "none": "Nessun modo per accedere"
+    "none": "Nessun modo per accedere",
+    "noPin": "Senza PIN"
   },
   "state": {
     "WORKS": "Attivo",
@@ -151,7 +152,8 @@
     "since": "dal {day}",
     "pinOwnAt": "Suo · scelto {day}, {time} su {tablet}",
     "pinOwnOn": "Suo · scelto {day}, {time}",
-    "ownerOnly": "Vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo."
+    "ownerOnly": "Vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo.",
+    "pinToTell": "Nessuno. Firma con il PIN: creane uno e diglielo"
   },
   "office": {
     "INVITED": "Invitato",
@@ -218,7 +220,9 @@
     "held": "Spunta chi riceve un badge.",
     "heldMany": "Al massimo 100 per foglio.",
     "stops_one": "{count} badge che ora funziona smetterà.",
-    "stops_other": "{count} badge che ora funzionano smetteranno."
+    "stops_other": "{count} badge che ora funzionano smetteranno.",
+    "pinStops_one": "Si ferma anche il suo PIN: stampa quando puoi consegnarlo.",
+    "pinStops_other": "Si fermano anche i loro PIN: stampa quando puoi consegnarli."
   },
   "badge": {
     "title": "Nuovo badge per {name}",
@@ -347,7 +351,7 @@
     "badge": "{name} ha un nuovo badge.",
     "badges_one": "{count} nuovo badge.",
     "badges_other": "{count} nuovi badge.",
-    "pin": "{name} sceglie un nuovo PIN alla prossima scansione.",
+    "pin": "{name} sceglie un nuovo PIN alla prossima scansione. È aperto per un giorno.",
     "leaves": "{name} esce il {day}.",
     "left": "{name} è uscito il {day}.",
     "stays": "{name} resta. L'ultimo giorno è tolto.",
