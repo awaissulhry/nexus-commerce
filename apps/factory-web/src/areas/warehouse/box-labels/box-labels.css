@@ -188,6 +188,13 @@
   cursor: pointer;
 }
 
+/* A part with a line of the label to itself takes all of it, so the blue frame does too (the approved picture). */
+.fw-bxl-big,
+.fw-bxl-fact,
+.fw-bxl-foot > .fw-bxl-part {
+  width: 100%;
+}
+
 /* The chosen part and the focused one, on white paper in both themes. */
 .fw-bxl-part[data-chosen]:not(.fw-bxl-cells),
 .fw-bxl-tables[data-chosen] {
@@ -305,7 +312,6 @@
   display: flex;
   flex-direction: column;
   gap: calc(7 * var(--fw-bxl-p));
-  align-self: flex-start;
   max-width: 100%;
 }
 
