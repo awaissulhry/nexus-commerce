@@ -172,6 +172,17 @@ export interface CartonMarks {
   readonly rows: readonly MarkRow[]
 }
 
+/**
+ * Almost nothing on the label (the approved picture's third one): no address in large, no sizes, no other row in large, and at most
+ * two lines of small rows (two of them to a line) and framed texts. Its box number is then printed very big with the pieces under it,
+ * and its QR code bigger. One rule for the paper (platform/print/layouts/shipping-marks-layout.ts) and the page's live label.
+ */
+export function fewMarks({ rows }: Pick<CartonMarks, 'rows'>): boolean {
+  const others = rows.filter((row) => !(row.big && (row.field === 'CARTON_NUMBER' || row.field === 'QUANTITY')))
+  const texts = others.filter((row) => row.source === 'TEXT').length
+  return others.every((row) => !row.big && row.field !== 'SIZES') && texts + Math.ceil((others.length - texts) / 2) <= 2
+}
+
 /** The code a carton's marks carry: its shipment's number and its number, printable ASCII only. */
 export const cartonMarkCode = (shipmentNumber: string, cartonNumber: number): string => `${shipmentNumber.replace(/[^\x21-\x7e]/g, '')}-${cartonNumber}`
 

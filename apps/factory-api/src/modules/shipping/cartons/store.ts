@@ -264,6 +264,9 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, given?:
   const open = openCarton(parcels)
   const forSuggestion = open ? bench.lines.find((line) => line.parcelId === open.id) : bench.lines.find((line) => line.quantity > scannedOf(bench, line.id))
   const count = bench.parcels.length
+  // marksPrintedAt goes when a label is out of date; its print job stays.
+  const unprinted = bench.parcels.filter((parcel) => parcel.marksPrintedAt === null).map((parcel) => parcel.id)
+  const printedBefore = new Set(unprinted.length === 0 ? [] : (await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: unprinted }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true } })).map((job) => job.recordId))
   const nameOf = (line: CartonLine) => bench.lines.find((entry) => entry.id === line.id)!
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, companyId: shipment.companyId, siteId: shipment.siteId },
@@ -287,6 +290,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, given?:
         cartonCount: parcel.cartonCount,
         marksPrintedAt: parcel.marksPrintedAt ? toUtcIso(parcel.marksPrintedAt) : null,
         marksCurrent: marksCurrent(numberedOf(parcel), count),
+        marksPrintedBefore: parcel.marksPrintedAt !== null || printedBefore.has(parcel.id),
         labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null,
         packagingType: type ? { id: type.id, name: type.name, kind: type.kind } : null,
         grossWeightKg: gross,
@@ -316,6 +320,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, given?:
     problems: benchProblems(
       lines,
       bench.parcels.map((parcel) => ({ ...numberedOf(parcel), hasContents: bench.contents.some((content) => content.parcelId === parcel.id) })),
+      shipment.status,
     ),
   }
 }

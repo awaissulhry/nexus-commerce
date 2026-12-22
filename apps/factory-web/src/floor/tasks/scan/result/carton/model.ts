@@ -27,7 +27,7 @@ export interface CartonScanCard {
   /** "n of N" once closed; null while open. */
   readonly numbered: { readonly n: number; readonly of: number } | null
   readonly cartons: number
-  readonly state: 'open' | 'closed' | 'marksDue' | 'labelled'
+  readonly state: 'open' | 'closed' | 'marksFirst' | 'marksDue' | 'labelled'
   readonly packaging: { readonly name: string; readonly kind: string } | null
   readonly grossKg: string | null
   readonly netKg: string | null
@@ -35,11 +35,11 @@ export interface CartonScanCard {
   readonly contents: readonly { readonly label: string; readonly quantity: number; readonly batch: string | null; readonly serials: number }[]
 }
 
-/** The carton's state as the card's pill says it: a carrier label, marks to print again, closed, or open. */
-export function cartonState(carton: { readonly closed: boolean; readonly labelled: boolean; readonly marksCurrent: boolean }): CartonScanCard['state'] {
+/** The carton's state as the card's pill says it: a carrier label, marks not printed yet or to print again, closed, or open. */
+export function cartonState(carton: { readonly closed: boolean; readonly labelled: boolean; readonly marksCurrent: boolean; readonly marksPrintedBefore: boolean }): CartonScanCard['state'] {
   if (carton.labelled) return 'labelled'
   if (!carton.closed) return 'open'
-  return carton.marksCurrent ? 'closed' : 'marksDue'
+  return carton.marksCurrent ? 'closed' : carton.marksPrintedBefore ? 'marksDue' : 'marksFirst'
 }
 
 /** The bench opens a carton's shipment while it is still at the bench (to pack, or packed and waiting for its documents). */

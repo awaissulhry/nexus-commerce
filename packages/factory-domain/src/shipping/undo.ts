@@ -11,7 +11,7 @@ import type { BusinessDate } from '../core/time'
  *                    DDT, no parcel the carrier scanned, not on a day's sheet already closed. The DDT stays live (the goods are
  *                    PACKED with it); the stock and the cost of sales come back at the same standard cost.
  *   undo delivered   DELIVERED or RETURNED back to SHIPPED: never once the warehouse received a carrier return (the garments
- *                    are back in stock). The proof of delivery is cleared (its image stays on the shipment); the carrier's
+ *                    are back in stock), nor without the DDT a shipment on its way needs. The proof of delivery is cleared (its image stays on the shipment); the carrier's
  *                    tracking stays, with a manual line "undone".
  */
 
@@ -59,12 +59,15 @@ export interface DeliveryUndoFacts {
   readonly status: string
   /** The warehouse received the carrier's return (the garments are back in stock). */
   readonly returnReceived: boolean
+  /** It travels with a DDT and has none that is not cancelled (a shipment on its way needs it: DPR 472/1996). */
+  readonly ddtMissing: boolean
 }
 
 /** Why "Undo delivered / returned" is refused (empty: it may be done, with a reason). */
 export function deliveryUndoStops(facts: DeliveryUndoFacts): string[] {
   if (facts.status !== 'DELIVERED' && facts.status !== 'RETURNED') return [`Shipment ${facts.number} is ${facts.status.toLowerCase()}: only a delivery or a return is undone.`]
   if (facts.returnReceived) return [`The garments of shipment ${facts.number} came back into stock: its return is not undone.`]
+  if (facts.ddtMissing) return [`Shipment ${facts.number} has no valid DDT, and none is issued once the transport is over: its ${facts.status === 'RETURNED' ? 'return' : 'delivery'} is not undone.`]
   return []
 }
 

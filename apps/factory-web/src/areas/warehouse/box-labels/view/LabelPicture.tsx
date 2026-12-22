@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { boxLink, type BoxSignIn } from '@nexus/factory-domain/shipping/cartons/marks'
+import { boxLink, fewMarks, type BoxSignIn } from '@nexus/factory-domain/shipping/cartons/marks'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import { createScopedTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -12,6 +12,7 @@ import '../box-labels.css'
  * The live label (design 2): 100 × 150 mm, black on white in light and in dark (it is paper), in the printer's order and sizes
  * (apps/factory-api platform/print/layouts/shipping-marks-layout.ts: the same 330 × 495 units). Each part is a button that chooses its row
  * in "On the label". As the printer does, the rows shrink to 70 % when they are too many; past that the page says it does not all fit.
+ * With almost nothing on it (fewMarks, the printer's rule) the box number is very big, the pieces stand under it and the QR is bigger.
  */
 export const NS = 'warehouse-box-labels'
 
@@ -43,12 +44,19 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
   const t = useLabelWords(form.language)
   const body = useRef<HTMLDivElement>(null)
   const { marks, blocks } = picture
+  const few = fewMarks(marks)
 
   // The printer's own rule: whole when it fits, else smaller in steps, never below 70 %.
   useLayoutEffect(() => {
     const box = body.current
     if (!box) return
     const fit = () => {
+      // A very big box number wider than the label shrinks to it, as on paper.
+      const tile = few ? box.querySelector<HTMLElement>('.fw-bxl-tile') : null
+      const hero = tile?.closest<HTMLElement>('.fw-bxl-hero')
+      box.style.setProperty('--fw-bxl-k', '1')
+      box.style.setProperty('--fw-bxl-t', '1')
+      if (tile && hero && tile.offsetWidth > hero.clientWidth) box.style.setProperty('--fw-bxl-t', String(hero.clientWidth / tile.offsetWidth))
       let fits = false
       for (const scale of SCALES) {
         box.style.setProperty('--fw-bxl-k', String(scale))
@@ -58,11 +66,16 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
       onFits?.(fits)
     }
     fit()
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(fit)
-    watch.observe(box)
-    return () => watch.disconnect()
-  }, [picture, onFits])
+    // The label's own letters may load after it is drawn, and they are wider.
+    let live = true
+    void document.fonts?.ready.then(() => live && fit())
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+    watch?.observe(box)
+    return () => {
+      live = false
+      watch?.disconnect()
+    }
+  }, [picture, few, onFits])
 
   const Part = ({ id, text, className, children }: { id: string; text: string; className?: string; children: ReactNode }) => (
     <button type="button" className={`fw-bxl-part${className ? ` ${className}` : ''}`} data-chosen={chosen === id || undefined} aria-pressed={chosen === id} aria-label={partLabel(text)} onClick={() => onChoose?.(id)}>
@@ -157,7 +170,7 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
   const alone = blocks.length === 0
   return (
     <div className="fw-bxl-paper" role="group" aria-label={label}>
-      <div className="fw-bxl-sheet" data-alone={alone || undefined}>
+      <div className="fw-bxl-sheet" data-few={few || undefined}>
         {form.logos.length > 0 && (
           <div className="fw-bxl-logos">
             {form.logos.map((logo, at) => (

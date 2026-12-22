@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow } from '../packaging/rules'
-import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, markGroups, type MarkFacts } from './marks'
+import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, fewMarks, markGroups, type MarkFacts, type MarkRow } from './marks'
 import { databasePackingRefusal } from './refusals'
 import { sampleMarkFacts, sampleMarkValues } from './sample'
 import { benchProblems, cellsOfPiece, labelPrintable, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
@@ -130,7 +130,10 @@ describe('the size grid, the cartons and what packing still needs', () => {
     expect(renumbered(parcels)).toEqual([{ id: 'p1', cartonNumber: 1, cartonCount: 2 }])
     expect(marksCurrent(parcels[0]!, 1)).toBe(true)
     expect(marksCurrent(parcels[0]!, 2)).toBe(false)
-    expect(benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })))).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
+    const problems = (status: 'DRAFT' | 'SHIPPED') => benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })), status)
+    expect(problems('DRAFT')).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
+    // The goods left: nothing prints a numbered box's label there.
+    expect(problems('SHIPPED')).not.toContain('MARKS_NOT_PRINTED')
   })
 
   it('a scan without a carton goes into the last open one without a label', () => {
@@ -148,6 +151,19 @@ describe("whether a box's label prints now (box labels, 2026-12-22)", () => {
     expect(labelPrintable(box({ scanned: 1 }), { status: 'DRAFT', office: true })).toBe(false)
     for (const status of ['PACKED', 'SHIPPED'] as const) expect(labelPrintable(box({ scanned: 1 }), { status, office: false })).toBe(true)
     expect(labelPrintable(box({ garments: 0 }), { status: 'PACKED', office: true })).toBe(false)
+  })
+})
+
+describe('a label with almost nothing on it (its box number then prints very big)', () => {
+  const row = (field: MarkRow['field'], big = false, source: MarkRow['source'] = 'FIELD'): MarkRow => ({ key: field ?? 'own', field, label: '', lines: ['x'], big, source, named: false })
+  const hero = [row('CARTON_NUMBER', true), row('QUANTITY', true)]
+  const few = (...rows: MarkRow[]) => fewMarks({ rows })
+  it('nothing, the box and its pieces, and up to two lines of small rows', () => {
+    expect([few(), few(...hero), few(...hero, row('CUSTOMER_ORDER'), row('ORIGIN'), row(null, false, 'TEXT'))]).toEqual([true, true, true])
+    expect(few(...hero, row('CUSTOMER_ORDER'), row('ORIGIN'), row('BATCH'), row(null, false, 'TEXT'))).toBe(false)
+  })
+  it('never with sizes, or an address or another row in large', () => {
+    expect([few(...hero, row('SIZES')), few(...hero, row('SHIP_TO', true)), few(...hero, row(null, true, 'TEXT'))]).toEqual([false, false, false])
   })
 })
 

@@ -4,7 +4,7 @@ import { isParcelPackaging, overweight } from '@nexus/factory-domain/shipping/pa
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { parcelMeasureProblems } from '@nexus/factory-domain/shipping/shipments'
 import { command, type CommandCaller } from '../../../core/command'
-import { lockCells, tenantOf } from '../cells'
+import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
 import { benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from './garments'
 import { printMarks } from './marks'
@@ -38,8 +38,10 @@ export async function getShipmentCartons(caller: CommandCaller, shipmentId: stri
 }
 
 /** shipping.pack: one scanned garment out of the carton. */
-export async function takeOut(caller: CommandCaller, shipmentId: string, parcelId: string, body: { version?: number | undefined; code: string; cellId?: string | undefined }, idempotencyKey?: string) {
+export async function takeOut(callers: PackCallers, shipmentId: string, parcelId: string, body: { version?: number | undefined; code: string; cellId?: string | undefined }, idempotencyKey?: string) {
+  const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
+  const floorReason = await floorUnreleasedReason(callers, shipment.id)
   const { result } = await command(caller, { name: 'shipping.takeOutOfCarton', idempotencyKey, input: { shipmentId, parcelId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     if (current.status !== 'DRAFT') refused(cartonRefusal('NOT_DRAFT', { status: current.status }))
@@ -63,7 +65,7 @@ export async function takeOut(caller: CommandCaller, shipmentId: string, parcelI
     await changeContents(tools, current, { id: line.id, parcelId: carton.id, size: line.size }, -1)
     if (piece.kind === 'SERIAL') await tools.tx.garmentSerial.update({ where: { id: piece.serialId }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
     const into = decided.out.intoLineId ? bench.lines.find((entry) => entry.id === decided.out.intoLineId)! : null
-    const holder = await moveGarment(tools, current, line, into, null, decided.out.whole)
+    const holder = await moveGarment(tools, current, line, into, null, decided.out.whole, floorReason)
     // A closed carton opens again: its contents changed, so its number and marks no longer say what it holds.
     const reopened = carton.closed
     if (reopened) await tools.tx.parcel.update({ where: { id: carton.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })

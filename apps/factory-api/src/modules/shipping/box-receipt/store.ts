@@ -9,7 +9,7 @@ import type { CommandTx } from '../../../core/command'
 import { cartonCodeParts } from '../packing/floor-view'
 import type { ShipmentHeader } from '../store'
 import { legsOf } from '../warehouse-leg/store'
-import type { boxesView } from './contract'
+import type { boxesView, officeBoxesView } from './contract'
 
 /**
  * The boxes of shipments as the office and the brand read them. Every read names its columns and asks no price, address, hold or
@@ -81,6 +81,13 @@ async function piecesOf(db: Reader, shipmentIds: readonly string[], door: BoxRea
 }
 
 export type BoxesView = z.input<typeof boxesView>
+export type OfficeBoxesView = z.input<typeof officeBoxesView>
+
+/** One shipment's boxes for the office: each with the code printed on it. */
+export async function officeBoxesOf(db: Reader, shipment: BoxShipment, reader: Extract<BoxReader, { door: 'office' }>): Promise<OfficeBoxesView> {
+  const view = (await boxesOf(db, [shipment], reader)).get(shipment.id)!
+  return { ...view, boxes: view.boxes.map((box) => ({ ...box, code: cartonMarkCode(shipment.number, box.seq) })) }
+}
 
 /** The boxes of each shipment (sales/portal-orders reads several at once), by shipment. */
 export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], reader: BoxReader): Promise<Map<string, BoxesView>> {
@@ -116,7 +123,6 @@ export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], rea
           return {
             parcelId: parcel.id,
             seq: parcel.seq,
-            code: cartonMarkCode(shipment.number, parcel.seq),
             pieces: inside.reduce((sum, piece) => sum + piece.quantity, 0),
             contents: boxContents(inside),
             received: receipt ? { at: toUtcIso(receipt.at), by: byOf(receipt.byId) } : null,

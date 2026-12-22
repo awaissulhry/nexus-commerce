@@ -6,18 +6,18 @@ import { officeShipment } from '../shipments/shipments'
 import { readShipment, SHIPMENT_HEADER, type ShipmentHeader } from '../store'
 import { again } from './again'
 import { receiveInCommand, undoInCommand, type BoxPerson } from './receive'
-import { boxCodeOf, boxesOf, noBox, type BoxesView, type BoxReader } from './store'
+import { boxCodeOf, noBox, officeBoxesOf, type BoxReader, type OfficeBoxesView } from './store'
 
 /** The office's side of the boxes: reading with shipping.view, the acts with shipping.manage, over the shipments its grants reach. */
 
-const readerOf = (caller: CommandCaller): BoxReader => {
+const readerOf = (caller: CommandCaller): Extract<BoxReader, { door: 'office' }> => {
   const context = officeContextOf(caller)
   return { door: 'office', mayReceive: (shipment) => mayOn(context, SHIPPING_MANAGE, shipment) }
 }
 
-async function viewOf(caller: CommandCaller, shipment: ShipmentHeader): Promise<BoxesView> {
+async function viewOf(caller: CommandCaller, shipment: ShipmentHeader): Promise<OfficeBoxesView> {
   const reader = readerOf(caller)
-  return caller.withClient(async (client) => (await boxesOf(client, [(await readShipment(client, shipment.id)) ?? shipment], reader)).get(shipment.id)!)
+  return caller.withClient(async (client) => officeBoxesOf(client, (await readShipment(client, shipment.id)) ?? shipment, reader))
 }
 
 /**
@@ -41,9 +41,9 @@ export async function officeBoxByCode(caller: CommandCaller, query: { readonly c
 }
 
 /** GET /shipping/shipments/:shipmentId/boxes. */
-export const officeBoxes = async (caller: CommandCaller, shipmentId: string): Promise<BoxesView> => viewOf(caller, await officeShipment(caller, shipmentId, SHIPPING_VIEW))
+export const officeBoxes = async (caller: CommandCaller, shipmentId: string): Promise<OfficeBoxesView> => viewOf(caller, await officeShipment(caller, shipmentId, SHIPPING_VIEW))
 
-async function act(caller: CommandCaller, shipmentId: string, name: `${string}.${string}`, input: Record<string, string | null>, idempotencyKey: string | undefined, work: (tools: CommandTools, current: ShipmentHeader, person: BoxPerson) => Promise<unknown>): Promise<BoxesView> {
+async function act(caller: CommandCaller, shipmentId: string, name: `${string}.${string}`, input: Record<string, string | null>, idempotencyKey: string | undefined, work: (tools: CommandTools, current: ShipmentHeader, person: BoxPerson) => Promise<unknown>): Promise<OfficeBoxesView> {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const person: BoxPerson = { door: 'office', userId: officeContextOf(caller).actorId, locale: 'en' }
   await again(() =>
@@ -56,9 +56,9 @@ async function act(caller: CommandCaller, shipmentId: string, name: `${string}.$
 }
 
 /** POST …/boxes/:parcelId/received, and …/boxes/received for every box still to come (`parcelId` null). */
-export const officeReceive = (caller: CommandCaller, shipmentId: string, parcelId: string | null, idempotencyKey?: string): Promise<BoxesView> =>
+export const officeReceive = (caller: CommandCaller, shipmentId: string, parcelId: string | null, idempotencyKey?: string): Promise<OfficeBoxesView> =>
   act(caller, shipmentId, 'shipping.boxReceived', { parcelId }, idempotencyKey, (tools, current, person) => receiveInCommand(tools, current, parcelId, person))
 
 /** POST …/boxes/:parcelId/received/undo. */
-export const officeUndo = (caller: CommandCaller, shipmentId: string, parcelId: string, idempotencyKey?: string): Promise<BoxesView> =>
+export const officeUndo = (caller: CommandCaller, shipmentId: string, parcelId: string, idempotencyKey?: string): Promise<OfficeBoxesView> =>
   act(caller, shipmentId, 'shipping.boxReceivedUndone', { parcelId }, idempotencyKey, (tools, current, person) => undoInCommand(tools, current, parcelId, person))
