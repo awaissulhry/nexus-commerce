@@ -7,7 +7,7 @@ import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { SelectableCardGroup } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { MAILBOX_PORTS, MAILBOX_SERVICES, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
-import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { PasswordInput, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import '../../../../sales/customers/new-brand/new-brand.css'
@@ -31,6 +31,8 @@ export interface MailboxWindowModel {
   readonly only: 'KEY' | null
   /** The address that is connected now, and how many mails wait for it: from another address they do not go. */
   readonly connected: string | null
+  /** Do mails leave from it now? */
+  readonly works: boolean
   readonly waiting: number
   readonly mode: MailboxState['mode']
   readonly wrong: DraftProblems
@@ -92,7 +94,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           </Banner>
           <p>{t('done.from', { address: done.state.mailbox?.address ?? '' })}</p>
           {done.gone > 0 && <p>{t('done.gone', { count: done.gone })}</p>}
-          {model.only === 'KEY' && model.mode !== 'FAKE' && <p>{t('done.oldKey', { service: t(`service.${serviceWord(draft.service)}`) })}</p>}
+          {model.only === 'KEY' && model.mode !== 'FAKE' && draft.service === 'GMAIL' && <p>{t('done.oldKey')}</p>}
           {model.waited > 0 && <p>{t('done.waited', { count: model.waited })}</p>}
         </div>
       </WindowShell>
@@ -123,7 +125,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
         <div ref={top} role="alert" className="fw-cnx-said">
           {model.refused ? <Banner tone="danger" title={model.refused} /> : model.problem && <ProblemSaid service={draft.service} problem={model.problem} />}
         </div>
-        {model.only === 'KEY' && <p>{model.waiting > 0 ? t('connect.keyKeeps', { count: model.waiting }) : t('connect.keyStays')}</p>}
+        {model.only === 'KEY' && <p>{model.waiting > 0 ? t('connect.keyKeeps', { count: model.waiting }) : t(model.works ? 'connect.keyStays' : 'connect.keyAgain')}</p>}
         {model.only !== 'KEY' && (
           <SelectableCardGroup
             label={t('connect.which')}
@@ -163,7 +165,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           hint={t(passwordHint(draft) ? 'connect.passwordLength' : draft.service === 'GMAIL' ? 'connect.passwordHint' : draft.service === 'OUTLOOK' ? 'connect.passwordHintOutlook' : 'connect.passwordHintOther', { count: draft.password.replace(/\s/g, '').length })}
           error={wrong.password ? t(`connect.wrong.${wrong.password}`) : undefined}
         >
-          <Input type="password" autoComplete="new-password" autoFocus={known} data-autofocus={known || undefined} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
+          <PasswordInput autoComplete="new-password" autoFocus={known} data-autofocus={known || undefined} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
         </Field>
         {draft.service === 'GMAIL' && (
           <div className="fw-cnx-ask">

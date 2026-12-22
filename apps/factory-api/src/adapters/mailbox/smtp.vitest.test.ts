@@ -161,7 +161,7 @@ describe('the adapter', () => {
     server.reset({ afterMail: '550-5.4.5 Daily user sending limit exceeded.\r\n550 5.4.5 made-up - msmtp' })
     expect(await said(adapter().send(call('LIVE').made, mail))).toMatchObject({ problem: 'DAILY_LIMIT', retryable: false, answered: true })
     server.reset({ afterMail: '421 4.7.0 Try again later' })
-    expect(await said(adapter().send(call('LIVE').made, mail))).toMatchObject({ problem: 'TOO_MANY_TRIES', retryable: true })
+    expect(await said(adapter().send(call('LIVE').made, mail))).toMatchObject({ problem: 'TOO_FAST', retryable: true })
     server.reset({ afterMail: null })
     expect(await said(mailboxAdapter({ road: server.road(), visitMs: 200 }).send(call('LIVE').made, mail))).toMatchObject({ problem: 'NOT_SURE', retryable: false })
     expect(await said(adapter().send(call('LIVE', null).made, mail))).toMatchObject({ problem: 'WRONG_PASSWORD' })
@@ -170,6 +170,10 @@ describe('the adapter', () => {
   it('tries a key that is not kept yet, at the server it names', async () => {
     await adapter().check(call('LIVE', null).made, { address: 'orders@seed-a.example', host: 'mail.seed-a.example', port: 465, password: KEY })
     expect([server.tries, server.taken.length]).toEqual([1, 0])
+    // Another mailbox that does not answer is no mark against the one that is connected (the circuit of its account counts only its own).
+    const silent = mailboxAdapter({ road: { ...server.road(), open: async () => Promise.reject(Object.assign(new Error('made up'), { code: 'ECONNREFUSED' })) } as never })
+    expect(await said(silent.check(call('LIVE', null).made, { address: 'orders@seed-a.example', host: 'mail.seed-a.example', port: 465, password: KEY }))).toMatchObject({ answered: true })
+    expect(await said(silent.check(call('LIVE').made))).toMatchObject({ answered: false })
   })
 
   it('writes to nobody but the mailbox itself from a test server', async () => {
