@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, labelledOf, labelledThen, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally } from './owed'
 
-const tally = (extra: Partial<LabelTally> = {}): LabelTally => ({ printed: 0, again: [], failed: [], elsewhere: 0, missing: 0, then: 0, log: [], ...extra })
-const owed = (released: number, extra: Partial<LabelTally> = {}) => labelsOwed(released, labelledOf(tally(extra)))
+/** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
+const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
+  log: [{ at: 1, quantity: printed + elsewhere - missing, basketId: null }],
+  again: [],
+  failed: [],
+  then: 0,
+  ...extra,
+})
+const owed = (released: number, extra: Parameters<typeof tally>[0] = {}) => labelsOwed(released, labelledOf(tally(extra)))
+const job = (id: string, at: number, quantity: number, basketId: string | null = null) => ({ id, at, quantity, basketId })
+const lot = (at: number, quantity: number) => ({ at, quantity, basketId: null })
 
 describe('labels still to print', () => {
   it('a garment released without its label is owed one, until it is printed or has one from elsewhere', () => {
@@ -15,17 +24,17 @@ describe('labels still to print', () => {
   })
 
   it('a print that failed is no label; a later print again makes up for it, an earlier one does not', () => {
-    const failed = [{ id: 'job-1', at: 20, quantity: 3 }]
+    const failed = [job('job-1', 20, 3)]
     expect(labelledOf(tally({ printed: 5, failed }))).toBe(2)
     expect(labelledOf(tally({ printed: 5, failed, again: [{ at: 10, quantity: 3 }] }))).toBe(2)
     expect(labelledOf(tally({ printed: 5, failed, again: [{ at: 30, quantity: 2 }] }))).toBe(4)
     // One print again never makes up for two failures.
-    expect(openFailures({ failed: [{ id: 'a', at: 20, quantity: 1 }, { id: 'b', at: 21, quantity: 1 }], again: [{ at: 30, quantity: 1 }] })).toEqual([{ id: 'b', at: 21, quantity: 1 }])
+    expect(openFailures({ failed: [job('a', 20, 1), job('b', 21, 1)], again: [{ at: 30, quantity: 1 }] })).toEqual([job('b', 21, 1)])
     expect(labelledOf(tally({ printed: 1, failed }))).toBe(0)
   })
 
   it('a failure is paid once: after the new print the job counts no more, whatever is printed or sent again later', () => {
-    const failed = [{ id: 'job-1', at: 20, quantity: 3 }]
+    const failed = [job('job-1', 20, 3)]
     expect(labelledOf(tally({ printed: 3, failed }))).toBe(0)
     // "Print now": three new ones, and the log says that the first three were none. The job is not among the open ones any more.
     const paid = { printed: 6, missing: 3 }
@@ -38,7 +47,7 @@ describe('labels still to print', () => {
       const bare = labelledThen({ released: 40, releasedThen: 40, printed: 0 })
       expect([owed(40, { then: bare }), owed(42, { then: bare }), owed(42, { then: bare, printed: 2 })]).toEqual([0, 2, 0])
       // Gone long ago: nothing is said of it.
-      const gone = leftBare({ tally: tally({ then: bare }), released: [{ at: 1, quantity: 40 }], left: [{ at: 2, quantity: 40 }] })
+      const gone = leftBare({ tally: tally({ then: bare }), released: [lot(1, 40)], left: [{ at: 2, quantity: 40 }] })
       expect(owedWhere({ released: 40, labelled: labelledOf(tally({ then: bare })), gone: 40, leftBare: gone })).toEqual({ here: 0, left: 0 })
     })
 
@@ -64,9 +73,8 @@ describe('labels still to print', () => {
 
   it('says how many are here and how many left without; of one shipment it asks as many as may be without', () => {
     const cell = (printed: number, gone: number, later: { readonly printed?: number; readonly elsewhere?: number } = {}) => {
-      const log = [{ at: 20, quantity: printed }, { at: 40, quantity: (later.printed ?? 0) + (later.elsewhere ?? 0) }]
-      const own = tally({ printed: printed + (later.printed ?? 0), elsewhere: later.elsewhere ?? 0, log })
-      return owedWhere({ released: 10, labelled: labelledOf(own), gone, leftBare: leftBare({ tally: own, released: [{ at: 10, quantity: 10 }], left: gone > 0 ? [{ at: 30, quantity: gone }] : [] }) })
+      const own = tally({ log: [lot(20, printed), lot(40, (later.printed ?? 0) + (later.elsewhere ?? 0))] })
+      return owedWhere({ released: 10, labelled: labelledOf(own), gone, leftBare: leftBare({ tally: own, released: [lot(10, 10)], left: gone > 0 ? [{ at: 30, quantity: gone }] : [] }) })
     }
     expect(cell(8, 0)).toEqual({ here: 2, left: 0 })
     // Those with a label are taken to leave first.
@@ -79,9 +87,56 @@ describe('labels still to print', () => {
     // Somebody says that the four had one from elsewhere.
     expect(cell(0, 4, { printed: 6, elsewhere: 4 })).toEqual({ here: 0, left: 0 })
     // A print that failed was on none of them.
-    const failed = tally({ printed: 4, log: [{ at: 20, quantity: 4 }], failed: [{ id: 'job', at: 21, quantity: 4 }] })
-    expect(leftBare({ tally: failed, released: [{ at: 10, quantity: 10 }], left: [{ at: 30, quantity: 4 }] })).toBe(4)
+    const failed = tally({ log: [lot(20, 4)], failed: [job('job', 21, 4)] })
+    expect(leftBare({ tally: failed, released: [lot(10, 10)], left: [{ at: 30, quantity: 4 }] })).toBe(4)
     expect([owedAmong(2, 1), owedAmong(2, 5), owedAmong(0, 5)]).toEqual([1, 2, 0])
+  })
+
+  describe('a label is on the basket it was printed for', () => {
+    const of = (basketId: string, at: number, quantity: number) => ({ at, quantity, basketId })
+    const owedOf = (log: LabelTally['log'], released: LabelTally['log'], extra: Partial<LabelTally> = {}) => labelsOwed(released.reduce((sum, event) => sum + event.quantity, 0), labelledReleased(tally({ log, ...extra }), released))
+
+    it('the labels of basket B, printed ahead, do not hide that basket A was released without', () => {
+      const ahead = [of('B', 10, 10)]
+      expect(owedOf(ahead, [of('A', 20, 10)])).toBe(10)
+      expect(owedOf(ahead, [of('A', 20, 10), of('B', 30, 10)])).toBe(10)
+      expect(owedOf([...ahead, of('A', 40, 10)], [of('A', 20, 10), of('B', 30, 10)])).toBe(0)
+      expect(labelledOf(tally({ log: ahead }))).toBe(10)
+    })
+
+    it('a label of no basket is good for any; where a whole lot was released, every label counts', () => {
+      expect(owedOf([lot(10, 4)], [of('A', 20, 10)])).toBe(6)
+      expect(owedOf([of('B', 10, 10)], [lot(20, 10)])).toBe(0)
+    })
+
+    it('garments taken back leave their labels with them: they pay for no other basket, and count again when it is released again', () => {
+      const labels = [of('A', 10, 3)]
+      expect(owedOf(labels, [of('A', 20, 3), of('A', 30, -3), of('B', 40, 3)])).toBe(3)
+      expect(owedOf(labels, [of('A', 20, 3), of('A', 30, -3), of('A', 40, 3)])).toBe(0)
+    })
+
+    it('a print that failed is missing on its own basket', () => {
+      expect(owedOf([of('A', 10, 2), of('B', 11, 2)], [of('A', 20, 2)], { failed: [job('of B', 12, 2, 'B')] })).toBe(0)
+      expect(owedOf([of('A', 10, 2), of('B', 11, 2)], [of('A', 20, 2)], { failed: [job('of A', 12, 2, 'A')] })).toBe(2)
+    })
+
+    it('what left bare is counted basket by basket too', () => {
+      expect(leftBare({ tally: tally({ log: [of('B', 10, 5)] }), released: [of('A', 20, 5)], left: [{ at: 30, quantity: 5 }] })).toBe(5)
+      expect(leftBare({ tally: tally({ log: [of('B', 10, 5)] }), released: [of('A', 20, 5), of('B', 25, 5)], left: [{ at: 30, quantity: 5 }] })).toBe(0)
+    })
+
+    it('a print names its baskets: the one of the press, those released without, the finished ones; the rest is of none', () => {
+      const baskets = [
+        { basketId: 'old', finished: 2, released: 2, labelled: 0 },
+        { basketId: 'done', finished: 2, released: 2, labelled: 2 },
+        { basketId: 'waits', finished: 3, released: 0, labelled: 1 },
+        { basketId: 'here', finished: 4, released: 0, labelled: 0 },
+      ]
+      expect(basketsOfPrint({ count: 6, press: { basketId: 'here', garments: 4 }, baskets })).toEqual([{ basketId: 'here', count: 4 }, { basketId: 'old', count: 2 }])
+      expect(basketsOfPrint({ count: 9, press: null, baskets })).toEqual([{ basketId: 'old', count: 2 }, { basketId: 'waits', count: 2 }, { basketId: 'here', count: 4 }, { basketId: null, count: 1 }])
+      expect(basketsOfPrint({ count: 1, press: null, baskets })).toEqual([{ basketId: 'old', count: 1 }])
+      expect(basketsOfPrint({ count: 2, press: null, baskets: [] })).toEqual([{ basketId: null, count: 2 }])
+    })
   })
 
   it('garments taken back take their "from elsewhere" with them: the word of their own release, then what was said later; never another release\'s', () => {

@@ -205,7 +205,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const forWhom = await forWhomOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, basketId: bundle.id, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]

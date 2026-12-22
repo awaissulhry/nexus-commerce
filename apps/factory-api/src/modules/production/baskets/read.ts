@@ -382,7 +382,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       ? null
       : {
           way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null } : null,
-          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, { workOrderSizeId: facts.own.workOrderSizeId, garments: facts.garments, here: facts.way.way === 'TILES' }) : null,
+          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, { bundleId: facts.own.id, workOrderSizeId: facts.own.workOrderSizeId, garments: facts.garments, here: facts.way.way === 'TILES' }) : null,
           standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
         }
 

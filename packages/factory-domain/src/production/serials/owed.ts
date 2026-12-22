@@ -6,7 +6,8 @@ import { LABEL_REASONS } from '../../quality/release/basket'
  * basket, the order, packing and the shipment. Pure.
  *
  *   labelled   the labels printed here, less those the printer did not print and nobody printed again, less the ones noted as missing,
- *              more the garments that carry a label from elsewhere, and what stood before labels were counted here (labelledThen)
+ *              more the garments that carry a label from elsewhere, and what stood before labels were counted here (labelledThen); a label
+ *              that was printed for a basket counts once that basket is released (onReleased)
  *   owed       what is released (less what was taken back) and has none
  */
 export const LABEL_NOTE_KINDS = ['ELSEWHERE', 'MISSING'] as const
@@ -16,24 +17,26 @@ export interface At {
   readonly at: number
   readonly quantity: number
 }
+/** Labels or garments of ONE basket; null: of no basket that was said (the whole lot was released, or somebody said it of the size). */
+export interface OfBasket extends At {
+  readonly basketId: string | null
+}
 /** A print job that failed and stands so. */
-export interface FailedPrint extends At {
+export interface FailedPrint extends OfBasket {
   readonly id: string
 }
 export interface LabelTally {
-  /** The labels of the first prints, since labels are counted here. */
-  readonly printed: number
+  /** The labels since labels are counted here, one by one with their moment: a first print and one from elsewhere more, a missing one less. */
+  readonly log: readonly OfBasket[]
   /** The prints again, each with its moment. */
   readonly again: readonly At[]
   /** The failed print jobs that nobody paid for yet (openFailures). */
   readonly failed: readonly FailedPrint[]
-  readonly elsewhere: number
-  readonly missing: number
   /** Garments that count as labelled from the time before labels were counted here (labelledThen); 0 for a new work order. */
   readonly then: number
-  /** The same labels one by one, each with its moment: a print and one from elsewhere more, a missing one less. */
-  readonly log: readonly At[]
 }
+
+const sumOf = (events: readonly At[]): number => events.reduce((sum, event) => sum + event.quantity, 0)
 
 /**
  * A factory that has worked for years never starts with a mountain of old garments to label: labels are counted from ONE moment, and what was
@@ -65,9 +68,63 @@ export function openFailures(tally: Pick<LabelTally, 'again' | 'failed'>): Faile
     })
 }
 
-/** The garments of a cell that have their label. */
-export const labelledOf = (tally: LabelTally): number =>
-  Math.max(0, tally.then + tally.printed - openFailures(tally).reduce((sum, job) => sum + job.quantity, 0) - tally.missing + tally.elsewhere)
+/** The garments of a cell that have their label, released or not. */
+export const labelledOf = (tally: LabelTally): number => Math.max(0, tally.then + sumOf(tally.log) - sumOf(openFailures(tally)))
+
+/**
+ * The labels that are on RELEASED garments, as they came: a label printed for a basket is on that basket, so it counts from the moment the
+ * basket is released, and never for another one. Basket B with its ten labels, still waiting for its paper, does not hide that basket A went
+ * without. Labels of no basket count for any garment; and where a whole lot was released, nobody can say which baskets it was: all count.
+ */
+export function onReleased(tally: LabelTally, released: readonly OfBasket[]): At[] {
+  const labels: OfBasket[] = [...tally.log, ...openFailures(tally).map((job) => ({ at: job.at, quantity: -job.quantity, basketId: job.basketId }))]
+  if (released.some((event) => event.basketId === null)) return labels
+  const out: At[] = labels.filter((event) => event.basketId === null)
+  for (const basketId of new Set(labels.flatMap((event) => event.basketId ?? []))) {
+    let garments = 0
+    let printed = 0
+    let on = 0
+    const events = [...released.map((event) => ({ ...event, label: false })), ...labels.map((event) => ({ ...event, label: true }))].filter((event) => event.basketId === basketId).sort((a, b) => a.at - b.at)
+    for (const event of events) {
+      if (event.label) printed += event.quantity
+      else garments += event.quantity
+      const now = Math.max(0, Math.min(garments, printed))
+      if (now !== on) out.push({ at: event.at, quantity: now - on })
+      on = now
+    }
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+/** The released garments of a cell that have their label. */
+export const labelledReleased = (tally: LabelTally, released: readonly OfBasket[]): number => Math.max(0, tally.then + sumOf(onReleased(tally, released)))
+
+/**
+ * Which baskets a print of `count` labels of one size is for, in this order: the basket of the press; the baskets that were released without
+ * theirs; the finished ones that have none yet, the oldest first. What is left is of no basket (a lot, or one that is not known).
+ */
+export function basketsOfPrint(input: {
+  readonly count: number
+  /** The basket that is released with this print, and its garments. */
+  readonly press: { readonly basketId: string; readonly garments: number } | null
+  /** The baskets of the size, the oldest first. */
+  readonly baskets: readonly { readonly basketId: string; readonly finished: number; readonly released: number; readonly labelled: number }[]
+}): { readonly basketId: string | null; readonly count: number }[] {
+  const given = new Map<string, number>()
+  let left = input.count
+  const give = (basketId: string, garments: number): void => {
+    const has = (input.baskets.find((basket) => basket.basketId === basketId)?.labelled ?? 0) + (given.get(basketId) ?? 0)
+    const count = Math.min(left, Math.max(0, garments - has))
+    if (count === 0) return
+    given.set(basketId, (given.get(basketId) ?? 0) + count)
+    left -= count
+  }
+  const press = input.press
+  if (press) give(press.basketId, (input.baskets.find((basket) => basket.basketId === press.basketId)?.released ?? 0) + press.garments)
+  for (const basket of input.baskets) give(basket.basketId, basket.released)
+  for (const basket of input.baskets) give(basket.basketId, basket.finished)
+  return [...[...given].map(([basketId, count]) => ({ basketId, count })), ...(left > 0 ? [{ basketId: null, count: left }] : [])]
+}
 
 /** The garments of a cell that are released and have none. */
 export const labelsOwed = (released: number, labelled: number): number => Math.max(0, released - labelled)
@@ -76,12 +133,11 @@ export const labelsOwed = (released: number, labelled: number): number => Math.m
  * The garments that left without a label, each time as it stood when they left: a label that is printed later is on none of them. Those with a
  * label are taken to leave first (nobody can say it of a batch), so it is never more than must have been.
  */
-export function leftBare(cell: { readonly tally: Pick<LabelTally, 'then' | 'log' | 'again' | 'failed'>; /** The releases, and (less) what was taken back. */ readonly released: readonly At[]; readonly left: readonly At[] }): number {
+export function leftBare(cell: { readonly tally: LabelTally; /** The releases, and (less) what was taken back. */ readonly released: readonly OfBasket[]; readonly left: readonly At[] }): number {
   const order = { released: 0, labelled: 1, left: 2 } as const
   const events = [
     ...cell.released.map((event) => ({ ...event, kind: 'released' as const })),
-    ...cell.tally.log.map((event) => ({ ...event, kind: 'labelled' as const })),
-    ...openFailures(cell.tally).map((job) => ({ at: job.at, quantity: -job.quantity, kind: 'labelled' as const })),
+    ...onReleased(cell.tally, cell.released).map((event) => ({ ...event, kind: 'labelled' as const })),
     ...cell.left.map((event) => ({ ...event, kind: 'left' as const })),
   ].sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind])
   const now = { released: 0, labelled: cell.tally.then, left: 0 }

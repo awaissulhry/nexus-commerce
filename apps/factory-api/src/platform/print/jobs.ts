@@ -118,6 +118,8 @@ function requesterOf(context: RequestContext): { requestedById: string | null; d
 }
 
 interface NewJob {
+  /** The job's own id, where its module finds it again by what it printed; else a new one. */
+  readonly id?: string
   readonly printer: PrinterRow
   readonly recordType: string
   readonly recordId: string
@@ -134,7 +136,7 @@ async function queue(caller: CommandCaller, job: NewJob, input: unknown, idempot
     // The printer may have been paused since it was read.
     const printer = await tx.printer.findUnique({ where: { id: job.printer.id }, select: { status: true } })
     if (printer?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
-    const id = newId()
+    const id = job.id ?? newId()
     const row = await tx.printJob.create({
       data: {
         id,
@@ -204,6 +206,8 @@ export async function queueLabel(caller: CommandCaller, input: QueueLabel, idemp
  * the printer, the copies and print.labels are checked here as for any label.
  */
 export interface QueueModuleLabel {
+  /** The job's own id, where the module finds it again by what it printed (one job for each id); else a new one. */
+  readonly jobId?: string
   readonly printerId: string
   readonly recordType: string
   readonly recordId: string
@@ -225,7 +229,7 @@ export async function queueModuleLabel(caller: CommandCaller, input: QueueModule
   if (context.audience === 'platform') throw new ForbiddenError()
   const zpl = input.zplFor({ dpi: printer.dpi, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm })
   const { zplFor: _zplFor, ...asked } = input
-  return queue(caller, { printer, recordType: input.recordType, recordId: input.recordId, payloadKind: 'ZPL', copies: input.copies, labelKind: input.labelKind, scanId: input.scanId, zpl }, asked, idempotencyKey)
+  return queue(caller, { ...(input.jobId ? { id: input.jobId } : {}), printer, recordType: input.recordType, recordId: input.recordId, payloadKind: 'ZPL', copies: input.copies, labelKind: input.labelKind, scanId: input.scanId, zpl }, asked, idempotencyKey)
 }
 
 /** print.queue of a document: a PDF file of the printer's company that the caller may see, for an A4 printer. */

@@ -116,11 +116,11 @@ async function labelWait(caller: CommandCaller, header: FinalHeader, cellId: str
  * What the release of this basket would wait for if its check were signed now: the press's own gate, asked before the signature, so that a
  * person signs a sentence that is true and the paper can be added first. A label nobody can print here is among them.
  */
-async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string; readonly garments: number }, makers: Makers): Promise<CheckRights['waits']> {
+async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { readonly bundleId: string; readonly workOrderSizeId: string; readonly garments: number }, makers: Makers): Promise<CheckRights['waits']> {
   const context = inspectorOf(caller)
   const pre = await preRead(caller, header, null)
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, inspection: null, quantity: basket.garments, serialIds: [], releaser: pre.releaser, inspector: null, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, basketId: basket.bundleId, inspection: null, quantity: basket.garments, serialIds: [], releaser: pre.releaser, inspector: null, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers }),
   )
   const label = await labelWait(caller, header, basket.workOrderSizeId, gate, basket.garments)
   const waits: Wait[] = [...(await withCompliance(caller, header, basket.workOrderSizeId, gate, releaseWaitsAhead(gate.facts, basket.garments))), ...(label ? [label] : [])]
@@ -134,7 +134,7 @@ async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { 
  * `secondName`: the rule asks another person for the release; `here`: the basket is checked on its own page (the tiles), so what its
  * release would wait for is said there.
  */
-export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string; readonly garments: number; readonly here: boolean }): Promise<CheckRights> {
+export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly bundleId: string; readonly workOrderSizeId: string; readonly garments: number; readonly here: boolean }): Promise<CheckRights> {
   const context = inspectorOf(caller)
   const mayPass = mayOn(context, QUALITY_INSPECTIONS_RECORD, header) && mayOn(context, QUALITY_GARMENTS_RELEASE, header)
   const makers = mayPass ? await caller.withClient((db: Reader) => makersOf(db, header.id)) : null

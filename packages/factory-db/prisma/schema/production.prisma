@@ -813,6 +813,8 @@ model Bundle {
   // quality.prisma: the checks of this basket and its releases ("Passed and release").
   inspections             Inspection[]       @relation("InspectionBundle")
   qualityReleases         QualityRelease[]   @relation("QualityReleaseBundle")
+  /// The garment labels printed for it (a BATCH style).
+  labelPrints             GarmentLabelPrint[]
   /// The cartons its card was scanned into (packing.prisma).
   packedIn ParcelBasket[]
 
@@ -1421,6 +1423,8 @@ model GarmentLabelPrint {
   quantity        Int
   /// The work order's batch number, printed on every label of it.
   batchNumber     String
+  /// A BATCH style: the basket its labels are for (of the same cell). Null: none that is known.
+  bundleId        String?                @db.Uuid
   /// A SERIAL style: the serials printed (GarmentSerial ids of the cell, each once); empty for a BATCH style.
   serialIds       String[]               @default([]) @db.Uuid
   /// Why a REPRINT, an ELSEWHERE or a MISSING (required then: damaged, lost, sewn in before …); null for a PRINT.
@@ -1436,6 +1440,8 @@ model GarmentLabelPrint {
 
   site          Site          @relation(fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
   workOrderSize WorkOrderSize @relation(fields: [tenantId, siteId, workOrderId, workOrderSizeId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId, siteId, workOrderId.
+  bundle        Bundle?       @relation(fields: [tenantId, siteId, workOrderId, bundleId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId, companyId, siteId.
   printer       Printer?      @relation(fields: [tenantId, companyId, siteId, printerId], references: [tenantId, companyId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   device        Device?       @relation(fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -1445,6 +1451,8 @@ model GarmentLabelPrint {
   // A work order's label log; a cell's labels.
   @@index([tenantId, workOrderId])
   @@index([tenantId, workOrderSizeId])
+  // A basket's labels.
+  @@index([tenantId, bundleId])
   // W2b-4 (wave 32/33): the target of a spoiled label's site- and work-order-safe reference.
   @@unique([tenantId, siteId, workOrderId, id])
 }

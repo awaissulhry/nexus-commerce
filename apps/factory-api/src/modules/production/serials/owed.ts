@@ -4,7 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { labelledOf, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At } from '@nexus/factory-domain/production/serials/owed'
+import { labelledReleased, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { MAX_BATCH_LABELS, type GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -20,7 +20,7 @@ import { finalWorkOrder, inspectorOf, mayOn } from '../../quality/final/access'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
 import { asTenantSystem, forWhomOf, pressPrinter } from './facts'
-import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog } from './label-log'
+import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog, releaseEvents } from './label-log'
 import { gatedLabel, namedBy, printInCommand, printLines, reprintSerial, type PrintedLine } from './labels'
 import { labelStopOf, labelWhyOf } from './stop'
 import { lockLabelCells, readCells, readHeader, readStyle, type LabelHeader, type Reader } from './store'
@@ -88,16 +88,15 @@ async function goneOf(db: Reader, cellIds: readonly string[]): Promise<Map<strin
 async function standOf(db: Reader, cellIds: readonly string[], gone: ReadonlyMap<string, readonly At[]>) {
   const ids = [...cellIds]
   const tallies = await labelTallies(db, ids)
-  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: ids } }, select: { workOrderSizeId: true, quantity: true, releasedAt: true } })
-  const reversals = await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: ids } }, select: { workOrderSizeId: true, quantity: true, reversedAt: true } })
+  const events = await releaseEvents(db, ids)
   return new Map(
     ids.map((id) => {
       const tally = tallies.get(id)!
-      const released: At[] = [...releases.filter((row) => row.workOrderSizeId === id).map((row) => ({ at: row.releasedAt.getTime(), quantity: row.quantity })), ...reversals.filter((row) => row.workOrderSizeId === id).map((row) => ({ at: row.reversedAt.getTime(), quantity: -row.quantity }))]
+      const released = events.get(id)!
       const left = gone.get(id) ?? []
       const sum = (events: readonly At[]) => events.reduce((total, event) => total + event.quantity, 0)
       const net = sum(released)
-      const labelled = labelledOf(tally)
+      const labelled = labelledReleased(tally, released)
       return [id, { ...owedWhere({ released: net, labelled, gone: sum(left), leftBare: leftBare({ tally, released, left }) }), unlabelled: labelsOwed(net, labelled), printerFailed: openFailures(tally).length > 0 }]
     }),
   )
@@ -148,18 +147,18 @@ async function serialsWithout(db: Reader, cellIds: readonly string[], counted: R
 }
 
 /** The notes "from elsewhere" that stand, of each BATCH cell: not taken back, nor gone with garments that were. */
-async function elsewhereNotes(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>): Promise<Map<string, FromElsewhere[]>> {
-  const notes = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, kind: { in: ['ELSEWHERE', 'MISSING'] } }, select: { id: true, kind: true, workOrderSizeId: true, quantity: true, reason: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).filter((note) => note.createdAt >= (since.get(note.workOrderSizeId) ?? note.createdAt))
+async function elsewhereNotes(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>): Promise<Map<string, (FromElsewhere & { readonly bundleId: string | null })[]>> {
+  const notes = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, kind: { in: ['ELSEWHERE', 'MISSING'] } }, select: { id: true, kind: true, workOrderSizeId: true, bundleId: true, quantity: true, reason: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).filter((note) => note.createdAt >= (since.get(note.workOrderSizeId) ?? note.createdAt))
   const said = notes.filter((note) => note.kind === 'ELSEWHERE')
   if (said.length === 0) return new Map()
   const missing = new Map(notes.filter((note) => note.kind === 'MISSING').map((note) => [note.id, note.quantity]))
   const reversals = await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: [...new Set(said.map((note) => note.workOrderSizeId))] } }, select: { id: true, workOrderSizeId: true } })
-  const out = new Map<string, FromElsewhere[]>()
+  const out = new Map<string, (FromElsewhere & { readonly bundleId: string | null })[]>()
   for (const note of said) {
     const cellId = note.workOrderSizeId
     const went = reversals.filter((reversal) => reversal.workOrderSizeId === cellId).reduce((sum, reversal) => sum + (missing.get(wentWithId(reversal.id, note.id)) ?? 0), 0)
     const quantity = note.quantity - went - (missing.get(takenBackId(note.id)) ?? 0)
-    if (quantity > 0) out.set(cellId, [...(out.get(cellId) ?? []), { id: note.id, quantity, reason: note.reason ?? '', at: toUtcIso(note.createdAt) }])
+    if (quantity > 0) out.set(cellId, [...(out.get(cellId) ?? []), { id: note.id, quantity, reason: note.reason ?? '', at: toUtcIso(note.createdAt), bundleId: note.bundleId }])
   }
   return out
 }
@@ -230,7 +229,7 @@ export async function readLabelsOwed(caller: CommandCaller, on: OwedOn & { reado
     total: shown.reduce((sum, line) => sum + line.owed, 0),
     lines: shown.map(({ workOrder, ...line }) => ({
       ...line,
-      elsewhere: [...line.elsewhere],
+      elsewhere: line.elsewhere.map(({ id, quantity, reason, at }) => ({ id, quantity, reason, at })),
       serials: [...line.serials],
       workOrder: { id: workOrder.id, number: workOrder.number },
       may: { print: mayPrint(context, workOrder), elsewhere: line.tracking === 'BATCH' && reaches(context, QUALITY_GARMENTS_RELEASE, workOrder) },
@@ -325,18 +324,19 @@ async function owedNow(db: Reader, cellIds: readonly string[], gone?: ReadonlyMa
 // ---- from elsewhere -------------------------------------------------------------------------------------------------------------------
 
 /** One note in the label log, inside the caller's command (the cell's labels locked): garments with a label from elsewhere, or labels on no garment. */
-export async function recordLabelNote(tools: CommandTools, header: LabelHeader, note: { readonly id: string; readonly kind: 'ELSEWHERE' | 'MISSING'; readonly cellId: string; readonly quantity: number; readonly reason: string; readonly tracking?: GarmentTracking; readonly serialIds?: readonly string[] }): Promise<void> {
+export async function recordLabelNote(tools: CommandTools, header: LabelHeader, note: { readonly id: string; readonly kind: 'ELSEWHERE' | 'MISSING'; readonly cellId: string; readonly quantity: number; readonly reason: string; /** The basket it is said of; null: of the size. */ readonly bundleId: string | null }): Promise<void> {
   await recordLabelLog(tools, {
     id: note.id,
     kind: note.kind,
-    tracking: note.tracking ?? 'BATCH',
+    tracking: 'BATCH',
     companyId: header.companyId,
     siteId: header.siteId,
     workOrderId: header.id,
     cellId: note.cellId,
     quantity: note.quantity,
     batchNumber: header.batchNumber!,
-    serialIds: note.serialIds ?? [],
+    bundleId: note.bundleId,
+    serialIds: [],
     printerId: null,
     deviceId: tools.context.audience === 'floor' ? tools.context.deviceId : null,
     createdById: await namedBy(tools, header.siteId),
@@ -358,7 +358,7 @@ export async function sayElsewhere(caller: CommandCaller, body: { readonly workO
     const quantity = body.quantity ?? stands?.count ?? 0
     if (!stands || quantity > stands.count) throw nothingOwed(stands?.count ?? 0)
     const id = newId()
-    await recordLabelNote(tools, header, { id, kind: 'ELSEWHERE', cellId: cell.id, quantity, reason: body.reason.trim() })
+    await recordLabelNote(tools, header, { id, kind: 'ELSEWHERE', cellId: cell.id, quantity, reason: body.reason.trim(), bundleId: null })
     return { id, quantity }
   })
   return result
@@ -375,7 +375,7 @@ export async function takeBackElsewhere(caller: CommandCaller, noteId: string, i
     // What of it stands: it was taken back already, or some of its garments were.
     const stands = (await elsewhereNotes(tools.tx, [note.workOrderSizeId], await countedFrom(tools.tx, [note.workOrderSizeId]))).get(note.workOrderSizeId)?.find((one) => one.id === noteId)
     tools.audit({ recordType: 'WorkOrder', recordId: header.id, companyId: header.companyId, siteId: header.siteId, after: { labelFromElsewhereUndone: { noteId, quantity: stands?.quantity ?? 0 } } })
-    if (stands) await recordLabelNote(tools, header, { id: takenBackId(noteId), kind: 'MISSING', cellId: note.workOrderSizeId, quantity: stands.quantity, reason: 'Taken back: it has no label from elsewhere.' })
+    if (stands) await recordLabelNote(tools, header, { id: takenBackId(noteId), kind: 'MISSING', cellId: note.workOrderSizeId, quantity: stands.quantity, reason: 'Taken back: it has no label from elsewhere.', bundleId: stands.bundleId })
     return { quantity: stands?.quantity ?? 0 }
   })
   return result
@@ -393,6 +393,6 @@ export async function takeBackWithGarments(tools: CommandTools, header: LabelHea
   const releases = await tools.tx.qualityRelease.findMany({ where: { workOrderSizeId: reversal.cellId }, select: { id: true } })
   const byRelease = new Map(releases.map((release) => [noteOfRelease(release.id), release.id === reversal.releaseId ? ('THIS' as const) : ('OTHER' as const)]))
   for (const note of notesTakenBack(notes.map((one) => ({ ...one, by: byRelease.get(one.id) ?? ('CARD' as const) })), reversal.quantity)) {
-    await recordLabelNote(tools, header, { id: wentWithId(reversal.id, note.id), kind: 'MISSING', cellId: reversal.cellId, quantity: note.quantity, reason: 'The garments were taken back after their release.' })
+    await recordLabelNote(tools, header, { id: wentWithId(reversal.id, note.id), kind: 'MISSING', cellId: reversal.cellId, quantity: note.quantity, reason: 'The garments were taken back after their release.', bundleId: notes.find((one) => one.id === note.id)?.bundleId ?? null })
   }
 }
