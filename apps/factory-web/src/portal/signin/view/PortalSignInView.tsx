@@ -287,7 +287,6 @@ function accessWords(t: Translate, problem: AccessProblem, brand: SignInBrand | 
 
 function SignInBannerView({ banner, brand, onAction }: { banner: SignInBanner; brand: SignInBrand | null; onAction?: (action: SignInAction) => void }) {
   const t = useT('portal-signin')
-  const company = brand?.companyName ?? t('head.portal')
   const hide = (
     <Button size="sm" variant="ghost" onClick={() => onAction?.({ type: 'hide-banner' })}>
       {t('ended.hide')}

@@ -82,6 +82,11 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
     return parties
       .map((party) => {
         const own = settings.find((row) => row.partyId === party.id)
+        const closed = party.status === 'BLOCKED' || party.status === 'ARCHIVED'
+        const door = closed ? ('BLOCKED' as const) : own?.portalOn === true ? ('OPEN' as const) : ('OFF' as const)
+        const may = { invite: mayChange(actor, party, 'partners.invite'), manage: mayChange(actor, party, 'partners.manage'), preview: mayChange(actor, party, 'partners.preview') }
+        // Where somebody signed in from, and their number, are for who looks after logins; who only reads the list does not get them.
+        const caresFor = may.invite || may.manage
         const theirs = contacts.filter((row) => row.partyId === party.id)
         const list = persons
           .filter((person) => person.partyId === party.id)
@@ -89,8 +94,10 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
             const everCameIn = person.lastSignInAt !== null
             const open = facts.openInvitation.get(person.id)
             const password = facts.password.get(person.id)
-            const asks = facts.asks.get(person.id)
-            const state = loginState({ status: person.status, everCameIn, linkOpen: open !== undefined || password !== undefined, asks: asks !== undefined, accessUntil: person.accessUntil }, now)
+            // They came in after they asked (the old password, a code): the ask is over, whoever made it.
+            const asked = facts.asks.get(person.id)
+            const asks = asked && (person.lastSignInAt === null || asked.createdAt.getTime() > person.lastSignInAt.getTime()) ? asked : undefined
+            const state = loginState({ status: person.status, everCameIn, linkOpen: open !== undefined || password !== undefined, asks: asks !== undefined, accessUntil: person.accessUntil, door }, now)
             if (state === null) return []
             const template = person.roleKey ? partnerTemplateOf(person.roleKey) : undefined
             const session = facts.session.get(person.id)
@@ -100,7 +107,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
                 id: person.id,
                 displayName: person.displayName,
                 email: person.email,
-                phone: theirs.find((contact) => contact.email?.toLowerCase() === person.email.toLowerCase())?.phone ?? null,
+                phone: caresFor ? (theirs.find((contact) => contact.email?.toLowerCase() === person.email.toLowerCase())?.phone ?? null) : null,
                 locale: person.locale === 'en' ? ('en' as const) : ('it' as const),
                 kind: person.kind,
                 status: person.status,
@@ -111,7 +118,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
                 capabilities: [...person.capabilities],
                 since: iso(facts.since.get(person.id)?.acceptedAt),
                 invitedAt: iso(facts.invited.get(person.id)?.createdAt),
-                last: person.lastSignInAt ? { at: toUtcIso(person.lastSignInAt), device: session?.deviceLabel ?? session?.browser ?? null, place: session?.ipCity ?? session?.ipCountry ?? null } : null,
+                last: person.lastSignInAt ? { at: toUtcIso(person.lastSignInAt), device: caresFor ? (session?.deviceLabel ?? session?.browser ?? null) : null, place: caresFor ? (session?.ipCity ?? session?.ipCountry ?? null) : null } : null,
                 link: open
                   ? { kind: 'INVITATION' as const, sentAt: toUtcIso(open.createdAt), by: facts.nameOf(open.invitedById), expiresAt: toUtcIso(open.expiresAt) }
                   : password
@@ -122,7 +129,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
                 accessUntil: iso(person.accessUntil),
                 heldBy: held.get(person.id) ?? null,
                 /** The link that fits them now; null: none. */
-                way: linkWay({ status: person.status, everCameIn, kind: person.kind, state }, mailReady),
+                way: linkWay({ status: person.status, everCameIn, kind: person.kind, state, door }, mailReady),
                 version: person.version,
               },
             ]
@@ -133,11 +140,11 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
           party: { id: party.id, code: party.code, name: party.name, country: party.country },
           kinds: [...party.kinds],
           customer: party.kinds.includes('CUSTOMER'),
-          closed: party.status === 'BLOCKED' || party.status === 'ARCHIVED',
+          closed,
           portalOn: own?.portalOn === true,
           settingsVersion: own?.version ?? 0,
-          may: { invite: mayChange(actor, party, 'partners.invite'), manage: mayChange(actor, party, 'partners.manage'), preview: mayChange(actor, party, 'partners.preview') },
-          contact: contact ? { name: contact.name, email: contact.email!, phone: contact.phone, language: contact.language === null ? languageOfCountry(party.country) : contact.language === 'it' ? ('it' as const) : ('en' as const) } : null,
+          may,
+          contact: contact ? { name: contact.name, email: contact.email!, phone: caresFor ? contact.phone : null, language: contact.language === null ? languageOfCountry(party.country) : contact.language === 'it' ? ('it' as const) : ('en' as const) } : null,
           people: list,
         }
       })

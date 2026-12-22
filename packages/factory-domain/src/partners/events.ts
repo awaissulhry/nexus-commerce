@@ -21,6 +21,7 @@ import { PRODUCTION_SHARE_LEVELS } from '../production-brand/levels'
  *   partner_user.access_ending        a portal person's access ends within 7 days (once per end of access; PLT-022)
  *   partner_user.signed_in            a portal person signed in (B-W2b-180: the Portal access tab's live line; the
  *                                     first sign-in also accepted the invitation: INVITED → ACTIVE)
+ *   partner_user.tries_ended          an open portal session was ended after wrong passwords in a row (a lost device, perhaps)
  *   partner_user.link_asked           a portal person who cannot sign in asked the office for a new link (once an hour at most)
  *
  * Reach the Portal access tabs and Admin › Users of the office (partners.view over the party's company): ids, kinds,
@@ -100,6 +101,13 @@ export const events = [
     type: 'partner_user.link_asked',
     context: 'partners',
     description: 'A portal person who cannot sign in asked the office for a new link.',
+    payload: z.strictObject({ userId: z.uuid(), partyId: z.uuid() }),
+    live: live(['userId', 'partyId']),
+  }),
+  defineEvent({
+    type: 'partner_user.tries_ended',
+    context: 'partners',
+    description: 'An open portal session of a person was ended after wrong passwords in a row.',
     payload: z.strictObject({ userId: z.uuid(), partyId: z.uuid() }),
     live: live(['userId', 'partyId']),
   }),

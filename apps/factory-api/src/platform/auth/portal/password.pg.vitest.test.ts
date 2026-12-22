@@ -362,6 +362,55 @@ describe('a stranger who only knows the address', { timeout: SLOW_TEST_TIMEOUT_M
     expect((await confirm(PORTAL_PASSWORD)).status).toBe(200)
   })
 
+  it('10 wrong ones in a row, however many hours apart, end an open session; the person and the office hear it', async () => {
+    const lost = await person(alpha, 'lia', { keep: true })
+    const confirm = (password: string) => lost.browser.post('/portal/step-up/password', { password })
+    const wrong = async (times: number) => {
+      const paths: string[] = []
+      for (let n = 0; n < times; n++) {
+        paths.push((await confirm('not the right words')).body.error.issues[0].path)
+        h.clock.advance(13 * 60_000)
+      }
+      return paths
+    }
+    // A right one starts the count again.
+    expect(await wrong(4)).toEqual(Array(4).fill('password'))
+    h.clock.advance(60 * 60_000)
+    expect((await confirm(PORTAL_PASSWORD)).status).toBe(200)
+    h.clock.advance(60 * 60_000)
+    expect(await wrong(9)).toEqual(Array(9).fill('password'))
+    expect((await lost.browser.get('/portal/me')).status).toBe(200)
+    expect(await wrong(1)).toEqual(['password/ENDED'])
+    expect((await lost.browser.get('/portal/me')).status).toBe(401)
+
+    await h.auth.settled()
+    const mails = h.ses.mails.filter((entry) => entry.templateKey === 'auth.portal_tries_ended' && entry.to[0] === lost.email)
+    expect(mails).toHaveLength(1)
+    const [event] = await admin(`SELECT id, type, payload FROM "OutboxEvent" WHERE type = 'partner_user.tries_ended' AND payload->>'userId' = $1`, [lost.id])
+    expect(await fanOut(callerFor(h.database, systemContext(tenant.id, 'tries-ended-fan')), { eventId: event!.id, type: event!.type, payload: event!.payload } as never)).toBe(1)
+    expect((await admin(`SELECT "messageKey" FROM "Notification" WHERE "eventId" = $1`, [event!.id]))[0]).toEqual({ messageKey: 'notifications.partners.triesEnded' })
+    // Their own password still opens the portal, and the Account page says what happened.
+    freshGuard(h)
+    const back = await signIn(lost.email, PORTAL_PASSWORD)
+    expect(back.answer.status).toBe(200)
+    expect((await back.browser.get('/portal/sessions')).body.password.thrownOut).toMatchObject({ at: expect.any(String) })
+    await officeAgain()
+  })
+
+  it('a known browser is a stranger\'s after 20 wrong ones since its last right one', async () => {
+    const enzo = await person(alpha, 'enzo')
+    const guess = () => enzo.browser.post('/portal/signin/password', { tenant: SLUG, email: enzo.email, password: 'not the right words' })
+    const failed = async () => (await admin(`SELECT "failedAttempts" AS n FROM "User" WHERE id = $1`, [enzo.id]))[0]!.n as number
+    for (let n = 0; n < 20; n++) {
+      expect((await guess()).status).toBe(401)
+      h.clock.advance(13 * 60_000)
+    }
+    expect(await failed()).toBe(0)
+    expect((await guess()).status).toBe(401)
+    expect(await failed()).toBe(1)
+    await officeAgain()
+  })
+
   it('waits as long for an address that has a login as for one that has none (the real wait)', async () => {
     const mara = await person(alpha, 'mara')
     usePortalOptions({ answerFloorMs: 400 })
@@ -485,6 +534,25 @@ describe('"Keep me signed in"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await until(null)
     await out(fourth)
     expect((await again()).cookies.has(PORTAL_COOKIE)).toBe(true)
+  })
+
+  it('is over when the company forbids it: allowed again, the old device stays out', async () => {
+    await officeAgain()
+    const kept = await person(alpha, 'forbidden', { keep: true })
+    const save = async (portalLongestHours: number) => {
+      await stepUp(h, owner, ownerSecret)
+      const { version, sessions } = (await owner.get('/auth/security-settings')).body
+      const answer = await owner.put('/auth/security-settings/sessions', { version, officeIdleMinutes: sessions.office.idleMinutes, officeLongestHours: sessions.office.longestHours, portalIdleMinutes: 30, portalLongestHours })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    }
+    try {
+      await save(10)
+      await save(12)
+      expect((await kept.browser.get('/portal/me')).status).toBe(401)
+      expect((await signIn(kept.email, PORTAL_PASSWORD, { keep: true })).answer.status).toBe(200)
+    } finally {
+      await admin(`DELETE FROM "SecuritySettings" WHERE id = $1`, [tenant.id])
+    }
   })
 
   it('ends at once when the person is paused or the tenant wants short sessions; then it is not offered', async () => {

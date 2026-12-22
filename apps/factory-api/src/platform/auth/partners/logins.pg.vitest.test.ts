@@ -3,7 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../portal/service'
-import { freshGuard, inWorld, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../portal/testing/portal'
+import { freshGuard, inWorld, PORTAL_PASSWORD, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../portal/testing/portal'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
@@ -114,6 +114,58 @@ describe('GET /partners/logins', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const asks = await loginOf(alpha.partyId, vera.id)
     expect(asks.state).toBe('ASKS')
     expect(asks.askedAt).toBeTruthy()
+  })
+
+  it('an ask is over once the person came in again, with the password they had', async () => {
+    const elio = await invite(alpha.partyId, 'elio', 'customer-buyer')
+    const own = await portalBrowser(h)
+    expect((await startByLink(own, tokenOf(elio.link))).status).toBe(200)
+    h.clock.advance(1_000)
+    await (await portalBrowser(h)).post('/portal/signin/ask', { tenant: SLUG, email: 'elio@people.example.com' })
+    await h.auth.settled()
+    expect((await loginOf(alpha.partyId, elio.id)).state).toBe('ASKS')
+    h.clock.advance(1_000)
+    expect((await own.post('/portal/signin/password', { tenant: SLUG, email: 'elio@people.example.com', password: PORTAL_PASSWORD })).status).toBe(200)
+    expect(await loginOf(alpha.partyId, elio.id)).toMatchObject({ state: 'SIGNS_IN', askedAt: null })
+  })
+
+  it('says that the door is closed, not that somebody signs in, while the portal is off', async () => {
+    const world = await portalWorld(h, tenant)
+    const remo = await invite(world.partyId, 'remo', 'customer-buyer')
+    expect((await startByLink(await portalBrowser(h), tokenOf(remo.link))).status).toBe(200)
+    await stepUp(h, sales, secret)
+    expect((await sales.post(`/partners/${world.partyId}/settings`, { portalOn: false, version: (await brandOf(world.partyId)).settingsVersion })).status).toBe(200)
+    expect(await loginOf(world.partyId, remo.id)).toMatchObject({ state: 'DOOR_CLOSED', way: null })
+  })
+
+  it('the wall between brands: who works for one customer reads that one alone; who only reads gets no device, no place and no number', async () => {
+    const beta = await portalWorld(h, tenant)
+    const bruno = await invite(beta.partyId, 'bruno', 'customer-buyer')
+    expect((await startByLink(await portalBrowser(h), tokenOf(bruno.link))).status).toBe(200)
+    await inWorld(h, beta, (client) => client.partyContact.create({ data: { id: newId(), partyId: beta.partyId, name: 'Bruno Esempio', email: 'bruno@people.example.com', phone: '+39 333 555 0199' }, select: { id: true } }))
+    const clerk = async (name: string, permissions: string[], partyIds: string[]) => {
+      const user = await addUser(h, tenant, { email: `${name}@logins-a.example.com` })
+      await inWorld(h, beta, async (client) => {
+        const roleId = newId()
+        await client.role.create({ data: { id: roleId, key: `t-logins-${name}`, name: `Logins ${name} (made up)`, audience: 'OFFICE', permissions, grains: [] }, select: { id: true } })
+        await client.roleAssignment.create({ data: { id: newId(), userId: user.id, roleId, allCompanies: true, partyIds, validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+      })
+      const browser = new Browser(h.app)
+      await browser.signIn(SLUG, user.email, user.password)
+      return browser
+    }
+    const limited = await clerk('limited', ['parties.view', 'partners.view', 'partners.invite', 'partners.manage'], [beta.partyId])
+    const answer = await read(limited)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body.brands.map((brand: Row) => brand.party.id)).toEqual([beta.partyId])
+    expect(JSON.stringify(answer.body)).not.toContain('paolo@people.example.com')
+    expect((await read(limited, alpha.partyId)).status).toBe(404)
+    expect(answer.body.brands[0].people[0]).toMatchObject({ id: bruno.id, phone: '+39 333 555 0199' })
+
+    const reader = await clerk('reader', ['parties.view', 'partners.view'], [])
+    const seen = (await read(reader, beta.partyId)).body.brands[0]
+    expect(seen).toMatchObject({ may: { invite: false, manage: false }, people: [{ id: bruno.id, phone: null, last: { at: expect.any(String), device: null, place: null } }] })
+    expect(JSON.stringify((await read(reader)).body)).not.toContain('+39 333 555 0199')
   })
 
   it('is for who may see logins; another organisation asked by its id is not found; nothing secret stands in it', async () => {

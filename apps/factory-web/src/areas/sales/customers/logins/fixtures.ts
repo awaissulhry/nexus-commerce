@@ -80,7 +80,8 @@ function LoginsDesign({ model }: { model: Case }) {
 }
 
 const invite: LoginWindow = { kind: 'invite', brand: APEX, person: null }
-const shut = { ...MOTO, portalOn: false }
+/** The same brand behind a closed door: nobody comes in, whatever their own login says; a pause stays a pause. */
+const shut: LoginBrand = { ...MOTO, portalOn: false, people: MOTO.people.map((person) => (person.state === 'PAUSED' ? person : { ...person, state: 'DOOR_CLOSED' as const, way: person.way === 'INVITATION' ? ('INVITATION' as const) : null })) }
 
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-032-logins',
@@ -97,6 +98,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'card', label: 'One customer: link waits, signs in, paused', model: { card: card() } },
     { id: 'card-nobody', label: 'One customer: nobody yet', model: { card: card({ brand: APEX }) } },
     { id: 'card-shut', label: 'One customer: the door is closed', model: { card: card({ brand: shut }) } },
+    { id: 'card-blocked', label: 'One customer: blocked', model: { card: card({ brand: { ...shut, closed: true, people: shut.people.map((person) => ({ ...person, way: null })) } }) } },
+    { id: 'card-asks-mail', label: 'One customer: asks for a link while mail works', model: { card: card({ brand: { ...BRANDS[2]!, people: [{ ...VERA, way: null }] } }) } },
     { id: 'card-read-only', label: 'One customer: a reader who only looks', model: { card: card({ brand: { ...MOTO, may: { invite: false, manage: false, preview: false } } }) } },
     { id: 'card-supplier', label: 'One supplier (its people see no prices)', model: { card: card({ brand: BRANDS[3]! }) } },
     { id: 'invite', label: 'Window: a login for the contact of a brand', model: { act: act(invite, { asksCode: true }) } },

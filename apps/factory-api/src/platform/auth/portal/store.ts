@@ -197,6 +197,9 @@ export async function issueCode(
   return { id, expiresAt: toUtcIso(expiresAt), replaced }
 }
 
+/** The audit action of a session that ended after wrong passwords in a row (password.ts; read back by the Account page, self.ts). */
+export const TRIES_ENDED = 'portal.triesEnded'
+
 // --- sessions ---------------------------------------------------------------------------------------------------------------
 
 export interface StoredPortalSession {

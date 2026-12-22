@@ -271,7 +271,7 @@ export const sessionsContract = defineContract({
   response: {
     200: output({
       /** The person's password; null: a person who has none (a supplier's, a workshop's, an adviser's; a preview). */
-      password: output({ changedAt: instant().nullable(), /** In these 90 days a link this office person gave by hand set a password. */ helped: output({ by: z.string(), at: instant() }).nullable() }).nullable(),
+      password: output({ changedAt: instant().nullable(), /** In these 90 days a link this office person gave by hand set a password. */ helped: output({ by: z.string(), at: instant() }).nullable(), /** In these 90 days a device was signed out after wrong passwords in a row (its name and place, when known). */ thrownOut: output({ at: instant(), where: z.string().nullable() }).nullable() }).nullable(),
       sessions: z.array(
         output({
           id: id(),

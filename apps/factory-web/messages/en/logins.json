@@ -36,7 +36,8 @@
     "ENDS_SOON": "Ends soon {count}",
     "PAUSED": "Paused {count}",
     "NOBODY": "Nobody yet {count}",
-    "OTHERS": "Suppliers and workshops {count}"
+    "OTHERS": "Suppliers and workshops {count}",
+    "DOOR_CLOSED": "Door closed {count}"
   },
   "state": {
     "ASKS": "Asks for a new link",
@@ -47,7 +48,8 @@
     "SIGNS_IN": "Signs in",
     "PAUSED": "Paused",
     "endsIn_one": "Ends in {count} day",
-    "endsIn_other": "Ends in {count} days"
+    "endsIn_other": "Ends in {count} days",
+    "DOOR_CLOSED": "Door closed"
   },
   "when": {
     "today": "Today {time}",
@@ -61,7 +63,11 @@
     "pausedBy": "Since {date} by {by}",
     "paused": "Since {date}",
     "ended": "Since {date}",
-    "lastFrom": "{when} · {place}"
+    "lastFrom": "{when} · {place}",
+    "doorOff": "The portal is off for all of them.",
+    "blocked": "The organisation is blocked or archived.",
+    "askedMail": "{when}. Mail works: tell them to press “I forgot my password”.",
+    "askedMailCode": "{when}. Mail works: tell them to ask for a code by e-mail."
   },
   "heldBy": {
     "OFFICE": "This address belongs to a person of the office.",
@@ -227,6 +233,7 @@
     "asBefore": "Undone: {name} as before.",
     "takenAway": "{name} has no login any more. You can invite them again.",
     "opened": "{brand} can sign in again.",
-    "closed": "Nobody of {brand} can sign in now."
+    "closed": "Nobody of {brand} can sign in now.",
+    "pausedAsBefore": "{name} is paused: no way in, as before."
   }
 }

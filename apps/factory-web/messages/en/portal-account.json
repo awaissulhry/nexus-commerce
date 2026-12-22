@@ -384,7 +384,8 @@
     "passwordWrong": "That password is wrong.",
     "passwordWait": "Too many wrong tries. Try again in an hour.",
     "byCode": "Send me a code by e-mail instead",
-    "checking": "Checking…"
+    "checking": "Checking…",
+    "passwordEnded": "Too many wrong passwords: this device is signed out. Sign in again."
   },
   "dialog": {
     "cancel": "Cancel"
@@ -520,6 +521,8 @@
     "changeWhat": "Your other devices are signed out. This one stays signed in.",
     "setWhat": "From then on you sign in with your e-mail and this password. A code by e-mail still works.",
     "helpedNow": "Changed on {date} with a link from {person}.",
-    "helpedBefore": "Changed on {date}. Before that, on {before}, it was set with a link from {person}."
+    "helpedBefore": "Changed on {date}. Before that, on {before}, it was set with a link from {person}.",
+    "thrownOut": "On {date} a wrong password was typed many times on a device that was signed in. That device was signed out. If it was not you, change the password.",
+    "thrownOutFrom": "On {date} a wrong password was typed many times on a device that was signed in ({where}). That device was signed out. If it was not you, change the password."
   }
 }

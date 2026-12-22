@@ -9,6 +9,8 @@ import { portalSessionOf } from './authenticator'
 import { helpedChange } from './password-link'
 import { mayHavePassword } from './password-set'
 import { portalOf } from './service'
+import { TRIES_ENDED } from './store'
+import { whereOf } from '../partners/notices'
 
 /**
  * The portal Account page's own facts (B-W2b-196; design portal.customer.account › My profile, Company data, Sign-in and
@@ -65,6 +67,9 @@ export async function changeProfile(app: FastifyInstance, request: FastifyReques
   return result
 }
 
+/** How long the Account page says that a device was signed out after wrong passwords. */
+const THROWN_OUT_FOR_MS = 90 * 24 * 60 * 60_000
+
 /** The person's own live portal sessions (never a preview: those are an office person's). */
 const liveOf = (userId: string, partyId: string, now: Date) => ({ userId, partyId, audience: 'PARTNER' as const, previewOfPartyId: null, revokedAt: null, idleExpiresAt: { gt: now }, absoluteExpiresAt: { gt: now } })
 
@@ -73,17 +78,22 @@ export async function listSessions(app: FastifyInstance, request: FastifyRequest
   const session = portalSessionOf(request)
   if (session.preview) return { password: null, sessions: [] }
   const now = p.auth.clock.now()
-  const { rows, helped } = await p.auth.inTenant(session.tenantId, session.userId, async (client) => {
+  const { rows, helped, thrownOut } = await p.auth.inTenant(session.tenantId, session.userId, async (client) => {
     const rows = await client.session.findMany({
       where: liveOf(session.userId, session.partyId, now),
       orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, createdAt: true, lastSeenAt: true, idleExpiresAt: true, absoluteExpiresAt: true, userAgent: true },
     })
-    return { rows, helped: mayHavePassword(session.person) ? await helpedChange(client, session.userId, now) : null }
+    if (!mayHavePassword(session.person)) return { rows, helped: null, thrownOut: null }
+    const helped = await helpedChange(client, session.userId, now)
+    const ended = await client.auditLog.findFirst({ where: { recordType: 'User', recordId: session.userId, action: TRIES_ENDED, at: { gte: new Date(now.getTime() - THROWN_OUT_FOR_MS) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, after: true } })
+    const sessionId = (ended?.after as { sessionId?: unknown } | null | undefined)?.sessionId
+    const device = typeof sessionId === 'string' ? await client.session.findUnique({ where: { id: sessionId }, select: { deviceLabel: true, browser: true, ipCity: true, ipCountry: true } }) : null
+    return { rows, helped, thrownOut: ended ? { at: toUtcIso(ended.at), where: whereOf(device) } : null }
   })
   return {
-    password: mayHavePassword(session.person) ? { changedAt: session.person.passwordChangedAt ? toUtcIso(session.person.passwordChangedAt) : null, helped } : null,
+    password: mayHavePassword(session.person) ? { changedAt: session.person.passwordChangedAt ? toUtcIso(session.person.passwordChangedAt) : null, helped, thrownOut } : null,
     sessions: rows.map((row) => ({
       id: row.id,
       current: row.id === session.id,

@@ -13,6 +13,7 @@ import type { Draft, FanOutRule, RuleContext } from '../../notifications/fan-out
  *                                             invitation of the organisation's own admin tells nobody in the office.
  *   partner_user.link_asked                   SYSTEM to who looks after the person's login (who invited them, else who made the
  *                                             organisation): "Paolo Prova asks for a new link".
+ *   partner_user.tries_ended                  SYSTEM to the same person: wrong passwords in a row on an open portal; that device is out.
  *   privacy.notice_published, the FIRST portal terms of a company
  *                                             SYSTEM to who made a customer before the terms were there, one for each customer whose
  *                                             contact has an e-mail and where nobody has a login: "give Paolo Prova a login".
@@ -22,6 +23,7 @@ import type { Draft, FanOutRule, RuleContext } from '../../notifications/fan-out
 
 const signedIn = partnerEvents.find((event) => event.type === 'partner_user.signed_in')!.payload
 const linkAsked = partnerEvents.find((event) => event.type === 'partner_user.link_asked')!.payload
+const triesEnded = partnerEvents.find((event) => event.type === 'partner_user.tries_ended')!.payload
 const published = privacyEvents.find((event) => event.type === 'privacy.notice_published')!.payload
 
 /** The place of the people on an organisation's page. */
@@ -40,6 +42,26 @@ export function whereOf(session: { readonly deviceLabel: string | null; readonly
 
 /** Customers made this long before the first portal terms are remembered. */
 const REMEMBERED_MS = 90 * 24 * 60 * 60_000
+
+interface AboutLogin {
+  readonly userId: string
+  readonly partyId: string
+}
+
+/** Tells the office person who looks after a login: the first of them who may still act on it — the last inviter, an earlier one, who made the organisation. */
+async function toCaretaker(context: RuleContext, payload: AboutLogin, messageKey: string): Promise<Draft[]> {
+  const party = await context.tx.party.findUnique({ where: { id: payload.partyId }, select: { ...PARTY, createdById: true } })
+  const person = await context.tx.user.findUnique({ where: { id: payload.userId }, select: { displayName: true } })
+  const invitations = await context.tx.invitation.findMany({ where: { userId: payload.userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { invitedById: true }, take: 5 })
+  if (!party || !person) return []
+  const asked = [...new Set([...invitations.map((row) => row.invitedById), party.createdById].filter((id): id is string => id !== null))]
+  for (const id of asked) {
+    const reader = await context.reader(id)
+    if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, 'partners.invite', { companyId: party.companyId, partyId: party.id })) continue
+    return [{ userId: reader.personId, category: 'SYSTEM', record: { type: 'Party', id: party.id, label: nameOf(party) }, companyId: party.companyId, anchor: peopleAnchor(payload.userId), messageKey, params: { title: person.displayName }, actorId: null }]
+  }
+  return []
+}
 
 export const PARTNER_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
   {
@@ -72,32 +94,12 @@ export const PARTNER_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'partners.linkAsked',
     events: ['partner_user.link_asked'],
-    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const payload = linkAsked.parse(raw) as { userId: string; partyId: string }
-      const party = await context.tx.party.findUnique({ where: { id: payload.partyId }, select: { ...PARTY, createdById: true } })
-      const person = await context.tx.user.findUnique({ where: { id: payload.userId }, select: { displayName: true } })
-      const invitations = await context.tx.invitation.findMany({ where: { userId: payload.userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { invitedById: true }, take: 5 })
-      if (!party || !person) return []
-      // The first of them who may still act on it: the last inviter, an earlier one, who made the organisation.
-      const asked = [...new Set([...invitations.map((row) => row.invitedById), party.createdById].filter((id): id is string => id !== null))]
-      for (const id of asked) {
-        const reader = await context.reader(id)
-        if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, 'partners.invite', { companyId: party.companyId, partyId: party.id })) continue
-        return [
-          {
-            userId: reader.personId,
-            category: 'SYSTEM',
-            record: { type: 'Party', id: party.id, label: nameOf(party) },
-            companyId: party.companyId,
-            anchor: peopleAnchor(payload.userId),
-            messageKey: 'notifications.partners.linkAsked',
-            params: { title: person.displayName },
-            actorId: null,
-          },
-        ]
-      }
-      return []
-    },
+    drafts: (context: RuleContext, raw: unknown): Promise<Draft[]> => toCaretaker(context, linkAsked.parse(raw) as AboutLogin, 'notifications.partners.linkAsked'),
+  },
+  {
+    name: 'partners.triesEnded',
+    events: ['partner_user.tries_ended'],
+    drafts: (context: RuleContext, raw: unknown): Promise<Draft[]> => toCaretaker(context, triesEnded.parse(raw) as AboutLogin, 'notifications.partners.triesEnded'),
   },
   {
     name: 'partners.loginNowPossible',

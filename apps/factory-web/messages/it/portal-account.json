@@ -384,7 +384,8 @@
     "passwordWrong": "Questa password è sbagliata.",
     "passwordWait": "Troppi tentativi sbagliati. Riprovate tra un’ora.",
     "byCode": "Mandatemi invece un codice per e-mail",
-    "checking": "Controllo…"
+    "checking": "Controllo…",
+    "passwordEnded": "Troppe password sbagliate: questo dispositivo è stato scollegato. Accedete di nuovo."
   },
   "dialog": {
     "cancel": "Annulla"
@@ -520,6 +521,8 @@
     "changeWhat": "Gli altri vostri dispositivi vengono scollegati. Questo resta collegato.",
     "setWhat": "Da allora entrate con la vostra e-mail e questa password. Il codice per e-mail vale ancora.",
     "helpedNow": "Cambiata il {date} con un link di {person}.",
-    "helpedBefore": "Cambiata il {date}. Prima, il {before}, è stata scelta con un link di {person}."
+    "helpedBefore": "Cambiata il {date}. Prima, il {before}, è stata scelta con un link di {person}.",
+    "thrownOut": "Il {date} su un dispositivo già collegato è stata scritta più volte una password sbagliata. Quel dispositivo è stato scollegato. Se non eravate voi, cambiate la password.",
+    "thrownOutFrom": "Il {date} è stata scritta più volte una password sbagliata su un dispositivo già collegato ({where}). Quel dispositivo è stato scollegato. Se non eravate voi, cambiate la password."
   }
 }

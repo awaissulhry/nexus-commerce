@@ -36,7 +36,8 @@
     "ENDS_SOON": "Finisce presto {count}",
     "PAUSED": "In pausa {count}",
     "NOBODY": "Ancora nessuno {count}",
-    "OTHERS": "Fornitori e laboratori {count}"
+    "OTHERS": "Fornitori e laboratori {count}",
+    "DOOR_CLOSED": "Porta chiusa {count}"
   },
   "state": {
     "ASKS": "Chiede un nuovo link",
@@ -47,7 +48,8 @@
     "SIGNS_IN": "Entra",
     "PAUSED": "In pausa",
     "endsIn_one": "Finisce tra {count} giorno",
-    "endsIn_other": "Finisce tra {count} giorni"
+    "endsIn_other": "Finisce tra {count} giorni",
+    "DOOR_CLOSED": "Porta chiusa"
   },
   "when": {
     "today": "Oggi {time}",
@@ -61,7 +63,11 @@
     "pausedBy": "Dal {date}, da {by}",
     "paused": "Dal {date}",
     "ended": "Dal {date}",
-    "lastFrom": "{when} · {place}"
+    "lastFrom": "{when} · {place}",
+    "doorOff": "Il portale è spento per tutti.",
+    "blocked": "Il cliente è bloccato o archiviato.",
+    "askedMail": "{when}. La posta funziona: basta premere «Ho dimenticato la password» nella pagina di accesso.",
+    "askedMailCode": "{when}. La posta funziona: basta chiedere un codice via e-mail nella pagina di accesso."
   },
   "heldBy": {
     "OFFICE": "Questo indirizzo è di una persona dell’ufficio.",
@@ -227,6 +233,7 @@
     "asBefore": "Annullato: {name} come prima.",
     "takenAway": "{name} non ha più un accesso. Puoi invitare di nuovo questa persona.",
     "opened": "{brand} può entrare di nuovo.",
-    "closed": "Ora nessuno di {brand} può entrare."
+    "closed": "Ora nessuno di {brand} può entrare.",
+    "pausedAsBefore": "{name} è in pausa: non può accedere, come prima."
   }
 }

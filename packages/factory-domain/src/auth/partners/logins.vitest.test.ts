@@ -4,7 +4,7 @@ import { linkWay, loginState, type LoginFacts } from './logins'
 /** One state per login, and the link that fits it. */
 const NOW = new Date('2026-12-22T09:00:00Z')
 const DAY = 86_400_000
-const facts = (over: Partial<LoginFacts>): LoginFacts => ({ status: 'ACTIVE', everCameIn: true, linkOpen: false, asks: false, accessUntil: null, ...over })
+const facts = (over: Partial<LoginFacts>): LoginFacts => ({ status: 'ACTIVE', everCameIn: true, linkOpen: false, asks: false, accessUntil: null, door: 'OPEN', ...over })
 const state = (over: Partial<LoginFacts>) => loginState(facts(over), NOW)
 
 describe('where a login stands', () => {
@@ -20,10 +20,19 @@ describe('where a login stands', () => {
     expect(state({ status: 'DEACTIVATED', everCameIn: false })).toBe('NO_LINK')
     expect(state({ status: 'DEACTIVATED' })).toBeNull()
   })
+  it('never "signs in" behind a closed door; a pause and an ended access keep their own words', () => {
+    for (const door of ['OFF', 'BLOCKED'] as const) {
+      expect(state({ door })).toBe('DOOR_CLOSED')
+      expect(state({ door, asks: true })).toBe('DOOR_CLOSED')
+      expect(state({ door, status: 'INVITED', everCameIn: false, linkOpen: true })).toBe('DOOR_CLOSED')
+      expect(state({ door, status: 'SUSPENDED' })).toBe('PAUSED')
+      expect(state({ door, accessUntil: new Date(NOW.getTime() - DAY) })).toBe('ENDED')
+    }
+  })
 })
 
 describe('the link the office can give', () => {
-  const way = (over: Partial<Parameters<typeof linkWay>[0]>, mailReady = false) => linkWay({ status: 'ACTIVE', everCameIn: true, kind: 'CUSTOMER', state: 'SIGNS_IN', ...over }, mailReady)
+  const way = (over: Partial<Parameters<typeof linkWay>[0]>, mailReady = false) => linkWay({ status: 'ACTIVE', everCameIn: true, kind: 'CUSTOMER', state: 'SIGNS_IN', door: 'OPEN', ...over }, mailReady)
   it('is the invitation until the first visit, with and without mail', () => {
     for (const mail of [true, false]) expect(way({ status: 'INVITED', everCameIn: false }, mail)).toBe('INVITATION')
     expect(way({ status: 'DEACTIVATED', everCameIn: false }, true)).toBe('INVITATION')
@@ -34,5 +43,9 @@ describe('the link the office can give', () => {
     expect(way({}, true)).toBeNull()
     expect(way({ status: 'SUSPENDED' })).toBeNull()
     expect(way({ state: 'ENDED' })).toBeNull()
+    // An invitation opens a portal that is off; nothing opens the one of a blocked organisation.
+    expect(way({ door: 'OFF', state: 'DOOR_CLOSED' })).toBeNull()
+    expect(way({ door: 'OFF', state: 'DOOR_CLOSED', status: 'INVITED', everCameIn: false })).toBe('INVITATION')
+    expect(way({ door: 'BLOCKED', state: 'DOOR_CLOSED', status: 'INVITED', everCameIn: false })).toBeNull()
   })
 })

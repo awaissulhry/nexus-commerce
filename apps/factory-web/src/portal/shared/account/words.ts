@@ -26,6 +26,12 @@ export function passwordLine(password: { readonly changedAt: string | null; read
   return t(now ? 'password.helpedNow' : 'password.helpedBefore', { date: day(changedAt), before: day(helped.at), person: helped.by })
 }
 
+/** A device that was signed out after wrong passwords in a row, in one line; null: none. */
+export function thrownOutLine(thrownOut: { readonly at: string; readonly where: string | null } | null, t: Translate, day: (iso: string) => string): string | null {
+  if (thrownOut === null) return null
+  return t(thrownOut.where ? 'password.thrownOutFrom' : 'password.thrownOut', { date: day(thrownOut.at), where: thrownOut.where ?? '' })
+}
+
 /** A failure in our words (never the API's English). */
 export function failedWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('failed.network')
@@ -61,6 +67,7 @@ export function stepUpStartFailed(error: unknown, t: Translate): string {
 export function passwordWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('failed.network')
   const path = error.issues.map(issuePath).find((value) => value.startsWith('password')) ?? ''
+  if (path === 'password/ENDED') return t('stepUp.passwordEnded')
   if (path === 'password/LOCKED' || error.kind === 'rate_limited') return t('stepUp.passwordWait')
   return path === 'password' ? t('stepUp.passwordWrong') : failedWords(error, t)
 }

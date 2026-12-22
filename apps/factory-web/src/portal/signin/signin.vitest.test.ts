@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/api/errors'
 import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { continueLink, readHead, signInWithCode, startSignIn } from './api'
+import { continueLink, readHead, readSession, signInWithCode, startSignIn } from './api'
 import { designScreen } from './fixtures'
 import {
   accessOf,
@@ -254,6 +254,14 @@ describe('the calls', () => {
     await continueLink(api, 'pl1.x', false)
     expect(seen.filter((entry) => entry.method === 'POST').map((entry) => entry.body)).toEqual([{ token: 'pl1.x', keep: true }, { token: 'pl1.x' }])
     expect((await signInWithCode(api, { tenant: 'seed', company: 'SCA', email: 'tina@tannery.example', code: '123456', password: 'three words are easy' })).passwordSet).toBe(false)
+    const kept = fake((_, url) => ({ status: 200, body: url.startsWith('/api/auth/csrf') ? {} : { ...signed, passwordSet: true } }))
+    expect((await signInWithCode(kept.api, { tenant: 'seed', company: 'SCA', email: 'anna@brand.example', code: '123456', password: 'three words are easy' })).passwordSet).toBe(true)
+  })
+
+  it('an open session is read as the server says it: without a word on a password that was just set', async () => {
+    const me = { user: { id: COMPANY, email: 'anna@brand.example', displayName: 'Anna', locale: 'it', hasPassword: true }, party: { id: COMPANY, name: 'Seed Moto', code: 'SEED-MOTO' }, company: { id: COMPANY, code: 'SCA', name: 'Seed A' }, session: { kept: true }, termsDue: false }
+    const { api } = fake(() => ({ status: 200, body: me }))
+    expect(await readSession(api)).toMatchObject({ party: { code: 'SEED-MOTO' }, termsDue: false })
   })
 
   it('a wrong code comes back as the API\'s error for the page to read', async () => {

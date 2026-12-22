@@ -276,6 +276,7 @@
         "expiryDue": "{kind} on {record} expires on {title}"
       },
       "partners": {
+        "triesEnded": "Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost",
         "linkAsked": "Somebody asks for a new link for {title} of {record}: send it only to the number or address you know",
         "cameIn": "First visit: {title} of {record} is in the portal",
         "cameInFrom": "First visit: {title} of {record} is in the portal ({what})",

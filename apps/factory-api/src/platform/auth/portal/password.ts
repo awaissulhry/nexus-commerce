@@ -12,12 +12,12 @@ import type { ProofInput } from '../../abuse/guard'
 import { portalSignInRefused } from '../../audit/security-events/sign-in'
 import { assertCsrf, csrfCookieOf, newCsrfToken } from '../sessions/cookies'
 import { sessionPlaceOf } from '../sessions/place'
-import { portalSessionOf } from './authenticator'
-import { knownBrowserOf } from './known-browser'
+import { portalSessionOf, type PortalSession } from './authenticator'
+import { KNOWN_TTL_MS, knownBrowserOf } from './known-browser'
 import { mayHavePassword, NO_PASSWORD_HERE, passwordContext, refuseWeakPassword, setPasswordInCommand } from './password-set'
 import { evenAnswer, portalOf, type PortalServices } from './service'
 import { emailOf, refusal, signedInAnswer, subjectOf, targetOf, type SignedInAnswer, type StartBody } from './sign-in'
-import { createPortalSession, partnerById, partyOf, portalOn } from './store'
+import { createPortalSession, partnerById, partyOf, portalOn, TRIES_ENDED } from './store'
 import { requirePortalStepUp } from './step-up'
 import { portalTermsInForce } from './terms'
 
@@ -30,10 +30,11 @@ import { portalTermsInForce } from './terms'
  *               (auth/lockout, as in the Office); while locked the right one opens nothing and nothing says so. Only a right
  *               password hears why the door is closed (auth/portal/access.ts).
  *               That lock is for strangers. A browser the person was in with before (known-browser.ts) has a count of its own, 5 wrong
- *               tries in an hour, and the lock others made does not stop it; past its 5 it is as any other browser. So nobody who
- *               only knows an address can keep its person out.
+ *               tries in an hour, and the lock others made does not stop it; past its 5, or past 20 since the last right one, it is as any
+ *               other browser. So nobody who only knows an address can keep its person out, and nobody who holds a lost device tries for ever.
  *   confirm     POST /portal/step-up/password: "Confirm it's you" with the password instead of a code. Its count is the session's own
- *               (5 wrong ones in an hour): it neither reads nor feeds the lock of the sign-in.
+ *               (5 wrong ones in an hour): it neither reads nor feeds the lock of the sign-in. Ten in a row end the session: the person
+ *               gets a mail and reads it in their Account page, and the office person who looks after them hears it by the bell.
  *   change      POST /portal/me/password {password}: a new one, after "Confirm it's you"; every other session ends.
  *
  * The password itself is in no row, audit row, event, receipt, answer or log; its scrypt hash only on the person's row, which the
@@ -44,6 +45,12 @@ export const WRONG_PASSWORD = 'The e-mail or the password is wrong. After 5 wron
 
 /** The own count of a known browser, and of a session's "Confirm it's you": this many wrong ones in this time. */
 export const OWN_TRIES = Object.freeze({ most: 5, windowMs: 60 * 60_000 })
+/** So many wrong ones since the last right one, and a known browser is a stranger's; so many in an open session, and the session is over. */
+export const KNOWN_RUN = 20
+export const CONFIRM_RUN = 10
+
+/** The lock fell while a right password was checked: everything rolls back, and it answers as a wrong one, with its wait. */
+class LockedMeanwhile extends Error {}
 
 /** Counts a stranger's wrong password on the person and locks them from the fifth on, in a command of its own (the request itself fails). */
 async function countWrong(p: PortalServices, context: OfficeContext, companyId: string): Promise<void> {
@@ -56,12 +63,45 @@ async function countWrong(p: PortalServices, context: OfficeContext, companyId: 
   })
 }
 
-/** Keeps a wrong password of the person's own browser or session in the audit log; the lock of the sign-in is not touched. */
-async function noteOwnWrong(p: PortalServices, context: OfficeContext, action: 'portal.passwordFailed' | 'portal.passwordCheckFailed', facts: { readonly companyId: string; readonly partyId: string; readonly tries: number; /** The own count is full until then. */ readonly heldUntil: string | null }): Promise<void> {
-  await p.auth.command(context, { name: action, input: null }, async ({ audit }) => {
-    audit({ recordType: 'User', recordId: context.actorId, companyId: facts.companyId, after: { partyId: facts.partyId, failedAttempts: facts.tries, lockedUntil: facts.heldUntil, own: true } })
+/** Keeps a wrong password of the person's own browser in the audit log; the lock of the sign-in is not touched. */
+async function noteOwnWrong(p: PortalServices, context: OfficeContext, facts: { readonly companyId: string; readonly partyId: string; readonly tries: number }): Promise<void> {
+  await p.auth.command(context, { name: 'portal.passwordFailed', input: null }, async ({ audit }) => {
+    audit({ recordType: 'User', recordId: context.actorId, companyId: facts.companyId, after: { partyId: facts.partyId, failedAttempts: facts.tries, lockedUntil: null, own: true } })
     return null
   })
+}
+
+/**
+ * A wrong password in an open session. The tenth in a row (counted in the audit log, since the session's last right one, however many
+ * hours apart) ends the session. True: it ended.
+ */
+async function confirmWrong(p: PortalServices, context: OfficeContext, session: PortalSession, heldUntil: string | null): Promise<boolean> {
+  const { result } = await p.auth.command(context, { name: 'portal.passwordCheckFailed', input: null }, async ({ tx, now, audit, emit }) => {
+    await tx.$queryRaw`SELECT 1 FROM "Session" WHERE "id" = ${session.id}::uuid FOR UPDATE`
+    const before = await tx.auditLog.count({ where: { recordType: 'User', recordId: session.userId, action: 'portal.passwordCheckFailed', at: { gte: session.stepUpAt ?? session.createdAt }, after: { path: ['sessionId'], equals: session.id } } })
+    const about = { recordType: 'User', recordId: session.userId, companyId: session.company.id } as const
+    audit({ ...about, after: { partyId: session.partyId, sessionId: session.id, failedAttempts: before + 1, lockedUntil: heldUntil, own: true } })
+    if (before + 1 < CONFIRM_RUN) return { ended: false }
+    const { count } = await tx.session.updateMany({ where: { id: session.id, revokedAt: null }, data: { revokedAt: now } })
+    if (count === 1) {
+      audit({ ...about, action: TRIES_ENDED, after: { sessionId: session.id, wrong: before + 1 } })
+      emit({ type: 'partner_user.tries_ended', subject: session.userId, companyId: session.company.id, payload: { userId: session.userId, partyId: session.partyId } })
+    }
+    return { ended: count === 1 }
+  })
+  return result.ended
+}
+
+/** Tells the person by e-mail, when mail can go (the bell of the office and their Account page say it anyway). */
+function mailTriesEnded(p: PortalServices, request: FastifyRequest, session: PortalSession): void {
+  p.auth.afterAnswer(async () => {
+    if (!(await p.auth.mailReady(session.tenantId))) return
+    try {
+      await p.mailer.deliver({ kind: 'tries_ended', tenantId: session.tenantId, companyId: session.company.id, userId: session.userId, to: session.person.email, tries: CONFIRM_RUN })
+    } catch (error) {
+      request.log.error({ err: error }, 'the mail about wrong passwords could not be handed to the mailer')
+    }
+  }, request.log)
 }
 
 const SECRET_SELECT = { passwordHash: true, lockedUntil: true } as const
@@ -93,8 +133,10 @@ export async function signInWithPassword(app: FastifyInstance, request: FastifyR
     throw passwordError('password', WRONG_PASSWORD)
   }
   // Counted before the check, so parallel tries see each other; a right one forgets the count.
-  const tries = known && mark && mark.tenantId === known.tenantId && mark.userId === known.person.id ? (await p.guard.hit('portal.signin.password', 'known', mark.device, OWN_TRIES.windowMs)).count : null
-  const own = tries !== null && tries <= OWN_TRIES.most
+  const theirs = known && mark && mark.tenantId === known.tenantId && mark.userId === known.person.id ? mark.device : null
+  const tries = theirs ? (await p.guard.hit('portal.signin.password', 'known', theirs, OWN_TRIES.windowMs)).count : 0
+  const run = theirs ? (await p.guard.hit('portal.signin.password', 'known-run', theirs, KNOWN_TTL_MS)).count : 0
+  const own = theirs !== null && tries <= OWN_TRIES.most && run <= KNOWN_RUN
   if (!known || !secret?.passwordHash || (!own && isLocked(secret, now))) {
     await verifyPassword(body.password, null)
     portalSignInRefused(p.auth, request, body.tenant, target ? { id: target.person.id, partyId: target.person.partyId } : null, !target ? 'UNKNOWN_ACCOUNT' : secret?.passwordHash ? 'LOCKED' : 'NO_PASSWORD')
@@ -105,10 +147,10 @@ export async function signInWithPassword(app: FastifyInstance, request: FastifyR
   const context = p.auth.contextFor(request, tenantId, person.id)
   const check = await verifyPassword(body.password, passwordHash)
   if (!check.ok) {
-    await (own ? noteOwnWrong(p, context, 'portal.passwordFailed', { companyId: company.id, partyId: person.partyId, tries: tries!, heldUntil: null }) : countWrong(p, context, company.id))
+    await (own ? noteOwnWrong(p, context, { companyId: company.id, partyId: person.partyId, tries }) : countWrong(p, context, company.id))
     return wrong()
   }
-  if (own) await p.guard.forget('portal.signin.password', 'known', mark!.device)
+  if (theirs) for (const count of ['known', 'known-run']) await p.guard.forget('portal.signin.password', count, theirs)
   const rehash = check.needsRehash ? { passwordHash: await hashPassword(body.password) } : {}
 
   const token = mintPortalToken('session', { tenantId, scopeId: person.partyId, userId: person.id })
@@ -130,17 +172,20 @@ export async function signInWithPassword(app: FastifyInstance, request: FastifyR
       where: { id: person.id, status: 'ACTIVE', passwordHash, ...(own ? {} : { OR: [{ lockedUntil: null }, { lockedUntil: { lte: at } }] }) },
       data: { ...UNLOCKED, ...rehash, lastSignInAt: at },
     })
-    if (count !== 1) throw passwordError('password', WRONG_PASSWORD)
+    if (count !== 1) throw new LockedMeanwhile()
     const session = await createPortalSession(tx, { tenantId, userId: person.id, partyId: person.partyId, companyId: company.id, tokenHash: sessionHash, now: at, ipHash: p.auth.secrets.ipHash(clientAddressOf(request)), userAgent: request.headers['user-agent'], place: sessionPlaceOf(request), keep: body.keep === true })
     audit({ action: 'portal.signIn', recordType: 'Session', recordId: session.id, companyId: company.id, after: { userId: person.id, partyId: person.partyId, method: 'PASSWORD', kept: session.kept, invitationAccepted: false } })
     emit({ type: 'partner_user.signed_in', subject: person.id, companyId: company.id, payload: { userId: person.id, partyId: person.partyId, firstSignIn: false } })
     return { problem: null, session }
+  }).catch((error: unknown) => {
+    if (error instanceof LockedMeanwhile) return wrong()
+    throw error
   })
   if (result.problem || !result.session) throw await refusal(p, known, result.problem ?? 'PAUSED')
   return signedInAnswer(p, reply, known, token.value, csrfToken, result.session)
 }
 
-/** The signed-in person's own password again, checked against their row: a 401 in words, never a session's end. */
+/** The signed-in person's own password again, checked against their row: a 401 in words; the tenth wrong one in a row ends the session. */
 async function proveOwnPassword(p: PortalServices, request: FastifyRequest, password: string): Promise<void> {
   const session = portalSessionOf(request)
   const secret = await p.auth.inTenant(session.tenantId, session.userId, (client) => client.user.findUnique({ where: { id: session.userId }, select: SECRET_SELECT }))
@@ -149,8 +194,12 @@ async function proveOwnPassword(p: PortalServices, request: FastifyRequest, pass
   const heldUntil = toUtcIso(new Date(p.auth.clock.now().getTime() + resetInMs))
   if (count > OWN_TRIES.most) throw passwordError('password/LOCKED', `Too many wrong tries. Try again after ${heldUntil}.`)
   if (!(await verifyPassword(password, secret.passwordHash)).ok) {
-    await noteOwnWrong(p, p.auth.contextFor(request, session.tenantId, session.userId), 'portal.passwordCheckFailed', { companyId: session.company.id, partyId: session.partyId, tries: count, heldUntil: count === OWN_TRIES.most ? heldUntil : null })
+    const ended = await confirmWrong(p, p.auth.contextFor(request, session.tenantId, session.userId), session, count === OWN_TRIES.most ? heldUntil : null)
     await p.guard.failed(request, 'portal.stepup.password')
+    if (ended) {
+      mailTriesEnded(p, request, session)
+      throw passwordError('password/ENDED', 'Too many wrong passwords: this device is signed out. Sign in again.')
+    }
     throw passwordError('password', 'That password is wrong.')
   }
   await p.guard.forget('portal.stepup.password', 'session', session.id)

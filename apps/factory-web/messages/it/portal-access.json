@@ -173,7 +173,7 @@
     "off": "Spento",
     "portalOn": "Portale attivo",
     "portalOnHint": "Le sue persone possono accedere, vedere ciò che è loro e ricevere le nostre e-mail.",
-    "portalOffHint": "Spento: nessuna sua persona accede e dal portale non arriva loro nulla; i link funzionano ancora.",
+    "portalOffHint": "Spento: tutte le sue persone vengono scollegate ora, nessuna accede e dal portale non arriva loro nulla; i link funzionano ancora.",
     "maxUsers": "Persone al massimo",
     "maxUsersHint": "Vuoto: nessun limite. Ora {taken} invitate o attive.",
     "noLimit": "Nessun limite",

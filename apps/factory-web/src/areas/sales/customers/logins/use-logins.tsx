@@ -153,7 +153,9 @@ export function useLogins(partyId: string | null): LoginsState {
         const accessUntil = typed.until === '' ? null : endOfDay(typed.until)
         await changePartnerPerson(api, partyKey, person.id, { accessUntil, version: person.version }, newIdempotencyKey())
         const words = accessUntil === null ? t('said.noEnd', { name }) : t('said.until', { name, date: formatDate(accessUntil, { locale }) })
-        said(words, t('said.asBefore', { name }), () => changePartnerPerson(api, partyKey, person.id, { accessUntil: person.accessUntil, version: person.version + 1 }, newIdempotencyKey()))
+        // A last day that has passed cannot be given again: Undo closes the login with a pause, so they are out as before.
+        if (person.state === 'ENDED') said(words, t('said.pausedAsBefore', { name }), () => changePartnerStatus(api, partyKey, person.id, 'suspend', { version: person.version + 1 }))
+        else said(words, t('said.asBefore', { name }), () => changePartnerPerson(api, partyKey, person.id, { accessUntil: person.accessUntil, version: person.version + 1 }, newIdempotencyKey()))
         return
       }
       case 'change': {

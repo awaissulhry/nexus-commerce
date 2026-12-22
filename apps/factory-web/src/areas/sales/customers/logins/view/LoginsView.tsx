@@ -26,7 +26,7 @@ export interface LoginsActions {
   readonly onRetry?: () => void
 }
 
-const TONE: Readonly<Record<LoginState, Tone>> = { ASKS: 'danger', LINK_WAITS: 'info', NO_LINK: 'neutral', ENDED: 'neutral', ENDS_SOON: 'warning', SIGNS_IN: 'success', PAUSED: 'warning' }
+const TONE: Readonly<Record<LoginState, Tone>> = { ASKS: 'danger', LINK_WAITS: 'info', NO_LINK: 'neutral', ENDED: 'neutral', ENDS_SOON: 'warning', SIGNS_IN: 'success', DOOR_CLOSED: 'neutral', PAUSED: 'warning' }
 
 /** Today, yesterday, else the day; with the time while it is near. */
 function when(t: Translate, locale: 'it' | 'en', at: string, now: Date): string {
@@ -39,15 +39,18 @@ function when(t: Translate, locale: 'it' | 'en', at: string, now: Date): string 
 }
 
 /** The line under the state: since when, by whom, until when, from where. */
-function stateLine(t: Translate, locale: 'it' | 'en', person: Login, now: Date): string | null {
+function stateLine(t: Translate, locale: 'it' | 'en', person: Login, now: Date, closed: boolean): string | null {
   const day = (at: string) => formatDate(at, { locale })
   switch (person.state) {
     case 'ASKS':
-      return person.askedAt ? t('line.asked', { when: when(t, locale, person.askedAt, now) }) : null
+      // With mail they help themselves: the office only has to say how.
+      return person.askedAt ? t(person.way !== null ? 'line.asked' : person.kind === 'CUSTOMER' ? 'line.askedMail' : 'line.askedMailCode', { when: when(t, locale, person.askedAt, now) }) : null
     case 'LINK_WAITS':
       return person.link ? (person.link.by ? t('line.sentBy', { when: when(t, locale, person.link.sentAt, now), by: firstName(person.link.by), date: day(person.link.expiresAt) }) : t('line.sent', { when: when(t, locale, person.link.sentAt, now), date: day(person.link.expiresAt) })) : null
     case 'NO_LINK':
       return person.heldBy ? t(`heldBy.${person.heldBy}`) : t('line.neverIn')
+    case 'DOOR_CLOSED':
+      return t(closed ? 'line.blocked' : 'line.doorOff')
     case 'PAUSED':
       return person.paused?.since ? (person.paused.by ? t('line.pausedBy', { date: day(person.paused.since), by: person.paused.by }) : t('line.paused', { date: day(person.paused.since) })) : null
     case 'ENDED':
@@ -61,11 +64,11 @@ function stateLine(t: Translate, locale: 'it' | 'en', person: Login, now: Date):
   }
 }
 
-function State({ person, now }: { readonly person: Login; readonly now: Date }) {
+function State({ person, now, closed }: { readonly person: Login; readonly now: Date; /** The organisation is blocked or archived. */ readonly closed: boolean }) {
   const t = useT(NS)
   const locale = useLocale()
   const words = person.state === 'ENDS_SOON' && person.accessUntil ? t('state.endsIn', { count: daysUntil(person.accessUntil, now) }) : t(`state.${person.state}`)
-  const line = stateLine(t, locale, person, now)
+  const line = stateLine(t, locale, person, now, closed)
   return (
     <span className="fw-lg-cell">
       <span>
@@ -225,7 +228,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           t(person.seesPrices ? 'yes' : 'no'),
           person.since ? day(person.since) : person.invitedAt ? t('invitedOn', { date: day(person.invitedAt) }) : '—',
           person.last ? when(t, locale, person.last.at, now) : t('never'),
-          <State key="state" person={person} now={now} />,
+          <State key="state" person={person} now={now} closed={brand.closed} />,
           <RowActs key="acts" brand={brand} person={person} actions={actions} />,
         ],
       })),
@@ -321,7 +324,7 @@ export function LoginsCardView({ model, actions }: { readonly model: LoginsCardM
               columns={[t('col.person'), t('col.mayDo'), t('col.login'), t('col.next')]}
               widths={['28%', '18%', '26%', undefined]}
               align={['left', 'left', 'left', 'right']}
-              rows={brand.people.map((person) => ({ id: person.id, cells: [<Who key="who" person={person} />, mayDo(t, roles, person, prices), <State key="state" person={person} now={now} />, <RowActs key="acts" brand={brand} person={person} actions={actions} />] }))}
+              rows={brand.people.map((person) => ({ id: person.id, cells: [<Who key="who" person={person} />, mayDo(t, roles, person, prices), <State key="state" person={person} now={now} closed={brand.closed} />, <RowActs key="acts" brand={brand} person={person} actions={actions} />] }))}
             />
           )}
         </>

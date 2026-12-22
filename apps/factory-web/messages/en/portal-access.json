@@ -173,7 +173,7 @@
     "off": "Off",
     "portalOn": "Portal on",
     "portalOnHint": "Their people can sign in, see what is theirs and get our e-mails.",
-    "portalOffHint": "Off: nobody of theirs signs in and nothing reaches them from the portal; links still work.",
+    "portalOffHint": "Off: all of their people are signed out now, nobody signs in and nothing reaches them from the portal; links still work.",
     "maxUsers": "People at most",
     "maxUsersHint": "Empty: no limit. {taken} invited or active now.",
     "noLimit": "No limit",

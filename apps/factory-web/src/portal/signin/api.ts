@@ -29,7 +29,7 @@ const party = z.object({ id: z.string(), name: z.string(), code: z.string().opti
 const company = z.object({ id: z.string(), code: z.string(), name: z.string() })
 
 /** A portal session as the sign-in page needs it. */
-export const signedIn = z.object({ user: person, party, company, termsDue: z.boolean(), /** This sign-in set the person's new password. */ passwordSet: z.boolean() })
+export const signedIn = z.object({ user: person, party, company, termsDue: z.boolean() })
 export type SignedIn = z.infer<typeof signedIn>
 
 /** The portal session of this browser (the portal cookie only), or null when there is none. */
@@ -71,12 +71,14 @@ export async function startSignIn(api: ApiClient, input: PortalAddress & { email
   return guarded(api, 'portal.signin.start', (proof) => api.post('/portal/signin/start', { body: { ...body, ...(proof ? { proof } : {}) }, schema: sent }), onChecking)
 }
 
-const signedInAnswer = z.object({ status: z.literal('signed_in'), user: person, party, company, termsDue: z.boolean() })
+/** What every way in answers: the session, and whether this sign-in set the person's new password. (`GET /portal/me` never says it.) */
+const signedInAnswer = signedIn.extend({ status: z.literal('signed_in'), passwordSet: z.boolean() })
+export type SignedInNow = z.infer<typeof signedInAnswer>
 
 const whoOf = (input: PortalAddress & { email: string }) => ({ tenant: input.tenant, ...(input.company ? { company: input.company } : {}), email: input.email.trim() })
 
 /** The e-mail and the person's own password. */
-export async function signInWithPassword(api: ApiClient, input: PortalAddress & { email: string; password: string; keep: boolean }, onChecking?: () => void): Promise<SignedIn> {
+export async function signInWithPassword(api: ApiClient, input: PortalAddress & { email: string; password: string; keep: boolean }, onChecking?: () => void): Promise<SignedInNow> {
   await api.get('/auth/csrf')
   const body = { ...whoOf(input), password: input.password, keep: input.keep }
   return guarded(api, 'portal.signin.password', (proof) => api.post('/portal/signin/password', { body: { ...body, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
@@ -89,7 +91,7 @@ export async function askForLink(api: ApiClient, input: PortalAddress & { email:
 }
 
 /** Step 2: the code from the e-mail; with `password`, the person's new one ("I forgot my password"). */
-export async function signInWithCode(api: ApiClient, input: PortalAddress & { email: string; code: string; password?: string; keep?: boolean }, onChecking?: () => void): Promise<SignedIn> {
+export async function signInWithCode(api: ApiClient, input: PortalAddress & { email: string; code: string; password?: string; keep?: boolean }, onChecking?: () => void): Promise<SignedInNow> {
   await api.get('/auth/csrf')
   const body = { ...whoOf(input), code: input.code, ...(input.password === undefined ? {} : { password: input.password }), ...(input.keep ? { keep: true } : {}) }
   return guarded(api, 'portal.signin.code', (proof) => api.post('/portal/signin/code', { body: { ...body, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
@@ -104,7 +106,7 @@ export function previewLink(api: ApiClient, token: string, onChecking?: () => vo
 }
 
 /** Continue: the one press that uses the link. */
-export async function continueLink(api: ApiClient, token: string, keep: boolean, onChecking?: () => void): Promise<SignedIn> {
+export async function continueLink(api: ApiClient, token: string, keep: boolean, onChecking?: () => void): Promise<SignedInNow> {
   await api.get('/auth/csrf')
   return guarded(api, 'portal.signin.link', (proof) => api.post('/portal/signin/link', { body: { token, ...(keep ? { keep: true } : {}), ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }
@@ -127,7 +129,7 @@ export function readWelcome(api: ApiClient, token: string, locale: Locale | null
 }
 
 /** Start: the one press that uses the invitation's link, with the yes to the terms shown. */
-export async function startWelcome(api: ApiClient, input: { token: string; locale: Locale; terms: { noticeId: string; noticeLocale: string; sha256: string }; password?: string; keep?: boolean }, onChecking?: () => void): Promise<SignedIn> {
+export async function startWelcome(api: ApiClient, input: { token: string; locale: Locale; terms: { noticeId: string; noticeLocale: string; sha256: string }; password?: string; keep?: boolean }, onChecking?: () => void): Promise<SignedInNow> {
   await api.get('/auth/csrf')
   return guarded(api, 'portal.invitation', (proof) => api.post('/portal/invitation/accept', { body: { ...input, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }
@@ -149,7 +151,7 @@ export function readPasswordLink(api: ApiClient, token: string, onChecking?: () 
 }
 
 /** The new password: the one press that uses the link. */
-export async function setPasswordByLink(api: ApiClient, input: { token: string; password: string; keep: boolean }, onChecking?: () => void): Promise<SignedIn> {
+export async function setPasswordByLink(api: ApiClient, input: { token: string; password: string; keep: boolean }, onChecking?: () => void): Promise<SignedInNow> {
   await api.get('/auth/csrf')
   return guarded(api, 'portal.invitation', (proof) => api.post('/portal/password/set', { body: { ...input, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }

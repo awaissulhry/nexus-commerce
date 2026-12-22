@@ -107,7 +107,7 @@ export interface SecurityCardModel {
   state: CardState
   sessions: readonly (SessionRow & { started: string; lastSeen: string; /** "Keep me signed in": until this day. */ kept?: string | null })[]
   /** The person's own password; null or absent: they sign in with a code by e-mail only. */
-  password?: { readonly set: boolean; /** "Since 22/12/2026, with a link from Sam Sales". */ readonly line: string } | null
+  password?: { readonly set: boolean; /** "Since 22/12/2026, with a link from Sam Sales". */ readonly line: string; /** A device was signed out after wrong passwords: what to do. */ readonly alarm?: string | null } | null
   /** The other live sessions (Sign out the others needs one). */
   others: number
   readOnly: boolean
@@ -135,6 +135,7 @@ export function SecurityCard({ model, slow, onEndOthers, onRetry, onPassword }: 
       }
     >
       <div className="fw-pacc-security">
+        {password?.alarm && !model.readOnly ? <Banner tone="warning">{password.alarm}</Banner> : null}
         {password && !model.readOnly ? (
           <div className="fw-pacc-twostep">
             <span className="fw-pacc-twostep-text">

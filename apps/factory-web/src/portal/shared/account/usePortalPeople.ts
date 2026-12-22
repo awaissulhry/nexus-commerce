@@ -34,7 +34,7 @@ import type { PasswordDialogModel } from './view/PasswordDialogs'
 import type { PeopleDialog, PeopleDialogActions, RoleChoice } from './view/PeopleDialogs'
 import type { EmailCardActions, EmailCardModel, SecurityCardModel } from './view/SettingsCards'
 import { passwordFaultOf } from '../../signin/model'
-import { failedWords, inviteFailed, passwordLine, passwordWords, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
+import { failedWords, inviteFailed, passwordLine, passwordWords, thrownOutLine, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
 // ---- F-CP-153 (customer page plan C6, D13; review G2, F4): "Your team" — the customer admin's further acts and its projects.
 import { addProjectPerson, fetchProjectPeople, giveAccessBack, pauseAccess, resendInvitation, revokeInvitation } from './api'
 import { bulkPreview, projectsByPerson, seatsFullOf, type TeamAct, type TeamFacts } from './model'
@@ -598,6 +598,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
         ? {
             set: password.changedAt !== null,
             line: passwordLine(password, t, (iso) => formatDate(iso, { locale })),
+            alarm: thrownOutLine(password.thrownOut, t, (iso) => formatDate(iso, { locale })),
           }
         : null,
     },

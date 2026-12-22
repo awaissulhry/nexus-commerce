@@ -276,6 +276,7 @@
         "expiryDue": "{kind} su {record} scade il {title}"
       },
       "partners": {
+        "triesEnded": "Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono",
         "linkAsked": "È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci",
         "cameIn": "Primo ingresso nel portale: {title} di {record}",
         "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",

@@ -55,6 +55,9 @@ describe('the act each state asks for', () => {
     expect(rowActs(PAOLO, { invite: false, manage: false, preview: false })).toEqual({ buttons: [], urgent: false, menu: [] })
     expect(rowActs({ ...ANNA, way: null }, MAY).menu).not.toContain('newLink')
     expect(rowActs({ ...VERA, way: null }, MAY).buttons).toEqual(['pause'])
+    // Behind a closed door nothing is urgent: the door is opened at the brand; an open link can still be stopped.
+    expect(rowActs({ ...ANNA, state: 'DOOR_CLOSED', way: null }, MAY)).toEqual({ buttons: [], urgent: false, menu: ['change', 'longer', 'pause', 'takeAway'] })
+    expect(rowActs({ ...PAOLO, state: 'DOOR_CLOSED' }, MAY).menu).toEqual(['change', 'longer', 'newLink', 'stopLink'])
   })
 })
 
@@ -105,6 +108,10 @@ describe('what is drawn', () => {
     for (const words of ['Seed Moto may sign in', 'Add a person…', 'by Sam · ends 29/12/2026', 'iPhone, Milan', 'Since 19/12/2026 by Otto Owner', 'Admin, with prices', 'Designer, no prices']) expect(one, words).toContain(words)
     expect(draw('card-nobody')).toContain('Give Lars Apex a login…')
     expect(draw('card-supplier')).not.toContain('no prices')
+    expect(draw('card-shut')).toContain('The portal is off for all of them.')
+    expect(draw('card-shut')).not.toContain('Signs in')
+    expect(draw('card-blocked')).not.toContain('New link…')
+    expect(draw('card-asks-mail')).toContain('Mail works: tell them to press “I forgot my password”.')
     expect(draw('card-read-only')).not.toMatch(/>(?:Pause|New link…|Stop the link)</)
   })
   it('the windows say what happens before it does', () => {
