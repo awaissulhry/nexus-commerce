@@ -22,7 +22,7 @@ import { afterComers, closeComers, giveWayInCommand, lapseOldCalls, pressedAgain
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 import { placeReaderOf } from './place-words'
-import { leftStation, standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
+import { leftStation, pickedAt, standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
 import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
@@ -258,13 +258,17 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   // owr-s5-15: another person's ask for this basket is theirs (the answer gives the basket to them): never shown as this phone's own.
   if (open && access && open.workerId !== pressedBy && open.deviceId !== context.deviceId) refuse(ACCESS_REFUSALS.ASKED)
   // A person hurt who called from a station and presses again from another place: that call never leaves its station, so a new one takes its
-  // place and everybody runs to where they are now.
-  const moved = open !== null && isPerPersonCode(type.code) && !late && !open.standsElsewhere && (standsAt !== null || known !== null) && (await caller.withClient((db) => leftStation(db, open, { ...place, stationId: standsAt }))) ? open : null
+  // place and everybody runs to where they are now. Only a tablet elsewhere, or a department picked after that call, says that they went; one
+  // picked before says nothing sure: the call stays at its station, and everybody reads both.
+  const atStation = open !== null && isPerPersonCode(type.code) && !late && !open.standsElsewhere ? open : null
+  const left = atStation !== null && (standsAt !== null || known !== null) && (await caller.withClient((db) => leftStation(db, atStation, { ...place, stationId: standsAt })))
+  const moved = atStation && left && (standsAt !== null || place.departmentId === null || ((await pickedAt(caller, context))?.getTime() ?? 0) > atStation.sentAt.getTime()) ? atStation : null
   if (open && !moved) {
     // Nobody knew where they are, and now it is known; or a person hurt presses again from another place: whoever comes reads the new one. A
     // late press says where they stood then.
     const told = late || !open.standsElsewhere || (open.place !== null && !isPerPersonCode(type.code)) ? null : standsAt ? placeOfStation(station) : known
-    const found = told !== null && told !== open.place ? await tellPlace(caller, open, told) : null
+    const maybe = left ? known : null
+    const found = atStation ? (maybe !== open.place ? await tellPlace(caller, open, maybe) : null) : told !== null && told !== open.place ? await tellPlace(caller, open, told) : null
     // A person hurt who presses again: everybody hears it again.
     const rung = isPerPersonCode(type.code) ? await pressedAgain(caller, found ?? open, pressedAt, key ?? keyOf(context, body.clientEventId)) : null
     return answer(rung ?? found ?? open, true, false)
@@ -319,9 +323,10 @@ class NothingToTell extends Error {}
 
 /**
  * Where the sender of an open call is, told by their next tap (or by the department they pick: ./follow.ts). Null when that place was told
- * already, or the call was closed meanwhile, or it could not be written: the tap still shows their call.
+ * already, or the call was closed meanwhile, or it could not be written: the tap still shows their call. For a call at a station: where they may be
+ * since; null: they are there.
  */
-export async function tellPlace(caller: CommandCaller, call: CallRow, place: string): Promise<CallRow | null> {
+export async function tellPlace(caller: CommandCaller, call: CallRow, place: string | null): Promise<CallRow | null> {
   try {
     await command(caller, { name: 'production.addCallDetails', idempotencyKey: `call-place:${newId()}`, input: { callId: call.id, place } }, async (tools) => {
       const now = await lockCall(tools.tx, call.id)

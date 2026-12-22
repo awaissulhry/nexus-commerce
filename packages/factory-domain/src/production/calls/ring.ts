@@ -51,8 +51,10 @@ export const lifeOf = (call: HurtCall, comers: readonly Comer[]): Date => new Da
 /** Is it an old call at that moment: open, and no sign of life for half an hour? It never answers a press of then. */
 export const isOldCall = (call: HurtCall, comers: readonly Comer[], at: Date): boolean => isOpenCall(call.status) && at.getTime() - lifeOf(call, comers).getTime() > LIFE_MS
 
-/** Does a press of the person at that moment ring everybody again? Not the second tap of one press. */
-export const pressRings = (call: HurtCall, pressedAt: Date): boolean => isOpenCall(call.status) && pressedAt.getTime() - latest(call.sentAt, call.rungAt) >= RING_GAP_MS
+/** Does a press of the person at that moment ring everybody again? Not the second tap of one press; but always when somebody said "I am here" before it. */
+export const pressRings = (call: HurtCall, comers: readonly Comer[], pressedAt: Date): boolean =>
+  isOpenCall(call.status) &&
+  (pressedAt.getTime() - latest(call.sentAt, call.rungAt) >= RING_GAP_MS || comers.some((comer) => (hereSince(call, comer)?.getTime() ?? Infinity) < pressedAt.getTime()))
 
 /** Is it time to ring again: nobody is there, and two minutes since it rang and since somebody said that they come? */
 export const ringDue = (call: HurtCall, comers: readonly Comer[], now: Date): boolean =>

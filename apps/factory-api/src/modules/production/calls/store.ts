@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { isPerPersonCode, placeLocaleOf, placeShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeLocaleOf, placeShown, stationShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
 import { hereSince, hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandTx } from '../../../core/command'
@@ -393,11 +393,12 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
   const people = await peopleOf(db, context, rows.map((row) => row.seenById), false)
   const callers = options.callers ? await peopleOf(db, context, rows.map((row) => (row.perPerson ? row.workerId : null)), true) : null
   const waiting = await waitingOf(db, rows.map((row) => row.id))
-  const elsewhere = rows.filter((row) => row.standsElsewhere)
+  const elsewhere = rows.filter((row) => row.standsElsewhere || row.place !== null)
   const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
   return rows.map((row) => {
     // In the language of who reads it.
-    const said = row.standsElsewhere ? readPlace({ place: row.place, companyId: row.station.companyId }) : null
+    const read = row.standsElsewhere || row.place !== null ? readPlace({ place: row.place, companyId: row.station.companyId }) : null
+    const said = row.standsElsewhere ? read : null
     const team = row.type.responderTeamId ? (teams.get(row.type.responderTeamId) ?? null) : null
     const seenBy = row.seenById ? (people.get(row.seenById) ?? null) : null
     return {
@@ -414,7 +415,7 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       aliveAt: row.perPerson ? toUtcIso(lifeOf(row, row.comers)) : null,
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
       // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet.
-      station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
+      station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: read ? stationShown(row.station.name, read.place, read.locale) : row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
       calledBy: callers && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
       line: row.line && !row.standsElsewhere ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,

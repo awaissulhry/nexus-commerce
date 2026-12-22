@@ -61,10 +61,13 @@ describe('an old call never answers the press of today', () => {
   })
 
   it('a press rings everybody again; the second tap of one press does not', () => {
-    expect(pressRings(call(), at(0, 9))).toBe(false)
-    expect(pressRings(call(), at(0, 10))).toBe(true)
-    expect(pressRings(call({ rungAt: at(5) }), at(5, 3))).toBe(false)
-    expect(pressRings(call({ status: 'SOLVED' }), at(5))).toBe(false)
+    expect(pressRings(call(), [], at(0, 9))).toBe(false)
+    expect(pressRings(call(), [], at(0, 10))).toBe(true)
+    expect(pressRings(call({ rungAt: at(5) }), [], at(5, 3))).toBe(false)
+    expect(pressRings(call({ status: 'SOLVED' }), [], at(5))).toBe(false)
+    // The clock rang a moment ago and somebody said "I am here" since: the press is about that, and never swallowed.
+    expect(pressRings(call({ rungAt: at(5) }), [comes(4, 5)], at(5, 6))).toBe(true)
+    expect(pressRings(call({ rungAt: at(5, 6), pressedAgainAt: at(5, 6) }), [comes(4, 5)], at(5, 7))).toBe(false)
   })
 })
 
