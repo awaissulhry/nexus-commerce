@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +10,7 @@ import { SAMPLE_SHIPMENT, sampleBoxes, withReceived } from '../lib/box-receipt/d
 import { signInHref } from '../portal/shell/model'
 import { designScreen } from './fixtures'
 import { boxPath } from '../lib/box-receipt/model'
-import { boxHref, boxOf, officeBoxData, portalBoxData, qrPortal, scanAct, scannedBoxHref, signInDoor } from './model'
+import { boxHref, boxOf, forgetScan, officeBoxData, portalBoxData, qrPortal, scanAct, scannedBoxHref, signInDoor } from './model'
 
 const draw = (id: string, locale: Locale = 'en') =>
   renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
@@ -72,6 +74,20 @@ describe('the scan that marks by itself', () => {
 
   it('the QR, by a person who receives the goods: received', () => {
     expect(scanAct(portalBoxData('SH-1-2', read(open), 'C1', true))).toEqual({ kind: 'receive', parcelId: box2.parcelId })
+  })
+
+  it('the address forgets the scan for good: the router hears it, so its next refresh does not write the scan back', () => {
+    const order: unknown[] = []
+    const later: (() => void)[] = []
+    forgetScan({ history: { replaceState: (...call: unknown[]) => void order.push(call) }, setTimeout: (run) => later.push(run) }, 'SH-1-2')
+    // On a fresh page the router listens only after this page's first effect: nothing is said before that.
+    expect(order).toEqual([])
+    later.forEach((run) => run())
+    // A state that is not null would be the router's own ("__NA"): it would then keep the old address.
+    expect(order).toEqual([[null, '', '/box/SH-1-2']])
+    const page = readFileSync(fileURLToPath(new URL('./BoxPage.tsx', import.meta.url)), 'utf8')
+    expect(page).toContain('forgetScan(window, data.code)')
+    expect(page).not.toContain('replaceState')
   })
 
   it('nothing: a link without the label\'s mark, a box received already (never its Undo), a reader, a shipment that has not left, the office', () => {

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { LAST_BOX_UNDO_MS } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { browserApi } from '../lib/api/browser'
 import { useBoxActs } from '../lib/box-receipt/use-boxes'
-import { boxHref, boxOf, scanAct, type BoxPageData } from './model'
+import { boxOf, forgetScan, scanAct, type BoxPageData } from './model'
 import { BoxPageView, BoxUnavailableView } from './view/BoxPageView'
 
 /**
@@ -27,7 +27,7 @@ export function BoxPage({ data }: { data: BoxPageData }) {
   useEffect(() => {
     if (looked.current || !data.scanned) return
     looked.current = true
-    window.history.replaceState(window.history.state, '', boxHref(data.code))
+    forgetScan(window, data.code)
     const what = scanAct(data)
     if (!what) return
     setByScan(true)
