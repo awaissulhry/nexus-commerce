@@ -550,6 +550,10 @@ describe('what customers send themselves', () => {
     expect(await kept()).toEqual([['6', true], ['0', false]])
     const other = await give(second, '5')
     expect(await kept()).toEqual([['6', true], ['5', false]])
+    // Something of the first one comes after all: it is the first one's.
+    const late = await give(orderId, '0.5', true)
+    expect(await kept()).toEqual([['6.5', true], ['5', false]])
+    await ok('warehouse', 'POST', `/inventory/deliveries/${late}/back`, { reason: 'Made-up.' })
     await ok('warehouse', 'POST', `/inventory/deliveries/${first}/back`, { reason: 'Made-up.' })
     expect((await kept()).map(([, said]) => said)).toEqual([false, false])
     expect((await kept()).reduce((sum, [received]) => sum + Number(received), 0)).toBe(5)

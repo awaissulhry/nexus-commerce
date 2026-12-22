@@ -209,7 +209,7 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
     })
     // The customer's materials: the named order planned (a line added since then counts too), then every row of these materials counted.
     if (order) await planNewLinesInCommand(tools, order)
-    const counted = await recountInCommand(tools, party.id, body.lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId ?? null })))
+    const counted = await recountInCommand(tools, party.id, body.lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId ?? null })), order ? { orderId: order.id, brings: moves } : undefined)
     for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId /* B-SA-001: the order row's own */ } })
     if (order && body.thatIsAll) await sayAllInCommand(tools, order, true)
     return { receiptId, number, lotIds }

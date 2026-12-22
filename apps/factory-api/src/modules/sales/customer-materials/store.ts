@@ -192,7 +192,13 @@ function intoStock(move: { readonly fromLocationId: string | null; readonly toLo
  * of its rows), from the moves of its own lots. Returns the rows that changed.
  */
 // B-SA-001: each order changed names its customer, read from the order row (its customer_material.changed carries it).
-export async function recountInCommand(tools: CommandTools, partyId: string, materials?: readonly { readonly itemId: string; readonly itemColourId: string | null }[]): Promise<{ changed: number; orders: { id: string; number: string; companyId: string; partyId: string; rows: number }[] }> {
+export async function recountInCommand(
+  tools: CommandTools,
+  partyId: string,
+  materials?: readonly { readonly itemId: string; readonly itemColourId: string | null }[],
+  /** The delivery of this moment names an order: what it brings is that order's, also when somebody said "that is all" of it before. */
+  named?: { readonly orderId: string; readonly brings: readonly { readonly itemId: string; readonly itemColourId: string | null; readonly baseQuantity: string }[] },
+): Promise<{ changed: number; orders: { id: string; number: string; companyId: string; partyId: string; rows: number }[] }> {
   const { tx, now } = tools
   const itemIds = materials ? [...new Set(materials.map((entry) => entry.itemId))] : undefined
   const rows = await tx.customerMaterial.findMany({
@@ -236,7 +242,18 @@ export async function recountInCommand(tools: CommandTools, partyId: string, mat
     const target = named.length > 0 ? named : ofMaterial.slice(-1)
     for (const [rowId, part] of apportion(total.toFixed(4), target.map((row) => ({ id: row.id, weight: q(row.expectedQuantity) })))) add(returned, rowId, new Dec(part))
   }
-  const counted: CountRow[] = rows.map((row) => ({ id: row.id, itemId: row.itemId, itemColourId: row.itemColourId, expected: q(row.expectedQuantity), used: (used.get(row.id) ?? new Dec(0)).toFixed(4), returned: (returned.get(row.id) ?? new Dec(0)).toFixed(4), ...(row.saidAllAt ? { had: q(row.receivedQuantity) } : {}) }))
+  const brings = new Map<string, Decimal>()
+  for (const move of named?.brings ?? []) add(brings, key(move.itemId, move.itemColourId), new Dec(move.baseQuantity))
+  /** What a row that ended may have: what it had, and what comes for its own order now. */
+  const hadOf = (row: (typeof rows)[number]): { had?: string } => {
+    if (!row.saidAllAt) return {}
+    const had = new Dec(row.receivedQuantity.toString())
+    const left = row.orderId === named?.orderId ? (brings.get(key(row.itemId, row.itemColourId)) ?? new Dec(0)) : new Dec(0)
+    const more = Dec.max(0, Dec.min(left, new Dec(row.expectedQuantity.toString()).minus(had)))
+    if (more.gt(0)) brings.set(key(row.itemId, row.itemColourId), left.minus(more))
+    return { had: had.plus(more).toFixed(4) }
+  }
+  const counted: CountRow[] = rows.map((row) => ({ id: row.id, itemId: row.itemId, itemColourId: row.itemColourId, expected: q(row.expectedQuantity), used: (used.get(row.id) ?? new Dec(0)).toFixed(4), returned: (returned.get(row.id) ?? new Dec(0)).toFixed(4), ...hadOf(row) }))
   const totals = new Map([...received.entries()].map(([material, value]) => [material, (value.lt(0) ? new Dec(0) : value).toFixed(4)]))
   const shared = shareReceived(counted, totals)
   let changedRows = 0
