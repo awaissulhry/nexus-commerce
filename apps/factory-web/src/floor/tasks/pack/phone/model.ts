@@ -248,14 +248,15 @@ export const pieceRef = (piece: PackagePiece) => ({ salesOrderLineId: piece.sale
 export const nameOf = (person: Person | null): string | null => person?.name ?? null
 export const samePerson = (a: Person | null, b: Person | null): boolean => a !== null && b !== null && a.name === b.name && a.others === 0 && b.others === 0
 
-/** `slow`: it waits at the printer (off, or nobody serves it); `sent`: the printer has it and says no more. */
-export type LabelState = 'printing' | 'slow' | 'sent' | 'printed' | 'failed'
+/** `slow`: it waits at the printer (off, or nobody serves it); `sent`: the printer has it and says no more; `old`: the box, its address or its
+ * label changed since. */
+export type LabelState = 'printing' | 'slow' | 'sent' | 'printed' | 'old' | 'failed'
 /** A label comes out in a few seconds; after this the page says what to look at. */
 export const LABEL_COMES_MS = 20_000
-export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean; /** How long the job is on its way. */ readonly ms?: number }): LabelState {
+export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean; /** How long the job is on its way. */ readonly ms?: number; /** A label of it was printed at some time. */ readonly before?: boolean }): LabelState {
   if (input.problem || input.job === 'FAILED') return 'failed'
   if (input.job === 'QUEUED' || input.job === 'SENT') return (input.ms ?? 0) < LABEL_COMES_MS ? 'printing' : input.job === 'QUEUED' ? 'slow' : 'sent'
-  return input.job === 'PRINTED' || input.current ? 'printed' : 'failed'
+  return input.job === 'PRINTED' || input.current ? 'printed' : input.before ? 'old' : 'failed'
 }
 
 /** Why a label did not print, by the server's code: the words are the phone's. */

@@ -89,7 +89,7 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
         </div>
         )}
         {label.values.length > 0 && <p className="fw-sh-hint">{label.editable ? t('hint') : t('held.left')}</p>}
-        {label.due.length > 0 && <Banner tone={dueKind(model) === 'draft' ? 'info' : 'warning'} title={t(`due.${dueKind(model)}`, { count: label.due.length, boxes })} />}
+        {label.due.length > 0 && <Banner tone={dueKind(model) === 'draft' ? 'info' : dueKind(model) === 'before' ? 'danger' : 'warning'} title={t(`due.${dueKind(model)}`, { count: label.due.length, boxes })} />}
         {nothing && <p className="fw-sh-hint">{t(`nothing.${nothing.key}`, { count: nothing.boxes.length, boxes: listed(nothing.boxes) })}</p>}
         {again.length > 1 && (
           <div className="fw-sbl-again" role="group" aria-label={t('onlyOne')}>

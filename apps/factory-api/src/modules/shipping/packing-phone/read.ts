@@ -5,6 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import { trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
+import { labelCurrent } from '@nexus/factory-domain/shipping/cartons/rules'
 import { compareBoxes, courierName, openAgainRefusal, wayOf, type PaperMissing } from '@nexus/factory-domain/shipping/packing/phone'
 import { TYPED_SIZES_SHOWN } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
@@ -71,7 +72,7 @@ const SHIPMENT = {
   packerWorkerId: true,
   packerSince: true,
   lines: { select: { id: true, workOrderId: true, workOrderSizeId: true, salesOrderLineId: true, size: true, quantity: true, parcelId: true } },
-  parcels: { select: { id: true, trackingNumber: true, carrierParcelId: true, labelledAt: true } },
+  parcels: { select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true, cartonNumber: true, cartonCount: true, marksPrintedAt: true, marksCount: true } },
 } as const
 
 type ShipmentRow = NonNullable<Awaited<ReturnType<typeof readOne>>>
@@ -161,6 +162,10 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
       hold: read.holds.get(shipment.id) ?? null,
       packer: packer ? { ...packer } : null,
       paper: read.papers.get(shipment.id) ?? null,
+      labelsDue: shipment.parcels
+        .filter((parcel) => parcel.cartonNumber !== null && !labelCurrent({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount }, shipment.parcels.length))
+        .map((parcel) => parcel.seq)
+        .sort((a, b) => a - b),
       contents,
     }
   })

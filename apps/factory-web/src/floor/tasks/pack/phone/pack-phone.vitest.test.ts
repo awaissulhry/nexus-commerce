@@ -302,6 +302,17 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(html('label-sent')).toContain('Nothing came out?')
     expect(html('label-sent')).toContain('>Again<')
   })
+  it('a label that is not good any more: red on the packed row, on the box what to do with one press; never "it did not print"', () => {
+    const row = { ...BOXES.packed[0]!, paper: null }
+    const line = (labelsDue: number[]) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, labelsDue }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(line([1])).toContain('Print the label of box 1')
+    expect(line([1, 3])).toContain('Print the labels of boxes 1, 3')
+    expect(line([])).not.toContain('Print the label')
+    expect(html('label-old')).toContain('This label is not good any more')
+    expect(html('label-old')).toContain('>Print<')
+    expect(html('label-old')).not.toContain('It did not print')
+    expect([labelState({ current: false, job: null, problem: false, before: true }), labelState({ current: false, job: null, problem: false, before: false })]).toEqual(['old', 'failed'])
+  })
   it('a box opened again says that its old label goes away; a box that never had one does not', () => {
     expect(html('opened-again')).toContain('This box had a label. Throw it away')
     expect(html('full')).not.toContain('This box had a label')

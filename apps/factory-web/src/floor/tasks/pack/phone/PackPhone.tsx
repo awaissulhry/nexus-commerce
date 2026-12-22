@@ -770,7 +770,7 @@ export function PackPhone() {
               box: page.box,
               boxes: closed.map((carton) => {
                 const job = labelOf(carton)
-                return { carton, label: labelState({ current: carton.marksCurrent, job: job.status, problem: job.problem, ms: job.at === undefined ? 0 : now - job.at }), why: job.why ?? null }
+                return { carton, label: labelState({ current: carton.marksCurrent, job: job.status, problem: job.problem, ms: job.at === undefined ? 0 : now - job.at, before: carton.marksPrintedBefore }), why: job.why ?? null }
               }),
               fresh,
               online,
