@@ -221,6 +221,8 @@
     "customerOrders_other": "{count} ordini inviati dai clienti, senza risposta",
     "requests_one": "{count} richiesta aperta",
     "requests_other": "{count} richieste aperte",
+    "samples_one": "{count} campione aperto",
+    "samples_other": "{count} campioni aperti",
     "complaints_one": "{count} reclamo aperto",
     "complaints_other": "{count} reclami aperti",
     "afterSales_one": "{count} pratica o riparazione aperta dopo la vendita",

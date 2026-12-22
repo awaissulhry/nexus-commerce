@@ -59,10 +59,11 @@ export interface LinkSession {
 }
 
 /**
- * The links through which somebody outside writes to us or reports a fault: they open nothing while the company is put away, or the words would
- * land where nobody works any more. Opened again, they work again. The papers a customer still needs stay to be read.
+ * The links through which somebody outside writes to us, reports a fault, or sends what only new work needs (a rider's measures and photos, the
+ * papers of a new supplier): they open nothing while the company is put away, or it would land where nobody works any more. Opened again, they
+ * work again. The papers a customer still needs stay to be read.
  */
-const STARTS_WORK: ReadonlySet<LinkPurpose> = new Set(['RECORD_INVITE', 'CLAIM'])
+export const STARTS_WORK: ReadonlySet<LinkPurpose> = new Set(['RECORD_INVITE', 'CLAIM', 'MEASUREMENTS', 'SUPPLIER_ONBOARD'])
 
 const sessions = new WeakMap<FastifyRequest, LinkSession>()
 

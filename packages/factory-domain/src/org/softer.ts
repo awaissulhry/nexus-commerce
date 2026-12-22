@@ -126,3 +126,11 @@ export function softerRules(change: Change, group: unknown, row: unknown = null)
   })
   return [...new Set<SofterNews>([...found.map((rule) => rule.id), ...softerParts(change, group, row)])]
 }
+
+/** A rule of the row for every company holds for this company: it has no row of its own (`own` null), or no answer of its own there. */
+export function followsGroup(news: SofterNews, own: unknown): boolean {
+  if (own === null || own === undefined) return true
+  if (news === 'quoteMarginRole') return floorsOf(valueAt(own, 'marginFloorByRole')) === null
+  if (news === 'figureRoles') return false
+  return WATCHED_RULES.some((rule) => rule.id === news && (rule.follows === true || !WHOLE.has(rule.table)) && (answerAt(own, [rule.path]) ?? null) === null)
+}

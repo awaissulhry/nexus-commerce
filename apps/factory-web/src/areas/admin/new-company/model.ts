@@ -197,6 +197,7 @@ const STANDING_PAGE: Readonly<Record<CompanyStanding, { readonly path: string; r
   requests: { path: '/sales/incoming', right: 'sales.inquiries.view' },
   complaints: { path: '/quality/complaints', right: 'quality.complaints.view' },
   afterSales: { path: '/sales/service', right: 'sales.service.view' },
+  samples: { path: '/products/samples', right: 'sales.samples.view' },
   workOrders: { path: '/production/work-orders', right: 'workorders.view' },
   purchaseOrders: { path: '/purchasing/orders', right: 'purchasing.view' },
   invoices: { path: '/finance/invoices', right: 'invoices.view' },

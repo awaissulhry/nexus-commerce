@@ -221,6 +221,8 @@
     "customerOrders_other": "{count} orders customers sent, not answered",
     "requests_one": "{count} open request",
     "requests_other": "{count} open requests",
+    "samples_one": "{count} open sample",
+    "samples_other": "{count} open samples",
     "complaints_one": "{count} open complaint",
     "complaints_other": "{count} open complaints",
     "afterSales_one": "{count} open case or repair after the sale",

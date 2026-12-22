@@ -142,7 +142,9 @@ describe('a rule gets softer', () => {
   it('several by one save: one line with how many; for every company it names the group', async () => {
     await saveSeparation(callerOf('otto'), { companyId: null, version: 0, counterNotApprover: false, receiverNotMatcher: false, reason: 'Seed night shift' }, { stepUp: () => {} })
     const lines = await told()
-    expect(Object.keys(lines)).toEqual(['olga'])
+    // Bea is Owner of the second company alone: it holds for hers too.
+    expect(Object.keys(lines).sort()).toEqual(['bea', 'olga'])
+    expect(lines.bea).toMatchObject({ messageKey: 'notifications.rules.softerMany', params: { count: 2 } })
     expect(lines.olga).toMatchObject({ messageKey: 'notifications.rules.softerMany', params: { count: 2 }, anchor: 'rule:changed', recordLabel: (await admin('SELECT name FROM "Tenant" WHERE id = $1', [T]))[0]!.name })
   })
 

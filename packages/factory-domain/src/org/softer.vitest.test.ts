@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MESSAGE_TEMPLATES } from '../notifications/rules'
 import { RULE_IDS } from './rules'
-import { NEWS_OF_A_PART, ruleOfNews, softerRules, WATCHED_RULES } from './softer'
+import { followsGroup, NEWS_OF_A_PART, ruleOfNews, softerRules, WATCHED_RULES } from './softer'
 
 const change = (recordType: string, before: unknown, after: unknown, group: unknown = null) => softerRules({ recordType, before, after }, group)
 
@@ -85,6 +85,18 @@ describe('a rule of law, of safety or of money gets softer', () => {
     expect(roles(['owner'], ['owner', 'planner'])).toEqual(['figureRoles'])
     expect(roles(['owner', 'planner'], ['owner'])).toEqual([])
     expect(ruleOfNews('figureRoles')).toBe('smallestGroup')
+  })
+
+  it('a rule for every company holds where a company has no answer of its own', () => {
+    expect(followsGroup('quoteDiscount', null)).toBe(true)
+    // The selling rules of a company hold whole; only what falls back value by value follows.
+    expect(followsGroup('quoteDeposit', { discountLimitPct: 20, defaultDepositPct: null })).toBe(false)
+    expect(followsGroup('returnFee', { returnRestockingFeePct: null })).toBe(true)
+    expect(followsGroup('returnFee', { returnRestockingFeePct: 5 })).toBe(false)
+    expect(followsGroup('countYes', { counterNotApprover: null })).toBe(true)
+    expect(followsGroup('countYes', { counterNotApprover: true })).toBe(false)
+    expect(followsGroup('quoteMarginRole', { marginFloorByRole: null })).toBe(true)
+    expect(followsGroup('quoteMarginRole', { marginFloorByRole: { sales: '10' } })).toBe(false)
   })
 
   it('another card of the same row says nothing of it', () => {

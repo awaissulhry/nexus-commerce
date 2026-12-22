@@ -236,6 +236,20 @@ describe('the follow-ups (NT1:01-04)', () => {
     expect(await notesOf('piero', 'safety_report.received')).toEqual([])
   })
 
+  it('a safety report on a garment of a company that was put away rings all the same: the maker answers for it longer than the company works', async () => {
+    const report = await one(`SELECT id, number, "companyId", "partyId", "serviceCaseId" FROM "ProductSafetyReport" WHERE "tenantId" = $1 AND number LIKE '%PSR-SEED-0002' LIMIT 1`, [T])
+    const before = (await notesOf('quinn', 'safety_report.received')).length
+    await h.db.admin.query(`UPDATE "Company" SET status = 'ARCHIVED' WHERE id = $1`, [report.companyId])
+    try {
+      await fanOut(system(), envelope('safety_report.received', { reportId: report.id, number: report.number, source: 'PUBLIC_LINK', partyId: report.partyId, serviceCaseId: report.serviceCaseId, garmentSerial: null, garmentBatch: null, accidentLogged: false }))
+    } finally {
+      await h.db.admin.query(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = $1`, [report.companyId])
+    }
+    expect(await notesOf('quinn', 'safety_report.received')).toHaveLength(before + 1)
+    // The Owner's role holds the same right, so it always rings somebody.
+    expect(templateOf('owner')!.permissions).toContain('sales.safety.manage')
+  })
+
   it('NT1:04: a return whose goods arrived after their deadline raises its alert (built in, for sales)', async () => {
     const late = await one(`SELECT id, number, "receivedAt" FROM "ReturnAuthorisation" WHERE "tenantId" = $1 AND status IN ('RECEIVED', 'INSPECTED') AND "receivedAt" IS NOT NULL ORDER BY "receivedAt" LIMIT 1`, [T])
     await admin(`UPDATE "ReturnAuthorisation" SET "goodsDueBy" = ($2::timestamptz AT TIME ZONE 'Europe/Rome')::date - 3 WHERE id = $1`, [late.id, late.receivedAt])

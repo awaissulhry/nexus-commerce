@@ -4,7 +4,7 @@ import { can, holds, type Permission } from '@nexus/factory-domain/core/permissi
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
 import type { RuleId } from '@nexus/factory-domain/org/rules'
-import { ruleOfNews, RULE_TABLES, softerRules, type RuleTable, type SofterNews } from '@nexus/factory-domain/org/softer'
+import { followsGroup, ruleOfNews, RULE_TABLES, softerRules, type RuleTable, type SofterNews } from '@nexus/factory-domain/org/softer'
 import type { CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../auth/roles/access'
 import type { Draft, FanOutRule, RuleContext } from '../../notifications/fan-out'
@@ -49,15 +49,24 @@ async function rowOf(tx: CommandTx, table: RuleTable, id: string): Promise<unkno
   return rows[0]?.row ?? null
 }
 
-async function placeOf(context: RuleContext, change: { readonly companyId: string | null; readonly siteId: string | null }): Promise<{ readonly companyId: string; readonly label: string } | null> {
+/** Where a change holds: its own company, or for the row of every company each company in use, with that company's own row of the same table. */
+interface Place {
+  readonly companyId: string
+  readonly own: unknown
+}
+async function placesOf(context: RuleContext, change: { readonly recordType: RuleTable; readonly companyId: string | null; readonly siteId: string | null }): Promise<{ readonly label: string; readonly places: readonly Place[] } | null> {
+  const { tx } = context
   if (change.companyId === null) {
-    const tenant = await context.tx.tenant.findUnique({ where: { id: context.tenantId }, select: { name: true } })
-    const first = await context.tx.company.findFirst({ where: { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
-    return tenant && first ? { companyId: first.id, label: tenant.name } : null
+    const tenant = await tx.tenant.findUnique({ where: { id: context.tenantId }, select: { name: true } })
+    const companies = await tx.company.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
+    if (!tenant || companies.length === 0) return null
+    const places: Place[] = []
+    for (const { id } of companies) places.push({ companyId: id, own: await rowOf(tx, change.recordType, id) })
+    return { label: tenant.name, places }
   }
-  const company = await context.tx.company.findUnique({ where: { id: change.companyId }, select: { id: true, tradeName: true, legalName: true } })
-  const site = change.siteId ? await context.tx.site.findUnique({ where: { id: change.siteId }, select: { name: true } }) : null
-  return company ? { companyId: company.id, label: site?.name ?? (company.tradeName?.trim() || company.legalName) } : null
+  const company = await tx.company.findUnique({ where: { id: change.companyId }, select: { id: true, tradeName: true, legalName: true } })
+  const site = change.siteId ? await tx.site.findUnique({ where: { id: change.siteId }, select: { name: true } }) : null
+  return company ? { label: site?.name ?? (company.tradeName?.trim() || company.legalName), places: [{ companyId: company.id, own: null }] } : null
 }
 
 export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
@@ -81,25 +90,29 @@ export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
         found.push(...softerRules(line, group, await rowOf(tx, line.recordType, line.recordId)))
       }
       const softer = [...new Set(found)]
-      const place = softer.length > 0 ? await placeOf(context, lines[0]!) : null
-      if (place === null) return []
+      const told = lines[0]
+      const place = softer.length > 0 && told && isTable(told.recordType) ? await placesOf(context, { ...told, recordType: told.recordType }) : null
+      if (!told || place === null) return []
       const owners = await tx.roleAssignment.findMany({ where: { ...liveAssignment(context.now), role: { audience: 'OFFICE', system: true, key: OWNER_TEMPLATE } }, select: { userId: true }, orderBy: { userId: 'asc' } })
       const drafts: Draft[] = []
       for (const userId of new Set(owners.map((row) => row.userId))) {
         const reader = await context.reader(userId)
-        const scope = { companyId: place.companyId }
-        if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, COMPANIES_VIEW, scope)) continue
-        const seen = softer.filter((news) => {
+        if (!reader || !holds(reader.actor, HOME_VIEW)) continue
+        // An answer for every company is news to the Owner of each company it holds for, also of the second or the third alone.
+        const mine = place.places.filter(({ companyId }) => can(reader.actor, COMPANIES_VIEW, { companyId }))
+        const reaches = (news: SofterNews): string | undefined => {
           const money = MONEY[ruleOfNews(news)]
-          return money === undefined || can(reader.actor, money, scope)
-        })
+          return mine.find(({ companyId, own }) => followsGroup(news, own) && (money === undefined || can(reader.actor, money, { companyId })))?.companyId
+        }
+        const seen = softer.filter((news) => reaches(news) !== undefined)
         if (seen.length === 0) continue
-        const actorId = lines[0]!.actorId
+        const companyId = reaches(seen[0]!)!
+        const actorId = told.actorId
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'Company', id: place.companyId, label: place.label },
-          companyId: place.companyId,
+          record: { type: 'Company', id: companyId, label: place.label },
+          companyId,
           anchor: seen.length === 1 ? `rule:${ruleOfNews(seen[0]!)}` : 'rule:changed',
           messageKey: (seen.length === 1 ? `notifications.rules.softer.${seen[0]}` : 'notifications.rules.softerMany') as MessageKey,
           params: { actorId, ...(seen.length === 1 ? {} : { count: seen.length }) },
