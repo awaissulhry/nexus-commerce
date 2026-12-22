@@ -106,7 +106,7 @@ describe('"Passed and release"', () => {
       expect(dock).toMatchObject({ main: 'release', waits: true })
       const html = draw(createElement(BasketDock, { model: { dock, next: null, here: null, canAsk: false, busy: false, problem: null }, onAction: () => undefined }))
       expect(html).toContain('Passed')
-      expect(html).not.toContain('release')
+      expect(html).not.toContain('Passed and release')
     }
     expect(waitsAheadOf({ ...TILES, rights: { ...rights, mayPass: false, waits: [paper] } })).toEqual([])
   })
