@@ -22,7 +22,7 @@ import { TODAY_INCLUDE, type TodayItem } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import './orders-now.css'
 
@@ -42,8 +42,8 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * /sales/orders/latest-changes`, owr-s2-1): letters face · what · basket · from → to · "who · order no · time" (LastChanges). The
  * five order logs are no longer read.
  *
- * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a reader of every order is the orders' next acts ONLY (no
- * text rows of the queue below them); today's queue is read and drawn only for a reader of no order. "The factory now": each tile names
+ * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a person who does the orders' next acts is these ONLY, and
+ * only the ones they have the right for (no text rows of the queue below them); today's queue is read and drawn for everyone else. "The factory now": each tile names
  * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
  * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
  * through them, with the board's own count.
@@ -74,8 +74,9 @@ function Now() {
   const home = useT('home')
   const orders = session.permissions.includes('orders.view')
   const boardRight = readsBoard(session.permissions) // L1 (look row 0): the Baskets board's own right
-  // owr-s2-18 (S2-21): the queue only for a reader of no order (a reader of every order gets the prototype's Needs you).
-  const queued = readsTodayQueue(orders)
+  // owr-s2-18 (S2-21): the queue only for who does none of the orders' acts; everyone else gets the orders' next acts, each with its right.
+  const acts = orders && doesOrderActs(session.permissions)
+  const queued = readsTodayQueue(acts)
 
   useEffect(() => {
     if (!queued) return
@@ -126,11 +127,11 @@ function Now() {
   const rows = first.status === 'ready' ? first.value.rows : null
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
-  const needs = rows ? needsOf(rows, baskets) : []
+  const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
   const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
-  // Ready: a reader of every order when the sheet and the board answered (a problem is a basket's); a reader of no order when the queue did.
-  const ready = orders ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'
-  const needsFailed = orders ? first.status === 'failed' : queue.status === 'failed'
+  // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
+  const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'
+  const needsFailed = acts ? first.status === 'failed' : queue.status === 'failed'
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -217,8 +218,8 @@ function Now() {
       )}
 
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
-        {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of a reader of every order = the orders' next acts only (the prototype's);
-            a reader of no order keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
+        {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
+            its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
         <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length : null}>
           {!ready ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>

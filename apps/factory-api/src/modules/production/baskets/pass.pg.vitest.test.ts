@@ -304,6 +304,27 @@ describe('C19: "Run on, first piece pending" passes the whole run; a first piece
   })
 })
 
+describe('one yes to a waiting first piece counts for the whole work order', () => {
+  it('the first piece undecided at another step is passed in the same act; one rejected there keeps its own yes', async () => {
+    const ask = async (workOrderOperationId: string): Promise<string> => {
+      const opened = await call('quality', 'POST', '/quality/inprocess/checks', { kind: 'FIRST_PIECE', workOrderId: seed.workOrderId, bundleId: bundle2(), workOrderOperationId, planVersionId: null })
+      expect(opened.statusCode, opened.body).toBe(201)
+      return opened.json().check.id as string
+    }
+    const [atCut, atQc, atPack] = [await ask(seed.operationIds.cut), await ask(seed.operationIds.qc), await ask(seed.operationIds.pack)]
+    try {
+      await replica(`UPDATE "InProcessCheck" SET status = 'DECIDED', outcome = 'REJECTED', "decidedAt" = now() WHERE id = $1`, [atPack])
+      const given = await passOf('lead', bundle1(), { workOrderOperationId: seed.operationIds.cut, override: { reason: 'Made-up: the order goes on.', codes: ['FIRST_PIECE_PENDING'] } })
+      expect(given.statusCode, given.body).toBe(201)
+      expect((given.json().passes as { recordId: string; bundleId: string | null }[]).map((pass) => [pass.recordId, pass.bundleId])).toEqual([[atCut, null], [atQc, null]])
+      const passes = await admin<{ recordId: string }>(`SELECT "recordId" FROM "HoldPass" WHERE kind = 'FIRST_PIECE' AND "recordId" = ANY($1::uuid[])`, [[atCut, atQc, atPack]])
+      expect(passes.map((pass) => pass.recordId).sort()).toEqual([atCut, atQc].sort())
+    } finally {
+      await replica(`UPDATE "InProcessCheck" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up: test done.' WHERE id = ANY($1::uuid[])`, [[atCut, atQc, atPack]])
+    }
+  })
+})
+
 describe('the walls: the floor still reaches no release, hold or lift; the database holds the pass', () => {
   it('a floor team leader with every pass right is refused the office release, the hold lift and the quality-hold release', async () => {
     const hold = await qualityHold('Bundle', bundle2())

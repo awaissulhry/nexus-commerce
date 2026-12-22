@@ -13,7 +13,7 @@ import { anywayReasonOf } from '../../confirm-row/anyway-reason'
 import { ConfirmLines, whyWords, type StyleChoice } from '../../confirm-row/view/ConfirmLines' // Session 2 PR 4: the ONE part that asks a line
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
-import { confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseSaidOf, textOrderOf } from '../confirm-model'
+import { confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseHintOf, promiseSaidOf, textOrderOf } from '../confirm-model'
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
@@ -63,6 +63,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
   const title = draftTitleOf(record.request, t)
   const why = confirm.why ?? []
   const wanted = record.request.requestedDate
+  const promiseHint = promiseHintOf(confirm.promise, wanted)
   // The act's held words, the first that holds: who may not write, a send running, the lines not read yet, the promised day, a line's need.
   const actHeld =
     model.writeHeld ??
@@ -151,7 +152,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
           <div className="fw-od-fields fw-od-two">
             {/* owr-s2-ov2a (BLOCKS A14): "No date yet" under the day — the order goes without a promised day (promised later on the order). */}
             <div>
-              <Field label={f('cf.promised')} error={promiseSaid ? f(promiseSaid) : undefined} hint={confirm.noDate ? f('cf.noDateHint') : undefined}>
+              <Field label={f('cf.promised')} error={promiseSaid ? f(promiseSaid) : undefined} hint={confirm.noDate ? f('cf.noDateHint') : promiseHint ? f(promiseHint) : undefined}>
                 <Input type="date" value={confirm.noDate ? '' : confirm.promise} min={model.today} disabled={confirm.noDate} onChange={(event) => actions?.onPromise?.(event.target.value)} aria-invalid={promiseSaid ? true : undefined} />
               </Field>
               <Checkbox checked={confirm.noDate} onChange={(event) => actions?.onNoDate?.(event.target.checked)} label={f('cf.noDate')} />

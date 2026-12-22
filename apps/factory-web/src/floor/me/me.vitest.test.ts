@@ -30,6 +30,8 @@ describe('owb-fl8 — Tell the office', () => {
     expect(suggestionHeld(draft, false, false)).toBe('anonOffline')
     expect(suggestionHeld(draft, false, true)).toBeNull()
     expect(word('tell.held.anonOffline')).toBe('A message without your name goes only when the network is there.')
+    // The office has no page that reads these notes yet: the words say what is true (kept), never that somebody got it.
+    expect(word('tell.sent')).toBe('Saved.')
     expect(SUGGESTION_KIND).toBe('floor.suggestion')
   })
 

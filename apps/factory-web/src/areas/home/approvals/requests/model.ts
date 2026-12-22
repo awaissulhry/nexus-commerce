@@ -1,6 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { StepUpModel } from '../../../admin/shared/model' // owr-s3-asks
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
+import type { OrderCommandActions, OrderCommandModel } from '../../../sales/orders/list/commands/model'
 import { BATCH_ANSWER_MAX } from '@nexus/factory-domain/production-brand/bulk'
 import { HOLD_LIFT_REASON_MAX } from '@nexus/factory-domain/production/holds/kinds'
 import { COUNTER_LIMITS } from '@nexus/factory-domain/sales/change-requests/counter'
@@ -429,8 +430,22 @@ export type RequestReviewModel =
       readonly choices?: ApplyChoices
       readonly tell?: TellTick
       readonly done?: DoneView | null
+      /** The customer asks to cancel the whole order: Accept opened the order's own Cancel window, filled in with their words (null: closed). */
+      readonly cancel?: OrderCommandModel | null
     })
   | (ReviewCommon & { readonly as: 'batch'; readonly batch: Loaded<readonly BrandRequest[]> })
+
+/**
+ * Accept of this ask opens the order's Cancel window first: the customer wants the WHOLE order cancelled, and a cancel has no way back —
+ * the person sees what stops it, what it changes and what it leaves behind before they say yes. An ask for some of its lines closes
+ * those lines (they can be opened again) and is accepted at once, as every other ask; so is one for an order of which some shipped (the
+ * plan says it: the rest is closed, nothing is cancelled).
+ */
+export const opensCancelFirst = (request: Pick<BrandRequest, 'kind' | 'wholeOrder' | 'answeredIn'>, plan: { readonly request: Pick<ApplyPlan['request'], 'cancelsOrder'> } | null = null): boolean =>
+  request.kind === 'CANCEL' && request.wholeOrder && request.answeredIn === 'SALES' && plan?.request.cancelsOrder !== false
+
+/** The reason the Cancel window starts with: the customer's own words, else the reason they picked (in the page's language), else none. */
+export const cancelWordsOf = (request: Pick<BrandRequest, 'note' | 'reasonWords'>, locale: Locale): string => request.note?.trim() || (request.reasonWords ? said(request.reasonWords, locale) : '')
 
 /** The window's actions (the container's; a design case passes none). */
 export interface RequestActions {
@@ -452,6 +467,8 @@ export interface RequestActions {
   onBatchConfirm?: () => void
   onCloseDialog?: () => void
   onRetry?: () => void
+  /** The Cancel window over a cancel ask: its own acts ("Cancel order" there is the ask's Accept). */
+  cancel?: OrderCommandActions
   /** An accepted pause opened later: Lift the hold (the follow-up dialog). */
   onLift?: (followUp: FollowUp) => void
   // ---- F-SA-241: the choices before Accept, the steps after it ----

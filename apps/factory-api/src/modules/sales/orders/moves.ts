@@ -308,9 +308,9 @@ export async function cancelOrderInCommand(
     readonly workOrders?: 'now' | 'later'
     readonly autoApply?: AutoApply
     /**
-     * owr-ov-a5 (BLOCKS A44; the override kit): the office's own cancel (cancelOrder) — its draft work orders are cancelled with it
-     * when the person passes CANCEL_DRAFT_WORK_ORDERS with a reason. Left out (the approver's no, a customer's cancel accepted): a
-     * draft work order stops the cancel, as before.
+     * owr-ov-a5 (BLOCKS A44; the override kit): the office's own cancel (cancelOrder), and its yes to a customer's cancel (accepted from
+     * the cancel's own window) — its draft work orders are cancelled with it when the person passes CANCEL_DRAFT_WORK_ORDERS with a
+     * reason. Left out (the approver's no): a draft work order stops the cancel, as before.
      */
     readonly drafts?: { readonly override: OverrideInput | null }
     /** gh-s1-cancel-requests: the customer's request whose accept cancels the order — answered by that accept, not closed here. */

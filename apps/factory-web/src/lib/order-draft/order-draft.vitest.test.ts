@@ -417,8 +417,9 @@ describe('owb-po3: the New order window', () => {
     expect(text).toContain('Race team kit for 2027')
     expect(text).toContain('3 lines · 42 pieces · 2 files · wanted for 12/12/2026')
     expect(html).toContain('<b>Now:</b> the factory reads your order.')
-    expect(html).toContain('<b>Until then</b> you can change everything: the lines, the files, the picture. After that a change is an ask.')
-    expect(text).not.toContain('take it back')
+    expect(html).toContain('<b>Until then</b> to change your order, press “Take it back” first. After that a change is an ask.')
+    // A sent order is only read: the words name the way to change it, never "you can change everything".
+    expect(text).not.toContain('change everything')
     expect(html).not.toMatch(/RQ-|SO-|order \d/)
     const message = textOf(body({ phase: 'sent', sent: { subject: 'Team jackets', lines: 0, pieces: '0', pieceCount: 0, wanted: null, openHref: null } }))
     expect(message).toContain('Sent as a message')

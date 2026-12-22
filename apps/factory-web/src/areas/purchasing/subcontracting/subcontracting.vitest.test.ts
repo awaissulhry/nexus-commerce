@@ -78,8 +78,10 @@ describe('subcontract orders: the saved views, the address, the tiles', () => {
     expect(actHeld(order('DRAFT'), 'send', warehouse)).toEqual({ key: 'held.send.draft', params: { status: '@statusIn.DRAFT' } })
     expect(actHeld(order('ISSUED'), 'send', warehouse)).toBeNull()
     expect(actHeld(order('AT_WORKSHOP'), 'cancel', buyer)).toEqual({ key: 'held.cancel.state', params: { status: '@statusIn.AT_WORKSHOP' } })
-    const issuedOut = order('ISSUED', { actions: { ...order('ISSUED').actions, cancel: 'Part of the kit or the pieces are out already; take them back first.' }, kitLines: order('AT_WORKSHOP').kitLines })
+    const issuedOut = order('ISSUED', { actions: { ...order('ISSUED').actions, cancel: 'Part of the kit or the pieces are out already, and what was sent cannot be called back in the app yet. Receive it instead.' }, kitLines: order('AT_WORKSHOP').kitLines })
     expect(actHeld(issuedOut, 'cancel', buyer)).toEqual({ key: 'held.out' })
+    // No act calls a sent piece back: the words name the one that exists (Receive), never "take them back".
+    expect(say(createTranslator('en', messagesFor('en', ['subcontracting']).subcontracting ?? {}), { key: 'held.out' })).toBe('Part of the kit or the pieces are out already. What was sent cannot be called back in the app yet: receive it instead.')
     expect(actHeld(order('ISSUED'), 'receive', warehouse)).toEqual({ key: 'held.receive.nothingOut', params: { status: '@statusIn.ISSUED' } })
     expect(actHeld(order('RECEIVED'), 'close', buyer)).toBeNull()
     const sentAll = order('AT_WORKSHOP', { kitLines: order('AT_WORKSHOP').kitLines.filter((line) => line.status !== 'PLANNED') })

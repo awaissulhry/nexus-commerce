@@ -46,7 +46,7 @@
     "cancel": {
       "state": "Only a draft or a sent order whose goods never left is cancelled; this one is {status}."
     },
-    "out": "Part of the kit or the pieces are out already: take them back first.",
+    "out": "Part of the kit or the pieces are out already. What was sent cannot be called back in the app yet: receive it instead.",
     "close": {
       "state": "The order closes once every piece is back; it is {status}."
     },

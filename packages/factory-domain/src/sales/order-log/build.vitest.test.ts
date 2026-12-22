@@ -150,3 +150,50 @@ describe('s2-sent-lines: the office puts a line back, or changes the number of p
     expect(valuesOf({ ...back, after: { seq: 2, line: null } })).toEqual({ from: null, to: null })
   })
 })
+
+describe('the office changes a confirmed order: the history says what, with the numbers, never "A change"', () => {
+  const amend = (changes: readonly object[], extra: object = {}) =>
+    row({ id: '0195f5d0-0000-7000-8000-0000000000d1', at: '2026-12-22T09:10:00.000Z', action: 'orders.amend', before: { netAmount: 90_000, lines: 2 }, after: { revision: 2, changes, netAmount: 150_000, ...extra } })
+  const change = (kind: string, seq: number, piecesBefore: number, piecesAfter: number) => ({ change: kind, lineId: LINE, seq, piecesBefore, piecesAfter })
+  const office = { ...base, door: 'office' as const, gate: { workerNamesOpen: true } }
+  const said = (entry: LogAuditRow) => {
+    const [out] = buildOrderLog([entry], office)
+    return [out!.action, out!.subject.kind, out!.subject.label, out!.from, out!.to]
+  }
+
+  it('one line: its pieces from → to, on its own line', () => {
+    expect(said(amend([change('CHANGED', 1, 3, 5)]))).toEqual(['PIECES_CHANGED', 'LINE', '1', { kind: 'COUNT', n: 3 }, { kind: 'COUNT', n: 5 }])
+    expect(said(amend([change('ADDED', 3, 0, 4)]))).toEqual(['LINES_ADDED', 'LINE', '3', null, { kind: 'TEXT', text: '× 4' }])
+    expect(said(amend([change('REMOVED', 2, 6, 0)]))).toEqual(['LINE_TAKEN_OUT', 'LINE', '2', { kind: 'TEXT', text: '× 6' }, null])
+    // Closed short after some left: its pieces went down, the line stays.
+    expect(said(amend([change('REMOVED', 2, 6, 2)]))).toEqual(['PIECES_CHANGED', 'LINE', '2', { kind: 'COUNT', n: 6 }, { kind: 'COUNT', n: 2 }])
+  })
+
+  it('many lines: the order\'s pieces when the row says them; without them (an older row) or with the same sum, the word alone', () => {
+    const two = [change('CHANGED', 1, 3, 5), change('CHANGED', 2, 9, 10)]
+    expect(said(amend(two, { pieces: { before: 20, after: 23 } })).slice(0, 2)).toEqual(['PIECES_CHANGED', 'ORDER'])
+    expect(said(amend(two, { pieces: { before: 20, after: 23 } })).slice(3)).toEqual([{ kind: 'COUNT', n: 20 }, { kind: 'COUNT', n: 23 }])
+    expect(said(amend(two)).filter((_, at) => at !== 2)).toEqual(['LINE_CHANGED', 'ORDER', null, null])
+    expect(said(amend([change('CHANGED', 1, 3, 5), change('CHANGED', 2, 9, 7)], { pieces: { before: 20, after: 20 } }))[0]).toBe('LINE_CHANGED')
+    expect(said(amend([change('ADDED', 3, 0, 4), change('ADDED', 4, 0, 1)])).slice(3)).toEqual([null, { kind: 'COUNT', n: 2 }])
+  })
+
+  it('a new price alone says "Line changed" and nothing of the money; no line at all: the order\'s own details', () => {
+    const priced = amend([change('CHANGED', 1, 3, 3)])
+    expect(said(priced)).toEqual(['LINE_CHANGED', 'LINE', '1', null, null])
+    expect(JSON.stringify(buildOrderLog([priced], office))).not.toMatch(/90_?000|150_?000|price|amount/i)
+    expect(said(amend([]))[0]).toBe('ORDER_CHANGED')
+  })
+
+  it('the rest of lines closed says how many pieces; a charge says its words, never its amount', () => {
+    const closed = row({ id: '0195f5d0-0000-7000-8000-0000000000d2', at: '2026-12-22T09:11:00.000Z', action: 'orders.closeLines', before: { status: 'PARTLY_SHIPPED' }, after: { status: 'PARTLY_SHIPPED', lines: [{ lineId: LINE, seq: 1, closedShortQuantity: 2 }, { lineId: LINE, seq: 2, closedShortQuantity: 3 }] } })
+    expect(said(closed).filter((_, at) => at !== 2)).toEqual(['LINES_CLOSED', 'ORDER', null, { kind: 'COUNT', n: 5 }])
+    const charge = row({ id: '0195f5d0-0000-7000-8000-0000000000d3', at: '2026-12-22T09:12:00.000Z', action: 'orders.addCharge', before: null, after: { label: 'Express', amount: '45.00' } })
+    expect(said(charge).filter((_, at) => at !== 2)).toEqual(['CHARGE_ADDED', 'ORDER', null, { kind: 'TEXT', text: 'Express' }])
+    expect(JSON.stringify(buildOrderLog([charge], office))).not.toContain('45.00')
+  })
+
+  it('the customer reads none of these rows: they stay the office\'s', () => {
+    expect(buildOrderLog([amend([change('CHANGED', 1, 3, 5)])], { ...base, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: ALPHA } })).toEqual([])
+  })
+})

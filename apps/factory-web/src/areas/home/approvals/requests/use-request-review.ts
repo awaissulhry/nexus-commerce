@@ -1,13 +1,20 @@
 'use client'
 
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import { useLocale } from '../../../../lib/i18n/provider'
+import { useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { getWorkOrder, updateWorkOrder } from '../../../production/_shared/api'
 import { liftProductionHold, listProductionHolds } from '../../../production/work-orders/daily/api'
+import { getOrder } from '../../../sales/orders/api'
+import { useOrderCommandDoor } from '../../../sales/orders/list/commands/use-order-command-door'
+import { abilitiesOf } from '../../../sales/orders/model'
 import { readProblem } from '../../../sales/quotes/problems'
 import type { Tone } from '../../../sales/quotes/model'
 import type { Loaded } from '../../../sales/quotes/record/record-model'
@@ -50,11 +57,13 @@ import {
   batchLinesOf,
   batchRefusalsOf,
   batchResultsOf,
+  cancelWordsOf,
   counterBodyOf,
   doneWordsOf,
   followUpOf,
   hasTwoAccepts,
   noticeFactsOf,
+  opensCancelFirst,
   type CounterDraft,
   type FollowUp,
   type RequestActions,
@@ -122,6 +131,7 @@ export const todayIn = (now: Date, timeZone: string = DEFAULT_TIME_ZONE): string
 
 export function useRequestReview(host: RequestReviewHost): { readonly model: RequestReviewModel | null; readonly actions: RequestActions; readonly busy: boolean; readonly refresh: () => void } {
   const { api, openId, openAs } = host
+  const locale = useLocale()
   const hostRef = useRef(host)
   hostRef.current = host
   const [record, setRecord] = useState<{ id: string; value: Loaded<RequestRecord> } | null>(null)
@@ -260,35 +270,72 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   }
   // ---- end F-SA-241
 
-  const accept = async (rushFloor: boolean, override?: OverrideInput) => {
-    if (!request || busy) return
+  /** Accept in Sales (an order's change, or its cancel): the answer, then the done view and what follows it. The API's refusal is thrown. */
+  const acceptInSales = async (about: BrandRequest, sent: { readonly reason?: string; readonly extraOutcome: ExtraOutcome | null; readonly override?: OverrideInput | undefined }) => {
+    const told = tellsNow(currentTell(), words)
+    // F-SA-241: the extra pieces' outcome chosen in the window goes with the Accept (B-SA-042); Stop now runs right after it.
+    const accepted = await acceptSales(api, about.id, { version: about.version, answer: words, ...(sent.reason ? { reason: sent.reason } : {}), extraOutcome: sent.extraOutcome, ...(sent.override ? { override: sent.override } : {}) })
+    setAnyway(null)
+    const notice: RequestNotice = { key: 'notice.requestAccepted', tone: 'success', request: noticeFactsOf(about), lines: doneWordsOf(accepted) }
+    const then = about.batch && about.batch.waiting > 1 && about.batchId ? about.batchId : null
+    // The plan after Accept: what was done, what each next step is now (its record named).
+    const after = await getApplyPlan(api, about.id).catch(() => null)
+    if (after && openId) setPlan({ id: openId, value: { status: 'ready', value: after } })
+    const known = plan?.id === openId && plan.value.status === 'ready' ? plan.value.value : null
+    const stops = stoppableOf(known).filter((workOrder) => choices.stops.includes(workOrder.id))
+    // F-OP-116 (R-17): what Accept already carried out is never applied again; B1: the applies first, the stops after.
+    const commands = doneCommandsOf(after, stops, (accepted.workOrders?.applied ?? []).map((entry) => entry.changeId))
+    setDone({ id: openId ?? about.id, then, notice: { key: notice.key, tone: notice.tone, lines: notice.lines ?? [] }, next: hostRef.current.doneNext ?? 'close', commands, states: {}, running: false })
+    hostRef.current.onReload()
+    // The request read again (it reads Accepted now); the done view stays over it.
+    void read()
+    if (told) void tellNow(about, words)
+    // Stop now: the holds go at once, each its own command, stopping at the first refusal — F-OP-116 (B1): after the changes this
+    // reader carries out now, so a hold never makes its own work order refuse them.
+    const stopNow = atAcceptOf(commands)
+    if (stopNow.length > 0) void run(stopNow)
+  }
+
+  // The whole order is asked to be cancelled: Accept opens the order's own Cancel window first; its "Cancel order" is this ask's yes.
+  const session = useOfficeSession()
+  const cancelDoor = useOrderCommandDoor(api, { can: abilitiesOf(session.permissions), prefix: companyPrefix(session.company?.code ?? ''), onDone: () => undefined })
+  const askCancel = async (about: BrandRequest) => {
+    if (busy) return
     setBusy(true)
     setProblem(null)
-    const tick = currentTell()
-    const told = tellsNow(tick, words)
+    try {
+      const order = await getOrder(api, about.orderId)
+      // Some of it shipped (the plan was not read): nothing is cancelled, this Accept closes the rest (those lines can be opened again).
+      if (order.status === 'PARTLY_SHIPPED') return await acceptInSales(about, { extraOutcome: choices.extraOutcome })
+      cancelDoor.open({ id: order.id, number: order.number }, 'cancel', {
+        customer: about.party.name,
+        words: cancelWordsOf(about, locale),
+        run: async (sent) => {
+          try {
+            await acceptInSales(about, sent)
+          } catch (error) {
+            // Said in the Cancel window; a request that moved on is read again under it.
+            if (!overrideWarningsOf(error)) failed(error)
+            throw error
+          }
+        },
+      })
+    } catch (error) {
+      failed(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const accept = async (rushFloor: boolean, override?: OverrideInput) => {
+    if (!request || busy) return
+    if (opensCancelFirst(request, plan?.id === openId && plan.value.status === 'ready' ? plan.value.value : null)) return askCancel(request)
+    setBusy(true)
+    setProblem(null)
+    const told = tellsNow(currentTell(), words)
     try {
       if (request.answeredIn === 'SALES') {
-        // F-SA-241: the extra pieces' outcome chosen in the window goes with the Accept (B-SA-042); Stop now runs right after it.
-        const accepted = await acceptSales(api, request.id, { version: request.version, answer: words, extraOutcome: choices.extraOutcome, ...(override ? { override } : {}) })
-        setAnyway(null)
-        const notice: RequestNotice = { key: 'notice.requestAccepted', tone: 'success', request: noticeFactsOf(request), lines: doneWordsOf(accepted) }
-        const then = request.batch && request.batch.waiting > 1 && request.batchId ? request.batchId : null
-        // The plan after Accept: what was done, what each next step is now (its record named).
-        const after = await getApplyPlan(api, request.id).catch(() => null)
-        if (after && openId) setPlan({ id: openId, value: { status: 'ready', value: after } })
-        const known = plan?.id === openId && plan.value.status === 'ready' ? plan.value.value : null
-        const stops = stoppableOf(known).filter((workOrder) => choices.stops.includes(workOrder.id))
-        // F-OP-116 (R-17): what Accept already carried out is never applied again; B1: the applies first, the stops after.
-        const commands = doneCommandsOf(after, stops, (accepted.workOrders?.applied ?? []).map((entry) => entry.changeId))
-        setDone({ id: openId ?? request.id, then, notice: { key: notice.key, tone: notice.tone, lines: notice.lines ?? [] }, next: hostRef.current.doneNext ?? 'close', commands, states: {}, running: false })
-        hostRef.current.onReload()
-        // The request read again (it reads Accepted now); the done view stays over it.
-        void read()
-        if (told) void tellNow(request, words)
-        // Stop now: the holds go at once, each its own command, stopping at the first refusal — F-OP-116 (B1): after the changes this
-        // reader carries out now, so a hold never makes its own work order refuse them.
-        const stopNow = atAcceptOf(commands)
-        if (stopNow.length > 0) void run(stopNow)
+        await acceptInSales(request, { extraOutcome: choices.extraOutcome, override })
       } else {
         const accepted = await acceptProduction(api, request.id, { version: request.version, answer: words, ...(hasTwoAccepts(request) ? { rushFloor } : {}) })
         const followUp = followUpOf(request.id, accepted)
@@ -400,6 +447,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const actions: RequestActions = {
     onWords: setWords,
     onAccept: (rushFloor) => void accept(rushFloor),
+    cancel: cancelDoor.actions,
     // owr-ov-b4 (BLOCKS B49): the same Accept, with the reason for the colour already cut.
     onAcceptAnyway: (override) => void accept(false, override),
     onCloseAnyway: () => setAnyway(null),
@@ -465,6 +513,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
             choices,
             tell: { ...tell, reach: request ? reachOf(request, portalGone) : tell.reach },
             done: done && done.id === openId ? done : null,
+            cancel: cancelDoor.model && cancelDoor.model.target.id === request?.orderId ? cancelDoor.model : null,
           }
         : { ...common, as: 'batch', batch: batch?.id === openId ? batch.value : { status: 'loading' } }
   return { model, actions, busy, refresh: () => void read() }

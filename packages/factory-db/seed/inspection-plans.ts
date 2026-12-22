@@ -34,7 +34,7 @@ import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the se
  *               brand P1; an older, inactive assignment of the jacket style to AQL-STD.
  *   plans       FIN-JACKET (final): v1 APPROVED, v2 a DRAFT; INC-LEATHER (incoming): v1 APPROVED; INL-FIRST (in-line): v1
  *               APPROVED. Written by the seed's office user, approved by another (the author never approves).
- *   rules       goods received → INC-LEATHER on every lot; bundle scanned → INL-FIRST, first piece; operation finished →
+ *   rules       goods received → INC-LEATHER on every lot; bundle scanned at sewing → INL-FIRST, first piece; operation finished →
  *               INL-FIRST on 10 % of operations.
  *   final       an OPEN final inspection of SEED-WO-0001 on FIN-JACKET v1 (SEED-INS-0009, AQL-STD, code letter A), its CE
  *               result and a chest measurement.
@@ -238,7 +238,7 @@ export async function seed(context: SeedContext): Promise<InspectionPlansSeed> {
       await tx.inspectionTrigger.createMany({
         data: [
           { id: firstId('inspection-plans:trigger:receipt'), companyId: companyA, sortOrder: 10, event: InspectionTriggerEvent.GOODS_RECEIPT, appliesTo: [{ kind: 'MATERIAL', value: itemId }], planId: planIds.incoming, frequency: InspectionFrequency.EVERY_LOT, ...by },
-          { id: id('inspection-plans:trigger:bundle'), companyId: companyA, sortOrder: 20, event: InspectionTriggerEvent.BUNDLE_SCAN, planId: planIds.inLine, frequency: InspectionFrequency.FIRST_PIECE, ...by },
+          { id: id('inspection-plans:trigger:bundle'), companyId: companyA, sortOrder: 20, event: InspectionTriggerEvent.BUNDLE_SCAN, appliesTo: [{ kind: 'OPERATION', value: id('product:operation:SEW') }], planId: planIds.inLine, frequency: InspectionFrequency.FIRST_PIECE, ...by },
           { id: id('inspection-plans:trigger:operation'), companyId: companyA, sortOrder: 30, event: InspectionTriggerEvent.OPERATION_FINISHED, planId: planIds.inLine, frequency: InspectionFrequency.PERCENT_OF_OPERATIONS, frequencyValue: 10, ...by },
         ],
       })

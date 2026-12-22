@@ -55,10 +55,11 @@ export function piecesByDepartmentOf(rows: readonly SheetRowRead[]): ReadonlyMap
 export const numberedDeptOf = (dept: Department, label: (no: number, name: string) => string): Department => ({ ...dept, shortName: label(dept.no, dept.shortName) })
 
 /**
- * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a reader of every order holds the orders' next acts ONLY —
- * today's queue (approvals, alerts, tasks, mentions) is read and drawn for a reader of no order, where it is the card's only content.
+ * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a person who does the orders' next acts holds these ONLY —
+ * today's queue (approvals, alerts, tasks, mentions) is read and drawn for everyone else, where it is the card's only content: a reader of
+ * no order, and one who reads the orders but may do none of their acts (Finance), whose card would else say that nothing needs them.
  */
-export const readsTodayQueue = (readsOrders: boolean): boolean => !readsOrders
+export const readsTodayQueue = (doesOrderActs: boolean): boolean => !doesOrderActs
 
 /**
  * L1 (the look of the next round 2026-12-18, row 0): the Baskets board's own right — its page's (Production › Baskets board,
@@ -100,6 +101,25 @@ export interface Need {
   readonly basket?: BasketProblem
 }
 const NEED_RANK: Readonly<Record<NeedKind, number>> = { confirm: 0, print: 1, problem: 2, ship: 3, labelHere: 4, labelWaits: 4 }
+/**
+ * The rights behind each card of "Needs you", any one of them: the ones its act asks on the order's page and on the server. Confirm: who
+ * manages the order. Print and start: its own right. A problem on the floor: who answers the floor's calls, and who manages the order (they
+ * ask the customer). How to ship: who plans or manages shipments; sending on from our warehouse: who manages them.
+ */
+const NEED_RIGHTS: Readonly<Record<NeedKind, readonly string[]>> = {
+  confirm: ['orders.manage'],
+  print: ['production.print.start'],
+  problem: ['production.calls.answer', 'orders.manage'],
+  ship: ['shipping.manage', 'shipping.plan'],
+  labelHere: ['shipping.manage'],
+  labelWaits: ['shipping.manage', 'shipping.plan'],
+}
+const mayDoNeed = (kind: NeedKind, permissions: readonly string[]): boolean => NEED_RIGHTS[kind].some((right) => permissions.includes(right))
+/** What needs THIS person: the cards whose act they may do. The tiles above still count every order. */
+export const needsOfReader = (needs: readonly Need[], permissions: readonly string[]): readonly Need[] => needs.filter((need) => mayDoNeed(need.kind, permissions))
+/** The person may do one act at least of the orders' cards (else the card holds today's queue: readsTodayQueue). */
+export const doesOrderActs = (permissions: readonly string[]): boolean => (Object.keys(NEED_RIGHTS) as NeedKind[]).some((kind) => mayDoNeed(kind, permissions))
+
 /** Its tone (the prototype's: blue · violet · red · emerald · slate). */
 export const NEED_TONE = { confirm: 'blue', print: 'violet', problem: 'red', ship: 'emerald', labelHere: 'slate', labelWaits: 'slate' } as const
 
@@ -174,6 +194,9 @@ export function basketsByDepartmentOf(columns: readonly { readonly department: {
 
 /** owr-s2-5 step 1 (O5 b; prototype office.js:51): "Last changes" = the 7 newest log lines across the orders the reader sees (ONE read). */
 export const LAST_CHANGES = 7
+
+/** The part a change is about, beside its noun: a basket's code as it is; a line of the order by its number, "Line 2", never a bare "2". */
+export const lastChangePartOf = (subject: LatestChange['subject'], lineWord: string): string | null => (subject.kind === 'LINE' && subject.label !== null && /^\d+$/.test(subject.label) ? `${lineWord} ${subject.label}` : subject.label)
 
 /**
  * Who a "Last changes" row names and its letters face, from the face ONLY (lib/change-log whoViewOf): a person by name (PERSON); a

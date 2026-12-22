@@ -36,6 +36,7 @@
   "tile": {
     "scrapToday": "Scrap today (pieces)",
     "reworkOpen": "Rework open",
+    "overLimit": "Over the limit: yes or no",
     "toApprove": "Lower quantities to approve",
     "recuts": "Replacements to cut",
     "downgraded": "Downgraded to second quality",
@@ -46,6 +47,7 @@
     "all": "Every row",
     "today": "Scrap today",
     "rework": "Rework open",
+    "overLimit": "Over the limit: yes or no",
     "approve": "Waiting for approval",
     "recuts": "Recuts to cut",
     "second": "Second quality"
@@ -262,6 +264,45 @@
     },
     "anyway": {
       "LOT_NOT_SAME_SHADE": "Lot {lot} is another shade than the bundle’s own lot: the new panels may not match."
+    }
+  },
+  "overLimit": {
+    "title": "Scrap over the limit",
+    "why": "One report scrapped more than the limit of {limit} pieces.",
+    "whyNoLimit": "One report scrapped more than the limit.",
+    "waits": "It waits for a yes or no of a leader. Until then nothing replaces it.",
+    "means": "Yes: it is scrap, and it can be replaced. No: it does not go on as scrap, and the numbers of the report must be corrected. Your answer counts for the whole report and cannot be changed later.",
+    "yes": "Yes, it is scrap",
+    "no": "No…",
+    "noGo": "Say no",
+    "noWhy": "Why not?",
+    "note": "Say why in a few words",
+    "noteFree": "A word about it (you may leave it empty)",
+    "becauseNote": "{reason}: {note}",
+    "state": {
+      "WAITING": "Waits",
+      "APPROVED": "Yes",
+      "REFUSED": "No"
+    },
+    "reason": {
+      "REWORK_INSTEAD": "It can be repaired",
+      "WRONG_COUNT": "The count is wrong",
+      "WRONG_REASON": "The reason is wrong",
+      "OTHER": "Something else"
+    },
+    "held": {
+      "reason": "Pick why not.",
+      "note": "Say why in a few words."
+    },
+    "notice": {
+      "yes": "Basket {bundle} ({number}): the scrap is accepted.",
+      "no": "Basket {bundle} ({number}): the scrap is refused. Correct the numbers of its report."
+    },
+    "problem": {
+      "own": "You reported this scrap: another person says yes or no.",
+      "answered": "Somebody answered already.",
+      "corrected": "The report was undone or corrected meanwhile: nothing waits any more.",
+      "closed": "The work order is over: nothing waits any more."
     }
   },
   "notice": {

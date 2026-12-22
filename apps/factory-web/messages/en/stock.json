@@ -156,7 +156,6 @@
     "noReverse": "Your role may not reverse moves.",
     "isReversal": "This move is itself a reversal.",
     "alreadyReversed": "Already reversed.",
-    "fromPickList": "An issue or a return is reversed from its work order's pick list.",
     "fromReceipt": "A receipt's moves are reversed with the whole receipt (Warehouse › Receipts).",
     "opening": "Opening stock is corrected with an adjustment, never reversed.",
     "offline": "Offline: changes wait until the connection is back."

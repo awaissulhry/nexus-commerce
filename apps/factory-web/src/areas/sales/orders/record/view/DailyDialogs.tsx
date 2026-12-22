@@ -265,10 +265,15 @@ function ImpactList({ title, items, order, model, tone, draftsGo = false }: { ti
   )
 }
 
-export function CancelDialog({ order, model, actions }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions } /* F-CP-108: type only */) {
+/**
+ * Cancel order. `asked`: opened to answer the customer's own ask (Approvals and every door of the request window) — it says who asked,
+ * the reason starts with their words, and "Cancel order" is the yes to the ask. The number is not typed again: the customer asked for
+ * this order by name, and the person pressed Accept to come here.
+ */
+export function CancelDialog({ order, model, actions, asked = null }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions; asked?: { readonly customer: string } | null } /* F-CP-108: type only */) {
   const t = useT('orders')
   const [reason, setReason] = useState(model.draft?.reason ?? '')
-  const [typed, setTyped] = useState(model.draft?.typed ?? '')
+  const [typed, setTyped] = useState(asked ? order.number : (model.draft?.typed ?? ''))
   const part = model.cancelCheck
   const check = part?.value ?? null
   const locale = useLocale()
@@ -302,6 +307,7 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
     const nothing = check.impact.touches.length === 0 && check.impact.leavesBehind.length === 0 && check.impact.blocks.length === 0
     body = (
       <>
+        {asked && goes && <Banner tone="info" title={t('cancel.asked', { customer: asked.customer })} />}
         {!goes && <Banner tone="danger" title={t('cancel.blocked')} />}
         {/* owr-s2-a40a44 (BLOCKS A44): only its draft work orders stop it — Cancel order asks why, then cancels them with the order. */}
         {cancelDraftsOnly(check) && <Banner tone="warning" title={t('cancel.draftsOnly')} />}
@@ -319,7 +325,7 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
               <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={1000} />
             </Field>
             {/* The DS ConfirmPhraseField (B-W2b-18): the number as written, its state in the person's language. */}
-            <ConfirmPhraseField phrase={order.number} value={typed} onChange={setTyped} />
+            {!asked && <ConfirmPhraseField phrase={order.number} value={typed} onChange={setTyped} />}
           </>
         )}
         {/* F-OO-110 (B-OO-003): a waiting order's cancel takes back the yes asked on it (the API withdraws it in the same command). */}

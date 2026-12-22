@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
+import { piecesKept } from '@nexus/factory-domain/sales/orders/orders'
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { noteWithoutSizeAsked, noteWithSizeAsked, sizeAskedIn, sizeWordsStay, type CustomSizeRow } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
@@ -1026,6 +1027,8 @@ export async function amendInCommand(
       amendmentId,
       revision,
       changes: plan.diff.lines.map((line) => ({ change: line.change, lineId: newIds.get(line.lineId) ?? line.lineId, seq: line.seq, piecesBefore: line.piecesBefore, piecesAfter: line.piecesAfter })),
+      // The order's pieces before and after (a charge has none; less what was closed short), so the history says "12 → 15" for many lines.
+      pieces: { before: orderPiecesOf(plan.before), after: orderPiecesOf(after) },
       removedLineIds: plan.removed,
       // B-OP-014
       ...(plan.closing.length > 0 ? { closedLines: plan.closing.map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity })), reducesDone } : {}),
@@ -1061,6 +1064,9 @@ export async function amendInCommand(
   const lineChanges = plan.diff.lines.map((line) => ({ change: line.change, lineId: newIds.get(line.lineId) ?? line.lineId }))
   return { amendmentId, changedLineIds, lineChanges, before, workOrders, chargeLineId }
 }
+
+/** The pieces a snapshot of the order still asks for. */
+const orderPiecesOf = (snapshot: OrderSnapshot): number => snapshot.lines.reduce((sum, line) => (isGoodsLine(line) ? sum + piecesKept(line.quantity, line.closedShortQuantity) : sum), 0)
 
 /** owb-of-f1a: the quiet line of each kind of line change (factory-domain threads/quiet-lines QUIET_LINE_KEYS). */
 const QUIET_OF_CHANGE: Readonly<Record<LineChangeKind, QuietLineKey>> = Object.freeze({ ADDED: 'quiet.lineAdded', CHANGED: 'quiet.lineChanged', REMOVED: 'quiet.lineTakenOut' })

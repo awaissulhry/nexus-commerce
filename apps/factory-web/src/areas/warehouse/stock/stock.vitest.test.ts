@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,6 +9,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { canFor, COLOURS, ITEMS, ledgerRow, LOCATIONS, LOTS, named, SITE, stockRow, uid } from '../../_shared/stock/fixtures'
+import { isWorkOrderMove, reverseHeldKey } from '../../_shared/stock/model'
 import { designScreen as movesScreen } from '../moves/fixtures'
 import { adjustKeyOf, explainsFigure, ledgerQueryOf, mirrorOf, movesAddressOf, movesQueryString, MOVE_BAR, MOVE_TILES, PERIODS, reverseProblemKey, runningBalances, tileActive, tileCount, tileFilter, writeOffHeldKey } from '../moves/model'
 import { adjustBody, adjustChecks, adjustPreview, adjustProblemKey, blankDraft, typedDecimal, type AdjustTarget } from './adjust/model'
@@ -271,8 +273,34 @@ describe('Movements: the address, the query, the running balance, the reversal',
     expect(mirrorOf(move)).toMatchObject({ from: move.to, to: move.from, baseQuantity: move.baseQuantity })
     expect(reverseProblemKey('conflict', 'conflict', true)).toBe('rev.problem.used')
     expect(reverseProblemKey('conflict', 'invalid_state', false)).toBe('rev.problem.notNow')
+    // The work order's own reversal says why: a hide cut already, reversed meanwhile.
+    expect(reverseProblemKey('conflict', 'conflict', true, 'ALREADY_CUT')).toBe('rev.problem.cut')
+    expect(reverseProblemKey('conflict', 'conflict', true, 'REVERSED_ALREADY')).toBe('rev.problem.changed')
     expect(adjustKeyOf(movesAddressOf(params('site=s&item=i&lot=l')), null)).toMatchObject({ siteId: 's', itemId: 'i', lotId: 'l' })
     expect(adjustKeyOf(movesAddressOf(null), move)).toMatchObject({ siteId: SITE.id, itemId: ITEMS.leather.id, locationId: LOCATIONS.cutting.id })
+  })
+})
+
+describe('an older issue or return is reversed from Movements', () => {
+  it('Reverse is open on an issue, a return and a part of a hide that came back; never on a reversal, one reversed already, a receipt or an opening', () => {
+    const can = { reverse: true }
+    for (const reason of ['ISSUE', 'RETURN', 'REMNANT'] as const) {
+      const move = ledgerRow(1, { reason })
+      expect(isWorkOrderMove(move), reason).toBe(true)
+      expect(reverseHeldKey(move, can), reason).toBeNull()
+      expect(reverseHeldKey({ ...move, reversedById: uid('9999', 9) }, can), reason).toBe('held.alreadyReversed')
+      expect(reverseHeldKey(move, { reverse: false }), reason).toBe('held.noReverse')
+    }
+    expect(reverseHeldKey(ledgerRow(1, { reason: 'RECEIPT' }), can)).toBe('held.fromReceipt')
+    expect(reverseHeldKey(ledgerRow(1, { reason: 'OPENING' }), can)).toBe('held.opening')
+    expect(isWorkOrderMove(ledgerRow(1, { reason: 'TRANSFER' }))).toBe(false)
+  })
+
+  it('it asks the work order\'s own reversal (it checks what is cut of a hide), every other move the ledger\'s', () => {
+    const page = readFileSync(new URL('../moves/MovesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('(isWorkOrderMove(current.move) ? reversePicked : reverseMove)(api, current.move.id,')
+    const api = readFileSync(new URL('../../_shared/stock/api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('`/inventory/picking/moves/${seg(moveId)}/reverse`')
   })
 })
 

@@ -263,7 +263,7 @@
     "sendGroup": "Send",
     "withName": "Send with my name",
     "withoutName": "Send without my name",
-    "sent": "The office got it.",
+    "sent": "Saved.",
     "held": {
       "kind": "First tap what it is about.",
       "empty": "Say it in a few words or a voice note.",

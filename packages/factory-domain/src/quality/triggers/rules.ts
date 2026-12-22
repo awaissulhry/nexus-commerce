@@ -242,6 +242,19 @@ export function ruleProblems(draft: RuleDraft): Issue[] {
   return problems
 }
 
+/** Does a first-piece rule say at which step: an operation among its own chips, or among its plan's "Applies to". */
+export const namesItsStep = (chips: readonly Chip[], planChips: readonly Chip[]): boolean => [...chips, ...planChips].some((chip) => chip.kind === 'OPERATION')
+
+/**
+ * A first piece is checked at one step. A rule that names none asks for one at EVERY step, and each of them stops the order until
+ * somebody lets it go on. So a rule that is on must name its step (path `appliesTo`); switched off it opens nothing and may wait.
+ * A rule kept from before goes on as it is until somebody changes it: only a new rule, a changed one and a switch-on ask this.
+ */
+export function firstPieceStepProblem(rule: { readonly frequency: Frequency; readonly active: boolean; readonly appliesTo: readonly Chip[]; readonly planAppliesTo: readonly Chip[] }): Issue | null {
+  if (rule.frequency !== 'FIRST_PIECE' || !rule.active || namesItsStep(rule.appliesTo, rule.planAppliesTo)) return null
+  return { path: 'appliesTo', message: 'Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.' }
+}
+
 /** A new order of the company's rules: every rule once, nothing else (paths `order/<i>`). */
 export function orderProblems(ids: readonly string[], existing: readonly string[]): Issue[] {
   const problems: Issue[] = []
@@ -410,6 +423,8 @@ export const SKIP_REASONS = [
   'ALREADY_OPEN',
   'FIRST_PIECE_DONE',
   'FIRST_PIECE_LATE',
+  // The team leader (or quality) let the work order go on without its first piece: no later step asks for one again.
+  'FIRST_PIECE_PASSED',
   'NO_APPROVED_VERSION',
   'NO_SERIES',
   'LOT_NOT_COUNTED',
@@ -433,6 +448,11 @@ export function skipWords(reason: SkipReason, facts: { readonly subject: string;
       return w(
         `${facts.subject}: la produzione era andata avanti (${facts.count ?? 0} pacchi scansionati all'operazione) prima che la regola potesse fermarla; il primo capo si controlla prima, quindi non è stato aperto.`,
         `${facts.subject}: the run had gone on (${facts.count ?? 0} bundles scanned at the operation) before the rule could hold it; a first piece is checked before the run, so none was opened.`,
+      )
+    case 'FIRST_PIECE_PASSED':
+      return w(
+        `${facts.subject}: qualcuno ha già lasciato andare avanti l'ordine di lavoro senza il primo capo; vale per tutto l'ordine di lavoro, quindi non se ne chiede un altro.`,
+        `${facts.subject}: somebody already let the work order go on without its first piece; that counts for the whole work order, so no other one is asked.`,
       )
     case 'NO_APPROVED_VERSION':
       return w(`Il piano ${facts.plan ?? ''} non ha una versione approvata: nessun controllo aperto per ${facts.subject}.`, `Plan ${facts.plan ?? ''} has no approved version: no check opened for ${facts.subject}.`)

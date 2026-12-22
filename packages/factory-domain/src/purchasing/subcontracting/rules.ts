@@ -208,19 +208,21 @@ export function issueChecks(facts: OrderFacts, options: { readonly supplierOverr
   return { hard, warnings }
 }
 
+/** What left for the workshop has no way back in the app but its receipt: the words say so, and what to do. */
+const SENT_OUT_WORDS = 'Part of the kit or the pieces are out already, and what was sent cannot be called back in the app yet. Receive it instead.'
 const somethingOut = (facts: Pick<OrderFacts, 'operations' | 'kitLines'>): boolean => facts.kitLines.some((line) => line.status === 'SENT') || facts.operations.some((operation) => operation.piecesSent > 0)
 
 /** Why an issued order cannot go back to draft now (empty: it can). */
 export function reopenProblems(facts: Pick<OrderFacts, 'status' | 'operations' | 'kitLines'>): string[] {
   if (facts.status !== 'ISSUED') return [`The order is ${statusWords(facts.status)}; only an issued order goes back to draft.`]
-  if (somethingOut(facts)) return ['Part of the kit or the pieces are out already; take them back first.']
+  if (somethingOut(facts)) return [SENT_OUT_WORDS]
   return []
 }
 
 /** Why the order cannot be cancelled now (empty: it can). */
 export function cancelProblems(facts: Pick<OrderFacts, 'status' | 'operations' | 'kitLines'>): string[] {
   if (facts.status !== 'DRAFT' && facts.status !== 'ISSUED') return [`The order is ${statusWords(facts.status)}; only a draft or an issued order whose goods never left is cancelled.`]
-  if (somethingOut(facts)) return ['Part of the kit or the pieces are out already; take them back first.']
+  if (somethingOut(facts)) return [SENT_OUT_WORDS]
   return []
 }
 

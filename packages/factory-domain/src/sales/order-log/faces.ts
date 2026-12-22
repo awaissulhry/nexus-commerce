@@ -185,6 +185,16 @@ export const STEP_ACTIONS: ReadonlySet<string> = new Set([STEP_SET_ACTION, STEP_
 export const DESIGNERS_SHARE_ACTION = 'brandPrivacy.share'
 export const DESIGNERS_STOP_ACTION = 'brandPrivacy.stop'
 
+/**
+ * A confirmed order changed by the office: its lines or its own details (api sales/orders/amend.ts; after { changes: [{ change, seq,
+ * piecesBefore, piecesAfter }], pieces: { before, after } }). ONE audit action, several words: ./build amendedRow reads which.
+ */
+export const AMEND_ACTION = 'orders.amend'
+/** What is left of lines will not be made, and such lines opened again (api sales/orders/close-lines.ts); a charge put on the order. */
+export const LINES_CLOSED_ACTION = 'orders.closeLines'
+export const LINES_REOPENED_ACTION = 'orders.reopenLines'
+export const CHARGE_ADDED_ACTION = 'orders.addCharge'
+
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
   'DRAFT_STARTED',
@@ -258,6 +268,12 @@ export const ORDER_LOG_ACTIONS = [
   // N22: what the designers see of this order, shared and stopped by the customer's Admin — on the customer's ALLOW-list.
   'DESIGNERS_SHARED',
   'DESIGNERS_STOPPED',
+  // The office's change of a confirmed order: the pieces from → to, or the order's own details. Office words (not on the ALLOW-list).
+  'PIECES_CHANGED',
+  'ORDER_CHANGED',
+  'LINES_CLOSED',
+  'LINES_REOPENED',
+  'CHARGE_ADDED',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -331,6 +347,12 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   // N22: icons the log already draws (LOG_ICONS): no new icon.
   DESIGNERS_SHARED: 'users',
   DESIGNERS_STOPPED: 'lock',
+  // Icons the log already draws (LOG_ICONS): no new icon.
+  PIECES_CHANGED: 'pencil-line',
+  ORDER_CHANGED: 'pencil',
+  LINES_CLOSED: 'list-minus',
+  LINES_REOPENED: 'undo-2',
+  CHARGE_ADDED: 'tag',
   OTHER: 'history',
 })
 
@@ -431,6 +453,11 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // N22
   [DESIGNERS_SHARE_ACTION]: 'DESIGNERS_SHARED',
   [DESIGNERS_STOP_ACTION]: 'DESIGNERS_STOPPED',
+  // One change of one line says it by its own word (./build amendedRow): this is the word when nothing more is known of it.
+  [AMEND_ACTION]: 'LINE_CHANGED',
+  [LINES_CLOSED_ACTION]: 'LINES_CLOSED',
+  [LINES_REOPENED_ACTION]: 'LINES_REOPENED',
+  [CHARGE_ADDED_ACTION]: 'CHARGE_ADDED',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own

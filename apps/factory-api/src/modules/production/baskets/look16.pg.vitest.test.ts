@@ -252,6 +252,29 @@ describe('owr-s5-43 step 2 (look F2 (1)) — NEED TO KNOW: the lists hold only t
     expect(read.basket.team).toMatchObject({ id: A.teamB })
   })
 
+  it('it waits for hands: Omar\'s home says one basket of another team waits here, a number and nothing of it; the team leader sees the basket itself', async () => {
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    expect(home.otherTeam).toBe(1)
+    expect(JSON.stringify(home)).not.toContain(await codeOf(A.bundle2))
+    expect((await ok('lead', 'GET', '/production/baskets/home')).otherTeam).toBe(0)
+  })
+
+  it('a basket of a restricted order is not counted (need to know), nor one whose order is on hold (it cannot be taken up now)', async () => {
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order.id])
+    try {
+      expect((await ok('worker', 'GET', '/production/baskets/home')).otherTeam).toBe(0)
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order.id])
+    }
+    await replica(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "holdReason" = 'Made-up: a question', "heldAt" = now() WHERE id = $1`, [A.wo1])
+    try {
+      expect((await ok('worker', 'GET', '/production/baskets/home')).otherTeam).toBe(0)
+    } finally {
+      await replica(`UPDATE "WorkOrder" SET status = "heldFromStatus", "heldFromStatus" = NULL, "holdReason" = NULL, "heldAt" = NULL WHERE id = $1`, [A.wo1])
+    }
+    expect((await ok('worker', 'GET', '/production/baskets/home')).otherTeam).toBe(1)
+  })
+
   it('Tilde\'s "My team": the team home and the board\'s team scope hold no basket of Line 2 team; "Whole floor" still shows it', async () => {
     const team = await ok('lead', 'GET', '/production/baskets/team')
     expect(teamIds(team)).not.toContain(A.bundle2)
@@ -294,6 +317,7 @@ describe('owr-s5-43 step 2 (look F2 (1)) — NEED TO KNOW: the lists hold only t
     const taken = await call('worker', 'POST', `/production/baskets/${A.bundle2}/help-take`, { clientEventId: key }, key)
     expect(taken.statusCode, taken.body).toBe(201)
     expect(homeIds(await ok('worker', 'GET', '/production/baskets/home'))).toContain(A.bundle2)
+    expect((await ok('worker', 'GET', '/production/baskets/home')).otherTeam).toBe(0)
     expect((await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)).restricted).toBeNull()
   })
 

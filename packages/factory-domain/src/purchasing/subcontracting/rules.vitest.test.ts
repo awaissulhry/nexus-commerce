@@ -138,7 +138,7 @@ describe('issue, back to draft, cancel, close: in words', () => {
   })
   it('takes an issued order back, or cancels it, only while nothing is out', () => {
     expect(reopenProblems(facts({ status: 'ISSUED' }))).toEqual([])
-    expect(reopenProblems(facts({ status: 'ISSUED', kitLines: [{ status: 'SENT' }] }))[0]).toContain('out already')
+    expect(reopenProblems(facts({ status: 'ISSUED', kitLines: [{ status: 'SENT' }] }))).toEqual(['Part of the kit or the pieces are out already, and what was sent cannot be called back in the app yet. Receive it instead.'])
     expect(cancelProblems(facts({ status: 'ISSUED', operations: [{ seq: 10, pieces: 5, pricePerPiece: '4', piecesSent: 2 }] }))[0]).toContain('out already')
     expect(cancelProblems(facts({ status: 'AT_WORKSHOP' }))[0]).toContain('at the workshop')
     expect(cancelProblems(facts())).toEqual([])

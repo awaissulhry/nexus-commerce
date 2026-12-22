@@ -21,11 +21,13 @@ import {
   appliesChanges,
   appliesDraftOf,
   approveHeld,
+  asksEveryStep,
   bandPrimary,
   checkBody,
   checksProblems,
   chipsProblems,
   editHeld,
+  heldProblemsOf,
   newCheck,
   plansCan,
   printAskOf,
@@ -231,9 +233,32 @@ describe('AQL profiles and the rules: one save per tab', () => {
     expect(ruleProblems({ ...drafts[0]!, event: 'PACKING' }, events, plans).map((entry) => entry.key)).toEqual(['rules.planStage'])
     expect(ruleProblems({ ...drafts[0]!, dueHours: 0 }, events, plans).map((entry) => entry.key)).toEqual(['rules.dueHoursRange'])
     expect(ruleProblems({ ...drafts[0]!, dueHours: 8 }, events, plans)).toEqual([])
-    expect(ruleProblems({ ...drafts[1]!, chips: [{ kind: 'MATERIAL', value: 'x', label: 'x' }] }, events, plans).map((entry) => entry.key)).toEqual(['rules.chipKind'])
+    expect(ruleProblems({ ...drafts[1]!, frequency: 'EVERY_LOT', chips: [{ kind: 'MATERIAL', value: 'x', label: 'x' }] }, events, plans).map((entry) => entry.key)).toEqual(['rules.chipKind'])
     expect(ruleProblems({ ...drafts[2]!, active: true, planId: PLAN_ROWS[1]!.id }, events, plans).map((entry) => entry.key)).toEqual(['rules.noApproved'])
     expect(ruleProblems({ ...drafts[2]!, active: false, planId: PLAN_ROWS[1]!.id }, events, plans)).toEqual([])
+  })
+})
+
+describe('a first-piece rule names its step', () => {
+  const events = RULES_ANSWER.events.map((entry) => ({ event: entry.event, available: entry.available, stages: entry.stages, frequencies: entry.frequencies.map((item) => item.frequency), chipKinds: entry.chipKinds }))
+  const plans = PLAN_ROWS.map((row) => ({ id: row.id, stage: row.stage, approved: !!row.approved }))
+  // The demo's second rule is one from before: on, first piece, and no step.
+  const old = ruleDraftOf(RULES_ANSWER.rules[1]!)
+  const step = { kind: 'OPERATION' as const, value: 'sew', label: 'Sew' }
+
+  it('a new rule, a changed one and a switch-on ask for it; an operation, its own or its plan’s, answers', () => {
+    expect(ruleProblems({ ...old, id: null }, events, plans)).toEqual([expect.objectContaining({ path: 'appliesTo', key: 'rules.stepNeeded' })])
+    expect(ruleProblems({ ...old, chips: [step] }, events, plans)).toEqual([])
+    expect(ruleProblems(old, events, plans.map((plan) => ({ ...plan, namesStep: plan.id === old.planId })))).toEqual([])
+    expect(ruleProblems({ ...old, active: false }, events, plans)).toEqual([])
+    expect(heldProblemsOf({ ...old, dueHours: 8 }, true, events, plans).map((entry) => entry.key)).toEqual(['rules.stepNeeded'])
+  })
+
+  it('one kept from before holds no Save while nobody changes it, and the page says what to do', () => {
+    expect(heldProblemsOf(old, false, events, plans)).toEqual([])
+    expect(asksEveryStep(old, plans)).toBe(true)
+    expect(asksEveryStep({ ...old, chips: [step] }, plans)).toBe(false)
+    expect(asksEveryStep({ ...old, frequency: 'EVERY_LOT' }, plans)).toBe(false)
   })
 })
 

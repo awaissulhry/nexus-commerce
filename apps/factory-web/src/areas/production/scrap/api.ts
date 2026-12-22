@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ScrapRowView } from '@nexus/factory-domain/production/scrap/rules' // N33
+import { SCRAP_APPROVAL_STATES, SCRAP_REFUSAL_REASONS, type ScrapRefusalReason } from '@nexus/factory-domain/production/scrap/approval'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { WORK_ORDER_STATUSES } from '../_shared/api'
@@ -76,10 +77,12 @@ export const scrapRowSchema = z.object({
   mixedCustomers: z.boolean().optional(),
   /** N33: garments of this scrap sent to second quality already (the API's figure: those rows may not be on the screen). */
   downgraded: z.number().optional(),
+  /** Its report scrapped more than the site's limit: it waits for a yes or no, or has its answer (null or absent: no answer needed). */
+  approval: z.object({ state: z.enum(SCRAP_APPROVAL_STATES), limit: z.number().nullable(), reason: z.enum(SCRAP_REFUSAL_REASONS).nullable(), note: z.string().nullable() }).nullable().optional(),
 })
 export type ScrapRow = z.infer<typeof scrapRowSchema>
 
-export const scrapTilesSchema = z.object({ scrapToday: z.number(), reworkOpen: z.number(), recutsToCut: z.number(), reductionsToApprove: z.number() })
+export const scrapTilesSchema = z.object({ scrapToday: z.number(), reworkOpen: z.number(), recutsToCut: z.number(), reductionsToApprove: z.number(), /** reports over the limit that wait for a yes or no */ waitingApproval: z.number().optional() })
 export type ScrapTiles = z.infer<typeof scrapTilesSchema>
 
 const scrapSchema = z.object({ rows: z.array(scrapRowSchema), tiles: scrapTilesSchema })
@@ -91,11 +94,13 @@ export interface ScrapAsk {
   readonly f?: string | undefined
   readonly view?: ScrapRowView | undefined
   readonly q?: string | undefined
+  /** Only the reports over the limit that wait for a yes or no. */
+  readonly approval?: 'WAITING' | undefined
 }
 
 /** The newest rows (at most `limit`) that the ask keeps, with the tiles under the same bar. */
 export function getScrap(api: ApiClient, ask: ScrapAsk, limit = 500, signal?: AbortSignal): Promise<ScrapPage> {
-  return api.get('/production/scrap', { query: { from: ask.from ?? undefined, limit, f: ask.f, view: ask.view, q: ask.q }, schema: scrapSchema, signal })
+  return api.get('/production/scrap', { query: { from: ask.from ?? undefined, limit, f: ask.f, view: ask.view, q: ask.q, approval: ask.approval }, schema: scrapSchema, signal })
 }
 
 /** The lower-quantity requests waiting for a decision (their version and who asked: never the one who decides). */
@@ -129,6 +134,19 @@ export function approveReduction(api: ApiClient, id: string, body: { version: nu
 /** production.scrap.approve: refused, with a note that says why. */
 export function refuseReduction(api: ApiClient, id: string, body: { version: number; note: string }, idempotencyKey = newIdempotencyKey()) {
   return api.post(`/production/replacements/${encodeURIComponent(id)}/refuse`, { body, schema: z.object({ replacement: replacementSchema }), idempotencyKey })
+}
+
+/** The answer to a report over the site's limit: yes, or no with its reason (`OTHER` with words too). */
+export type OverLimitAnswer = { readonly yes: true } | { readonly yes: false; readonly reason: ScrapRefusalReason; readonly note: string }
+
+/** production.scrap.overLimit: yes or no to ONE report's scrap over the limit (every reason of it), once, never by who reported it. */
+export function answerOverLimit(api: ApiClient, scanId: string, answer: OverLimitAnswer, idempotencyKey = newIdempotencyKey()) {
+  const note = answer.yes ? '' : answer.note.trim()
+  return api.post(`/production/scrap/over-limit/${encodeURIComponent(scanId)}/${answer.yes ? 'approve' : 'refuse'}`, {
+    body: answer.yes ? {} : { reason: answer.reason, ...(note ? { note } : {}) },
+    schema: z.object({ scanId: z.string() }),
+    idempotencyKey,
+  })
 }
 
 // ---- B-W2b-126: second quality (MES-133) and the repair station (MES-132) ----------------------------------------------------

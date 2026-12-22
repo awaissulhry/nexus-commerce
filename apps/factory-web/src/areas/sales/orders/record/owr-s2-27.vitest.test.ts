@@ -184,7 +184,7 @@ describe('owr-s2-27 step 5: the Confirm window as the design — the promise not
   it('the note: its first sentence bold, then "…on the order: Production › “Change the promise…”." (no "tab"), a plain box', () => {
     const f = flowWordsFor('en', 'office')
     expect(f('owr.confirm.promiseNoteHead')).toBe('You promise this day. The customer sees it.')
-    expect(f('owr.confirm.promiseNote')).toBe('The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”.')
+    expect(f('owr.confirm.promiseNote')).toBe('Change it here now, or later on the order: Production › “Change the promise…”.')
     for (const locale of LOCALES) for (const key of ['owr.confirm.promiseNoteHead', 'owr.confirm.promiseNote']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
     expect(String(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('scheda')
     const view = read('../draft/view/ConfirmOrderWindowView.tsx')

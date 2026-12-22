@@ -45,6 +45,9 @@ import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designCh
  * hold only what their basket read opens — another team's basket (the basket read's OTHER_TEAM: the reader's team today and the
  * basket's team, store basketTeamOf, differ) is left out unless it was given to them by name ("Help: take it"); it is reached by its
  * card or a scan (the one card + "Help: take it", unchanged). A worker in no team, a basket with no team, the team leader: as before.
+ * `otherTeam` is the one thing the home says of them: HOW MANY of them wait in this department for hands (nobody works on them, nobody was
+ * given them today, not on hold, not of a restricted order). A number only: no basket, no order, no customer, no team. The worker scans the
+ * card of the basket they see, and "Help: take it" stands on it.
  *
  * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, row 1): each row also says what the basket is (`label`, `pieces`: the product's
  * name, its pieces when not one garment), who holds it now (`worker`: a name only where the site names workers — scanSubject
@@ -107,13 +110,14 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const since = new Date(now.getTime() - DAY_MS)
     const siteCalls = await readCalls(db, { siteId: context.siteId, bundleId: { not: null }, OR: [{ status: { in: [...IN_CALLS] } }, { solvedAt: { gte: since } }] }, 200)
     // S5 N25 (G1): what was given to this worker TODAY (dispatch/gives.ts; a give of another day opens nothing and is on no list).
-    const gives = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now), context.actorId)
+    const today = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now))
+    const gives = today.filter((row) => row.workerId === context.actorId)
     const stationId = await deviceStationOf(db, context.deviceId)
     const scanSubject = await scanSubjectFor(db, context.siteId)
     // owr-s5-43 step 2: the reader's team today, as the basket read reads it (./read.ts: a site that names workers; the team leader sees
     // every team's basket, so theirs is not read).
     const workerTeam = !lead && scanSubject === 'WORKER' ? await teamOfWorker(db, context.actorId, new Date(`${businessDate(now, await siteTimeZone(db, context.siteId))}T00:00:00.000Z`)) : null
-    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, stationId, scanSubject, held, workerTeam }
+    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -153,13 +157,18 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !opened.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
   const shown = listed.filter((entry) => !hiddenFrom(entry.bundle))
 
+  // The baskets of another team at this department that this worker could take now ("Help: take it", ./help-take.ts and its refusals).
+  const takenByName = (entry: (typeof listed)[number]) => read.today.some((row) => row.workerId !== context.actorId && row.workOrderOperationId === entry.operationId && row.bundleIds.includes(entry.bundle.id))
+  const others = holds(actor, 'floor.work') ? listed.filter((entry) => entry.list === 'here' && hiddenFrom(entry.bundle) && !restrictedOf(entry.bundle) && !read.held.has(entry.bundle.workOrderId) && !takenByName(entry)) : []
+
   // The work state of each shown basket at its step, in the viewer's words, and who holds it now (the open stretch there).
   const timing = await caller.withClient(async (db: Reader) => {
-    const rows = await readBundlesRows(db, shown.map((entry) => entry.bundle.id))
+    const placed = [...shown, ...others]
+    const rows = await readBundlesRows(db, placed.map((entry) => entry.bundle.id))
     const members = await readMembers(db, rows.map((row) => row.id))
     const subject = subjectOf({ context, stationId: read.stationId, scanSubject: read.scanSubject })
     return new Map(
-      shown.map((entry) => {
+      placed.map((entry) => {
         const at = rows.filter((row) => row.bundleId === entry.bundle.id && row.workOrderOperationId === entry.operationId)
         const view = stateView(at, subject, members)
         const state = view.state === 'RUNNING' ? ('WORKING' as const) : view.state === 'PAUSED' ? ('PAUSED' as const) : ('WAITING' as const)
@@ -258,5 +267,6 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     given: sorted(shown.filter((entry) => entry.given)),
     here: ordered('here'),
     comingNext: ordered('comingNext'),
+    otherTeam: others.filter((entry) => timing.get(entry.bundle.id)?.state === 'WAITING').length,
   }
 }

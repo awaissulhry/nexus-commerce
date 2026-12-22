@@ -263,7 +263,7 @@
     "sendGroup": "Invia",
     "withName": "Invia con il mio nome",
     "withoutName": "Invia senza il mio nome",
-    "sent": "L'ufficio l'ha ricevuto.",
+    "sent": "Salvato.",
     "held": {
       "kind": "Prima tocca di cosa si tratta.",
       "empty": "Dillo in poche parole o con un messaggio vocale.",

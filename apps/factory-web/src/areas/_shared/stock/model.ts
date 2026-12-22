@@ -250,12 +250,14 @@ export function lotWaitKey(lot: { qualityStatus: QualityStatus; crVi: { required
 
 // ---- the ledger --------------------------------------------------------------------------------------------------------------
 
-/** Moves that cannot be reversed from the ledger (an issue or return: from its work order's pick list; a receipt: with its receipt). */
+/** An issue to a work order, or what came back from it (whole, or a part of a hide): its reversal is the work order's own (`reversePicked`). */
+export const isWorkOrderMove = (move: Pick<LedgerRow, 'reason'>): boolean => move.reason === 'ISSUE' || move.reason === 'RETURN' || move.reason === 'REMNANT'
+
+/** Moves that cannot be reversed from the ledger (a receipt: with its receipt; an opening; a reversal, or one reversed already). */
 export function reverseHeldKey(move: Pick<LedgerRow, 'reason' | 'reversalOfId' | 'reversedById'>, can: Pick<StockCan, 'reverse'>): string | null {
   if (!can.reverse) return 'held.noReverse'
   if (move.reversalOfId) return 'held.isReversal'
   if (move.reversedById) return 'held.alreadyReversed'
-  if (move.reason === 'ISSUE' || move.reason === 'RETURN') return 'held.fromPickList'
   if (move.reason === 'RECEIPT') return 'held.fromReceipt'
   if (move.reason === 'OPENING') return 'held.opening'
   return null

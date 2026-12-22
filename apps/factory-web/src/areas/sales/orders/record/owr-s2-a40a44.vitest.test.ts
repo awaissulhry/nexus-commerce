@@ -88,6 +88,23 @@ describe('owr-s2-a40a44 A44: only its draft work orders stop the cancel → it g
   })
 })
 
+describe('the Cancel window opened to answer the customer\'s ask', () => {
+  it('says who asked, starts the reason with their words, asks for no number; what it changes and that there is no way back stay', () => {
+    const value = order('READY')
+    const record = { ...base('sales', value).record, cancelCheck: { value: CANCEL_CHECK, problem: null } }
+    for (const locale of LOCALES) {
+      const t = words(locale)
+      const plain = render(createElement(CancelDialog, { order: value, model: record }), locale)
+      const asked = render(createElement(CancelDialog, { order: value, model: { ...record, draft: { reason: 'The event was called off.' } }, asked: { customer: 'Brand Alpha' } }), locale)
+      expect(textOf(asked), locale).toContain(t('cancel.asked', { customer: 'Brand Alpha' }))
+      expect(asked, locale).toContain('The event was called off.')
+      expect(textOf(asked), locale).toContain(t('cancel.reversal'))
+      expect((plain.match(/<input/g) ?? []).length - (asked.match(/<input/g) ?? []).length, locale).toBe(1)
+      expect(textOf(plain), locale).not.toContain('Brand Alpha asked')
+    }
+  })
+})
+
 describe('owr-s2-a40a44 A44: the answers — a warning opens the window; the shared draft is a hard stop in words', () => {
   it('409 override/CANCEL_DRAFT_WORK_ORDERS is the window’s warning; check/DRAFT_WORK_ORDER_SHARED never is', () => {
     const warned = refusal([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: 'Its draft work orders … They are cancelled with the order.' }])
