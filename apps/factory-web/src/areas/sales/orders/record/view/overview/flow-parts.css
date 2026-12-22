@@ -297,3 +297,5 @@ a.fw-flow-link:hover, a.fw-flow-link:focus-visible { border-color: var(--nds-bor
 .fw-flow-one { min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
 .fw-flow-one > * { border: 0; box-shadow: none; background: transparent; }
 .fw-flow-one > * + * { border-top: 1px solid var(--nds-border-subtle); border-radius: 0; }
+/* The design and the door that sends it to the customer: one column of the hero. */
+.fw-flow-mock { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }

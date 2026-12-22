@@ -101,6 +101,13 @@ describe('a size in words that names none is picked by the office, never guessed
   it('made to measure: the line asks no size of the product, its base size stays as it was said', () => {
     expect(plannedOnScale(M, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'MADE_TO_MEASURE' }])).toMatchObject({ line: { madeToMeasure: true, sizes: [{ size: 'M', quantity: 2 }] }, questions: [], notNamed: [] })
   })
+  it('the customer wrote "made to measure" itself: that is the answer, in every language they write; a size picked by the office goes before it', () => {
+    for (const words of ['made to measure', 'Made-to-measure', 'su misura', 'MTM', 'nach Maß', 'sur mesure']) expect(plannedOnScale(plan([{ size: words, quantity: 1 }]), FACTS, 'ORDER'), words).toMatchObject({ line: { madeToMeasure: true }, questions: [], notNamed: [] })
+    expect(plannedOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'made to measure', pick: { size: '50' } }])).toMatchObject({ line: { sizes: [{ size: '50', quantity: 1 }] }, questions: [] })
+    // Other words with "measure" in them are asked, and a quote needs its size.
+    expect(plannedOnScale(plan([{ size: 'measure it yourself', quantity: 1 }]), FACTS, 'ORDER').questions).toHaveLength(1)
+    expect(plannedOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'QUOTE').line.madeToMeasure).toBeUndefined()
+  })
   it('a pick for another line, for other words, or for a size the product does not have answers nothing; a quote takes only a size', () => {
     for (const pick of [
       { lineId: 'line-2', words: 'M', pick: { size: '50' } },

@@ -10,7 +10,7 @@ import { StopAnswer } from '../../../../../lib/window-shell/view/StopAnswer'
 import { useFlowWords } from '../../record/flow-words'
 import { promiseHintOf } from '../confirm-model'
 import type { ConfirmLook, Question, SizeAsked } from '../look-api'
-import { answered, openCount, PO_NUMBER, questionSaid, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
+import { answered, openCount, PO_NUMBER, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
 import './confirm-questions.css'
 
 const dayWords = (day: string, locale: 'it' | 'en'): string => formatDate(`${day.slice(0, 10)}T12:00:00Z`, { locale })
@@ -67,8 +67,10 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   const open = openCount(sizes, questions, answers)
   const priceLater = look?.notes.find((note) => note.code === 'PRICE_LATER') ?? null
   const who = priceLater ? whoSaid(priceLater.who, f) : null
-  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER')
+  const yesLater = look?.notes.find((note) => note.code === 'YES_WHEN_PRICED') ?? null
+  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED')
   const stillOpen = model.stillOpen ?? []
+  const known = saidOnly(look)
   return (
     <div className="fw-cf-asks" aria-busy={look === null || undefined}>
       {asked > 0 ? <p className="fw-stop-lead" role="status">{open === 0 ? f('cf.allAnswered') : f('cf.toAnswer', { count: open })}</p> : null}
@@ -114,7 +116,8 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
         </Field>
       ) : null}
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
-      {look !== null && asked === 0 && look.held === null ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
+      {look?.unread ? <Banner className="fw-stop" tone="warning" title={f('cf.notChecked.title')}>{f('cf.notChecked.words')}</Banner> : null}
+      {look !== null && !look.unread && asked === 0 && look.held === null ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
       {waits.map((wait) => {
         const names = whoSaid(wait.who, f)
         return (
@@ -123,12 +126,21 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
           </Banner>
         )
       })}
-      {priceLater || stillOpen.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
+      {priceLater || stillOpen.length > 0 || known.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
       {priceLater ? <Banner className="fw-cf-note" tone="info" title={f('cf.price.title')}>{who ? f('cf.price.who', { who }) : f('cf.price.nobody')}</Banner> : null}
+      {yesLater ? <Banner className="fw-cf-note" tone="info" title={f('cf.yesWhenPriced.title')}>{whoSaid(yesLater.who, f) ? f('cf.yesWhenPriced.who', { who: whoSaid(yesLater.who, f)! }) : f('cf.yesWhenPriced.nobody')}</Banner> : null}
+      {known.map((question) => {
+        const said = questionSaid(question, answers, f, locale, model.customer)
+        return (
+          <Banner key={question.code} className="fw-cf-note" tone="info" title={said.title ?? said.words}>
+            {said.title ? said.words : null}
+          </Banner>
+        )
+      })}
       {stillOpen.length > 0 ? <Banner className="fw-cf-note" tone="info" title={f('cf.stillOpen.title', { count: stillOpen.length })}>{`${stillOpen.join(' · ')}. ${f('cf.stillOpen.words')}`}</Banner> : null}
     </div>
   )
 }
 
 /** The words beside a stop's tick; any other: "Go on". */
-const TICK_WORDS: Readonly<Record<string, string>> = { [PO_NUMBER]: 'cf.q.withoutIt', SIZES_TO_FOLLOW: 'cf.q.comesLater', ADDRESS_LATER: 'cf.q.comesLater', SHIP_TO_ARCHIVED: 'cf.q.comesLater', MTM_AS_ORDER: 'cf.q.asOrder', OWN_DESIGN_COMPLETED: 'cf.q.addIt', STYLE_ARCHIVED: 'cf.q.addIt', COLOURWAY_NOT_ACTIVE: 'cf.q.addIt', SIZE_NOT_IN_RANGE: 'cf.q.addIt', SIZE_NOT_OFFERED: 'cf.q.addIt' }
+const TICK_WORDS: Readonly<Record<string, string>> = { [PO_NUMBER]: 'cf.q.withoutIt', SIZES_TO_FOLLOW: 'cf.q.comesLater', ADDRESS_LATER: 'cf.q.comesLater', INVOICE_ADDRESS_LATER: 'cf.q.comesLater', ADDRESSES_LATER: 'cf.q.comesLater', SHIP_TO_ARCHIVED: 'cf.q.comesLater', MTM_AS_ORDER: 'cf.q.asOrder', OWN_DESIGN_COMPLETED: 'cf.q.addIt', STYLE_ARCHIVED: 'cf.q.addIt', COLOURWAY_NOT_ACTIVE: 'cf.q.addIt', SIZE_NOT_IN_RANGE: 'cf.q.addIt', SIZE_NOT_OFFERED: 'cf.q.addIt' }

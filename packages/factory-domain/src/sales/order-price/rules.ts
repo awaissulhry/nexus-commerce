@@ -71,9 +71,9 @@ export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAske
  * MAY THIS LINE BE INVOICED, as far as its price goes; null: yes. Asked by the invoice, and shown on the order before.
  *
  *   TO_FOLLOW    it has no price yet: never invoiced before it has one
- *   TOO_HIGH     the customer called this price (or a lower one) too high
+ *   TOO_HIGH     the customer said no to a price of this line, and this one is more than it ever took: every next price waits, a lower one too
  *   NO_ANSWER    the customer was asked about this price (or a lower one) and has not answered
- *   WENT_UP      the price went up on the order and the customer was not asked
+ *   WENT_UP      the price went up on the order, here or as a change of its lines, and the customer was not asked
  *
  * The last three end with the customer's yes, a new price it says yes to, or the words of who sets prices that they agreed elsewhere. A price
  * the customer simply never spoke about (the price list's, the first one) is invoiced as ever.
@@ -81,7 +81,10 @@ export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAske
 export const PRICE_HOLDS = ['TO_FOLLOW', 'TOO_HIGH', 'NO_ANSWER', 'WENT_UP'] as const
 export type PriceHold = (typeof PRICE_HOLDS)[number]
 
-/** One price given for the line in the past, newest first; one that was taken back is left out. */
+/**
+ * One price of the line in the past, newest first: given in the price window, or with a change of the order that the customer was asked to accept,
+ * or was not. One that was taken back is left out.
+ */
 export interface GivenOnce {
   readonly before: string | null
   readonly price: string
@@ -92,18 +95,20 @@ export function priceHoldOf(line: PricedLine, given: readonly GivenOnce[], byHan
   if (line.price === null) return 'TO_FOLLOW'
   if (line.agreed || (byHand && askSpeaksOf([line], { lines: [byHand] }))) return null
   const now = new Dec(line.price)
-  /** The most the customer is known to accept: its last yes, else the price before the first change. */
+  /** The most the customer is known to accept: its last yes, else the price before the first change (null: it never read one). */
   let known: string | null = null
+  let refused = false
   for (const row of given) {
     if (row.said === 'YES') {
       known = row.price
       break
     }
-    if (row.said !== 'NOT_ASKED' && now.greaterThanOrEqualTo(row.price)) return row.said === 'NO' ? 'TOO_HIGH' : 'NO_ANSWER'
+    if (row.said === 'NO') refused = true
+    else if (row.said === 'NO_ANSWER' && !refused && now.greaterThanOrEqualTo(row.price)) return 'NO_ANSWER'
     known = row.before
   }
-  // Typed elsewhere since: that page asks the customer itself.
-  return given[0] && samePrice(given[0].price, line.price) && known !== null && now.greaterThan(known) ? 'WENT_UP' : null
+  if (refused) return known === null || now.greaterThan(known) ? 'TOO_HIGH' : null
+  return known !== null && now.greaterThan(known) ? 'WENT_UP' : null
 }
 
 /** Why the invoice waits, said with the customer's name. */

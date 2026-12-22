@@ -88,6 +88,7 @@ import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
 import { useOrderProduction } from './overview/use-order-production' // F-SA-232: Overview's production read (the order's own pieces)
 import { useEndUndo } from './take-back/use-end-undo'
+import { onOrderUndone } from './take-back/undone-here'
 import { useOrderAsks } from './production/use-order-asks' // F-PT-103: the order's asks (the issues list)
 import { healthViewOf } from './production/now' // F-PT-404: the health mark through the page's one read
 import { useStyleSpecs } from './production/use-style-specs' // F-PT-401: the order's styles (What we make it to)
@@ -443,6 +444,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     afterWriteRef.current()
   }
   const onEnded = useEndUndo(useCallback(() => endedAgain.current(), []))
+  // An Undo pressed at the foot of the screen that was made before this page opened (a Confirm on the draft).
+  useEffect(() => onOrderUndone((undoneId) => (undoneId === orderId ? endedAgain.current() : undefined)), [orderId])
   const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
   // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).
@@ -1219,7 +1222,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
     {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a
         reason, the new one replaces the waiting one in the same step (use-order-flow.ts onSendDesign). */}
-    {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
+    {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} others={flow.designLook.others} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
     <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} problem={designProblem /* gh-s1-desk (E9) */} />
     </CustomerOverrideProvider>
   )

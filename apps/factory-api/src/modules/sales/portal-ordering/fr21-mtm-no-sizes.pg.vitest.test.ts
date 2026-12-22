@@ -259,12 +259,14 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     await force(`UPDATE "CertificateCoverage" SET sizes = '{}' WHERE id = ANY($1::uuid[])`, [G.covers])
     try {
       const lawful = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
-      // Review N14: the changed gate itself refuses (COMPLIANCE_GATE, requirement CERT-COVERAGE), not only W1's own CERTIFICATE check;
+      // Review N14: the changed gate itself refuses (requirement CERT-COVERAGE), not only W1's own CERTIFICATE check; the certificate is said
+      // once, in the gate's words;
       // review S1: its fix names the true door for a product with no sizes (add its sizes first; a coverage names only the style's own).
-      const gate = (lawful.problems as { code: string; class: string; words: string }[]).filter((problem) => problem.code === 'COMPLIANCE_GATE')
+      const gate = (lawful.problems as { code: string; class: string; words: string }[]).filter((problem) => problem.code === 'COMPLIANCE_GATE' || problem.code === 'CERTIFICATE')
       expect(lawful.refused, JSON.stringify(lawful.problems)).toBe(true)
       const cell = gate.find((problem) => problem.words.includes('does not cover size 50'))
-      expect(cell, JSON.stringify(gate)).toMatchObject({ class: 'LAW' })
+      expect(cell, JSON.stringify(gate)).toMatchObject({ class: 'LAW', params: { noSizes: 1 } })
+      expect(gate).toHaveLength(1)
       expect(cell!.words).toContain('add its colourways and sizes, then cover them')
       expect(cell!.words).not.toContain('cover this colourway and size')
     } finally {

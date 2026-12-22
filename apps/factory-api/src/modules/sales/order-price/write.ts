@@ -5,7 +5,7 @@ import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricin
 import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
 import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import type { OrderPriceKind, OrderPriceView, SetOrderPriceAnswer, SetOrderPriceBody } from '@nexus/factory-domain/sales/order-price/contracts'
-import { priceBackHeld, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, PRICE_TAKEN_BACK } from '@nexus/factory-domain/sales/order-price/rules'
+import { priceBackHeld, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, PRICE_TAKEN_BACK, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
 import { isAnswered, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -17,7 +17,7 @@ import { theirOwnPrices } from '../orders/waiting-changes'
 import { askedAnew, askPriceInCommand, heardInPortal, recordTypeOf, withdrawPriceAsks } from './ask'
 import { firstPriceInCommand } from '../orders/first-price'
 import { lockOrder } from '../orders/store'
-import { givenOf, lineOpen, priceFactsOf, pricesOpen, type GivenLine, type PriceFacts, type PriceRecord } from './facts'
+import { givenOf, lineOpen, priceFactsOf, pricesOpen, type GivenLine, type PriceFacts, type PriceLine, type PriceRecord } from './facts'
 import { pricedRecord, readPrice } from './read'
 
 /**
@@ -61,7 +61,7 @@ function pricedLines(facts: PriceFacts, body: Pick<PricesTyped, 'lines'>): Price
     if (entry.price === undefined) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
     const price = priceText(entry.price)
     const changes = !samePrice(line.price, price)
-    return { version: line.version, line: { lineId: line.lineId, before: line.price, byHand: line.byHand, price, bySize: changes ? null : (line.bySize ?? null) }, changes }
+    return { version: line.version, line: { lineId: line.lineId, before: line.price, byHand: line.byHand, price, bySize: changes ? null : (line.bySize ?? null), ...(changes && line.bySize ? { sizesBefore: line.bySize } : {}) }, changes }
   })
   return typed
 }
@@ -81,7 +81,7 @@ function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, l
     recordType: recordTypeOf(record),
     recordId: record.id,
     companyId: record.companyId,
-    after: { givenId, approvalRequestId, ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}) })) },
+    after: { givenId, approvalRequestId, ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}) })) },
   })
 }
 
@@ -97,8 +97,15 @@ async function writeRequestPrices(tools: CommandTools, record: PriceRecord, line
   if (lines.length > 0) tools.emit({ type: 'portal_order_request.draft_changed', subject: record.id, companyId: record.companyId, payload: { requestId: record.id, partyId: record.partyId } })
 }
 
+/** One price for the whole line takes the sizes' own prices away; a take-back gives each size its own again. */
+function sizesOf(line: PriceLine, back: readonly SizePrice[] | undefined) {
+  if (!line.bySize && !back) return {}
+  const was = new Map((back ?? []).map((size) => [size.size, size.price]))
+  return { sizes: (line.sizes ?? []).map((size) => ({ size: size.size, quantity: size.pieces, unitPrice: was.get(size.size) ?? null })) }
+}
+
 /** The order's lines as an amendment names them: every one, these with a new price of ours. */
-async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string): Promise<void> {
+async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string): Promise<void> {
   const agreed = new Map(facts.lines.map((line) => [line.lineId, line.agreed ? line.price : line.behind]))
   await applyAmendment(
     caller,
@@ -108,7 +115,7 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
       askCustomer: false,
       // A colleague's change since the read refuses this one: a line they added is never taken for one that is left out.
       version: facts.record.version,
-      lines: facts.lines.map((line) => (prices.has(line.lineId) ? { id: line.lineId, unitPrice: prices.get(line.lineId)!, ...(line.bySize ? { sizes: line.bySize.map((size) => ({ size: size.size, quantity: size.pieces, unitPrice: null })) } : {}) } : { id: line.lineId })),
+      lines: facts.lines.map((line) => (prices.has(line.lineId) ? { id: line.lineId, unitPrice: prices.get(line.lineId)!, ...sizesOf(line, sizesBack.get(line.lineId)) } : { id: line.lineId })),
       linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: 'HAND' as const, agreedUnitPrice: agreed.get(lineId) ?? null }])),
     },
     idempotencyKey,
@@ -169,7 +176,7 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   }
   if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
   if (record.kind === 'ORDER' && later.length > 0) {
-    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), PRICE_REASONS.typed, askAndSay, idempotencyKey)
+    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey)
   } else {
     await command(caller, { name: PRICE_GIVEN_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
       if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, changes.map((entry) => ({ lineId: entry.line.lineId, version: entry.version, price: entry.line.price })))
@@ -198,7 +205,7 @@ export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind,
   const facts = await caller.withClient((client) => priceFactsOf(client, record, serverClock.now()))
   const lines = new Map(facts.lines.map((line) => [line.lineId, line]))
   const moved = given.lines.filter((line) => !samePrice(line.before, line.price))
-  const unchanged = moved.every((line) => samePrice(lines.get(line.lineId)?.price ?? null, line.price))
+  const unchanged = moved.every((line) => samePrice(lines.get(line.lineId)?.price ?? null, line.price) && !lines.get(line.lineId)?.bySize)
   if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
   const held = priceBackHeld({ answered, unchanged, confirmed: record.kind === 'ORDER', hadNone: moved.some((line) => line.before === null) })
   if (held) throw new ConflictError(held.en)
@@ -207,7 +214,7 @@ export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind,
     tools.audit({ action: PRICE_BACK_ACTION, recordType: recordTypeOf(record), recordId: record.id, companyId: record.companyId, after: { givenId: given.givenId, approvalRequestId: given.approvalRequestId } })
   }
   if (record.kind === 'ORDER' && moved.length > 0) {
-    await amendPrices(caller, facts, new Map(moved.map((line) => [line.lineId, line.before!])), PRICE_REASONS.typed, (tools) => withdraw(tools, context), idempotencyKey)
+    await amendPrices(caller, facts, new Map(moved.map((line) => [line.lineId, line.before!])), new Map(moved.flatMap((line) => (line.sizesBefore ? [[line.lineId, line.sizesBefore] as const] : []))), PRICE_REASONS.typed, (tools) => withdraw(tools, context), idempotencyKey)
   } else {
     await command(caller, { name: PRICE_BACK_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
       if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, moved.map((line) => ({ lineId: line.lineId, version: lines.get(line.lineId)!.version, price: line.byHand })))

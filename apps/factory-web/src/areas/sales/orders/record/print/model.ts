@@ -1,3 +1,4 @@
+import { saysMeasured } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { AGAIN_REASONS, type AgainBody, type AgainReason, type PrintPreview, type PrintProblem, type SheetCard } from './api'
 import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Region } from './place/model'
 
@@ -85,6 +86,9 @@ export const PROBLEM_WORD_CODES = [
   'WAY_TWICE',
   'WAY_LAST_STAYS',
   'WAY_AT_CUTTING',
+  // The second person's yes to a price that came after the Confirm.
+  'PRICE_YES_WAITS',
+  'PRICE_YES_NO',
   // What a product lacks to be released.
   'NO_LINES',
   'NO_STEPS',
@@ -125,12 +129,17 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   LABEL_NUMBER: ['style'],
 }
 
+/** A piece made to measure: its size is no size of the product, so what is asked is whether its measures are there. */
+export const isMeasured = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): boolean => problem.code === 'SIZE_RANGE' && saysMeasured(String(problem.params?.size ?? ''))
+
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
 export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } | null {
   if (!worded.has(problem.code)) return null
   const params = problem.params ?? {}
   // A number or name the words need and the API did not send: its words say it.
   if ((NEEDS[problem.code] ?? []).some((name) => params[name] === undefined)) return null
+  if (problem.code === 'CERTIFICATE' && params.noSizes === 1) return { key: 'start.problem.CERTIFICATE_NO_SIZES', params }
+  if (isMeasured(problem) && params.line !== undefined) return { key: 'start.problem.SIZE_MEASURED', params }
   // vid PR-17: a size out of the range with its line, size and range — those words; none sent: the warning's general words.
   if (problem.code === 'SIZE_RANGE' && params.line !== undefined && params.size !== undefined && params.range !== undefined) {
     return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }

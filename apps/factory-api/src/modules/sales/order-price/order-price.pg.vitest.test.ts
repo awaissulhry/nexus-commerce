@@ -11,6 +11,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../../platform/search/partner/testing/world'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { readableText } from '../../../testing/readable'
+import { priceHoldsInvoice } from './may-invoice'
 
 /**
  * The price of one order (./read, ./write, ./ask), through the app's real routes on a throwaway PostgreSQL 17 from the migrations: office people
@@ -292,7 +293,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   }
 
   /** From 1,000 euro a second person says yes; the customer's credit is 100 euro, and over it a second person says yes too. */
-  async function amountRules(): Promise<{ off: () => Promise<void> }> {
+  async function amountRules(credit = true): Promise<{ off: () => Promise<void> }> {
     const second = `sam.sales.${NS}@seed-a.example.com`
     const ids = { order: newId(), credit: newId() }
     for (const [id, kind, name, row] of [
@@ -302,7 +303,8 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, '${kind}', $4, $5, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u.email = $6`, [id, world.tenantId, world.companyA, name, JSON.stringify({ combinator: 'and', rows: [row] }), second])
     const terms = await admin<{ id: string; amount: number | null; currency: string | null }>(`SELECT id, "creditLimitAmount"::int AS amount, "creditLimitCurrency"::text AS currency FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "companyId" = $2 AND "endedAt" IS NULL`, [world.p1, world.companyA])
     const termsId = terms[0]?.id ?? newId()
-    if (terms[0]) await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 10000, "creditLimitCurrency" = 'EUR' WHERE id = $1`, [termsId])
+    if (!credit) await force('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [ids.credit])
+    else if (terms[0]) await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 10000, "creditLimitCurrency" = 'EUR' WHERE id = $1`, [termsId])
     else await force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 10000, 'EUR')`, [termsId, world.tenantId, world.p1, world.companyA])
     return {
       off: async () => {
@@ -435,6 +437,136 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect(await admin(`SELECT id FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId])).toEqual([])
     } finally {
       await force('UPDATE "Party" SET "defaultDepositPct" = $2::numeric WHERE id = $1', [world.p1, before.pct])
+    }
+  })
+
+  /** Why each line of these orders may not be invoiced yet, by the line. */
+  const holdsOf = async (lineIds: readonly string[]) => Object.fromEntries([...(await inTenant(h, world, (client) => priceHoldsInvoice(client, lineIds)))].map(([id, hold]) => [id, hold.why]))
+  const linesNow = (orderId: string) => admin<{ id: string; version: number; price: string; later: boolean; source: string | null }>(`SELECT id, version, "unitPrice"::float8::text AS price, "priceToFollow" AS later, "priceSource"::text AS source FROM "SalesOrderLine" WHERE "orderId" = $1 AND NOT "takenOut" ORDER BY seq`, [orderId])
+  const orderVersion = async (orderId: string) => (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
+  /** All lines at these prices in one press of the price window. */
+  async function priced(orderId: string, prices: readonly string[], ask: boolean): Promise<Json> {
+    const view = await as(owner, 'GET', priceUrl('ORDER', orderId))
+    return as(owner, 'PUT', priceUrl('ORDER', orderId), { lines: view.lines.map((line: Json, index: number) => ({ lineId: line.lineId, version: line.version, price: prices[index] })), ask })
+  }
+  const toFollow = (lineIds: readonly string[]) => force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE id = ANY($1::uuid[])`, [lineIds])
+  /** A change of the order's own lines, as the Lines tab saves it; the answer the customer gives when it is asked. */
+  async function changed(orderId: string, price: string, said: 'NOT_ASKED' | 'APPROVED' | 'REFUSED'): Promise<void> {
+    const lines = await linesNow(orderId)
+    await as(owner, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: another price', askCustomer: said !== 'NOT_ASKED', lines: lines.map((line, index) => (index === 0 ? { id: line.id, unitPrice: price } : { id: line.id })) }, 201)
+    if (said === 'NOT_ASKED') return
+    await as(owner, 'POST', `/sales/orders/${orderId}/ask-acceptance`, { version: await orderVersion(orderId) })
+    const ask = await one<{ id: string }>(`SELECT r.id FROM "ApprovalRequest" r JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE r.kind = 'REVISED_ORDER' AND r.status = 'OPEN' AND a."orderId" = $1`, [orderId])
+    await answer(ask.id, said, said === 'REFUSED' ? 'Made-up: too much for us.' : undefined)
+  }
+
+  it('an order split in two: a price to come stays to come, a price the customer refused stays refused, on the part that goes too', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, split with their prices open', 3))
+    const before = await linesNow(orderId)
+    await toFollow(before.map((line) => line.id))
+    await priced(orderId, ['600', '620', '640'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: too high.')
+    // The first line's price is still to come (made up past the rules: the database lets it only be written so).
+    await toFollow([before[0]!.id])
+    expect(await holdsOf(before.map((line) => line.id))).toEqual({ [before[0]!.id]: 'TO_FOLLOW', [before[1]!.id]: 'TOO_HIGH', [before[2]!.id]: 'TOO_HIGH' })
+    const split = await as(owner, 'POST', `/sales/orders/${orderId}/split`, { version: await orderVersion(orderId), parts: [{ lines: [{ lineId: before[0]!.id }, { lineId: before[1]!.id }] }] }, 201)
+    const partId = split.orders[0].id as string
+    const part = await linesNow(partId)
+    expect(part.map((line) => [line.later, line.price, line.source])).toEqual([[true, '0', null], [false, '620', 'HAND']])
+    expect(await holdsOf(part.map((line) => line.id))).toEqual({ [part[0]!.id]: 'TO_FOLLOW', [part[1]!.id]: 'TOO_HIGH' })
+    // Who sets prices has the card of the new order; its price typed, the customer's yes to it frees that part.
+    expect(await as(sales, 'GET', `${priceUrl('ORDER', partId)}/state`)).toMatchObject({ state: 'MISSING', missing: 1 })
+    await priced(partId, ['580', '590'], true)
+    expect(await holdsOf(part.map((line) => line.id))).toEqual({ [part[0]!.id]: 'NO_ANSWER', [part[1]!.id]: 'NO_ANSWER' })
+    await answer((await asksOn(partId)).at(-1)!.id, 'APPROVED')
+    expect(await holdsOf(part.map((line) => line.id))).toEqual({})
+    // The order that kept the rest knows its own no as before.
+    expect(await holdsOf([before[2]!.id])).toEqual({ [before[2]!.id]: 'TOO_HIGH' })
+  })
+
+  it('the lines changed at their own page count too: up without asking waits, the customer’s yes to the changed order frees it, its no holds it', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, changed at their lines'))
+    const [line] = await linesNow(orderId)
+    await toFollow([line!.id])
+    await priced(orderId, ['100'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'APPROVED')
+    expect(await holdsOf([line!.id])).toEqual({})
+    await changed(orderId, '140', 'NOT_ASKED')
+    expect(await holdsOf([line!.id])).toEqual({ [line!.id]: 'WENT_UP' })
+    await changed(orderId, '150', 'REFUSED')
+    expect(await holdsOf([line!.id])).toEqual({ [line!.id]: 'TOO_HIGH' })
+    await changed(orderId, '100', 'NOT_ASKED')
+    expect(await holdsOf([line!.id])).toEqual({})
+    // The other way round: refused in the price window, a little more accepted as a changed order.
+    await priced(orderId, ['620'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: too high.')
+    await changed(orderId, '630', 'APPROVED')
+    expect(await holdsOf([line!.id])).toEqual({})
+  })
+
+  it('the customer’s own wish for one line is a yes to that line, never to a price of another line that they refused', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, one refused and one at their own price', 2))
+    const [refused, theirs] = await linesNow(orderId)
+    await toFollow([refused!.id, theirs!.id])
+    await priced(orderId, ['620', '100'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: too high.')
+    expect(await holdsOf([refused!.id, theirs!.id])).toEqual({ [refused!.id]: 'TOO_HIGH', [theirs!.id]: 'TOO_HIGH' })
+    // The price the customer typed for the second line in the portal; the office takes it over in the Prices sheet.
+    await force(
+      `INSERT INTO "OrderBrandPrice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "unitPrice", currency, source, "updatedAt")
+         SELECT $2, l."tenantId", o."companyId", o."partyId", o.id, l.id, 90, o.currency, 'PORTAL', now() FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1`,
+      [theirs!.id, newId()],
+    )
+    const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [theirs!.id])
+    await as(owner, 'PUT', `/pricing/prices/lines/${theirs!.id}`, { orderId, version, price: '90' })
+    expect(await one(`SELECT after->>'customerSaidYes' AS yes FROM "AuditLog" WHERE action = 'orders.amend' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [orderId])).toEqual({ yes: 'true' })
+    expect(await holdsOf([refused!.id, theirs!.id])).toEqual({ [refused!.id]: 'TOO_HIGH' })
+  })
+
+  it('after a no every next price waits for a yes, a lower one too', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, 580 at most'))
+    const [line] = await linesNow(orderId)
+    await toFollow([line!.id])
+    await priced(orderId, ['620'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: 580 at most.')
+    expect((await priced(orderId, ['619'], false)).view.invoiceWaits).toBe('TOO_HIGH')
+    // The portal's clock of this test runs ahead of the office's: the no was before the words of the phone.
+    await force(`UPDATE "ApprovalRequest" SET "answeredAt" = now() - interval '1 minute' WHERE kind = 'ORDER_PRICE' AND "recordId" = $1`, [orderId])
+    expect((await as(owner, 'POST', `${priceUrl('ORDER', orderId)}/agreed`, { reason: 'Made-up: agreed by phone.' })).view.invoiceWaits).toBeNull()
+  })
+
+  it('a size with a price of its own: one price for the line takes it away, Undo brings it back', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, a big size costs more'))
+    const [line] = await linesNow(orderId)
+    await force(`UPDATE "SalesOrderLine" SET "unitPrice" = 100, "netAmount" = 26000 WHERE id = $1`, [line!.id])
+    await force(`UPDATE "SalesOrderLineSize" SET "unitPrice" = 130 WHERE "lineId" = $1`, [line!.id])
+    const sizes = () => admin<{ price: string | null }>(`SELECT "unitPrice"::float8::text AS price FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [line!.id])
+    const made = await priced(orderId, ['90'], false)
+    expect(await sizes()).toEqual([{ price: null }])
+    const back = await as(owner, 'POST', `${priceUrl('ORDER', orderId)}/take-back`, { givenId: made.givenId })
+    expect(back.view.lines[0]).toMatchObject({ price: expect.stringMatching(/^100/), bySize: [expect.objectContaining({ price: expect.stringMatching(/^130/) })] })
+    expect(await sizes()).toEqual([{ price: '130' }])
+  })
+
+  it('a second person asked about the price: while the yes is not there, the print asks for words', async () => {
+    const rules = await amountRules(false)
+    try {
+      const order = await sentOrder('Made-up suits, the sum comes later')
+      const orderId = await confirmed(order)
+      const [line] = await linesNow(orderId)
+      await toFollow([line!.id])
+      const asked = async () => ((await as(owner, 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).map((problem) => problem.code as string).filter((code) => code.startsWith('PRICE_YES_'))
+      expect(await asked()).toEqual([])
+      await priced(orderId, ['5000'], false)
+      expect(await asked()).toEqual(['PRICE_YES_WAITS'])
+      const task = await one<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalTask" WHERE kind = 'SALES_ORDER' AND "recordId" = $1 AND status = 'PENDING'`, [orderId])
+      await as(sales, 'POST', `/approvals/tasks/${task.id}/reject`, { version: task.version, reasonCode: 'OTHER', reason: 'Made-up: too little.' })
+      expect(await asked()).toEqual(['PRICE_YES_NO'])
+      const preview = await as(owner, 'GET', `/production/orders/${orderId}/print-start`)
+      expect(preview.overrideCodes).toContain('PRICE_YES_NO')
+      expect(JSON.stringify(preview.problems)).not.toContain('10000')
+    } finally {
+      await rules.off()
     }
   })
 

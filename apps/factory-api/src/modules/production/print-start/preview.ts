@@ -12,7 +12,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -68,7 +68,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
-    if (!first) extras.push(...(await sizesToFollowProblems(db, lines)))
+    if (!first) extras.push(...(await sizesToFollowProblems(db, lines)), ...(await priceYesProblems(db, order.id)))
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
@@ -86,6 +86,8 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const basketCount = [...basketsByLine.values()].reduce((sum, count) => sum + count, 0)
     if (!first && basketCount > MAX_BASKETS_AT_PRINT) extras.push({ code: 'BASKETS', workOrderNumber: null, words: tooManyBasketsWords(basketCount), params: { count: basketCount, max: MAX_BASKETS_AT_PRINT } })
     const answer = printProblems(checks, extras, releaseRightsOf(context, order.companyId))
+    const styleIds = [...new Set(answer.problems.flatMap((problem) => (problem.product ? [problem.product.id] : [])))]
+    const called = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
     const files = await designFilesOf(db, lines)
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
     const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
@@ -139,7 +141,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         ...workOrders.map((workOrder) => ({ workOrderId: workOrder.id, number: workOrder.number, styleCode: workOrder.styleCode, pieces: workOrder.cells.reduce((sum, cell) => sum + cell.quantity, 0), status: workOrder.status })),
         ...groups.map((group) => ({ workOrderId: null, number: null, styleCode: group.styleCode, pieces: group.pieces, status: null })),
       ],
-      problems: answer.problems.map((problem) => ({ ...problem })),
+      problems: answer.problems.map((problem) => ({ ...problem, ...(problem.product ? { product: { ...problem.product, name: called.get(problem.product.id) } } : {}) })),
       refused: answer.refused,
       needsMaterialReason: answer.needsMaterialReason,
       overrideCodes: [...answer.overrideCodes], // owr-print-override, owr-ov-b1
@@ -202,6 +204,17 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         const refusal = gate.decision.refusal
         // The certificate is the release's own check too (the press names that one): said once.
         const saidAlready = refusal !== null && isCertificateCoverage(refusal.line.requirement) && found.checks[index]!.checklist.checks.some((check) => check.code === 'CERTIFICATE' && check.state === 'BLOCKED')
+        if (refusal && saidAlready) {
+          // …in the gate's words, which name the way out; a product without sizes of its own needs those first, so that is said too.
+          const style = await tools.tx.style.findUnique({ where: { id: draft.styleId }, select: { sizes: true } })
+          const entry = checks[index]!
+          const path = `certificate/${draft.styleId}`
+          checks[index] = {
+            ...entry,
+            checklist: { ...entry.checklist, checks: entry.checklist.checks.map((check) => (check.code === 'CERTIFICATE' && check.state === 'BLOCKED' ? { ...check, problems: [{ path, message: refusal.words }] } : check)) },
+            ...(style?.sizes.length === 0 ? { params: { ...entry.params, [path]: { noSizes: 1 } } } : {}),
+          }
+        }
         if (refusal && !saidAlready) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: refusal.words })
       }
       // owr-ov-b3 (BLOCKS B9): a work order of a DRAFT revision this person may release first ("Release revision N and start"): the

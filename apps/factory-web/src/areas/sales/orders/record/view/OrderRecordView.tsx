@@ -666,20 +666,19 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
           ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
           // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
           primary: model.flow ? (
-            <>
+            <span className="fw-flow-banddoors">
               <FloorChatDoor order={{ id: order.id, number: order.number, subject, party: order.party ? { id: order.partyId, name: customerNameOf(order.party) } : null }} />
               {primary}
-            </>
+            </span>
           ) : (
             primary
           ),
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
-          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items and the
-          // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
-          // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
-          // `chatInBand` — the design draws Chat in the order's band.
+          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button, then the page's ONE ⋯. The
+          // shell's Live stands in Where it is now, the acts on the facts alone under "Change…" in Order facts (BandDoors); no Print, no Keyboard
+          // line. `chatInBand` — the design draws Chat in the order's band.
           // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
           ...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
         }}
