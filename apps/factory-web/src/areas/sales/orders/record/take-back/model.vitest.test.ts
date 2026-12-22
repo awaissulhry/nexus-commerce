@@ -3,7 +3,9 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../../lib/i18n/messages'
 import type { TakeBackAct, TakeBacks } from '../../draft/look-api'
 import { ORDER_FLOW_NS } from '../flow-words'
-import { actsSaid, confirmLeaves, needsWindow } from './model'
+import { undoRefusalSaid } from '../../../../../lib/undo/model'
+import { ApiError } from '../../../../../lib/api/errors'
+import { actsSaid, confirmLeaves, needsWindow, refusalText } from './model'
 
 const door = { offered: true, held: null, stands: [], asksReason: false }
 const act = (kind: TakeBackAct['kind'], over: Partial<TakeBackAct> = {}): TakeBackAct => ({ kind, at: '2026-12-01T10:00:00.000Z', by: 'Seed Sales', from: null, to: null, told: false, door, ...over }) as TakeBackAct
@@ -34,5 +36,12 @@ describe('"Take back…" of an order', () => {
     expect(confirmLeaves(sent, f)).toHaveLength(2)
     expect(needsWindow(sent.acts[0]!, confirmLeaves(sent, f))).toBe(true)
     expect(needsWindow(act('PROMISE', { told: true, door: { ...door, asksReason: true } }), [])).toBe(true)
+  })
+  it('a refused take-back says why in one readable sentence', () => {
+    const refused = new ApiError('conflict', 409, 'conflict', 'made up')
+    const words = refusalText(undoRefusalSaid(refused, 'en', (key) => (key === 'changed' ? 'Somebody changed it.' : 'It was refused.')))
+    expect(words).toMatch(/^[A-Z].+\.$/)
+    expect(words).not.toContain('undefined')
+    expect(refusalText([{ text: 'Basket ', record: null }, { text: 'B-0405', record: { type: 'Bundle', id: 'b', label: 'B-0405' } }, { text: ' was started.', record: null }])).toBe('Basket B-0405 was started.')
   })
 })

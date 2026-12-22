@@ -2,6 +2,7 @@ import { standsSentence, type BothWords } from '@nexus/factory-domain/core/take-
 import type { Locale } from '../../../../../lib/i18n/locales'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import type { SaidPart } from '../../../../../lib/undo/model'
 import type { TakeBackAct, TakeBacks } from '../../draft/look-api'
 
 /** "Take back…" of an order, pure: each act's words, why it cannot go back now with the record in the way, and what the press names first. */
@@ -19,7 +20,7 @@ const day = (value: string, locale: Locale): string => formatDate(`${value.slice
 export function actsSaid(read: TakeBacks, f: Translate, locale: Locale): ActSaid[] {
   const inWords = (words: BothWords): string => words[locale]
   return read.acts.map((act) => {
-    const values = act.kind === 'PROMISE' ? { from: day(act.from ?? '', locale), to: day(act.to ?? '', locale) } : act.kind === 'PRIORITY' ? { from: f(`tb.priority.${act.from}`), to: f(`tb.priority.${act.to}`) } : {}
+    const values: Readonly<Record<string, string>> = act.kind === 'PROMISE' ? { from: day(act.from ?? '', locale), to: day(act.to ?? '', locale) } : act.kind === 'PRIORITY' ? { from: f(`tb.priority.${act.from}`), to: f(`tb.priority.${act.to}`) } : {}
     const first = act.door.stands[0]
     return {
       act,
@@ -44,3 +45,6 @@ export function confirmLeaves(read: TakeBacks, f: Translate): string[] {
 
 /** The second step (words, or what it leaves) is asked only when there is something to say or a reason to write; else one press takes it back. */
 export const needsWindow = (act: TakeBackAct, leaves: readonly string[]): boolean => act.door.asksReason || (act.kind === 'CONFIRM' && leaves.length > 0)
+
+/** Why the server refused a take-back, as one sentence. */
+export const refusalText = (parts: readonly SaidPart[]): string => parts.map((part) => part.text).join('')

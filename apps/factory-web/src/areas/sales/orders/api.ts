@@ -863,8 +863,8 @@ export async function getOrder(api: ApiClient, id: string, signal?: AbortSignal)
 /** A new promise date with its reason, for the order or some of its lines (the first promise never changes). */
 // F-OO-142 (B-OO-009): why = `reasonCode`, the curated reason the customer reads; `reason` = the office's own note (may be empty).
 // F-OL-01: the reason is optional (ol-s1, B-OL-004: empty → the server writes its automatic words); so is the code.
-export async function changePromise(api: ApiClient, id: string, body: { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; /** owr-s4-f7 (row 33): a past day's "Save it anyway" */ override?: { reason: string; codes: string[] } }): Promise<Order> {
-  return (await api.request('PUT', `${orderPath(id)}/promise`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
+export async function changePromise(api: ApiClient, id: string, body: { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; /** owr-s4-f7 (row 33): a past day's "Save it anyway" */ override?: { reason: string; codes: string[] } }, idempotencyKey: string = newIdempotencyKey()): Promise<Order> {
+  return (await api.request('PUT', `${orderPath(id)}/promise`, { body, schema: one, idempotencyKey })).order
 }
 
 export async function markReady(api: ApiClient, id: string, body: { version: number; reason: string }): Promise<Order> {

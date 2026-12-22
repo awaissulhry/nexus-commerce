@@ -18,7 +18,7 @@ import { setPriority } from '../../depth/api'
 import { changePromise } from '../../api'
 import { readTakeBacks, takeConfirmBack, takePrintBack, type TakeBackAct, type TakeBacks } from '../../draft/look-api'
 import { useFlowWords } from '../flow-words'
-import { actsSaid, confirmLeaves, needsWindow } from './model'
+import { actsSaid, confirmLeaves, needsWindow, refusalText } from './model'
 import './take-back.css'
 
 const ICON: Readonly<Record<TakeBackAct['kind'], LucideIcon>> = { PROMISE: CalendarDays, PRIORITY: Flag, PRINT: Printer, CONFIRM: Check }
@@ -69,7 +69,7 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
       toast(f(`tb.done.${act.kind}`, { number }), 'success')
     } catch (error) {
       setBusy(false)
-      setProblem(undoRefusalSaid(error, locale, u, isApiError(error) && error.kind === 'invalid' ? f('tb.reasonFirst') : null).map((part) => part.words).join(' '))
+      setProblem(refusalText(undoRefusalSaid(error, locale, u, isApiError(error) && error.kind === 'invalid' ? f('tb.reasonFirst') : null)))
       void load()
     }
   }

@@ -14,7 +14,7 @@ import { confirmWhyOf, type LineWhy, type SentLines } from '../confirm-row/why'
 import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } from './api'
 import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 import { lookAtConfirm, type ConfirmLook, type Question, type SizeAsked } from './look-api'
-import { answersBody, NO_ANSWERS, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick } from './questions'
+import { answersBody, NO_ANSWERS, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
 
 /** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
 interface SentConfirm {
@@ -53,7 +53,7 @@ export interface ConfirmActions {
   /** owr-s2-ov2a (A14): "No date yet" ticked or not. */
   onNoDate?: (on: boolean) => void
   /** The size picked for the customer's words, at its line. */
-  onPick?: (asked: SizeAsked, pick: Pick) => void
+  onPick?: (asked: SizeAsked, pick: SizePicked) => void
   onTick?: (code: string, on: boolean) => void
   /** The words for the stops that need some; the customer's own order number. */
   onWords?: (words: string) => void
