@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { Gift } from 'lucide-react'
-import { Field, Input } from '@nexus/ui/components'
+import { Field } from '@nexus/ui/components'
+import { Input } from '@nexus/ui/primitives'
 import type { Translate } from '../../i18n/messages'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 
