@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { USUAL_CALLS } from './usual'
-import { isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeLocaleOf, placeOfStation, placeShown, placeText, TOLD_PLACES, toldPlaceOf } from './place'
+import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeLocaleOf, placeOfStation, placeShown, placeText, TOLD_PLACES, toldPlaceOf } from './place'
 
 describe('where a call for help comes from when its sender does not stand at the station it hangs on', () => {
   it('says that the place is not known, then the place the person said, in the language of the company', () => {
@@ -40,5 +40,15 @@ describe('whose call it is', () => {
     expect(PER_PERSON_CODES).toEqual(['SAFETY'])
     expect(USUAL_CALLS.filter((call) => isPerPersonCode(call.code)).map((call) => call.code)).toEqual(['SAFETY'])
     expect(isPerPersonCode('MACHINE')).toBe(false)
+  })
+
+  it('an open call answers the next press; a safety call that names nobody only a second tap of the same minute', () => {
+    const at = (seconds: number) => new Date(Date.parse('2026-11-17T10:00:00Z') + seconds * 1000)
+    const safety = { code: 'SAFETY', named: false, sentAt: at(0) }
+    expect([0, 5, 60, 61, 600].map((seconds) => answersNextPress(safety, at(seconds)))).toEqual([true, true, true, false, false])
+    // A press kept on the device that comes in after it, of long before.
+    expect(answersNextPress(safety, at(-300))).toBe(false)
+    expect(answersNextPress({ ...safety, named: true }, at(600))).toBe(true)
+    expect(answersNextPress({ ...safety, code: 'MACHINE' }, at(600))).toBe(true)
   })
 })

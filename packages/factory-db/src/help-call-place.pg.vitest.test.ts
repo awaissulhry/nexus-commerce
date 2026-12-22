@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PER_PERSON_CODES } from '@nexus/factory-domain/production/calls/place'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { seed as seedCore, type CoreSeed } from '../seed/_core'
 import { seed as seedAndon, type AndonSeed } from '../seed/andon'
 import { openFactoryDatabase, type FactoryDatabase, type FactoryScope } from './client'
@@ -17,7 +18,8 @@ import { MIGRATIONS_DIR } from './tools'
  *   - the place        a call that hangs elsewhere keeps the place its sender said; whether they stand at the station never changes;
  *                      a SAFETY call is one for each person, set by the database whoever writes it.
  *   - one open call    of a station and kind only for the calls really sent from it; of a device, kind and person for those that hang
- *                      elsewhere; of a person for SAFETY; a team leader's ask is no call of its station.
+ *                      elsewhere; of a person for SAFETY (one that names nobody: only within the minute, a second tap); a team
+ *                      leader's ask is no call of its station.
  *   - the old rows     the same migration once more on a database with calls in it, the first lines of their notes as the app wrote them:
  *                      only a line that is surely the app's moves to the new column; no old row stops the migration.
  * Every name is made up.
@@ -121,6 +123,22 @@ describe('one open call: of whom', () => {
     await cancelAll()
   })
 
+  it('a SAFETY call that names nobody holds back only a second tap within the minute, also of two taps in one moment', async () => {
+    const at = (seconds: number) => new Date(Date.now() - 600_000 + seconds * 1000).toISOString()
+    const nobody = (seconds: number) => send({ typeId: safety, deviceId: devices.tablet, sentAt: at(seconds) })
+    expect(CALL_LIMITS.samePressMs).toBe(60_000)
+    await nobody(0)
+    await expect(nobody(59)).rejects.toThrow(UNIQUE)
+    // A minute later it may be somebody else's; one kept on the device comes in with its own time, before the first.
+    expect(await nobody(61)).toBeTruthy()
+    expect(await nobody(-61)).toBeTruthy()
+    await cancelAll()
+    const moment = new Date().toISOString()
+    const taps = await Promise.allSettled([0, 1].map(() => send({ typeId: safety, deviceId: devices.tablet, sentAt: moment })))
+    expect(taps.map((tap) => tap.status).sort()).toEqual(['fulfilled', 'rejected'])
+    await cancelAll()
+  })
+
   it("two teams that ask the office the same from one station are two asks, and neither is the station's call", async () => {
     const [type] = await admin(`SELECT id::text AS id FROM "HelpCallType" WHERE "siteId" = $1::uuid AND code = 'TEAM_PEOPLE'`, [siteA])
     const team = key('people:team:A1:L1-A')
@@ -167,9 +185,14 @@ describe('the rows of before', () => {
       admin(`INSERT INTO "AuditLog" (id, "tenantId", audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, 'FLOOR', $3, 'production.sendCall', 'HelpCall', $4, $5::jsonb, 'made-up')`, [randomUUID(), a.tenantId, andon.production.operatorId, id, JSON.stringify(after)])
     await audit(told, { note: 'Where: not said yet' })
     await audit(carried, { note: 'Station: SEW-01 · Sewing 1', standsAtStationId: sew1 })
-    // Two SAFETY calls of one unnamed device at two stations, and a closed one.
+    // Two SAFETY calls of one device that name nobody (maybe two people), two of one person, and a closed one.
     const hurt = await send({ typeId: safety, deviceId: devices.tablet, ...at(0), sentAt: minute(9) })
     const hurtAgain = await send({ typeId: safety, deviceId: devices.tablet, ...at(1), sentAt: minute(10) })
+    const employeeId = (await admin('SELECT "employeeId" FROM "Worker" WHERE id = $1::uuid', [andon.production.operatorId]))[0]!.employeeId as string
+    const operator = { workerId: andon.production.operatorId, employeeId }
+    expect(stations.length).toBeGreaterThanOrEqual(5)
+    const ada = await send({ typeId: safety, deviceId: devices.phone, ...operator, ...at(3), sentAt: minute(13) })
+    const adaAgain = await send({ typeId: safety, deviceId: devices.other, ...operator, ...at(4), sentAt: minute(14) })
     const plain = await send({ typeId: safety, deviceId: devices.other, note: 'My hand', ...at(2), sentAt: minute(11), status: 'CANCELLED', cancelledAt: minute(12) })
 
     await db.admin.query(guards())
@@ -182,7 +205,8 @@ describe('the rows of before', () => {
     expect(await rowOf(told)).toEqual({ standsElsewhere: true, place: 'Made-up corner', perPerson: false, note: 'Come quickly' })
     expect(await rowOf(carried)).toEqual({ standsElsewhere: true, place: 'SEW-01 · Sewing 1', perPerson: false, note: null })
     expect(await rowOf(claimed)).toEqual({ standsElsewhere: false, place: null, perPerson: false, note: 'Station: the last one' })
-    expect([(await rowOf(hurt))!.perPerson, (await rowOf(hurtAgain))!.perPerson]).toEqual([true, false])
+    expect([(await rowOf(hurt))!.perPerson, (await rowOf(hurtAgain))!.perPerson]).toEqual([true, true])
+    expect([(await rowOf(ada))!.perPerson, (await rowOf(adaAgain))!.perPerson]).toEqual([true, false])
     expect(await rowOf(plain)).toEqual({ standsElsewhere: false, place: null, perPerson: true, note: 'My hand' })
     // The rules hold again.
     await expect(send({ typeId: material, deviceId: devices.phone, standsElsewhere: true })).rejects.toThrow(UNIQUE)

@@ -65,7 +65,7 @@ enum HelpCallKind {
 /// HelpCall_one_open_per_station_type_basket for a call about a basket): a second tap shows the open one; two baskets are two
 /// calls. Two kinds of call never wait behind another person's (…_production_help_call_place_guards): one whose sender does not
 /// stand at the station (`standsElsewhere`), one open per device, type and person; and a SAFETY call (`perPerson`), one open per
-/// person. A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
+/// person (one that names nobody: only a second tap within the minute is the same call). A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
 model HelpCall {
   id                String         @id @db.Uuid
   tenantId          String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -140,6 +140,7 @@ model HelpCall {
   deviceId          String?        @db.Uuid
   /// The device's id for the event (A1 §3.8), unique per device: a resent call is made once.
   clientEventId     String?
+  /// When it was pressed, as the device says; for one kept on the device, put right by how far its clock was off when it was sent.
   deviceTime        DateTime?      @db.Timestamptz(3)
   version           Int            @default(1)
   createdAt         DateTime       @default(now()) @db.Timestamptz(3)

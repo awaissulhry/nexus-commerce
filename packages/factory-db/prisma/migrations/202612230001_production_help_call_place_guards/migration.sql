@@ -11,9 +11,13 @@
 --   factory_help_call_place_check                   + trigger HelpCall_place: a new call is `perPerson` exactly when its type is SAFETY
 --                                                   (the database sets it, so a call written by an older app is right too); whether the
 --                                                   sender stands at the station, and `perPerson`, never change after; the place is
---                                                   told while the call is open.
+--                                                   told while the call is open. A new SAFETY call that names nobody is refused only
+--                                                   within a minute of another one of its device (a second tap); later it may be
+--                                                   somebody else's, so it is a call of its own. Refused as a second open call is: a
+--                                                   unique_violation, constraint HelpCall_one_open_per_moment. The minute is
+--                                                   packages/factory-domain production/calls/rules CALL_LIMITS.samePressMs.
 --   HelpCall_one_open_per_device_type               one open call per device, type and person among the calls that hang elsewhere (about
---                                                   no basket) and the SAFETY calls. No person named: one per device and type.
+--                                                   no basket; no SAFETY call). No person named: one per device and type.
 --   HelpCall_one_open_per_person_type               one open SAFETY call per person, whatever device they press.
 --
 -- NOT ADDITIVE, both dropped and made again NARROWER (same names, same columns), so every row of today passes:
@@ -27,8 +31,8 @@
 --   · it is exactly the app's "not said yet";
 --   · or the audit trail of the call has that exact line before (the place was told later), or the sender's own station;
 --   · or the device stands at no station and the line names a department or a line of the business.
--- Every other note stays as it is, on a call that stands at its station as before. Of the open calls one per device, type and person
--- changes, the first sent; another one stays as it is (its station's old rule holds it).
+-- Every other note stays as it is, on a call that stands at its station as before. Of the open calls that a new rule counts, one changes,
+-- the first sent (per person for SAFETY, else per device, type and person); another one stays as it is (its station's old rule holds it).
 --
 -- VERIFIED, NOT REDEFINED: factory_help_call_guard (…_floor_work_w2b_guards) freezes only its listed columns; the new ones have their own
 -- trigger, as "teamId" and "askTo" have.
@@ -62,8 +66,8 @@ WITH lined AS (
          END AS "sure"
     FROM lined l
 ), counted AS (
-  -- What the two new rules count: the open SAFETY calls, and the open calls about no basket that hang elsewhere.
-  SELECT o.*, o."open" AND o."teamId" IS NULL AND (o."safety" OR (coalesce(o."sure", false) AND o."bundleId" IS NULL)) AS "counts"
+  -- What the two new indexes count: the open SAFETY calls that name a person, and the other open calls about no basket that hang elsewhere.
+  SELECT o.*, o."open" AND CASE WHEN o."safety" THEN o."workerId" IS NOT NULL ELSE o."teamId" IS NULL AND coalesce(o."sure", false) AND o."bundleId" IS NULL AND o."deviceId" IS NOT NULL END AS "counts"
     FROM told o
 ), ranked AS (
   SELECT c.*,
@@ -77,8 +81,7 @@ WITH lined AS (
          CASE WHEN coalesce(r."sure", false) AND r."line" NOT IN ('Where: not said yet', 'Dove: non ancora detto') AND r."name" <> '' THEN btrim(left(r."name", 200)) END AS "place",
          CASE WHEN coalesce(r."sure", false) THEN nullif(btrim(substr(r."note", length(r."line") + 1), E' \n\r\t'), '') ELSE r."note" END AS "note"
     FROM ranked r
-   WHERE NOT r."counts"
-      OR ((r."deviceId" IS NULL OR r."ofDevice" = 1) AND (NOT r."safety" OR r."workerId" IS NULL OR r."ofPerson" = 1))
+   WHERE NOT r."counts" OR CASE WHEN r."safety" THEN r."ofPerson" = 1 ELSE r."ofDevice" = 1 END
 )
 UPDATE "HelpCall" h
    SET "standsElsewhere" = c."elsewhere", "place" = c."place", "perPerson" = c."safety", "note" = c."note"
@@ -95,6 +98,18 @@ CREATE FUNCTION "factory_help_call_place_check"() RETURNS trigger LANGUAGE plpgs
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW."perPerson" := EXISTS (SELECT 1 FROM "HelpCallType" t WHERE t."tenantId" = NEW."tenantId" AND t."id" = NEW."typeId" AND t."code" = 'SAFETY');
+    IF NEW."perPerson" AND NEW."workerId" IS NULL AND NEW."deviceId" IS NOT NULL AND NEW."status" IN ('SENT', 'SEEN', 'ON_THE_WAY') THEN
+      -- One after the other, so two taps in one moment see each other.
+      PERFORM pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.help-call', NEW."tenantId", NEW."deviceId", NEW."typeId"), 0));
+      IF EXISTS (
+           SELECT 1 FROM "HelpCall" h
+            WHERE h."tenantId" = NEW."tenantId" AND h."deviceId" = NEW."deviceId" AND h."typeId" = NEW."typeId" AND h."workerId" IS NULL
+              AND h."status" IN ('SENT', 'SEEN', 'ON_THE_WAY')
+              AND h."sentAt" BETWEEN NEW."sentAt" - interval '1 minute' AND NEW."sentAt" + interval '1 minute') THEN
+        RAISE EXCEPTION 'andon: this device sent a call of this type within the minute (HelpCall_one_open_per_moment)'
+          USING ERRCODE = 'unique_violation', CONSTRAINT = 'HelpCall_one_open_per_moment', TABLE = 'HelpCall';
+      END IF;
+    END IF;
     RETURN NEW;
   END IF;
   IF (NEW."standsElsewhere", NEW."perPerson") IS DISTINCT FROM (OLD."standsElsewhere", OLD."perPerson") THEN
@@ -115,7 +130,7 @@ CREATE TRIGGER "HelpCall_place" BEFORE INSERT OR UPDATE OF "standsElsewhere", "p
 -- =====================================================================================================================
 -- 3. One open call: of whom. The narrower rules first, so no moment has none.
 CREATE UNIQUE INDEX "HelpCall_one_open_per_device_type" ON "HelpCall" ("tenantId", "deviceId", "typeId", "workerId") NULLS NOT DISTINCT
-  WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "deviceId" IS NOT NULL AND "teamId" IS NULL AND ("perPerson" OR ("standsElsewhere" AND "bundleId" IS NULL));
+  WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "deviceId" IS NOT NULL AND "teamId" IS NULL AND "standsElsewhere" AND "bundleId" IS NULL AND NOT "perPerson";
 CREATE UNIQUE INDEX "HelpCall_one_open_per_person_type" ON "HelpCall" ("tenantId", "workerId", "typeId")
   WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "perPerson" AND "workerId" IS NOT NULL;
 

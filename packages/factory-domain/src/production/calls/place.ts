@@ -5,6 +5,8 @@
  * Every reader takes the place from here, never the station a call only hangs on: whoever comes to help runs to the place they read. Pure.
  */
 
+import { CALL_LIMITS } from './rules'
+
 export const PLACE_LOCALES = ['en', 'it'] as const
 export type PlaceLocale = (typeof PLACE_LOCALES)[number]
 /** The language of a company's words for a place (its own people read them). */
@@ -68,3 +70,10 @@ export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: strin
  */
 export const PER_PERSON_CODES: readonly string[] = Object.freeze(['SAFETY'])
 export const isPerPersonCode = (code: string): boolean => PER_PERSON_CODES.includes(code)
+
+/**
+ * Does this open call answer the next press of its kind on the device, "your call is out"? Always, except a call per person that names
+ * nobody: the next press may be somebody else's, so it answers only the second tap of a moment (CALL_LIMITS.samePressMs).
+ */
+export const answersNextPress = (call: { readonly code: string; readonly named: boolean; readonly sentAt: Date }, pressedAt: Date): boolean =>
+  !isPerPersonCode(call.code) || call.named || Math.abs(pressedAt.getTime() - call.sentAt.getTime()) <= CALL_LIMITS.samePressMs

@@ -71,6 +71,13 @@ export const CALL_LIMITS = Object.freeze({
   /** A queued call keeps the tablet's time when it is at most 2 minutes ahead of the server and 12 hours behind. */
   aheadMs: 2 * 60_000,
   behindMs: 12 * 60 * 60_000,
+  /** A press that is at most a minute old when it arrives was made now; an older one was kept on the device and comes late. */
+  nowMs: 60_000,
+  /**
+   * Two presses of one kind on one device that names nobody, at most a minute apart, are one person pressing twice; further apart they
+   * may be two people, and each is a call. Short on purpose: one alarm too many costs a question, one too few hides a hurt person.
+   */
+  samePressMs: 60_000,
   types: 50,
 })
 
@@ -280,6 +287,9 @@ export function sentAtOf(deviceTime: Date | null, now: Date): Date {
   if (ahead > CALL_LIMITS.aheadMs || -ahead > CALL_LIMITS.behindMs) return now
   return ahead > 0 ? now : deviceTime
 }
+
+/** Was it pressed now, not kept on the device and sent later? Null: nobody knows when, so it does not count as now. */
+export const isPressedNow = (pressedAt: Date | null, now: Date): boolean => pressedAt !== null && now.getTime() - pressedAt.getTime() <= CALL_LIMITS.nowMs
 
 // ---- the line view and the line TV --------------------------------------------------------------------------------------
 
