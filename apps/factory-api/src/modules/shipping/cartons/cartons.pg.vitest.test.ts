@@ -825,6 +825,13 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
       expect(await dueNow(), what).toEqual(numbers)
     }
 
+    // Its first label is not printed yet, and may be on its way in this second: the box tells such a print that it is out of date.
+    const version = async () => (await admin<{ version: number }>('SELECT version FROM "Parcel" WHERE id = $1', [box]))[0]!.version
+    const first = await version()
+    await ok('warehouse', 'PATCH', template(), { showCode: false })
+    expect(await version()).toBeGreaterThan(first)
+    await ok('warehouse', 'PATCH', template(), { showCode: true })
+
     await printAll()
     await ok('warehouse', 'PATCH', `${at}/parcels/${box}`, { grossWeightKg: '4' })
     expect(await dueNow(), 'the same weight').toEqual([])
@@ -901,6 +908,9 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
       await keepsGood('another look of the label of the other customers', () => ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.defaultA}`, { showCode: false }))
       expect(await makesDue('the sender put on its label', () => ok('warehouse', 'PATCH', template(), { rows: [...asKept, { kind: 'FIELD', field: 'SENDER', on: true, name: null, big: false }] }))).toContain('Via Seme 5')
       expect(await makesDue('another sender', () => sender('Via Seme 6'))).toContain('Via Seme 6')
+      await makesDue('its label switched off', () => ok('warehouse', 'PATCH', template(), { active: false }))
+      await keepsGood('another look of a label nobody prints with', () => ok('warehouse', 'PATCH', template(), { showCode: false }))
+      await makesDue('its label switched on', () => ok('warehouse', 'PATCH', template(), { active: true, showCode: true }))
     } finally {
       await ok('warehouse', 'PATCH', template(), { rows: asKept })
       await ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.defaultA}`, { showCode: true })
