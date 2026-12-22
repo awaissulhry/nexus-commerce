@@ -197,7 +197,7 @@ describe('Sizes & measurements rules (SCR-049)', () => {
   it('the usual body measures: said until somebody looked at them; one press writes them into a list that has none, and only where they are for its sizes', () => {
     const model = (id: string) => scaleScreen.cases.find((entry) => entry.id === id)!.model
     const html = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'library', 'lists', 'ds-words', 'records', 'products-sizes-depth']) }, createElement(scaleScreen.view, { model: model(id) } as never))).replaceAll('&#x27;', "'")
-    expect(html('sizes-usual')).toContain('These are the usual body measures for men. Look at them once.')
+    expect(html('sizes-usual')).toContain('These are the usual body measures for men. Are they right for your garments?')
     expect(html('sizes-usual')).toContain('They are right')
     expect(html('sizes-usual-none')).toContain('Fill in the usual ones for men')
     for (const id of ['sizes', 'sizes-new']) expect(html(id)).not.toMatch(/They are right|Fill in the usual ones/)
