@@ -1,5 +1,5 @@
 import type { StepUpModel } from '../../../admin/shared/model'
-import type { AddOptions, BadgePaper, Everybody, LeavingFacts, Person } from '../api'
+import type { AddOptions, BadgePaper, Everybody, LeavingFacts, Person, PinToTell } from '../api'
 import type { AddDraft, NamesRead, Show } from '../model'
 
 /** The ONE view model of People › Everybody and what it reports. The page loads, sends and says; the view fetches nothing. */
@@ -28,7 +28,9 @@ export type Dialog =
   /** A link that no mail can carry: to give by hand, once. */
   | { readonly kind: 'link'; readonly name: string; readonly link: string | null }
   /** A PIN of the office (a worker without a badge): shown once. */
-  | { readonly kind: 'officePin'; readonly name: string; readonly pin: string | null }
+  | { readonly kind: 'officePin'; readonly pins: readonly PinToTell[] }
+  /** A mailed link of a new phone opens only with this code: the office tells it. */
+  | { readonly kind: 'phoneCode'; readonly name: string; readonly code: string }
 
 export interface EverybodyModel {
   readonly prefix: string

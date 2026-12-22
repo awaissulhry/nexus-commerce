@@ -30,7 +30,7 @@ export function PersonSide({ person, model, onAction }: { readonly person: Perso
       {label}
     </Button>
   )
-  const pinSaid = !floor ? '' : floor.lockedUntil ? t('side.pinLocked', { time: formatTime(floor.lockedUntil, place) }) : floor.pin === 'CHOSEN' ? t('side.pinOwn') : floor.pin === 'OFFICE' ? t('side.pinOffice') : floor.pin === 'TO_CHOOSE' ? t('side.pinToChoose') : t('side.pinNone')
+  const pinSaid = !floor ? '' : floor.lockedUntil ? t('side.pinLocked', { time: formatTime(floor.lockedUntil, place) }) : floor.pin === 'CHOSEN' ? (floor.pinChosen ? t(floor.pinChosen.tablet ? 'side.pinOwnAt' : 'side.pinOwnOn', { day: day(floor.pinChosen.at), time: formatTime(floor.pinChosen.at, place), tablet: floor.pinChosen.tablet ?? '' }) : t('side.pinOwn')) : floor.pin === 'OFFICE' ? t('side.pinOffice') : floor.pin === 'TO_CHOOSE' ? t('side.pinToChoose') : t('side.pinNone')
   return (
     <div className="fw-ev-person">
       <header className="fw-ev-head">
@@ -70,6 +70,7 @@ export function PersonSide({ person, model, onAction }: { readonly person: Perso
         {may.giveOffice ? button(t('side.give'), ask('giveOffice')) : null}
         {office && person.act === 'SEND_AGAIN' ? button(t('act.SEND_AGAIN'), now('sendAgain')) : null}
         {may.newPhone ? button(t('side.newPhone'), ask('newPhone')) : null}
+        {office?.ownerOnly && office.status === 'ACTIVE' ? <span className="fw-ev-hint">{t('side.ownerOnly')}</span> : null}
         {office?.status === 'SUSPENDED' && model.all?.mayAdd.office && !office.self ? button(t('act.OPEN_AGAIN'), now('openOffice')) : null}
         {office?.status === 'DEACTIVATED' && model.all?.mayAdd.office && !office.self ? button(t('act.OPEN_AGAIN'), () => onAction({ type: 'dialog', dialog: { kind: 'openLogin', person } })) : null}
       </Line>

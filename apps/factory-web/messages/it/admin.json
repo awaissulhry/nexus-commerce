@@ -828,7 +828,9 @@
       "linkFor": "Link di accesso per {name}",
       "until": "Funziona fino al {when}.",
       "notSent": "Nessuna e-mail è partita: riprova più tardi.",
-      "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo."
+      "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo.",
+      "codeTitle": "Il link è andato per e-mail. Di’ a {name} questo codice",
+      "codeBody": "Lo scrive nella pagina del link. Lo vedi una volta sola. Dillo a voce, non per e-mail."
     },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",

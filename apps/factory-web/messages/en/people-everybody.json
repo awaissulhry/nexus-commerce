@@ -146,7 +146,10 @@
     "pauseFloor": "Pause the badge",
     "pauseOffice": "Pause the office sign-in",
     "pauseSub": "Opens nothing until you open it again. The rights stay",
-    "since": "since {day}"
+    "since": "since {day}",
+    "pinOwnAt": "Their own · chosen {day}, {time} at {tablet}",
+    "pinOwnOn": "Their own · chosen {day}, {time}",
+    "ownerOnly": "They see money you do not see: only the Owner gives a new phone."
   },
   "office": {
     "INVITED": "Invited",
@@ -218,18 +221,20 @@
   "badge": {
     "title": "New badge for {name}",
     "go": "Print the badge",
-    "stops": "The badge they have now stops at once, and does not come back: it may be in wrong hands.",
+    "stops": "The badge and the PIN they have now stop at once, and every tablet signs them out: both may be in wrong hands.",
     "first": "The badge signs them in on every tablet of the site.",
-    "choosesPin": "They choose their own PIN when they scan it the first time. No PIN is printed."
+    "choosesPin": "They choose a new PIN when they scan the new badge. It is open for 14 days. No PIN is printed.",
+    "tellsPin": "They sign with the PIN, so the badge alone chooses none. After printing you see a PIN: tell it to them. They change it at once."
   },
   "pin": {
     "title": "New PIN for {name}",
     "go": "Stop the old PIN",
     "goOffice": "Make a PIN",
-    "withBadge": "The old PIN stops now. At the next scan of the badge they choose a new one.",
+    "withBadge": "The old PIN stops now. The next scan of the badge lets them choose a new one. It is open for one day.",
     "withoutBadge": "There is no badge. The app makes a PIN for one sign-in, you tell it to them, and they choose their own.",
     "locked": "A locked PIN opens by itself after some minutes. A new one is for a PIN they forgot.",
-    "byHand": "They lost the badge too: tell them a PIN"
+    "byHand": "They lost the badge too: stop it and tell them a PIN",
+    "signs": "They sign with the PIN. The app makes one for one sign-in, you tell it to them, and they choose their own."
   },
   "leaves": {
     "title": "{name} leaves",
@@ -301,7 +306,7 @@
   "phone": {
     "title": "New phone for {name}",
     "go": "Make a new link",
-    "note": "They get one link. With it they choose a new password, then connect the new phone. The roles stay.",
+    "note": "They get one link. With it they choose a new password, then connect the new phone. The roles stay. When the link goes by mail, you see a code: tell it to them.",
     "final": "The old phone and the old password stop at once. This does not go back."
   },
   "openLogin": {
@@ -318,7 +323,9 @@
   "officePin": {
     "title": "PIN for {name}",
     "body": "Tell it to them now. It is shown only once. At the sign-in they choose their own.",
-    "gone": "The PIN was shown already and is not kept. Make a new one."
+    "gone": "The PIN was shown already and is not kept. Make a new one.",
+    "titleMany_one": "A PIN to tell",
+    "titleMany_other": "{count} PINs to tell"
   },
   "papers": {
     "title_one": "{count} badge",
@@ -367,7 +374,8 @@
     "unavailable": "No answer from the server. Try again: it is not done twice.",
     "internal": "That did not work. Try again.",
     "ownerPrices": "This role sees prices: only the Owner gives it.",
-    "ownerOnly": "Only the Owner changes the sign-in of an Owner."
+    "ownerOnly": "Only the Owner changes the sign-in of an Owner.",
+    "ownerMoney": "This person sees money you do not see: only the Owner gives a new phone."
   },
   "refusal": {
     "LEFT": "This person left already.",
@@ -392,7 +400,9 @@
     "SITE_ARCHIVED": "This site is put away.",
     "MOVES_REFUSED": "This change of team is not possible.",
     "WORKER_LINKED": "This floor sign-in has a record already.",
-    "ACCOUNT_TAKEN": "The office sign-in belongs to another record."
+    "ACCOUNT_TAKEN": "The office sign-in belongs to another record.",
+    "SIGNS": "They sign with the PIN: tell them one instead.",
+    "BADGE_UNUSED": "Nobody used this badge in its first 14 days, so it opens nothing. Print a new one: it is a new PIN too."
   },
   "floorRole": {
     "operator": "Worker",
@@ -406,5 +416,10 @@
     "team": "Team",
     "ways": "Signs in with",
     "state": "State, last time in"
+  },
+  "phoneCode": {
+    "title": "The code for {name}",
+    "body": "Tell them this code. They type it on the page of the link. You see it once.",
+    "why": "Tell it by voice, not by mail: the mail alone must not open the login."
   }
 }

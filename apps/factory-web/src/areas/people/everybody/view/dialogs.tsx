@@ -340,14 +340,15 @@ function SmallWindow({ dialog, model, onAction }: { readonly dialog: Exclude<Dia
       return (
         <Window {...frame} title={t('badge.title', { name: dialog.person.name })} icon={<Printer size={14} aria-hidden />} act={t('badge.go')}>
           <Note>{t(dialog.person.floor?.badge ? 'badge.stops' : 'badge.first')}</Note>
-          {dialog.person.floor?.pin === 'CHOSEN' ? null : <p className="fw-ev-hint">{t('badge.choosesPin')}</p>}
+          <p className="fw-ev-hint">{t(dialog.person.floor?.signs ? 'badge.tellsPin' : 'badge.choosesPin')}</p>
         </Window>
       )
     case 'pin': {
       const badge = dialog.person.floor?.badge != null
+      const signs = dialog.person.floor?.signs === true
       return (
-        <Window {...frame} title={t('pin.title', { name: dialog.person.name })} act={t(badge ? 'pin.go' : 'pin.goOffice')}>
-          <Note>{t(badge ? 'pin.withBadge' : 'pin.withoutBadge')}</Note>
+        <Window {...frame} title={t('pin.title', { name: dialog.person.name })} act={t(badge && !signs ? 'pin.go' : 'pin.goOffice')}>
+          <Note>{t(signs ? 'pin.signs' : badge ? 'pin.withBadge' : 'pin.withoutBadge')}</Note>
           {dialog.person.floor?.lockedUntil ? <p className="fw-ev-hint">{t('pin.locked')}</p> : null}
           {badge ? (
             <Button variant="link" size="sm" onClick={() => onAction({ type: 'officePin', person: dialog.person })}>
@@ -505,17 +506,26 @@ function SmallWindow({ dialog, model, onAction }: { readonly dialog: Exclude<Dia
       return <Once title={t('link.title', { name: dialog.name })} onAction={onAction}>{dialog.link ? <><p>{t('link.body')}</p><CopyLink link={dialog.link} label={t('link.label')} /></> : <p>{t('link.gone')}</p>}</Once>
     case 'officePin':
       return (
-        <Once title={t('officePin.title', { name: dialog.name })} onAction={onAction}>
-          {dialog.pin ? (
-            <>
-              <p>{t('officePin.body')}</p>
-              <p className="fw-ev-secret" dir="ltr">
-                {dialog.pin}
+        <Once title={dialog.pins.length === 1 ? t('officePin.title', { name: dialog.pins[0]!.name }) : t('officePin.titleMany', { count: dialog.pins.length })} onAction={onAction}>
+          <p>{t(dialog.pins.every((one) => one.pin) ? 'officePin.body' : 'officePin.gone')}</p>
+          {dialog.pins.map((one, index) =>
+            one.pin ? (
+              <p key={index} className="fw-ev-secret" dir="ltr">
+                {dialog.pins.length > 1 ? <span className="fw-ev-hint">{one.name} </span> : null}
+                {one.pin}
               </p>
-            </>
-          ) : (
-            <p>{t('officePin.gone')}</p>
+            ) : null,
           )}
+        </Once>
+      )
+    case 'phoneCode':
+      return (
+        <Once title={t('phoneCode.title', { name: dialog.name })} onAction={onAction}>
+          <p>{t('phoneCode.body')}</p>
+          <p className="fw-ev-secret" dir="ltr">
+            {dialog.code}
+          </p>
+          <p className="fw-ev-hint">{t('phoneCode.why')}</p>
         </Once>
       )
   }

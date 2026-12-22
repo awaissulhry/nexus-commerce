@@ -11,6 +11,7 @@ import { isBadgeCode, newPinProblem } from '../model'
 import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
+import { scanTurns, whenLeftAlone } from './first-pin'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -62,6 +63,7 @@ function SignInScreen() {
   const [clockOpen, setClockOpen] = useState<boolean | null>(null)
   // owr-s5-ov-c3b-web (C23): the join a full crew stopped — its credentials in this ref only; the window's warnings (codes) in state.
   const heldJoin = useRef<Credentials | null>(null)
+  const turns = useRef(scanTurns())
   const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly busy: boolean } | null>(null)
 
   // owr-s5-ov-c3b-web (C23, main's Q2): the kept join leaves with its step (sign-out, the session's end, Back) and with the screen.
@@ -184,15 +186,25 @@ function SignInScreen() {
     if (device?.signIn.badgeOnly) void send({ badgeCode: code })
   }, step.kind === 'pin' && member !== null)
 
-  /** A badge whose person has no PIN yet chooses it here (the pad stands meanwhile: a badge with a PIN waits for nothing). */
-  const asksFirstPin = async (code: string): Promise<boolean> => {
+  /** A badge whose person has no PIN yet chooses it here (the pad stands meanwhile: a badge with a PIN waits for nothing). LATE: somebody
+   *  scanned or went back since, so this answer is for nobody any more. */
+  const asksFirstPin = async (code: string): Promise<'FIRST' | 'NONE' | 'LATE'> => {
+    const turn = turns.current.begin()
     const first = await badgeChoosesPin(store.api, code)
-    if (!first) return false
+    if (!turns.current.isNow(turn)) return 'LATE'
+    if (!first) return 'NONE'
     held.current = { badgeCode: code }
     setChangeProblem(null)
-    setStep({ kind: 'change', stage: 'new', first: true })
-    return true
+    setStep({ kind: 'change', stage: 'new', first })
+    return 'FIRST'
   }
+  const firstStep = step.kind === 'change' && step.first !== undefined
+  // The next badge takes the pad over: it never chooses a PIN for the person who scanned before.
+  useWedgeScans((code) => (isBadgeCode(code) && !busy && !switching ? void onAction({ type: 'badge', code }) : undefined), firstStep)
+  // Left alone, the pad goes back to the badge.
+  const leave = useRef<() => void>(() => undefined)
+  leave.current = () => (busy ? undefined : void onAction({ type: 'back' }))
+  useEffect(() => (firstStep ? whenLeftAlone(window, () => leave.current()) : undefined), [firstStep])
   const nextBadge = switching ? store.pendingSwitch : null
   useEffect(() => {
     if (nextBadge) void asksFirstPin(nextBadge)
@@ -205,10 +217,11 @@ function SignInScreen() {
       case 'badge':
         held.current = { badgeCode: action.code }
         setProblem(null)
-        if (device?.signIn.badgeOnly) return (await asksFirstPin(action.code)) ? undefined : send({ badgeCode: action.code })
+        if (device?.signIn.badgeOnly) return (await asksFirstPin(action.code)) === 'NONE' ? send({ badgeCode: action.code }) : undefined
         setStep({ kind: 'pin', forName: null })
         return void asksFirstPin(action.code)
       case 'names':
+        turns.current.begin()
         setProblem(null)
         return setStep({ kind: 'names', letter: null })
       case 'letter':
@@ -227,6 +240,7 @@ function SignInScreen() {
         return send(badgeCode ? { badgeCode, pin: action.pin } : { workerId: workerId!, pin: action.pin })
       }
       case 'back':
+        turns.current.begin()
         held.current = {}
         setProblem(null)
         if (switching) return store.cancelSwitch()
@@ -312,7 +326,7 @@ function SignInScreen() {
     feedback('error')
     if (answer.problem === 'pinRefused') {
       setChangeProblem('refused')
-      return setStep({ kind: 'change', stage: 'new', first: true })
+      return setStep({ kind: 'change', stage: 'new', first: step.kind === 'change' ? step.first : undefined })
     }
     // Somebody chose it a moment ago, or the badge stopped: the badge is scanned again.
     held.current = {}
@@ -322,7 +336,7 @@ function SignInScreen() {
   }
 
   // owr-s5-ov-c3b-web (C23): while the window is open, Esc is its Cancel (the window's own), never Back.
-  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names' || (step.kind === 'change' && step.first)) ? () => void onAction({ type: 'back' }) : null })
+  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : firstStep ? () => void onAction({ type: 'back' }) : null })
 
   return (
     <SignInView

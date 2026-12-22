@@ -149,7 +149,7 @@ export const badgeless = (people: readonly Person[]): Person[] => people.filter(
 export const paperLocale = (locale: string): FloorLocale => (locale === 'it' || locale === 'ur' ? locale : 'en')
 
 /** The refusals this page has words for; any other is said in one plain sentence. */
-export const REFUSALS = ['LEFT', 'ALREADY_LEAVING', 'BEFORE_START', 'TOO_FAR', 'NOT_OPEN', 'PAST_LAST_DAY', 'SIGNED_IN', 'TOO_LATE', 'LEAVING', 'IN_USE', 'NOTHING', 'TOO_EARLY', 'AGENCY_END', 'MISTAKE', 'NOT_LEFT', 'HAS_SIGN_IN', 'SIGN_IN_OFF', 'TEAM_NOT_OPEN', 'DEPARTMENT_NOT_OPEN', 'SITE_ARCHIVED', 'MOVES_REFUSED', 'WORKER_LINKED', 'ACCOUNT_TAKEN'] as const
+export const REFUSALS = ['SIGNS', 'BADGE_UNUSED', 'LEFT', 'ALREADY_LEAVING', 'BEFORE_START', 'TOO_FAR', 'NOT_OPEN', 'PAST_LAST_DAY', 'SIGNED_IN', 'TOO_LATE', 'LEAVING', 'IN_USE', 'NOTHING', 'TOO_EARLY', 'AGENCY_END', 'MISTAKE', 'NOT_LEFT', 'HAS_SIGN_IN', 'SIGN_IN_OFF', 'TEAM_NOT_OPEN', 'DEPARTMENT_NOT_OPEN', 'SITE_ARCHIVED', 'MOVES_REFUSED', 'WORKER_LINKED', 'ACCOUNT_TAKEN'] as const
 
 /** What the server said no to, as a key of the page's words. */
 export function problemOf(error: unknown): string {
@@ -160,6 +160,7 @@ export function problemOf(error: unknown): string {
     if (code && (REFUSALS as readonly string[]).includes(code)) return `refusal.${code}`
     if (path.endsWith('onlyOwnerGivesPrices')) return 'problem.ownerPrices'
     if (path.endsWith('ownerOnly')) return 'problem.ownerOnly'
+    if (path.endsWith('onlyOwnerSeesMoney')) return 'problem.ownerMoney'
   }
   switch (error.kind) {
     case 'forbidden':

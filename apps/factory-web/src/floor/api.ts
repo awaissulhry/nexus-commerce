@@ -324,15 +324,16 @@ export function changePin(api: ApiClient, currentPin: string, newPin: string): P
 }
 
 /**
- * A badge whose person has no PIN yet: it chooses the PIN here, at the first scan. Asked beside the PIN pad; no answer (no network) is
- * "no", and the pad stands as every day.
+ * A badge whose person has no PIN yet: it chooses the PIN here, at the first scan. The answer names that person, for the pad to say whose
+ * PIN it is; null: this badge chooses none. Asked beside the PIN pad; no answer (no network) is "no", and the pad stands as every day.
  */
-export async function badgeChoosesPin(api: ApiClient, badgeCode: string): Promise<boolean> {
+export async function badgeChoosesPin(api: ApiClient, badgeCode: string): Promise<{ readonly name: string } | null> {
   try {
     await csrf(api)
-    return (await api.post('/floor/badge-check', { body: { badgeCode }, schema: z.object({ choosesPin: z.boolean() }) })).choosesPin
+    const answer = await api.post('/floor/badge-check', { body: { badgeCode }, schema: z.object({ choosesPin: z.boolean(), name: z.string().nullable() }) })
+    return answer.choosesPin ? { name: answer.name ?? '' } : null
   } catch {
-    return false
+    return null
   }
 }
 
