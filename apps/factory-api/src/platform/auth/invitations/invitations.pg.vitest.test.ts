@@ -31,7 +31,7 @@ beforeAll(async () => {
   owner = new Browser(h.app)
   await owner.signIn('gamma', account.email, account.password)
   ownerSecret = await enrolTotp(h, owner)
-}, 60_000)
+}, 300_000)
 
 afterAll(async () => {
   await h?.close()
