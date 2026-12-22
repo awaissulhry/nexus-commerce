@@ -16,6 +16,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
 import { bundleHeld, draftOf, FLOOR_RULES_NAMESPACES, impactOf, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../floor-rules.css'
 
 export interface Part<T> {
@@ -128,6 +129,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
 
   return (
     <div className="fw-fr">
+      <PageOnly>
       <div className="fw-fr-head">
         <span className="fw-fr-status" role="status">
           <Pill tone={ready ? 'success' : 'warning'}>{ready ? t('fr.ready.yes') : t('fr.ready.no')}</Pill>
@@ -144,6 +146,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
         )}
       </div>
       <Tabs ariaLabel={t('fr.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
+      </PageOnly>
 
       {model.changedElsewhere && (
         <Banner
@@ -186,7 +189,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
         <>
           <Rules key={`${detail.site.id}-${detail.rules.version ?? 0}`} model={model} actions={actions} detail={detail} />
           {/* B-W2b-219: the Cutting card (shade rule, photo before cutting, smallest remnant) and the leather area tolerance. */}
-          {cutting ?? null}
+          <RuleCard id="cutting">{cutting ?? null}</RuleCard>
         </>
       ) : model.detail.problem ? (
         <Failed actions={actions} problem={model.detail.problem} />
@@ -274,6 +277,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
 
   return (
     <div className="fw-fr-grid">
+      <PageOnly>
       <Card padded>
         <section className="fw-fr-section" aria-labelledby="fr-monitor">
           <h2 id="fr-monitor" className="fw-fr-title">
@@ -368,8 +372,10 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           )}
         </section>
       </Card>
+      </PageOnly>
 
       <div className="fw-fr-stack">
+        <PageOnly>
         <Card padded>
           <section className="fw-fr-section" aria-labelledby="fr-ready">
             <h2 id="fr-ready" className="fw-fr-title">
@@ -417,13 +423,21 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           </section>
         </Card>
 
-        <BundleCard model={model} actions={actions} detail={detail} />
+        </PageOnly>
+
+        <RuleCard id="bundle">
+          <BundleCard model={model} actions={actions} detail={detail} />
+        </RuleCard>
       </div>
 
       {/* B-W2b-58: Floor rules per site (fr-rules) beside Bundle codes (fr-bundle), each with its EditModeBar. */}
       <div className="fw-fr-wide">
-        <FloorChecksCard model={model} actions={actions} />
-        <CouponsCard model={model} actions={actions} />
+        <RuleCard id="checks">
+          <FloorChecksCard model={model} actions={actions} />
+        </RuleCard>
+        <RuleCard id="coupons">
+          <CouponsCard model={model} actions={actions} />
+        </RuleCard>
       </div>
 
       {confirm && (

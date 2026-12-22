@@ -714,6 +714,7 @@ export const OFFICE: readonly TreeArea[] = [
             href: '/admin',
             early: 'Owner answer O2 (2026-10-29): the "Get the factory ready" checklist ships now; search, switches and history stay W3.',
           },
+          { id: 'admin.rules', title: 'Rules', titleIt: 'Regole', wave: 'W3', href: '/admin/rules', early: 'Every rule of the settings pages in one list; the pages stay.' },
         ],
       },
       {

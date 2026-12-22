@@ -188,32 +188,32 @@
         "offHint": "The cutting makes the baskets. Print and start the work makes none."
       },
       "sequence": {
-        "title": "Sequence of operations",
+        "title": "What if a step was jumped over?",
         "FREE": {
-          "label": "Relaxed",
+          "label": "Nothing",
           "body": "Operations may be reported in any order; a skipped one is not mentioned."
         },
         "WARN": {
-          "label": "Warn",
+          "label": "Say it",
           "body": "A skipped operation is shown on the tablet; the scan still counts."
         },
         "STRICT": {
-          "label": "Strict",
+          "label": "Stop",
           "body": "A required operation skipped stops the scan until the team leader lets it through."
         }
       },
       "quantity": {
-        "title": "Quantity guard",
+        "title": "What if more pieces are counted than the order has?",
         "FREE": {
-          "label": "Off",
+          "label": "Nothing",
           "body": "More pieces than the operation before passed is not checked."
         },
         "WARN": {
-          "label": "Warn",
+          "label": "Say it",
           "body": "More pieces than the operation before passed is shown; the scan still counts."
         },
         "STRICT": {
-          "label": "Strict",
+          "label": "Stop",
           "body": "More pieces than the operation before passed stops the scan until the team leader lets it through."
         }
       },
@@ -231,17 +231,17 @@
         "noValue": "A limit by value (cost) is not kept yet: the limit is in pieces."
       },
       "qualification": {
-        "title": "Missing skill",
+        "title": "What if a worker does not have the skill for a step?",
         "FREE": {
-          "label": "Off",
+          "label": "Nothing",
           "body": "Skills are not checked at this site. A class of machine kept under authorisation still needs one."
         },
         "WARN": {
-          "label": "Warn",
+          "label": "Say it",
           "body": "A missing skill is shown and the team leader is told; the work goes on. A class of machine kept under authorisation always needs one."
         },
         "STRICT": {
-          "label": "Strict",
+          "label": "Stop",
           "body": "A missing skill stops the start until the team leader lets it through with their PIN and a reason. A class of machine kept under authorisation always needs one."
         }
       },
@@ -250,12 +250,12 @@
       "limitRange": "Use a whole number of pieces from 1 to 500, or switch the limit off.",
       "reasonLong": "Keep the reason to 2000 characters.",
       "read": {
-        "sequence": "Sequence of operations: {mode}",
-        "quantity": "Quantity guard: {mode}",
+        "sequence": "What if a step was jumped over? {mode}",
+        "quantity": "What if more pieces are counted than the order has? {mode}",
         "noLimit": "Scrap never waits for approval.",
         "limit_one": "Scrap above {count} piece in one scan waits for the team leader.",
         "limit_other": "Scrap above {count} pieces in one scan waits for the team leader.",
-        "qualification": "Missing skill: {mode}",
+        "qualification": "What if a worker does not have the skill for a step? {mode}",
         "baskets": "Baskets made when I print: {state}"
       },
       "same": {

@@ -33,6 +33,7 @@ import { EInvoicing } from './sdi-test/EInvoicing'
 import { TaxSetUp } from './tax/TaxSetUp'
 // B-W2b-430: the cost-per-minute calculator and the overhead rules.
 import { CostPerMinute } from './costing/calculator/CostPerMinute'
+import { companyPrefix } from '../../../lib/session/session'
 
 /**
  * `/w/<company>/finance/settings` (SCR-083): reads what invoicing reads per company (GET /invoicing/settings:
@@ -53,7 +54,7 @@ function SettingsContainer() {
   const pathname = usePathname()
   const router = useRouter()
   const params = useSearchParams()
-  const prefix = pathname.replace(/\/finance\/settings\/?$/, '')
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   const [settings, setSettings] = useState<Loaded<FinanceSettings>>({ status: 'loading' })
   const [companyId, setCompanyId] = useState<string | null>(session.company?.id ?? null)

@@ -33,6 +33,7 @@ import {
 } from '../model'
 import { AlertsList, type AlertsActions } from './AlertsList'
 import { KeysDialog, LoosenDialog, RemoveDialog, RuleDialog } from './RuleDialog'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../rules.css'
 
 /** The catalogues of this page: its own and the shared quality words (QualityMessages adds `quality`, `lists`, `records`). */
@@ -144,6 +145,7 @@ function RulesPage({ model, actions }: { model: RulesModel; actions?: RulesActio
   ]
   return (
     <div className="fw-q fw-qr">
+      <PageOnly>
       <PageHead
         intro={t('head.intro')}
         status={<Freshness asOf={model.asOf} live={model.live} />}
@@ -163,6 +165,7 @@ function RulesPage({ model, actions }: { model: RulesModel; actions?: RulesActio
           </>
         }
       />
+      </PageOnly>
       {model.notice && (
         <Banner
           tone={model.notice.tone}
@@ -188,18 +191,28 @@ function RulesPage({ model, actions }: { model: RulesModel; actions?: RulesActio
         </Banner>
       )}
       {model.live === 'offline' && <Banner tone="warning" title={t('held.offline')} />}
+      <PageOnly>
       {model.address.scope === 'company' && rules && <p className="fw-qr-hint">{t('scope.companyHint')}</p>}
       {model.address.scope === 'all' && rules && <p className="fw-qr-hint">{t('scope.allHint')}</p>}
+      </PageOnly>
 
       <div className="fw-qr-grid">
-        <DutiesCard model={model} actions={actions} count={dutiesCount} shortcut={dutiesCount > 0} />
+        <RuleCard id="duties">
+          <DutiesCard model={model} actions={actions} count={dutiesCount} shortcut={dutiesCount > 0} />
+        </RuleCard>
         <div className="fw-qr-side">
-          <ResultsCard model={model} actions={actions} count={resultsCount} shortcut={dutiesCount === 0 && resultsCount > 0} />
-          <SignersCard model={model} />
+          <RuleCard id="results">
+            <ResultsCard model={model} actions={actions} count={resultsCount} shortcut={dutiesCount === 0 && resultsCount > 0} />
+          </RuleCard>
+          <PageOnly>
+            <SignersCard model={model} />
+          </PageOnly>
         </div>
       </div>
 
-      <AlertsList model={model} actions={actions} />
+      <PageOnly>
+        <AlertsList model={model} actions={actions} />
+      </PageOnly>
 
       <LoosenDialog open={!!model.loosen} codes={model.loosen?.codes ?? []} removed={model.loosen?.removed ?? 0} reason={model.loosen?.reason ?? ''} busy={model.busy === 'duties'} onReason={(reason) => actions?.onLoosenReason?.(reason)} onConfirm={() => actions?.onLoosenConfirm?.()} onClose={() => actions?.onLoosenCancel?.()} />
       <RuleDialog model={model} actions={actions} />

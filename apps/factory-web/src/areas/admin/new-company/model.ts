@@ -132,6 +132,8 @@ export interface StartRow {
   readonly detail: string
   readonly fields?: readonly string[]
   readonly action?: { readonly key: string } & ({ readonly href: string } | { readonly bank: true })
+  /** Who may finish it, where this person may not: they are named, and one press puts it on the Today of the first. */
+  readonly who?: readonly { readonly id: string; readonly name: string }[]
 }
 
 /** A field of the company by the name a person knows it: one tax number outside Italy, the register entry as one thing. */
@@ -157,7 +159,12 @@ export function startRows(start: CompanyStart, may: (right: string) => boolean, 
     const floor = start.sites.some((site) => site.status === 'ACTIVE' && site.kind !== 'OFFICE')
     rows.push({ id: 'people', state: 'people', detail: 'row.people.none', ...(floor ? go('act.people', at('/users?new=worker'), may('workers.manage')) : go('act.people', at('/users?new=invite'), may('users.invite'))) })
   }
-  return rows
+  const FINISHED_BY: Partial<Record<StartRow['id'], keyof NonNullable<CompanyStart['who']>>> = { numbers: 'numbers', places: 'places', looks: 'looks', bank: 'bank', letter: 'notices', portal: 'notices' }
+  return rows.map((row) => {
+    const thing = FINISHED_BY[row.id]
+    const who = !row.action && thing ? (start.who?.[thing] ?? []) : []
+    return who.length > 0 ? { ...row, who } : row
+  })
 }
 
 // ---- the way back -------------------------------------------------------------------------------------------------------------------------

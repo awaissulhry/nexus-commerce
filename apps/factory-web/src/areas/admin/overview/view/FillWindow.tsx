@@ -2,6 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react'
 import { CheckCheck } from 'lucide-react'
+import { usualPlaceName } from '@nexus/factory-domain/inventory/locations/usual'
 import { WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input } from '@nexus/ui/primitives'
@@ -75,7 +76,7 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
     places: () => (
       <>
         {plan.places.map((site) => (
-          <p key={site.siteId}>{t('fill.placesAt', { name: site.name, places: list(site.missing) })}.</p>
+          <p key={site.siteId}>{t('fill.placesAt', { name: site.name, places: list(site.missing.map((place) => usualPlaceName(place, locale))) })}.</p>
         ))}
         <p className="fw-setup-note">{t('fill.places')}</p>
       </>

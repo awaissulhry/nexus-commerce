@@ -1,3 +1,4 @@
+import { usualPlaceName } from '@nexus/factory-domain/inventory/locations/usual'
 import { rightRef } from '../../../lib/i18n/rights'
 import { adminHref } from '../shared/model'
 import type { Address } from '../shared/api'
@@ -133,6 +134,8 @@ export interface OverviewViewModel {
   cards: readonly CardModel[]
   /** Every other setting the person may open, by group. */
   others: ReadonlyArray<{ readonly id: GroupId; readonly entries: readonly Findable[] }>
+  /** How many rules are not the usual ones (null: not theirs, or not read yet). */
+  rules?: { readonly count: number; readonly bySetting: Readonly<Record<string, number>> } | null
   /** What "Find a setting…" looks through. */
   find: readonly Findable[]
   /** Words that stand in "Find a setting…" at once (the design index). */
@@ -167,7 +170,7 @@ const nameOf = (company: { readonly tradeName: string | null; readonly legalName
 const namesOf = (names: readonly string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', '))
 
 /** The two lists from what was read, in the design's order. `picked`: how many departments "Fill in" would make; `built`: the office pages that exist. */
-export function readyLists(facts: OverviewFacts, picked: number, prefix: string, built: ReadonlySet<string>): ReadyLists {
+export function readyLists(facts: OverviewFacts, picked: number, prefix: string, built: ReadonlySet<string>, locale: 'en' | 'it' = 'en'): ReadyLists {
   const link = (path: string, page = path.split('?')[0]!.split('#')[0]!) => (built.has(page) ? `${prefix}${path}` : undefined)
   const admin = (path: string, page = path.split('?')[0]!.split('#')[0]!) => (built.has(`/admin${page}`) ? adminHref(prefix, path) : undefined)
   const act = (label: PointAction, href: string | undefined) => (href ? { action: { label, href } } : {})
@@ -285,7 +288,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (part.sites.length === 0) return point('places', said('blocked', 'detail.blocked.site'), door)
     const bare = part.sites.find((entry) => entry.missing.length > 0)
     if (!bare) return point('places', said('done', 'detail.places.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
-    return point('places', said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => place.name).join(', ') }), door)
+    return point('places', said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => usualPlaceName(place.name, locale)).join(', ') }), door)
   }
 
   const morningRun = (): Point => {

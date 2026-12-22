@@ -21,7 +21,7 @@ import { officeNavFor, officePlacesFor, personMenuPages } from '../nav/office-na
  * owr-b-3 step 3.2 — the office top bar (plan § 1 group 2 "Office top bar"; R2 A1–A6; prototype ui.js `officeShell`, chat.js
  * `chatTopBtn`, v2.css .otop / .chatbtn / :1340):
  *   A1 Chat with its word and a red count (S1's count slot `useChatCount`, S1's panel through its slot) — no Chat without a panel;
- *   A2 a plain bell (no number; its name keeps the count in words);
+ *   A2 the bell with how many are not read (its name says it in words too);
  *   A3 the person = the letters avatar + the name (ONE `initialsOf`, both doors);
  *   A4 the theme left the top bar: a "Theme" row in the person menu (a window page keeps its button: it has no person menu);
  *   A5 the design's search words;
@@ -94,12 +94,12 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
   })
 })
 
-describe('A2 — a plain bell', () => {
-  it('no number on the bell in any state; its name keeps the count in words; it still opens Today › Notifications', () => {
-    for (const id of ['bell', 'bell-many', 'bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
+describe('A2 — the bell', () => {
+  it('says how many are not read, as a number and in words; with none, or while it is not known, no number (never a 0)', () => {
+    for (const id of ['bell', 'bell-many']) expect(topBar(draw(id)), id).toMatch(/nds-tbtn-badge"[^>]*>\d/)
+    for (const id of ['bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
     expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
     expect(view).toContain("const notificationsHref = toHref('/home/notifications')")
-    expect(view).not.toContain('badge={bell.badge')
   })
 })
 
@@ -211,7 +211,7 @@ describe('N18 (the Owner, 2026-12-17) — the eye that hides every amount: befor
   it('a window page: the eye after the live notice, beside the theme button (it has no person menu)', () => {
     const bar = topBar(draw('window'))
     expect(bar).toContain('fw-topbar-money')
-    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('theme. Switch'))
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('Press for'))
     expect(view.indexOf('{moneyEye}')).toBeGreaterThan(view.indexOf('{liveStatus}'))
   })
 

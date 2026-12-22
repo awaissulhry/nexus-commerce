@@ -117,7 +117,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
   const [ownSelected, setOwnSelected] = useState<readonly string[]>(model.selected)
   const [ownDialog, setOwnDialog] = useState<NotificationsDialog | null>(model.dialog)
   // B-W2b-388: the matrix or push on this device, open over the page (null: none).
-  const [mine, setMine] = useState<'preferences' | 'push' | null>(null)
+  const [mine, setMine] = useState<'preferences' | 'push' | null>(model.showPreferences ? 'preferences' : null)
   const [help, setHelp] = useState(false)
   useEffect(() => setOwnSelected(model.selected), [model.selected])
   useEffect(() => setOwnDialog(model.dialog), [model.dialog])

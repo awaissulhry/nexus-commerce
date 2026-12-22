@@ -4,6 +4,7 @@ import { DEMO_COMPANIES, DEMO_LABELS, DEMO_SITES, DEMO_TAG, DEMO_USER, rolePermi
 import { firstOfficePage, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
 import { navWithMfaHint } from './mfa-hint'
 import { testModeBanner, testModeRights } from './test-mode'
+import { actsFor, settingsFor } from '../palette/find-list'
 import { OfficeShellView, type OfficeShellViewModel, type SystemBanner } from './view/OfficeShellView'
 
 /**
@@ -24,6 +25,8 @@ const owner: OfficeShellViewModel = {
   tenantTag: DEMO_TAG,
   banners: [],
   moneyEye: true, // N18: the Owner holds every money grain — the eye before Chat
+  finds: [...actsFor(permissionCheck(rolePermissions('owner'))), ...settingsFor(permissionCheck(rolePermissions('owner')), null)],
+  own: { nextLocale: 'it', here: { page: '/sales/orders', label: 'shell:nav.sales.orders', is: false }, starts: 'shell:nav.home.today' },
 }
 
 /** One case per area: the Owner on the area's first page, its Pages overlay open (Admin on Users: a page inside a group). */

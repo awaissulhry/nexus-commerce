@@ -194,7 +194,12 @@
   },
   "other": {
     "title": "All other settings",
-    "body": "They have the usual values. You only open one when you want it different."
+    "body": "They have the usual values. You only open one when you want it different.",
+    "rules": "All rules",
+    "changed_one": "{count} rule is changed",
+    "changed_other": "{count} rules are changed",
+    "some": "{count} changed",
+    "bodyChanged": "You only open one when you want it different."
   },
   "attention": {
     "title_one": "{count} thing needs a look: {first}",

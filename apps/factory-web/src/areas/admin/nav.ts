@@ -1,4 +1,4 @@
-import { Building2, FileClock, FileLock, Hash, HeartPulse, Languages, ListChecks, PlugZap, Settings, ShieldCheck, SlidersHorizontal, Tablet, Upload, Users, Workflow } from 'lucide-react'
+import { Building2, FileClock, FileLock, Hash, HeartPulse, Languages, ListChecks, PlugZap, Scale, Settings, ShieldCheck, SlidersHorizontal, Tablet, Upload, Users, Workflow } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
@@ -29,8 +29,15 @@ export const SETTINGS_OPENED_BY = [
   'alerts.rules.manage', 'fields.manage', 'privacy.manage',
 ] as const
 
+/** Rules stands in the menu of whoever may change one of them; each rule still asks the right of its own page. */
+export const RULES_OPENED_BY = [
+  'purchasing.reminders.switch', 'payables.remittance.switch', 'receivables.collections.switch', 'production.settings.manage', 'quality.settings.manage', 'product.settings.manage', 'plant.settings.manage', 'inventory.rules.manage',
+  'shipping.settings.manage', 'planning.settings.manage', 'people.attendance.settings', 'people.privacy.manage', 'people.efficiency.review',
+] as const
+
 export const officeArea: OfficeAreaNav = {
   alsoOpens: {
+    'admin-rules': RULES_OPENED_BY,
     'admin-overview': SETTINGS_OPENED_BY,
     // The floor workers' list (`?audience=floor`) opens with workers.view alone: the page and its reads ask nothing more.
     'admin-users': ['workers.view'],
@@ -51,7 +58,10 @@ export const officeArea: OfficeAreaNav = {
         noCrumb: true,
         // Settings: one page for everything a factory sets up.
         // `exact`: it is the area's own address, so it never claims the pages under /admin.
-        items: [{ id: 'admin-overview', label: 'shell:nav.admin.overview', href: '/admin', exact: true, icon: ListChecks, permission: 'companies.view' }],
+        items: [
+          { id: 'admin-overview', label: 'shell:nav.admin.overview', href: '/admin', exact: true, icon: ListChecks, permission: 'companies.view' },
+          { id: 'admin-rules', label: 'shell:nav.admin.rules', href: '/admin/rules', icon: Scale, permission: 'sales.settings.manage' },
+        ],
       },
       {
         id: 'admin-organisation',

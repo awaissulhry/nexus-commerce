@@ -1,0 +1,13 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/company-parts.prisma (rules: src/ownership.ts; roles: src/roles.ts). After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "CompanyPart": {
+      "about": "Which parts of the app a company shows. The office reads and chooses them (companies.manage: the API's check); never deleted, a choice is taken back by a new value. The floor and every portal have no grant: what they may see is no matter of this table.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    }
+  }
+}

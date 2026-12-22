@@ -162,7 +162,8 @@
     "muted": "{record} silenziato: le sue novità non ti raggiungono più (una menzione sì).",
     "muteNoRecord": "{record} non ha novità da silenziare.",
     "muteForbidden": "Non puoi più seguire {record}.",
-    "allRead": "Tutto in questa scheda è segnato come letto."
+    "allRead": "Tutto in questa scheda è segnato come letto.",
+    "allUnread": "Sono di nuovo da leggere."
   },
   "problem": {
     "read": "Non è stato possibile leggere l’elenco. Riprova.",

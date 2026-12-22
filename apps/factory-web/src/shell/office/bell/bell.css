@@ -1,0 +1,23 @@
+/* The bell and its small list: layout with semantic tokens; the panel is the design system's DetailPopover. */
+.nds-detailpop-trigger.fw-bell-button { justify-content: center; width: 28px; height: 28px; border-radius: var(--nds-radius-md); }
+.nds-detailpop.fw-bell-pop { width: min(400px, calc(100vw - 16px)); max-width: none; padding: 0; overflow: hidden; }
+.fw-bell { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.fw-bell-head, .fw-bell-foot { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14); }
+.fw-bell-head { min-height: 48px; border-bottom: 1px solid var(--nds-border-subtle); }
+.fw-bell-head h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.fw-bell-foot { border-top: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+.fw-bell-all { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; }
+.fw-bell-all:is(:hover, :focus-visible) { text-decoration: underline; }
+.fw-bell-body { display: grid; gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-14); }
+.fw-bell-none { margin: 0; padding: var(--nds-space-24) var(--nds-space-14); color: var(--nds-text-2); text-align: center; }
+.fw-bell-rows { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.fw-bell-rows li + li { border-top: 1px solid var(--nds-border-subtle); }
+.fw-bell-row { display: flex; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14); color: var(--nds-text); text-decoration: none; }
+.fw-bell-row:is(:hover, :focus-visible) { background: var(--nds-surface-hover); }
+.fw-bell-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
+.fw-bell-row > svg { flex: none; margin-block-start: var(--nds-space-2); color: var(--nds-text-2); }
+.fw-bell-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-bell-words { overflow-wrap: anywhere; }
+.fw-bell-row.is-new .fw-bell-words { font-weight: var(--nds-font-weight-semibold); }
+.fw-bell-when { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-bell-dot { flex: none; width: 8px; height: 8px; margin-block-start: var(--nds-space-6); border-radius: var(--nds-radius-full); background: var(--nds-primary); }

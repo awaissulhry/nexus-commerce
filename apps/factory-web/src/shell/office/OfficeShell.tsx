@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { ToastProvider } from '@nexus/ui/components'
@@ -11,7 +11,7 @@ import { LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { useLocale } from '../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../lib/session/context'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
-import { companyPrefix, permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
+import { companyPrefix, permissionCheck, splitOfficePath, usesPart, type OfficeSession } from '../../lib/session/session'
 import { recordAddress } from '../../lib/records/record-links'
 import { ToastPlace } from '../../lib/undo/place'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
@@ -23,11 +23,14 @@ import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 // gh-b-23 (VS10): the whole manifest names a page the person's menu does not show; an area's address that opened none of its pages.
-import { OFFICE_NAV, OFFICE_PAGES, paletteActsFor, REFUSED_AREA_PARAM } from '../nav/office-nav'
+import { OFFICE_NAV, OFFICE_PAGES, REFUSED_AREA_PARAM } from '../nav/office-nav'
+import { actsFor, settingsFor } from '../palette/find-list'
+import { BellList } from './bell/BellList'
+import { useOwnMenu } from './use-own-menu'
 import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
-import { lastPageOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
+import { lastPageOf, ownWorkOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
 import { useBell } from './use-bell'
 // F-SA-210 (sales plan N1): the sub-sidebar's counts (owb-fl-lm9: the baskets on the Baskets board; owr-b-4: the menu's numbers in one read).
 import { navCountWordsOf, useNavCounts, withNavCountWords } from './use-nav-counts'
@@ -56,6 +59,13 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
  * ToastPlace (lib/undo): this is the office's ONE place for messages, so no page under it mounts a second; and how a message opens a
  * record ("Shipment SH-12 left": its page in this company).
  */
+// The windows an act of the search opens over the page the person is on; loaded at the first press. Every other act opens its own page.
+const ACT_WINDOWS = {
+  newBrand: lazy(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => ({ default: module.NewBrand }))),
+  newCompany: lazy(() => import('../../areas/admin/new-company/NewCompany').then((module) => ({ default: module.NewCompany }))),
+} as const
+type ActWindow = keyof typeof ACT_WINDOWS
+
 export function OfficeShell(props: OfficeShellProps) {
   const { company } = props
   const hrefOf = useCallback((record: { readonly type: string; readonly id: string; readonly label: string }) => `${companyPrefix(company)}${recordAddress(record, OFFICE_PAGES)}`, [company])
@@ -160,7 +170,16 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   const frame: OfficeFrame = isWindowPage(path) ? 'window' : 'office'
   // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
   const phoneMenu = usePhoneWidth()
-  const paletteActs = useMemo(() => paletteActsFor(permissionCheck(session.permissions)), [session.permissions])
+  // What the search finds by plain words: what this person may start, and the settings they may open.
+  const finds = useMemo(() => {
+    const can = permissionCheck(session.permissions)
+    return [...actsFor(can), ...settingsFor(can, session.company?.id ?? null, (part) => usesPart(session, part))]
+  }, [session])
+  const ownWork = useMemo(() => ownWorkOf(permissionCheck(session.permissions)), [session.permissions])
+  const [actWindow, setActWindow] = useState<ActWindow | null>(null)
+  const ActWindowOf = actWindow ? ACT_WINDOWS[actWindow] : null
+  const api = useMemo(() => browserApi({ company }), [company])
+  const own = useOwnMenu({ api, nav, path, person, startPage: session.startPage ?? null, locale })
   // N18 (pick 1A): any money grain gets the eye; its choice is kept per person on this device.
   const moneyEye = useMemo(() => officeMoneyEye(session.permissions), [session.permissions])
 
@@ -187,7 +206,9 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           phoneMenu, // owr-b-3
           menuPages, // owr-b-9
           places, // owr-b-9
-          paletteActs,
+          finds,
+          own,
+          ownWork,
           paletteRecords: recordSearch.records,
           bell,
           counts, // F-SA-210
@@ -198,6 +219,14 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
         // F-PR-02: a move between two Production pages keeps their one customer filter (`?party=`).
         onNavigate={(href) => router.push(carryParty(href, path, search))}
         onSiteChange={setSite}
+        onLanguage={own.onLanguage}
+        onStart={own.onStart}
+        bellList={(close) => <BellList api={api} prefix={companyPrefix(company)} onClose={close} />}
+        onAct={(id) => {
+          if (!Object.hasOwn(ACT_WINDOWS, id)) return false
+          setActWindow(id as ActWindow)
+          return true
+        }}
         onPaletteQuery={recordSearch.onQuery}
         onRefresh={() => liveBus().resync()}
         // gh-b-23 (VS10): Dismiss drops `?refused=` and keeps every other term of the address.
@@ -221,6 +250,12 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
             <ListFilterProvider>{children}</ListFilterProvider>
           </ListToolsProvider>
         </OfficeScopeProvider>
+        {ActWindowOf && (
+          <Suspense fallback={null}>
+            {/* Made here, the page under the window reads again. */}
+            <ActWindowOf open onClose={() => setActWindow(null)} onChanged={() => liveBus().resync()} />
+          </Suspense>
+        )}
       </OfficeShellView>
     </OfficeSessionProvider>
   )

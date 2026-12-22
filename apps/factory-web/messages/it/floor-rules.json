@@ -188,32 +188,32 @@
         "offHint": "I cesti li crea il taglio. Stampa e avvia il lavoro non ne crea."
       },
       "sequence": {
-        "title": "Sequenza delle operazioni",
+        "title": "E se si salta una fase?",
         "FREE": {
-          "label": "Libera",
+          "label": "Niente",
           "body": "Le operazioni si possono registrare in qualsiasi ordine; una saltata non viene segnalata."
         },
         "WARN": {
-          "label": "Avvisa",
+          "label": "Lo dice",
           "body": "Un'operazione saltata è mostrata sul tablet; la scansione conta comunque."
         },
         "STRICT": {
-          "label": "Rigida",
+          "label": "Ferma",
           "body": "Un'operazione obbligatoria saltata ferma la scansione finché il capo squadra non la lascia passare."
         }
       },
       "quantity": {
-        "title": "Controllo delle quantità",
+        "title": "E se si contano più pezzi di quelli dell’ordine?",
         "FREE": {
-          "label": "Spento",
+          "label": "Niente",
           "body": "Non si controlla se passano più pezzi dell'operazione precedente."
         },
         "WARN": {
-          "label": "Avvisa",
+          "label": "Lo dice",
           "body": "Più pezzi dell'operazione precedente vengono mostrati; la scansione conta comunque."
         },
         "STRICT": {
-          "label": "Rigido",
+          "label": "Ferma",
           "body": "Più pezzi dell'operazione precedente fermano la scansione finché il capo squadra non la lascia passare."
         }
       },
@@ -231,17 +231,17 @@
         "noValue": "Un limite per valore (costo) non è ancora gestito: il limite è in pezzi."
       },
       "qualification": {
-        "title": "Competenza mancante",
+        "title": "E se un addetto non ha la competenza per la fase?",
         "FREE": {
-          "label": "Spento",
+          "label": "Niente",
           "body": "In questo sito le competenze non si controllano. Una classe di macchine soggetta ad autorizzazione la richiede comunque."
         },
         "WARN": {
-          "label": "Avvisa",
+          "label": "Lo dice",
           "body": "Una competenza mancante viene mostrata e il capo squadra è avvisato; il lavoro prosegue. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
         },
         "STRICT": {
-          "label": "Rigido",
+          "label": "Ferma",
           "body": "Una competenza mancante ferma l'avvio finché il capo squadra non lo lascia passare con il suo PIN e un motivo. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
         }
       },
@@ -250,12 +250,12 @@
       "limitRange": "Usa un numero intero di pezzi da 1 a 500, o spegni il limite.",
       "reasonLong": "Il motivo al massimo 2000 caratteri.",
       "read": {
-        "sequence": "Sequenza delle operazioni: {mode}",
-        "quantity": "Controllo delle quantità: {mode}",
+        "sequence": "E se si salta una fase? {mode}",
+        "quantity": "E se si contano più pezzi di quelli dell’ordine? {mode}",
         "noLimit": "Gli scarti non attendono mai l'approvazione.",
         "limit_one": "Gli scarti oltre {count} pezzo in una scansione attendono il capo squadra.",
         "limit_other": "Gli scarti oltre {count} pezzi in una scansione attendono il capo squadra.",
-        "qualification": "Competenza mancante: {mode}",
+        "qualification": "E se un addetto non ha la competenza per la fase? {mode}",
         "baskets": "Cesti creati alla stampa: {state}"
       },
       "same": {

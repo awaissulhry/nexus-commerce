@@ -2,8 +2,8 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Bell, Eye, EyeOff, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
-import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
+import { ArrowLeft, Bell, Eye, EyeOff, Home, Languages, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
+import { Banner, DetailPopover, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
@@ -18,9 +18,13 @@ import type { LiveState } from '../../live/bus'
 import { liveNoticeOf, type BrowserNetwork } from '../network'
 import { isWindowPage, palettePages, translateNav } from '../../nav/office-nav'
 import { officePageHead } from '../../nav/office-nav' // gh-b-23 (VS10)
+import type { Findable } from '../../palette/find-list'
 import type { PaletteRecords } from '../../palette/palette-model'
+import { TODAY, type StartHere } from '../../scope/start/start-page'
 import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
+import type { Locale } from '../../../lib/i18n/locales'
+import '../bell/bell.css'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import { navRowDoorOf } from '../use-nav-counts' // FR-12 (R2 #20): the Incoming row opens its "to answer" rows
@@ -48,9 +52,9 @@ import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-
  * SCR-003 — the Office shell (PLT-160, PLT-173; A2 §1, §2.1). Composed from design-system parts only:
  *  - top bar: the brand, the company and site switcher (SCR-002), the search field that opens the palette (SCR-004,
  *    also ⌘K / Ctrl K), then — owr-b-3 (plan § 1 group 2, R2 A1–A6; prototype ui.js `officeShell`) — Chat with its word and a red
- *    count (S1's panel and count: shell/office/chat/), a PLAIN bell (no number; its name keeps the unread count in words; opens
- *    Today › Notifications), and the person = the letters avatar + the name, whose menu holds profile, the local mailbox, Theme
- *    (the theme left the top bar) and sign out. On a phone: F · Chat · bell · letters; the switcher and the search are the person
+ *    count (S1's panel and count: shell/office/chat/), the bell with how many are not read (its name says it in words too; opens the
+ *    small list of what is new, shell/office/bell/), and the person = the letters avatar + the name, whose menu holds profile, the
+ *    local mailbox, Language, "Start with this page", Light or dark (the theme left the top bar) and sign out. On a phone: F · Chat · bell · letters; the switcher and the search are the person
  *    menu's first rows;
  *  - system banners under it: TEST MODE while a fake or sandbox connection is active;
  *  - the main sidebar: the DS `AppRail`, one row per area the person may open (areas/<area>/nav.ts);
@@ -127,8 +131,12 @@ export interface OfficeShellViewModel {
   places?: AreaNav
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
-  /** What the palette may start besides the pages (office-nav `paletteActsFor`: "New brand…"); labels are message keys. Absent: none. */
-  paletteActs?: readonly { id: string; label: string; area: string; href: string; words?: string }[]
+  /** What the search finds besides records and pages: the acts and the settings of this person (palette/find-list), company-free. Absent: none. */
+  finds?: readonly Findable[]
+  /** The pages of the person's own work, for an empty place of the phone's bar (phone-bar.ts `ownWorkOf`). Absent: none. */
+  ownWork?: readonly string[]
+  /** The person's own choices in their menu (use-own-menu.ts). Absent: their rows are not drawn (a design case of another part). */
+  own?: { readonly nextLocale: Locale; readonly here: StartHere | null; /** A message key. */ readonly starts: string } | null
   /** Open the palette at once (design fixtures). */
   paletteOpen?: boolean
   /** Open the area's navigation at once (design fixtures). */
@@ -168,6 +176,13 @@ export interface OfficeShellViewProps {
   onNavigate?: (href: string) => void
   onSiteChange?: (site: string | null) => void
   onSignOut?: () => void
+  /** The language of the app, and the page to begin with (the person's menu). */
+  onLanguage?: () => void
+  onStart?: () => void
+  /** The bell's small list (absent: the bell opens the page, as in the design cases). */
+  bellList?: (close: () => void) => ReactNode
+  /** An act of the search: true when its window opens over this page. */
+  onAct?: (id: string) => boolean
   /** B-W2a-32: the palette's field changed (the container searches the records). */
   onPaletteQuery?: (query: string) => void
   /** owr-b-40: the quiet line's Retry (the live shell: every page reads again). */
@@ -187,7 +202,7 @@ const ShellLink = forwardRef<HTMLAnchorElement, RailLinkProps & { onClick?: () =
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onPaletteQuery, onRefresh, onDismissRefused }: OfficeShellViewProps) {
+export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onLanguage, onStart, bellList, onAct, onPaletteQuery, onRefresh, onDismissRefused }: OfficeShellViewProps) {
   const t = useT('shell')
   const named = useScopedT('shell')
   // B-W2b-F41: AppRail's and WorkspaceSubheader's words in the person's language, read from the catalogue as
@@ -232,10 +247,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const headArea = head?.area ?? null
   const alone = head !== null && headArea === null
   const count = (key: string) => model.counts?.[key]
-  const pages = useMemo(() => palettePages(model.nav, model.paletteActs).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, model.paletteActs, prefix])
+  const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
+  const finds = useMemo(() => (model.finds ?? []).map((entry) => ({ ...entry, href: `${prefix}${entry.href}` })), [model.finds, prefix])
   const frame = model.frame ?? 'office'
   // owr-b-3 (R2 B): the phone's four fixed page tabs (the ones the person may open) and the areas they leave to the person menu.
-  const phone = useMemo(() => phoneBarOf(nav, named), [nav, named])
+  const phone = useMemo(() => phoneBarOf(nav, named, model.ownWork), [nav, named, model.ownWork])
   const companyFree = (href: string) => (href.startsWith(`${prefix}/`) ? href.slice(prefix.length) : href === prefix ? '/' : href)
   // A window may close itself only when it is the tab's first page (opened from a row, or by ⌘-click).
   const [closable, setClosable] = useState(false)
@@ -394,6 +410,15 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
     // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
     ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),
+    ...(model.own
+      ? [
+          { id: 'language', label: t('topbar.language'), description: t(`topbar.languageNext.${model.own.nextLocale}`), icon: <Languages size={15} aria-hidden />, onSelect: onLanguage },
+          // On Today, for a person who begins there, there is nothing to change; a page nobody begins with has no row.
+          ...(model.own.here && !(model.own.here.is && model.own.here.page === TODAY)
+            ? [{ id: 'start', label: model.own.here.is ? t('start.withToday') : t('start.withThis'), description: t('start.now', { page: named(model.own.starts) }), icon: <Home size={15} aria-hidden />, onSelect: onStart }]
+            : []),
+        ]
+      : []),
     { id: 'theme', label: t('topbar.themeRow'), description: t(`topbar.theme.${mode}`), icon: <ThemeIcon size={15} aria-hidden />, onSelect: cycleTheme },
     { id: 'sep', separator: true },
     { id: 'sign-out', label: t('topbar.signOut'), icon: <LogOut size={15} aria-hidden />, onSelect: onSignOut },
@@ -438,10 +463,27 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {moneyEye /* N18: before Chat */}
             {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
             <OfficeChatButton />
-            {bell && (
-              // owr-b-3 (A2): a PLAIN bell — no number on it (the red count is Chat's); its name still says the unread count in words.
+            {bell && bellList && (
+              // The bell with how many are not read; it opens what is new here, and the person keeps their page.
+              <DetailPopover
+                trigger={
+                  <>
+                    <Bell size={16} aria-hidden />
+                    {bell.badge ? (
+                      <span className="nds-tbtn-badge" aria-hidden="true">
+                        {bell.badge > 99 ? '99+' : bell.badge}
+                      </span>
+                    ) : null}
+                  </>
+                }
+                triggerLabel={t(bell.key, { count: bell.count })} triggerClassName="nds-tbtn fw-bell-button" panelClassName="nds-detailpop-scroll fw-bell-pop" label={t('bell.title')} hoverDelay={0}>
+                {({ close }) => bellList(() => close())}
+              </DetailPopover>
+            )}
+            {bell && !bellList && (
               <ToolbarButton
                 icon={<Bell size={16} />}
+                badge={bell.badge ?? undefined}
                 label={t(bell.key, { count: bell.count })}
                 description={t('topbar.bell.open')}
                 onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
@@ -569,9 +611,10 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       />
 
       <CommandPaletteView
-        model={{ open: paletteOpen, query: model.paletteQuery ?? '', pages, tenantTag: model.tenantTag, records: model.paletteRecords ?? null }}
+        model={{ open: paletteOpen, query: model.paletteQuery ?? '', pages, tenantTag: model.tenantTag, records: model.paletteRecords ?? null, finds }}
         onClose={() => setPaletteOpen(false)}
         onOpenHref={(href, options) => (options?.newTab || isWindowPage(companyFree(href)) ? window.open(href, '_blank', 'noopener') : onNavigate?.(href))}
+        onAct={onAct}
         onQuery={onPaletteQuery}
       />
       {/* owr-b-3 (A6): past 7 companies the phone's person menu offers "Find a company", as the switcher does. */}

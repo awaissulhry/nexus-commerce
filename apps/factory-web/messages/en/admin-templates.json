@@ -63,7 +63,7 @@
       "DRAFT_OPEN": "A draft of this template is already open: open that one, or delete it first.",
       "ANOTHER_IN_USE": "Another version was published at the same time: the template was read again.",
       "VERSION_TAKEN": "Another version was written at the same time: the template was read again.",
-      "NOT_OFFERED": "This template is not one Nexus reads.",
+      "NOT_OFFERED": "The app does not read this template.",
       "DATABASE": "The template cannot be changed like this: it was read again."
     },
     "problem": {
@@ -151,7 +151,7 @@
       "allWins": "Used by every company that has no version of its own."
     },
     "code": {
-      "intro": "What Nexus sends when no version is in use, in this language.",
+      "intro": "What is sent when no version is in use, in this language.",
       "none": "No standard words in this language.",
       "start": "Start from these words"
     },
@@ -181,10 +181,10 @@
     "mail": {
       "allCompanies": "Every company",
       "draftUnread": "Draft — to be read once",
-      "draftUnreadHint": "Claude drafted these {language} words: a mail Nexus sends by itself uses them only once the Owner or a trusted customer contact has read them; until then it goes in English. A version a person writes here needs no reading."
+      "draftUnreadHint": "Written by a machine, please read. A mail the app sends by itself uses these {language} words only once the Owner or a trusted customer contact has read them; until then it goes in English. A version a person writes here needs no reading."
     },
     "mailList": {
-      "intro": "The words of the mails Nexus sends by itself, per event and language. This company's version wins over every company's; without either the standard words go out.",
+      "intro": "The words of the mails the app sends by itself, per event and language. This company's version wins over every company's; without either the standard words go out.",
       "label": "E-mail templates",
       "count_one": "1 mail · {inUse} with a template",
       "count_other": "{count} mails · {inUse} with a template",
@@ -203,7 +203,7 @@
       "retireTitle_one": "Put 1 mail back to the default?",
       "retireTitle_other": "Put {count} mails back to the default?",
       "retireOne": "{name}: this company's version {revision} is retired",
-      "fallback": "Only the mails listed take a template; every other mail says Nexus's standard words."
+      "fallback": "Only the mails listed take a template; every other mail says the standard words."
     },
     "bulk": {
       "publish_one": "Publish 1 draft",
@@ -254,7 +254,7 @@
     },
     "partner": {
       "title": "Per partner contact",
-      "intro": "The language each customer's and supplier's contact gets documents and mails in: their own, else their organisation's. Nexus writes Italian and English; a contact reading another language gets English.",
+      "intro": "The language each customer's and supplier's contact gets documents and mails in: their own, else their organisation's. The app writes Italian and English; a contact reading another language gets English.",
       "label": "Partner contacts' languages",
       "search": "Search contacts or organisations",
       "count_one": "1 contact",
@@ -355,7 +355,7 @@
       "edit": "Edit",
       "part": {
         "label": "Which mails",
-        "templates": "Mails Nexus sends",
+        "templates": "Mails the app sends",
         "replies": "Saved replies"
       },
       "col": {

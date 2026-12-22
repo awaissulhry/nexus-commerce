@@ -106,7 +106,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => !['W0', 'W1', 'W2a', 'W2b', 'owb', 'owr'].includes(page.wave) && !page.early).map((page) => page.id)))).toEqual([])
     expect(rows(OFFICE_NAV).map((row) => row.href).filter((href) => !allowed.has(href))).toEqual([])
     const early = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.early).map((page) => page.id)))
-    expect(early).toEqual(['plant.settings', 'admin.overview'])
+    expect(early).toEqual(['plant.settings', 'admin.overview', 'admin.rules'])
     const deferred = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.deferred).map((page) => page.id)))
     // B-W2b-362: Sales › Made-to-measure is built (Owner 11-10 Q1 = A). owb- (base settle 7): the order workflow's nine pages
     // were declared and deferred, each until its session's page landed (S2, S3, S5); all nine are built (lead's end PR), each
@@ -310,6 +310,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/people/structure': 'people.view', // GET /people/structure
       '/people/by-customer': 'roles.assign', // GET /people/by-customer
       '/admin': 'companies.view', // the checklist reads the companies
+      '/admin/rules': 'sales.settings.manage', // GET /admin/rules: each rule asks its own page's right; the row opens for whoever may change one (alsoOpens)
       '/admin/companies': 'companies.view',
       '/admin/devices': 'devices.view',
       '/admin/users': 'users.view',
@@ -367,8 +368,9 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/warehouse/shipping',
       // B-W2b-355: Warehouse rules (inventory.stock.view).
       '/warehouse/settings',
-      // Settings: the warehouse keeps the places, the sending and the stock rules.
+      // Settings: the warehouse keeps the places, the sending and the stock rules; Rules: the stock and the sending ones.
       '/admin',
+      '/admin/rules',
       '/admin/import',
     ])
     // The sales role: all of Sales, Home's approvals and mail; of Quality only Nonconformances (B-W2a-68: sales raise NCRs

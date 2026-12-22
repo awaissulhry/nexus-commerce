@@ -3,7 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
-import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import { INVENTORY_LOCATIONS_MANAGE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { NUMBERING_MANAGE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
 import { missingStartKinds } from '@nexus/factory-domain/numbering/start'
@@ -11,6 +11,7 @@ import type { CompanyStanding } from '@nexus/factory-domain/org/start'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
+import { DOCUMENT_TEMPLATES_MANAGE } from '@nexus/factory-domain/templates/permissions'
 import { COMPANY_BANK_MANAGE, COMPANY_BANK_VIEW } from '@nexus/factory-domain/sales/deposits/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { FINAL_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
@@ -19,6 +20,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { reachesWholeWarehouse } from '../../../modules/inventory/ledger/access'
 import { openInvoices } from '../../../modules/receivables/store'
+import { whoMay } from '../../auth/roles/who'
 import { noticeInForce } from '../../privacy/read'
 import { COMPANY, companyView } from '../org/org'
 import { mailStatesOf } from '../settings/read'
@@ -92,6 +94,15 @@ async function goodsOf(client: CommandTx, companyId: string): Promise<string[]> 
   return rows.map((row) => row.code)
 }
 
+/** What a new company may still lack, and the right that finishes it. */
+const FINISHERS: ReadonlyArray<readonly [keyof CompanyStartView['who'], Permission]> = [
+  ['numbers', NUMBERING_MANAGE],
+  ['places', INVENTORY_LOCATIONS_MANAGE],
+  ['looks', DOCUMENT_TEMPLATES_MANAGE],
+  ['bank', COMPANY_BANK_MANAGE],
+  ['notices', PRIVACY_MANAGE],
+]
+
 /** GET /org/companies/:companyId/start — what the company still needs, each part only for who may read it, and whether it can be put away. */
 export async function companyStartOf(caller: CommandCaller, companyId: string): Promise<CompanyStartView> {
   const actor = actorOf(officeContextOf(caller))
@@ -109,6 +120,9 @@ export async function companyStartOf(caller: CommandCaller, companyId: string): 
     const said = async (kind: 'WORKER_FLOOR' | 'PORTAL_TERMS') => ({ set: (await noticeInForce(client, companyId, kind)) !== null, may: can(actor, PRIVACY_MANAGE, { companyId }) })
     const fields = (issues: readonly { readonly path: string }[]): string[] => [...new Set(issues.map((issue) => issue.path.replace('company/', '')))]
     const mayAway = manages && can(actor, SITES_MANAGE, { companyId })
+    const others = manages ? FINISHERS.filter(([, right]) => !can(actor, right, { companyId })) : []
+    const named = await whoMay(client, [...new Set(others.map(([, right]) => right))], companyId, new Date())
+    const who = Object.fromEntries(FINISHERS.map(([thing, right]) => [thing, others.some(([other]) => other === thing) ? [...(named.get(right) ?? [])].slice(0, 3) : []])) as CompanyStartView['who']
 
     return {
       company: { id: row.id, code: row.code, name: row.tradeName?.trim() || row.legalName, country: row.country, status: row.status, version: row.version },
@@ -122,6 +136,7 @@ export async function companyStartOf(caller: CommandCaller, companyId: string): 
       mail: can(actor, INTEGRATIONS_VIEW, { companyId }) ? (await mailStatesOf(client, [companyId])).get(companyId)! : null,
       letter: floor && readsNotices ? await said('WORKER_FLOOR') : null,
       portalTerms: readsNotices ? await said('PORTAL_TERMS') : null,
+      who,
       workers: can(actor, 'workers.view', { companyId }) ? await client.worker.count({ where: { companyId, status: 'ACTIVE' } }) : null,
       putAway: {
         may: mayAway,

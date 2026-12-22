@@ -395,6 +395,8 @@ model Company {
   // owb-pd2w product.prisma (S4 schema wave "routes"): the routes of its styles and its ready-made routes.
   styleRoutes          StyleRoute[]        @relation("StyleRouteCompany")
   routeTemplates       RouteTemplate[]     @relation("RouteTemplateCompany")
+  // company-parts.prisma: which parts of the app the company shows.
+  parts CompanyPart[]
 
   @@unique([tenantId, code])
   // The target of the tenant-safe references from the company's rows.

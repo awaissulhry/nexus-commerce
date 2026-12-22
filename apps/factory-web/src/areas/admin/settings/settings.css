@@ -38,6 +38,7 @@
 .fw-set-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--nds-space-16); margin-top: var(--nds-space-14); }
 .fw-set-group h3 { margin: 0 0 var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
 .fw-set-group ul { display: grid; gap: var(--nds-space-2); margin: 0; padding: 0; list-style: none; }
+.fw-set-group li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-8); }
 .fw-set-group li a { display: inline-block; padding: var(--nds-space-4) 0; color: var(--nds-text); }
 
 .fw-set-find { width: 17rem; max-width: 100%; }

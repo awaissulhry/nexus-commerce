@@ -7,7 +7,7 @@ import '../../scope.css'
 
 /**
  * B-W2b-05 (SCR-007 card "Where I work", design shell.scope sec:defaults): what opens after sign-in — Today (the
- * default) or a saved view the person picks (a list page, then one of its views). Sign-in opens the company and site
+ * default) or a page the person picks (as it is, or one of its saved views). Sign-in opens the company and site
  * used last (said in words). One view model; the container (StartPageCard) reads the views and keeps the choice.
  */
 
@@ -22,6 +22,8 @@ export interface StartPageViewModel {
   changed: boolean
   /** Just kept ("Saved: …"). */
   saved?: boolean
+  /** The server did not keep it. */
+  failed?: boolean
 }
 
 export interface StartPageActions {
@@ -34,8 +36,8 @@ export interface StartPageActions {
 
 export function StartPageView({ model, actions }: { model: StartPageViewModel; actions?: StartPageActions }) {
   const t = useT('shell')
-  const needsView = model.choice === 'view' && !model.viewId
-  const held = !model.changed ? t('scope.start.heldNoChange') : needsView ? t('scope.start.heldPickView') : null
+  const needsPage = model.choice === 'view' && !model.page
+  const held = needsPage ? t('scope.start.heldPickPage') : !model.changed ? t('scope.start.heldNoChange') : null
   return (
     <Card header={t('scope.start.title')} description={t('scope.start.description')} headingLevel={2}>
       <form
@@ -80,15 +82,15 @@ export function StartPageView({ model, actions }: { model: StartPageViewModel; a
                 ))}
               </Select>
             </Field>
-            <Field label={t('scope.start.savedView')} hint={model.views.status === 'ready' && model.views.items.length === 0 ? t('scope.start.noViews') : undefined}>
+            <Field label={t('scope.start.savedView')}>
               {model.views.status === 'loading' ? (
                 <p className="fw-company-finder-empty" role="status">
                   <Spinner size={14} /> {t('scope.start.loadingViews')}
                 </p>
               ) : (
                 <Select value={model.viewId ?? ''} disabled={model.views.status !== 'ready' || model.views.items.length === 0} onChange={(event) => actions?.onView?.(event.target.value)}>
-                  <option value="" disabled>
-                    {model.page ? t('scope.start.pickView') : t('scope.start.pickPageFirst')}
+                  <option value="">
+                    {model.page ? t('scope.start.asItIs') : t('scope.start.pickPageFirst')}
                   </option>
                   {model.views.status === 'ready' &&
                     model.views.items.map((view) => (
@@ -102,6 +104,7 @@ export function StartPageView({ model, actions }: { model: StartPageViewModel; a
           </div>
         )}
         {model.views.status === 'error' && <Banner tone="danger" title={t('scope.start.viewsFailed')} />}
+        {model.failed && <Banner tone="danger" title={t('scope.start.failed')} />}
         <p className="fw-company-finder-empty">{t('scope.start.signIn')}</p>
         <div className="fw-start-page-actions">
           <Button type="submit" variant="primary" size="sm" heldReason={held}>

@@ -194,7 +194,12 @@
   },
   "other": {
     "title": "Tutte le altre impostazioni",
-    "body": "Hanno i valori abituali. Ne apri una solo quando la vuoi diversa."
+    "body": "Hanno i valori abituali. Ne apri una solo quando la vuoi diversa.",
+    "rules": "Tutte le regole",
+    "changed_one": "{count} regola è cambiata",
+    "changed_other": "{count} regole sono cambiate",
+    "some": "{count} cambiate",
+    "bodyChanged": "Ne apri una solo quando la vuoi diversa."
   },
   "attention": {
     "title_one": "{count} cosa da guardare: {first}",

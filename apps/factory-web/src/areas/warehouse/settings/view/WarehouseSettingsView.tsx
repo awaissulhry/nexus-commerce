@@ -16,6 +16,7 @@ import { DefaultsCard } from './DefaultsCard'
 import { Freshness, KeysDialog, NoAccess, NoticeBanner, NS, RulesStepUp } from './parts'
 import { PostingCard } from './PostingCard'
 import { SeparationCard } from './SeparationCard'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../settings.css'
 
 /**
@@ -51,6 +52,7 @@ function Page({ model, actions }: { model: WarehouseSettingsModel; actions?: War
   ]
   return (
     <div className="fw-whs">
+      <PageOnly>
       <div className="fw-whs-head">
         <div className="fw-whs-head-text">
           <p className="fw-whs-intro">{t('head.intro')}</p>
@@ -71,6 +73,7 @@ function Page({ model, actions }: { model: WarehouseSettingsModel; actions?: War
           <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('head.more') }} items={moreItems} />
         </div>
       </div>
+      </PageOnly>
       {model.notice && <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />}
       {model.changedElsewhere && (
         <Banner
@@ -90,14 +93,26 @@ function Page({ model, actions }: { model: WarehouseSettingsModel; actions?: War
           {t('held.offlineBody')}
         </Banner>
       )}
-      <p className="fw-whs-hint">{t(model.address.scope === 'company' ? 'scope.companyHint' : 'scope.allHint', { company: model.companyName })}</p>
+      <PageOnly>
+        <p className="fw-whs-hint">{t(model.address.scope === 'company' ? 'scope.companyHint' : 'scope.allHint', { company: model.companyName })}</p>
+      </PageOnly>
 
       <div className="fw-whs-grid">
-        <SeparationCard model={model} actions={actions} shortcut={first === 'separation'} />
-        <PostingCard model={model} actions={actions} shortcut={first === 'posting'} />
-        <DefaultsCard model={model} actions={actions} shortcut={first === 'defaults'} />
-        <AdjustCard model={model} actions={actions} shortcut={first === 'adjust'} alertsShortcut={first === 'alerts'} />
-        <CrViPanel model={model} actions={actions} />
+        <RuleCard id="separation">
+          <SeparationCard model={model} actions={actions} shortcut={first === 'separation'} />
+        </RuleCard>
+        <RuleCard id="posting">
+          <PostingCard model={model} actions={actions} shortcut={first === 'posting'} />
+        </RuleCard>
+        <PageOnly>
+          <DefaultsCard model={model} actions={actions} shortcut={first === 'defaults'} />
+        </PageOnly>
+        <RuleCard id="adjust">
+          <AdjustCard model={model} actions={actions} shortcut={first === 'adjust'} alertsShortcut={first === 'alerts'} />
+        </RuleCard>
+        <PageOnly>
+          <CrViPanel model={model} actions={actions} />
+        </PageOnly>
       </div>
 
       <RulesStepUp state={model.stepUp} onSubmit={actions?.onStepUpSubmit} onCancel={actions?.onStepUpCancel} />

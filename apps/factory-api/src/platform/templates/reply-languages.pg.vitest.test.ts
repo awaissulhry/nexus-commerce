@@ -106,7 +106,7 @@ describe('B-TH-098: the drafted texts and their reading (pure)', () => {
     expect(ticked).toMatchObject({ language: 'de', read: false, fellBack: false })
     expect(ticked.words).toEqual(MAIL_DRAFTS['request.need_info'].de)
     expect(codeWordsOf('request.need_info', 'it')).toMatchObject({ language: 'it', read: true, fellBack: false })
-    expect(unreadWords('de', 'en')).toContain('German text was drafted by Claude')
+    expect(unreadWords('de', 'en')).toContain('German text was written by a machine')
   })
 
   it('the message language: German stays German, Portuguese is English with "pt" named; none: Italian', () => {

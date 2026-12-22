@@ -1,5 +1,6 @@
 import { parseScanId, SCAN_TYPES, type ScanIdProblem, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
+import { findAmong, foldWords, type FindText } from './find-list'
 
 /**
  * What the command palette (SCR-004; PLT-153, PLT-155, PLT-161) finds for what the person typed or scanned. Pure: the
@@ -15,8 +16,22 @@ import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
  *  - RECORDS (B-W2a-32): the person's records by number and name, typos forgiven (GET /search), at most 8, then "See
  *    all results" → the All results page. Only records the person may open; never money. While the next query loads, the
  *    last answer's rows stay on screen, inert, under a small busy hint (the skeleton only before the first answer).
- *  - PAGES: every page of the Office navigation the person may open, matched on its name and its area's name.
+ *  - DO: what the person may start from here ("New brand…"), by plain words of both languages (find-list ACTS). First when they typed a
+ *    verb or nothing; after what was found when their word only touches an act, so Enter never opens a window nobody asked for.
+ *  - SETTINGS: the settings they may open, by the same plain words (find-list SETTINGS).
+ *  - PAGES: every page of the Office navigation the person may open, matched on its name and its area's name; not the one a setting in
+ *    the list opens already.
  */
+
+/** An act or a setting (find-list), in the reader's words. */
+export interface PaletteFind extends FindText {
+  readonly id: string
+  readonly kind: 'act' | 'setting'
+  /** What an act makes; where a setting stands. */
+  readonly detail: string
+  /** The full address (with `/w/<company>`). */
+  readonly href: string
+}
 
 export interface PalettePage {
   id: string
@@ -83,10 +98,11 @@ export type PaletteResult =
   | { kind: 'record'; id: string; record: PaletteRecord; group: 'exact' | 'records'; stale?: true }
   | { kind: 'records-state'; id: string; state: 'loading' | 'slow' | 'error' }
   | { kind: 'all'; id: string; query: string; total: number; href: string; stale?: true }
+  | { kind: 'find'; id: string; find: PaletteFind }
 
-export type PaletteGroup = 'labels' | 'exact' | 'records' | 'pages'
+export type PaletteGroup = 'labels' | 'exact' | 'do' | 'records' | 'settings' | 'pages'
 
-export const GROUP_OF: Readonly<Record<PaletteResult['kind'], PaletteGroup>> = Object.freeze({
+const GROUP_OF: Readonly<Record<Exclude<PaletteResult['kind'], 'find'>, PaletteGroup>> = Object.freeze({
   label: 'labels',
   'label-refused': 'labels',
   number: 'exact',
@@ -97,9 +113,20 @@ export const GROUP_OF: Readonly<Record<PaletteResult['kind'], PaletteGroup>> = O
 })
 
 /** The group a result is drawn in (an exact-number record sits under Exact number). */
-export const groupOf = (result: PaletteResult): PaletteGroup => (result.kind === 'record' ? result.group : GROUP_OF[result.kind])
+export const groupOf = (result: PaletteResult): PaletteGroup => (result.kind === 'record' ? result.group : result.kind === 'find' ? (result.find.kind === 'act' ? 'do' : 'settings') : GROUP_OF[result.kind])
 
-export const PALETTE_GROUPS: readonly PaletteGroup[] = Object.freeze(['labels', 'exact', 'records', 'pages'])
+/** The groups in the order they stand on screen (the results' own order). */
+export const groupsOf = (results: readonly PaletteResult[]): PaletteGroup[] => [...new Set(results.map(groupOf))]
+
+/** How many acts and settings stand on screen: more words find the others. */
+const MOST = 5
+/** The first word of an act, in both languages of the office: who types one wants to start something. */
+const VERBS = ['new', 'add', 'give', 'invite', 'make', 'create', 'nuovo', 'nuova', 'aggiungi', 'dai', 'invita', 'crea']
+/** Nothing typed yet, or a verb (from three letters on). */
+export function startsAct(query: string): boolean {
+  const [first] = foldWords(query)
+  return first === undefined || (first.length >= 3 && VERBS.some((verb) => verb.startsWith(first)))
+}
 
 export interface PaletteSource {
   pages: readonly PalettePage[]
@@ -107,6 +134,8 @@ export interface PaletteSource {
   tenantTag: string | null
   /** The search's answer (absent: no record search here, as in W0's design cases). */
   records?: PaletteRecords | null
+  /** The acts and the settings of this person (absent: none). */
+  finds?: readonly PaletteFind[]
 }
 
 const TYPE_BY_CODE: ReadonlyMap<string, ScanType> = new Map(Object.entries(SCAN_TYPES).map(([type, code]) => [code, type as ScanType]))
@@ -150,7 +179,7 @@ function recordsFor(source: PaletteSource, trimmed: string): PaletteRecords | nu
 const sameNumber = (record: PaletteRecord, text: string) => record.number !== null && record.number.toUpperCase() === text.toUpperCase()
 const compactSame = (record: PaletteRecord, text: string) => record.number !== null && compactOf(record.number) === compactOf(text)
 
-/** Everything the palette shows for a query, in the order shown: label, exact number, records, all results, pages. */
+/** Everything the palette shows for a query, in the order shown: label, exact number, what to do, records, all results, settings, pages. */
 export function paletteResults(query: string, source: PaletteSource): PaletteResult[] {
   const trimmed = query.trim()
   const records = recordsFor(source, trimmed)
@@ -168,6 +197,15 @@ export function paletteResults(query: string, source: PaletteSource): PaletteRes
   if (exact.length > 0) for (const record of exact) results.push({ kind: 'record', id: `record:${record.recordType}:${record.recordId}`, record, group: 'exact' })
   // A number nobody has is said only once it was looked for (or where the palette has no record search at all).
   else if (/\d/.test(trimmed) && (source.records == null || waiting || records?.state === 'ready')) results.push({ kind: 'number', id: `number:${trimmed}`, text: trimmed, looking: waiting })
+  const finds = source.finds ?? []
+  const found = (kind: PaletteFind['kind']): PaletteResult[] => {
+    const own = finds.filter((entry) => entry.kind === kind)
+    return (trimmed === '' ? (kind === 'act' ? own : []) : findAmong(trimmed, own, (entry) => entry)).slice(0, MOST).map((find) => ({ kind: 'find', id: `${kind}:${find.id}`, find }))
+  }
+  const acts = found('act')
+  const settings = found('setting')
+  const first = startsAct(trimmed)
+  if (first) results.push(...acts)
   if (records) {
     // The last answer's rows stay while this query loads (same ids: the rows stay in place); the skeleton only before any.
     const kept = waiting && records.last && records.last.hits.length > 0 ? records.last : null
@@ -181,7 +219,12 @@ export function paletteResults(query: string, source: PaletteSource): PaletteRes
       if (records.allHref && records.total > 0) results.push({ kind: 'all', id: 'records:all', query: trimmed, total: records.total, href: records.allHref })
     }
   }
-  for (const page of matchPages(source.pages, trimmed)) results.push({ kind: 'page', id: `page:${page.id}`, page })
+  const opened = new Set(settings.map((entry) => hrefOf(entry)))
+  const pages = matchPages(source.pages, trimmed).filter((page) => !opened.has(page.href)).map((page): PaletteResult => ({ kind: 'page', id: `page:${page.id}`, page }))
+  // A page called by its own name stands before the settings that only touch the word.
+  const named = pages.length > 0 && trimmed !== '' && fold((pages[0] as { page: PalettePage }).page.label).startsWith(fold(trimmed))
+  results.push(...(named ? [...pages, ...settings] : [...settings, ...pages]))
+  if (!first) results.push(...acts)
   return results
 }
 
@@ -196,6 +239,8 @@ export function hrefOf(result: PaletteResult): string | null {
       return result.stale ? null : result.href
     case 'label':
       return result.record?.href ?? null
+    case 'find':
+      return result.find.href
     default:
       return null
   }

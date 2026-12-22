@@ -71,6 +71,8 @@ export const listSchema = z.object({
 export type NotificationList = z.infer<typeof listSchema>
 
 export const changedSchema = z.object({ changed: z.number().int(), unknown: z.array(z.string()) })
+/** A read press also answers its moment: its Undo names it. */
+export const readSchema = changedSchema.extend({ at: z.string() })
 
 export const digestSchema = z.object({
   digest: z.object({
@@ -146,6 +148,8 @@ export interface NotificationsViewModel {
   readonly busy: boolean
   readonly notice: Notice | null
   readonly dialog: NotificationsDialog | null
+  /** "What rings…" in the bell's list: what I am told about, open over the page (`?show=preferences`). */
+  readonly showPreferences?: boolean
   /** Design cases: the row that has the focus, the keys panel open. */
   readonly focusRow?: number
   readonly keysOpen?: boolean

@@ -8,10 +8,10 @@ import type { DepartmentAnswer } from '../../../lib/department/model'
 import { resetDepartments } from '../../../lib/department/use-departments'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
-import { companyPrefix } from '../../../lib/session/session'
+import { companyPrefix, usesPart } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
-import { GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
+import { actsFor, GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
 import { NewBrand } from '../../sales/customers/new-brand/NewBrand'
 import { BankWindow, type BankOf } from '../new-company/BankWindow'
 import { NewCompany } from '../new-company/NewCompany'
@@ -27,11 +27,17 @@ import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, 
 import { problemKey } from '../shared/model'
 import { fillIn, readSetup, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
-import { POINT_READ, READ_RIGHTS, readyLists, type Read, type ReadName, type SetupNotice } from './model'
+import { POINT_READ, READ_RIGHTS, readyLists, type OverviewViewModel, type Read, type ReadName, type SetupNotice } from './model'
+import { useOfficeScope } from '../../../shell/scope/scope-context'
+import { PartsWindow } from '../parts/PartsWindow'
+import { readRules } from '../rules/api'
+import { changedBySetting } from '../rules/cards'
 import { AdminOverviewView } from './view/AdminOverviewView'
 import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } from './view/DepartmentWindow'
 import { FillWindow } from './view/FillWindow'
 
+/** The acts of the search that belong to setting up the factory. */
+const STARTED_HERE: ReadonlySet<string> = new Set(['newCompany', 'newBrand', 'giveLogin', 'addWorker', 'newPin', 'inviteOffice', 'addTablet', 'addPrinter'])
 const CHECKING: Read<never> = { state: 'checking' }
 /** What this page keeps of its reads: the points' facts and the cards' (the same reads, once). */
 type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>> }
@@ -126,6 +132,22 @@ export function AdminOverview() {
     return { can, prefix, opens: new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href)), locale, now: readAt }
   }, [held, prefix, locale, readAt])
   const shown = useMemo(() => new Set(cardsFor(context.can)), [context])
+  // The rules that are not the usual ones, beside the settings they stand on (the company's, and the site's of the top bar or the first one).
+  const scope = useOfficeScope()
+  const ruleSite = (scope.site ?? scope.sites[0])?.id ?? null
+  const seesRules = context.opens.has('/admin/rules')
+  const companyId = session.company?.id ?? null
+  const [rules, setRules] = useState<OverviewViewModel['rules']>(null)
+  useEffect(() => {
+    if (!seesRules || !companyId) return
+    readRules(api, { companyId, siteId: ruleSite }).then(
+      (answer) => {
+        const changed = answer.rules.filter((rule) => rule.changed).map((rule) => rule.id)
+        setRules({ count: changed.length, bySetting: changedBySetting(changed) })
+      },
+      () => setRules(null),
+    )
+  }, [api, seesRules, companyId, ruleSite, readAt])
   const makers: Readonly<Record<Exclude<CardId, 'logins'>, () => CardModel>> = {
     companies: () => companiesCard(facts, context),
     people: () => peopleCard(facts, context),
@@ -135,7 +157,8 @@ export function AdminOverview() {
   }
   const seesLogins = shown.has('logins') && held.has('partners.view')
   const cards = [...shown].flatMap((id) => (id === 'logins' ? (seesLogins && logins ? [logins.card] : []) : [makers[id]()])).filter((card) => card.rows.length > 0)
-  const find = useMemo(() => settingsFor(context.can, session.company?.id ?? null), [context, session.company?.id])
+  // "Find a setting…" also finds what is started here: a company, a person, a login, a tablet.
+  const find = useMemo(() => [...settingsFor(context.can, session.company?.id ?? null, (part) => usesPart(session, part)), ...actsFor(context.can).filter((act) => STARTED_HERE.has(act.id))], [context, session])
   // A page with a card stands on the card; a person without the card finds the page in the list.
   const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) }))].filter((group) => group.entries.length > 0)
   const rest = find.filter((entry) => entry.listed && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
@@ -231,13 +254,14 @@ export function AdminOverview() {
       model={{
         prefix,
         now: readAt.toISOString(),
-        lists: readyLists(facts, plan?.departments.length ?? 0, prefix, OFFICE_PAGES),
+        lists: readyLists(facts, plan?.departments.length ?? 0, prefix, OFFICE_PAGES, locale),
         points: held.has('companies.view'),
         showPoints: points,
         plan,
         departments: own ? { rows: departmentTicks(rows, chosen, locale), may: own.may, busy } : null,
         cards,
         others,
+        rules,
         find,
         newBrand: held.has('parties.manage'),
         notice,
@@ -273,6 +297,7 @@ export function AdminOverview() {
     >
       {seesLogins && <LoginsCard context={context} onReady={setLogins} />}
       {held.has('parties.manage') && <NewBrand open={brand} onClose={() => setBrand(false)} onChanged={() => logins?.again()} />}
+      {params?.get('show') === 'parts' && held.has('companies.view') && <PartsWindow onClose={() => router.replace(`${prefix}/admin`)} />}
       {held.has('companies.manage') && (
         <NewCompany
           open={company || params?.get('new') === 'company'}

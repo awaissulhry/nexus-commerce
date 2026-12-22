@@ -1,4 +1,5 @@
 import type { OfficeMe } from '../api/office'
+import type { Part } from '@nexus/factory-domain/org/parts'
 
 /**
  * The signed-in office person as the web's screens see them: who they are, which tenant and company they work in,
@@ -50,6 +51,13 @@ export interface OfficeSession {
   allSites?: boolean
   permissions: readonly string[]
   mfa: { enabled: boolean; required: boolean; satisfied: boolean }
+  /** The page this person begins with (shell/scope/start); null or absent: Today. */
+  startPage?: string | null
+  /**
+   * The parts of the app this company uses (factory-domain org/parts): what is SHOWN, never what somebody may do. Ask it with `usesPart`.
+   * Absent: not answered yet; nothing is hidden then.
+   */
+  partsOn?: readonly string[] | null
 }
 
 export function sessionFromMe(me: OfficeMe): OfficeSession {
@@ -62,8 +70,13 @@ export function sessionFromMe(me: OfficeMe): OfficeSession {
     allSites: me.allSites ?? false,
     permissions: me.permissions,
     mfa: { enabled: me.mfa.enabled, required: me.mfa.required, satisfied: me.mfa.satisfied },
+    startPage: me.startPage ?? null,
+    partsOn: me.partsOn ?? null,
   }
 }
+
+/** Does this company use the part? What is not known hides nothing. */
+export const usesPart = (session: Pick<OfficeSession, 'partsOn'>, part: Part): boolean => session.partsOn == null || session.partsOn.includes(part)
 
 /** `can(permission)` for a permission list. */
 export function permissionCheck(permissions: readonly string[]): (permission: string) => boolean {

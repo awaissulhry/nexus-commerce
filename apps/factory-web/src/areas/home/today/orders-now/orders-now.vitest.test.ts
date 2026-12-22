@@ -63,6 +63,15 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
   })
+  it('"Needs you" says that a design waits for the customer, or that they want another one, until the work is ready', () => {
+    const design = (id: string, life: 'SENT' | 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_TO_SHIP', word: 'WAITS' | 'APPROVED' | 'CHANGE' | null) => readRow({ id, life, news: { ...PRODUCTION_ROW.news, problems: 0, design: word } })
+    const kinds = (rows: Parameters<typeof needsOf>[0]) => needsOf(rows).map((need) => `${need.kind}:${need.row?.id}`)
+    expect(kinds([design('w1', 'CONFIRMED', 'WAITS'), design('c1', 'IN_PRODUCTION', 'CHANGE'), design('s1', 'SENT', 'WAITS')])).toEqual(['confirm:s1', 'designChange:c1', 'print:w1', 'designWaits:w1', 'designWaits:s1'])
+    expect(kinds([design('a1', 'IN_PRODUCTION', 'APPROVED'), design('n1', 'IN_PRODUCTION', null)])).toEqual([])
+    expect(kinds([design('r1', 'READY_TO_SHIP', 'WAITS')])).toEqual(['ship:r1'])
+    // Who does not manage orders does not read it.
+    expect(needsOfReader(needsOf([design('w2', 'IN_PRODUCTION', 'WAITS')]), ['orders.view', 'shipping.manage'])).toEqual([])
+  })
   it('"Needs you" holds a card only for who may do its act, by the real roles: nobody reads "Confirm the order" who may not confirm', () => {
     const all = needsOf([
       readRow({ id: 's1', life: 'SENT' }),

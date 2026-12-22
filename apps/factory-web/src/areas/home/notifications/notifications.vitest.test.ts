@@ -83,7 +83,7 @@ describe('Notifications call the API through its one client (SCR-005)', () => {
   })
 
   it('read, done (and back), snooze, wake, mark a tab read and mute: my own rows, with the CSRF token and an idempotency key', async () => {
-    const writes = client(() => json(200, { changed: 1, unknown: [] }))
+    const writes = client(() => json(200, { changed: 1, unknown: [], at: '2026-12-22T09:00:00.000Z' }))
     await markRead(writes.api, ['n1'])
     await markDone(writes.api, ['n1', 'n2'], false)
     await snoozeNotifications(writes.api, ['n1'], null)
@@ -301,15 +301,15 @@ describe('every design case draws in both languages with no key left on screen',
 
   // owr-b-3 (pin moved; plan § 1 group 2, R2 A2): a PLAIN bell — no number on it in any state (the red count is the top bar's Chat);
   // its name still says the unread count in words.
-  it('the bell in the top bar: plain (no badge, ever), its count in words', () => {
+  it('the bell in the top bar: how many are not read, as a number and in words; no number while there is none or it is not known', () => {
     const bell = (id: string) => render(shellScreen as DesignScreen<unknown>, shellScreen.cases.find((entry) => entry.id === id)!.model, 'en')
     expect(bell('bell')).toContain('Notifications: 4 unread')
-    expect(bell('bell')).not.toContain('nds-tbtn-badge')
+    expect(bell('bell')).toContain('nds-tbtn-badge')
     expect(bell('bell-unknown')).toContain('the count is not available now')
     expect(bell('bell-unknown')).not.toContain('nds-tbtn-badge')
     expect(bell('bell-none')).not.toContain('nds-tbtn-badge')
     expect(bell('bell-many')).toContain('Notifications: more than')
-    expect(bell('bell-many')).not.toContain('nds-tbtn-badge')
+    expect(bell('bell-many')).toContain('nds-tbtn-badge')
     // No bell for a case without one (a person who does not reach Home).
     expect(bell('owner')).not.toContain('Notifications: ')
   })

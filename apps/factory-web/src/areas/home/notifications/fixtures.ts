@@ -68,6 +68,9 @@ const approvalNoGrain = { ...approval, params: { actorId: PEOPLE.marta } }
 
 const ALL = [mention, task, approval, following, decided, alert, plant]
 
+/** The mixed list, also for the bell's small list. */
+export const ITEMS: readonly Notification[] = ALL
+
 const counts = (unread: number, tabs: Partial<Record<NotificationCounts['tabs'][number]['tab'], number>>, complete = true): NotificationCounts => ({
   unread,
   complete,

@@ -19,6 +19,8 @@
     "need": {
       "confirm": "Conferma l’ordine",
       "print": "Stampa e avvia il lavoro",
+      "designChange": "Il cliente vuole un altro disegno",
+      "designWaits": "Il disegno aspetta il cliente",
       "problem_one": "Un problema in reparto",
       "problem_other": "{count} problemi in reparto",
       "ship": "Scegli come spedire",

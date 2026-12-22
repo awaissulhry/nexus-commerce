@@ -9,8 +9,10 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useToast } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import { makeCompany, putCompanyAway, readCompanyStart, readNewCompanyFacts, type CompanyStart, type MadeCompany, type NewCompanyFacts } from './api'
+import { createTask, setTaskStatus } from '../../../record-panels/tasks/api'
+import type { TaskItem } from '../../../record-panels/tasks/model'
 import { BankWindow } from './BankWindow'
-import { blankDraft, bodyOf, draftProblems, NS, pressProblem, startRows, type NewCompanyDraft } from './model'
+import { blankDraft, bodyOf, draftProblems, NS, pressProblem, startRows, type NewCompanyDraft, type StartRow } from './model'
 import { CompanyReadyView } from './view/CompanyReadyView'
 import { NewCompanyView } from './view/NewCompanyView'
 
@@ -47,6 +49,9 @@ function Window({ onClose, onChanged }: NewCompanyProps) {
   const [failed, setFailed] = useState(false)
   const [undoProblem, setUndoProblem] = useState<string | null>(null)
   const [bank, setBank] = useState(false)
+  // What was put on somebody's Today from here, with its task: taken back in the same place.
+  const [asked, setAsked] = useState<ReadonlyMap<StartRow['id'], TaskItem>>(new Map())
+  const [asking, setAsking] = useState(false)
   const key = useRef<string | null>(null)
   const undoKey = useRef<string | null>(null)
 
@@ -118,12 +123,32 @@ function Window({ onClose, onChanged }: NewCompanyProps) {
     }
   }
 
+  const ask = async (row: StartRow, back: boolean) => {
+    const person = row.who?.[0]
+    if (!made || !person || asking) return
+    setAsking(true)
+    setUndoProblem(null)
+    try {
+      const given = asked.get(row.id)
+      const next = new Map(asked)
+      if (back && given) {
+        await setTaskStatus(api, given, 'CANCELLED')
+        next.delete(row.id)
+      } else next.set(row.id, await createTask(api, { title: t(`task.${row.id}`, { company: made.company.name }), record: { type: 'Company', id: made.company.id }, assigneeId: person.id }))
+      setAsked(next)
+    } catch {
+      setUndoProblem('wrong.ask')
+    } finally {
+      setAsking(false)
+    }
+  }
+
   if (!made) return <NewCompanyView model={{ open: true, draft, facts, problems, tried, refused, busy }} actions={{ onDraft: change, onSubmit: () => void submit(), onClose }} />
   return (
     <>
       <CompanyReadyView
-        model={{ open: true, made, start, rows: start ? startRows(start, (right) => held.has(right), made) : [], failed, undoing: busy, problem: undoProblem }}
-        actions={{ onClose, onGo: () => router.push(`${companyPrefix(made.company.code)}/home`), onUndo: () => void undo(), onBank: () => setBank(true) }}
+        model={{ open: true, made, start, rows: start ? startRows(start, (right) => held.has(right), made) : [], failed, undoing: busy, problem: undoProblem, mayAsk: held.has('tasks.manage'), asked: new Set(asked.keys()), asking }}
+        actions={{ onClose, onGo: () => router.push(`${companyPrefix(made.company.code)}/home`), onUndo: () => void undo(), onBank: () => setBank(true), onAsk: (row) => void ask(row, false), onTakeBack: (row) => void ask(row, true) }}
       />
       {bank && <BankWindow company={made.company} onClose={() => setBank(false)} onSaved={() => void readStart()} />}
     </>

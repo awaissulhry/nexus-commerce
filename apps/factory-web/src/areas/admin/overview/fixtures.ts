@@ -154,6 +154,7 @@ function model(facts: OverviewFacts, extra: Partial<OverviewViewModel> = {}, mor
     plan,
     departments: setup?.departments ? { rows: departmentTicks(rows, ticks, 'en'), may: setup.departments.may, busy: false } : null,
     cards: cardsFor(can).map((id) => makers[id]()).filter((card) => card.rows.length > 0),
+    rules: { count: 3, bySetting: { quotes: 1, floorRules: 2 } },
     others: GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) })).filter((group) => group.entries.length > 0),
     find,
     newBrand: can('parties.manage'),

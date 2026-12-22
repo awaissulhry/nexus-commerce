@@ -55,6 +55,8 @@ const form = (over: Partial<NewCompanyModel> = {}): NewCompanyModel => {
   const facts = over.facts === undefined ? FACTS : over.facts
   return { open: true, draft, facts, problems: draftProblems(draft, facts), tried: false, refused: null, busy: false, ...over }
 }
+/** Who may do what the Administrator may not. */
+export const WHO = { numbers: [{ id: 'u1', name: 'Otto Demo' }], places: [{ id: 'u1', name: 'Otto Demo' }, { id: 'u2', name: 'Wanda Esempio' }], looks: [], bank: [], notices: [] }
 const ready = (over: Partial<CompanyReadyModel> = {}): CompanyReadyModel => {
   const made = over.made ?? MADE
   const start = over.start === undefined ? START : over.start
@@ -83,6 +85,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'ready', label: 'Made: what is still missing, each with its button', model: { ready: ready() } },
     { id: 'ready-reading', label: 'Made: the rest is being read', model: { ready: ready({ start: null }) } },
     { id: 'ready-administrator', label: 'Made by the Administrator: it takes no order yet', model: { ready: ready({ made: { ...MADE, made: { ...MADE.made, numbers: 0, places: 0 }, left: ['numbers', 'places'] }, start: { ...START, takesOrders: false, numbers: { missing: START_KINDS.length, may: false } } }) } },
+    { id: 'ready-asked', label: 'Who can do it, named; one thing is on their Today', model: { ready: ready({ made: { ...MADE, made: { ...MADE.made, numbers: 0, places: 0 }, left: ['numbers', 'places'] }, start: { ...START, takesOrders: false, numbers: { missing: 18, may: false }, who: WHO }, mayAsk: true, asked: new Set(['numbers']) }) } },
     { id: 'ready-nothing', label: 'Made: nothing is missing', model: { ready: ready({ start: { ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'WORKS', letter: { set: true, may: true }, portalTerms: { set: true, may: true }, workers: 2 } }) } },
     { id: 'away', label: 'Put it away', model: { away: away({ leaveTo: 'Seed A' }) } },
     { id: 'away-standing', label: 'Put it away: orders are open', model: { away: away({ start: { ...START, putAway: { may: true, last: false, standing: [{ what: 'orders', count: 7, names: ['SO-2026-0001', 'SO-2026-0002', 'SO-2026-0003', 'SO-2026-0004', 'SO-2026-0005'] }, { what: 'workers', count: 1, names: ['Seed Worker'] }, { what: 'invoices', count: 2, names: [] }] } } }) } },

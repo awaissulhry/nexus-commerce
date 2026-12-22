@@ -10,6 +10,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { PlanningSite } from '../api'
 import { auditHref, PLANNING_SETTINGS_NAMESPACES, settingsHref, SETTINGS_TABS, type SaveStatus, type SettingsCan, type SettingsTab } from '../model'
 import { NoAccess, ReadFailed, SaveWords } from './parts'
+import { PageOnly } from '../../../../lib/one-card/OneCard'
 import '../planning-settings.css'
 
 export interface PlanningSettingsModel {
@@ -97,6 +98,7 @@ function Frame({ model, actions, children }: { model: PlanningSettingsModel; act
 
   return (
     <div className="fw-ps">
+      <PageOnly>
       <div className="fw-ps-head">
         <span className="fw-ps-head-left">
           {sites.length > 1 ? (
@@ -132,6 +134,7 @@ function Frame({ model, actions, children }: { model: PlanningSettingsModel; act
         </span>
       </div>
       <Tabs ariaLabel={t('ps.tabs')} tabs={tabs} active={model.tab} overflow="scroll" />
+      </PageOnly>
       <div className="fw-ps-body">{children}</div>
     </div>
   )

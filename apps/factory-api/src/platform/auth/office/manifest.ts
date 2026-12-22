@@ -19,4 +19,5 @@ export const manifest = defineManifest({
   'POST /auth/office/recovery-codes': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/password': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/locale': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
+  'POST /auth/office/start-page': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
 })

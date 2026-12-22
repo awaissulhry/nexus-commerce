@@ -9,6 +9,7 @@ import { adminHref, adminReads, failed, loaded, loading, problemKey, type Loaded
 import { useNewParam } from '../shared/record-hooks'
 import { siteAddress, type OrgDialog } from './model'
 import { NewCompany } from '../new-company/NewCompany'
+import { useAwayFromHere } from '../new-company/PutAway'
 import { CompaniesView } from './view/CompaniesView'
 
 /**
@@ -49,6 +50,9 @@ export function CompaniesPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Taken here after the company one worked in was put away: its Undo came along.
+  useAwayFromHere(useCallback(() => void load(), [load]))
 
   // Stable: the tree's columns are built with it.
   const onToggle = useCallback((id: string, expanded: boolean) => setCollapsed((current) => (expanded ? current.filter((item) => item !== id) : [...new Set([...current, id])])), [])
