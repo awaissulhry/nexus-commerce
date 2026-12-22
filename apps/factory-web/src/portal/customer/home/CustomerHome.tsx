@@ -10,7 +10,7 @@ import { pageBuilt } from '../../shell/nav/portal-nav'
 import { usePortalTasks } from '../../shell/PortalShell'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead } from './api'
-import { answerProblem, answerRefusal, approvalIds, homeWaitsOf, isPdf, isPicture, neighbourOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workCardsOf } from './model'
+import { answerProblem, answerRefusal, approvalIds, homeWaitsOf, isFirstDay, isPdf, isPicture, neighbourOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workCardsOf } from './model'
 import { homeBandOf, hourIn } from './band'
 import { CustomerHomeView } from './view/CustomerHomeView'
 import type { ApproveDialogModel } from './view/ApproveDialog'
@@ -211,10 +211,14 @@ function HomeContainer() {
   // New order for who may order and for who keeps drafts (the brand's Designer starts one there); nothing is sent from a preview.
   const newOrderHref = (buyer || mayDraft) && pageBuilt('orders.new') && !preview ? `${prefix}/orders/new` : null
 
+  // The first day: nothing was ever ordered and nothing waits. A preview shows the office the ordinary page.
+  const start = seesOrders && !preview && orders.state === 'ready' && isFirstDay(orders.value) && waitingState === 'ready' && waitingRows.length === 0 ? { newOrderHref, peopleHref: can('portal.colleagues.manage') && pageBuilt('people') ? `${prefix}/people` : null } : null
+
   return (
     <CustomerHomeView
       model={{
         prefix,
+        start,
         tiles: seesOrders
           ? {
               state: orders.state === 'loading' || tasks.model.state === 'loading' ? 'loading' : orders.state,
@@ -235,6 +239,7 @@ function HomeContainer() {
           : null,
       }}
       actions={{
+        onChat: () => frame.ask(null),
         onRetryOrders: () => {
           setOrders({ state: 'loading', value: null })
           readOrders()
