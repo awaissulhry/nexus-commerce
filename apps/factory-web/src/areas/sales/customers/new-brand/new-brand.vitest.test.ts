@@ -126,6 +126,12 @@ describe('the window', () => {
     expect(draw('known')).toContain('Type another e-mail: this one is a login already')
     expect(draw('known')).toContain('This address signs in for another customer')
   })
+  it('the address may wait, and the window says until when: before the first order is confirmed', () => {
+    const first = designScreen.cases[0]!.id
+    expect(draw(first)).toContain('later is fine. You need the address before you confirm the first order.')
+    expect(draw(first, 'it')).toContain('L’indirizzo serve prima di confermare il primo ordine.')
+  })
+
   it('gives the link once: WhatsApp, copy, stop; a repeated press says it was shown', () => {
     const link = draw('link')
     for (const words of ['Seed Moto is ready', 'Send by WhatsApp', 'Copy the link', 'Stop the link', 'Works for 7 days, until 29/12/2026.', 'Works one time, for Paolo only.', 'You hear it when Paolo comes in.']) expect(link).toContain(words)
