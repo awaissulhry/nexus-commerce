@@ -5,6 +5,7 @@ import { browserApi } from '../../../lib/api/browser'
 import { readCookie, writeCookie } from '../../../lib/cookies'
 import { LOCALE_COOKIE } from '../../../lib/i18n/locales'
 import { SCOPE_COOKIE } from '../../../lib/session/scope-memory'
+import { forgetInAddress } from '../../../lib/links/forget-in-address'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
 import { signedInDestination, TENANT_COOKIE, tokenFromFragment } from './auth-model'
 import { OfficeAuthView, type AuthAction, type AuthScreen, type OfficeAuthViewModel } from './view/OfficeAuthView'
@@ -122,7 +123,7 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
     if (started.current || (start !== 'reset' && start !== 'invite')) return
     started.current = true
     const token = tokenFromFragment(window.location.hash)
-    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    forgetInAddress('fragment')
     if (!token) return show({ kind: 'link-missing' })
     held.current.linkToken = token
     if (start === 'invite') readInvitation(token)

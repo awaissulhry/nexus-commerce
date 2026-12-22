@@ -1,3 +1,5 @@
+import { forgetInAddress } from './forget-in-address'
+
 /**
  * A one-off link arrives as `<web>/l#token=<tenantId>.<partyId>.<linkId>.<secret>` (apps/factory-api platform/links).
  * The token is in the FRAGMENT: browsers never send a fragment to a server, so no access log, proxy or referrer holds it.
@@ -17,6 +19,6 @@ export function linkTokenFromHash(hash: string | null | undefined): string | nul
 /** Reads the token from this page's address and takes it out of the address bar. Browser only. */
 export function takeLinkTokenFromLocation(): string | null {
   const token = linkTokenFromHash(window.location.hash)
-  if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+  forgetInAddress('fragment')
   return token
 }
