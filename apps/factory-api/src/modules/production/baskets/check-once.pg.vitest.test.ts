@@ -1187,6 +1187,56 @@ describe('a label that cannot print is no dead end: the screen says why before t
   })
 })
 
+describe('a change to the approved type that waits for its answer: no reason passes it, on no page', () => {
+  const WITHOUT = { override: { reason: 'The label goes on before it leaves.', codes: ['GARMENT_LABELS_OUTSIDE'] } }
+  const HELD = [expect.objectContaining({ code: 'LABELS', label: 'CERTIFICATE', pass: null, message: expect.stringContaining('certificate') })]
+  const reviewId = newId()
+  const printerIs = (status: string) => admin(`UPDATE "Printer" SET status = '${status}' WHERE id = $1`, [A.printer])
+  let basket: Json
+
+  beforeAll(async () => {
+    basket = BASKETS.stuck[3]!
+    const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.stuck.id]))[0]!.r
+    const certificateId = (await admin<{ c: string }>(`SELECT c."certificateId"::text AS c FROM "CertificateCoverage" c JOIN "Certificate" x ON x.id = c."certificateId" WHERE c."styleId" = $1 AND x.status = 'VALID' LIMIT 1`, [A.style]))[0]!.c
+    // Another protector went into the garment, and nobody has looked at the certificate since: a fixture, not a path of the app.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "TypeChangeReview" (id, "tenantId", "styleId", "revisionId", "certificateId", changes, status) VALUES ('${reviewId}', '${A.tenant}', '${A.style}', '${revisionId}', '${certificateId}', '[]', 'OPEN'); COMMIT;`)
+  })
+  afterAll(async () => {
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "TypeChangeReview" WHERE id = '${reviewId}'; COMMIT;`)
+    await printerIs('ACTIVE')
+  })
+
+  it('the quick check: said before the check; signed with the reason, nothing is released', async () => {
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual(HELD)
+    await tickAll(basket)
+    expect(await pressBench(basket, WITHOUT)).toMatchObject({ released: false, release: null, waits: HELD })
+    expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: HELD, mayRelease: false })
+    for (const [person, body] of [[bench, WITHOUT], [inspector1.browser, { ...WITHOUT, points: POINTS }]] as const) {
+      if (person !== bench) await stepped(inspector1)
+      const refused = await person.send('POST', passUrl(basket), { clientEventId: press(), ...body })
+      expect([refused.status, checksOf(refused.body.error)]).toEqual([409, ['LABELS']])
+    }
+    expect(await releasesOf(basket)).toEqual([])
+  })
+
+  it('a printer that is away, or an order without a label, does not hide it', async () => {
+    await printerIs('PAUSED')
+    expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: HELD, mayRelease: false })
+    await withoutLabel('stuck')
+    expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: HELD, mayRelease: false })
+    await withLabelAgain()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET "labelTemplateId" = '${revisionLabel.label}' WHERE id = '${WO.stuck.id}'; COMMIT;`)
+  })
+
+  it("the check's own page: refused with the same words", async () => {
+    await stepped(inspector2)
+    const refused = await inspector2.browser.post('/quality/releases', { inspectionId: (await inspectionsOf(basket))[0]!.id, workOrderSizeId: cellOf('stuck'), quantity: 1, ...WITHOUT })
+    expect([refused.status, checksOf(refused.body.error)]).toEqual([409, ['LABELS']])
+    expect(refused.body.error.message).toContain('certificate')
+    expect(await releasesOf(basket)).toEqual([])
+  })
+})
+
 // ---- work under way the old way ------------------------------------------------------------------------------------------------------
 
 describe('a check of the whole lot that was opened before is finished on its own page', () => {

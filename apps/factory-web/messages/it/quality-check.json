@@ -176,6 +176,8 @@
     "NO_LANGUAGE": "L'etichetta non è nella lingua del cliente: {languages}.",
     "NO_ROOM": "Le parole non entrano nell'etichetta.",
     "RETIRED": "L'etichetta del capo di questo ordine è stata messa via.",
+    "LABEL_CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
+    "RULE": "Una regola ferma la sua etichetta.",
     "NOT_PRINTABLE": "La sua etichetta non si può stampare."
   },
   "do": {
@@ -187,7 +189,8 @@
     "PRINTER_ADD": "Aggiungi una stampante",
     "PRINTER_CHANGE": "Cambia la stampante",
     "MEASURES": "Scrivi le misure del corpo",
-    "LABEL": "Apri l'etichetta"
+    "LABEL": "Apri l'etichetta",
+    "CHANGE": "Apri la modifica"
   },
   "page": {
     "PLAN": "Questo capo si controlla con un piano di campionamento, sulla pagina del controllo.",

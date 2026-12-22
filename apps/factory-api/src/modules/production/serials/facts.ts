@@ -26,7 +26,9 @@ import { serverClock } from '../../../core/time'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { readPrinter } from '../../../platform/print/printers'
+import { certificateGateFor } from '../../compliance/certificates/gate'
 import { garmentLabelFor } from '../../compliance/labels/preview'
+import { classLabelHoldFor } from '../../compliance/type-changes/reviews'
 import { scanProgressOf } from '../scans/progress'
 import { readOperations, readWorkOrderBundles, readWorkOrderScans } from '../scans/store'
 import { readLabelLog, type LabelLogEntry } from './label-log'
@@ -262,15 +264,25 @@ export async function languagesOf(caller: CommandCaller, cells: readonly Pick<Ce
  * buyer, words that do not fit. Asked BEFORE anybody signs, so that no press ends in a refusal the screen never spoke of. null: it prints.
  */
 export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, languages?: ReadonlyMap<string, string>): Promise<LabelRefusal | null> {
-  if (!header.labelTemplateId) return null
   const cell = (await caller.withClient((client) => readCells(client, header.id))).find((row) => row.id === cellId)
   if (!cell) return null
+  if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell))
   const needed = languages ?? (await languagesOf(caller, [cell]))
   const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, tenantOf(caller))
   const label = await caller.withClient((client) => renderCell(client, header, cell, identification, printDay(serverClock.now()), needed))
   return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, label)
 }
 const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
+
+/**
+ * An order without a label asks the certificate itself: a change to the approved type that waits for its answer holds the garment, with or
+ * without a label (the label's own gate says the same, compliance/labels/preview). A certificate that covers nothing is the release's to say.
+ */
+async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow): Promise<LabelRefusal | null> {
+  const answer = await certificateGateFor(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size }, printDay(serverClock.now()))
+  const words = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(db, header.styleRevisionId, answer.certificate.id) : null
+  return words ? { code: 'CERTIFICATE', message: words, fix: 'Tell quality: the change to the approved type waits for its answer.', cellId: cell.id } : null
+}
 
 // ---- the label printer ---------------------------------------------------------------------------------------------------------
 

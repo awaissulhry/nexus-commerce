@@ -6,11 +6,11 @@ import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
-import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, labelWaitOf, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
+import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { finalReleaseGate, labelPrintGate } from '../../compliance/gates/at-steps'
+import { finalReleaseGate } from '../../compliance/gates/at-steps'
 import { withOwnLabel } from '../../compliance/labels/own-label'
 import { inspectorOf, mayOn, type FinalHeader, type Inspector } from '../../quality/final/access'
 import { netReleasedOf, type StandingCheck } from '../../quality/final/basket-check'
@@ -22,8 +22,9 @@ import { systemView } from '../scans/access'
 import { bundleFlowOf } from '../bundles/flow'
 import { readBundle } from '../bundles/store'
 import { readBundleScans, readOperations, type Reader } from '../scans/store'
-import { cellLabelRefusal, pressPrinter } from '../serials/facts'
+import { pressPrinter } from '../serials/facts'
 import { gatedLabel } from '../serials/labels'
+import { labelStopOf } from '../serials/stop'
 import { LABEL_HEADER } from '../serials/store'
 import { needSecondPerson } from './check-list-store'
 import { PAPERS, type Paper } from './check-once-contract'
@@ -95,7 +96,7 @@ const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wai
   styleId: header.styleId,
   papers: papersOf(wait.code, gate),
   languages: paperLanguagesOf(wait.code, gate),
-  pass: waitPassedBy(wait.code, gate.facts.tracking),
+  pass: waitPassedBy(wait.code, gate.facts.tracking, wait.label),
   label: wait.label ?? null,
   labelWhy: labelWhyOf(wait.labelWhy),
 })
@@ -111,10 +112,8 @@ async function labelWait(caller: CommandCaller, header: FinalHeader, cellId: str
     if (isDomainError(error)) return null
     throw error
   })
-  const refusal: LabelRefusal | null = printer?.refusal ?? (await cellLabelRefusal(caller, header, cellId, gate.facts.tracking)) ?? (await labelPrintGate(caller, gatedLabel(header), [cellId])).refusalFor(cellId)
-  // A certificate that is missing is said once, as the certificate.
-  if (!refusal || (refusal.code === 'CERTIFICATE' && !gate.certificate.allowed)) return null
-  return { code: 'LABELS', message: refusal.message, fix: refusal.fix, label: labelWaitOf(refusal, header.labelTemplateId !== null), ...(refusal.why ? { labelWhy: refusal.why } : {}) }
+  const stop = await labelStopOf(caller, header, { cellId, tracking: gate.facts.tracking, printer: printer?.refusal ?? null, certificateSaid: !gate.certificate.allowed })
+  return stop ? { code: 'LABELS', message: stop.refusal.message, fix: stop.refusal.fix, label: stop.wait, ...(stop.refusal.why ? { labelWhy: stop.refusal.why } : {}) } : null
 }
 
 /**
@@ -176,6 +175,6 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
     waits: waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf)),
     secondPerson: second ? peopleOf('SECOND_PERSON') : null,
     // A label nobody can print here is passed with a reason by whoever may release the basket.
-    mayRelease: waits.every((wait) => waitPassedBy(wait.code, gate.facts.tracking) !== null) && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
+    mayRelease: waits.every((wait) => waitPassedBy(wait.code, gate.facts.tracking, wait.label) !== null) && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
   }
 }

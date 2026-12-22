@@ -27,7 +27,7 @@ const GOOD = allGood(POINTS, NEW_DRAFT)
 
 describe('a garment label that cannot print: why, and the one thing to do', () => {
   const NOTHING = { size: null, scaleId: null, open: [], languages: [], printer: null, label: null }
-  const may = { printers: true, sizes: true, labels: true }
+  const may = { printers: true, sizes: true, labels: true, certificates: true }
   const line = (wait: Partial<Wait>, rights = may, locale: 'en' | 'it' = 'en') =>
     renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [CHECK_NS]) }, createElement(WaitLine, { wait: { ...LABEL, ...wait }, prefix: '/w/A', may: rights }))).replaceAll('&amp;', '&').replaceAll('&#x27;', "'")
 
@@ -47,6 +47,13 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(line(bare)).toContain('Size 50 does not say which body it is for')
     expect(line(bare)).toContain('href="/w/A/products/sizes/scale-1"')
     expect(line({ ...bare, labelWhy: { ...bare.labelWhy, open: [{ point: 'chest', missing: 'max' }] } })).toContain('Size 50 says one end only of: chest.')
+  })
+
+  it('a certificate that waits for an answer, or a rule: said, with the way to it, and no reason is offered', () => {
+    const held = line({ label: 'CERTIFICATE', pass: null })
+    expect(held).toContain('Its certificate must be looked at first: a change waits for its answer.')
+    expect(held).not.toContain('with a reason')
+    expect(line({ label: 'RULE', pass: null, message: 'Artwork 2 is not approved.' })).toContain('A rule stops its garment label. Artwork 2 is not approved.')
   })
 
   it("something this page has no words for: the server's sentence stands beside ours", () => {

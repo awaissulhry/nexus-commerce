@@ -88,8 +88,9 @@ export type LabelRefusalCode = (typeof LABEL_REFUSALS)[number]
  *   MEASURES   the size does not say which body it is for, and the label of a protective garment must
  *   LANGUAGE   the label is not printed in a language its buyer needs
  *   ROOM       the words do not fit on the label
+ *   RULE       a rule of the label print refuses it (compliance/gates): the refusal's own words say which
  */
-export const LABEL_CAUSES = ['PRINTER', 'MEASURES', 'LANGUAGE', 'ROOM'] as const
+export const LABEL_CAUSES = ['PRINTER', 'MEASURES', 'LANGUAGE', 'ROOM', 'RULE'] as const
 export type LabelCause = (typeof LABEL_CAUSES)[number]
 export interface LabelWhy {
   readonly cause: LabelCause

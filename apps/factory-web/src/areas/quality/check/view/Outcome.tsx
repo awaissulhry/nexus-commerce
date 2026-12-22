@@ -17,7 +17,7 @@ export function usePeopleWords(): (people: readonly Person[]) => string {
   return (people) => people.map((person) => t(`where.${person.where}`, { name: person.name ?? t('anInspector') })).join(', ')
 }
 
-const NOBODY: LabelRights = { printers: false, sizes: false, labels: false }
+const NOBODY: LabelRights = { printers: false, sizes: false, labels: false, certificates: false }
 
 /**
  * One thing a release waits for: what, who clears it, and when they were told (only when they were). A reader whose own role clears it is
@@ -31,7 +31,7 @@ export function WaitLine({ wait, prefix, sizes = null, labelAct, may = NOBODY }:
   const label = wayToLabel(wait, prefix, may)
   const facts = waitFacts(wait, { language: (code) => languageName(code, locale), paper: (code) => t(`paper.${code}`), list: (names) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names) })
   // Something on the label this page has no words for: the server's own sentence stands beside ours, so nobody has to guess.
-  const more = wait.code === 'LABELS' && wait.label === 'NOT_PRINTABLE' ? ` ${wait.message}` : ''
+  const more = wait.code === 'LABELS' && (wait.label === 'NOT_PRINTABLE' || wait.label === 'RULE') ? ` ${wait.message}` : ''
   return (
     <li className="fw-qc-wait">
       <span>

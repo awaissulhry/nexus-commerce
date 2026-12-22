@@ -271,6 +271,7 @@ export interface LabelRights {
   readonly printers: boolean
   readonly sizes: boolean
   readonly labels: boolean
+  readonly certificates: boolean
 }
 
 /** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
@@ -284,9 +285,12 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
       return may.printers ? { key: 'PRINTER_CHANGE', href: `${prefix}/admin/devices?mode=printers${wait.labelWhy?.printer ? `&change=${enc(wait.labelWhy.printer.id)}` : ''}` } : null
     case 'NO_MEASURES':
       return may.sizes ? { key: 'MEASURES', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'CERTIFICATE':
+      return may.certificates ? { key: 'CHANGE', href: `${prefix}/compliance/certificates?view=changes` } : null
     case 'NO_LANGUAGE':
     case 'NO_ROOM':
     case 'RETIRED':
+    case 'RULE':
     case 'NOT_PRINTABLE':
       return may.labels ? { key: 'LABEL', href: `${prefix}/compliance/labels?${wait.styleId ? `new=1&style=${enc(wait.styleId)}` : ''}` } : null
     default:
@@ -337,6 +341,7 @@ export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LA
 export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'languages' | 'papers'>): string {
   if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
   if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
+  if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
 }
 /** The facts in those words; `named`: a language, a paper by its name. */

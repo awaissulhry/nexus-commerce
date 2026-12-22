@@ -12,6 +12,7 @@ import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
   judgedAgain,
+  openChecks,
   releasable,
   releaseStops,
   releaseSummary,
@@ -19,12 +20,14 @@ import {
   secondPersonText,
   type SecondPersonReason,
 } from '@nexus/factory-domain/quality/release/rules'
+import { labelMayWait } from '@nexus/factory-domain/quality/release/basket'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
+import { labelStopOf } from '../../production/serials/stop'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { lockBundleForScan } from '../../production/bundles/store'
 import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
@@ -143,11 +146,16 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // and overs above the cell's pieces within the lot (quality.garments.overs.override).
   const mayUnpassed = mayOn(context, QUALITY_GARMENTS_RELEASE_OVERRIDE, header)
   const mayOverCell = mayOn(context, QUALITY_GARMENTS_OVERS_OVERRIDE, header)
-  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH', unpassed: mayUnpassed, overCell: mayOverCell })
-  const split = releaseStops(before.checks, may(before.facts.tracking))
+  // Why these garments have no label: a reason passes a printer that is away, never the certificate or a rule of the label (serials/stop).
+  const lacksLabel = before.facts.tracking === 'BATCH' && openChecks(before.checks).some((check) => check.code === 'LABELS')
+  const stop = lacksLabel ? await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: 'BATCH', printer: null, certificateSaid: !before.certificate.allowed }) : null
+  const held = stop !== null && !labelMayWait(stop.wait) ? stop.refusal : null
+  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { ...check, message: held.message, fix: held.fix } : check)) : before.checks
+  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' && held === null, unpassed: mayUnpassed, overCell: mayOverCell })
+  const split = releaseStops(checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)
-    throw new ReleaseRefusedError(before.checks)
+    throw new ReleaseRefusedError(checks)
   }
   const unpassed = overrideOutcome(split.warnings, body.override).refused
   if (unpassed.length > 0) throw new OverrideNeededError(unpassed)

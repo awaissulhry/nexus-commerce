@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundleFlow } from '../../production/bundles/split'
 import { standingScans, type ScanFact, type ScanOperation } from '../../production/scans/rules'
-import { clearedBy, garmentsAtCheck, goesWithoutLabel, isPaperWait, LABEL_REASONS, labelReasonWords, labelsMissing, labelWaitOf, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits, releaseWaitsAhead, waitPassedBy } from './basket'
+import { clearedBy, garmentsAtCheck, goesWithoutLabel, isPaperWait, LABEL_REASONS, LABEL_WAITS, labelReasonWords, labelsMissing, labelWaitOf, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits, releaseWaitsAhead, waitPassedBy } from './basket'
 import type { LabelCause, LabelRefusal } from '../../production/serials/rules'
 import type { ReleaseCheck, ReleaseFacts } from './rules'
 
@@ -63,15 +63,23 @@ describe('a garment label nobody can print', () => {
   const without = (reason: string, codes: readonly string[] = ['GARMENT_LABELS_OUTSIDE']) => ({ reason, codes })
 
   it('is passed with a reason, for a style traced by batch only, and nothing else is passed with it', () => {
-    expect([waitPassedBy('LABELS', 'BATCH'), waitPassedBy('LABELS', 'SERIAL'), waitPassedBy('CERTIFICATE', 'BATCH')]).toEqual(['GARMENT_LABELS_OUTSIDE', null, null])
-    expect([goesWithoutLabel('BATCH', without('It is on it.')), goesWithoutLabel('SERIAL', without('It is on it.')), goesWithoutLabel('BATCH', without(' a ')), goesWithoutLabel('BATCH', without('It is on it.', ['RELEASE_OVER_CELL'])), goesWithoutLabel('BATCH', undefined)]).toEqual([true, false, false, false, false])
+    expect([waitPassedBy('LABELS', 'BATCH', 'NO_PRINTER'), waitPassedBy('LABELS', 'SERIAL', 'NO_PRINTER'), waitPassedBy('CERTIFICATE', 'BATCH', null)]).toEqual(['GARMENT_LABELS_OUTSIDE', null, null])
+    const goes = (tracking: 'BATCH' | 'SERIAL', override?: ReturnType<typeof without>) => goesWithoutLabel(tracking, 'NO_PRINTER', override)
+    expect([goes('BATCH', without('It is on it.')), goes('SERIAL', without('It is on it.')), goes('BATCH', without(' a ')), goes('BATCH', without('It is on it.', ['RELEASE_OVER_CELL'])), goes('BATCH')]).toEqual([true, false, false, false, false])
+  })
+
+  it('no reason passes a certificate, a rule of the label, or something nobody has a name for', () => {
+    expect(LABEL_WAITS.filter((label) => waitPassedBy('LABELS', 'BATCH', label) === null)).toEqual(['CERTIFICATE', 'RULE', 'NOT_PRINTABLE'])
+    for (const label of ['CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const) expect(goesWithoutLabel('BATCH', label, without('It goes on before it leaves.')), label).toBe(false)
+    // Said first, also of an order without a label: the certificate is of the garment, not of the paper.
+    expect(labelWaitOf({ code: 'CERTIFICATE' }, false)).toBe('CERTIFICATE')
   })
 
   it('says why there is none', () => {
     const refused = (code: LabelRefusal['code'], cause?: LabelCause) => ({ code, ...(cause ? { why: { cause } } : {}) })
     expect([labelWaitOf(refused('LABEL_NOT_PRINTABLE'), false), labelWaitOf(refused('NO_PRINTER'), true), labelWaitOf(refused('LABEL_NOT_PRINTABLE'), true)]).toEqual(['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'])
     // Each thing that can be put right is said by its own name, never only "it cannot be printed".
-    expect((['PRINTER', 'MEASURES', 'LANGUAGE', 'ROOM'] as const).map((cause) => labelWaitOf(refused('LABEL_NOT_PRINTABLE', cause), true))).toEqual(['PRINTER_TOO_SMALL', 'NO_MEASURES', 'NO_LANGUAGE', 'NO_ROOM'])
+    expect((['PRINTER', 'MEASURES', 'LANGUAGE', 'ROOM', 'RULE'] as const).map((cause) => labelWaitOf(refused('LABEL_NOT_PRINTABLE', cause), true))).toEqual(['PRINTER_TOO_SMALL', 'NO_MEASURES', 'NO_LANGUAGE', 'NO_ROOM', 'RULE'])
     expect(labelWaitOf(refused('TEMPLATE_NOT_ACTIVE'), true)).toBe('RETIRED')
   })
 

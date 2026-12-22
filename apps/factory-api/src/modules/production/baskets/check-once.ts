@@ -17,6 +17,7 @@ import {
   goesWithoutLabel,
   isPaperWait,
   labelsMissing,
+  labelMayWait,
   labelWaitOf,
   notAtTheCheckRefusal,
   nothingToCheckRefusal,
@@ -50,7 +51,8 @@ import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
 import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
-import { assertFloorReady, cellLabelRefusal, languagesOf, pressPrinter } from '../serials/facts'
+import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
+import { labelStopOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
 import { clearsIt, labelWhyOf, paperLanguagesOf, papersOf } from './check-state'
@@ -123,6 +125,8 @@ interface Looked {
   readonly printer: { readonly printer: LabelPrinterRow | null; readonly refusal: Awaited<ReturnType<typeof pressPrinter>>['refusal'] }
   readonly languages: Awaited<ReturnType<typeof languagesOf>>
   readonly labels: LabelGate
+  /** Why these garments get no label now; what no reason passes comes first. */
+  readonly labelStop: LabelStop | null
   /** A compliance requirement that refuses the release today (asked beside the release's own checks), and what is recorded of it. */
   readonly compliance: { readonly wait: ReleaseWait | null; readonly pending: readonly PendingRefusal[] }
 }
@@ -206,19 +210,20 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
   const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
+  const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, languages, gate: labels, certificateSaid: !gate.certificate.allowed })
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
   if (stage.kind === 'RELEASE') {
     const open = releaseWaits(gate.checks)
     if (open.length > 0 || compliance.refusal) await recordRefusals(caller, pending, keyOf(context, body.clientEventId))
     if (open.length > 0) throw new ReleaseRefusedError(gate.checks.filter((check) => open.some((entry) => entry.code === check.code)))
     if (compliance.refusal) throw compliance.refusal
-    const label = labelsMissing(gate.facts, garments) ? (printer.refusal ?? (await cellLabelRefusal(caller, header, bundle.workOrderSizeId, gate.facts.tracking, languages)) ?? labels.refusalFor(bundle.workOrderSizeId)) : null
-    if (label && !goesWithoutLabel(gate.facts.tracking, body.override)) {
-      const pass = waitPassedBy('LABELS', gate.facts.tracking)
-      throw pass ? new OverrideNeededError([{ code: pass, words: label.message, overridable: true }]) : new ReleaseRefusedError([{ code: 'LABELS', state: 'OPEN', message: label.message, fix: label.fix }])
+    if (labelStop && labelsMissing(gate.facts, garments) && !goesWithoutLabel(gate.facts.tracking, labelStop.wait, body.override)) {
+      const { refusal } = labelStop
+      const pass = waitPassedBy('LABELS', gate.facts.tracking, labelStop.wait)
+      throw pass ? new OverrideNeededError([{ code: pass, words: refusal.message, overridable: true }]) : new ReleaseRefusedError([{ code: 'LABELS', state: 'OPEN', message: refusal.message, fix: refusal.fix }])
     }
   }
-  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, compliance: { wait, pending } }
+  return { mark: markOf(facts), context, header, bundle, garments, stage, identity, pre, stationId: facts.stationId, timeZone: facts.timeZone, printer, languages, labels, labelStop, compliance: { wait, pending } }
 }
 
 interface Passed {
@@ -331,8 +336,11 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
       compliance: seen.labels,
     })
     printed = labelled.printed
-    const without = labelled.refusal !== null && goesWithoutLabel(gate.facts.tracking, body.override)
-    if (labelled.refusal && !without) waits = [{ code: 'LABELS', message: labelled.refusal.message, fix: labelled.refusal.fix, label: labelWaitOf(labelled.refusal, header.labelTemplateId !== null), ...(labelled.refusal.why ? { labelWhy: labelled.refusal.why } : {}) }]
+    // What no reason passes is said before what one does: a printer that is away never hides the certificate.
+    const refused = labelled.refusal ? { refusal: labelled.refusal, wait: labelWaitOf(labelled.refusal, header.labelTemplateId !== null) } : null
+    const stop = refused && seen.labelStop && !labelMayWait(seen.labelStop.wait) ? seen.labelStop : refused
+    const without = stop !== null && goesWithoutLabel(gate.facts.tracking, stop.wait, body.override)
+    if (stop && !without) waits = [{ code: 'LABELS', message: stop.refusal.message, fix: stop.refusal.fix, label: stop.wait, ...(stop.refusal.why ? { labelWhy: stop.refusal.why } : {}) }]
     else {
       const made = await releaseInCommand(partOf(tools, 'quality.garments.release'), { context, header, pre, may: without ? WITHOUT_LABEL : NOTHING_PASSED, makers }, { ...(without ? { override: body.override } : {}), inspectionId, workOrderSizeId: bundle.workOrderSizeId, quantity: garments, ...(labelled.serialIds.length > 0 ? { serialIds: labelled.serialIds } : {}) })
       release = { id: made.id, number: made.number, releasedAt: toUtcIso(now) }
@@ -363,7 +371,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     resumed: stage.kind === 'RELEASE',
     inspection: { id: inspectionId, number: inspection.number },
     release,
-    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
+    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
     scanId,
     printerId: seen.printer.printer?.id ?? null,
     printed,

@@ -568,6 +568,8 @@
       "NO_LANGUAGE": "Non è nella lingua del cliente. L'aggiunge l'ufficio.",
       "NO_ROOM": "Le parole non ci entrano. L'ufficio la fa più grande.",
       "RETIRED": "È stata messa via. L'ufficio ne crea una nuova.",
+      "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
+      "RULE": "La ferma una regola. L'ufficio vede quale.",
       "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché."
     },
     "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
