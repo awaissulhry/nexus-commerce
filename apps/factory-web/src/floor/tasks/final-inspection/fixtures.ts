@@ -219,7 +219,7 @@ export const designScreen = defineDesignScreen<FinalViewModel>({
         quantity: 24,
         signing: false,
         refused: [
-          open('LABELS', 'NERO 52 has 10 garment label(s) printed and 0 garment(s) released: 24 can be released until 14 more label(s) are printed (QHS-051: labels before packing).', 'Print the garment labels at the final operation first.'),
+          open('LABELS', 'NERO 52 has 10 garment label(s) printed and 0 garment(s) released: 24 can be released until 14 more label(s) are printed (QHS-051: labels before packing).', 'Print the garment labels first.'),
           open('DOCUMENTS', 'The signed DoC of revision 3 is not on file.', "Put the signed DoC and leaflet of the style's revision on file (Compliance)."),
         ],
       }),

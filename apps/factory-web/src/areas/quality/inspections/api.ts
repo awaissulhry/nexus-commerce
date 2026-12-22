@@ -110,7 +110,10 @@ const reversalSchema = z.object({
   reason: z.string(),
   serialIds: z.array(z.string()),
   serialsTo: z.enum(['MADE', 'RELEASED', 'SHIPPED', 'VOID']).nullable(),
-  reversedById: z.string(),
+  /** A quick undo: the releaser's own, before the next step (no reason kind, no register entry). */
+  quiet: z.boolean().optional(),
+  reversedById: z.string().nullable(),
+  reversedByWorkerId: z.string().nullable().optional(),
   reversedAt: z.string(),
   onHold: z.boolean(),
 })
