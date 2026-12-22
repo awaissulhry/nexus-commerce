@@ -7,7 +7,7 @@ import type { Locale } from '../i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { boxesSchema, sendBoxAct } from './api'
-import { longBox, sampleBoxes, sampleReceipt, withReceived } from './design-data'
+import { longBox, sampleBoxes, sampleReceipt, withCodes, withReceived } from './design-data'
 import { focusAfterPress } from './keep-focus'
 import { actKey, allButton, BOX_NS, boxCodeOfSegment, boxPath, contentLines, failureOf, heldWords, receivedLine, receivedSentence, rowAct, toComeWords } from './model'
 import { BoxList } from './view/BoxList'
@@ -118,13 +118,13 @@ describe('the list', () => {
     expect(html).not.toContain('Show all')
   })
 
-  it('each box names the code printed on it; the count stands under the bar; the tick beside a name of any length', () => {
+  it('the office reads the code printed on each box, the brand never; the count stands under the bar; the tick beside a name of any length', () => {
     const html = draw({ boxes: sampleBoxes(), door: 'portal' })
-    for (const code of ['SH-48213-1', 'SH-48213-2', 'SH-48213-3']) expect(html).toContain(code)
+    const office = draw({ boxes: withCodes(sampleBoxes()), door: 'office' })
+    for (const code of ['SH-48213-1', 'SH-48213-2', 'SH-48213-3']) expect(office).toContain(code)
+    expect(draw({ boxes: withCodes(sampleBoxes()), door: 'portal' })).not.toContain('SH-')
     expect(html.indexOf('fw-box-list-bar')).toBeLessThan(html.indexOf('fw-box-list-count'))
     expect(html).toMatch(/class="fw-box-done"><svg[\s\S]*?<\/svg><span>/)
-    // A server before the codes: still an answer the list draws.
-    expect(boxesSchema.safeParse({ ...sampleBoxes(), boxes: sampleBoxes().boxes.map((box) => ({ ...box, code: undefined })) }).success).toBe(true)
   })
 
   it('after a press the focus goes to the button in the pressed one\'s place, else to the result', () => {

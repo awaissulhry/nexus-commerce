@@ -23,7 +23,7 @@ export interface BoxListProps {
 
 /**
  * The boxes of one shipment (Design 2, the PC list): "Mark the other 2 received", a green bar with the count under it, and a row for
- * each box — its number and the code printed on it, what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
+ * each box — its number (for the office the code printed on it too), what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
  * tab and the office's shipment record draw the same list. The page brings the words (`box-receipt`).
  */
 export function BoxList({ boxes, door, busy = null, failure = null, held = null, onAct }: BoxListProps) {
@@ -73,7 +73,7 @@ function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: Box
     <li className="fw-box-row">
       <div className="fw-box-row-n">
         <b>{t('box', { seq: box.seq })}</b>
-        {box.code ? <span className="fw-box-row-code">{box.code}</span> : null}
+        {door === 'office' && box.code ? <span className="fw-box-row-code">{box.code}</span> : null}
       </div>
       <div className="fw-box-row-what">
         {shown.length === 0 ? <span className="fw-box-muted">{t('empty')}</span> : null}
