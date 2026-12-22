@@ -773,7 +773,7 @@ describe('pt-w1 W1.1 — the shared message row', () => {
 
   it('RowModel has no audience, note, author id or office field (the narrow row both doors fill)', () => {
     // owr-s1-7b: `atMe` (the reader's own @name, highlighted) beside `names`.
-    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system'>()
+    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system' | 'seen'>()
     const start = row.indexOf('export interface RowModel {')
     const model = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(model).toContain('readonly kindClass: string')
