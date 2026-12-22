@@ -35,16 +35,17 @@ export async function alsoReadsOf(reader: ChatReader, opened: OpenedChat): Promi
   if (opened.group?.deletedAt) return NOBODY
   const now = serverClock.now()
   const record = { type: opened.key.type, id: opened.key.id }
+  const { tenantId } = reader.door === 'office' ? reader.context : reader.caller.context
   const found = await inTenant(reader, async (db: FactoryClient) => {
     const inside = new Set(await chatPeopleIdsOf(db, opened.key.type, opened.key.id))
-    const { scope, people } = await officeReadersOf(db, reader.actor.tenantId, record, now)
+    const { scope, people } = await officeReadersOf(db, tenantId, record, now)
     // The designer's wall: one who does not read the customer's words does not "also read" this chat.
     const office = people.filter((person) => person.readsCustomer && !inside.has(person.id)).map((person) => person.id)
     const partyId = opened.partyId
     const companyIds = partyId === null ? [] : opened.companyId ? [opened.companyId] : (await db.company.findMany({ orderBy: { id: 'asc' }, take: 50, select: { id: true } })).map((row) => row.id)
     const customer = new Set<string>()
     for (const companyId of companyIds) {
-      for (const person of await partyReaders(db, reader.actor.tenantId, partyId!, companyId, now)) {
+      for (const person of await partyReaders(db, tenantId, partyId!, companyId, now)) {
         if (!inside.has(person.personId) && mayOnThread({ ...person.actor, userId: person.personId }, THREADS_READ, record.type, scope)) customer.add(person.personId)
       }
     }

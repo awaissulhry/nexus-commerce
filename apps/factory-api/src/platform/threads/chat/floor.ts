@@ -107,7 +107,7 @@ export function floorLabelOf(floor: FloorThreads, row: { readonly id: string; re
 /** Whom a message for the floor of an order can reach now. */
 export interface FloorWorkFacts {
   readonly state: 'NOT_STARTED' | 'OVER' | 'RUNS'
-  readonly work: readonly { readonly id: string; readonly number: string; readonly name: string; readonly baskets: readonly { readonly id: string; readonly name: string }[] }[]
+  readonly work: { id: string; number: string; name: string; baskets: { id: string; name: string }[] }[]
 }
 
 /** The most baskets a work order offers by name (a bigger one is written to as a whole). */
