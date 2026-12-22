@@ -79,7 +79,7 @@ export async function sharedFilesOf(db: Reader, shipment: { readonly id: string;
 const nonNull = <T>(value: T | null): value is T => value !== null
 
 /** The styles × frozen revisions of the shipment's garments, with their DoCs and leaflets on file in the chain's languages. */
-async function stylesOf(db: Reader, shipmentId: string, chain: readonly string[]): Promise<StyleOnShipment[]> {
+async function stylesOf(db: Reader, shipmentId: string, chain: readonly string[], only?: readonly string[]): Promise<StyleOnShipment[]> {
   const lines = await db.shipmentLine.findMany({ where: { shipmentId }, select: { workOrderId: true, quantity: true } })
   if (lines.length === 0) return []
   const workOrders = await db.workOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.workOrderId))] } }, select: { id: true, styleId: true, styleRevisionId: true } })
@@ -103,6 +103,7 @@ async function stylesOf(db: Reader, shipmentId: string, chain: readonly string[]
 
   const result: StyleOnShipment[] = []
   for (const group of groups.values()) {
+    if (only && !only.includes(group.styleId)) continue
     const style = styles.find((entry) => entry.id === group.styleId)
     if (!style) continue
     const { documentsRequired } = classificationOf(styleFactsOf(style))
@@ -148,11 +149,11 @@ export async function annulledNotesOf(db: Reader, shipmentId: string): Promise<{
   return found
 }
 
-/** Every fact of the shipment's documents, and what the rules make of them. */
-export async function readDocuments(db: Reader, shipment: ShipmentHeader): Promise<DocumentsRead> {
+/** Every fact of the shipment's documents, and what the rules make of them; `only`: of these styles alone (some pieces leave on their own). */
+export async function readDocuments(db: Reader, shipment: ShipmentHeader, only?: readonly string[]): Promise<DocumentsRead> {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })
   const chain = languageChain(order?.language)
-  const styles = await stylesOf(db, shipment.id, chain)
+  const styles = await stylesOf(db, shipment.id, chain, only)
   const live = await db.ddt.findFirst({ where: { shipmentId: shipment.id, cancellations: { none: {} } }, select: { id: true, number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
   const pdfId = live ? await pdfFileIdOf(db, live.id) : null
   const pdf: FileFacts | null = pdfId ? await db.storedFile.findUnique({ where: { id: pdfId }, select: FILE_FACTS }) : null
@@ -174,10 +175,10 @@ export async function readDocuments(db: Reader, shipment: ShipmentHeader): Promi
  * What of the DoC and the leaflet blocks the shipment from leaving (B-W1-20's rule: PPE ships only with them, in the
  * compliance step's ComplianceCheck shape and words; empty: nothing blocks). For the ship step, inside its command.
  */
-export async function shipmentDocumentBlockers(tx: Reader, shipmentId: string): Promise<ComplianceCheck[]> {
+export async function shipmentDocumentBlockers(tx: Reader, shipmentId: string, only?: readonly string[]): Promise<ComplianceCheck[]> {
   const shipment = await readShipment(tx as CommandTx, shipmentId)
   if (!shipment) throw new InvalidStateError('The shipment is gone.')
-  return [...(await readDocuments(tx, shipment)).documents.blockers]
+  return [...(await readDocuments(tx, shipment, only)).documents.blockers]
 }
 
 export const CONTACT_SELECT = { id: true, name: true, email: true, roles: true, status: true } as const satisfies Prisma.PartyContactSelect

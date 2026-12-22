@@ -68,5 +68,9 @@
     "keep_one": "It left with the old note",
     "keep_other": "They left with the old notes",
     "notOpened": "The new notes did not open. Open them on each row before the driver goes."
+  },
+  "papers": {
+    "title": "{number} can not leave yet",
+    "text": "A paper of the law is missing."
   }
 }

@@ -20,6 +20,8 @@ export function madeAt(row: PaperRow, prefix: string, shipmentId: string | null)
 export const openPapers = (papers: Papers): PaperRow[] => papers.papers.filter((row) => row.state === 'MISSING' && row.paper !== 'NOTE')
 
 /** Only what the border asks. */
+/** The papers of the law that are missing: what a refused leaving names. */
+export const lawRows = (papers: Papers): PaperRow[] => papers.papers.filter((row) => row.state === 'MISSING' && (row.paper === 'DECLARATION' || row.paper === 'LEAFLET'))
 export const customsRows = (papers: Papers): PaperRow[] => papers.papers.filter((row) => row.paper === 'CUSTOMS_INVOICE' || row.paper === 'POSTAL_FORM' || row.paper === 'EXPORT_ENTRY')
 
 /** A country in the reader's language; the code when it is none. */

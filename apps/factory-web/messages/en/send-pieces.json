@@ -85,7 +85,8 @@
     "moved": "Somebody changed this shipment. Look again.",
     "forbidden": "You may not do this. Ask the warehouse.",
     "not_found": "It is not there any more.",
-    "said": "This did not work"
+    "said": "This did not work",
+    "law": "It can not go yet: a paper of the law is missing."
   },
   "done": {
     "sent_one": "{count} piece left. {left} still there.",

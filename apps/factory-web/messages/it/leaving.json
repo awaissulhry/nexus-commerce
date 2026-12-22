@@ -68,5 +68,9 @@
     "keep_one": "Partita con il documento vecchio",
     "keep_other": "Partite con i documenti vecchi",
     "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via."
+  },
+  "papers": {
+    "title": "{number} non può ancora partire",
+    "text": "Manca un documento di legge."
   }
 }

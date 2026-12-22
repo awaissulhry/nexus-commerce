@@ -1,14 +1,20 @@
 'use client'
 
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
-import { useOfficeApi } from '../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { addLabelFile } from '../pack-window/api'
+import { stoppedOf } from '../leaving/model'
+import { BorderPapers } from '../papers-needed/BorderPapers'
 import { PAPERS_NS } from '../papers-needed/model'
 import { piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
 import { bodyOf, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
@@ -28,6 +34,7 @@ export function SendPieces({ shipmentId, onClose, onDone }: { readonly shipmentI
 
 function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
   const api = useOfficeApi()
+  const session = useOfficeSession()
   const t = useT(PIECES_NS)
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
@@ -36,6 +43,9 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
   const [readFailed, setReadFailed] = useState(false)
   const [problem, setProblem] = useState<PiecesProblem | null>(null)
   const [busy, setBusy] = useState(false)
+  /** The papers of the law stop it: named with who makes them; or a reason passes them, asked once. */
+  const [lawMissing, setLawMissing] = useState(false)
+  const [ask, setAsk] = useState<readonly OverrideWarning[] | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [pictures] = useState(() => pictureReader(api))
   const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
@@ -56,15 +66,17 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
 
   const held = facts && draft ? piecesHeld(facts, draft) : null
 
-  const press = async () => {
+  const press = async (override?: OverrideInput) => {
     if (!facts || !draft || held || busy) return
     setBusy(true)
     setProblem(null)
+    setLawMissing(false)
+    setAsk(null)
     let sent: Sent | null = null
     let failed: unknown = null
     const run = async (): Promise<Uint8Array> => {
       if (file && label.current?.file !== file) label.current = { file, id: await addLabelFile(api, shipmentId, file) }
-      const body = bodyOf(facts, draft, file ? label.current!.id : null)
+      const body = { ...bodyOf(facts, draft, file ? label.current!.id : null), ...(override ? { override } : {}) }
       const text = JSON.stringify(body)
       if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
       sent = await sendPieces(api, shipmentId, body, key.current.key)
@@ -81,6 +93,9 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
     }
     const done = sent as Sent | null
     if (!done) {
+      const stopped = stoppedOf(failed)
+      if (stopped.kind === 'papers') return setLawMissing(true)
+      if (stopped.kind === 'ask' && !stopped.unpaid) return setAsk(stopped.warnings)
       const said = piecesProblem(failed)
       setProblem(said)
       if (said.reload) load()
@@ -103,8 +118,10 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
   }
 
   return (
+    <>
+    <DoItAnywayWindow open={ask !== null} onClose={() => setAsk(null)} warnings={ask ?? []} act={{ words: t('act.send'), busy, run: (override: OverrideInput) => void press(override) }} />
     <SendPiecesView
-      model={{ facts, draft, readFailed, held, busy, problem, file: file?.name ?? null, pictures }}
+      model={{ facts, draft, readFailed, held, busy, problem, file: file?.name ?? null, pictures, law: lawMissing ? <BorderPapers shipmentId={shipmentId} prefix={session.company ? companyPrefix(session.company.code) : ''} law /> : null }}
       actions={{
         onClose: () => (busy ? undefined : onClose()),
         onRetry: load,
@@ -116,5 +133,6 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
         onSend: () => void press(),
       }}
     />
+    </>
   )
 }

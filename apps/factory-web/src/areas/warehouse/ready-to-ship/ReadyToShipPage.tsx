@@ -252,7 +252,11 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     ...(page && (tab === 'arrived' || tab === 'all') ? { [tab]: page.count } : {}),
   }
 
+  // Several sites on the page: each row says where it stands, and one press lets the boxes of ONE site go.
+  const places = new Set([...(pages.state === 'ready' ? [...(pages.value.send?.rows ?? []), ...(way?.rows ?? []), ...(page?.rows ?? [])] : [])].map((row) => row.siteId))
+
   const model: ReadyToShipViewModel = {
+    siteNames: places.size > 1 ? new Map(session.sites.map((site) => [site.id, site.name])) : null,
     top,
     inPackages,
     prefix,

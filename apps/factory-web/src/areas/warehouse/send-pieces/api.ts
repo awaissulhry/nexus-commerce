@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { TRANSPORT_BY, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
@@ -60,6 +61,8 @@ export interface SendBody {
   readonly grossWeightKg: string
   readonly labelFileId?: string | null
   readonly overrides?: readonly OrderWarningKind[]
+  /** The papers of the law that are not on file, passed with a reason where that may be. */
+  readonly override?: OverrideInput
 }
 const sentSchema = z.object({ partId: z.string(), seq: z.number(), pieces: z.number(), left: z.number(), note: z.string().nullable(), notePrinted: z.boolean(), version: z.number() })
 export type Sent = z.infer<typeof sentSchema>

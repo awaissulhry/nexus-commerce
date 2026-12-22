@@ -204,11 +204,24 @@ describe('what stands under each tab', () => {
 describe('"all of them left" is one truck, not every box that waits', () => {
   const line = (id: string, over: Partial<ShipmentRow> = {}) => shipmentLinesOf([{ id, number: id, status: 'PACKED', partyName: 'Alpha S.r.l.', partyTradeName: 'Alpha', salesOrderId: 'so-1', salesOrderNumber: 'SO-1', garments: 1, parcels: 1, transportBy: 'CARRIER', carrierName: 'DHL', carrierCode: null, shippedAt: null, createdAt: '2026-12-01T09:00:00.000Z', ddtRequired: true, ddt: { id: 'd', number: 'DDT-1' }, ...over } as unknown as ShipmentRow])[0]!
   it('one button for each who brings it, when more than one box waits for them', () => {
-    const rows = [line('a'), line('b', { carrierName: 'dhl ' }), line('c', { carrierName: 'GLS' }), line('d', { transportBy: 'SENDER' }), line('e', { transportBy: 'SENDER' }), line('f', { transportBy: 'RECIPIENT' }), line('g', { transportBy: 'RECIPIENT', partyTradeName: 'Beta' }), line('h', { ddt: null }), line('i', { held: true })]
+    const rows = [line('a'), line('b', { carrierName: 'dhl ' }), line('c', { carrierName: 'GLS' }), line('d', { transportBy: 'SENDER' }), line('e', { transportBy: 'SENDER' }), line('f', { transportBy: 'RECIPIENT', partyId: 'p1' }), line('g', { partyId: 'p2', transportBy: 'RECIPIENT', partyTradeName: 'Beta' }), line('h', { ddt: null }), line('i', { held: true })]
     expect(leaveTogether(rows).map((group) => [group.by.kind, group.by.name, group.rows.map((row) => row.id)])).toEqual([
       ['COURIER', 'DHL', ['a', 'b']],
       ['OUR_DRIVER', null, ['d', 'e']],
     ])
+  })
+  it('one truck stands at one site, and two customers of one name each fetch their own', () => {
+    const rows = [
+      line('a', { siteId: 's1' }), line('b', { siteId: 's1' }), line('c', { siteId: 's2' }), line('d', { siteId: 's2' }), line('e', { siteId: 's3' }),
+      line('f', { transportBy: 'RECIPIENT', siteId: 's1', partyId: 'p1' }), line('g', { transportBy: 'RECIPIENT', siteId: 's1', partyId: 'p2' }), line('h', { transportBy: 'RECIPIENT', siteId: 's1', partyId: 'p2' }),
+    ]
+    expect(leaveTogether(rows).map((group) => [group.by.kind, group.siteId, group.rows.map((row) => row.id)])).toEqual([
+      ['COURIER', 's1', ['a', 'b']],
+      ['COURIER', 's2', ['c', 'd']],
+      ['THEY_COLLECT', 's1', ['g', 'h']],
+    ])
+    // One site only: nobody needs its name.
+    expect(leaveTogether(rows.slice(0, 2)).map((group) => group.siteId)).toEqual([null])
   })
   it('the customer reads by the name they trade under, never the legal one', () => {
     expect(line('a').customer).toBe('Alpha')

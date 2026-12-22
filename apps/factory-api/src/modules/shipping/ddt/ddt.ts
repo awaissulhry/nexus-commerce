@@ -3,7 +3,6 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
-import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument, documentProblems } from '@nexus/factory-domain/documents/compose'
@@ -50,9 +49,7 @@ import { PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/wo
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
-import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
-import { countryOf } from '../customs/facts'
-import { shipmentDocumentBlockers } from '../documents/read'
+import { lawHoldsFor, lawPapersChecks } from '../documents/law'
 import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
@@ -210,15 +207,13 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  * outside the EU: the same warning, passed with a reason by whoever may let them leave.
  */
 async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
-  const blockers = await shipmentDocumentBlockers(tools.tx, shipment.id)
-  // The EU's law stops goods for the EU. Elsewhere another law asks other papers: a warning, passed with a reason by whoever lets them leave.
-  const inTheEu = euLawHolds(countryOf(shipment.shipTo))
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
   // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
   // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
   const checks = [
-    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: [...blockers.map((check) => check.message), ...(inTheEu ? [] : ['The goods go outside the EU: say why they leave without it.'])].join(' '), overridable: papers.mayPass || !inTheEu }] : []),
+    // The EU's law stops goods for the EU, also when they lie in our warehouse first (../documents/law.ts).
+    ...(await lawPapersChecks(tools.tx, shipment.id, { holds: await lawHoldsFor(tools.tx, shipment), mayPass: papers.mayPass })),
     ...(await collectionChecksOf(tools, shipment)),
     // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
     ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),
@@ -282,7 +277,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   if (body.ship === true) await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
   // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
   // to our own warehouse first, none (the goods stay ours).
-  const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), body.overrides) : []
+  const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), [...(body.overrides ?? []), ...(await seenAtPacking(tools.tx, current))]) : []
   const { draft, problems } = draftDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)

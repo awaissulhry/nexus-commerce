@@ -178,6 +178,9 @@ export function addressText(path: string, address: ReadyAddress): string {
 /** A shipment row in a few words: where it stands, its garments and parcels, the orders it carries. */
 export interface ShipmentLine {
   readonly id: string
+  /** Where it stands and whose it is: what leaves with one press stands at one place. */
+  readonly siteId: string
+  readonly partyId: string
   readonly number: string
   readonly status: ShipmentRow['status']
   readonly customer: string
@@ -228,6 +231,8 @@ export interface ShipmentLine {
 export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
   return rows.map((row) => ({
     id: row.id,
+    siteId: row.siteId,
+    partyId: row.partyId,
     number: row.number,
     status: row.status,
     customer: row.partyTradeName ?? row.partyName,
@@ -284,17 +289,19 @@ export const mayLeave = (row: Pick<ShipmentLine, 'status' | 'held' | 'paper'>): 
 
 /**
  * "All 6 with DHL left": those that wait for the same one leave with one press, a truck each; a single one has its own button on its row.
- * Goods customers fetch go one customer at a time: each comes on their own.
+ * Goods customers fetch go one customer at a time: each comes on their own, also two of one name. One truck stands at one site: the boxes of
+ * another site are another press, and `siteId` is said only when there are several.
  */
-export function leaveTogether(rows: readonly ShipmentLine[]): readonly { readonly key: string; readonly by: Bringer; readonly rows: readonly ShipmentLine[] }[] {
+export function leaveTogether(rows: readonly ShipmentLine[]): readonly { readonly key: string; readonly by: Bringer; readonly siteId: string | null; readonly rows: readonly ShipmentLine[] }[] {
+  const sites = new Set(rows.map((row) => row.siteId))
   const groups = new Map<string, { by: Bringer; rows: ShipmentLine[] }>()
   for (const row of rows.filter(mayLeave)) {
-    const key = `${row.by.kind}|${(row.by.name ?? '').trim().toLowerCase()}`
+    const key = [row.siteId, row.by.kind, row.by.kind === 'THEY_COLLECT' ? row.partyId : (row.by.name ?? '').trim().toLowerCase()].join('|')
     const group = groups.get(key) ?? { by: row.by, rows: [] }
     group.rows.push(row)
     groups.set(key, group)
   }
-  return [...groups].filter(([, group]) => group.rows.length > 1).map(([key, group]) => ({ key, ...group }))
+  return [...groups].filter(([, group]) => group.rows.length > 1).map(([key, group]) => ({ key, ...group, siteId: sites.size > 1 ? group.rows[0]!.siteId : null }))
 }
 
 /** What was typed into Find, in the orders: a number, a customer, a title. */

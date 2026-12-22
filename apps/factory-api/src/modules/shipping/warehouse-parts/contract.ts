@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -75,6 +75,8 @@ export const sendPartContract = defineContract({
     grossWeightKg: kg,
     labelFileId: id().nullable().optional(),
     overrides: overridesSchema,
+    /** The papers of the law that are not on file, passed with a reason where that may be. */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ partId: id(), seq: z.number().int(), pieces: z.number().int(), left: z.number().int(), note: z.string().nullable(), notePrinted: z.boolean(), version: z.number().int() }) },
 })

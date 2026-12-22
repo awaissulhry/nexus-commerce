@@ -246,6 +246,16 @@ describe('what the Shipping page reads of a packed shipment', () => {
     }
     expect(await leaves()).toEqual({ status: 409, asks: ['warning/PAYMENT_DUE_AT_SHIP'], now: 'PACKED' })
     expect(await leaves(['PAYMENT_DUE_AT_SHIP'])).toEqual({ status: 200, asks: [], now: 'SHIPPED' })
+    // The same with a new note for another day; and taken back after it, it is still not asked again.
+    const later = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    const packed = await post('warehouse', path(later.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], overrides: ['PAYMENT_DUE_AT_SHIP'], transport: { kind: 'OUR_DRIVER' } })
+    expect(packed.status, packed.text).toBe(200)
+    await w.force(`UPDATE "Ddt" SET "documentDate" = "documentDate" - 2 WHERE id = $1`, [packed.body.note.id])
+    const fresh = await post('warehouse', path(later.id, 'finish'), { version: packed.body.shipment.version, leaves: true, newNote: true })
+    expect([fresh.status, fresh.body.left], fresh.text).toEqual([200, true])
+    expect((await post('warehouse', `/shipping/shipments/${later.id}/undo-shipped`, { override: { reason: 'The wrong box was marked', codes: ['SHIP_UNDO'] } })).status).toBe(200)
+    const again = await post('warehouse', `/shipping/shipments/${later.id}/ship`, {})
+    expect(again.status, again.text).toBe(200)
     await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
   })
 
@@ -303,6 +313,11 @@ describe('a customer over the credit limit', () => {
       const planned = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
       const second = await post('warehouse', path(planned.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], leaves: true })
       expect(second.body, second.text).toMatchObject({ shipment: { status: 'PACKED' }, left: false, waits: { for: 'CREDIT', asked: true } })
+      // On another day too: goods that stay keep the note they have.
+      await w.force(`UPDATE "Ddt" SET "documentDate" = "documentDate" - 2 WHERE id = $1`, [second.body.note.id])
+      const third = await post('warehouse', path(planned.id, 'finish'), { leaves: true, newNote: true })
+      expect(third.body, third.text).toMatchObject({ left: false, waits: { for: 'CREDIT' }, note: { state: 'THERE', id: second.body.note.id } })
+      expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "Ddt" WHERE "shipmentId" = $1`, [planned.id]))[0]!.n).toBe(1)
     } finally {
       await w.force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
       await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [terms])

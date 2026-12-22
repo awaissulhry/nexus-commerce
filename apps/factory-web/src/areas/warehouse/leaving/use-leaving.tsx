@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, type ReactElement } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { FileWarning, RotateCcw } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
 import { FilterChip } from '@nexus/ui/primitives'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { companyPrefix } from '../../../lib/session/session'
 import { Textarea } from '../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -16,6 +17,7 @@ import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
 import { readUndo, shipShipment, undoDelivered, undoShipped, type UndoRead } from '../shipments/api'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { finishPack, papersOf, readPack } from '../pack-window/api'
+import { BorderPapers } from '../papers-needed/BorderPapers'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import '../pack-window/pack-window.css'
@@ -68,9 +70,9 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
 /** Every new note went to a printer, or none was made: there is nothing to open. */
 class NoPaper extends Error {}
 
-const sentenceOf = (stopped: Stopped, t: (key: string) => string): string => (stopped.kind === 'papers' ? stopped.words : stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.warnings.map((warning) => warning.words).join(' '))
+const sentenceOf = (stopped: Stopped, t: (key: string) => string): string => (stopped.kind === 'papers' ? t('papers.text') : stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.warnings.map((warning) => warning.words).join(' '))
 
-export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; readonly onPapers?: (row: LeavingRow) => void }): Leaving {
+export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT(LEAVING_NS)
@@ -84,6 +86,8 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
   const [old, setOld] = useState<{ readonly rows: readonly LeavingRow[]; readonly prints: boolean } | null>(null)
   const [back, setBack] = useState<{ readonly row: LeavingRow; readonly read: UndoRead | null; readonly failed: boolean } | null>(null)
   const [why, setWhy] = useState('')
+  /** Goods that stay for a paper of the law: it is named, with who makes it. */
+  const [papersOfRow, setPapersOfRow] = useState<LeavingRow | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
   const sentence = (stopped: Stopped): string => sentenceOf(stopped, t)
@@ -100,7 +104,7 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
           const passed = index === 0 ? first : {}
           if (fresh && row.noteDay) {
             const made = await finishPack(api, row.id, row.version, { leaves: true, newNote: true, ...passed }, newIdempotencyKey())
-            if (made.note.id !== null && !made.note.printed) open.push(row.id)
+            if (made.left && made.note.id !== null && !made.note.printed) open.push(row.id)
             if (made.left) gone.push(row)
             else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
           } else {
@@ -123,8 +127,11 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
     }
     setAsk(null)
     said(gone)
+    // The first one that waits for a paper of the law opens it, with who makes it; the others are named.
+    const paper = stays.find(({ stopped }) => stopped.kind === 'papers')?.row ?? null
+    setPapersOfRow(paper)
     for (const { row, stopped } of stays) {
-      if (stopped.kind === 'papers' && onPapers) onPapers(row)
+      if (row === paper) continue
       toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
     }
     return open
@@ -193,6 +200,11 @@ export function useLeaving({ onDone, onPapers }: { readonly onDone: () => void; 
           warnings={ask?.stopped.warnings ?? []}
           act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? press([ask.row, ...ask.rest], passedWith(ask.stopped, override, ask.passed), ask.gone, ask.fresh) : undefined) }}
         />
+        {papersOfRow && ask === null && old === null ? (
+          <WindowShell open onClose={() => setPapersOfRow(null)} icon={FileWarning} tone="amber" title={t('papers.title', { number: papersOfRow.number })} subtitle={t('papers.text')}>
+            <BorderPapers shipmentId={papersOfRow.id} prefix={session.company ? companyPrefix(session.company.code) : ''} law />
+          </WindowShell>
+        ) : null}
         {old && ask === null ? (
           <OldNoteWindow
             rows={oldNotes(old.rows)}

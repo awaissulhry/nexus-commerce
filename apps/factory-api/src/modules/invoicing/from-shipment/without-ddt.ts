@@ -56,6 +56,8 @@ import { citableOnInvoice } from '@nexus/factory-domain/shipping/elsewhere'
  * (ddtRequired false) is a TD01 as before. UNVERIFIED (GATE-ACCOUNTANT, plan §7): how the invoice names a paper DDT.
  */
 
+/** The history's row of an invoice made from one shipment: its `after.shipment` is the shipment's number. */
+const FROM_SHIPMENT_ACTION = 'invoices.fromShipment'
 const LIVE = ['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED'] as const
 /** owb- (S3 ss1): straight to the customer (no leg through our warehouse), or its leg sent on. */
 const SENT_ON_OR_STRAIGHT: Prisma.ShipmentWhereInput = { OR: [{ warehouseLeg: { is: null } }, { warehouseLeg: { is: { forwardedAt: { not: null } } } }] }
@@ -143,10 +145,28 @@ export async function leftWithoutDdt(db: Reader, shipments: readonly ShipmentRow
   return notInvoiced(placed.shipped, placed.invoiced).filter((row) => asked.has(row.ddtId))
 }
 
-/** Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never). */
+/**
+ * Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never).
+ * An invoice line names no shipment, and placing it by who left first (leftWithoutDdt) is right for a sum, not for one shipment: the box of
+ * Tuesday would lend its invoice to the box of Monday. So: the shipment its invoice was made from, as the history of the invoice says; an
+ * invoice made another way stands for every shipment of the same order line and size.
+ */
 export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly string[]): Promise<Set<string>> {
   const own = shipmentIds.length === 0 ? [] : await shipmentsWithoutDdt(db, { id: { in: [...shipmentIds] } })
-  return own.length === 0 ? new Set() : new Set((await leftWithoutDdt(db, own)).filter((row) => row.invoices.length > 0).map((row) => row.ddtId))
+  if (own.length === 0) return new Set()
+  const lineIds = [...new Set(own.flatMap((shipment) => shipment.lines.map((line) => line.salesOrderLineId)))]
+  const billed = await db.invoiceLine.findMany({
+    where: { ddtId: null, kind: 'GOODS', milestoneId: null, salesOrderLineId: { in: lineIds }, size: { not: null }, invoice: { docType: { in: ['TD01', 'TD24'] } } },
+    select: { invoiceId: true, salesOrderLineId: true, size: true },
+  })
+  if (billed.length === 0) return new Set()
+  const made = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...new Set(billed.map((line) => line.invoiceId))] }, action: FROM_SHIPMENT_ACTION }, select: { recordId: true, after: true } })
+  const madeFrom = new Map(made.map((row) => [row.recordId, (row.after as { shipment?: string } | null)?.shipment ?? null]))
+  const bills = (line: (typeof billed)[number], shipment: ShipmentRow): boolean => {
+    const from = madeFrom.get(line.invoiceId) ?? null
+    return (from === null || from === shipment.number) && shipment.lines.some((held) => held.salesOrderLineId === line.salesOrderLineId && held.size === line.size)
+  }
+  return new Set(own.filter((shipment) => billed.some((line) => bills(line, shipment))).map((shipment) => shipment.id))
 }
 export const billedWithoutDdt = async (db: Reader, shipmentId: string): Promise<boolean> => (await billedOfWithoutDdt(db, [shipmentId])).has(shipmentId)
 
@@ -376,7 +396,7 @@ async function draftInCommand(tools: CommandTools, body: FromShipmentInput, scop
     lines,
   )
   tools.audit({
-    action: 'invoices.fromShipment',
+    action: FROM_SHIPMENT_ACTION,
     recordType: 'Invoice',
     recordId: id,
     companyId: scope.companyId,

@@ -420,7 +420,7 @@ describe('owr-: the office menu as the design — Today · Sales · Products · 
     expect(shipping).toMatchObject({ label: 'Shipping', href: '/warehouse/ready-to-ship' })
     expect(shipping.sections!.map((section) => [section.id, !!section.hideLabel])).toEqual([['shipping-main', true]])
     expect(shipping.sections![0]!.items.map((item) => [item.label, item.href])).toEqual([
-      ['Ready to ship', '/warehouse/ready-to-ship'],
+      ['Shipping', '/warehouse/ready-to-ship'],
       ['Our warehouses', '/warehouse/our-warehouses'],
       ['Box labels', '/warehouse/box-labels'],
     ])

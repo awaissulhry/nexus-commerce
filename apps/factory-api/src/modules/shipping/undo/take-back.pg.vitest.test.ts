@@ -263,6 +263,31 @@ describe('goods that travel with their invoice', () => {
     expect(stopped.body.error.message).toMatch(/credit/i)
     expect((await row(id)).status).toBe('SHIPPED')
   })
+
+  it('two boxes of one order line: the invoice stops the box it was made for, not the one that left before it', async () => {
+    const plain = async () => {
+      const cell = await w.release(w.lines.alpha2.BLK, '54', 1)
+      const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] })
+      expect(made.status, made.text).toBe(201)
+      const id = made.body.shipment.id as string
+      await w.force(`UPDATE "Shipment" SET "ddtRequired" = false WHERE id = $1`, [id])
+      expect((await post(`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' }, leaves: true })).status).toBe(200)
+      return id
+    }
+    const monday = await plain()
+    await w.force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '1 day', "packedAt" = "packedAt" - interval '1 day' WHERE id = $1`, [monday])
+    const tuesday = await plain()
+    const { invoice } = await createFromShipment(finance(), { shipmentId: tuesday })
+    await w.force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'SEED/T', "issuedAt" = now() WHERE id = $1`, [invoice.id])
+    expect(await door(tuesday)).toMatchObject({ stop: 'TRAVELS_WITH_INVOICE' })
+    expect((await back(tuesday)).status).toBe(409)
+    expect((await row(tuesday)).status).toBe('SHIPPED')
+    expect(await door(monday)).toMatchObject({ held: null })
+    // An invoice nobody made from a shipment may stand for either: both stay gone.
+    await w.force(`UPDATE "AuditLog" SET action = 'invoices.create' WHERE "recordType" = 'Invoice' AND "recordId" = $1 AND action = 'invoices.fromShipment'`, [invoice.id])
+    expect(await door(monday)).toMatchObject({ stop: 'TRAVELS_WITH_INVOICE' })
+    expect((await back(monday)).status).toBe(409)
+  })
 })
 
 describe('what stops it, on any day', () => {

@@ -2,7 +2,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DECLARATIONS_GENERATE } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { destinationClassOf, euLawHolds, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
+import { destinationClassOf, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
 import { askWords, papersNeeded, stopping, type NeededPaper, type PaperNeed } from '@nexus/factory-domain/shipping/papers-needed/rules'
 import { SHIPPING_DDT_ISSUE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -10,6 +10,7 @@ import type { OfficeContext } from '../../../core/context'
 import { mayOn, officeContextOf } from '../access'
 import { declarationOf } from '../customs/declarations'
 import { countryOf, leavingFrom, shipToPlace } from '../customs/facts'
+import { lawHoldsFor } from '../documents/law'
 import { customsDocumentsOf } from '../customs/papers'
 import { readDocuments } from '../documents/read'
 import { officeShipment } from '../shipments/shipments'
@@ -46,7 +47,8 @@ export async function readPapers(db: CommandTx, context: OfficeContext, shipment
   const place = { companyId: shipment.companyId }
   const needs = papersNeeded({
     status: shipment.status,
-    lawStops: euLawHolds(countryOf(shipment.shipTo)),
+    goesOn: way.since !== null && way.leftAt === null,
+    lawStops: await lawHoldsFor(db, shipment),
     note: { required: facts.ddt.required, number: facts.ddt.live?.number ?? null },
     products: facts.styles
       .filter((style) => style.documentsRequired)

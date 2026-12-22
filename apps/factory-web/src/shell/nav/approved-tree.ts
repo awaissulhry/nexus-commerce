@@ -386,7 +386,7 @@ export const OFFICE: readonly TreeArea[] = [
         labelIt: 'Principali',
         hideLabel: true,
         pages: [
-          { id: 'shipping.readyToShip', title: 'Ready to ship', titleIt: 'Pronto da spedire', wave: 'owb', href: '/warehouse/ready-to-ship' },
+          { id: 'shipping.readyToShip', title: 'Shipping', titleIt: 'Spedizioni', wave: 'owb', href: '/warehouse/ready-to-ship' },
           { id: 'shipping.ourWarehouses', title: 'Our warehouses', titleIt: 'I nostri magazzini', wave: 'owb', href: '/warehouse/our-warehouses' },
           // The Owner, 2026-12-22 (box labels, design 2): what a box label shows, per customer.
           { id: 'shipping.boxLabels', title: 'Box labels', titleIt: 'Etichette dei colli', wave: 'owb', href: '/warehouse/box-labels' },
