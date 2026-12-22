@@ -202,7 +202,15 @@ function Panel({ state }: { state: OfficeChatState }) {
   )
   // owr-b-33: "Open the order" of a row of ANOTHER company opens in THAT company (`row.companyId` → its /w/<code>), never the address's.
   const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, chatPrefixOf(rowOf(rows, chat), companies, prefix)), [rows, companies, prefix])
-  const navigate = useCallback((href: string) => router.push(href), [router])
+  // Big, "Open the order" shows the order also when its page is the one under the chat already.
+  const { makeRoom } = core
+  const navigate = useCallback(
+    (href: string) => {
+      makeRoom()
+      router.push(href)
+    },
+    [router, makeRoom],
+  )
   return (
     <ChatPanel
       door="office"

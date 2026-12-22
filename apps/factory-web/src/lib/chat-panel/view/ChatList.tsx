@@ -9,7 +9,7 @@ import { CHAT_BRIDGE_NS } from '../bridge/model'
 import { useFloorRooms } from '../bridge/use-floor-rooms' // session 5 N24
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
 import type { ChatPanelApi } from '../index'
-import { TAB_WORDS, tabsFor, withRooms, type ChatTab, type ListRow, type ListState } from '../model'
+import { keyOf, TAB_WORDS, tabsFor, withRooms, type ChatTab, type ListRow, type ListState } from '../model'
 import { useChatNav } from '../nav'
 import { ChatSearch, GROUPS_BUILT, MentionBadge, NewGroupForm, SEARCH_BUILT, useChatSearchOpen } from '../slots'
 import { ChatPicture } from './ChatPicture'
@@ -152,7 +152,7 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
                       door={door}
                       noMessage={t('row.noMessage')}
                       newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
-                      current={current !== null && row.key === current}
+                      current={current !== null && row.room.recordId !== null && keyOf({ type: row.room.recordType, id: row.room.recordId }) === current}
                       picture={<ChatPicture floor picture={null} door={door} title={row.title} />}
                       onPick={rooms.open}
                     />

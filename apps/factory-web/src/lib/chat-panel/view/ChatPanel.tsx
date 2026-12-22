@@ -342,7 +342,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
           <ListTonesSinkContext.Provider value={sinkTones}>
             {/* The same places small and big: the chat is not drawn anew when its size changes. */}
             <ChatTonesContext.Provider value={chatTones}>
-              {wide ? <div className="fw-cp-col is-list">{listOf(chatText)}</div> : null}
+              {wide ? <div className="fw-cp-col is-list">{listOf(shown.kind === 'chat' || shown.kind === 'info' || shown.kind === 'find' ? keyOf(shown.chat) : null)}</div> : null}
               <div className="fw-cp-col is-talk">{body}</div>
               {facts ? (
                 <section className="fw-cp-col is-facts" aria-label={t('panel.facts')}>
