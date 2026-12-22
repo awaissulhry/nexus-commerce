@@ -81,6 +81,7 @@ import { useAnswers } from '../answers/use-answers'
 import type { ProductionRow } from '../production/api'
 import { rowHref, rowName, NS as PRODUCTION_NS } from '../production/model'
 import { ProductionBoardView } from '../production/board/view/ProductionBoardView'
+import { wholeBoard, type CountedOrder } from '../production/board/whole'
 import { useProductionPageWords } from '../production/words'
 import { waitingButtonOf, type ActId, type ActTarget } from './acts/model'
 import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
@@ -1019,7 +1020,23 @@ function ListContainer() {
       ) : null}
     </div>
   )
-  // "Where it is": the same tabs, then the board of the orders in work.
+  // "Where it is": the same tabs, then the board of the orders in work: exactly the ones the tab counts.
+  const sheetById = new Map(allSheetOrders.map((order) => [order.key, order]))
+  const counted = allSheetOrders.map((order): CountedOrder => {
+    const row = rowById.get(order.key)
+    const page = row ? pageOf(row) : null
+    const inquiry = isInquiryKey(order.key) ? requests.rows.find((request) => request.id === inquiryIdOfKey(order.key)) : undefined
+    return {
+      id: order.key,
+      life: order.life,
+      name: order.number || ts('ordersSheet.yourOrder'),
+      pieces: order.pieces ?? 0,
+      day: row?.orderedOn ?? inquiry?.receivedAt.slice(0, 10) ?? null,
+      href: inquiry ? requestHref(frame.prefix, inquiry.id, { email: true }) : row ? pageHref(page) : null,
+      picture: row && page ? { source: row.kind === 'ORDER' ? 'customerOrder' : 'customerRequest', id: page.id } : null,
+    }
+  })
+  const whole = work.board && state === 'ready' ? wholeBoard(work.board, counted, read !== null && nextOffsetOf(rows) >= read.count) : work.board ? { board: work.board, sent: undefined, others: new Map<string, CountedOrder>() } : null
   const where = (
     <div className="fw-pos-top">
       {above}
@@ -1029,14 +1046,16 @@ function ListContainer() {
       ) : (
         <ProductionBoardView
           model={{
-            board: work.board,
+            board: whole?.board ?? null,
+            sent: whole?.sent,
+            others: whole?.others,
             prefix: frame.prefix,
             updates: work.updates,
             pictures,
-            subjectOf: (row) => rowById.get(row.id)?.subject?.trim() || null,
+            subjectOf: (row) => sheetById.get(row.id)?.subject?.trim() || null,
             packagesHref,
           }}
-          actions={{ onOpen: (row) => router.push(rowHref(frame.prefix, row)), onShowUpdates: again }}
+          actions={{ onOpen: (row) => router.push(whole?.others.get(row.id)?.href ?? rowHref(frame.prefix, row)), onShowUpdates: again }}
           menuOf={cardMenu}
         />
       )}

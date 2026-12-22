@@ -10,7 +10,10 @@ import { BRAND_ALPHA } from '../../../../lib/testing/two-brands'
 import { productionBoardSchema, type ProductionBoard, type ProductionRow } from '../api'
 import { designScreen } from '../fixtures'
 import { NS } from '../model'
-import { boardOf, holdChipsOf, lanesOf, NOT_STARTED, pickedLane, unplacedOf, urgentChipOf } from './model'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { tabHolds } from '../../orders/sheet/adapter'
+import { boardOf, holdChipsOf, lanesOf, NOT_STARTED, pickedLane, SENT, unplacedOf, urgentChipOf } from './model'
+import { wholeBoard, type CountedOrder } from './whole'
 import { ProductionBoardView } from './view/ProductionBoardView'
 
 /** N20 — the customer's My production as a board (made-up names and numbers). */
@@ -154,5 +157,60 @@ describe('the board drawn', () => {
     }
     expect(textOf(cases.find(([locale, id]) => locale === 'en' && id === 'board-status')![2])).toContain('each order is in one of the five stages')
     expect(forbiddenKeysIn(board())).toEqual([])
+  })
+})
+
+describe('the board and the tab "In work" say one number', () => {
+  const counted = (id: string, life: OrderLife, more: Partial<CountedOrder> = {}): CountedOrder => ({ id, life, name: `Your order ${id}`, pieces: 4, day: '2026-12-22', href: `/p/X/orders/requests/${id}`, picture: null, ...more })
+  /** Every order a customer can have, by the state it is in. Of these the factory's answer holds only what it confirmed and follows. */
+  const STATES: readonly (readonly [string, CountedOrder, 'answer' | null])[] = [
+    ['a draft', counted('draft', 'DRAFT'), null],
+    ['a request written like an e-mail', counted('inquiry:1', 'SENT'), null],
+    ['sent, not confirmed', counted('sent', 'SENT'), null],
+    ['confirmed, waits for a yes', counted('o3', 'CONFIRMED'), 'answer'],
+    ['confirmed, not followed yet', counted('new', 'CONFIRMED'), null],
+    ['in work', counted('o1', 'IN_PRODUCTION'), 'answer'],
+    ['packed', counted('o2', 'READY_TO_SHIP'), 'answer'],
+    ['on its way', counted('way', 'SHIPPED'), 'answer'],
+    ['at our warehouse', counted('stop', 'AT_OUR_WAREHOUSE'), null],
+    ['here', counted('here', 'DELIVERED'), null],
+    ['withdrawn', counted('gone', 'WITHDRAWN'), null],
+  ]
+  const answer = board({ items: [...board().items, { ...row(1), id: 'way' }], unplaced: ['o3', 'way'] })
+  const drawn = (orders: readonly CountedOrder[], read = answer) => {
+    const whole = wholeBoard(read, orders)
+    const at = lanesOf(whole.board, 'en', t('en'), tb('en'), whole.sent)
+    const unplaced = unplacedOf(whole.board, whole.sent)
+    return { whole, at, ids: new Set([...at.flatMap((lane) => lane.cards.map((card) => card.row.id)), ...unplaced.elsewhere.map((one) => one.id)]) }
+  }
+
+  it('all states together: every order the tab counts stands on the board, and no other', () => {
+    const orders = STATES.map(([, order]) => order)
+    const tab = orders.filter((order) => tabHolds('OPEN', order.life)).map((order) => order.id)
+    expect([...drawn(orders).ids].sort()).toEqual([...tab].sort())
+  })
+
+  it('each state alone: counted and drawn, or neither', () => {
+    for (const [name, order, from] of STATES) {
+      const read = board({ items: from ? answer.items.filter((one) => one.id === order.id) : [], lanes: [], unplaced: from ? [order.id] : [] })
+      expect(drawn([order], read).ids.size, name).toBe(tabHolds('OPEN', order.life) ? 1 : 0)
+    }
+  })
+
+  it('the first day: what was sent stands in the first lane, with the day it was sent; with nothing sent there is no such lane', () => {
+    const none = board({ items: [], lanes: [], unplaced: [] })
+    const { at, whole } = drawn([counted('sent', 'SENT', { name: 'Your order 1' }), counted('inquiry:1', 'SENT', { name: 'Your request 2' })], none)
+    expect([at[0]!.key, at[0]!.name, at[0]!.short, at[0]!.cards.map((card) => card.row.id)]).toEqual([SENT, 'Sent, we read it', '2', ['sent', 'inquiry:1']])
+    expect(pickedLane(at, null)!.key).toBe(SENT)
+    const html = render(createElement(ProductionBoardView, { model: { board: whole.board, sent: whole.sent, others: whole.others, prefix: '/p/X', updates: 0, pictures: null } }), 'en')
+    for (const words of ['Sent, we read it', 'Your order 1', 'Your request 2', 'Sent 22']) expect(textOf(html), words).toContain(words)
+    expect(html).toContain('href="/p/X/orders/requests/sent"')
+    expect(drawn([counted('o1', 'IN_PRODUCTION')]).at.map((lane) => lane.key)).not.toContain(SENT)
+    expect(tb('it')('board.sent')).toBe('Inviati, li leggiamo')
+  })
+
+  it('a very long list that is not read to its end: an order the page does not know stays as the factory says it', () => {
+    expect(wholeBoard(answer, [], false).board.items).toHaveLength(answer.items.length)
+    expect(wholeBoard(answer, []).board.items).toHaveLength(0)
   })
 })
