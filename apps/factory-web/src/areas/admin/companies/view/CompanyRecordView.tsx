@@ -349,7 +349,7 @@ function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
   const outside = isAbroadCompany(company)
-  const target: Record<string, string> = { vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">
@@ -357,7 +357,7 @@ function Readiness({ company }: { company: Company }) {
           const field = issue.path.replace(/^company\//, '')
           return (
             <li key={issue.path}>
-              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(outside && field === 'vatNumber' ? 'company.abroad.numberMissing' : issueKey(issue.path))}</a>
+              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(field === 'taxNumber' || (outside && field === 'vatNumber') ? 'company.abroad.numberMissing' : issueKey(issue.path))}</a>
             </li>
           )
         })}

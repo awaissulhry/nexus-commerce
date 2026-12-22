@@ -233,6 +233,33 @@ describe('the quote and the order count no Italian VAT', () => {
   })
 })
 
+describe('where the goods start', () => {
+  it('a company in Italy whose goods left from abroad goes on with a written reason: a warning, no stop', async () => {
+    const [was] = await admin(`SELECT address, country, "fiscalCode" FROM "Company" WHERE id = $1`, [A.companyA])
+    await admin(`UPDATE "Company" SET country = 'IT', address = '{"line1":"Via Finta 1","postalCode":"00000","city":"Seedville","province":"MI","country":"IT"}'::jsonb, "vatNumber" = 'IT12345670017', "fiscalCode" = '12345670017', "regimeFiscale" = 'RF01' WHERE id = $1`, [A.companyA])
+    try {
+      const seen = await look()
+      expect(seen).toMatchObject({ ready: true, vatTotal: 18_480, problems: [{ code: 'GOODS_START', path: 'shipment/site', message: expect.stringContaining('the goods leave from Pakistan, the company stands in Italy') }] })
+      await code()
+      expect(paths((await ask([{ ddtIds: [ddt.id] }]))[0]!.problems)).toEqual(['override/GOODS_START'])
+    } finally {
+      await admin(`UPDATE "Company" SET country = $2, address = $3, "vatNumber" = NULL, "fiscalCode" = $4, "regimeFiscale" = NULL WHERE id = $1`, [A.companyA, was!.country, was!.address, was!.fiscalCode])
+    }
+  })
+
+  it('a site without a country is asked for it, and an invoice typed by hand asks too', async () => {
+    await admin(`UPDATE "Site" SET address = NULL WHERE "tenantId" = $1`, [A.tenant])
+    const refused = await finance.send('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] })
+    expect([refused.status, (refused.body as Json).error.issues]).toEqual([409, [{ path: 'shipment/site/country', message: expect.stringContaining('no country yet') }]])
+    await admin(`UPDATE "Site" SET address = '{"country":"IT"}'::jsonb WHERE "tenantId" = $1`, [A.tenant])
+    const typed = await draft()
+    const checked = await as('POST', '/invoicing/presses/check', { invoiceId: typed.id, version: typed.version })
+    expect(checked.problems.map((problem: Json) => problem.code)).toContain('GOODS_START')
+    await as('DELETE', `/invoicing/invoices/${typed.id}`, undefined, 200).catch(() => undefined)
+    await admin(`UPDATE "Site" SET address = $2::jsonb WHERE "tenantId" = $1`, [A.tenant, PLANT])
+  })
+})
+
 describe('before the invoice', () => {
   it('Today says the order and its sum to who may issue it and sees prices, and to nobody else', async () => {
     const row = (await today()).find((entry) => entry.pick === `ddt|${ddt.id}`)
@@ -345,6 +372,21 @@ describe('one press', () => {
 
   it('is gone from Today', async () => {
     expect((await today()).filter((row) => row.pick === `ddt|${ddt.id}`)).toEqual([])
+  })
+
+  it('money in the currency of the company is booked; a deposit paid makes no invoice of its own and goes onto the invoice of the goods', async () => {
+    await admin(`UPDATE "Company" SET currency = 'PKR' WHERE id = $1`, [A.companyA])
+    const paid = await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 500_000, receivedOn: businessDate(new Date()), allocations: [], method: 'CASH' }, 201)
+    expect(paid.payment).toMatchObject({ currency: 'PKR', amount: 500_000 })
+    await admin(`UPDATE "Company" SET currency = 'EUR' WHERE id = $1`, [A.companyA])
+
+    // The request was asked while Italian law still decided it (TD02): it makes no invoice now either.
+    const requestId = newId()
+    await force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status) VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 10, 'EUR', 10000, now(), 'TD02', 'DEPOSIT_INVOICE_IT', 'OPEN')`, [requestId, A.tenant, A.companyA, A.brand, issued.salesOrderId])
+    const before = await admin(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02'`)
+    const got = await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 10_000, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    expect(got.depositInvoice).toMatchObject({ required: false })
+    expect(await admin(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02'`)).toEqual(before)
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {

@@ -130,7 +130,8 @@ export function newCompanyProblems(draft: NewCompanyDraft, taken: readonly strin
   const code = draft.code.trim().toUpperCase()
   if (!ORG_CODE.test(code)) out.code = 'form.code'
   else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
-  if (!isAbroadCompany({ country: draft.country, address: null }) && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
+  const abroad = /^[A-Z]{2}$/i.test(draft.country.trim()) && isAbroadCompany({ country: draft.country, address: null })
+  if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
   if (!/^[A-Z]{2}$/i.test(draft.country.trim())) out.country = 'form.country'
   return out
 }

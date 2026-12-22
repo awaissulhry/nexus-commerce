@@ -32,7 +32,7 @@ function assertCompany(context: OfficeContext, companyId: string, permission: ty
 
 const viewOf = (row: { id: string; bankAccountHolder: string | null; iban: string | null; bankAccountNumber: string | null; bic: string | null; bankName: string | null; version: number; updatedAt: Date }) => ({
   companyId: row.id,
-  bank: (row.iban !== null || row.bankAccountNumber !== null) && row.bankAccountHolder !== null ? { accountHolder: row.bankAccountHolder, iban: row.iban, accountNumber: row.bankAccountNumber, bic: row.bic, bankName: row.bankName } : null,
+  bank: (row.iban !== null || row.bankAccountNumber !== null) && row.bankAccountHolder !== null ? { accountHolder: row.bankAccountHolder, iban: row.iban, ...(row.bankAccountNumber ? { accountNumber: row.bankAccountNumber } : {}), bic: row.bic, bankName: row.bankName } : null,
   version: row.version,
   updatedAt: toUtcIso(row.updatedAt),
 })
@@ -49,7 +49,8 @@ export interface BankDetailsBody extends BankDetailsInput {
   readonly version: number
 }
 
-const plain = (bank: CompanyAccount | null) => ({ accountHolder: bank?.accountHolder ?? null, iban: bank?.iban ?? null, accountNumber: bank?.accountNumber ?? null, bic: bank?.bic ?? null, bankName: bank?.bankName ?? null })
+/** The fields of an account, its number only where one stands or stood (`numbered`). */
+const plain = (bank: CompanyAccount | null, numbered: boolean) => ({ accountHolder: bank?.accountHolder ?? null, iban: bank?.iban ?? null, ...(numbered ? { accountNumber: bank?.accountNumber ?? null } : {}), bic: bank?.bic ?? null, bankName: bank?.bankName ?? null })
 
 /** Sets, changes or removes the account (see the module comment). `stepUp` throws without a fresh one. */
 export async function saveBankDetails(caller: CommandCaller, companyId: string, body: BankDetailsBody, idempotencyKey: string | undefined, stepUp: () => void) {
@@ -58,13 +59,14 @@ export async function saveBankDetails(caller: CommandCaller, companyId: string, 
   stepUp()
   const checked = bankDetailsOf(body)
   if ('issues' in checked) throw new ValidationError(checked.issues[0]!.message, checked.issues)
-  const after = plain(checked.value)
   const { result } = await command(caller, { name: 'companies.bank.save', idempotencyKey, input: { companyId, ...body }, record: { type: 'Company', id: companyId, expectedVersion: body.version } }, async (tools) => {
     const current = (await tools.tx.company.findUnique({ where: { id: companyId }, select: COLUMNS }))!
-    const before = { accountHolder: current.bankAccountHolder, iban: current.iban, accountNumber: current.bankAccountNumber, bic: current.bic, bankName: current.bankName }
+    const numbered = current.bankAccountNumber !== null || Boolean(checked.value?.accountNumber)
+    const after = plain(checked.value, numbered)
+    const before: typeof after = { accountHolder: current.bankAccountHolder, iban: current.iban, ...(numbered ? { accountNumber: current.bankAccountNumber } : {}), bic: current.bic, bankName: current.bankName }
     const fields = (Object.keys(after) as (keyof typeof after)[]).filter((key) => after[key] !== before[key])
     if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'The bank account is already this.' }])
-    const row = await tools.tx.company.update({ where: { id: companyId }, data: { bankAccountHolder: after.accountHolder, iban: after.iban, bankAccountNumber: after.accountNumber, bic: after.bic, bankName: after.bankName }, select: COLUMNS })
+    const row = await tools.tx.company.update({ where: { id: companyId }, data: { bankAccountHolder: after.accountHolder, iban: after.iban, bankAccountNumber: after.accountNumber ?? null, bic: after.bic, bankName: after.bankName }, select: COLUMNS })
     tools.audit({ action: 'companies.bank.save', recordType: 'Company', recordId: companyId, companyId, before, after: { ...after } })
     tools.emit({ type: 'company.bank_details_changed', subject: companyId, companyId, payload: { companyId, fields, ibanBefore: maskIban(before.iban), ibanAfter: maskIban(after.iban) } })
     return viewOf(row)

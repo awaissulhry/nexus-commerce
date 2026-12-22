@@ -5,7 +5,7 @@ import type { BusinessDate } from '../core/time'
 import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
-import { isAbroadCompany } from '../tax/abroad'
+import { isAbroadCompany, type TaxNumberField } from '../tax/abroad'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
 import type { PriceBasis } from '../tax/vat-summary'
 import type {
@@ -72,7 +72,7 @@ function abroadSellerOf(company: CompanySellerFacts): { readonly seller: AbroadS
   const issues: Issue[] = []
   const { address } = company
   const [vatNumber, fiscalCode] = [text(company.vatNumber), text(company.fiscalCode)]
-  if (!vatNumber && !fiscalCode) issues.push({ path: 'company/vatNumber', message: 'The company needs its tax number on the invoice (in Pakistan its NTN or STRN): type it with the company.' })
+  if (!vatNumber && !fiscalCode) issues.push({ path: 'company/taxNumber', message: 'The company needs its tax number on the invoice (in Pakistan its NTN or STRN): type it with the company.' })
   if (!text(company.legalName)) issues.push({ path: 'company/legalName', message: 'The company needs its legal name.' })
   if (!address || !text(address.line1) || !text(address.city) || !text(address.country)) issues.push({ path: 'company/address', message: 'The company needs its address on the invoice: street, city and country.' })
   return { seller: issues.length > 0 ? null : { kind: 'ABROAD', name: company.legalName.trim(), address: addressOf(address!), vatNumber, fiscalCode }, issues }
@@ -190,6 +190,8 @@ export interface PlainBuyer {
   readonly address: Address
   /** Null: a person without one. */
   readonly taxNumber: string | null
+  /** Which of the customer's two number fields it stood in: each has its own name on the paper. */
+  readonly taxNumberField?: TaxNumberField | undefined
 }
 
 /** The billTo snapshot: FatturaPA's buyer, plus the proof of a zero-rated EU sale; from a company outside Italy the plain buyer. */
@@ -218,10 +220,11 @@ export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; r
   const issues: Issue[] = []
   const identity = facts.identity
   if (facts.abroad) {
-    const taxNumber = text(identity?.vatNumber) ?? text(identity?.fiscalCode)
+    const vatNumber = text(identity?.vatNumber)
+    const taxNumber = vatNumber ?? text(identity?.fiscalCode)
     if (facts.abroad.business && !taxNumber) issues.push({ path: 'party/taxIdentity/vatNumber', message: NO_TAX_NUMBER })
     if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no address for the invoice yet: type its registered office." })
-    return { billTo: issues.length > 0 ? null : { kind: 'PLAIN', name: facts.legalName.trim(), address: addressOf(facts.address!), taxNumber }, issues }
+    return { billTo: issues.length > 0 ? null : { kind: 'PLAIN', name: facts.legalName.trim(), address: addressOf(facts.address!), taxNumber, ...(taxNumber ? { taxNumberField: vatNumber ? 'vatNumber' : 'fiscalCode' } : {}) }, issues }
   }
   if (identity === null) issues.push({ path: 'party/taxIdentity', message: NO_TAX_DETAILS })
   if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no registered office: the invoice names the buyer's seat (sede legale)." })
@@ -425,7 +428,7 @@ function copyParty(billTo: BillTo): DocumentInput['party'] {
   }
   if (billTo.kind === 'IT_BUSINESS') return { name, address, vatNumber: `IT${billTo.vatNumber}`, fiscalCode: billTo.fiscalCode ?? null, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
   if (billTo.kind === 'IT_CONSUMER') return { name, address, fiscalCode: billTo.fiscalCode, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
-  if (billTo.kind === 'PLAIN') return { name, address, vatNumber: billTo.taxNumber }
+  if (billTo.kind === 'PLAIN') return { name, address, ...(billTo.taxNumberField === 'fiscalCode' ? { fiscalCode: billTo.taxNumber } : { vatNumber: billTo.taxNumber }) }
   return { name, address, vatNumber: `${billTo.country === 'GR' ? 'EL' : billTo.country}${billTo.taxId}` }
 }
 

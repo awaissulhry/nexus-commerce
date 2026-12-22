@@ -4,7 +4,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 /** A company's bank account: the holder, the IBAN (upper case, no spaces), the BIC and the bank; null: none on record. */
 const bankView = output({
   companyId: id(),
-  bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+  bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
   version: z.number().int(),
   updatedAt: instant(),
 })

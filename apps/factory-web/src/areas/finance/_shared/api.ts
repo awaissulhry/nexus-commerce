@@ -584,7 +584,7 @@ export interface AllocationAsk {
 /** Records a bank transfer received (its reference unique in the company) and places it, in one write (payments.record). */
 export async function recordPayment(
   api: ApiClient,
-  body: { companyId: string; partyId: string; amount: number; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; periodLockOverride?: { reason: string } },
+  body: { companyId: string; partyId: string; amount: number; currency?: string; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; periodLockOverride?: { reason: string } },
   idempotencyKey: string,
 ): Promise<Payment> {
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment

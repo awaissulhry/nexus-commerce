@@ -143,7 +143,7 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
     differences: () => depth?.differences,
     tax: () => (
       <>
-        {depth?.tax}
+        {inItaly && depth?.tax}
         {inItaly && <WordingCard />}
         {inItaly && <AccountantCard />}
         {!inItaly && <HomeTaxCard company={company} model={model} />}
@@ -217,7 +217,7 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
 }
 
 const missingKey = (path: string): string => {
-  if (path.endsWith('vatNumber')) return 'settings.missing.vatNumber'
+  if (path.endsWith('vatNumber') || path.endsWith('taxNumber')) return 'settings.missing.vatNumber'
   if (path.endsWith('regimeFiscale')) return 'settings.missing.regime'
   if (path.endsWith('address')) return 'settings.missing.address'
   return 'settings.missing.other'

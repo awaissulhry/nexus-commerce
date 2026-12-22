@@ -87,9 +87,13 @@ export type TaxNumberField = 'vatNumber' | 'fiscalCode'
 
 /** Pakistan's national tax number: seven digits and a check digit. The sales tax number (STRN) has thirteen. */
 const NTN = /^\d{7}(-?\d)?$/
+/** Pakistan's identity card number of a person: thirteen digits. */
+const CNIC = /^\d{5}-?\d{7}-?\d$/
 
 /** A tax number by the name its country uses; else "VAT number" where the tax is called VAT, else "Tax number". */
 export function taxNumberName(country: string, field: TaxNumberField, value: string, language: DocumentLanguage): string {
+  if (code(country) === 'PK' && field === 'fiscalCode' && CNIC.test(value.trim())) return 'CNIC'
+  if (code(country) === 'IT' && field === 'fiscalCode') return language === 'it' ? 'Codice fiscale' : 'Tax code'
   if (code(country) === 'PK') return field === 'fiscalCode' || NTN.test(value.trim()) ? 'NTN' : 'STRN'
   if (field === 'vatNumber' && calledVat(code(country))) return language === 'it' ? 'Partita IVA' : 'VAT number'
   return language === 'it' ? 'Codice fiscale estero' : 'Tax number'
@@ -111,12 +115,16 @@ export function taxIsCounted(sale: SaleAbroad): boolean {
 // ---- where the goods start ---------------------------------------------------------------------------------------------
 
 export const GOODS_START_PATH = 'shipment/site'
+export const GOODS_START_COUNTRY_PATH = 'shipment/site/country'
+/** A place without a country: whether its goods leave a country cannot be said. */
+export const goodsStartMissing = (place: string): { readonly path: string; readonly message: string } => ({ path: GOODS_START_COUNTRY_PATH, message: `The site ${place} has no country yet: type its address. The country the goods leave from decides the tax.` })
 /**
- * Two countries decide the tax of a sale: the company's and the one its goods start from. Where they differ no rule here answers: a stop
- * in words, for the adviser. `start` null: the place says no country, and the company's own counts.
+ * Two countries decide the tax of a sale: the company's and the one its goods start from. Where they differ no rule here answers: it is
+ * said in words, for the adviser. For a company outside Italy it stops the invoice; one in Italy goes on with a written reason. `start`
+ * null: nothing to compare.
  */
 export function goodsStartProblem(company: string, start: string | null | undefined): { readonly path: string; readonly message: string } | null {
   const from = code(start)
   if (!from || from === code(company)) return null
-  return { path: GOODS_START_PATH, message: `Ask your adviser: the goods leave from ${countryName(from, 'en')}, the company stands in ${countryName(code(company), 'en')}. The app does not decide the tax of such a sale.` }
+  return { path: GOODS_START_PATH, message: `Ask your adviser: the goods leave from ${countryName(from, 'en')}, the company stands in ${countryName(code(company), 'en')}. The app does not know the tax of such a sale.` }
 }

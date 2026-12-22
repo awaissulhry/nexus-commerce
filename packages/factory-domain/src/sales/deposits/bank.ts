@@ -37,7 +37,8 @@ export interface BankDetailsInput {
 export interface CompanyAccount {
   readonly accountHolder: string
   readonly iban: string | null
-  readonly accountNumber: string | null
+  /** Only where there is one. */
+  readonly accountNumber?: string | null | undefined
   readonly bic: string | null
   readonly bankName: string | null
 }
@@ -70,5 +71,5 @@ export function bankDetailsOf(input: BankDetailsInput, at = 'body'): { readonly 
   if (bic !== null && !BIC.test(bic)) issues.push({ path: `${at}/bic`, message: 'A BIC has 8 or 11 letters and digits.' })
   if (bankName !== null && bankName.length > 100) issues.push({ path: `${at}/bankName`, message: 'At most 100 characters.' })
   if (issues.length > 0) return { issues }
-  return { value: { accountHolder: holder!, iban, accountNumber, bic, bankName } }
+  return { value: { accountHolder: holder!, iban, ...(accountNumber ? { accountNumber } : {}), bic, bankName } }
 }

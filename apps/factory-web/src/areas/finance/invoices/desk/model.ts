@@ -108,7 +108,7 @@ export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts
 /** A warning asks for a reason at the press; everything else stops the invoice until it is repaired. */
 export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WARNING_CODES.includes(problem.code)
 /** What the side says before the press: every stop, and what would leave the customer without a way to pay. */
-export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || problem.code === 'BANK_MISSING')
+export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START'].includes(problem.code))
 
 /** The place that repairs a problem, and the word of its link; null: not this person's to open. */
 export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {

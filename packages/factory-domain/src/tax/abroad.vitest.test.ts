@@ -100,3 +100,14 @@ describe('what an order and a quote count', () => {
     expect(taxIsCounted(sale('IT', '18'))).toBe(false)
   })
 })
+
+describe('the name of each number', () => {
+  it('follows the field it stood in: a person is not a business', () => {
+    expect(taxNumberName('IT', 'fiscalCode', 'RSSMRA80A01H501U', 'en')).toBe('Tax code')
+    expect(taxNumberName('IT', 'fiscalCode', 'RSSMRA80A01H501U', 'it')).toBe('Codice fiscale')
+    expect(taxNumberName('IT', 'vatNumber', 'IT12345670017', 'en')).toBe('VAT number')
+    expect(taxNumberName('PK', 'fiscalCode', '35202-1234567-1', 'en')).toBe('CNIC')
+    expect(taxNumberName('PK', 'fiscalCode', '1234567-8', 'en')).toBe('NTN')
+    expect(taxNumberName('PK', 'vatNumber', '3277876112345', 'en')).toBe('STRN')
+  })
+})

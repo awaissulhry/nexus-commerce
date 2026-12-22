@@ -112,6 +112,7 @@
     "stepConfirm": "We confirm the order within one working day."
   },
   "deposit": {
+    "account": "Account number",
     "title": "Deposit by bank transfer",
     "holder": "Beneficiary",
     "iban": "IBAN",

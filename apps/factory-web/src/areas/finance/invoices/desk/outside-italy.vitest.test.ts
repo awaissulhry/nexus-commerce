@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { checkOf, namedProblems, writeProblem } from '../../_shared/model'
+import { workSchema } from './api'
 import { fixLink, isStop, saidBefore } from './model'
 
 /** What is missing is said by its name, with the place where it is typed. */
@@ -10,7 +11,7 @@ const to = { prefix: '/w/SEED', partyId: 'p1', companyId: 'c1', draft: null, can
 describe('what an invoice still needs', () => {
   it.each([
     ['party/taxIdentity/vatNumber', 'check.PARTY_NUMBER', '/w/SEED/sales/customers/p1?tab=terms'],
-    ['company/vatNumber', 'check.COMPANY_NUMBER', '/w/SEED/admin/companies/c1'],
+    ['company/taxNumber', 'check.COMPANY_NUMBER', '/w/SEED/admin/companies/c1'],
     ['company/homeTaxRatePct', 'check.HOME_TAX', '/w/SEED/admin/companies/c1'],
     ['company/bank', 'check.BANK_MISSING', '/w/SEED/finance/settings?topic=bank'],
   ])('%s', (path, key, href) => {
@@ -29,5 +30,13 @@ describe('what an invoice still needs', () => {
     const bank = { code: 'BANK_MISSING', path: 'company/bank', message: '' }
     expect(isStop(bank)).toBe(false)
     expect(saidBefore([bank, { code: 'PARTY_BLOCKED', path: 'party', message: '' }])).toEqual([bank])
+  })
+})
+
+describe('goods that wait for their invoice', () => {
+  it('are read without a last day: a company outside Italy has none', () => {
+    const row = { key: 'ddt|1', ddtId: '1', shipmentId: null, salesOrderId: null, companyId: 'c', party: { id: 'p', name: 'Seed Racing' }, orders: [], pieces: '2', what: null, leftOn: '2026-12-22', amount: 350000, currency: 'EUR', noPrice: false, until: null, daysLeft: null, monthly: false }
+    const work = { asOf: '2026-12-22', goods: { count: 1, rows: [row] }, refused: null, said: null, late: null, remindersOn: [], drafts: null }
+    expect(workSchema.safeParse(work).success).toBe(true)
   })
 })

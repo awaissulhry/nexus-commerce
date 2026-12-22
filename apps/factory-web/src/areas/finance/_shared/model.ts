@@ -429,8 +429,9 @@ export const CHECK_CODES = [
 /** What names one field that is missing: said by its own name, repaired at its own place. */
 const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix: CheckFix }>> = {
   'party/taxIdentity/vatNumber': { key: 'check.PARTY_NUMBER', fix: 'party' },
-  'company/vatNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
+  'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
   'company/homeTaxRatePct': { key: 'check.HOME_TAX', fix: 'companyPage' },
+  'shipment/site/country': { key: 'check.GOODS_START_COUNTRY', fix: 'companyPage' },
   'shipment/site': { key: 'check.GOODS_START', fix: 'companyPage' },
   'company/bank': { key: 'check.BANK_MISSING', fix: 'bank' },
 }
@@ -440,7 +441,7 @@ export const namedProblems = (error: unknown): { code: string; path: string; mes
 
 /** A failed check as words and where to fix it (never the API's English). */
 export function checkOf(problem: { code: string; path: string }): { key: string; fix: CheckFix } {
-  const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank')]
+  const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site')]
   if (named) return named
   const code = (CHECK_CODES as readonly string[]).includes(problem.code) ? problem.code : 'OTHER'
   const path = problem.path
@@ -795,3 +796,6 @@ export function withParams(search: string, next: Readonly<Record<string, string 
   const text = params.toString()
   return text ? `?${text}` : ''
 }
+
+/** Whether an invoice is an Italian document: only there its kind has an Italian code. A buyer of a company outside Italy is kept plainly. */
+export const ofItaly = (invoice: { readonly billTo: Readonly<Record<string, unknown>> }): boolean => invoice.billTo.kind !== 'PLAIN'

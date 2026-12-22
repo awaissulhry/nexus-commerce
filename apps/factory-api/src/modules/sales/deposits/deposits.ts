@@ -5,7 +5,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { depositRequestFor, paymentInstructions, type BankDetails, type DepositDraft, type PaymentInstructions } from '@nexus/factory-domain/sales/deposits/deposits'
+import { depositRequestFor, paymentInstructions, type DepositDraft, type PaymentInstructions } from '@nexus/factory-domain/sales/deposits/deposits'
 import type { DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -199,17 +199,13 @@ export async function reopenDepositInCommand(tools: CommandTools, requestId: str
  * none. Read in the office or system scope only: the floor and partner roles cannot select these columns, so a deposit
  * page or a document reads it through the tenant's system caller. The invoicing XML (DatiPagamento MP05) can use it too.
  */
-export async function companyBankDetails(client: FactoryClient | CommandTx, companyId: string): Promise<BankDetails | null> {
-  const row = await client.company.findUnique({ where: { id: companyId }, select: { bankAccountHolder: true, iban: true, bic: true, bankName: true } })
-  if (!row || row.iban === null || row.bankAccountHolder === null) return null
-  return { accountHolder: row.bankAccountHolder, iban: row.iban, bic: row.bic, bankName: row.bankName }
-}
+export const companyBankDetails = (client: FactoryClient | CommandTx, companyId: string): Promise<CompanyAccount | null> => companyAccount(client, companyId)
 
 /** The company's account as an invoice's paper names it: its IBAN, or the number of an account without one. */
 export async function companyAccount(client: FactoryClient | CommandTx, companyId: string): Promise<CompanyAccount | null> {
   const row = await client.company.findUnique({ where: { id: companyId }, select: { bankAccountHolder: true, iban: true, bankAccountNumber: true, bic: true, bankName: true } })
   if (!row || row.bankAccountHolder === null || (row.iban === null && row.bankAccountNumber === null)) return null
-  return { accountHolder: row.bankAccountHolder, iban: row.iban, accountNumber: row.bankAccountNumber, bic: row.bic, bankName: row.bankName }
+  return { accountHolder: row.bankAccountHolder, iban: row.iban, ...(row.bankAccountNumber ? { accountNumber: row.bankAccountNumber } : {}), bic: row.bic, bankName: row.bankName }
 }
 
 /** The company's bank account a deposit is paid to, or null when none is on record. Read in the office or system scope. */

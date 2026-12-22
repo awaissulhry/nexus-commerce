@@ -94,6 +94,7 @@
     "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice.",
     "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
     "GOODS_START": "The goods left from another country than the one the company stands in. Ask your adviser how this sale is taxed; the app does not decide it.",
+    "GOODS_START_COUNTRY": "The site the goods left from has no country yet. Type its address: that country decides the tax.",
     "HOME_TAX": "A sale inside our own country needs its tax rate. Who manages the company types it once.",
     "BANK_MISSING": "The invoice does not say where to pay: our company has no bank account yet."
   },

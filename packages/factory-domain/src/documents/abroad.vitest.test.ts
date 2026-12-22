@@ -78,7 +78,7 @@ describe('the invoice of a company outside Italy', () => {
   })
 
   it('names each missing thing by its field', () => {
-    expect(sellerOf({ ...company, fiscalCode: null, address: null, country: 'PK' }).issues.map((issue) => issue.path)).toEqual(['company/vatNumber', 'company/address'])
+    expect(sellerOf({ ...company, fiscalCode: null, address: null, country: 'PK' }).issues.map((issue) => issue.path)).toEqual(['company/taxNumber', 'company/address'])
     expect(billToOf({ ...customer, identity: null }).issues.map((issue) => issue.path)).toEqual(['party/taxIdentity/vatNumber'])
     expect(billToOf({ ...customer, identity: { ...customer.identity, vatNumber: null } }).issues.map((issue) => issue.path)).toEqual(['party/taxIdentity/vatNumber'])
     // A person needs none.

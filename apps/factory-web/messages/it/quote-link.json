@@ -112,6 +112,7 @@
     "stepConfirm": "Confermiamo l'ordine entro un giorno lavorativo."
   },
   "deposit": {
+    "account": "Numero di conto",
     "title": "Acconto con bonifico",
     "holder": "Beneficiario",
     "iban": "IBAN",

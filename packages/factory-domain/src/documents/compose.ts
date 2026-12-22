@@ -388,7 +388,8 @@ function lookTable(input: DocumentInput, paper: Paper, look: AttachedLook, words
   }
   const right: readonly string[] = ['quantity', 'unitPrice', 'discount', 'vat', 'amount']
   const alignOf = (entry: DesignColumn): ComposedColumn['align'] => (entry.align === 'LEFT' ? 'left' : entry.align === 'RIGHT' ? 'right' : entry.align === 'CENTRE' ? 'center' : right.includes(entry.key) ? 'right' : 'left')
-  const columns = sheet.columns.filter((entry) => layout.priced || !(PRICED_ONLY as readonly string[]).includes(entry.key)).map((entry): ComposedColumn => ({ key: entry.key as LookColumnKey, width: entry.width, align: alignOf(entry), label: nameOf(entry) }))
+  const plain = sheet.columns.filter((entry) => layout.priced || !(PRICED_ONLY as readonly string[]).includes(entry.key)).map((entry): ComposedColumn => ({ key: entry.key as LookColumnKey, width: entry.width, align: alignOf(entry), label: nameOf(entry) }))
+  const columns = abroad ? withRoomForWords(plain) : plain
   const cellOf = (key: LookColumnKey, line: DocumentLine, index: number): string => {
     if (isOwnColumn(key)) return line.own?.[key]?.trim() ?? ''
     if (key === 'no') return String(index + 1)
@@ -652,8 +653,16 @@ function noticesOf(input: DocumentInput, words: DocumentWords): string[] {
   }
 }
 
-/** A unit in words ("pieces") is wider than its code: the room comes from the column that has most. */
-const ROOM_FOR_UNITS: Readonly<Partial<Record<ColumnKey, number>>> = { uom: 30, description: -30, goods: -30 }
+/** What a unit in words ("pieces") and the long name of a discount need, so that no word breaks. */
+const ROOM_FOR_WORDS: Readonly<Record<string, number>> = { uom: 90, discount: 95 }
+/** The columns of a paper abroad with that room: it comes from the column that says what a line is. */
+function withRoomForWords<T extends { readonly key: string; readonly width: number }>(columns: readonly T[]): T[] {
+  const more = (entry: T): number => Math.max(0, (ROOM_FOR_WORDS[entry.key] ?? 0) - entry.width)
+  const main = columns.find((entry) => entry.key === 'description' || entry.key === 'goods')
+  const taken = columns.reduce((sum, entry) => sum + more(entry), 0)
+  if (!main || main.width - taken < 150) return [...columns]
+  return columns.map((entry) => ({ ...entry, width: entry === main ? entry.width - taken : entry.width + more(entry) }))
+}
 
 /** The document's fixed layout with every word and number in place. Throws a ValidationError listing every problem. */
 export function composeDocument(input: DocumentInput): ComposedDocument {
@@ -674,8 +683,8 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
   const language = input.language
   const name = legalName(input.company, language)
   const abroad = !inItaly(input.company)
-  const roomForUnits = abroad && layout.columns.some((entry) => entry.key === 'uom') && layout.columns.some((entry) => entry.key === 'description' || entry.key === 'goods')
-  const columns = layout.columns.filter((entry) => layout.priced || !PRICED_ONLY.includes(entry.key)).map((entry) => ({ ...entry, width: entry.width + (roomForUnits ? (ROOM_FOR_UNITS[entry.key] ?? 0) : 0), label: entry.key === 'vat' && abroad ? abroadWords(language).tax : words.columns[entry.key] }))
+  const plain = layout.columns.filter((entry) => layout.priced || !PRICED_ONLY.includes(entry.key)).map((entry) => ({ ...entry, label: entry.key === 'vat' && abroad ? abroadWords(language).tax : words.columns[entry.key] }))
+  const columns = abroad ? withRoomForWords(plain) : plain
   const dressed = look !== null
   const title = titleOf(input, words, dressed)
   const notices = noticesOf(input, words)

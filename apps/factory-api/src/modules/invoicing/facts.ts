@@ -23,7 +23,7 @@ import { depthIssueProblems } from './self-invoices/hooks'
 
 // B-W2b-396 (FIN-063): the euro equivalent in the file's Causale.
 import { checkedCausaleOf } from './language-currency/store'
-import { BANK_MISSING, sellerAbroadOf, type SellerAbroad } from './abroad'
+import { BANK_MISSING, goodsStartProblems, sellerAbroadOf, type SellerAbroad } from './abroad'
 import { ownAccount, storedSourceOf, STRANGE_ACCOUNT } from './terms'
 /**
  * What the invoice core reads besides the invoice (B-W1-28; B-W1-07's party rules): the seller from the company's row,
@@ -245,6 +245,7 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   ...(await depthIssueProblems(db, invoice)),
   // The account typed on it, when it is not the company's (any more): the library's terms take the company's again at the issue.
   ...(await accountProblems(db, invoice)),
+  ...(await goodsStartProblems(db, invoice, lines, abroad)),
   ...(abroad ? await bankProblems(db, invoice) : []),
   // owr-s2-ov3 (BLOCKS A17): an order made without the PO number its customer's terms want — a warning (passed with a reason).
   ...(await poToFollowProblems(db, invoice, lines))]

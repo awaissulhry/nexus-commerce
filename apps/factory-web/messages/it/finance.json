@@ -94,6 +94,7 @@
     "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura.",
     "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
     "GOODS_START": "La merce è partita da un paese diverso da quello dell’azienda. Chiedi al consulente come si tassa questa vendita: l’app non lo decide.",
+    "GOODS_START_COUNTRY": "La sede da cui è partita la merce non ha ancora un paese. Scrivi il suo indirizzo: quel paese decide l’imposta.",
     "HOME_TAX": "Una vendita nel nostro stesso paese ha bisogno della sua aliquota. La scrive una volta chi gestisce l’azienda.",
     "BANK_MISSING": "La fattura non dice dove pagare: la nostra azienda non ha ancora un conto bancario."
   },

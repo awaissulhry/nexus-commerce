@@ -1,5 +1,6 @@
 import { command } from '../../core/command'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
+import { sellerAbroadOf } from '../invoicing/abroad'
 import { ordersOfInvoices } from '../invoicing/from-shipment/settlement'
 import { collectionsOf } from '../receivables/notices/settings'
 import { carryInCommand, carryRefused, depositsToCarry } from './deposit-carry'
@@ -23,7 +24,8 @@ export function autoCarryHandler(): EventHandler {
       const deposits = await caller.withClient(async (db) => {
         const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, select: { companyId: true, docType: true } })
         if (!invoice || (invoice.docType !== 'TD01' && invoice.docType !== 'TD24')) return []
-        if (!(await collectionsOf(db, invoice.companyId)).depositAutoCarryOn) return []
+        // No deposit of a company outside Italy has an invoice of its own: its money always goes onto the goods' invoice.
+        if (!(await collectionsOf(db, invoice.companyId)).depositAutoCarryOn && !(await sellerAbroadOf(db, invoice.companyId))) return []
         const held = await depositsToCarry(db, await ordersOfInvoices(db, [invoiceId]))
         return [...held.values()].flat().map((entry) => entry.depositRequestId)
       })
