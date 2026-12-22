@@ -60,6 +60,7 @@
     "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo.",
     "DEPOSIT_OVER_REQUEST": "La fattura di acconto supera quanto pagato sulla richiesta.",
     "DEPOSIT_STATE": "La richiesta di acconto non è in uno stato che permette la fattura di acconto.",
+    "DEPOSIT_TWICE": "La merce è partita o è stata fatturata prima di questi soldi. Questa fattura li chiederebbe due volte: elimina la bozza. I soldi vanno sulla fattura della merce.",
     "DEPOSIT_ZERO": "Sull’acconto non è ancora stato pagato nulla.",
     "FATTURAPA": "Il file FatturaPA verrebbe scartato: un testo contiene caratteri non ammessi, oppure un valore non è consentito.",
     "INTENT_DATE": "La dichiarazione d'intento è datata dopo la fattura.",

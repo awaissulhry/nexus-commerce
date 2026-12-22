@@ -1,4 +1,6 @@
+import { DEPOSIT_INVOICE_WAIT_MINUTES } from '@nexus/factory-domain/invoicing/deposit'
 import { command } from '../../core/command'
+import { serverClock } from '../../core/time'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { ordersOfInvoices } from '../invoicing/from-shipment/settlement'
 import { collectionsOf } from '../receivables/notices/settings'
@@ -12,6 +14,9 @@ import { carryInCommand, carryRefused, depositsToCarry } from './deposit-carry'
  * `carryInCommand`: the money locks, each live allocation reversed and placed on the oldest invoice of the order that takes
  * it whole), ONE system command per deposit. A deposit that cannot be carried (an invoice open for less than it holds) is
  * left to a person, its reason audited on the request; nothing is retried by itself.
+ *
+ * Whatever the switch says: money of a deposit WITH an invoice of its own that came after the goods left is never invoiced again; it goes onto
+ * this invoice (the switch is about deposits that never have one).
  */
 export function autoCarryHandler(): EventHandler {
   return defineHandler({
@@ -23,9 +28,12 @@ export function autoCarryHandler(): EventHandler {
       const deposits = await caller.withClient(async (db) => {
         const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, select: { companyId: true, docType: true } })
         if (!invoice || (invoice.docType !== 'TD01' && invoice.docType !== 'TD24')) return []
-        if (!(await collectionsOf(db, invoice.companyId)).depositAutoCarryOn) return []
+        const on = (await collectionsOf(db, invoice.companyId)).depositAutoCarryOn
         const held = await depositsToCarry(db, await ordersOfInvoices(db, [invoiceId]))
-        return [...held.values()].flat().map((entry) => entry.depositRequestId)
+        const wanted = [...held.values()].flat().filter((entry) => entry.ownInvoice || on)
+        // Money written down minutes ago may still be taken back: its own step puts it on the invoice when they are over.
+        const young = new Set((await db.paymentAllocation.findMany({ where: { depositRequestId: { in: wanted.filter((entry) => entry.ownInvoice).map((entry) => entry.depositRequestId) }, amount: { gt: 0 }, createdAt: { gt: new Date(serverClock.now().getTime() - DEPOSIT_INVOICE_WAIT_MINUTES * 60_000) } }, select: { depositRequestId: true } })).map((row) => row.depositRequestId))
+        return wanted.filter((entry) => !young.has(entry.depositRequestId)).map((entry) => entry.depositRequestId)
       })
       for (const depositRequestId of deposits) {
         await command(caller, { name: 'payments.autoCarry', input: { depositRequestId, invoiceId }, causationId: event.eventId }, async (tools) => {

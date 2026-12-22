@@ -646,6 +646,9 @@ export const openItemSchema = z.object({
   noInvoiceDepositAmount: z.number().nullable().optional(),
   /** B-W2b-GB02 (G088): the deposits paid without a deposit invoice that wait to be carried onto this invoice (B-W2b-21). */
   depositToCarry: z.array(z.object({ depositRequestId: z.string(), amount: z.number().optional() })).optional(),
+  /** A deposit: the day its goods first left, and the invoice of the goods its money goes onto. */
+  goodsLeftOn: z.string().nullable().optional(),
+  goodsInvoice: z.string().nullable().optional(),
 })
 export type OpenItem = z.infer<typeof openItemSchema>
 

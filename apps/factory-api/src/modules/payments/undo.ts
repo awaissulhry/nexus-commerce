@@ -56,12 +56,19 @@ export async function depositUndoVerdict(tx: CommandTx, request: { readonly id: 
   })
 }
 
-/** The deposits this payment had paid once and on which nothing lies any more (its money was taken off the order's invoice first): asked for again. */
+/**
+ * The deposits this payment had paid once and that hold less than they ask now, its money being off: asked for again. What moved from a
+ * deposit onto the invoice of the goods still counts as paid on it.
+ */
 export async function reopenEmptyDeposits(tools: CommandTools, paymentId: string, reason: string): Promise<void> {
-  const once = [...new Set((await tools.tx.paymentAllocation.findMany({ where: { paymentId, depositRequestId: { not: null } }, select: { depositRequestId: true } })).map((row) => row.depositRequestId!))].sort()
+  const { tx } = tools
+  const once = [...new Set((await tx.paymentAllocation.findMany({ where: { paymentId, depositRequestId: { not: null } }, select: { depositRequestId: true } })).map((row) => row.depositRequestId!))].sort()
   for (const requestId of once) {
-    const left = (await tools.tx.paymentAllocation.aggregate({ where: { depositRequestId: requestId }, _sum: { amount: true } }))._sum.amount ?? 0
-    if (left === 0) await reopenDepositInCommand(tools, requestId, reason)
+    const asks = (await tx.depositRequest.findUnique({ where: { id: requestId }, select: { amount: true } }))?.amount ?? 0
+    const left = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: requestId }, _sum: { amount: true } }))._sum.amount ?? 0
+    const moved = await tx.paymentAllocation.findMany({ where: { carriedFrom: { depositRequestId: requestId } }, select: { id: true, amount: true } })
+    const back = new Set((await tx.paymentAllocation.findMany({ where: { reversalOfId: { in: moved.map((row) => row.id) } }, select: { reversalOfId: true } })).map((row) => row.reversalOfId))
+    if (left + moved.filter((row) => !back.has(row.id)).reduce((sum, row) => sum + row.amount, 0) < asks) await reopenDepositInCommand(tools, requestId, reason)
   }
 }
 

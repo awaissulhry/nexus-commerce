@@ -18,6 +18,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { serverClock } from '../../core/time'
 import { billToFrom, depositInvoicedGross, partyFacts } from './facts'
 import { lineKeysOf, paperWordsOf } from './paper-facts'
+import { depositPlacesOf } from '../payments/deposit-waiting'
 import { orderTermsSource, sourceTyped, storedSourceOf, termsJsonOf, type TermsSource } from './terms'
 import { assertMay, invoiceDetail, officeContextOf, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow } from './store'
 // B-W2b-392: tax rules as data on every draft.
@@ -461,7 +462,10 @@ export async function createDepositDraft(caller: CommandCaller, body: { depositR
     const drafts = await tools.tx.invoice.count({ where: { depositRequestId: current.id, status: 'DRAFT' } })
     if (drafts > 0) throw new DomainError('conflict', 'This deposit request has a draft deposit invoice already: issue or delete it first.')
     if (paid - invoiced <= 0 || lastPaidOn === null) throw new DomainError('conflict', 'Nothing paid on this deposit request is waiting for a deposit invoice.')
-    const id = await insertDepositDraft(tools, current, paid - invoiced, lastPaidOn)
+    // Money that belongs on the goods' invoice gets no invoice of its own: it would be asked for twice.
+    const elsewhere = (await depositPlacesOf(tools.tx, current.id)).filter((place) => place.goes !== 'OWN_INVOICE').reduce((sum, place) => sum + place.amount, 0)
+    if (elsewhere >= paid - invoiced) throw new DomainError('conflict', 'The goods left or were invoiced before this money: it goes onto the invoice of the goods, not on an invoice of its own.', [{ path: 'refusal/ON_GOODS_INVOICE', message: 'The money goes onto the invoice of the goods.' }])
+    const id = await insertDepositDraft(tools, current, paid - invoiced - elsewhere, lastPaidOn)
     return { invoice: await invoiceDetail(tools.tx, (await readInvoice(tools.tx, id))!) }
   })
   return result

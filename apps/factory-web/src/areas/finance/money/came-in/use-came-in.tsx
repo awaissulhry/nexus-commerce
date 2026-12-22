@@ -9,7 +9,7 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { findCustomers, openItems, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
 import { abilitiesOf, amountText, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
-import { bookOf, cameInHeld, placedOf, sameMoney, softLocked, takeBackProblem, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
+import { bookOf, cameInHeld, depositGoes, placedOf, sameMoney, softLocked, takeBackProblem, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
 import { CameInWindow, type CameInModel } from './view/CameInWindow'
 
 /**
@@ -107,8 +107,8 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
       onClose()
       onBooked(payment)
       const papers = payment.placedOn.length
-      const deposit = items.value.some((item) => item.target === 'DEPOSIT_REQUEST' && item.fiscalDocument === 'TD02' && (placedOf(draft, items.value!, first)[item.id] ?? 0) > 0)
-      const said = [t(papers === 0 ? 'in.done.none' : 'in.done.on', { amount: money(payment.amount, payment.currency, locale), customer: draft.customer!.name, count: papers }), ...(deposit ? [t('in.done.deposit')] : [])].join(' ')
+      const deposit = depositGoes(items.value.filter((item) => (placedOf(draft, items.value!, first)[item.id] ?? 0) > 0), draft.day)
+      const said = [t(papers === 0 ? 'in.done.none' : 'in.done.on', { amount: money(payment.amount, payment.currency, locale), customer: draft.customer!.name, count: papers }), ...(deposit ? [t(`in.done.${deposit.key}`, { number: deposit.number })] : [])].join(' ')
       // Without the right to take money out of the books there is no way back here: said plainly, with no Undo.
       if (!can.voidPayments) toast(said, 'success')
       else

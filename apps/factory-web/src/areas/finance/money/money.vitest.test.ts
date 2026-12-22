@@ -8,7 +8,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
-import { bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
+import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
 import { actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
@@ -129,5 +129,18 @@ describe('the pages', () => {
     const source = readFileSync(new URL('./came-in/use-came-in.tsx', import.meta.url), 'utf8')
     expect(source).toContain('takePaymentBack(api, payment.id')
     expect(source).toMatch(/recordPayment\(api, bookOf\([^\n]+key\.current\)/)
+  })
+})
+
+describe('the money of a deposit: where it goes is said before the press', () => {
+  const asked = { target: 'DEPOSIT_REQUEST', fiscalDocument: 'TD02' }
+  it('its own invoice, or the invoice of its goods when they left or are invoiced already', () => {
+    expect(depositGoes([{ target: 'INVOICE' }], '2026-12-22')).toBeNull()
+    expect(depositGoes([{ ...asked, fiscalDocument: 'NONE' }], '2026-12-22')).toBeNull()
+    expect(depositGoes([asked], '2026-12-22')).toEqual({ key: 'deposit', number: '' })
+    // The bank's day before the goods left: paid in advance, though they are gone.
+    expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-21')).toMatchObject({ key: 'deposit' })
+    expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-22')).toMatchObject({ key: 'depositLeft' })
+    expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-21', goodsInvoice: 'FT-7' }], '2026-12-20')).toEqual({ key: 'depositOnto', number: 'FT-7' })
   })
 })

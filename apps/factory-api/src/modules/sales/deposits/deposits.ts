@@ -179,6 +179,9 @@ export async function markDepositPaid(
 export async function reopenDepositInCommand(tools: CommandTools, requestId: string, reason: string): Promise<boolean> {
   const request = await tools.tx.depositRequest.findUnique({ where: { id: requestId }, select: { id: true, companyId: true, partyId: true, orderId: true, status: true, paidAt: true } })
   if (!request || request.status !== 'PAID') return false
+  // The database opens a paid deposit only for the command that names itself (…_deposit_money_onto_goods_invoice_guards).
+  const why = reason.trim().length >= 3 ? reason.trim().slice(0, 500) : 'Its money was taken back.'
+  await tools.tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['TAKE_BACK_PAID']::text[], ${why}) AS ok`
   await tools.tx.depositRequest.update({ where: { id: request.id }, data: { status: 'OPEN', paidAt: null, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'payments.depositReopened', recordType: 'DepositRequest', recordId: request.id, companyId: request.companyId, reason, before: { status: 'PAID', paidAt: request.paidAt ? toUtcIso(request.paidAt) : null }, after: { status: 'OPEN' } })
   tools.emit({ type: 'payment.deposit_reopened', subject: request.id, companyId: request.companyId, payload: { depositRequestId: request.id, partyId: request.partyId, orderId: request.orderId } })

@@ -71,8 +71,12 @@
     "customer": "Customer",
     "day": "Day",
     "deposit": "The invoice of the deposit goes by itself in 10 minutes. Until then you can take the money back.",
+    "depositLeft": "The goods left already: this money comes off their invoice. No invoice of the deposit is made.",
+    "depositOnto": "The goods are invoiced already: this money goes onto invoice {number} by itself in 10 minutes. No second invoice is made.",
     "done": {
       "deposit": "The invoice of the deposit goes in 10 minutes.",
+      "depositLeft": "It comes off the invoice of the goods.",
+      "depositOnto": "It goes onto invoice {number} in 10 minutes.",
       "none": "{amount} of {customer} is booked. It has no place yet.",
       "on_one": "{amount} of {customer} is booked on {count} paper.",
       "on_other": "{amount} of {customer} is booked on {count} papers."

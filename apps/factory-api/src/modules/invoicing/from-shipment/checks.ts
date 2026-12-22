@@ -7,7 +7,7 @@ import { deductionProblems, planDeductions } from '@nexus/factory-domain/invoici
 import { ddtInvoiceProblems, type DdtFacts } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { amountText, treatmentOf } from '@nexus/factory-domain/invoicing/invoices'
 import { treatmentKey } from '@nexus/factory-domain/tax/vat-treatment'
-import { waitingDepositsOf } from '../../payments/deposit-waiting'
+import { depositPlacesOf, waitingDepositsOf } from '../../payments/deposit-waiting'
 import type { InvoiceRow, LineRow, Reader } from '../store'
 import { storedSourceOf, termsOfOrders } from '../terms'
 import { creditedInvoiceOf, depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, readDdts, shippedOf } from './store'
@@ -25,6 +25,7 @@ import { depthRelatedOf } from '../self-invoices/hooks'
  *                    net less their credit notes (from-shipment/deductions);
  *   DEPOSIT_NOT_OFF  a warning: a deposit of the orders of its goods could still come off this invoice and does not (a draft made
  *                    before the deposit was paid, or its deduction removed), or money of it still waits for its own invoice;
+ *   DEPOSIT_TWICE    a TD02 of money that belongs on the goods' invoice (a warning);
  *   TERMS_DIFFER, PRICE_ZERO  warnings: its orders have different payment terms; goods at a price of zero;
  *   CREDIT_*         a TD04: its reason, the invoice it credits (issued, not rejected, not a credit note) and what is still
  *                    creditable (credit-note).
@@ -98,6 +99,11 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
     problems.push(...(await termsDiffer(db, invoice, lines)))
     const free = lines.filter((line) => line.kind === 'GOODS' && line.netAmount === 0)
     if (free.length > 0) problems.push({ code: 'PRICE_ZERO', path: `lines/${lines.indexOf(free[0]!)}/unitPrice`, message: `${free.length === 1 ? `Line ${free[0]!.seq} (${free[0]!.description.slice(0, 80)}) is` : `${free.length} lines are`} invoiced at 0.00: a gift, or a price nobody typed?` })
+  }
+  if (invoice.docType === 'TD02' && invoice.depositRequestId) {
+    const places = await depositPlacesOf(db, invoice.depositRequestId)
+    const own = places.reduce((sum, place) => sum + (place.goes === 'OWN_INVOICE' ? place.amount : 0), 0)
+    if (own < invoice.grossTotal && places.some((place) => place.goes !== 'OWN_INVOICE')) problems.push({ code: 'DEPOSIT_TWICE', path: 'depositRequest', message: "The goods left or were invoiced before this money: their invoice asks for the whole price, and this one would ask for the same money again. Delete this draft: the money goes onto the goods' invoice." })
   }
   if (invoice.docType === 'TD04') {
     const credited = invoice.creditOfId ? await creditedInvoiceOf(db, invoice.creditOfId, invoice.id) : null

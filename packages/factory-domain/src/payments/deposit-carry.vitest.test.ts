@@ -9,7 +9,10 @@ const paidNone: CarryRequest = { status: 'PAID', fiscalDocument: 'NONE', orderId
 describe('which deposit is carried', () => {
   it('only a PAID deposit of an order that issues no deposit invoice', () => {
     expect(carryRequestProblem(paidNone)).toBeNull()
-    expect(carryRequestProblem({ ...paidNone, fiscalDocument: 'TD02' })).toContain('deposit invoice (TD02)')
+    // One with an invoice of its own: only the money no such invoice is due for is offered to the plan; nothing of it, nothing moves.
+    expect(carryRequestProblem({ ...paidNone, fiscalDocument: 'TD02' })).toBeNull()
+    expect(carryRequestProblem({ ...paidNone, fiscalDocument: 'TD02', status: 'OPEN' })).toBeNull()
+    expect(depositCarryPlan({ ...paidNone, fiscalDocument: 'TD02' }, [], []).problem).toContain('has its own deposit invoice')
     expect(carryRequestProblem({ ...paidNone, status: 'OPEN' })).toContain('only a PAID deposit')
     expect(carryRequestProblem({ ...paidNone, orderId: null })).toContain('names no order yet')
   })

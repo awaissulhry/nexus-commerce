@@ -306,6 +306,9 @@ export const openItemsContract = defineContract({
           noInvoiceDepositAmount: money.price(z.number().int().nullable()),
           /** B-W2b-21: the deposit requests whose money waits to be carried onto this invoice's order invoices, and how much. */
           depositToCarry: z.array(output({ depositRequestId: id(), amount: money.price(z.number().int()) })),
+          /** A deposit asked for: the day the first goods of its order left, and the issued invoice of the goods its money goes onto (then it gets no invoice of its own). */
+          goodsLeftOn: businessDate().nullable(),
+          goodsInvoice: z.string().nullable(),
           /** B-W2b-21: what carried deposits place on this invoice (part of what is paid on it). */
           carriedDepositAmount: money.price(z.number().int()),
         }),

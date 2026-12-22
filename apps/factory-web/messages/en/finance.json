@@ -60,6 +60,7 @@
     "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself.",
     "DEPOSIT_OVER_REQUEST": "The deposit invoice is above what was paid on the request.",
     "DEPOSIT_STATE": "The deposit request is not in a state that allows its deposit invoice.",
+    "DEPOSIT_TWICE": "The goods left or were invoiced before this money. This invoice would ask for it twice: delete the draft. The money goes onto the invoice of the goods.",
     "DEPOSIT_ZERO": "Nothing is paid on the deposit yet.",
     "FATTURAPA": "The FatturaPA file would be refused: a text holds characters it cannot carry, or a value is not allowed.",
     "INTENT_DATE": "The declaration of intent is dated after the invoice.",

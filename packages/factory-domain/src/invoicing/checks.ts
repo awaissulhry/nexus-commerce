@@ -33,10 +33,11 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * (passed with a reason then): "Order N: the customer's PO number is still to follow", asked again here.
  * DEPOSIT_NOT_OFF — the deposit of its goods has an invoice of its own (or money that waits for one) and this invoice does not take it off:
  * the customer would be asked for it twice. A person may take it off the next invoice of the order instead: they say so.
+ * DEPOSIT_TWICE — the deposit's own invoice, though the goods left or were invoiced before its money came.
  * TERMS_DIFFER — the orders of its goods were made with different payment terms, and one invoice falls due by one of them.
  * PRICE_ZERO — goods at a price of zero: a gift, or a price nobody typed.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'TERMS_DIFFER', 'PRICE_ZERO'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {

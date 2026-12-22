@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { OpenItem } from '../../../_shared/api'
 import { amountText, dayInstant, itemLabel, money, type Phrase } from '../../../_shared/model'
 import { Placement } from '../../../_shared/placement'
-import { cameInHeld, placedOf, placesOf, WAYS, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
+import { cameInHeld, depositGoes, placedOf, placesOf, WAYS, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
 import { parseAmount } from '../../../_shared/model'
 import '../../../_shared/finance.css'
 import '../came-in.css'
@@ -63,6 +63,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
   const plan = items.value ? placedOf(draft, items.value, model.first) : {}
   const places = items.value ? placesOf(items.value, plan, model.first) : []
   const rest = withoutPlace(draft, plan)
+  const deposit = depositGoes(places.map((place) => place.item), draft.day)
   const currency = items.value?.[0]?.currency ?? 'EUR'
   const amount = parseAmount(draft.amount)
   return (
@@ -204,7 +205,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
               </ul>
             )}
             {rest > 0 && amount !== null && items.value && <p className="fw-fin-hint">{t('in.rest', { amount: money(rest, currency, locale) })}</p>}
-            {places.some((place) => place.item.target === 'DEPOSIT_REQUEST' && place.item.fiscalDocument === 'TD02') && <p className="fw-fin-hint">{t('in.deposit')}</p>}
+            {deposit && <p className="fw-fin-hint">{t(`in.${deposit.key}`, { number: deposit.number })}</p>}
           </section>
         )}
         {draft.way === 'BANK_TRANSFER' && (

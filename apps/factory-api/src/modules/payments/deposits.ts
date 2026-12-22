@@ -16,7 +16,7 @@ import { lockMoney } from './locks'
 import { settleOrders } from '../invoicing/from-shipment/settlement'
 import { allocateInCommand, checkPayment, insertPayment, recordingCommand } from './payments'
 import { assertMay, mayOn, officeContextOf, paymentDetail, readPayment, type PaymentDetail } from './store'
-import { goodsLeftAt } from './deposit-waiting'
+import { goodsInvoicedOf, goodsLeftAt } from './deposit-waiting'
 
 /**
  * "Deposit received" (B-W1-28; FIN-066, FIN-121; Q12: an acconto paid by bank transfer; A2 SCR-082 "Record a payment"
@@ -81,7 +81,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   const plan = await caller.withClient(async (client) => {
     const allocated = (await client.paymentAllocation.aggregate({ where: { depositRequestId: current.id }, _sum: { amount: true } }))._sum.amount ?? 0
     const paidAmount = Math.min(checked.amount, Math.max(0, current.amount - allocated))
-    const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId) })
+    const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId), goods: await goodsInvoicedOf(client, current) })
     const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now())
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
     return { paidAmount, decision, ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
@@ -102,7 +102,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
       // Allocate BEFORE issuing: the payment's lock, then the request's (allocateInCommand), then the series.
       const [allocation] = await allocateInCommand(tools, payment, [{ depositRequestId: current.id }], 'body/allocations', { settle: false })
-      const decision: DepositInvoiceDecision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId) })
+      const decision: DepositInvoiceDecision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId), goods: await goodsInvoicedOf(tools.tx, current) })
       let invoiceId: string | null = null
       if (decision.required && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, allocation!.amount, checked.receivedOn, body.periodLockOverride)
       const status = (await tools.tx.depositRequest.findUnique({ where: { id: current.id }, select: { status: true } }))!.status

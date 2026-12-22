@@ -48,6 +48,8 @@ export interface DepositInvoiceDecisionInput {
    * some minutes, and goods paid before shipping leave in them.
    */
   readonly writtenBeforeTheyLeft?: boolean
+  /** The issued invoices of the goods, when any stands. */
+  readonly goods?: GoodsInvoiced | null
 }
 
 export interface DepositInvoiceDecision {
@@ -66,6 +68,9 @@ export function depositInvoiceDecision(input: DepositInvoiceDecisionInput): Depo
       reason: `The goods left on ${formatDateIt(input.goodsLeftOn)}, before this payment: it settles the sale's invoice, not an advance (DPR 633/1972 art. 6 c.4 is for payments before delivery).`,
     }
   }
+  const goes = depositMoneyGoes({ amount: input.paidAmount, due: true, whole: true, goods: input.goods ?? null })
+  if (goes === 'GOODS_INVOICE') return { required: false, reason: 'The goods are invoiced already and that invoice did not take this money off: the money goes onto it. An invoice of the deposit would ask for it twice.' }
+  if (goes === 'BY_HAND') return { required: false, reason: 'The goods are invoiced already and less is open on their invoice than this money: no deposit invoice is due. Place it by hand.' }
   return { required: true, reason: 'Paid before the goods ship: a deposit invoice (TD02) is due for the amount paid (DPR 633/1972 art. 6 c.4).' }
 }
 
@@ -93,23 +98,56 @@ export interface WaitingDepositMoney {
   readonly amount: MinorUnits
 }
 
+/** How far the goods of an order are invoiced. No such facts: no invoice of its goods stands. */
+export interface GoodsInvoiced {
+  /** What each issued invoice of its goods is still open for, oldest first. */
+  readonly open: readonly MinorUnits[]
+  /** What of the order no invoice asks for yet, VAT included: a deposit's own invoice can only be taken off that. */
+  readonly stillToInvoice: MinorUnits
+}
+
+/**
+ * Where money of a deposit goes that is on no invoice yet:
+ *   OWN_INVOICE          an invoice of its own (TD02)
+ *   GOODS_INVOICE        onto an issued invoice of the goods that did not take it off: another invoice would ask the same money twice
+ *   LATER_GOODS_INVOICE  onto the next invoice of the goods, once it is issued
+ *   BY_HAND              it fits on none of them (more was paid than is open): a person decides
+ */
+export type DepositMoneyGoes = 'OWN_INVOICE' | 'GOODS_INVOICE' | 'LATER_GOODS_INVOICE' | 'BY_HAND'
+export function depositMoneyGoes(input: { readonly amount: MinorUnits; /** An invoice of its own is due by the day it was paid. */ readonly due: boolean; /** None of it is invoiced: it can move as a whole. */ readonly whole: boolean; readonly goods: GoodsInvoiced | null }): DepositMoneyGoes {
+  if (input.goods && input.whole && input.goods.open.some((open) => open >= input.amount)) return 'GOODS_INVOICE'
+  if (input.goods && input.goods.stillToInvoice < input.amount) return 'BY_HAND'
+  return input.due ? 'OWN_INVOICE' : 'LATER_GOODS_INVOICE'
+}
+
 export interface DepositMoneyFacts {
   readonly fiscalDocument: 'TD02' | 'NONE'
   readonly fiscalRule: string
-  /** What each payment has on the request now. */
-  readonly payments: readonly { readonly paymentId: string; readonly paidOn: BusinessDate; readonly writtenAt: Date; readonly amount: MinorUnits }[]
+  /** What each payment has on the request now (or each placing of it, named by `allocationId`). */
+  readonly payments: readonly { readonly paymentId: string; readonly allocationId?: string; readonly paidOn: BusinessDate; readonly writtenAt: Date; readonly amount: MinorUnits }[]
   /**
    * Its issued deposit invoices, their credit notes NOT taken off: money that was invoiced once does not wait. What a credit note opened
    * again is a person's business (they invoice it by hand, or give it back).
    */
   readonly invoicedOnce: MinorUnits
   readonly goodsLeftAt: { readonly at: Date; readonly on: BusinessDate } | null
+  readonly goods?: GoodsInvoiced | null
 }
 
-/** What waits of a deposit, oldest money first: what was invoiced already is taken from the oldest. */
-export function waitingDepositMoney(facts: DepositMoneyFacts): WaitingDepositMoney[] {
+export interface DepositMoneyPlace extends WaitingDepositMoney {
+  readonly allocationId: string | null
+  /** None of it is on an invoice of the deposit. */
+  readonly whole: boolean
+  readonly goes: DepositMoneyGoes
+}
+
+/** Where the money of a deposit goes that is on no invoice yet, oldest first: what was invoiced already is taken from the oldest. */
+export function depositMoneyPlaces(facts: DepositMoneyFacts): DepositMoneyPlace[] {
+  if (facts.fiscalDocument === 'NONE') return []
   let covered = Math.max(0, facts.invoicedOnce)
-  const waiting: WaitingDepositMoney[] = []
+  const open = [...(facts.goods?.open ?? [])]
+  let still = facts.goods?.stillToInvoice ?? 0
+  const places: DepositMoneyPlace[] = []
   for (const payment of [...facts.payments].filter((row) => row.amount > 0).sort((a, b) => a.writtenAt.getTime() - b.writtenAt.getTime() || a.paymentId.localeCompare(b.paymentId))) {
     const taken = Math.min(covered, payment.amount)
     covered -= taken
@@ -123,9 +161,24 @@ export function waitingDepositMoney(facts: DepositMoneyFacts): WaitingDepositMon
       goodsLeftOn: facts.goodsLeftAt?.on ?? null,
       writtenBeforeTheyLeft: facts.goodsLeftAt !== null && facts.goodsLeftAt.at > payment.writtenAt,
     })
-    if (decision.required) waiting.push({ paymentId: payment.paymentId, paidOn: payment.paidOn, writtenAt: payment.writtenAt, amount })
+    const whole = taken === 0
+    const goes = depositMoneyGoes({ amount, due: decision.required, whole, goods: facts.goods ? { open, stillToInvoice: still } : null })
+    if (goes === 'GOODS_INVOICE') open[open.findIndex((left) => left >= amount)]! -= amount
+    else if (goes !== 'BY_HAND') still -= amount
+    places.push({ paymentId: payment.paymentId, allocationId: payment.allocationId ?? null, paidOn: payment.paidOn, writtenAt: payment.writtenAt, amount, whole, goes })
   }
-  return waiting
+  return places
+}
+
+export const waitingDepositMoney = (facts: DepositMoneyFacts): WaitingDepositMoney[] => ownInvoicesDue(depositMoneyPlaces(facts))
+
+/** What waits for an invoice of its own, one sum for each payment. */
+export function ownInvoicesDue(places: readonly DepositMoneyPlace[]): WaitingDepositMoney[] {
+  const waiting = new Map<string, WaitingDepositMoney>()
+  for (const { paymentId, paidOn, writtenAt, amount, goes } of places) {
+    if (goes === 'OWN_INVOICE') waiting.set(paymentId, { paymentId, paidOn, writtenAt, amount: (waiting.get(paymentId)?.amount ?? 0) + amount })
+  }
+  return [...waiting.values()]
 }
 
 /** What the VAT rules of B-W1-05 say for this customer now (shown beside the request's own decision). */

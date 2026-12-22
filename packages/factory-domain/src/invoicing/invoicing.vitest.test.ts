@@ -5,7 +5,7 @@ import { validateXML } from 'xmllint-wasm'
 import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
-import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
+import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositMoneyPlaces, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
 import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
@@ -150,6 +150,19 @@ describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
     it('nothing taken back waits, nor a deposit without an invoice of its own', () => {
       expect(waitingDepositMoney({ ...facts, payments: [payment('back', 0, '08:00')] })).toEqual([])
       expect(waitingDepositMoney({ ...facts, fiscalDocument: 'NONE', payments: [payment('p1', 30000, '08:00')] })).toEqual([])
+    })
+    it('goods invoiced without it: onto their invoice, never a second one; its own invoice only for goods still to come', () => {
+      const goes = (goods: { open: number[]; stillToInvoice: number }, more: object = {}) => depositMoneyPlaces({ ...facts, payments: [payment('p1', 30000, '08:00'), payment('p2', 30000, '09:00')], goods, ...more }).map((place) => place.goes)
+      expect(goes({ open: [102480], stillToInvoice: 0 })).toEqual(['GOODS_INVOICE', 'GOODS_INVOICE'])
+      // The invoice takes one of them; nothing else is to be invoiced: the other is more than they owe.
+      expect(goes({ open: [40000], stillToInvoice: 0 })).toEqual(['GOODS_INVOICE', 'BY_HAND'])
+      expect(goes({ open: [40000], stillToInvoice: 50000 })).toEqual(['GOODS_INVOICE', 'OWN_INVOICE'])
+      expect(goes({ open: [], stillToInvoice: 50000 })).toEqual(['OWN_INVOICE', 'BY_HAND'])
+      expect(goes({ open: [0], stillToInvoice: 90000 }, { goodsLeftAt: { at: at('07:00'), on: '2026-11-02' } })).toEqual(['LATER_GOODS_INVOICE', 'LATER_GOODS_INVOICE'])
+      // Half of a payment is on an invoice of the deposit: the rest cannot move as a whole.
+      expect(goes({ open: [102480], stillToInvoice: 0 }, { invoicedOnce: 10000 })).toEqual(['BY_HAND', 'GOODS_INVOICE'])
+      const decision = (goods: { open: number[]; stillToInvoice: number } | null) => depositInvoiceDecision({ fiscalDocument: 'TD02', fiscalRule: 'X', paidAmount: 30000, paidOn: '2026-11-02', goodsLeftOn: null, goods }).required
+      expect([decision(null), decision({ open: [102480], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 30000 })]).toEqual([true, false, false, true])
     })
     it('the words say how long, in both languages', () => {
       expect(depositFirstWords('DEPOSIT_INVOICE_WAITS', { minutes: 6 }).en).toContain('in about 6 minutes')

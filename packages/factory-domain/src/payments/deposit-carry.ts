@@ -53,9 +53,8 @@ export interface CarryStep {
 /** Why the request's money cannot be carried at all (null: it can), in words. */
 export function carryRequestProblem(request: CarryRequest): string | null {
   const order = request.orderNumber ? `order ${request.orderNumber}` : 'its order'
-  if (request.fiscalDocument !== 'NONE') return `This deposit has a deposit invoice (TD02): the order's invoice deducts that invoice, nothing is carried.`
   if (request.orderId === null) return 'This deposit request names no order yet: its money is carried onto an invoice of the order once the order exists.'
-  if (request.status !== 'PAID') return `The deposit of ${order} is ${request.status}: only a PAID deposit is carried onto the order's invoice.`
+  if (request.status !== 'PAID' && !(request.fiscalDocument === 'TD02' && request.status === 'OPEN')) return `The deposit of ${order} is ${request.status}: only a PAID deposit is carried onto the order's invoice.`
   return null
 }
 
@@ -71,6 +70,7 @@ export function depositCarryPlan(request: CarryRequest, allocations: readonly Ca
   const order = request.orderNumber ? `order ${request.orderNumber}` : 'the order'
   const live = allocations.filter((allocation) => allocation.amount > 0)
   const total = live.reduce((sum, allocation) => sum + allocation.amount, 0)
+  if (live.length === 0 && request.fiscalDocument === 'TD02') return refused(`The money on the deposit of ${order} has its own deposit invoice, or gets one: the order's invoice takes that invoice off, nothing is carried.`)
   if (live.length === 0) return refused(`Nothing is left on the deposit of ${order}: its money is carried onto the invoice already.`)
   const candidates = invoices.filter((invoice) => invoice.currency === request.currency)
   if (invoiceId) {
@@ -93,5 +93,5 @@ export function depositCarryPlan(request: CarryRequest, allocations: readonly Ca
 }
 
 /** The reversal's note (the database wants one): the order and the invoice, in the office's words. */
-export const carryNote = (orderNumber: string | null, invoiceNumber: string, note: string | null | undefined): string =>
-  (note && note.trim() !== '' ? note.trim() : `Deposit${orderNumber ? ` of order ${orderNumber}` : ''} carried onto invoice ${invoiceNumber}: the deposit issues no deposit invoice (fiscal document NONE).`).slice(0, 500)
+export const carryNote = (orderNumber: string | null, invoiceNumber: string, note: string | null | undefined, fiscalDocument: 'TD02' | 'NONE' = 'NONE'): string =>
+  (note && note.trim() !== '' ? note.trim() : `Deposit${orderNumber ? ` of order ${orderNumber}` : ''} carried onto invoice ${invoiceNumber}: ${fiscalDocument === 'NONE' ? 'the deposit issues no deposit invoice (fiscal document NONE)' : 'the goods left or were invoiced before this money, so no deposit invoice is due'}.`).slice(0, 500)

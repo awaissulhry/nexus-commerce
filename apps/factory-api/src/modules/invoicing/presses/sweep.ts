@@ -1,13 +1,13 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { DEPOSIT_INVOICE_WAIT_MINUTES } from '@nexus/factory-domain/invoicing/deposit'
+import { DEPOSIT_INVOICE_WAIT_MINUTES, ownInvoicesDue } from '@nexus/factory-domain/invoicing/deposit'
 import { callerFor, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { depositInvoiceAfterPayment } from '../../payments/deposit-invoice'
-import { waitingDepositsOf } from '../../payments/deposit-waiting'
+import { depositPlacesOf } from '../../payments/deposit-waiting'
 import { processSdi } from '../sdi/runtime'
 import { giveUp, goPress, letGo, type PressRuntime } from './go'
 
@@ -17,7 +17,8 @@ import { giveUp, goPress, letGo, type PressRuntime } from './go'
  *   a press       whose time is over by more than a minute goes now, by the very code of its job: safe to repeat, so exactly one number and one
  *                 mail. One that still fails half an hour later is refused in words; one that has its number and waits for its paper or its mail
  *                 half a day is let go with "the mail did not go", where a person finds it.
- *   a deposit     paid more than fifteen minutes ago whose own invoice nobody made (and nobody refused): it is made now, by the one rule.
+ *   a deposit     paid more than fifteen minutes ago whose own invoice nobody made (and nobody refused): it is made now, by the one rule; or
+ *                   its money goes onto the invoice of the goods, when they were invoiced without it.
  */
 const LATE_MS = 60_000
 const HOPELESS_MS = 30 * 60_000
@@ -64,19 +65,21 @@ async function sweepDeposits(runtime: PressRuntime, caller: CommandCaller, optio
     }),
   )
   if (placed.length === 0) return 0
-  const waiting = await caller.withClient((db) => waitingDepositsOf(db, [...new Set(placed.map((row) => row.depositRequest!.orderId!))]))
   let made = 0
-  for (const deposit of waiting.filter((row) => !row.drafted)) {
-    for (const money of deposit.money) {
-      const allocation = placed.find((row) => row.paymentId === money.paymentId && row.depositRequestId === deposit.depositRequestId)
+  for (const depositRequestId of new Set(placed.map((row) => row.depositRequestId!))) {
+    const places = await caller.withClient(async (db) => ((await db.invoice.count({ where: { depositRequestId, docType: 'TD02', status: 'DRAFT' } })) > 0 ? [] : depositPlacesOf(db, depositRequestId)))
+    const due = [...ownInvoicesDue(places).map((money) => ({ ...money, own: true })), ...places.filter((place) => place.goes === 'GOODS_INVOICE').slice(0, 1).map((money) => ({ ...money, own: false }))]
+    for (const money of due) {
+      const allocation = placed.find((row) => row.paymentId === money.paymentId && row.depositRequestId === depositRequestId)
       if (!allocation || now - money.writtenAt.getTime() < DEPOSIT_LATE_MS) continue
-      // Refused once with why: the office makes it, the sweep does not ask again every minute.
-      const held = await caller.withClient((db) => db.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: deposit.depositRequestId, action: { endsWith: 'DepositInvoiceHeld' }, after: { path: ['paymentId'], equals: money.paymentId } }, select: { id: true } }))
+      // Refused once with why: the office does it, the sweep does not ask again every minute.
+      const held = await caller.withClient((db) => db.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: depositRequestId, ...(money.own ? { action: { endsWith: 'DepositInvoiceHeld' }, after: { path: ['paymentId'], equals: money.paymentId } } : { action: 'payments.depositOntoInvoiceHeld' }) }, select: { id: true } }))
       if (held) continue
       try {
-        if ((await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId: deposit.depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())) === 'issued') made++
+        const outcome = await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())
+        if (outcome === 'issued' || outcome === 'moved') made++
       } catch (error) {
-        options.log.error({ err: error, depositRequestId: deposit.depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
+        options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
       }
     }
   }

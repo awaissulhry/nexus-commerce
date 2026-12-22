@@ -21,6 +21,7 @@ import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff }
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { allocatedOf, assertMay, officeContextOf, officePayment, paymentDetail, placedOn, readPayment, targetLabels, type PaymentDetail, type PaymentRow, type Reader } from './store'
+import { depositUndoVerdict } from './undo'
 
 /**
  * Payments received (B-W1-28; FIN-121, FIN-122; Q12: bank transfers; A2 SCR-082): record a transfer (its bank reference
@@ -414,6 +415,9 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
       // B-W2b-21: a PAID deposit that issues no deposit invoice moves onto its order's invoice only by the carry (it reverses and places in one command).
       if (request?.status === 'PAID' && request.fiscalDocument === 'NONE' && request.orderId) throw new InvalidStateError("The deposit request is PAID with this payment and issues no deposit invoice: carry it onto the order's invoice (POST /payments/deposit-requests/:id/carry) instead of taking it back.")
       if (request?.status === 'PAID') throw new InvalidStateError('The deposit request is PAID with this payment: its allocations stay (a refund is a credit note and a refund, W2).')
+      // A part of it that its own invoice says stays too: a credit note first.
+      const verdict = request ? await depositUndoVerdict(tools.tx, { id: original.depositRequestId, status: request.status, fiscalDocument: request.fiscalDocument }, false, original.amount) : null
+      if (verdict && !verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
     }
     const id = newId()
     await tools.tx.paymentAllocation.create({

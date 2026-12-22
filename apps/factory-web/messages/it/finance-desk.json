@@ -308,7 +308,7 @@
     "number": "Prenderà il numero {number}",
     "open": "Apri",
     "openInvoice": "Apri la fattura",
-    "paidBefore": "Hanno già pagato {amount} di acconto. L’e-mail chiede solo il resto.",
+    "paidBefore": "Hanno già pagato {amount} per questa merce. Va su questa fattura, e l’e-mail chiede solo il resto.",
     "paper": "La fattura per {customer} come apparirà",
     "payBy": "da pagare entro il {day}",
     "reading": "Lettura…",

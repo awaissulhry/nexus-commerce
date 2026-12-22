@@ -106,7 +106,7 @@ export function InvoicePanel({
         <>
           <GoesTo look={look} before={before} onBefore={onBefore} />
           {problem && <Banner tone="danger" title={problem.key.startsWith('finance:') ? f(problem.key.slice(8), problem.params) : t(problem.key, problem.params)} />}
-          {!!look.paidBefore && before.mail && <p className="fw-fin-hint">{t('side.paidBefore', { amount: money(look.paidBefore, look.currency, locale) })}</p>}
+          {!!look.paidBefore && <p className="fw-fin-hint">{t('side.paidBefore', { amount: money(look.paidBefore, look.currency, locale) })}</p>}
           {look.depositsFirst.map((deposit) => (
             <p key={deposit.number} className="fw-fin-hint">
               {deposit.gross === undefined ? t('side.depositFirstPlain', { number: deposit.number }) : t('side.depositFirst', { number: deposit.number, amount: money(deposit.gross, look.currency, locale) })}

@@ -71,8 +71,12 @@
     "customer": "Cliente",
     "day": "Giorno",
     "deposit": "La fattura dell’acconto parte da sola tra 10 minuti. Fino ad allora puoi annullare i soldi.",
+    "depositLeft": "La merce è già partita: questi soldi si tolgono dalla sua fattura. Non si fa la fattura d’acconto.",
+    "depositOnto": "La merce è già fatturata: questi soldi vanno da soli sulla fattura {number} fra 10 minuti. Non si fa una seconda fattura.",
     "done": {
       "deposit": "La fattura dell’acconto parte tra 10 minuti.",
+      "depositLeft": "Si toglie dalla fattura della merce.",
+      "depositOnto": "Va sulla fattura {number} fra 10 minuti.",
       "none": "{amount} di {customer} è registrato. Non ha ancora un posto.",
       "on_one": "{amount} di {customer} è registrato su {count} documento.",
       "on_other": "{amount} di {customer} è registrato su {count} documenti."

@@ -1,6 +1,9 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { waitingDepositMoney, type WaitingDepositMoney } from '@nexus/factory-domain/invoicing/deposit'
+import { depositMoneyPlaces, ownInvoicesDue, type DepositMoneyPlace, type GoodsInvoiced, type WaitingDepositMoney } from '@nexus/factory-domain/invoicing/deposit'
+import type { CarryInvoice } from '@nexus/factory-domain/payments/deposit-carry'
+import { openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import type { CommandTx } from '../../core/command'
+import { depositInvoicesOf } from '../invoicing/from-shipment/store'
 // An order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
 
@@ -9,6 +12,83 @@ export async function goodsLeftAt(db: CommandTx, orderId: string | null): Promis
   if (!orderId) return null
   const first = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(orderId), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true } })
   return first?.shippedAt ? { at: first.shippedAt, on: businessDate(first.shippedAt) } : null
+}
+
+const ofOrder = (orderId: string) => ({ OR: [{ salesOrderId: orderId }, { lines: { some: { salesOrderLine: { orderId } } } }] })
+
+/** The order's issued TD01 / TD24 (named on the invoice or on one of its lines), oldest first, with what each is open for. */
+export async function orderInvoicesOpen(db: CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly orderId: string }): Promise<(CarryInvoice & { readonly number: string })[]> {
+  const invoices = await db.invoice.findMany({
+    where: { companyId: input.companyId, buyerPartyId: input.partyId, docType: { in: ['TD01', 'TD24'] }, status: { notIn: ['DRAFT', 'REJECTED'] }, ...ofOrder(input.orderId) },
+    select: { id: true, number: true, currency: true, grossTotal: true, issueDate: true },
+    orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
+  })
+  const out: (CarryInvoice & { number: string })[] = []
+  for (const invoice of invoices) {
+    const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
+    const allocated = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
+    out.push({ id: invoice.id, number: invoice.number ?? '(no number)', currency: invoice.currency, open: openOnInvoice(invoice.grossTotal, credited, allocated) })
+  }
+  return out
+}
+
+/**
+ * How far an order's goods are invoiced; null while no invoice of them has its number. One the tax office refused counts as made (it goes
+ * again with the same sums), and takes no money until then.
+ */
+export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: string | null; readonly companyId: string; readonly partyId: string }): Promise<GoodsInvoiced | null> {
+  if (!order.orderId) return null
+  const orderId = order.orderId
+  const invoices = await db.invoice.findMany({
+    where: { companyId: order.companyId, buyerPartyId: order.partyId, docType: { in: ['TD01', 'TD24'] }, status: { not: 'DRAFT' }, ...ofOrder(orderId) },
+    select: { id: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: 'GOODS' }, select: { netAmount: true, salesOrderLine: { select: { orderId: true } } } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { grossTotal: true } } },
+  })
+  if (invoices.length === 0) return null
+  const own = await db.salesOrder.findUnique({ where: { id: orderId }, select: { netAmount: true, grossAmount: true } })
+  const billed = invoices.reduce((sum, invoice) => {
+    const net = invoice.lines.filter((line) => (line.salesOrderLine ? line.salesOrderLine.orderId === orderId : invoice.salesOrderId === orderId)).reduce((lines, line) => lines + line.netAmount, 0)
+    const credited = invoice.credits.reduce((lines, credit) => lines + credit.grossTotal, 0)
+    return sum + (invoice.grossTotal > 0 ? net * Math.max(0, 1 - credited / invoice.grossTotal) : net)
+  }, 0)
+  // Deposits that have their own invoice and are on no goods' invoice yet come off what is left first.
+  const waiting = (await depositInvoicesOf(db, { orderIds: [orderId] }, { deductions: 'issued', except: null })).reduce((sum, deposit) => sum + Math.max(0, deposit.grossTotal - deposit.creditedGross - (deposit.netTotal > 0 ? Math.round((deposit.deductedNet * deposit.grossTotal) / deposit.netTotal) : 0)), 0)
+  const left = own && own.netAmount > 0 ? Math.round((own.grossAmount * Math.max(0, own.netAmount - billed)) / own.netAmount) : 0
+  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting) }
+}
+
+const REQUEST = { id: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true } as const
+
+/**
+ * What the deposit's own invoices say of the money that is still there: one that was credited BECAUSE its money went back says nothing of the
+ * money that came after. (Credited while its money stayed: a person's business, it counts.)
+ */
+async function invoicedOnceOf(db: CommandTx, depositRequestId: string, rows: readonly { readonly id: string; readonly amount: number; readonly reversalOfId: string | null }[]): Promise<number> {
+  const own = await db.invoice.findMany({ where: { depositRequestId, docType: 'TD02', status: { not: 'DRAFT' } }, select: { grossTotal: true, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { grossTotal: true } } } })
+  const once = own.reduce((sum, invoice) => sum + invoice.grossTotal, 0)
+  const credited = own.reduce((sum, invoice) => sum + invoice.credits.reduce((notes, note) => notes + note.grossTotal, 0), 0)
+  if (credited === 0) return once
+  const reversals = rows.filter((row) => row.reversalOfId !== null)
+  const moved = new Set((await db.paymentAllocation.findMany({ where: { carriedFromId: { in: reversals.map((row) => row.id) } }, select: { carriedFromId: true } })).map((row) => row.carriedFromId))
+  const back = reversals.filter((row) => !moved.has(row.id)).reduce((sum, row) => sum - row.amount, 0)
+  return once - Math.min(credited, back)
+}
+
+/** Where the money of one deposit goes that is on no invoice of its own yet. Read only. */
+export async function depositPlacesOf(db: CommandTx, depositRequestId: string): Promise<DepositMoneyPlace[]> {
+  const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: REQUEST })
+  if (!request || request.fiscalDocument !== 'TD02') return []
+  const rows = await db.paymentAllocation.findMany({ where: { depositRequestId }, select: { id: true, paymentId: true, amount: true, reversalOfId: true, payment: { select: { receivedOn: true, createdAt: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const reversed = new Set(rows.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
+  const live = rows.filter((row) => row.amount > 0 && !reversed.has(row.id))
+  if (live.length === 0) return []
+  return depositMoneyPlaces({
+    fiscalDocument: request.fiscalDocument,
+    fiscalRule: request.fiscalRule,
+    payments: live.map((row) => ({ paymentId: row.paymentId, allocationId: row.id, paidOn: row.payment.receivedOn.toISOString().slice(0, 10), writtenAt: row.payment.createdAt, amount: row.amount })),
+    invoicedOnce: await invoicedOnceOf(db, depositRequestId, rows),
+    goodsLeftAt: await goodsLeftAt(db, request.orderId),
+    goods: await goodsInvoicedOf(db, request),
+  })
 }
 
 /** A deposit request whose money waits for its own invoice. */
@@ -26,29 +106,10 @@ export interface WaitingDeposit {
 /** The money of these orders' deposits that has no invoice of its own yet and one is due for it. Read only. */
 export async function waitingDepositsOf(db: CommandTx, orderIds: readonly string[]): Promise<WaitingDeposit[]> {
   if (orderIds.length === 0) return []
-  const requests = await db.depositRequest.findMany({
-    where: { orderId: { in: [...orderIds] }, fiscalDocument: 'TD02', status: { in: ['OPEN', 'PAID'] } },
-    select: { id: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true },
-    orderBy: { id: 'asc' },
-  })
+  const requests = await db.depositRequest.findMany({ where: { orderId: { in: [...orderIds] }, fiscalDocument: 'TD02', status: { in: ['OPEN', 'PAID'] } }, select: REQUEST, orderBy: { id: 'asc' } })
   const waiting: WaitingDeposit[] = []
   for (const request of requests) {
-    const rows = await db.paymentAllocation.findMany({ where: { depositRequestId: request.id }, select: { paymentId: true, amount: true, payment: { select: { receivedOn: true, createdAt: true } } } })
-    const payments = new Map<string, { paymentId: string; paidOn: string; writtenAt: Date; amount: number }>()
-    for (const row of rows) {
-      const known = payments.get(row.paymentId)
-      payments.set(row.paymentId, { paymentId: row.paymentId, paidOn: row.payment.receivedOn.toISOString().slice(0, 10), writtenAt: row.payment.createdAt, amount: (known?.amount ?? 0) + row.amount })
-    }
-    if (payments.size === 0) continue
-    const money = waitingDepositMoney(
-      {
-        fiscalDocument: request.fiscalDocument,
-        fiscalRule: request.fiscalRule,
-        payments: [...payments.values()],
-        invoicedOnce: (await db.invoice.aggregate({ where: { depositRequestId: request.id, docType: 'TD02', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0,
-        goodsLeftAt: await goodsLeftAt(db, request.orderId),
-      },
-    )
+    const money = ownInvoicesDue(await depositPlacesOf(db, request.id))
     if (money.length === 0) continue
     waiting.push({
       depositRequestId: request.id,

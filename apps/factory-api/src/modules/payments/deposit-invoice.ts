@@ -1,11 +1,12 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
+import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyGoes, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { depositNotInvoiced, readDepositRequest } from '../invoicing/drafts'
 import { mayOn } from '../invoicing/store'
-import { goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
+import { carryInCommand, carryRefused } from './deposit-carry'
+import { goodsInvoicedOf, goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
 import { lockAll, lockMoney } from './locks'
 
@@ -38,6 +39,10 @@ import { lockAll, lockMoney } from './locks'
  * Money a person wrote down, or a line of the bank a person accepted, waits ten minutes before its TD02 takes a number (domain
  * `depositInvoiceWaitMs`): taken back in that time, there is no invoice. Money paid online is no mistake of a hand: at once.
  *
+ * The goods were invoiced meanwhile and that invoice did not take this money off (yesterday's bank file read this morning; money that came
+ * after they left): no deposit invoice is due any more, or the same money would be invoiced twice. It goes onto the goods' invoice by itself
+ * (`depositOntoGoodsInvoice`: the carry of deposit-carry.ts), whole; what fits on no invoice waits for the next one, or for a person.
+ *
  * A bank line's acceptance taken back (matching/accept.ts reverseMatch, B-W2b-406's "Take back") follows the office's
  * reversal (payments.ts reverseAllocation): a PAID request whose TD02 went keeps its money; a
  * part payment's is (allocation reversed, payment voided) and the TD02 made for it STAYS ISSUED — an issued invoice never
@@ -47,7 +52,8 @@ import { lockAll, lockMoney } from './locks'
  * its) and the payment voided after it: the same — its TD02 stays ISSUED, no credit note by itself, a retry makes none.
  */
 
-export type DepositInvoiceOutcome = 'issued' | 'held' | 'not_required' | 'exists'
+/** `moved`: the goods were invoiced without this money, so it went onto their invoice instead. */
+export type DepositInvoiceOutcome = 'issued' | 'held' | 'not_required' | 'exists' | 'moved'
 
 /** How the deposit was paid: the intent (online), the accepted bank match, or (B-W2b-F55) an allocation placed by another command (`placedBy`). */
 export type PaidThrough = { readonly kind: 'ONLINE'; readonly intentId: string } | { readonly kind: 'BANK'; readonly matchId: string } | { readonly kind: 'ALLOCATION'; readonly allocationId: string; readonly placedBy: string }
@@ -71,11 +77,11 @@ function namesOf(through: PaidThrough, depositRequestId: string): { readonly iss
 /** The history row of a deposit's invoice made before the invoice of its goods. */
 const FIRST = 'payments.depositInvoiceFirst'
 
-type Owed = { readonly outcome: 'not_required' | 'exists'; readonly companyId: string } | { readonly outcome: 'owed'; readonly amount: number; readonly companyId: string }
+type Owed = { readonly outcome: 'not_required' | 'exists' | 'onto'; readonly companyId: string } | { readonly outcome: 'owed'; readonly amount: number; readonly companyId: string }
 
 /** What the request is owed in a TD02 for this payment (read again under the request's lock in the command). */
 async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
-  const request = await db.depositRequest.findUnique({ where: { id: paid.depositRequestId }, select: { id: true, companyId: true, fiscalDocument: true, fiscalRule: true, orderId: true } })
+  const request = await db.depositRequest.findUnique({ where: { id: paid.depositRequestId }, select: { id: true, companyId: true, partyId: true, fiscalDocument: true, fiscalRule: true, orderId: true } })
   if (!request) return null
   const payment = await db.payment.findUnique({ where: { id: paid.paymentId }, select: { status: true, createdAt: true } })
   // What this payment placed on the request, its reversals counted (a taken-back acceptance places nothing).
@@ -83,19 +89,36 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   // Goods that left in the minutes this invoice waited were paid before they left: the time the money was written says it, not the end of the wait.
   const left = await goodsLeftAt(db, request.orderId)
   const decision = depositInvoiceDecision({ fiscalDocument: request.fiscalDocument, fiscalRule: request.fiscalRule, paidAmount: placed, paidOn: paid.paidOn, goodsLeftOn: left?.on ?? null, writtenBeforeTheyLeft: left !== null && !!payment && left.at > payment.createdAt })
-  if (!decision.required || placed <= 0) return { outcome: 'not_required', companyId: request.companyId }
-  // Made already, before the invoice of its goods (depositInvoicesFirst).
-  if (await db.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: request.id, action: FIRST, after: { path: ['paymentId'], equals: paid.paymentId } }, select: { id: true } })) return { outcome: 'exists', companyId: request.companyId }
+  if (placed <= 0 || request.fiscalDocument !== 'TD02') return { outcome: 'not_required', companyId: request.companyId }
+  // Made already, before the invoice of its goods (depositInvoicesFirst): that much of this payment. (More of it may lie here since.)
+  const first = await db.auditLog.findMany({ where: { recordType: 'DepositRequest', recordId: request.id, action: FIRST, after: { path: ['paymentId'], equals: paid.paymentId } }, select: { after: true } })
+  const firstIds = first.flatMap((row) => ((row.after as { invoiceId?: string } | null)?.invoiceId ? [(row.after as { invoiceId: string }).invoiceId] : []))
+  const made = firstIds.length === 0 ? 0 : ((await db.invoice.aggregate({ where: { id: { in: firstIds } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0)
   if ((await db.invoice.count({ where: { depositRequestId: request.id, docType: 'TD02', status: 'DRAFT' } })) > 0) return { outcome: 'exists', companyId: request.companyId }
   const { paid: paidOnRequest, invoiced } = await depositNotInvoiced(db, request.id)
-  const amount = Math.min(placed, paidOnRequest - invoiced)
-  return amount > 0 ? { outcome: 'owed', amount, companyId: request.companyId } : { outcome: 'exists', companyId: request.companyId }
+  const amount = Math.min(placed - made, paidOnRequest - invoiced)
+  if (amount <= 0) return { outcome: 'exists', companyId: request.companyId }
+  // An invoice of the goods that did not take this money off stands: it goes onto that one, never on a second invoice.
+  const goes = depositMoneyGoes({ amount, due: decision.required, whole: amount === placed, goods: await goodsInvoicedOf(db, request) })
+  return goes === 'OWN_INVOICE' ? { outcome: 'owed', amount, companyId: request.companyId } : { outcome: goes === 'GOODS_INVOICE' ? 'onto' : 'not_required', companyId: request.companyId }
+}
+
+/** The money of a deposit that belongs on the issued invoice of its goods, put there; what could not go is in the deposit's history. */
+export async function depositOntoGoodsInvoice(caller: CommandCaller, depositRequestId: string, causationId: string): Promise<'moved' | 'held'> {
+  const { result } = await command(caller, { name: 'payments.depositOntoInvoice', input: { depositRequestId }, causationId }, async (tools) => {
+    const outcome = await carryInCommand(tools, depositRequestId, {})
+    if (!carryRefused(outcome)) return { moved: true }
+    tools.audit({ action: 'payments.depositOntoInvoiceHeld', recordType: 'DepositRequest', recordId: depositRequestId, after: { problem: outcome.problem } })
+    return { moved: false }
+  })
+  return result.moved ? 'moved' : 'held'
 }
 
 /** The TD02 of a deposit paid online or through an accepted bank line (see the file's comment). */
 export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: DepositPaid, causationId: string): Promise<DepositInvoiceOutcome | null> {
   const plan = await caller.withClient((db) => owedFor(db, paid))
   if (!plan) return null
+  if (plan.outcome === 'onto') return depositOntoGoodsInvoice(caller, paid.depositRequestId, causationId)
   if (plan.outcome !== 'owed') return plan.outcome
   const names = namesOf(paid.through, paid.depositRequestId)
   try {

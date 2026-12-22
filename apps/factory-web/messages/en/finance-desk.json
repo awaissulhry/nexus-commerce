@@ -308,7 +308,7 @@
     "number": "It will get {number}",
     "open": "Open",
     "openInvoice": "Open the invoice",
-    "paidBefore": "They paid {amount} as a deposit already. The mail asks only for the rest.",
+    "paidBefore": "They paid {amount} already for these goods. It goes onto this invoice, and the mail asks only for the rest.",
     "paper": "The invoice for {customer} as it will look",
     "payBy": "pay by {day}",
     "reading": "Reading…",
