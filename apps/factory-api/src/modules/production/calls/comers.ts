@@ -1,5 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { sentAtOf, stepRefusal, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { contextOf, refuse } from './access'
@@ -9,7 +10,7 @@ import { callRecord, lockCall, readCall, scopeOfCall, statusOf } from './store'
 /**
  * Who comes to a person hurt (factory-domain calls/ring; HelpCallComer). Several people may; nobody is refused because somebody else said it
  * first. Each says "I am coming" and "I am here", and "I cannot come" takes it back at any time: when nobody else comes, everybody hears the
- * call again at that moment. Said twice it is said once. What somebody else said meanwhile refuses nobody, so no version is asked.
+ * call again at that moment. Said twice it is said once; "I am here" is said anew when the person called again since. What somebody else said meanwhile refuses nobody, so no version is asked.
  */
 export type ComerMove = Extract<CallMove, 'ON_THE_WAY' | 'HERE' | 'NOT_COMING'>
 export const isComerMove = (move: CallMove): move is ComerMove => move === 'ON_THE_WAY' || move === 'HERE' || move === 'NOT_COMING'
@@ -33,8 +34,8 @@ export async function comeToHurt(caller: CommandCaller, callId: string, move: Co
       const closed = stepRefusal({ status: call.status as CallStatus, sentAt: call.sentAt, seenAt: call.seenAt, onTheWayAt: call.onTheWayAt }, 'CANCELLED')
       if (closed) refuse(closed)
       const mine = call.comers.find((comer) => comer.personId === personId) ?? null
-      if (move === 'ON_THE_WAY' ? mine : move === 'HERE' ? mine?.hereAt : !mine) throw new SaidAlready()
-      const at = latest(sentAtOf(occurredAt, now), call.sentAt, call.seenAt, mine?.comingAt ?? null, mine?.hereAt ?? null)
+      if (move === 'ON_THE_WAY' ? mine : move === 'HERE' ? mine && hereSince(call, mine) : !mine) throw new SaidAlready()
+      const at = latest(sentAtOf(occurredAt, now), call.sentAt, call.seenAt, mine?.comingAt ?? null, mine?.hereAt ?? null, move === 'HERE' ? call.pressedAgainAt : null)
       const where = { callId, personId, endedAt: null }
       if (move === 'NOT_COMING') await tx.helpCallComer.updateMany({ where, data: { endedAt: at, ended: 'WITHDREW', updatedAt: now } })
       else if (mine) await tx.helpCallComer.updateMany({ where, data: { hereAt: at, updatedAt: now } })

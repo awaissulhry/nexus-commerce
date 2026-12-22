@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { isPerPersonCode, placeLocaleOf, placeShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
-import { hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
+import { hereSince, hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
@@ -41,6 +41,7 @@ export const CALL_COLUMNS = {
   requestedQuantity: true,
   status: true,
   sentAt: true,
+  createdAt: true,
   seenAt: true,
   seenById: true,
   onTheWayAt: true,
@@ -466,7 +467,7 @@ export async function callRecord(db: Reader, row: CallRow, context: CallContext,
     caller: row.workerId ? personOf(row.workerId) : null,
     timeline,
     /** A person hurt: everybody who comes, since when, and who is there. `me`: the reader. */
-    comers: row.comers.map((comer) => ({ by: personOf(comer.personId), me: comer.personId === context.actorId, at: toUtcIso(comer.comingAt), here: iso(comer.hereAt) })),
+    comers: row.comers.map((comer) => ({ by: personOf(comer.personId), me: comer.personId === context.actorId, at: toUtcIso(comer.comingAt), here: iso(hereSince(row, comer)) })),
     coming: isOpenCall(row.status) && (way.at || row.seenAt) ? { step: way.at ? ('ON_THE_WAY' as const) : ('SEEN' as const), by: personOf(comingId), team: view!.responderTeam } : null,
     resolutionNote: row.resolutionNote,
     heard,

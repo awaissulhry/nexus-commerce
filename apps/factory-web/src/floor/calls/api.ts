@@ -26,6 +26,10 @@ const callForMe = z.object({
   here: z.boolean().default(false),
   comers: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), minutes: z.number(), here: z.boolean() })).default([]),
   rung: z.number().default(0),
+  /** I said that I am there, and they called again since: I say it anew. */
+  again: z.boolean().default(false),
+  /** They went to another place: where they were when I was coming. */
+  before: z.string().nullable().default(null),
   closed: z.enum(CALL_CLOSERS).nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>

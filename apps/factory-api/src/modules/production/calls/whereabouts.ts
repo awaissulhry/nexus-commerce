@@ -59,3 +59,16 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
 
 /** The station whose calls this person sees and may close as their own: the tablet's, or the one they picked by hand. */
 export const standsAt = (where: Pick<Whereabouts, 'stationId' | 'picked'>): string | null => where.stationId ?? where.picked?.id ?? null
+
+/**
+ * Is the person somewhere else than the station their open call was sent from? A department is the station's own when no other department does
+ * its kind of work: picked in the morning, it says nothing new of who called at a station of it. Not known where they are: no.
+ */
+export async function leftStation(db: Reader, call: { readonly stationId: string; readonly lineId: string | null }, where: Whereabouts): Promise<boolean> {
+  const at = standsAt(where)
+  if (at !== null) return at !== call.stationId
+  if (where.departmentId === null) return where.lineId !== null && where.lineId !== call.lineId
+  const station = await db.station.findUnique({ where: { id: call.stationId }, select: { workCentre: { select: { kind: true } } } })
+  const departments = station ? await db.department.findMany({ where: { status: 'ACTIVE', workCentreKind: station.workCentre.kind }, select: { id: true } }) : []
+  return !(departments.length === 1 && departments[0]!.id === where.departmentId)
+}

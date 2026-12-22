@@ -28,6 +28,8 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
   here: false,
   comers: [],
   rung: 0,
+  again: false,
+  before: null,
   closed: null,
   ...extra,
 })
@@ -65,6 +67,32 @@ describe('somebody calls me', () => {
     for (const words of ['Is the person helped?', 'No, not yet', 'Yes, helped']) expect(html).toContain(words)
     expect(html.indexOf('No, not yet')).toBeLessThan(html.indexOf('Yes, helped'))
     expect(html).not.toContain('Solved')
+  })
+
+  it('the question before "I am here" is said to anybody', () => {
+    const html = draw([hurt('h', { mine: true })], {}, 'en', { h: { stage: 'arriving', saving: false, at: 0 } })
+    for (const words of ['Are you with the hurt person now?', 'No, not yet', 'Yes, I am with them']) expect(html).toContain(words)
+    expect(html.indexOf('No, not yet')).toBeLessThan(html.indexOf('Yes, I am with them'))
+    for (const words of ['I am here<', 'I cannot come', 'Solved']) expect(html).not.toContain(words)
+  })
+
+  it('they called again after I said that I am there: it asks me to say it anew, and sounds for me too', () => {
+    const html = draw([hurt('h', { mine: true, here: false, again: true, rung: 1 })])
+    expect(html).toContain('They called again.')
+    expect(html).toContain('I am here')
+    expect(html).not.toContain('They read: you are here.')
+    expect(soundFor([hurt('h', { mine: true, here: true })], [hurt('h', { mine: true, again: true, rung: 1 })])).toBe('error')
+  })
+
+  it('the person went to another place: who was coming reads the new one and the one of before, and it sounds', () => {
+    const moved = hurt('new', { place: { told: 'NEAR', name: 'Warehouse' }, before: 'SEW-01 · Sewing 1' })
+    const html = draw([moved])
+    for (const words of ['Near Warehouse', 'They are in another place now, not at SEW-01 · Sewing 1 any more.', 'I am coming']) expect(html).toContain(words)
+    expect(soundFor([hurt('old', { mine: true })], [moved])).toBe('error')
+  })
+
+  it('a ring is live on every page that shows calls, not only on the next beat', () => {
+    for (const file of ['./use-calls.ts', '../tasks/help/Help.tsx', '../tasks/lineview/LineView.tsx', '../basket/home/live.ts']) expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toContain("'help_call.rung'")
   })
 
   it('the caller\'s own "It\'s solved" and the line view ask the same before they close it', () => {
