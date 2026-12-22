@@ -659,6 +659,26 @@ CREATE POLICY "factory_runtime_select" ON "public"."CalendarDay" AS PERMISSIVE F
 CREATE POLICY "factory_runtime_insert" ON "public"."CalendarDay" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."CalendarDay" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_delete" ON "public"."CalendarDay" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."CallAlarm"
+ALTER TABLE "public"."CallAlarm" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."CallAlarm" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'CallAlarm' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'CallAlarm'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."CallAlarm" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."CallAlarm" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."CallAlarm" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."CallAlarm" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."CallAlarm" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_delete" ON "public"."CallAlarm" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."CallRing"
+ALTER TABLE "public"."CallRing" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."CallRing" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'CallRing' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'CallRing'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."CallRing" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."CallRing" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."CallRing" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."CallRing" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."CallRing" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_delete" ON "public"."CallRing" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."Capa"
 ALTER TABLE "public"."Capa" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Capa" FORCE ROW LEVEL SECURITY;
@@ -4269,6 +4289,16 @@ GRANT SELECT, INSERT, UPDATE ON TABLE "public"."PeriodLock" TO "factory_runtime"
 CREATE POLICY "factory_runtime_select" ON "public"."PeriodLock" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."PeriodLock" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."PeriodLock" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."PhoneAlarm"
+ALTER TABLE "public"."PhoneAlarm" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."PhoneAlarm" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'PhoneAlarm' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'PhoneAlarm'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."PhoneAlarm" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."PhoneAlarm" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."PhoneAlarm" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."PhoneAlarm" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."PhoneAlarm" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_delete" ON "public"."PhoneAlarm" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."Phrase"
 ALTER TABLE "public"."Phrase" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Phrase" FORCE ROW LEVEL SECURITY;
