@@ -130,7 +130,7 @@ export const RUNNING: SettingsFacts = {
 }
 const APEX = brand('p7', 'Seed Apex', [], { contact: { name: 'Lars Apex', email: 'lars@people.example.com', phone: null, language: 'en' } })
 const RACING = brand('p8', 'Seed Racing', [login({ id: 'u8', displayName: 'Bianca Buyer' }), login({ id: 'u9', displayName: 'Fred Finance', roleKey: 'customer-finance' })])
-export const LOGINS = { mailReady: false, codeUntil: null, brands: [RACING, { ...MOTO, people: [MOTO.people[0]!] }, APEX] }
+export const LOGINS = { mailReady: false, codeUntil: null, rulesMissing: [], brands: [RACING, { ...MOTO, people: [MOTO.people[0]!] }, APEX] }
 
 /** The owner holds every right. */
 const every = (): boolean => true
